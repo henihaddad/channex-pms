@@ -268,6 +268,44 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("offers a guest a price, gives them more time and sees who has to answer", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ quotes: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    const offer = {
+      propertyId: "p",
+      ratePlanId: "rp",
+      arrivalDate: "2027-05-10",
+      departureDate: "2027-05-13",
+      adults: 2,
+      percentOff: 10,
+      extras: [{ name: "Airport transfer", free: true }],
+      firstName: "Oskar",
+      email: "oskar@guest.example",
+      send: true,
+    };
+    await c.quotes.create(offer);
+    await c.quotes.list();
+    await c.quotes.list({ show: "all", propertyId: "p" });
+    await c.quotes.update("q", "p", { action: "extend", days: 2 });
+    await c.quotes.update("q", "p", { action: "withdraw" });
+    const api = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      ["POST", `${api}/quotes`, offer],
+      ["GET", `${api}/quotes`, undefined],
+      ["GET", `${api}/quotes?show=all&propertyId=p`, undefined],
+      ["POST", `${api}/quotes/q`, { propertyId: "p", action: "extend", days: 2 }],
+      ["POST", `${api}/quotes/q`, { propertyId: "p", action: "withdraw" }],
+    ]);
+  });
+
   it("follows a check-in, sends its link, lets a guest in and keeps the record of a report", async () => {
     const calls: Array<[string, string, unknown]> = [];
     const fake: typeof fetch = async (input, init) => {

@@ -295,6 +295,13 @@
       "when": 1798416495929,
       "tag": "0041_payment_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798420998253,
+      "tag": "0042_stay_quotes",
+      "breakpoints": true
     }
   ]
 }

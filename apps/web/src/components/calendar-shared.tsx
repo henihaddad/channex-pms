@@ -62,6 +62,9 @@ export interface Block {
   reason: string;
   /** The site whose calendar closed the nights; for `combined`, the listing that takes them. */
   site?: string;
+  /** Nights kept free for a guest who has an offer (spec 10 §10.5b), and their first name. */
+  quoteId?: string;
+  guest?: string | null;
 }
 
 /** Where a stay on the calendar leads: its reservation, or the calendar it was read from. */
@@ -75,7 +78,9 @@ export const fmt = (s: string, vars: Record<string, string | number>): string =>
 export const blockWords = (b: Block, L: CalendarLabels): string =>
   b.site
     ? fmt(b.reason === "combined" ? L.takenWith : L.takenOn, { site: b.site })
-    : (L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked);
+    : b.quoteId && b.guest
+      ? fmt(L.quoteFor, { guest: b.guest })
+      : (L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked);
 
 type Translate = (key: string, vars: Record<string, string | number>) => string;
 const translators = new Map<string, Translate>();

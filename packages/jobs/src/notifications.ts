@@ -65,6 +65,7 @@ const NEAREST: Record<string, readonly (readonly string[])[]> = {
   refund_by_hand: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   payment_unpaid: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   payment_by_hand: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
+  paid_too_late: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   turnover_escalation: [
     ["ops_coordinator"],
     ["property_manager"],

@@ -139,6 +139,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   // payment links (spec 10 §10.4c)
   payment_request: "org",
   payment_attempt: "org",
+  // a price for one guest (spec 10 §10.5b)
+  stay_quote: "org",
   // MCP sign-in (spec 04 §4.7b): clients, codes and refresh tokens are found before a tenant exists
   oauth_client: "global",
   oauth_grant: "org",

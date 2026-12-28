@@ -48,6 +48,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The checkout of the booking site (personas: the guest who books direct, and finance; spec 10 §10.2
+  and §10.4). Two guests who pressed at the same moment could both get the last room; a card was
+  charged before anybody looked whether the room of an expired hold was still free; the booking took
+  the night's prices from the calendar of that moment instead of the ones the guest had agreed to;
+  and money that arrived on a payment page half an hour late, or while the booking failed, was
+  taken without a booking and without a word. The guest who is second is told so now, nobody pays
+  for a room that is gone, the price is the one that was shown, and late money becomes the booking
+  or, when the nights are taken, a notice to finance.
+
+- A booking made on the site reached the channels only with the worker's next round, up to a minute
+  later, on the hosted service (persona: the owner-operator, spec 02). It goes out at once now. The
+  confirmation mail is right in currencies without cents, and what is due now is in the guest's
+  language.
+
 - Payment rules never collected anything (personas: finance and the owner-operator, spec 10 §10.4b).
   The daily run stopped with an error at the first instalment that was due, so no balance was ever
   charged; one refused card gave an instalment up although six tries were promised; an instalment
@@ -196,6 +210,16 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- Quotes (personas: the owner-operator, reservations and the guest, spec 02 and 10 §10.5b). Give one
+  guest a price for their stay, by mail or by a link you pass on yourself. The form starts from your
+  own direct price, says which of your rules the stay breaks without standing in the way, and names
+  the homes that are free when the one you picked is not. The dates can be kept free until the offer
+  ends, on every channel and with the guest's name on your calendar. Price, dates and time can
+  still be changed after it was sent, under the same link, and the guest books in the ordinary
+  checkout, also when the listing has no booking site. You see when it was opened, the guest is
+  reminded once, and what ends today is on the front page. In the API and for assistants:
+  `list_quotes`, `create_quote`, `update_quote`.
 
 - Payment links (personas: reservations, finance, the owner-operator and the guest, spec 02 and
   10 §10.4c). Ask a guest for everything that is open, a part of it, or something new that goes on

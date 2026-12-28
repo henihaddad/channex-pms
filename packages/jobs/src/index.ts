@@ -201,6 +201,30 @@ export {
 export { collectDuePayments, type Collected } from "./payments.js";
 export { followBill, instalmentsNow, paymentsAhead, refreshInstalments } from "./instalments.js";
 export {
+  bookQuote,
+  deliverQuote,
+  draftQuote,
+  extendQuote,
+  forgetOldQuotes,
+  offerOpened,
+  offerView,
+  quoteHandedOver,
+  quoteUrl,
+  remindOfQuotes,
+  saveQuote,
+  sendQuote,
+  StayQuoteError,
+  takeQuote,
+  withdrawQuote,
+  type OfferView,
+  type StayQuoteDraft,
+  type StayQuoteInput,
+  type StayQuoteJobDeps,
+  type StayQuoteProblem,
+  type StayQuoteTermsInput,
+  type TakenQuote,
+} from "./stay-quotes.js";
+export {
   askForPayment,
   canWriteTo,
   checkAsk,

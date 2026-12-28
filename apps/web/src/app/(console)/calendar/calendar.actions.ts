@@ -15,11 +15,13 @@ import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
+  DrizzleStayQuoteRepository,
   loadStays,
   saveNightNotes,
   type GridBlock,
   type GridStay,
 } from "@pms/db";
+import { container } from "@/server/container";
 import { withPermission } from "@/server/with-permission";
 
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -29,13 +31,26 @@ const staysInput = z.object({
   propertyIds: z.array(z.string().uuid()).max(500),
 });
 
-/** The bookings and blocks behind the calendar's bars (CAL-2a), for the listings on screen. */
+/** The bookings, blocks and nights kept for quotes behind the calendar's bars (CAL-2a). */
 export const loadStaysAction = withPermission<
   [z.infer<typeof staysInput>],
   { stays: GridStay[]; blocks: GridBlock[] }
->("booking:read", { scope: "organization", schema: staysInput, audit: false }, async (ctx, q) =>
-  loadStays(ctx.tx, { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds }),
-);
+>("booking:read", { scope: "organization", schema: staysInput, audit: false }, async (ctx, q) => {
+  const shown = await loadStays(ctx.tx, {
+    dateFrom: q.from,
+    dateTo: q.to,
+    propertyIds: q.propertyIds,
+  });
+  const c = await container();
+  const kept = await new DrizzleStayQuoteRepository(ctx.tx, ctx.orgId, c.crypto).nightsKept({
+    ...q,
+    nowIso: c.clock.now().toString(),
+  });
+  return {
+    ...shown,
+    blocks: [...shown.blocks, ...kept.map((k) => ({ ...k, reason: "quote" }))],
+  };
+});
 
 const notesInput = z.object({
   propertyId: z.string().uuid(),

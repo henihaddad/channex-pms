@@ -58,6 +58,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tauto,
     tcp,
     tdb,
+    tq,
     tauth,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
@@ -84,6 +85,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("autopilot"),
     getTranslations("channelPrices"),
     getTranslations("doubleBookings"),
+    getTranslations("quotes"),
     getTranslations("auth"),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
@@ -155,6 +157,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
             ]
           : []),
         { href: "/reservations/check-in", label: t2("tabs.checkIn") },
+        // no count: a quote waits for the guest, not for anybody here
+        { href: "/reservations/quotes", label: tq("title") },
         { href: "/reservations/guests", label: t2("tabs.guests") },
         {
           href: "/reservations/requests",
@@ -444,6 +448,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   ]);
   const paletteActions: PaletteItem[] = [
     { id: "new-reservation", title: t("newReservation"), href: "/reservations/new", hint: "N" },
+    { id: "new-quote", title: tq("new"), href: "/reservations/quotes/new" },
     { id: "import", title: t("importAirbnb"), href: "/properties/import" },
     { id: "block", title: t("blockNights"), href: "/operations/blocks" },
     { id: "new-property", title: t("addProperty"), href: "/properties/new" },

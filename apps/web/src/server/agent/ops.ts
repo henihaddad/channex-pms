@@ -45,6 +45,7 @@ import {
 } from "./check-in-ops";
 import { addStayExtra, answerExtraRequest, getStayExtras, listExtraRequests } from "./extras-ops";
 import { listPaymentRequests, requestPayment } from "./payment-ops";
+import { createQuote, listQuotes, updateQuote } from "./quote-ops";
 import {
   addCalendarLink,
   listCalendarLinks,
@@ -866,6 +867,9 @@ export const OPS: readonly Op[] = [
   getReservation,
   createReservation,
   cancelReservation,
+  listQuotes,
+  createQuote,
+  updateQuote,
   listDoubleBookings,
   getStayExtras,
   addStayExtra,

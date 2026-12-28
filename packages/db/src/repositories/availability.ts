@@ -88,6 +88,8 @@ export async function takenByNight(
     holds?: boolean;
     /** Leaves out the nights one calendar link closes: what is taken without that site. */
     exceptLinkId?: string;
+    /** Leaves out the nights that are kept free for one offer: what its own guest can have. */
+    exceptQuoteId?: string;
   },
 ): Promise<Map<string, number>> {
   const ids = [...q.listings.keys()];
@@ -114,6 +116,7 @@ export async function takenByNight(
           generate_series(greatest(h.arrival_date, ${q.from}::date), least(h.departure_date - 1, ${q.to}::date), '1 day') d
         where h.property_id in (${properties}) and h.room_type_id in (${types})
           and h.state = 'held' and h.expires_at > ${q.nowIso} and ${q.holds !== false}
+          ${q.exceptQuoteId ? sql`and h.stay_quote_id is distinct from ${q.exceptQuoteId}::uuid` : sql``}
           and h.arrival_date <= ${q.to}::date and h.departure_date > ${q.from}::date
         group by 1, 2
       union all

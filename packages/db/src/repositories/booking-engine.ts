@@ -99,6 +99,22 @@ export interface HoldRow {
   idempotencyKey: string | null;
   bookingId: string | null;
   paymentIntentId: string | null;
+  /** The offer whose nights it keeps (spec 10 §10.5b). */
+  stayQuoteId: string | null;
+}
+
+/** A hold as far as giving its room back, or finding out about its payment, goes. */
+export interface HeldRoom {
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  arrivalDate: string;
+  departureDate: string;
+  state: string;
+  /** A payment started for this hold (a redirect checkout the guest may still complete). */
+  paymentIntentId: string | null;
+  paymentStartedAt: string | null;
+  expiresAt: string;
 }
 
 const DEFAULT_SETTINGS = (propertyId: string): EngineSettings => ({
@@ -200,9 +216,12 @@ export class DrizzleBookingEngineRepository {
 
   // ---- storefront reads (public, no PII) ---------------------------------------------------------
 
-  /** Properties with the engine enabled, for the portfolio storefront (spec 10 §10.3). */
+  /**
+   * Properties with the engine enabled, for the portfolio storefront (spec 10 §10.3). A guest with
+   * an offer of their own sees the listing `evenIfOff`: a host can quote without a booking site.
+   */
   async storefront(
-    filter: { propertyId?: string | null; attributes?: string[] } = {},
+    filter: { propertyId?: string | null; attributes?: string[]; evenIfOff?: boolean } = {},
   ): Promise<StorefrontProperty[]> {
     const rows = await rawRows<{
       id: string;
@@ -232,8 +251,10 @@ export class DrizzleBookingEngineRepository {
             p.settings #> '{content,photos}' as content_photos,
             (select array_agg(distinct cc.adapter_code) from channel_connection cc
               where cc.property_id = p.id and cc.archived_at is null and cc.adapter_code <> 'direct' and cc.state in ('active', 'mapped')) as channels
-          from property p join booking_engine_settings bes on bes.property_id = p.id
-          where p.org_id = ${this.orgId} and p.archived_at is null and p.state = 'live' and bes.enabled ${filter.propertyId ? sql`and p.id = ${filter.propertyId}` : sql``}
+          from property p left join booking_engine_settings bes on bes.property_id = p.id
+          where p.org_id = ${this.orgId} and p.archived_at is null
+            ${filter.evenIfOff ? sql`` : sql`and p.state = 'live' and bes.enabled`}
+            ${filter.propertyId ? sql`and p.id = ${filter.propertyId}` : sql``}
           order by p.title`,
     );
     const out: StorefrontProperty[] = [];
@@ -415,6 +436,8 @@ export class DrizzleBookingEngineRepository {
     extras: Array<{ id: string; quantity: number }>;
     locale: string;
     expiresAt: string;
+    guest?: NonNullable<HoldRow["guest"]>;
+    stayQuoteId?: string;
   }): Promise<string> {
     const id = Id.next();
     await this.tx.insert(s.bookingHold).values({
@@ -433,6 +456,8 @@ export class DrizzleBookingEngineRepository {
       extras: h.extras,
       locale: h.locale,
       expiresAt: h.expiresAt,
+      ...(h.guest ? { guestEnc: await this.crypto.seal(JSON.stringify(h.guest)) } : {}),
+      ...(h.stayQuoteId ? { stayQuoteId: h.stayQuoteId } : {}),
     });
     return id;
   }
@@ -467,6 +492,7 @@ export class DrizzleBookingEngineRepository {
       idempotencyKey: r.idempotencyKey,
       bookingId: r.bookingId,
       paymentIntentId: r.paymentIntentId,
+      stayQuoteId: r.stayQuoteId,
     };
   }
 
@@ -479,6 +505,10 @@ export class DrizzleBookingEngineRepository {
       guest?: NonNullable<HoldRow["guest"]>;
       consentMarketing?: boolean;
       paymentIntentId?: string | null;
+      paymentStartedAt?: string | null;
+      paymentCheckAt?: string | null;
+      state?: "held";
+      expiresAt?: string;
     },
   ): Promise<void> {
     await this.tx
@@ -492,6 +522,12 @@ export class DrizzleBookingEngineRepository {
           ? { consentMarketing: patch.consentMarketing }
           : {}),
         ...(patch.paymentIntentId !== undefined ? { paymentIntentId: patch.paymentIntentId } : {}),
+        ...(patch.paymentStartedAt !== undefined
+          ? { paymentStartedAt: patch.paymentStartedAt }
+          : {}),
+        ...(patch.paymentCheckAt !== undefined ? { paymentCheckAt: patch.paymentCheckAt } : {}),
+        ...(patch.state ? { state: patch.state } : {}),
+        ...(patch.expiresAt ? { expiresAt: patch.expiresAt } : {}),
         updatedAt: sql`now()`,
       })
       .where(and(eq(s.bookingHold.id, id), eq(s.bookingHold.orgId, this.orgId)));
@@ -526,7 +562,8 @@ export class DrizzleBookingEngineRepository {
 
   async convertHold(id: string, bookingId: string): Promise<void> {
     await this.tx.execute(
-      sql`update booking_hold set state = 'converted', booking_id = ${bookingId}, updated_at = now() where id = ${id} and org_id = ${this.orgId}`,
+      sql`update booking_hold set state = 'converted', booking_id = ${bookingId}, payment_check_at = null, updated_at = now()
+          where id = ${id} and org_id = ${this.orgId}`,
     );
   }
 
@@ -537,44 +574,39 @@ export class DrizzleBookingEngineRepository {
   }
 
   /** Holds past their expiry, still counted against availability: the sweep releases them (BE-5). */
-  async expiredHolds(nowIso: string): Promise<
-    Array<{
-      id: string;
-      propertyId: string;
-      roomTypeId: string;
-      arrivalDate: string;
-      departureDate: string;
-      /** A payment started for this hold (a redirect checkout the guest may still complete). */
-      paymentIntentId: string | null;
-      expiresAt: string;
-    }>
-  > {
-    const rows = await rawRows<{
-      id: string;
-      property_id: string;
-      room_type_id: string;
-      arrival_date: string;
-      departure_date: string;
-      payment_intent_id: string | null;
-      expires_at: string;
-    }>(
-      this.tx,
-      sql`select id, property_id, room_type_id, arrival_date::text, departure_date::text, payment_intent_id,
-            to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as expires_at
-          from booking_hold where org_id = ${this.orgId} and state = 'held' and expires_at <= ${nowIso}`,
+  async expiredHolds(nowIso: string): Promise<HeldRoom[]> {
+    return this.heldRooms(sql`state = 'held' and expires_at <= ${nowIso}`);
+  }
+
+  /**
+   * Holds whose guest went to pay and did not come back, when it is time to ask the service again:
+   * the nights of an offer are kept for days, and a page that was opened can be paid after the
+   * room was given back.
+   */
+  async paymentsToCheck(nowIso: string): Promise<HeldRoom[]> {
+    return this.heldRooms(
+      sql`payment_check_at <= ${nowIso} and payment_intent_id is not null and state <> 'converted'
+            and not (state = 'held' and expires_at <= ${nowIso})`,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      propertyId: r.property_id,
-      roomTypeId: r.room_type_id,
-      arrivalDate: r.arrival_date,
-      departureDate: r.departure_date,
-      paymentIntentId: r.payment_intent_id,
-      expiresAt: r.expires_at,
-    }));
+  }
+
+  private async heldRooms(where: ReturnType<typeof sql>): Promise<HeldRoom[]> {
+    const utc = (column: string) =>
+      sql`to_char(${sql.raw(column)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+    return rawRows<HeldRoom>(
+      this.tx,
+      sql`select id, property_id as "propertyId", room_type_id as "roomTypeId", arrival_date::text as "arrivalDate",
+            departure_date::text as "departureDate", state, payment_intent_id as "paymentIntentId",
+            ${utc("payment_started_at")} as "paymentStartedAt", ${utc("expires_at")} as "expiresAt"
+          from booking_hold where org_id = ${this.orgId} and ${where}`,
+    );
   }
 
   /** Abandoned checkouts with consent (spec 10 §10.5): guest details entered, no booking, hold gone. */
+  /**
+   * Checkouts that a guest left and asked to be written to about. The one of a quote is no such
+   * checkout: a quote has a reminder and an address of its own (spec 10 §10.5b).
+   */
   async abandoned(sinceIso: string): Promise<
     Array<{
       id: string;
@@ -592,7 +624,7 @@ export class DrizzleBookingEngineRepository {
       locale: string;
     }>(
       this.tx,
-      sql`select id, property_id, guest_enc, arrival_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
+      sql`select id, property_id, guest_enc, arrival_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and stay_quote_id is null and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
     );
     const out = [];
     for (const r of rows)

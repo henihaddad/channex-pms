@@ -682,16 +682,17 @@ export function CalendarGrid({
     const pid = focusProperty();
     router.push(`/calendar?view=year${pid ? `&propertyId=${pid}` : ""}`);
   };
-  /** "R" and the menu: a staff booking on the selected listing and nights, dates filled in. */
-  const newReservationHere = () => {
+  /** "R", "Q" and the menu: a staff booking, or a quote, on the selected listing and nights. */
+  const startHere = (path: "/reservations/new" | "/reservations/quotes/new") => {
     if (!current) return;
-    const property = selectedPlans[0]?.property ?? rows[current.r1]?.property;
+    const row = selectedPlans[0] ?? rows[current.r1];
     const q = new URLSearchParams({
       arrivalDate: dates[current.c1]!,
       departureDate: addDays(dates[current.c2]!, 1),
     });
-    if (property) q.set("propertyId", property.id);
-    router.push(`/reservations/new?${q.toString()}`);
+    if (row) q.set("propertyId", row.property.id);
+    if (row && "roomType" in row) q.set("roomTypeId", row.roomType.id);
+    router.push(`${path}?${q.toString()}`);
   };
   const focusPanel = (id: string) => {
     setMenu(null);
@@ -895,11 +896,12 @@ export function CalendarGrid({
     } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
       handled();
       pastePrice();
-    } else if (plain && /^[bomrpn]$/i.test(e.key)) {
+    } else if (plain && /^[bomrqpn]$/i.test(e.key)) {
       // the same verbs as the right-click menu, one letter each
       const k = e.key.toLowerCase();
       handled();
-      if (k === "r") newReservationHere();
+      if (k === "r") startHere("/reservations/new");
+      else if (k === "q") startHere("/reservations/quotes/new");
       else if (selected.length > 0) {
         if (k === "b") await writeSelection("restrictions", { stopSell: true });
         else if (k === "o") await writeSelection("restrictions", { stopSell: false });
@@ -1259,17 +1261,33 @@ export function CalendarGrid({
               return { left: (a - c) * colW + 4, width: (b - a + 1) * colW - 8 };
             };
             const reasons = (c: number): ReactNode =>
-              (reasonsAt.get(c) ?? []).map((b) => (
-                <span
-                  key={`${b.reason}-${b.site ?? ""}-${b.from}`}
-                  className="pointer-events-none absolute top-1/2 z-[4] -translate-y-1/2 truncate rounded-full border border-dashed border-border-control/60 bg-surface px-2.5 py-1 text-start text-[11px] whitespace-nowrap text-muted"
-                  style={place(b, c)}
-                  aria-hidden
-                  data-testid="closed-bar"
-                >
-                  {blockWords(b, L)}
-                </span>
-              ));
+              (reasonsAt.get(c) ?? []).map((b) =>
+                b.quoteId ? (
+                  // somebody may still say yes: from here to the offer they have
+                  <Link
+                    key={b.quoteId}
+                    href={`/reservations/quotes/${b.quoteId}`}
+                    className="absolute top-1/2 z-[4] -translate-y-1/2 truncate rounded-full border border-dashed border-accent bg-accent-soft px-2.5 py-1 text-start text-[11px] font-semibold whitespace-nowrap text-accent-soft-foreground hover:border-solid"
+                    style={place(b, c)}
+                    data-testid="quote-bar"
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onContextMenu={(e) => e.stopPropagation()}
+                    onMouseEnter={() => setHover(null)}
+                  >
+                    {blockWords(b, L)}
+                  </Link>
+                ) : (
+                  <span
+                    key={`${b.reason}-${b.site ?? ""}-${b.from}`}
+                    className="pointer-events-none absolute top-1/2 z-[4] -translate-y-1/2 truncate rounded-full border border-dashed border-border-control/60 bg-surface px-2.5 py-1 text-start text-[11px] whitespace-nowrap text-muted"
+                    style={place(b, c)}
+                    aria-hidden
+                    data-testid="closed-bar"
+                  >
+                    {blockWords(b, L)}
+                  </span>
+                ),
+              );
             const bars = (c: number): ReactNode =>
               (barsAt.get(c) ?? []).map((s) => {
                 const ch = channelName(s.otaName);
@@ -1646,6 +1664,7 @@ export function CalendarGrid({
               ["min", L.minStayMenu, "M", selected.length > 0],
               ["note", L.addNote, "N", selected.length > 0],
               ["new", L.newReservationHere, "R", true],
+              ["quote", L.newQuoteHere, "Q", true],
               ["copy", L.copyPrice, "⌘C", selected.length > 0],
               ["paste", L.pastePrice, "⌘V", selected.length > 0],
             ] as const
@@ -1661,8 +1680,7 @@ export function CalendarGrid({
                 aria-keyshortcuts={key.replace("⌘", "Meta+")}
                 className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start outline-none hover:bg-default focus-visible:bg-default focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:hover:bg-transparent"
                 onClick={() => {
-                  const keepsFocus =
-                    id === "price" || id === "min" || id === "note" || id === "new";
+                  const keepsFocus = ["price", "min", "note", "new", "quote"].includes(id);
                   closeMenu(!keepsFocus);
                   if (id === "price") focusPanel("panel-price");
                   else if (id === "min") focusPanel("panel-min-stay");
@@ -1671,7 +1689,8 @@ export function CalendarGrid({
                   else if (id === "open") void writeSelection("restrictions", { stopSell: false });
                   else if (id === "copy") copyPrice();
                   else if (id === "paste") pastePrice();
-                  else newReservationHere();
+                  else if (id === "quote") startHere("/reservations/quotes/new");
+                  else startHere("/reservations/new");
                 }}
               >
                 <span>{label}</span>

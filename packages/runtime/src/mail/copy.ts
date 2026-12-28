@@ -25,6 +25,17 @@ export interface GuestCopy {
   messageHeading: string;
   messageButton: string;
   messageNote: string;
+  /** The host's own price for one guest (spec 10 §10.5b): sent, changed, about to end. */
+  quoteSubject: string;
+  quoteText: string;
+  quoteChangedSubject: string;
+  quoteChangedText: string;
+  quoteEndsSubject: string;
+  quoteEndsText: string;
+  quoteUntil: string;
+  quoteButton: string;
+  quoteKept: string;
+  quoteNotKept: string;
 }
 
 export const GUEST: Record<"en" | "fr" | "es" | "pt" | "ar", GuestCopy> = {
@@ -52,6 +63,18 @@ export const GUEST: Record<"en" | "fr" | "es" | "pt" | "ar", GuestCopy> = {
     messageHeading: "A message about your stay",
     messageButton: "Answer on your guest page",
     messageNote: "Please answer there, so that your reply reaches us straight away.",
+    quoteSubject: "Your offer for {property}",
+    quoteText: "Hello {name}, thank you for asking. This is our offer for your stay at {property}.",
+    quoteChangedSubject: "Your new offer for {property}",
+    quoteChangedText:
+      "Hello {name}, we have changed our offer for your stay at {property}. This is how it is now.",
+    quoteEndsSubject: "Your offer for {property} ends soon",
+    quoteEndsText:
+      "Hello {name}, our offer for your stay at {property} is good until {until}. If you would like to come, you can book it now.",
+    quoteUntil: "Good until",
+    quoteButton: "See the offer",
+    quoteKept: "We are keeping these dates free for you until then.",
+    quoteNotKept: "These dates are not kept free, so somebody else can still book them first.",
   },
   fr: {
     linkHint: "Si le bouton ne fonctionne pas, ouvrez cette adresse :",
@@ -77,6 +100,20 @@ export const GUEST: Record<"en" | "fr" | "es" | "pt" | "ar", GuestCopy> = {
     messageHeading: "Un message sur votre séjour",
     messageButton: "Répondre sur votre page voyageur",
     messageNote: "Répondez là-bas, pour que votre message nous arrive tout de suite.",
+    quoteSubject: "Votre offre pour {property}",
+    quoteText:
+      "Bonjour {name}, merci de votre demande. Voici notre offre pour votre séjour à {property}.",
+    quoteChangedSubject: "Votre nouvelle offre pour {property}",
+    quoteChangedText:
+      "Bonjour {name}, nous avons modifié notre offre pour votre séjour à {property}. La voici.",
+    quoteEndsSubject: "Votre offre pour {property} se termine bientôt",
+    quoteEndsText:
+      "Bonjour {name}, notre offre pour votre séjour à {property} est valable jusqu’au {until}. Si vous souhaitez venir, vous pouvez réserver dès maintenant.",
+    quoteUntil: "Valable jusqu’au",
+    quoteButton: "Voir l’offre",
+    quoteKept: "Nous gardons ces dates libres pour vous jusque-là.",
+    quoteNotKept:
+      "Ces dates ne sont pas gardées pour vous : quelqu’un d’autre peut encore les réserver avant.",
   },
   es: {
     linkHint: "Si el botón no funciona, abra esta dirección:",
@@ -102,6 +139,19 @@ export const GUEST: Record<"en" | "fr" | "es" | "pt" | "ar", GuestCopy> = {
     messageHeading: "Un mensaje sobre su estancia",
     messageButton: "Responder en su página de huésped",
     messageNote: "Responda allí, por favor, para que su mensaje nos llegue enseguida.",
+    quoteSubject: "Su oferta para {property}",
+    quoteText:
+      "Hola, {name}: gracias por su consulta. Esta es nuestra oferta para su estancia en {property}.",
+    quoteChangedSubject: "Su nueva oferta para {property}",
+    quoteChangedText:
+      "Hola, {name}: hemos cambiado nuestra oferta para su estancia en {property}. Así queda ahora.",
+    quoteEndsSubject: "Su oferta para {property} termina pronto",
+    quoteEndsText:
+      "Hola, {name}: nuestra oferta para su estancia en {property} es válida hasta el {until}. Si quiere venir, ya puede reservarla.",
+    quoteUntil: "Válida hasta",
+    quoteButton: "Ver la oferta",
+    quoteKept: "Le guardamos estas fechas hasta entonces.",
+    quoteNotKept: "Estas fechas no están guardadas: otra persona puede reservarlas antes.",
   },
   pt: {
     linkHint: "Se o botão não funcionar, abra este endereço:",
@@ -127,6 +177,19 @@ export const GUEST: Record<"en" | "fr" | "es" | "pt" | "ar", GuestCopy> = {
     messageHeading: "Uma mensagem sobre a sua estadia",
     messageButton: "Responder na sua página de hóspede",
     messageNote: "Responda lá, por favor, para que a sua mensagem nos chegue logo.",
+    quoteSubject: "A sua oferta para {property}",
+    quoteText:
+      "Olá, {name}. Obrigado pelo seu contacto. Esta é a nossa oferta para a sua estadia em {property}.",
+    quoteChangedSubject: "A sua nova oferta para {property}",
+    quoteChangedText:
+      "Olá, {name}. Alterámos a nossa oferta para a sua estadia em {property}. Fica assim.",
+    quoteEndsSubject: "A sua oferta para {property} termina em breve",
+    quoteEndsText:
+      "Olá, {name}. A nossa oferta para a sua estadia em {property} é válida até {until}. Se quiser vir, já pode reservar.",
+    quoteUntil: "Válida até",
+    quoteButton: "Ver a oferta",
+    quoteKept: "Guardamos estas datas para si até lá.",
+    quoteNotKept: "Estas datas não estão guardadas: outra pessoa ainda as pode reservar primeiro.",
   },
   ar: {
     linkHint: "إذا لم يعمل الزر، افتحوا هذا العنوان:",
@@ -152,6 +215,17 @@ export const GUEST: Record<"en" | "fr" | "es" | "pt" | "ar", GuestCopy> = {
     messageHeading: "رسالة بخصوص إقامتكم",
     messageButton: "أجيبوا من صفحة الضيف",
     messageNote: "نرجو الرد من هناك حتى تصلنا رسالتكم فورًا.",
+    quoteSubject: "عرضكم الخاص للإقامة في {property}",
+    quoteText: "مرحبًا {name}، شكرًا على سؤالكم. هذا عرضنا لإقامتكم في {property}.",
+    quoteChangedSubject: "عرضكم الجديد للإقامة في {property}",
+    quoteChangedText: "مرحبًا {name}، عدّلنا عرضنا لإقامتكم في {property}، وهذا هو الآن.",
+    quoteEndsSubject: "عرضكم للإقامة في {property} ينتهي قريبًا",
+    quoteEndsText:
+      "مرحبًا {name}، عرضنا لإقامتكم في {property} صالح حتى {until}. إذا رغبتم في القدوم فيمكنكم الحجز الآن.",
+    quoteUntil: "صالح حتى",
+    quoteButton: "عرض التفاصيل",
+    quoteKept: "نحتفظ لكم بهذه التواريخ حتى ذلك الحين.",
+    quoteNotKept: "هذه التواريخ غير محجوزة لكم، وقد يحجزها شخص آخر قبلكم.",
   },
 };
 
@@ -328,6 +402,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "The guest of booking {reference}, {from} to {to}, has a payment link and has not paid by it. A word from you helps now. If they pay another way, record it on the booking.",
         button: "Open the booking",
       },
+      quote_accepted: {
+        subject: "{amount} booked: your quote for {property} was accepted",
+        text: "The guest took your quote for {from} to {to}. It is booking {reference} now, with the price you gave.",
+        button: "Open the booking",
+      },
+      paid_too_late: {
+        subject: "{amount} paid for {property}, but the dates are gone",
+        text: "A guest paid for {from} to {to} after their time was up, and those nights are taken by now. No booking was made. Give the money back in your payment service, where the payment is {reference}, or offer another home.",
+        button: "Open Financials",
+      },
       payment_by_hand: {
         subject: "Collect {amount} for {property}",
         text: "This payment of booking {reference}, {from} to {to}, is due and could not be collected online: {detail}. Collect it another way, then record it on the booking.",
@@ -477,6 +561,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Le voyageur de la réservation {reference}, du {from} au {to}, a reçu un lien de paiement et n’a pas encore payé. Un mot de votre part peut aider. S’il paie autrement, notez-le sur la réservation.",
         button: "Ouvrir la réservation",
       },
+      quote_accepted: {
+        subject: "{amount} réservés : votre devis pour {property} est accepté",
+        text: "Le voyageur a accepté votre devis du {from} au {to}. C’est maintenant la réservation {reference}, au prix que vous avez donné.",
+        button: "Ouvrir la réservation",
+      },
+      paid_too_late: {
+        subject: "{amount} payés pour {property}, mais les dates sont prises",
+        text: "Un voyageur a payé pour le {from} au {to} une fois son délai passé, et ces nuits sont prises entre-temps. Aucune réservation n’a été faite. Remboursez-le dans votre service de paiement, où le paiement porte la référence {reference}, ou proposez un autre logement.",
+        button: "Ouvrir Finances",
+      },
       payment_by_hand: {
         subject: "{amount} à encaisser pour {property}",
         text: "Ce paiement de la réservation {reference}, du {from} au {to}, est dû et n’a pas pu être encaissé en ligne : {detail}. Encaissez-le autrement, puis notez-le sur la réservation.",
@@ -623,6 +717,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         subject: "لم يُدفع بعد مبلغ {amount} عن {property}",
         text: "لدى ضيف الحجز {reference}، من {from} إلى {to}، رابط للدفع ولم يدفع به بعد. قد تفيد كلمة منكم الآن. وإذا دفع بطريقة أخرى فسجّلوا ذلك على الحجز.",
         button: "فتح الحجز",
+      },
+      quote_accepted: {
+        subject: "حجز بقيمة {amount}: قُبل عرض السعر الخاص بكم في {property}",
+        text: "قبل الضيف عرض السعر من {from} إلى {to}. وأصبح الحجز {reference} بالسعر الذي حددتموه.",
+        button: "فتح الحجز",
+      },
+      paid_too_late: {
+        subject: "دُفع مبلغ {amount} عن {property} لكن التواريخ لم تعد متاحة",
+        text: "دفع ضيف عن الفترة من {from} إلى {to} بعد انتهاء المهلة، وقد حُجزت هذه الليالي في الأثناء. لم يُنشأ أي حجز. أعيدوا المبلغ من خدمة الدفع لديكم، ومرجع الدفعة هو {reference}، أو اعرضوا سكنًا آخر.",
+        button: "فتح المالية",
       },
       payment_by_hand: {
         subject: "حصّلوا {amount} عن {property}",

@@ -100,6 +100,19 @@ export function moment(iso: string, timeZone: string, locale = "en"): string {
   }).format(new Date(iso));
 }
 
+/** "Sunday 4 October at 23:59": a deadline as somebody would say it, on the clock of the place. */
+export function longMoment(iso: string, timeZone: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(new Date(iso));
+}
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);

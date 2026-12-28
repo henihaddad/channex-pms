@@ -1707,6 +1707,80 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "bookQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "extendQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuote",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuoteForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuotes",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuotesEndingToday",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "previewQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "saveQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "sendQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "withdrawQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
     "file": "src/app/(console)/reservations/requests/requests.actions.ts",
     "export": "listRequests",
     "kind": "action",
@@ -2252,6 +2326,20 @@
     "export": "withdrawExtraAction",
     "kind": "action",
     "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/offer/[token]/offer.actions.ts",
+    "export": "bookOfferAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "stay_quote"
+  },
+  {
+    "file": "src/app/(guest)/offer/[token]/offer.actions.ts",
+    "export": "offerOpenedAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "stay_quote"
   },
   {
     "file": "src/app/(guest)/pay/[token]/pay.actions.ts",
@@ -2843,6 +2931,27 @@
     "wrapper": "withPermission.route",
     "permission": "property:create",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/quotes/[id]/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/api/v1/quotes/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/quotes/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:create"
   },
   {
     "file": "src/app/api/v1/registrations/file/route.ts",

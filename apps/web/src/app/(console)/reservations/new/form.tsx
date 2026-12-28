@@ -24,6 +24,7 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
+import Link from "@/components/link";
 import { controlClasses } from "@/components/ui/controls";
 import { day, money, stay } from "@/lib/format";
 
@@ -676,6 +677,27 @@ export function StaffBookingForm({
             {tr("cancel")}
           </LinkButton>
           <p className="text-xs text-muted">{tr("sideEffects")}</p>
+          {initial.kept ? null : (
+            <p className="border-t border-border pt-4 text-xs text-muted">
+              {tr("quoteHint")}{" "}
+              {/* what is typed so far goes along, but never an address or a telephone number */}
+              <Link
+                href={`/reservations/quotes/new?${new URLSearchParams({
+                  propertyId,
+                  roomTypeId,
+                  arrivalDate: arrival,
+                  departureDate: departure,
+                  adults,
+                  children,
+                  guest: fullName,
+                }).toString()}`}
+                className="font-semibold text-accent hover:underline"
+                data-testid="quote-instead"
+              >
+                {tr("quoteInstead")}
+              </Link>
+            </p>
+          )}
         </div>
       </Card>
     </form>

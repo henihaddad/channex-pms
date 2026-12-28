@@ -164,15 +164,18 @@ export function CheckoutForm({
                 placeholder={labels.requestsPlaceholder}
                 defaultValue={g?.requests ?? undefined}
               />
-              <label className="inline-flex items-center gap-2.5 text-[13px] text-muted">
-                <input
-                  type="checkbox"
-                  name="consent"
-                  defaultChecked={g?.consent ?? false}
-                  className="size-4 accent-accent"
-                />
-                {labels.consent}
-              </label>
+              {/* an offer has a reminder of its own, so there is nothing to agree to */}
+              {labels.consent ? (
+                <label className="inline-flex items-center gap-2.5 text-[13px] text-muted">
+                  <input
+                    type="checkbox"
+                    name="consent"
+                    defaultChecked={g?.consent ?? false}
+                    className="size-4 accent-accent"
+                  />
+                  {labels.consent}
+                </label>
+              ) : null}
             </div>
           </Section>
           <Section title={needsPayment ? labels.payment : undefined}>

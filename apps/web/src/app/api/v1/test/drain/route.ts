@@ -30,6 +30,7 @@ import {
   expireHolds,
   closeBillingPeriods,
   deliverPluginEvents,
+  deliverQuote,
   meterUsage,
   runDunning,
   runExports,
@@ -192,6 +193,7 @@ export const POST = publicRoute("test_hook", async (req) => {
   for (const e of later) await closeRemote(e);
   for (const e of [...events, ...later])
     if (e.type.startsWith("notify.")) await deliverNotice(messagingDeps, e);
+    else if (e.type === "quote.send") await deliverQuote(messagingDeps, e);
   const delivered = body.orgId ? await deliverOutbound(messagingDeps, body.orgId) : null;
   // spec 17: payouts queued by the console run here in tests; statements sweep on request
   const ownerDeps = {

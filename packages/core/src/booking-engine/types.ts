@@ -80,6 +80,8 @@ export interface QuoteDiscount {
 export interface Quote {
   currency: string;
   nights: number;
+  /** What each night costs before the discount; absent on quotes stored before it was kept. */
+  nightly?: Record<string, number>;
   roomMinor: number;
   extrasMinor: number;
   extras: Array<{ id: string; name: string; quantity: number; amountMinor: number }>;
@@ -94,6 +96,9 @@ export interface Quote {
   cityTaxMinor: number;
   totalMinor: number;
   dueNowMinor: number;
+  /** How the stay is paid for, for a page that says it in the guest's language. */
+  due?: "prepay" | "deposit" | "card_on_file" | "pay_at_property";
+  /** The same in English, for quotes stored before `due` existed and for the API. */
   dueNowLabel: string;
 }
 

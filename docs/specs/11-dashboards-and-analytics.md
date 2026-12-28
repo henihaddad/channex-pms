@@ -257,7 +257,8 @@ expense and payout that needs them, and every guest who still owes.
   numbers each carry the line behind them (arrivals with the check-in form done, same-day
   changeovers, units sold tonight, revenue against the same weekday last week); "Needs you" is
   one row per thing that names the booking, owner or property and carries the button that
-  clears it; "Arriving today" shows each guest's arrival time, form, balance and door-code
+  clears it, quotes that end today among them ([10 §10.5b](./10-booking-engine.md#105b-quotes));
+  "Arriving today" shows each guest's arrival time, form, balance and door-code
   state; Activity lists new, changed and cancelled bookings and alerts since yesterday; the next
   seven nights end with which nights are soft. Until the organization's first booking, and while
   its channel is not connected, Today is the first-run checklist instead. The month's KPIs and the

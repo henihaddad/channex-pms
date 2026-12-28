@@ -45,8 +45,10 @@ flowchart LR
 
 Requirements:
 
-- **BE-1** Availability and price shown must be the price charged. Taxes and fees
-  are itemised before payment, never revealed at the last step.
+- **BE-1** Availability and price shown must be the price charged, night by night: the
+  booking takes the prices that the hold was made with, also when the calendar changed
+  while the guest was typing. Taxes and fees are itemised before payment, never revealed
+  at the last step.
 - **BE-2** Restrictions are honoured in search: min/max stay, CTA/CTD, stop-sell,
   cut-off and release rules.
 - **BE-3** Multi-room and multi-room-type bookings in one transaction.
@@ -54,7 +56,9 @@ Requirements:
   plan configuration.
 - **BE-5** A **hold** (default 15 min) reserves inventory during checkout and
   releases automatically on abandonment. Holds count against availability so we
-  cannot double-sell the last room during a slow card entry.
+  cannot double-sell the last room during a slow card entry. Whoever takes a room counts
+  what is left while nobody else does, so of two guests who press at the same moment one is
+  told that the room is gone. Nobody's card is charged before the room is known to be there.
 - **BE-6** Idempotent submission — a double-clicked confirm button creates one
   booking.
 - **BE-7** Confirmation email in the guest's language with a portal magic link and
@@ -116,6 +120,12 @@ available" (pay-at-property rates still book); the demo's fake provider never ru
 - Refunds and cancellation fees are computed from the policy ([08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices),
   FOL-2 and FOL-3). A refund by the team needs step-up auth; a guest's own cancellation sends back
   what is theirs without anybody's help.
+- **Money never gets lost on the way.** A payment that was begun is asked about again, often at
+  first and for a week in all, whether or not the guest comes back from their bank. If it did
+  arrive, it becomes the booking they paid for as long as the nights are free; if somebody else has
+  them by now, finance is told at once how much came in for which nights and under which reference
+  (notice `paid_too_late`), because only a person can decide between another home and sending the
+  money back.
 - Multi-currency: display currency vs charge currency always stated explicitly.
 - The checkout ("Almost there") is numbered sections — who is staying, payment, and
   the guest ticking that they accept the rate's cancellation policy, written out
@@ -323,6 +333,69 @@ decided), migration `0035_stay_extras`. States: `requested` to `confirmed`, `dec
 
 *Not in this version:* paying for an extra online at the moment it is agreed (it goes on the bill),
 half hours, and prices that depend on the season.
+
+## 10.5b Quotes
+
+*Personas: the owner-operator and the `reservations_agent`, who answer "can you do something about
+the price?" on the telephone and by mail, and the guest who wants to think it over until tomorrow
+([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)). Status: shipped, 2026-12.*
+
+A quote is a price for one guest and one stay, behind a link. The guest opens it, sees the place,
+the dates and the sum, and books it in the ordinary checkout. The established tools freeze a quote
+when it is sent, so another price means another quote, and more time cannot be given
+([research](../research/2026-12-competitor-landscape.md#quotes-and-payment-links)). Here the link
+stays the same and the host can still change what is behind it. A listing needs no booking site for
+it. *Reservations → Quotes* (`/reservations/quotes`), `Q` or the menu on a night of the calendar,
+or *Send a quote instead* on the form for a new reservation, which takes over what was typed.
+
+- **QUO-1 The host decides.** The form starts from the listing's own direct price for the nights,
+  with its discounts, and says which of the host's own rules the stay breaks (a minimum stay, a
+  closed arrival, more guests than the plan is for). None of them stands in the way; only a night
+  that somebody else has cannot be offered. Then the other homes that are free on these dates are
+  one click away, with their prices. A price is typed, or five, ten or fifteen percent are taken
+  off. Extras of the listing can be added, or given for free, and the price is shared out over the
+  nights in proportion to what each is worth.
+- **QUO-2 Everything is on the screen before it goes.** The sum with taxes, what is paid when
+  booking (the listing's guarantee, nothing, a share or everything), until when the offer is good
+  and whether the dates are kept free are worked out while the host types.
+- **QUO-3 An offer ends with a day, not after some hours.** "Today", or one to fourteen days from
+  now, always until 23:59 at the listing and never past the day of arrival. The mail and the page
+  say the day.
+- **QUO-4 Keeping the dates free is a choice.** Kept nights are an ordinary hold (BE-5) that names
+  the quote: they are closed on every channel, and drawn on the calendar as *Quote for Clara* with
+  the way back to it. When the offer ends or is taken back, they go on sale again by themselves.
+  When they are not kept, the page says so, and it says so again when somebody else was faster.
+- **QUO-5 The same link, whatever changes.** Price, dates, home, extras or time can be changed after
+  the guest has the link, also after the offer has ended. The guest is written to again only if the
+  host wants that. A changed quote gets a hold of its own, so a checkout that was still open with
+  the old price ends instead of charging another sum. While the guest is paying nothing can be
+  changed.
+- **QUO-6 One way to a booking.** *Book this stay* leads to the checkout of §10.2, with the name
+  filled in and enough time to pay. The booking has the quoted price night by night, the extras on
+  the bill (a free one at 0) and the guest's language. A guest who said yes on the telephone is
+  booked by the team with one button, with the confirmation mail if they have an address.
+- **QUO-7 What became of it.** Sent, opened, reminded, accepted, ended, each with its moment.
+  *Opened* means a person's browser: a link preview and the team's own look do not count. One
+  reminder goes out in the last day of the offer, by day where the guest is going, and none when
+  the offer is for today only. Quotes that end today are a row in *Needs you* on the front page
+  ([11 §11.7](./11-dashboards-and-analytics.md#117-implementation-notes-m6-v05)), with whether they
+  were opened.
+- **QUO-8 Honest about the price.** Another price is crossed out only while the listing's booking
+  site is on and asks it for these very nights at the moment when the page is opened.
+- **QUO-9 The guest's page** `/offer/<token>` needs no sign-in, is not indexed and passes no referrer
+  on. In a chat the link unfolds with the place and the dates and names nobody. Accepted, ended,
+  taken back, gone and unknown each say so, and what the guest can do.
+
+Permissions: `booking:create` to make, change, extend, take back and book, `booking:read` to look.
+Guest, words and token are sealed; the guest is forgotten half a year after the offer ended. Data:
+`stay_quote`, and `booking_hold.stay_quote_id` with at most one live hold for a quote. Core decides
+(`booking-engine/stay-quotes.ts`), `packages/jobs/src/stay-quotes.ts` carries out; `quote.send`
+delivers the mail, `quotes.remind` runs every hour. API and assistant: `list_quotes`,
+`create_quote`, `update_quote` ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api));
+a quote for taken dates is refused with the names of the homes that are free.
+
+*Not in this version:* several homes to choose from in one quote, and a contract to sign with it
+(the house rules are signed in the online check-in, §10.6a).
 
 ## 10.6 Guest portal
 
@@ -569,7 +642,8 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   subtracts live holds next to bookings and blocks, so the decrement reaches every OTA through
   the ordinary push. Expiry is 15 minutes, swept every minute by `holds.expire`.
 - **Confirm (BE-6)** runs in three phases so no card call happens inside a tenant transaction:
-  claim the hold under the confirm button's idempotency key, talk to the `PaymentProvider`,
+  claim the hold under the confirm button's idempotency key and make sure that it still owns its
+  room (`keepHold`), talk to the `PaymentProvider`,
   then apply the booking on the one revision path (`applyDirectRevision`, shared with staff
   bookings). A second confirm with the same key returns the same booking; a decline keeps the
   hold and hands the guest a new attempt key. Everything the guest typed (names, email, phone,
@@ -593,8 +667,9 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   finds the checkout's payments by its price; a paid one answers with the Whop payment id,
   which is the folio payment's reference and what refunds use. A guest who paid and never came
   back still gets the booking: the hold sweep reads the payment of an expired hold before
-  giving the room back, converts a paid one at the price it quoted, and keeps one still being
-  paid for 30 minutes past its expiry.
+  giving the room back, converts a paid one at the price it quoted, keeps one still being
+  paid for 30 minutes past its expiry, and goes on asking about it for a week
+  (`booking_hold.payment_check_at`).
   *Deferred:* card-on-file vaulting through a SetupIntent (the guarantee is accepted, no
   instrument is stored in v0.6); multi-room bookings in one transaction (BE-3, one room type
   per hold today).

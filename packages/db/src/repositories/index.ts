@@ -163,6 +163,7 @@ export {
   type ScheduledPayment,
   type EngineSettings,
   type StorefrontProperty,
+  type HeldRoom,
   type HoldRow,
   activeHoldCounts,
 } from "./booking-engine.js";
@@ -217,3 +218,12 @@ export {
   type PaymentRequestRow,
   type StayMoney,
 } from "./payment-requests.js";
+export {
+  DrizzleStayQuoteRepository,
+  eraseOldQuoteGuests,
+  quotesEndingSoon,
+  type QuoteGuest,
+  type QuoteHold,
+  type StayQuoteRow,
+  type StayQuoteTerms,
+} from "./stay-quotes.js";

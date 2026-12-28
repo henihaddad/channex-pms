@@ -367,7 +367,10 @@ export function CalendarMonth({
             {here
               .filter((b) => dates.some((d) => shutBy(d) === b))
               .map((b) => (
-                <li key={`${b.reason}-${b.site ?? ""}-${b.from}`} className="flex gap-2">
+                <li
+                  key={`${b.reason}-${b.quoteId ?? b.site ?? ""}-${b.from}`}
+                  className="flex gap-2"
+                >
                   <span
                     className="mt-0.5 size-3 shrink-0 rounded-[3px] border border-default"
                     style={{ backgroundImage: HATCH }}
@@ -381,7 +384,16 @@ export function CalendarMonth({
                         locale,
                       )}
                     </bdi>{" "}
-                    <bdi className="text-muted">{blockWords(b, L)}</bdi>
+                    {b.quoteId ? (
+                      <Link
+                        href={`/reservations/quotes/${b.quoteId}`}
+                        className="font-semibold text-accent hover:underline"
+                      >
+                        {blockWords(b, L)}
+                      </Link>
+                    ) : (
+                      <bdi className="text-muted">{blockWords(b, L)}</bdi>
+                    )}
                   </span>
                 </li>
               ))}

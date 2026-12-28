@@ -395,6 +395,68 @@ export interface WaitingPayment {
   openedAt: string | null;
   remindedAt: string | null;
 }
+/** A price for one guest behind a link. */
+export interface StayQuote {
+  id: string;
+  propertyId: string;
+  home: string;
+  guest: string;
+  arrivalDate: string;
+  departureDate: string;
+  guests: number;
+  totalMinor: number;
+  currency: string;
+  /** "waiting for the guest", "booked", "taken back by the host", "its time is up" or "somebody else has the dates". */
+  state: string;
+  goodUntil: string;
+  datesKeptFree: boolean;
+  sentAt: string | null;
+  openedAt: string | null;
+  bookedAt: string | null;
+  reservationId: string | null;
+}
+export interface StayQuoteInput {
+  propertyId: string;
+  ratePlanId: string;
+  arrivalDate: string;
+  departureDate: string;
+  adults: number;
+  children?: number;
+  /** So many percent less than the listing's own direct price. */
+  percentOff?: number;
+  /** What all the nights cost together, before taxes and extras; beats `percentOff`. */
+  nightsMinor?: number;
+  /** By the names the listing sells them under. */
+  extras?: Array<{ name: string; quantity?: number; free?: boolean }>;
+  /** Paid when they book, 0 to 100; leave out for what the listing always asks for. */
+  payNowPercent?: number;
+  firstName: string;
+  surname?: string;
+  email?: string;
+  phone?: string;
+  language?: "en" | "fr" | "es" | "pt" | "ar";
+  /** Your own words above the offer. */
+  message?: string;
+  /** 3 unless given; 0 is until tonight. */
+  goodForDays?: number;
+  /** Closes the nights on every channel meanwhile; on unless switched off. */
+  keepDatesFree?: boolean;
+  remind?: boolean;
+  /** Writes to the guest in their language. Without it, pass the address on yourself. */
+  send?: boolean;
+}
+export interface MadeQuote {
+  quoteId: string;
+  url: string | null;
+  sent: boolean;
+  totalMinor: number;
+  payWhenBookingMinor: number;
+  currency: string;
+  /** What the listing's booking site asks for the same nights right now; null when it is off or would not sell them. */
+  bookingSiteAsksMinor: number | null;
+  goodUntil: string;
+  datesKeptFree: boolean;
+}
 /** Somebody whose answers are not complete: which ones, never what was answered. */
 export interface MissingAnswers {
   guest: string;
@@ -932,6 +994,29 @@ export function createClient(opts: ClientOptions) {
     payments: {
       /** Links that guests were sent and did not pay yet, the longest waiting first. */
       waiting: () => call<{ payments: WaitingPayment[] }>("GET", "/api/v1/payment-requests"),
+    },
+    quotes: {
+      /** Those that wait for an answer, the one that ends next first; `all` also shows the rest. */
+      list: (q: { show?: "waiting" | "all"; propertyId?: string } = {}) =>
+        call<{ quotes: StayQuote[] }>("GET", "/api/v1/quotes", undefined, strings(q)),
+      /** A price for one guest. Refused with `taken` when a night is gone; the detail names free homes. */
+      create: (input: StayQuoteInput) => call<MadeQuote>("POST", "/api/v1/quotes", input),
+      /** More time, the same email again, taking it back, or booking it for the guest. */
+      update: (
+        id: string,
+        propertyId: string,
+        step:
+          | { action: "extend"; days?: number }
+          | { action: "send_again" | "withdraw" }
+          | { action: "book"; confirmEmail?: boolean },
+      ) =>
+        call<{
+          quoteId: string;
+          state: string;
+          goodUntil: string;
+          datesKeptFree: boolean;
+          reservationId: string | null;
+        }>("POST", `/api/v1/quotes/${id}`, { propertyId, ...step }),
     },
     conversations: {
       list: (q: { filter?: string; propertyId?: string; q?: string; limit?: number } = {}) =>

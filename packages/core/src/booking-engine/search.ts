@@ -1,3 +1,4 @@
+import type { RestrictionValues } from "../inventory/ari.js";
 import { LocalDate } from "../shared/local-date.js";
 import { checkSellable } from "../operations/staff-booking.js";
 import type { DirectDiscount } from "../pricing/direct-discounts.js";
@@ -12,6 +13,11 @@ import type {
   SearchableRoomType,
   TaxRules,
 } from "./types.js";
+
+/** A night's price for this many people: the plan's own for the party, or the one for two. */
+export function rateForParty(values: RestrictionValues, party: number): number | undefined {
+  return values.rates?.[party] ?? values.rates?.[Math.min(party, 2)] ?? values.rate;
+}
 
 /**
  * BE-2/BE-4: search reads our own ARI. A room type × rate plan is offered only
@@ -38,7 +44,7 @@ export function searchOffers(
     if (!Number.isFinite(available) || available < 1) continue;
     for (const rp of rt.ratePlans) {
       const priced = rp.cells.map((c) => {
-        const rate = c.values.rates?.[party] ?? c.values.rates?.[Math.min(party, 2)];
+        const rate = rateForParty(c.values, party);
         return rate === undefined ? c : { ...c, values: { ...c.values, rate } };
       });
       const check = checkSellable({
@@ -218,6 +224,7 @@ export function quote(input: {
   return {
     currency: input.offer.currency,
     nights: input.offer.nights,
+    nightly: input.offer.nightly,
     roomMinor: input.offer.roomMinor,
     extrasMinor,
     extras,
@@ -229,6 +236,7 @@ export function quote(input: {
     cityTaxMinor,
     totalMinor,
     dueNowMinor: dueNow,
+    due: g.kind === "deposit_fixed" || g.kind === "deposit_percent" ? "deposit" : g.kind,
     dueNowLabel: label,
   };
 }

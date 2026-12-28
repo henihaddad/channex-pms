@@ -7,6 +7,16 @@ import { GUEST, TEAM } from "./copy.js";
 const APP = "https://pms.example";
 const ICS = "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n";
 
+const QUOTE = {
+  name: "Clara",
+  property: "Chiado Loft",
+  arrival: "2027-07-10",
+  departure: "2027-07-17",
+  total: "€1,100",
+  until: "Friday 1 January at 14:00",
+  url: `${APP}/offer/abc`,
+};
+
 /** Every mail the product sends, with the values its caller passes. */
 const MAILS: Record<string, Record<string, string>> = {
   booking_confirmation: {
@@ -32,6 +42,9 @@ const MAILS: Record<string, Record<string, string>> = {
     body: "Hello Clara,\n\nThe tram stops 50 metres away.\nLine 28.",
     portalUrl: `${APP}/guest?token=abc`,
   },
+  quote_offer: { ...QUOTE, words: "Dear Clara,\n\nthe terrace is yours for the whole week." },
+  quote_changed: QUOTE,
+  quote_reminder: { ...QUOTE, kept: "yes" },
   magic_link: { token: "t0k/en" },
   invitation: { org: "Casa Atlântico", token: "t1", orgId: "o1" },
   owner_statement: {

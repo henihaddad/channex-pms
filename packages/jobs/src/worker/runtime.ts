@@ -86,6 +86,7 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { deliverQuote, forgetOldQuotes, remindOfQuotes } from "../stay-quotes.js";
 import { tellOfUnmappedBooking } from "../unmapped.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
@@ -623,6 +624,14 @@ export async function runSystemJob(
       if (r.paid > 0) log.info(r, "payments.check.run");
       return;
     }
+    case "quote.send":
+      await deliverQuote(d.engine, data as DomainEvent);
+      return;
+    case "quotes.remind": {
+      const n = await remindOfQuotes(d.engine);
+      if (n > 0) log.info({ sent: n }, "quotes.remind.run");
+      return;
+    }
     case "holds.abandoned": {
       let sent = 0;
       for (const o of await withoutTenant(db, (tx) =>
@@ -691,6 +700,7 @@ export async function runSystemJob(
         "retention.purge": async () => ({
           ...(await purgeCardMetadata({ db, clock: w.clock, log })),
           ...(await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log })),
+          quotes: await forgetOldQuotes({ db, clock: w.clock }),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -706,7 +716,8 @@ export async function runSystemJob(
       const r = await purgeCardMetadata({ db, clock: w.clock, log });
       const answers = await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log });
       const calendarEntries = await forgetOldCalendarEntries(d.calendars);
-      log.info({ ...r, ...answers, calendarEntries }, "retention.purge.run");
+      const quotes = await forgetOldQuotes({ db, clock: w.clock });
+      log.info({ ...r, ...answers, calendarEntries, quotes }, "retention.purge.run");
       return;
     }
     case "audit.verify": {
@@ -751,6 +762,7 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   // every hour, because it is morning somewhere: each listing is served in its own daytime
   { name: "payments.collect", pattern: "5 * * * *" },
   { name: "payments.check", every: 300_000 },
+  { name: "quotes.remind", pattern: "15 * * * *" },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

@@ -19,6 +19,18 @@ export const guestDay = (language: AutopilotLanguage, iso: string): string =>
     timeZone: "UTC",
   }).format(new Date(`${iso}T00:00:00Z`));
 
+/** "Friday 1 January at 14:00", on the clock of the place it is about. */
+export const guestMoment = (language: AutopilotLanguage, iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat(GUEST_LOCALES[language], {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(new Date(iso));
+
 /** "15:00 (3 pm)": both ways of telling the time are in use among people who write English. */
 export const englishTime = (time: string): string => {
   const [h = 0, m = 0] = time.split(":").map(Number);

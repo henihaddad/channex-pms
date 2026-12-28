@@ -14,6 +14,7 @@ import {
 import { organization, property } from "./identity.js";
 import { roomType, ratePlan } from "./inventory.js";
 import { booking } from "./reservations.js";
+import { stayQuote } from "./stay-quotes.js";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
 const now = () => sql`now()`;
@@ -86,6 +87,11 @@ export const bookingHold = pgTable(
     idempotencyKey: text("idempotency_key"),
     bookingId: uuid("booking_id"),
     paymentIntentId: text("payment_intent_id"),
+    /** When the guest last went to pay, and when to ask the service what became of it. */
+    paymentStartedAt: ts("payment_started_at"),
+    paymentCheckAt: ts("payment_check_at"),
+    /** The offer it keeps the nights for, or that is being paid (spec 10 §10.5b). */
+    stayQuoteId: uuid("stay_quote_id").references(() => stayQuote.id),
     /** Abandonment recovery (spec 10 §10.5): one mail per abandoned checkout, never more. */
     recoveryMailedAt: ts("recovery_mailed_at"),
     createdAt: ts("created_at").notNull().default(now()),
@@ -94,6 +100,13 @@ export const bookingHold = pgTable(
   (t) => [
     index("booking_hold_room_type_idx").on(t.roomTypeId, t.state, t.expiresAt),
     uniqueIndex("booking_hold_idempotency_idx").on(t.orgId, t.idempotencyKey),
+    index("booking_hold_payment_check_idx")
+      .on(t.paymentCheckAt)
+      .where(sql`${t.paymentCheckAt} is not null`),
+    // an offer has one hold at a time: an older one is given up when its price changes
+    uniqueIndex("booking_hold_stay_quote_uq")
+      .on(t.stayQuoteId)
+      .where(sql`${t.state} = 'held'`),
   ],
 );
 

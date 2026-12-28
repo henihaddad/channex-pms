@@ -20,7 +20,14 @@ export interface RenderedMail {
 }
 
 const PRODUCT = "OTAbridge";
-const GUEST_TEMPLATES = new Set(["booking_confirmation", "booking_abandoned", "guest_message"]);
+const GUEST_TEMPLATES = new Set([
+  "booking_confirmation",
+  "booking_abandoned",
+  "guest_message",
+  "quote_offer",
+  "quote_changed",
+  "quote_reminder",
+]);
 
 const language = (locale: string): string => locale.toLowerCase().split(/[-_]/)[0] ?? "en";
 
@@ -98,6 +105,33 @@ function guestContent(mail: Mail, c: GuestCopy, v: Record<string, string>): Mail
         button: button(c.abandonedButton),
         notes: [c.abandonedNote],
       };
+    case "quote_offer":
+    case "quote_changed":
+    case "quote_reminder": {
+      const own = (mail.params.words ?? "").split(/\n{2,}/).filter((p) => p.trim() !== "");
+      const [subject, text] =
+        mail.template === "quote_offer"
+          ? [c.quoteSubject, c.quoteText]
+          : mail.template === "quote_changed"
+            ? [c.quoteChangedSubject, c.quoteChangedText]
+            : [c.quoteEndsSubject, c.quoteEndsText];
+      return {
+        subject: fill(subject, v),
+        heading: fill(subject, v),
+        // the host's own words, already in the guest's language, stand instead of ours
+        paragraphs: own.length > 0 ? own : [fill(text, v)],
+        facts: (
+          [
+            [c.arrival, v.arrival],
+            [c.departure, v.departure],
+            [c.total, v.total],
+            [c.quoteUntil, v.until],
+          ] as [string, string | undefined][]
+        ).filter((f): f is [string, string] => Boolean(f[1])),
+        button: button(c.quoteButton),
+        notes: [mail.params.kept ? c.quoteKept : c.quoteNotKept],
+      };
+    }
     case "guest_message":
       return {
         subject: fill(c.messageSubject, v),

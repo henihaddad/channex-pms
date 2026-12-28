@@ -97,7 +97,8 @@
       "toggleBody": "Les raccourcis sans ⌘ ni Ctrl réagissent à une seule touche. Désactivez-les si vous utilisez la saisie vocale ou appuyez sur des touches par accident. ⌘K continue de fonctionner.",
       "toggleLabel": "Utiliser les raccourcis à une touche sur cet appareil",
       "toggleOn": "Les raccourcis à une touche sont activés.",
-      "toggleOff": "Les raccourcis à une touche sont désactivés."
+      "toggleOff": "Les raccourcis à une touche sont désactivés.",
+      "bookOrQuote": "Nouvelle réservation / nouveau devis pour ces nuits"
     },
     "contactSupport": "Accès support et diagnostic",
     "account": "Compte",
@@ -391,7 +392,8 @@
           "expiringCards": "Voir les cartes",
           "alert": "Ouvrir l'alerte",
           "doubleBooking": "Trouver une solution",
-          "calendarUnreadable": "Vérifier le lien"
+          "calendarUnreadable": "Vérifier le lien",
+          "quote": "Voir le devis"
         },
         "doubleBooking": "{property} est réservé deux fois",
         "doubleBookingSub": "À partir du {day} · quelqu’un a besoin d’un autre lit",
@@ -399,7 +401,12 @@
         "doubleBookingMoreSub": "La première : {property}, à partir du {day}",
         "calendarUnreadable": "Le calendrier de {site} est illisible",
         "calendarUnreadableMore": "{n} calendriers d’autres sites sont illisibles",
-        "calendarUnreadableSub": "{property} · les réservations faites là-bas ne ferment plus vos nuits"
+        "calendarUnreadableSub": "{property} · les réservations faites là-bas ne ferment plus vos nuits",
+        "quote": "Le devis pour {guest} expire aujourd'hui",
+        "quoteMore": "{n} devis expirent aujourd'hui",
+        "quoteOpened": "{home}, {dates}. Le devis a été ouvert, mais reste sans réponse.",
+        "quoteNotOpened": "{home}, {dates}. Le devis n'a pas encore été ouvert.",
+        "quoteMoreSub": "Le premier concerne {home}, {dates}"
       },
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
       "from": "dès {time}",
@@ -1091,7 +1098,7 @@
     "listingsCount": "{n, plural, one {# logement} other {# logements}}",
     "trickDrag": "**Glissez** sur des nuits pour les sélectionner · [Maj] + clic étend · [⌘] + clic ajoute une autre plage, même sur un autre logement",
     "trickType": "**Tapez un nombre** avec des nuits sélectionnées pour fixer le prix, [↵] enregistre · [B] bloque · [O] ouvre · [M] séjour minimum · [N] note",
-    "trickMenu": "**Clic droit** sur une nuit, ou [Maj] + [F10], pour toutes les actions · [R] crée une réservation sur ces dates",
+    "trickMenu": "**Clic droit** sur une nuit, ou [Maj] + [F10], pour toutes les actions · [R] crée une réservation sur ces dates, [Q] un devis",
     "trickHeader": "**Cliquez un en-tête de jour** pour sélectionner cette nuit partout · cliquez un nom de logement pour sélectionner toute sa ligne",
     "trickKeys": "Calendrier sélectionné : [←] [→] avance d'une semaine · [T] aujourd'hui · [1]–[4] change la période · [Y] l'année · [?] montre ces astuces",
     "trickCopy": "[⌘C] copie le prix d'une nuit, [⌘V] le colle sur la sélection · [⌘Z] annule le dernier enregistrement",
@@ -1235,7 +1242,10 @@
     "block_calendar_link": "Pris sur un autre site",
     "block_rebooking": "Gardé pour un voyageur",
     "takenOn": "Pris sur {site}",
-    "takenWith": "{site} est occupé"
+    "takenWith": "{site} est occupé",
+    "block_quote": "Gardé pour un devis",
+    "newQuoteHere": "Nouveau devis ici",
+    "quoteFor": "Devis pour {guest}"
   },
   "channels": {
     "title": "Canaux",
@@ -1855,7 +1865,9 @@
       "rulesToday": "aujourd’hui",
       "rulesAsk": "Les demander au voyageur à ces dates",
       "rulesByLink": "Par un lien de paiement, envoyé à son adresse e-mail dans sa langue.",
-      "rulesByHand": "Sans adresse e-mail ou sans service de paiement, quelqu’un de votre équipe est prévenu le jour même."
+      "rulesByHand": "Sans adresse e-mail ou sans service de paiement, quelqu’un de votre équipe est prévenu le jour même.",
+      "quoteInstead": "Envoyer plutôt un devis",
+      "quoteHint": "Le voyageur hésite encore ? Un devis garde les nuits libres et lui permet de réserver lui-même."
     },
     "errors": {
       "checkFields": "Vérifiez les champs signalés ci-dessous.",
@@ -3341,9 +3353,9 @@
     "emailHint": "La confirmation et votre espace séjour arrivent ici",
     "requestsPlaceholder": "Heure d'arrivée, allergies, un lit bébé…",
     "paymentTitle": "2 · Paiement",
-    "payLinePart": "{due} maintenant ({label}). Le reste, {rest}, est réglé plus tard selon les conditions de la réservation. Les cartes sont traitées par le prestataire de paiement ; nous ne voyons jamais le numéro.",
+    "payLinePart": "{due} maintenant. Le reste, {rest}, est réglé plus tard selon les conditions de la réservation. Les cartes sont traitées par le prestataire de paiement ; nous ne voyons jamais le numéro.",
     "payLineFull": "{due} maintenant, tout le séjour. Les cartes sont traitées par le prestataire de paiement ; nous ne voyons jamais le numéro.",
-    "payLineNothing": "Rien n'est débité maintenant : {label}.",
+    "payLineNothing": "Rien n’est débité maintenant. Le séjour, {total}, est réglé plus tard selon les conditions de la réservation.",
     "acceptTerms": "J'accepte les conditions d'annulation du tarif {rate} : {policy}",
     "policyFlexible": "gratuite jusqu'au {date}, puis {fee} reste dû.",
     "feeAll": "tout le séjour",
@@ -3365,7 +3377,11 @@
       "code": "Code {code}"
     },
     "insteadOf": "au lieu de",
-    "codeBeaten": "Votre séjour bénéficie déjà d’une remise au moins égale à celle du code {code} : il reste donc inutilisé."
+    "codeBeaten": "Votre séjour bénéficie déjà d’une remise au moins égale à celle du code {code} : il reste donc inutilisé.",
+    "included": "Compris",
+    "holdUntilDay": "Nous gardons ces dates pour vous jusqu’au {when}.",
+    "offerExpired": "Le temps prévu pour réserver est passé. Revenez à votre offre pour réessayer.",
+    "backToOffer": "Retour à votre offre"
   },
   "guest": {
     "title": "Votre séjour",
@@ -6791,6 +6807,269 @@
       "label": "Dites pour quoi c’est, pour la facture et pour le voyageur.",
       "no_address": "Cette réservation n’a pas d’adresse e-mail. Créez un lien et donnez-le vous-même au voyageur.",
       "failed": "Cela n’a pas fonctionné. Rechargez la page et réessayez."
+    }
+  },
+  "quotes": {
+    "title": "Devis",
+    "one": "Devis",
+    "reservations": "Réservations",
+    "lead": "Un prix à vous pour un voyageur, derrière un lien. Vous pouvez le changer après l’envoi, et le lien reste le même.",
+    "new": "Nouveau devis",
+    "newLead": "Il part de votre prix en direct. Rien ne part avant l’enregistrement.",
+    "newCrumb": "Nouveau",
+    "change": "Modifier le devis",
+    "changeLead": "Le voyageur garde le même lien et y voit la nouvelle offre.",
+    "changeCrumb": "Modifier",
+    "noHomes": "Il n’y a encore rien à proposer",
+    "noHomesHint": "Un devis a besoin d’un logement avec un plan tarifaire.",
+    "addHome": "Ajouter un logement",
+    "none": "Pas encore de devis",
+    "noneHint": "Quelqu’un demande un prix par e-mail ou au téléphone ? Envoyez-lui une offre à votre prix, gardez les dates libres pendant sa réflexion, et laissez-le réserver en un clic.",
+    "waiting": "En attente d’une réponse",
+    "noneWaiting": "Personne n’a d’offre en cours pour le moment.",
+    "answered": "Répondus ou terminés",
+    "nobody": "Un voyageur",
+    "guests": "{n, plural, one {# voyageur} other {# voyageurs}}",
+    "adults": "{n, plural, one {# adulte} other {# adultes}}",
+    "children": "{n, plural, one {# enfant} other {# enfants}}",
+    "toReservation": "Ouvrir la réservation",
+    "quoteFor": "Devis pour {guest}",
+    "standing": {
+      "open": "Envoyé",
+      "opened": "Ouvert",
+      "accepted": "Réservé",
+      "ended": "Délai passé",
+      "gone": "Dates prises",
+      "withdrawn": "Retiré"
+    },
+    "line": {
+      "sent": "Envoyé il y a {ago}, pas encore ouvert",
+      "opened": "Ouvert il y a {ago}",
+      "accepted": "Réservé le {date}.",
+      "until": "valable jusqu’au {when}",
+      "kept": "dates gardées libres",
+      "onSale": "dates toujours en vente"
+    },
+    "form": {
+      "where": "1 · Où et quand",
+      "home": "Logement",
+      "sleeps": "{home} ({n} couchages)",
+      "arrival": "Arrivée",
+      "departure": "Départ",
+      "adults": "Adultes",
+      "children": "Enfants",
+      "price": "2 · Prix",
+      "nights": "{n, plural, one {La nuit, en {currency}} other {Les # nuits, en {currency}}}",
+      "nightsBefore": "Les nuits, en {currency}",
+      "asSite": "Votre prix en direct",
+      "off": "{percent} de moins",
+      "priceHint": "Choisissez d’abord les dates : votre prix en direct s’affiche ici.",
+      "aNight": "{price} la nuit",
+      "likeSite": "votre prix en direct",
+      "below": "{percent} de moins que votre prix en direct ({price})",
+      "above": "{percent} de plus que votre prix en direct ({price})",
+      "extras": "Extras",
+      "per": {
+        "stay": "{price}",
+        "night": "{price} par nuit",
+        "person": "{price} par personne"
+      },
+      "extra": {
+        "no": "Non compris",
+        "charged": "En plus",
+        "free": "Offert"
+      },
+      "pay": "Payé au moment du oui",
+      "payHint": "Le reste est réglé plus tard : par un lien de paiement, ou comme vous en convenez.",
+      "payPart": "{percent} du total",
+      "pays": {
+        "listing": "Ce que ce logement demande toujours",
+        "nothing": "Rien pour l’instant",
+        "all": "Tout"
+      },
+      "noPayments": "Aucun service de paiement n’est connecté : rien ne peut être payé en ligne.",
+      "connect": "En connecter un",
+      "guest": "3 · Le voyageur",
+      "name": "Prénom",
+      "surname": "Nom",
+      "email": "E-mail",
+      "phone": "Téléphone",
+      "words": "Quelques mots de votre part",
+      "wordsExample": "C’était un plaisir de vous parler. Comme promis, la maison avec le petit-déjeuner compris.",
+      "wordsHint": "Ils se trouvent au-dessus de l’offre et dans l’e-mail.",
+      "language": "L’e-mail est écrit en",
+      "howLong": "4 · Combien de temps c’est valable",
+      "goodFor": "Valable pendant",
+      "asItIs": "Aussi longtemps que maintenant",
+      "days": "{n, plural, one {# jour} other {# jours}}",
+      "keepFree": "Garder les dates libres jusque-là",
+      "keepFreeOn": "Elles se ferment sur tous les canaux, et se rouvrent toutes seules si le voyageur ne réserve pas.",
+      "keepFreeOff": "Les dates restent en vente. Si quelqu’un d’autre les réserve avant, l’offre le dit.",
+      "remind": "Le relancer une fois, le dernier jour",
+      "remindHint": "Par e-mail, et seulement tant que l’offre est valable et pas encore réservée.",
+      "send": "Enregistrer et envoyer par e-mail",
+      "self": "Enregistrer, j’envoie le lien moi-même",
+      "sendChange": "Enregistrer et prévenir le voyageur par e-mail",
+      "selfChange": "Enregistrer sans e-mail",
+      "saving": "Enregistrement…",
+      "cancel": "Annuler",
+      "later": "Vous pouvez tout changer après, et le lien du voyageur reste le même.",
+      "sameLink": "Le lien du voyageur reste le même. Un paiement ouvert avec l’ancien prix s’arrête.",
+      "today": "aujourd’hui seulement"
+    },
+    "sees": {
+      "title": "Ce que reçoit le voyageur",
+      "of": "Ce que reçoit {guest}",
+      "pickDates": "Choisissez les dates pour voir l’offre.",
+      "until": "Valable jusqu’au {when}.",
+      "kept": "Les dates sont gardées libres jusque-là.",
+      "notKept": "Les dates restent en vente jusqu’à la réservation.",
+      "taken": "Ces dates sont prises : il n’y a encore rien à envoyer."
+    },
+    "dates": {
+      "free": "{n, plural, one {Libre cette nuit-là.} other {Libre les # nuits.}}",
+      "taken": "{n, plural, one {Cette nuit est prise :} other {Ces nuits sont prises :}}",
+      "others": "Libres à toutes ces dates, pour autant de personnes :",
+      "noOthers": "Aucun autre logement n’est libre à toutes ces dates. Essayez d’autres dates.",
+      "refused": "Vos propres règles ne vendraient pas ce séjour :",
+      "allTheSame": "Vous pouvez le proposer quand même.",
+      "why": {
+        "price": "toutes les nuits n’ont pas de prix",
+        "guests": "il accepte {n, plural, one {# voyageur} other {# voyageurs}} au plus",
+        "min_stay": "il demande au moins {n, plural, one {# nuit} other {# nuits}}",
+        "max_stay": "il accepte {n, plural, one {# nuit} other {# nuits}} au plus",
+        "arrival": "personne ne peut arriver ce jour-là",
+        "departure": "personne ne peut partir ce jour-là",
+        "closed": "une nuit est fermée à la vente"
+      }
+    },
+    "sums": {
+      "nights": "{n, plural, one {# nuit} other {# nuits}}",
+      "included": "Compris",
+      "vat": "TVA",
+      "cityTax": "Taxe de séjour",
+      "total": "Total",
+      "now": "Au moment du oui",
+      "later": "Plus tard",
+      "insteadOf": "Au lieu de",
+      "nothing": "Rien"
+    },
+    "outcome": {
+      "sent": "L’offre part vers {guest}. Elle est valable jusqu’au {until}.",
+      "saved": "Enregistré. Copiez le lien et donnez-le à {guest}. L’offre est valable jusqu’au {until}.",
+      "again": "L’offre repart vers {guest}.",
+      "extended": "{guest} a maintenant jusqu’au {until}.",
+      "withdrawn": "L’offre est retirée, et son lien le dit."
+    },
+    "stands": {
+      "kept": "En attente de {guest} jusqu’au {until}. Les dates sont gardées libres jusque-là.",
+      "onSale": "En attente de {guest} jusqu’au {until}. Les dates sont toujours en vente : elles vont au premier qui réserve.",
+      "paying": "{guest} est en train de payer. L’offre ne peut pas changer avant la fin du paiement, ou avant une demi-heure.",
+      "accepted": "{guest} a dit oui. Le séjour est réservé.",
+      "ended": "Le délai est passé, et {guest} n’a pas réservé. Donnez-lui plus de temps, et le même lien fonctionne à nouveau.",
+      "gone": "Quelqu’un d’autre a pris ces dates, car elles n’étaient pas gardées libres. Le lien du voyageur le dit.",
+      "withdrawn": "Vous avez retiré cette offre. Modifiez-la et enregistrez : le même lien fonctionne à nouveau."
+    },
+    "story": {
+      "made": "Écrit le {when}",
+      "madeBy": "Écrit par {name} le {when}",
+      "sent": "Envoyé le {when}",
+      "opened": "Ouvert par le voyageur le {when}",
+      "reminded": "Relancé le {when}",
+      "accepted": "Réservé le {when}"
+    },
+    "page": {
+      "stands": "Où en est ce devis",
+      "gets": "L’offre",
+      "words": "Vos mots",
+      "link": "Le lien du voyageur",
+      "address": "Adresse",
+      "copy": "Copier le lien",
+      "copied": "Copié",
+      "send": "Renvoyer",
+      "sending": "Envoi…",
+      "see": "Voir ce que voit le voyageur",
+      "noAddress": "Il n’y a pas d’adresse e-mail : donnez-lui le lien vous-même."
+    },
+    "steps": {
+      "title": "Ce que vous pouvez faire",
+      "change": "Le modifier",
+      "offerElse": "Proposer d’autres dates ou un autre logement",
+      "changeHint": "Prix, dates, logement, tout. Le lien reste le même.",
+      "more": "Plus de temps",
+      "again": "Le proposer encore pendant",
+      "give": "Accorder",
+      "book": "C’est oui : le réserver",
+      "bookTitle": "Réserver ce séjour pour {guest} ?",
+      "bookBody": "La réservation est créée au prix de cette offre, sans paiement. Vous pourrez en demander un sur la réservation.",
+      "bookMail": "Lui envoyer la confirmation par e-mail",
+      "bookConfirm": "Réserver",
+      "notYet": "Pas encore",
+      "back": "Retirer l’offre",
+      "backTitle": "Retirer cette offre ?",
+      "backBody": "Son lien dira alors que l’offre n’existe plus.",
+      "backBodyKept": "Les dates se rouvrent sur tous les canaux, et le lien dira que l’offre n’existe plus.",
+      "backConfirm": "La retirer",
+      "keep": "La garder"
+    },
+    "problems": {
+      "dates": "Choisissez une arrivée à partir d’aujourd’hui, et un départ après elle.",
+      "price": "Il n’y a pas de prix de départ. Saisissez ce que coûtent les nuits en tout, par exemple 480.",
+      "guest": "Dites pour qui c’est : un prénom suffit.",
+      "taken": "Quelqu’un a pris une de ces nuits entre-temps. Choisissez d’autres dates ou un autre logement.",
+      "no_address": "Saisissez une adresse e-mail complète, ou enregistrez l’offre et donnez le lien vous-même.",
+      "paying": "Le voyageur est en train de payer : rien ne change pendant ce temps. Réessayez après son paiement, ou dans une demi-heure.",
+      "accepted": "Le voyageur a déjà réservé cette offre.",
+      "withdrawn": "L’offre a été retirée. Modifiez-la et enregistrez pour la proposer à nouveau.",
+      "ended": "Le délai de cette offre est passé. Donnez d’abord plus de temps au voyageur.",
+      "failed": "Cela n’a pas fonctionné. Rechargez la page et réessayez."
+    }
+  },
+  "offer": {
+    "title": "Votre offre",
+    "secure": "Page sécurisée",
+    "for": "Une offre pour {name}",
+    "forYou": "Une offre pour vous",
+    "writes": "{host} vous écrit",
+    "yours": "Votre offre",
+    "sums": {
+      "now": "À payer à la réservation",
+      "later": "Plus tard",
+      "nothing": "Rien"
+    },
+    "until": "Valable jusqu’au {when}.",
+    "kept": "Les dates sont gardées libres pour vous jusque-là.",
+    "onSale": "Les dates sont toujours en vente : elles vont au premier qui réserve.",
+    "book": "Réserver ce séjour",
+    "booking": "Un instant…",
+    "beforePaying": "Vous revoyez tout avant de réserver.",
+    "terms": "Si vous annulez",
+    "free": "Voir ce qui est libre",
+    "ended": {
+      "title": "Cette offre est terminée",
+      "line": "Elle était valable jusqu’au {when}. Vous aimeriez encore venir ? Écrivez à {host} : l’offre peut être renouvelée, et ce lien fonctionnera à nouveau."
+    },
+    "gone": {
+      "title": "Ces dates sont prises",
+      "line": "Quelqu’un d’autre les a réservées entre-temps. Écrivez à {host} pour recevoir d’autres dates ou un autre logement, derrière ce même lien."
+    },
+    "withdrawn": {
+      "title": "Cette offre n’existe plus",
+      "line": "{host} l’a retirée. Écrivez-lui si vous ne vous y attendiez pas."
+    },
+    "accepted": {
+      "title": "Ce séjour est réservé",
+      "line": "Il est réservé pour vous, {dates}. {host} se réjouit de vous accueillir.",
+      "toStay": "Vers votre séjour"
+    },
+    "invalid": {
+      "title": "Ce lien ne fonctionne pas",
+      "line": "Ouvrez encore une fois le lien du dernier message de votre hôte, ou écrivez-lui."
+    },
+    "cancel": {
+      "free": "Annulation gratuite jusqu’au {date}. Ensuite, {fee} reste dû.",
+      "late": "Si vous annulez, {fee} reste dû.",
+      "always": "Vous pouvez annuler sans frais."
     }
   }
 }

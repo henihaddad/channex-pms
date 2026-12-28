@@ -323,7 +323,9 @@ fills the contact and language (an ARIA combobox: Up/Down, Enter, Esc). Create i
 the check says the stay cannot be sold; a failed create says why next to the button, field by
 field, in the host's language. The form is prefilled from `propertyId`, `arrivalDate`,
 `departureDate` and `guest` in the URL (the calendar and the command palette), and a `guest`
-that matches exactly one returning guest selects them. Persona: `reservations_agent`.
+that matches exactly one returning guest selects them. A guest who has not said yes yet gets a
+price by a link: *Send a quote instead* under the summary takes along what was typed
+([10 §10.5b](./10-booking-engine.md#105b-quotes)). Persona: `reservations_agent`.
 
 **Owner stays** are created as `UnitBlock`s of reason `owner_stay` (by staff or by
 the owner from their portal, subject to agreement terms), reduce availability, and

@@ -87,10 +87,10 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   these listings, or every listing on screen). One "Save N nights" press writes only what was
   touched, as one undo entry; "More settings" keeps check-out closure and a percentage change
   that previews before it applies (BULK-1). No dialogs. A right-click on a night opens the same
-  verbs as a menu (set price, block, open, minimum stay, private note, new reservation on
-  these dates, copy price, paste to selection), and one key each does the same: `P`, `B`, `O`,
-  `M`, `N`, `R`, `⌘C`, `⌘V`; `T` jumps to tonight; with no night focused `←`/`→` move the
-  strip a week, `1`–`4` pick 14/30/60/90 nights and `Y` opens the year. These keys act only
+  verbs as a menu (set price, block, open, minimum stay, private note, new reservation or new
+  quote on these dates, copy price, paste to selection), and one key each does the same: `P`,
+  `B`, `O`, `M`, `N`, `R`, `Q`, `⌘C`, `⌘V`; `T` jumps to tonight; with no night focused `←`/`→`
+  move the strip a week, `1`–`4` pick 14/30/60/90 nights and `Y` opens the year. These keys act only
   while the strip has focus, never from the window (WCAG 2.1.4); `↓` enters the strip on
   tonight, `Shift+F10` or the menu key opens the menu with its first verb focused, and a click
   on a day header selects that night on every listing. The strip is an ARIA grid: each night is

@@ -1,14 +1,13 @@
-import type { ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { asSystem } from "@pms/db";
 import { payView, type PayView } from "@pms/jobs";
-import { Brand, SecureLine, SiteHeader, SiteMain } from "@/components/site";
 import { LinkButton } from "@/components/ui";
 import { longDate } from "@/lib/format";
 import { engineDeps, orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
 import { payLink } from "@/server/pay-link";
 import { money2, stayRange } from "../../../(book)/book/labels";
+import { Hero, Sheet, Shell } from "../../letter";
 import { PayForm } from "./pay-form";
 
 export async function generateMetadata() {
@@ -56,9 +55,9 @@ export default async function PayPage({
     return (
       <Shell brand="OTAbridge" secure={t("secure")}>
         <Hero title={t("invalidTitle")} testId="pay-invalid" />
-        <Tile>
+        <Sheet>
           <p className="text-sm leading-relaxed text-muted">{t("invalidLine")}</p>
-        </Tile>
+        </Sheet>
       </Shell>
     );
   const cur = (minor: number) => money2(minor, v.currency, locale);
@@ -82,7 +81,7 @@ export default async function PayPage({
           line={state === "paid" ? (v.label ?? stay) : stay}
           testId={`pay-${state}`}
         />
-        <Tile>
+        <Sheet>
           <p className="text-sm leading-relaxed" role="status">
             {state === "paid"
               ? t("paid.line", {
@@ -94,7 +93,7 @@ export default async function PayPage({
           </p>
           {state === "paid" ? <Sums v={v} cur={cur} t={t} /> : null}
           {back}
-        </Tile>
+        </Sheet>
       </Shell>
     );
   }
@@ -109,7 +108,7 @@ export default async function PayPage({
         line={stay}
         testId="pay-open"
       />
-      <Tile>
+      <Sheet>
         {v.label ? (
           <p className="text-[15px] font-semibold" dir="auto" data-testid="pay-for">
             {v.label}
@@ -142,77 +141,8 @@ export default async function PayPage({
           />
         )}
         {back}
-      </Tile>
+      </Sheet>
     </Shell>
-  );
-}
-
-function Shell({
-  brand,
-  secure,
-  children,
-}: {
-  brand: string;
-  secure: string;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <SiteHeader brand={<Brand name={brand} />}>
-        <SecureLine>{secure}</SecureLine>
-      </SiteHeader>
-      <SiteMain id="main" className="flex max-w-[560px] flex-col gap-4 pt-6 pb-12 sm:pt-10">
-        {children}
-      </SiteMain>
-    </>
-  );
-}
-
-function Hero({
-  eyebrow,
-  over,
-  title,
-  line,
-  testId,
-}: {
-  eyebrow?: string;
-  /** Small words that belong to the title: "To pay", over the amount. */
-  over?: string;
-  title: string;
-  line?: string;
-  testId: string;
-}) {
-  return (
-    <section
-      className="relative flex flex-col gap-2 overflow-hidden rounded-[20px] bg-foreground p-5 text-white sm:p-8"
-      data-testid={testId}
-    >
-      <div className="bridge-rail absolute inset-x-0 top-0 h-[3px]" aria-hidden="true" />
-      {eyebrow ? (
-        <p className="text-xs font-semibold tracking-[0.08em] text-accent-soft uppercase">
-          {eyebrow}
-        </p>
-      ) : null}
-      <h1 className="font-display text-[30px] leading-tight font-extrabold tracking-[-0.025em] sm:text-[38px]">
-        {over ? (
-          <span className="mb-0.5 block text-sm font-semibold tracking-normal text-rail-foreground">
-            {over}{" "}
-          </span>
-        ) : null}
-        <span className="tabular-nums" data-testid={over ? "pay-amount" : undefined}>
-          {title}
-        </span>
-      </h1>
-      {line ? <p className="text-sm text-rail-foreground sm:text-[15px]">{line}</p> : null}
-    </section>
-  );
-}
-
-function Tile({ children }: { children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5">
-      {children}
-    </section>
   );
 }
 

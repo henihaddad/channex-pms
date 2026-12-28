@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
-import { guard } from "@/server/guard";
+import { guard, partOf } from "@/server/guard";
 import { topOpportunities } from "@/server/opportunities";
 import { withPermission } from "@/server/with-permission";
 import { currentOrgId, currentSession } from "@/server/session";
@@ -18,12 +18,14 @@ import {
   money,
   percent,
   signed,
+  stay,
 } from "@/lib/format";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
 import { OpportunityCards } from "./opportunities/opportunity-cards";
 import { loadDashboard } from "./reports/reports.actions";
 import { loadNightsAtRisk } from "./reservations/double-bookings/double-bookings.actions";
+import { loadQuotesEndingToday } from "./reservations/quotes/quotes.actions";
 import { listReservations } from "./reservations/reservations.actions";
 
 const channelName = (c: string | null | undefined): string => channelLabel(c);
@@ -167,8 +169,9 @@ export default async function TodayPage({
 
   const arrivals = await guard(() => listReservations({ view: "arrivals_today", limit: 8 }));
   const since = shiftDays(d.today, -1);
-  const [atRisk, booked, modified, worth, messages, topp] = await Promise.all([
+  const [atRisk, quotes, booked, modified, worth, messages, topp] = await Promise.all([
     guard(() => loadNightsAtRisk()),
+    partOf(() => loadQuotesEndingToday()),
     guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
     guard(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
     guard(() => loadWorthDoing()),
@@ -254,6 +257,27 @@ export default async function TodayPage({
       href: "/inbox",
       cta: tt("need.cta.needsReply"),
     });
+  // an offer that runs out tonight: whoever wrote it can still ask, or give them another day
+  const [quote] = quotes ?? [];
+  if (quote) {
+    const about = {
+      home: quote.home,
+      dates: stay(quote.arrival, quote.departure, locale),
+    };
+    const one = quotes?.length === 1;
+    needs.push({
+      key: "quote",
+      title: one
+        ? tt("need.quote", { guest: quote.guest })
+        : tt("need.quoteMore", { n: quotes?.length ?? 0 }),
+      sub: tt(
+        one ? (quote.seenAt ? "need.quoteOpened" : "need.quoteNotOpened") : "need.quoteMoreSub",
+        about,
+      ),
+      href: one ? `/reservations/quotes/${quote.id}` : "/reservations/quotes",
+      cta: tt("need.cta.quote"),
+    });
+  }
   if (det.changeoverNoCleaner.count > 0)
     needs.push({
       key: "changeover",

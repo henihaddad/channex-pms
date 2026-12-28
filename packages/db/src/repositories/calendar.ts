@@ -216,10 +216,16 @@ export interface GridBlock {
   from: string;
   /** Exclusive. */
   to: string;
-  /** The reason of a block, or `combined`: taken because a listing it is combined with is. */
+  /**
+   * The reason of a block; `combined`: taken because a listing it is combined with is; `quote`:
+   * kept free for a guest who has an offer.
+   */
   reason: string;
   /** The site whose calendar closed the nights; for `combined`, that other listing. */
   site?: string;
+  /** For `quote`, the offer and the first name of whom it is for. */
+  quoteId?: string;
+  guest?: string | null;
 }
 
 /**

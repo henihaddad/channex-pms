@@ -98,7 +98,8 @@
       "toggleBody": "Shortcuts without ⌘ or Ctrl react to one key press. Turn them off if you use speech input or press keys by accident. ⌘K keeps working.",
       "toggleLabel": "Use single-key shortcuts on this device",
       "toggleOn": "Single-key shortcuts are on.",
-      "toggleOff": "Single-key shortcuts are off."
+      "toggleOff": "Single-key shortcuts are off.",
+      "bookOrQuote": "New reservation / new quote for these nights"
     },
     "contactSupport": "Support access & diagnostics",
     "account": "Account",
@@ -391,7 +392,8 @@
           "expiringCards": "See cards",
           "alert": "Open alert",
           "doubleBooking": "Find a way out",
-          "calendarUnreadable": "Check the link"
+          "calendarUnreadable": "Check the link",
+          "quote": "Open quote"
         },
         "doubleBooking": "{property} is booked twice",
         "doubleBookingSub": "From {day} · somebody needs another bed",
@@ -399,7 +401,12 @@
         "doubleBookingMoreSub": "The first is at {property}, from {day}",
         "calendarUnreadable": "The calendar from {site} can’t be read",
         "calendarUnreadableMore": "{n} calendars from other sites can’t be read",
-        "calendarUnreadableSub": "{property} · new bookings there don’t close your nights"
+        "calendarUnreadableSub": "{property} · new bookings there don’t close your nights",
+        "quote": "The quote for {guest} ends today",
+        "quoteMore": "{n} quotes end today",
+        "quoteOpened": "{home}, {dates}. They opened it, but have not answered.",
+        "quoteNotOpened": "{home}, {dates}. They have not opened it yet.",
+        "quoteMoreSub": "The first is for {home}, {dates}"
       },
       "adults": "{n, plural, one {# adult} other {# adults}}",
       "from": "from {time}",
@@ -1091,7 +1098,7 @@
     "listingsCount": "{n, plural, one {# listing} other {# listings}}",
     "trickDrag": "**Drag** across nights to select them · [Shift] + click extends · [⌘] + click adds another range, even on another property",
     "trickType": "**Type a number** while nights are selected to set the price, [↵] saves · [B] blocks · [O] opens · [M] minimum stay · [N] note",
-    "trickMenu": "**Right-click** a night, or press [Shift] + [F10], for every action · [R] starts a new reservation on those dates",
+    "trickMenu": "**Right-click** a night, or press [Shift] + [F10], for every action · [R] starts a new reservation on those dates, [Q] a quote",
     "trickHeader": "**Click a day header** to select that night on every property · click a property name to select its whole range",
     "trickKeys": "With the calendar focused: [←] [→] move a week · [T] today · [1]–[4] change the range · [Y] the year · [?] shows these tricks",
     "trickCopy": "[⌘C] copies a night's price, [⌘V] pastes it on the selection · [⌘Z] undoes the last save",
@@ -1235,7 +1242,10 @@
     "block_calendar_link": "Taken on another site",
     "block_rebooking": "Kept for a guest",
     "takenOn": "Taken on {site}",
-    "takenWith": "{site} is taken"
+    "takenWith": "{site} is taken",
+    "block_quote": "Kept for a quote",
+    "newQuoteHere": "New quote here",
+    "quoteFor": "Quote for {guest}"
   },
   "channels": {
     "title": "Channels",
@@ -1855,7 +1865,9 @@
       "rulesToday": "today",
       "rulesAsk": "Ask the guest for them on these days",
       "rulesByLink": "By a payment link, sent to their email address in their language.",
-      "rulesByHand": "Without an email address or a payment service, someone on your team is told on the day instead."
+      "rulesByHand": "Without an email address or a payment service, someone on your team is told on the day instead.",
+      "quoteInstead": "Send a quote instead",
+      "quoteHint": "Still thinking about it? A quote keeps the nights free and lets the guest book by themselves."
     },
     "errors": {
       "checkFields": "Check the fields marked below.",
@@ -3341,9 +3353,9 @@
     "emailHint": "Confirmation and your stay portal go here",
     "requestsPlaceholder": "Arrival time, allergies, a cot…",
     "paymentTitle": "2 · Payment",
-    "payLinePart": "{due} now ({label}). The rest, {rest}, is paid later under the booking terms. Cards are processed by the payment provider; we never see the number.",
+    "payLinePart": "{due} now. The rest, {rest}, is paid later under the booking terms. Cards are processed by the payment provider; we never see the number.",
     "payLineFull": "{due} now, the full stay. Cards are processed by the payment provider; we never see the number.",
-    "payLineNothing": "Nothing is charged now: {label}.",
+    "payLineNothing": "Nothing is charged now. The stay, {total}, is paid later under the booking terms.",
     "acceptTerms": "I accept the {rate} rate's cancellation policy: {policy}",
     "policyFlexible": "free until {date}, then {fee} is kept.",
     "feeAll": "the full stay",
@@ -3365,7 +3377,11 @@
       "code": "Code {code}"
     },
     "insteadOf": "instead of",
-    "codeBeaten": "Your stay already gets at least as much off as {code} gives, so the code stays unused."
+    "codeBeaten": "Your stay already gets at least as much off as {code} gives, so the code stays unused.",
+    "included": "Included",
+    "holdUntilDay": "We are keeping these dates for you until {when}.",
+    "offerExpired": "Your time at the checkout is up. Go back to your offer to try once more.",
+    "backToOffer": "Back to your offer"
   },
   "guest": {
     "title": "Your stay",
@@ -6791,6 +6807,269 @@
       "label": "Say what it is for, so that the bill and the guest can tell.",
       "no_address": "This booking has no email address. Make a link and give it to the guest yourself.",
       "failed": "That did not work. Load the page again and try once more."
+    }
+  },
+  "quotes": {
+    "title": "Quotes",
+    "one": "Quote",
+    "reservations": "Reservations",
+    "lead": "A price of your own for one guest, behind a link. You can change it after you sent it, and the link stays the same.",
+    "new": "New quote",
+    "newLead": "It starts from your direct price. Nothing goes out until you save it.",
+    "newCrumb": "New",
+    "change": "Change the quote",
+    "changeLead": "The guest keeps the same link and sees the new offer in it.",
+    "changeCrumb": "Change",
+    "noHomes": "There is nothing to quote for yet",
+    "noHomesHint": "A quote needs a listing with a rate plan.",
+    "addHome": "Add a listing",
+    "none": "No quotes yet",
+    "noneHint": "Somebody asks for a price by email or on the telephone? Send them an offer with a price of your own, keep the dates free while they think, and let them book it with one click.",
+    "waiting": "Waiting for an answer",
+    "noneWaiting": "Nobody has an open offer right now.",
+    "answered": "Answered or over",
+    "nobody": "A guest",
+    "guests": "{n, plural, one {# guest} other {# guests}}",
+    "adults": "{n, plural, one {# adult} other {# adults}}",
+    "children": "{n, plural, one {# child} other {# children}}",
+    "toReservation": "Open the reservation",
+    "quoteFor": "Quote for {guest}",
+    "standing": {
+      "open": "Sent",
+      "opened": "Opened",
+      "accepted": "Booked",
+      "ended": "Time is up",
+      "gone": "Dates taken",
+      "withdrawn": "Taken back"
+    },
+    "line": {
+      "sent": "Sent {ago} ago, not opened yet",
+      "opened": "Opened {ago} ago",
+      "accepted": "Booked on {date}.",
+      "until": "good until {when}",
+      "kept": "dates kept free",
+      "onSale": "dates still on sale"
+    },
+    "form": {
+      "where": "1 · Where and when",
+      "home": "Home",
+      "sleeps": "{home} (sleeps {n})",
+      "arrival": "Check-in",
+      "departure": "Check-out",
+      "adults": "Adults",
+      "children": "Children",
+      "price": "2 · Price",
+      "nights": "{n, plural, one {The night, in {currency}} other {The # nights, in {currency}}}",
+      "nightsBefore": "The nights, in {currency}",
+      "asSite": "Your direct price",
+      "off": "{percent} less",
+      "priceHint": "Pick the dates first: your direct price is filled in.",
+      "aNight": "{price} a night",
+      "likeSite": "your direct price",
+      "below": "{percent} less than your direct price ({price})",
+      "above": "{percent} more than your direct price ({price})",
+      "extras": "Extras",
+      "per": {
+        "stay": "{price}",
+        "night": "{price} a night",
+        "person": "{price} a person"
+      },
+      "extra": {
+        "no": "Not included",
+        "charged": "On top",
+        "free": "Included for free"
+      },
+      "pay": "Paid when they say yes",
+      "payHint": "What is left is paid later: by a payment link, or however you agree.",
+      "payPart": "{percent} of the total",
+      "pays": {
+        "listing": "What this listing always asks for",
+        "nothing": "Nothing yet",
+        "all": "Everything"
+      },
+      "noPayments": "No payment service is connected, so nothing can be paid online.",
+      "connect": "Connect one",
+      "guest": "3 · The guest",
+      "name": "First name",
+      "surname": "Last name",
+      "email": "Email",
+      "phone": "Phone",
+      "words": "A few words of your own",
+      "wordsExample": "It was lovely to talk to you. As promised, the house with breakfast included.",
+      "wordsHint": "They stand above the offer and in the email.",
+      "language": "The email is written in",
+      "howLong": "4 · How long it is good",
+      "goodFor": "Good for",
+      "asItIs": "As long as now",
+      "days": "{n, plural, one {# day} other {# days}}",
+      "keepFree": "Keep the dates free until then",
+      "keepFreeOn": "They close on every channel, and open by themselves if the guest does not book.",
+      "keepFreeOff": "The dates stay on sale. If somebody else books them first, the offer says so.",
+      "remind": "Remind them once, on the last day",
+      "remindHint": "By email, and only while the offer is still good and not booked.",
+      "send": "Save and send by email",
+      "self": "Save, I send the link myself",
+      "sendChange": "Save and tell the guest by email",
+      "selfChange": "Save without an email",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "later": "You can change everything afterwards, and the guest’s link stays the same.",
+      "sameLink": "The guest’s link stays the same. A checkout that is open with the old price ends.",
+      "today": "today only"
+    },
+    "sees": {
+      "title": "What the guest gets",
+      "of": "What {guest} gets",
+      "pickDates": "Pick the dates to see the offer.",
+      "until": "Good until {when}.",
+      "kept": "The dates are kept free until then.",
+      "notKept": "The dates stay on sale until they book.",
+      "taken": "These dates are taken, so there is nothing to send yet."
+    },
+    "dates": {
+      "free": "{n, plural, one {Free on this night.} other {Free on all # nights.}}",
+      "taken": "{n, plural, one {This night is taken:} other {These nights are taken:}}",
+      "others": "Free on all these dates, for as many people:",
+      "noOthers": "No other home is free on all these dates. Try other dates.",
+      "refused": "Your own rules would not sell this stay:",
+      "allTheSame": "You can offer it all the same.",
+      "why": {
+        "price": "there is no price for every night",
+        "guests": "it takes {n, plural, one {# guest} other {# guests}} at most",
+        "min_stay": "it asks for at least {n, plural, one {# night} other {# nights}}",
+        "max_stay": "it takes {n, plural, one {# night} other {# nights}} at most",
+        "arrival": "nobody can arrive on that day",
+        "departure": "nobody can leave on that day",
+        "closed": "a night is closed for sale"
+      }
+    },
+    "sums": {
+      "nights": "{n, plural, one {# night} other {# nights}}",
+      "included": "Included",
+      "vat": "VAT",
+      "cityTax": "City tax",
+      "total": "Total",
+      "now": "When they say yes",
+      "later": "Later",
+      "insteadOf": "Instead of",
+      "nothing": "Nothing"
+    },
+    "outcome": {
+      "sent": "The offer is on its way to {guest}. It is good until {until}.",
+      "saved": "Saved. Copy the link and give it to {guest}. It is good until {until}.",
+      "again": "The offer is on its way to {guest} once more.",
+      "extended": "{guest} has until {until} now.",
+      "withdrawn": "The offer is taken back, and its link says so."
+    },
+    "stands": {
+      "kept": "Waiting for {guest} until {until}. The dates are kept free until then.",
+      "onSale": "Waiting for {guest} until {until}. The dates are still on sale: whoever books first has them.",
+      "paying": "{guest} is paying right now. The offer cannot change until they are done, or until half an hour has passed.",
+      "accepted": "{guest} said yes. The stay is booked.",
+      "ended": "The time is up, and {guest} has not booked. Give them more time, and the same link works again.",
+      "gone": "Somebody else has these dates now, because they were not kept free. The guest’s link says so.",
+      "withdrawn": "You took this offer back. Change it and save, and the same link works again."
+    },
+    "story": {
+      "made": "Written on {when}",
+      "madeBy": "Written by {name} on {when}",
+      "sent": "Sent on {when}",
+      "opened": "Opened by the guest on {when}",
+      "reminded": "Reminded on {when}",
+      "accepted": "Booked on {when}"
+    },
+    "page": {
+      "stands": "How it stands",
+      "gets": "The offer",
+      "words": "Your words",
+      "link": "The guest’s link",
+      "address": "Address",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "send": "Send it again",
+      "sending": "Sending…",
+      "see": "See what the guest sees",
+      "noAddress": "There is no email address, so give them the link yourself."
+    },
+    "steps": {
+      "title": "What you can do",
+      "change": "Change it",
+      "offerElse": "Offer other dates or another home",
+      "changeHint": "Price, dates, home, anything. The link stays the same.",
+      "more": "More time",
+      "again": "Offer it again for",
+      "give": "Give",
+      "book": "They said yes: book it",
+      "bookTitle": "Book this stay for {guest}?",
+      "bookBody": "The reservation is made at the price of this offer, without a payment. You can ask for one on the reservation.",
+      "bookMail": "Send them the confirmation by email",
+      "bookConfirm": "Book it",
+      "notYet": "Not yet",
+      "back": "Take the offer back",
+      "backTitle": "Take this offer back?",
+      "backBody": "Its link then says that the offer is no longer there.",
+      "backBodyKept": "The dates open again on every channel, and the link says that the offer is no longer there.",
+      "backConfirm": "Take it back",
+      "keep": "Keep it"
+    },
+    "problems": {
+      "dates": "Pick an arrival from today on, and a departure after it.",
+      "price": "There is no price to start from. Type what the nights cost in all, for example 480.",
+      "guest": "Say who it is for: a first name is enough.",
+      "taken": "Somebody has taken one of these nights in the meantime. Pick other dates or another home.",
+      "no_address": "Type a whole email address, or save the offer and give them the link yourself.",
+      "paying": "The guest is paying right now, so nothing changes under them. Try again when they are done, or in half an hour.",
+      "accepted": "The guest has booked this offer already.",
+      "withdrawn": "The offer was taken back. Change it and save to offer it again.",
+      "ended": "The time of this offer is up. Give the guest more time first.",
+      "failed": "That did not work. Load the page again and try once more."
+    }
+  },
+  "offer": {
+    "title": "Your offer",
+    "secure": "Secure page",
+    "for": "An offer for {name}",
+    "forYou": "An offer for you",
+    "writes": "{host} writes",
+    "yours": "Your offer",
+    "sums": {
+      "now": "To pay when you book",
+      "later": "Later",
+      "nothing": "Nothing"
+    },
+    "until": "Good until {when}.",
+    "kept": "The dates are kept free for you until then.",
+    "onSale": "The dates are still on sale to others: whoever books first has them.",
+    "book": "Book this stay",
+    "booking": "One moment…",
+    "beforePaying": "You see everything once more before you book.",
+    "terms": "If you cancel",
+    "free": "See what is free",
+    "ended": {
+      "title": "This offer has ended",
+      "line": "It was good until {when}. Would you still like to come? Write to {host}: they can renew it, and this link works again."
+    },
+    "gone": {
+      "title": "These dates are taken",
+      "line": "Somebody else has booked them in the meantime. Write to {host}: they can offer you other dates or another home, behind this same link."
+    },
+    "withdrawn": {
+      "title": "This offer is no longer there",
+      "line": "{host} has taken it back. Write to them if you did not expect that."
+    },
+    "accepted": {
+      "title": "This stay is booked",
+      "line": "It is booked for you, {dates}. {host} looks forward to seeing you.",
+      "toStay": "To your stay"
+    },
+    "invalid": {
+      "title": "This link does not work",
+      "line": "Open the link in the newest message from your host once more, or write to them."
+    },
+    "cancel": {
+      "free": "Free cancellation until {date}. After that, {fee} is kept.",
+      "late": "If you cancel, {fee} is kept.",
+      "always": "You can cancel without a fee."
     }
   }
 }

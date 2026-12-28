@@ -24,8 +24,8 @@ export async function recomputeAvailability(
   dateTo: string,
   nowMs: number,
   source: string,
-): Promise<{ cells: number; overbooked: number }> {
-  const none = { cells: 0, overbooked: 0 };
+): Promise<{ cells: number; overbooked: number; overbookedHere: number }> {
+  const none = { cells: 0, overbooked: 0, overbookedHere: 0 };
   const now = new Date(nowMs).toISOString();
   // nights past the calendar are worked out when the calendar gets there
   const end = LocalDate.parse(now.slice(0, 10)).plusDays(DEFAULT_HORIZON_DAYS).toString();
@@ -48,6 +48,8 @@ export async function recomputeAvailability(
   return {
     cells: cells.length,
     overbooked: cells.filter((x) => x.overbookedBy > 0).length,
+    /** Nights that this very listing has now given away more often than it has rooms. */
+    overbookedHere: cells.filter((x) => x.overbookedBy > 0 && x.roomTypeId === roomTypeId).length,
   };
 }
 
@@ -108,6 +110,7 @@ interface Range {
   /** Whether rooms held for guests who are paying right now count (they do, unless told). */
   holds?: boolean;
   exceptLinkId?: string;
+  exceptQuoteId?: string;
 }
 
 /** Everything the availability of a listing, and of those that move with it, is made of. */
