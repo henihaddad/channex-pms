@@ -329,15 +329,11 @@ export class DrizzleMessagingRepository {
       if (m.direction === "outbound") lastOutbound = later(lastOutbound, m.sentAt);
       if (known.has(m.id)) continue;
       if (m.direction === "outbound") {
-        // one of ours? match the oldest queued/sent message without a provider id and the same body
-        const [ours] = await rawRows<{ id: string }>(
-          this.tx,
-          sql`select m.id from message m where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'outbound'
-              and m.provider_message_id is null and m.body_enc = ${await this.crypto.seal(m.body)} order by m.sent_at asc limit 1`,
-        );
+        // one of ours, sent while the answer got lost?
+        const ours = await this.ourMessage(threadId, m.body);
         if (ours) {
           await this.tx.execute(
-            sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent' where id = ${ours.id}`,
+            sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent', delivery_error = null where id = ${ours}`,
           );
           known.add(m.id);
           continue;
@@ -409,6 +405,20 @@ export class DrizzleMessagingRepository {
         sql`update message_thread set updated_at = now() where id = ${threadId}`,
       );
     return { threadId, newInbound, created };
+  }
+
+  /**
+   * The oldest message of ours in this conversation that says the same and that the provider has
+   * given no id yet. Texts are sealed, and no two seals are alike: they are opened to compare them.
+   */
+  private async ourMessage(threadId: string, body: string): Promise<string | null> {
+    const waiting = await rawRows<{ id: string; sealed: string }>(
+      this.tx,
+      sql`select m.id, m.body_enc as sealed from message m where m.thread_id = ${threadId} and m.kind = 'guest_message'
+            and m.direction = 'outbound' and m.provider_message_id is null order by m.sent_at asc`,
+    );
+    for (const w of waiting) if ((await this.crypto.open(w.sealed)) === body) return w.id;
+    return null;
   }
 
   // ---- inbox reads (MSG-1, spec 09 §9.1) --------------------------------------------------
