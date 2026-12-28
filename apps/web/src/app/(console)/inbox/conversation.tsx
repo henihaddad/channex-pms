@@ -124,7 +124,10 @@ export function Conversation(p: Props) {
   const [noted, noteAction] = useActionState(addNoteAction, initial);
   const [toast, show] = useToast();
   const box = useRef<HTMLTextAreaElement>(null);
-  /** Whether the cursor stands where the person put it; a browser starts it before the greeting. */
+  /**
+   * Whether the cursor stands where the person put it. A browser starts it before the greeting, and
+   * moves it to the very end when the text is replaced.
+   */
   const placed = useRef(false);
   const saver = useRef<ReturnType<typeof setTimeout> | null>(null);
   const promised = useRef<Promises | null>(null);
@@ -166,6 +169,7 @@ export function Conversation(p: Props) {
     ),
     box,
     put: (body, mine) => {
+      placed.current = false;
       setText(body);
       setTouched(mine);
       setTemplateId("");
@@ -241,6 +245,7 @@ export function Conversation(p: Props) {
   }
 
   const choose = (card: number, key: string | null) => {
+    placed.current = false;
     const next = choices.map((c, i) => (i === card ? key : c));
     setChoices(next);
     setTemplateId("");
@@ -258,6 +263,7 @@ export function Conversation(p: Props) {
   const replaceWith = (body: string, said: string) => {
     const was = text;
     const hadWords = touched && was.trim() !== "" && was !== body;
+    placed.current = false;
     setText(body);
     setTouched(false);
     ai.clear();
