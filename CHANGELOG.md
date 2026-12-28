@@ -79,6 +79,9 @@ All notable changes to this project are documented here. The format follows
   `pnpm showcase` read `.env` now. In development every page of the console reported an error of its
   frame, and *More channels* showed an error page where Channex's own screen opens.
 
+- A reservations list with a view that does not exist shows everything, instead of the name of a missing
+  text (persona: the reservations agent, spec 02).
+
 - Nights that are over no longer count as refused by the channels (persona: the operator who reads Sync
   health, spec 02 and 05 §5.4.1, §5.4.5). A channel that was activated or resumed, a new rate plan or a
   forced resync queued the whole calendar, the nights behind us with it. No channel takes those, so they

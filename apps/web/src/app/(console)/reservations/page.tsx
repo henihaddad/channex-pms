@@ -52,7 +52,10 @@ export default async function ReservationsPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const sp = await searchParams;
+  const { view, ...others } = await searchParams;
+  // a view that no longer exists, or was typed wrongly, filters nothing: the list shows everything
+  const sp: Record<string, string | undefined> =
+    view && Object.hasOwn(SHIPPED_VIEWS, view) ? { view, ...others } : others;
   const t = await getTranslations("reservations");
   const locale = await getLocale();
   const limit = Math.min(Math.max(Number(sp.limit) || PAGE, PAGE), 1000);
