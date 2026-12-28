@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CLEANER_LANGUAGES } from "@pms/core";
 import { DrizzleCleaningRepository } from "@pms/db";
 import {
-  cleanerPage,
+  acceptCleans,
   declineClean,
   reportFromClean,
   stepClean,
@@ -52,16 +52,18 @@ export const stepCleanAction = publicAction<[string, z.infer<typeof step>], Clea
   },
 );
 
-/** "Yes" to everything that is new on the page. */
-export const acceptAllAction = publicAction<[string], void>("cleaner_link", async (token) => {
-  await asCleaner(token, async ({ deps, tx, orgId, cleaner }) => {
-    const page = await cleanerPage(deps, tx, orgId, cleaner.id);
-    for (const job of page?.jobs ?? [])
-      if (job.state === "assigned")
-        await stepClean(deps, tx, orgId, cleaner.id, { taskId: job.id, to: "accepted" });
-  });
-  revalidatePath(`/clean/${token}`);
-});
+/** "Yes" to everything that was new on the page when it was pressed. */
+export const acceptAllAction = publicAction<[string, string[]], boolean>(
+  "cleaner_link",
+  async (token, raw) => {
+    const jobs = z.array(id).max(500).parse(raw);
+    const all = await asCleaner(token, ({ deps, tx, orgId, cleaner }) =>
+      acceptCleans(deps, tx, orgId, cleaner.id, jobs),
+    );
+    revalidatePath(`/clean/${token}`);
+    return all ?? false;
+  },
+);
 
 /** Keeps what is ticked while the work goes on. */
 export const tickCleanAction = publicAction<[string, z.infer<typeof ticked>], boolean>(

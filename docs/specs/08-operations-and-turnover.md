@@ -288,7 +288,9 @@ password. **Operations → Cleaners** gives them a page behind a personal link.
   audit log or through the API. Guests' names are nowhere on it. One button is the next step: *I'll do
   it*, *I'm there*, *Finished*. Steps can be skipped, pressed twice, and taken back. The list,
   its photos and what is running out are as in §8.7. The page opens without a signal, and what was
-  done in a cellar is sent by itself later, in the order in which it was done.
+  done in a cellar is sent by itself later, in the order in which it was done. With several new jobs one
+  button says yes to all of them: to those that stood on the page when it was pressed, and to none that
+  came since (`acceptCleans`).
 - **CLN-5 "I can't do it."** Until the day is over, a job can be refused with one touch and, if they
   like, a reason. It is nobody's again at once, the team hears it at once (`clean_declined`), the
   board shows who said no and why, and the same person is not asked again by itself.

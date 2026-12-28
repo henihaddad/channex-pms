@@ -27,6 +27,7 @@ import {
   LANGUAGE_NAMES,
 } from "@/components/clean-words";
 import { CleanerJobs, Language, OnThisPhone, Opened, type Group } from "./cleaner-page";
+import { OutboxProvider } from "./outbox";
 
 type Params = { params: Promise<{ token: string }> };
 
@@ -98,71 +99,73 @@ export default async function CleanPage({ params }: Params) {
   const finished = page.finished.filter((x) => x.n > 0);
   return (
     <NextIntlClientProvider locale={locale} messages={{ clean: CLEAN_WORDS[locale] }}>
-      <Frame
-        locale={locale}
-        skip={t("skip")}
-        brand={host}
-        nav={
-          <Language
-            token={token}
-            value={locale}
-            options={CLEANER_LANGUAGES.map((l) => ({ value: l, label: LANGUAGE_NAMES[l] }))}
-          />
-        }
-      >
-        {team ? null : <Opened token={token} />}
-        <AutoRefresh everyMs={5 * 60_000} />
-        <Hero
-          eyebrow={t("hello", { name: cleaner.name })}
-          title={t("today", { n: groups.today.length })}
-          {...(groups.today.length === 0
-            ? {
-                line: next
-                  ? t("next", { date: day(next.date, locale), home: next.title })
-                  : t("nothing"),
-              }
-            : {})}
-          testId="clean-hero"
-        />
-        <CleanerJobs token={token} host={host} groups={groups} />
-        {team ? null : (
-          <OnThisPhone
-            token={token}
-            who={cleaner.id}
-            publicKey={publicKey}
-            title={t("phone.title")}
-            words={cleanerPhoneWords(CLEAN_WORDS[locale])}
-          />
-        )}
-        <Sheet>
-          <div>
-            <h2 className="text-[15px] font-bold">{t("calendar.title")}</h2>
-            <p className="mt-1 text-sm leading-relaxed text-muted">{t("calendar.line")}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <AnchorButton
-              href={feed.replace(/^https?:/, "webcal:")}
-              size="sm"
-              data-testid="calendar-open"
-            >
-              {t("calendar.open")}
-            </AnchorButton>
-            <CopyButton
-              value={feed}
-              label={t("calendar.copy")}
-              copied={t("calendar.copied")}
-              testId="calendar-copy"
+      <OutboxProvider>
+        <Frame
+          locale={locale}
+          skip={t("skip")}
+          brand={host}
+          nav={
+            <Language
+              token={token}
+              value={locale}
+              options={CLEANER_LANGUAGES.map((l) => ({ value: l, label: LANGUAGE_NAMES[l] }))}
             />
-          </div>
-          <p className="text-xs leading-relaxed text-muted">{t("calendar.google")}</p>
-        </Sheet>
-        {finished.length > 0 ? (
-          <p className="text-sm text-muted" data-testid="finished">
-            {finished.map((x) => t("finished", { month: month(x.month), n: x.n })).join(" · ")}
-          </p>
-        ) : null}
-        <p className="text-xs leading-relaxed text-muted">{t("foot")}</p>
-      </Frame>
+          }
+        >
+          {team ? null : <Opened token={token} />}
+          <AutoRefresh everyMs={5 * 60_000} />
+          <Hero
+            eyebrow={t("hello", { name: cleaner.name })}
+            title={t("today", { n: groups.today.length })}
+            {...(groups.today.length === 0
+              ? {
+                  line: next
+                    ? t("next", { date: day(next.date, locale), home: next.title })
+                    : t("nothing"),
+                }
+              : {})}
+            testId="clean-hero"
+          />
+          <CleanerJobs token={token} host={host} groups={groups} />
+          {team ? null : (
+            <OnThisPhone
+              token={token}
+              who={cleaner.id}
+              publicKey={publicKey}
+              title={t("phone.title")}
+              words={cleanerPhoneWords(CLEAN_WORDS[locale])}
+            />
+          )}
+          <Sheet>
+            <div>
+              <h2 className="text-[15px] font-bold">{t("calendar.title")}</h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{t("calendar.line")}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <AnchorButton
+                href={feed.replace(/^https?:/, "webcal:")}
+                size="sm"
+                data-testid="calendar-open"
+              >
+                {t("calendar.open")}
+              </AnchorButton>
+              <CopyButton
+                value={feed}
+                label={t("calendar.copy")}
+                copied={t("calendar.copied")}
+                testId="calendar-copy"
+              />
+            </div>
+            <p className="text-xs leading-relaxed text-muted">{t("calendar.google")}</p>
+          </Sheet>
+          {finished.length > 0 ? (
+            <p className="text-sm text-muted" data-testid="finished">
+              {finished.map((x) => t("finished", { month: month(x.month), n: x.n })).join(" · ")}
+            </p>
+          ) : null}
+          <p className="text-xs leading-relaxed text-muted">{t("foot")}</p>
+        </Frame>
+      </OutboxProvider>
     </NextIntlClientProvider>
   );
 }

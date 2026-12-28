@@ -10,6 +10,7 @@ import {
   withoutTenant,
 } from "@pms/db";
 import {
+  acceptCleans,
   addCleanPhoto,
   cleanerAt,
   cleanerPage,
@@ -221,6 +222,32 @@ describe("a cleaner without an account", () => {
       giveClean(h.deps(), tx, h.ORG, { taskId: clean!.id, assigneeId: h.MANAGER, by: h.MANAGER }),
     );
     expect(await post()).toEqual([["ivo@example.com", "cleaner_notice", "task_given_away"]]);
+  });
+
+  it("says yes to all that was on the page, and to nothing that came since", async () => {
+    const rosa = await hire("rosa9");
+    await h.direct("2026-10-03", "2026-10-05");
+    await h.direct("2026-10-07", "2026-10-09");
+    await theirs(rosa);
+    const seen = (await page(rosa)).jobs.map((j) => j.id);
+    // the phone has no signal: one clean goes to somebody else, and a new one comes
+    const ivo = await hire("ivo2", "en");
+    await h.run((tx) =>
+      giveClean(h.deps(), tx, h.ORG, { taskId: seen[1]!, assigneeId: ivo, by: h.MANAGER }),
+    );
+    await h.direct("2026-10-12", "2026-10-14");
+    const yes = (ids: readonly string[]) =>
+      h.run((tx) => acceptCleans(h.deps(), tx, h.ORG, rosa, ids));
+    expect(await yes(seen)).toBe(false);
+    expect(await cleans()).toMatchObject([
+      { date: "2026-10-05", who: rosa, state: "accepted" },
+      { date: "2026-10-09", who: ivo, state: "assigned" },
+      { date: "2026-10-14", who: rosa, state: "assigned" },
+    ]);
+    // sent a second time, it takes nothing back from what was begun in the meantime
+    await h.run((tx) => stepClean(h.deps(), tx, h.ORG, rosa, { taskId: seen[0]!, to: "on_site" }));
+    expect(await yes(seen.slice(0, 1))).toBe(true);
+    expect((await cleans())[0]!.state).toBe("on_site");
   });
 
   it("sees how many people come and when, and how to get in only from the day before", async () => {

@@ -13,8 +13,8 @@ import {
   tickCleanAction,
 } from "./clean.actions";
 import { arrivalText, hoursText } from "./job-text";
+import type { Send } from "./outbox";
 import { AddPhotos, Strip } from "./photos";
-import type { Send } from "./use-outbox";
 import { useShots } from "./use-shots";
 
 /** What runs out in every home; anything else is typed. */
@@ -33,13 +33,23 @@ interface CardProps {
   job: CleanerJob;
   /** One line until somebody opens it: weeks away, it is there to be seen and no more. */
   folded?: boolean;
+  /** Part of a "yes to all" that the host has not answered yet. */
+  agreed?: boolean;
   send: Send;
   /** Something that stays true when the card is gone from the page. */
   onSaid: (text: string) => void;
 }
 
 /** One clean: where, when, how to get in, and the one next thing to press. */
-export function JobCard({ token, host, job, folded = false, send, onSaid }: CardProps) {
+export function JobCard({
+  token,
+  host,
+  job,
+  folded = false,
+  agreed = false,
+  send,
+  onSaid,
+}: CardProps) {
   const t = useTranslations("clean");
   const locale = useLocale();
   const say = t as unknown as SayClean;
@@ -50,7 +60,7 @@ export function JobCard({ token, host, job, folded = false, send, onSaid }: Card
     setSeen(job.state);
     setPressed(null);
   }
-  const state = pressed ?? job.state;
+  const state = pressed ?? (agreed && job.state === "assigned" ? "accepted" : job.state);
   const [ticked, setTicked] = useState<readonly string[]>(() =>
     job.checklist.filter((x) => x.done).map((x) => x.key),
   );

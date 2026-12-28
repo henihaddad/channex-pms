@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { CleanerJob } from "@pms/jobs";
 import { PhoneSwitch, type PhoneWords } from "@/components/phone-switch";
-import { Alert, Button, Select } from "@/components/ui";
+import { Alert, announce, Button, Select } from "@/components/ui";
 import {
   acceptAllAction,
   cleanerLanguageAction,
@@ -14,7 +14,7 @@ import {
   keepCleanerPhoneAction,
 } from "./clean.actions";
 import { JobCard } from "./job-card";
-import { useOutbox } from "./use-outbox";
+import { useOutbox } from "./outbox";
 
 export type Group = "late" | "today" | "tomorrow" | "later";
 const GROUPS: readonly Group[] = ["late", "today", "tomorrow", "later"];
@@ -30,10 +30,26 @@ export function CleanerJobs({
   groups: Record<Group, CleanerJob[]>;
 }) {
   const t = useTranslations("clean");
-  const { waiting, send } = useOutbox();
-  const [said, setSaid] = useState<string | null>(null);
-  const [busy, start] = useTransition();
-  const fresh = GROUPS.flatMap((g) => groups[g]).filter((j) => j.state === "assigned");
+  const { waiting, send, said, say } = useOutbox();
+  const unanswered = GROUPS.flatMap((g) => groups[g]).filter((j) => j.state === "assigned");
+  // a yes to all of them counts on this screen at once, until the page says itself how they stand
+  const [agreed, setAgreed] = useState<readonly string[]>([]);
+  const open = agreed.filter((id) => unanswered.some((j) => j.id === id));
+  if (open.length < agreed.length) setAgreed(open);
+  const fresh = unanswered.filter((j) => !open.includes(j.id)).map((j) => j.id);
+
+  const yesToAll = async () => {
+    setAgreed([...open, ...fresh]);
+    say(null);
+    announce(t("states.accepted"));
+    try {
+      const all = await send(`yes:${fresh.join()}`, () => acceptAllAction(token, fresh));
+      if (all === false) say({ tone: "info", text: t("gone") });
+    } catch {
+      setAgreed((ids) => ids.filter((id) => !fresh.includes(id)));
+      say({ tone: "warning", text: t("failed") });
+    }
+  };
   return (
     <>
       {/* always there, so that what is written into it is read out */}
@@ -44,20 +60,13 @@ export function CleanerJobs({
           </Alert>
         ) : null}
         {said ? (
-          <Alert tone="info" live={false} data-testid="said">
-            {said}
+          <Alert tone={said.tone} live={false} data-testid="said">
+            {said.text}
           </Alert>
         ) : null}
       </div>
       {fresh.length > 1 ? (
-        <Button
-          variant="secondary"
-          size="lg"
-          disabled={busy}
-          aria-busy={busy || undefined}
-          onClick={() => start(() => acceptAllAction(token))}
-          data-testid="all-yes"
-        >
+        <Button variant="secondary" size="lg" onClick={() => void yesToAll()} data-testid="all-yes">
           {t("allYes", { n: fresh.length })}
         </Button>
       ) : null}
@@ -78,8 +87,9 @@ export function CleanerJobs({
                 host={host}
                 job={job}
                 folded={g === "later"}
+                agreed={open.includes(job.id)}
                 send={send}
-                onSaid={setSaid}
+                onSaid={(text) => say({ tone: "info", text })}
               />
             ))}
           </div>
@@ -100,22 +110,32 @@ export function Language({
   options: Array<{ value: string; label: string }>;
 }) {
   const t = useTranslations("clean");
-  const [, start] = useTransition();
-  const [shown, show] = useOptimistic(value);
+  const { send, say } = useOutbox();
+  // what was chosen stands there until the page comes back in it
+  const [seen, setSeen] = useState(value);
+  const [chosen, setChosen] = useState<string | null>(null);
+  if (seen !== value) {
+    setSeen(value);
+    setChosen(null);
+  }
+  const choose = async (language: string) => {
+    setChosen(language);
+    try {
+      await send("language", () => cleanerLanguageAction(token, language));
+    } catch {
+      setChosen(null);
+      say({ tone: "warning", text: t("failed") });
+    }
+  };
   return (
     <Select
       size="sm"
       aria-label={t("language")}
-      value={shown}
+      value={chosen ?? value}
       options={options}
       testId="language"
       className="w-32"
-      onChange={(v) =>
-        start(async () => {
-          show(v);
-          await cleanerLanguageAction(token, v);
-        })
-      }
+      onChange={(v) => void choose(v)}
     />
   );
 }

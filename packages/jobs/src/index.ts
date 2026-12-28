@@ -67,6 +67,7 @@ export {
   photoPath,
   reportFromClean,
   setHomeCleaning,
+  acceptCleans,
   stepClean,
   tellOfNewJobs,
   tellOfTomorrow,

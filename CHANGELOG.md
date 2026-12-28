@@ -89,6 +89,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A cleaner without a signal can say yes to all new cleans at once, and change the language of their page
+  (persona: the cleaner, spec 02 and 08 CLN-4). Both ended on an error page. They count on the screen at once now
+  and are sent when the signal is back, like everything else there, and a yes to all is a yes to the cleans that
+  were on the page and not to one that came later.
+
 - The tax a channel withholds and the cleaning fee a guest pays reach the owner's statement and the reports
   (personas: the property owner and finance, spec 02 and 17 §17.2). Both were looked up under the wrong number
   and never found, so an owner paid for no tax and an owner who gets the cleaning fee never got it. The next

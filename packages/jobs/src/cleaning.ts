@@ -528,6 +528,23 @@ export async function stepClean(
   return { ok: true, state };
 }
 
+/**
+ * "Yes to all": to the cleans that stood on the page when it was pressed, which may have been in a
+ * cellar an hour ago, and to none that came since. False when some of them are not theirs any more.
+ */
+export async function acceptCleans(
+  deps: CleaningDeps,
+  tx: Tx,
+  orgId: string,
+  cleanerId: string,
+  taskIds: readonly string[],
+): Promise<boolean> {
+  let all = true;
+  for (const taskId of taskIds)
+    if (!(await stepClean(deps, tx, orgId, cleanerId, { taskId, to: "accepted" })).ok) all = false;
+  return all;
+}
+
 /** Keeps what is ticked while the work goes on, so that a phone that dies loses nothing. */
 export async function tickClean(
   deps: CleaningDeps,

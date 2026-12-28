@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 interface Call {
   name: string;
@@ -11,6 +20,20 @@ interface Call {
 
 export type Send = <T>(name: string, run: () => Promise<T>) => Promise<T | null>;
 
+/** One sentence at the top of the page, which stays when what it is about is gone from it. */
+export interface Said {
+  tone: "info" | "warning";
+  text: string;
+}
+
+interface Outbox {
+  /** How many of them the host has not heard yet. */
+  waiting: number;
+  send: Send;
+  said: Said | null;
+  say: (said: Said | null) => void;
+}
+
 /** Nobody heard it, as opposed to an answer that says no. */
 const unheard = (e: unknown): boolean => !navigator.onLine || e instanceof TypeError;
 
@@ -18,9 +41,8 @@ const unheard = (e: unknown): boolean => !navigator.onLine || e instanceof TypeE
  * What somebody does in a flat without a signal (CLN-4). Calls run one after the other, in the
  * order in which they were made. One that finds no connection waits here and is made again by
  * itself; of several with the same name only the last is made, and the others end with null.
- * `waiting` counts what the host has not heard yet.
  */
-export function useOutbox(): { waiting: number; send: Send } {
+function useCalls(): Pick<Outbox, "waiting" | "send"> {
   const calls = useRef<Call[]>([]);
   const busy = useRef(false);
   const [waiting, setWaiting] = useState(0);
@@ -70,7 +92,7 @@ export function useOutbox(): { waiting: number; send: Send } {
   }, [waiting]);
 
   const send = useCallback<Send>(
-    <T>(name: string, run: () => Promise<T>) =>
+    <T,>(name: string, run: () => Promise<T>) =>
       new Promise<T | null>((settle, fail) => {
         // the first may be on its way already, and cannot be taken back
         const [first, ...rest] = calls.current;
@@ -86,4 +108,20 @@ export function useOutbox(): { waiting: number; send: Send } {
     [flush],
   );
   return { waiting, send };
+}
+
+const Shared = createContext<Outbox | null>(null);
+
+/** Everything on the page goes through the same one: a yes given first arrives first. */
+export function OutboxProvider({ children }: { children: ReactNode }) {
+  const { waiting, send } = useCalls();
+  const [said, say] = useState<Said | null>(null);
+  const box = useMemo(() => ({ waiting, send, said, say }), [waiting, send, said]);
+  return <Shared value={box}>{children}</Shared>;
+}
+
+export function useOutbox(): Outbox {
+  const box = use(Shared);
+  if (!box) throw new Error("useOutbox outside of its page");
+  return box;
 }

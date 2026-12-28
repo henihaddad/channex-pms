@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { shrinkPhoto } from "@/lib/shrink-photo";
-import type { Send } from "./use-outbox";
+import type { Send } from "./outbox";
 
 /** A photo just taken: on the screen at once, with its id as soon as the host has it. */
 export interface Shot {

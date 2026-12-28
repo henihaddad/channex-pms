@@ -227,6 +227,24 @@ test("who can’t come says so, and a link can be taken back", async ({ page, re
   await job.getByTestId("yes").click();
   await expect(job).toHaveAttribute("data-state", "accepted");
 
+  // two more come, and she says yes to both on the metro; so does the page's new language
+  await h.book(6, 8);
+  await h.book(9, 11);
+  await rosa.reload();
+  await expect(job).toHaveCount(3);
+  await phone.setOffline(true);
+  await rosa.getByTestId("all-yes").click();
+  await expect(rosa.getByTestId("all-yes")).toHaveCount(0);
+  await expect(rosa.locator('[data-testid="job"][data-state="accepted"]')).toHaveCount(3);
+  await expect(rosa.getByTestId("offline")).toBeVisible();
+  await rosa.getByTestId("language").selectOption("fr");
+  await expect(rosa.getByTestId("language")).toHaveValue("fr");
+  await phone.setOffline(false);
+  await expect(rosa.getByTestId("offline")).toHaveCount(0, { timeout: 20_000 });
+  await expect(rosa.getByTestId("clean-page")).toHaveAttribute("lang", "fr");
+  await rosa.reload();
+  await expect(rosa.locator('[data-testid="job"][data-state="accepted"]')).toHaveCount(3);
+
   await page.goto("/operations/cleaners");
   await page.getByTestId("change-cleaner").click();
   await page.getByTestId("remove-cleaner").click();
