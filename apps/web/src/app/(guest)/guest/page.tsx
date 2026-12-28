@@ -8,7 +8,16 @@ import { readerLanguages } from "@/i18n/request";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { channelLabel, clock, colon, day, daysFrom, exactMoney, money } from "@/lib/format";
+import {
+  channelLabel,
+  clock,
+  colon,
+  day,
+  daysFrom,
+  exactMoney,
+  money,
+  written,
+} from "@/lib/format";
 import { chargeLabel } from "@/lib/stay-price";
 import { Logo } from "@/components/logo";
 import { Brand, HostColour, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
@@ -46,17 +55,20 @@ function Tile({
 }
 
 /** "Thu 13 Nov, 15:00" in the property's own time zone and the guest's language, from an instant. */
-function localWhen(iso: string, timeZone: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  }).format(new Date(iso));
-}
+const localWhen = (iso: string, timeZone: string, locale: string): string =>
+  written(
+    new Date(iso),
+    {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone,
+    },
+    locale,
+  );
 
 /**
  * How this guest gets in, from the day before (GUIDE-2): the code of every door they pass, or that

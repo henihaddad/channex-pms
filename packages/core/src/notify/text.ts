@@ -3,6 +3,7 @@ import type { AccountLanguage } from "../mail/types.js";
 import { channelTitle } from "../channels/names.js";
 import { writtenLocale } from "../shared/amount-text.js";
 import { Money } from "../shared/money.js";
+import { plainDate } from "../shared/typography.js";
 import { NOTICE_WORDS, type Plural } from "./words.js";
 import {
   topicOf,
@@ -58,14 +59,17 @@ function amount(minor: number, currency: string, language: AccountLanguage): str
   }).format(Money.of(minor, currency).toDecimalString() as `${number}`);
 }
 
-/** "Fri 1 Jan", "ven. 1 janv.". */
+/** "Fri 1 Jan", "ven. 1er janv.". */
 const weekday = (iso: string, language: AccountLanguage): string =>
-  new Intl.DateTimeFormat(writtenLocale(language), {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(new Date(`${iso}T00:00:00Z`));
+  plainDate(
+    new Intl.DateTimeFormat(writtenLocale(language), {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }),
+    new Date(`${iso}T00:00:00Z`),
+  );
 
 const nightsBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

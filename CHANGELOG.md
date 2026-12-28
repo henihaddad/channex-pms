@@ -358,6 +358,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The first of a month in French** is "1er janvier" (spec 13 §13.8; personas: the guest, the property
+  owner, everybody who reads the console in French) on every page, in every letter, notification and
+  message; it said "1 janvier". The command "block … 24 dec" in the search names its day in the language
+  of the console.
 - **An address that was cut off in a mail or typed by hand** says that the page doesn't exist (spec 13
   §13.8; personas: the guest, everybody who works in the console) instead of "something went wrong". On the
   booking site it asks the guest to open the link in their message again, and leads nobody to the console's

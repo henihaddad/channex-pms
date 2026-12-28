@@ -174,7 +174,9 @@ own. What only one page shows is asked by that page, not by the frame around eve
   (`apps/web/src/i18n/catalogues.test.ts`).
   Single-key shortcuts can be switched off per device (WCAG 2.1.4). French is written with plain
   spaces in the catalogue and set with the no-break spaces French needs before `: ; ? ! »` when it
-  is read, in letters and notifications too.
+  is read, in letters and notifications too. The first of a month is "1er janvier" in French, where
+  `Intl` writes "1 janvier": a date that shows its day is written by `plainDate` or `plainRange`
+  (`packages/core/src/shared/typography.ts`), on the web by `lib/format.ts`.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.
 - Every page has one `<main>`, a page that refuses somebody or doesn't exist too: a screen reader

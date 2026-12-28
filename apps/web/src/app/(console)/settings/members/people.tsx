@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import type { LeftWork } from "@pms/db";
 import type { Team, TeamMember, TeamRole } from "@/server/team";
 import { Button, Chip, Dialog, FieldError, Select, useToast } from "@/components/ui";
@@ -12,6 +12,7 @@ import {
   removeMemberAction,
   withdrawInvitationAction,
 } from "./members.actions";
+import { written } from "@/lib/format";
 
 /** The question on the screen: another role for somebody, or no access at all. */
 type Asked = { who: TeamMember; role: TeamRole | null };
@@ -171,7 +172,7 @@ export function People({ members, roles }: Pick<Team, "members" | "roles">) {
 /** The invitations nobody has used: how long they still work, and a way to send or stop them. */
 export function Invitations({ invitations }: Pick<Team, "invitations">) {
   const t = useTranslations("members");
-  const format = useFormatter();
+  const locale = useLocale();
   const [toast, show] = useToast();
   const [busy, run] = useTransition();
   const act = (
@@ -191,11 +192,11 @@ export function Invitations({ invitations }: Pick<Team, "invitations">) {
     <>
       <ul className="divide-y divide-border" data-testid="invitations">
         {invitations.map((i) => {
-          const date = format.dateTime(new Date(`${i.until}T12:00:00Z`), {
-            day: "numeric",
-            month: "long",
-            timeZone: "UTC",
-          });
+          const date = written(
+            new Date(`${i.until}T12:00:00Z`),
+            { day: "numeric", month: "long" },
+            locale,
+          );
           return (
             <li
               key={i.id}

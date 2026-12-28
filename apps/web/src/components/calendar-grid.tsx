@@ -90,7 +90,7 @@ import { StayCard } from "@/components/calendar/stay-card";
 import type { DatesChanged } from "@/components/calendar/stay-dates";
 import { useStayDrag, type StayDrag } from "@/components/calendar/use-stay-drag";
 import { channelNameOf } from "@/lib/channels";
-import { colon, day as dayLabel, dayMonth, money as moneyText } from "@/lib/format";
+import { colon, day as dayLabel, dayMonth, money as moneyText, shortStay } from "@/lib/format";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
 import {
   applyTipsAction,
@@ -1265,18 +1265,7 @@ export function CalendarGrid({
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${dates[0] ?? start}T00:00:00Z`));
-  const shortDate = (iso: string) =>
-    new Intl.DateTimeFormat(dateLocale, { day: "numeric", month: "short", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
-  const rangeLabel = (from: string, to: string): string => {
-    if (from === to) return shortDate(from);
-    const a = new Date(`${from}T00:00:00Z`);
-    const b = new Date(`${to}T00:00:00Z`);
-    return a.getUTCMonth() === b.getUTCMonth()
-      ? `${String(a.getUTCDate())}–${shortDate(to)}`
-      : `${shortDate(from)} – ${shortDate(to)}`;
-  };
+  const rangeLabel = (from: string, to: string): string => shortStay(from, to, locale);
   const gridHeight = Math.min(rowVirtualizer.getTotalSize() + HEADER_H + 2, maxH);
   const hoverRow = hover ? rows[hover.r] : undefined;
   const virtualRows = rowVirtualizer.getVirtualItems();

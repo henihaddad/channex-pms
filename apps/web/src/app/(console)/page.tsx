@@ -28,6 +28,7 @@ import {
   signed,
   stay,
   timeLeft,
+  written,
 } from "@/lib/format";
 import { payoutReason } from "@/lib/payout-reason";
 import { placeName } from "@/lib/place";
@@ -72,12 +73,11 @@ export default async function TodayPage() {
   const firstRun = Boolean(connect && !connect.done) && !d.numbers.anyBooking;
   const firstName = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
 
-  const dateLine = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${d.today}T12:00:00Z`));
+  const dateLine = written(
+    new Date(`${d.today}T12:00:00Z`),
+    { weekday: "long", day: "numeric", month: "long" },
+    locale,
+  );
   const place = d.numbers.city ?? org?.name ?? "";
   const broken = (d.sync?.places ?? []).reduce((n, p) => n + p.refused + p.different, 0);
   const showOps = d.role !== "viewer";

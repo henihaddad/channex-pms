@@ -15,7 +15,7 @@ import {
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { Button } from "@/components/ui";
 import { channelColour } from "@/lib/channels";
-import { channelLabel, money, stay as stayRange } from "@/lib/format";
+import { channelLabel, money, shortStay, stay as stayRange } from "@/lib/format";
 import { KeptNote } from "./kept";
 import { hasRooms, tipOn } from "./model";
 import { SmartNight, useNight } from "./night-details";
@@ -75,16 +75,7 @@ export function MonthSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const symbol = money(0, currency, locale).replace(/[\d.,\s−-]/g, "") || currency;
-  const label = (iso: string, withMonth: boolean) =>
-    new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
-      day: "numeric",
-      ...(withMonth ? { month: "short" } : {}),
-      timeZone: "UTC",
-    }).format(new Date(`${iso}T00:00:00Z`));
-  const range =
-    dates.length === 1
-      ? label(dates[0]!, true)
-      : `${label(dates[0]!, false)}–${label(dates.at(-1)!, true)}`;
+  const range = shortStay(dates[0]!, dates.at(-1)!, locale);
   const n = dates.length;
   const tips = dates.map((d) => tipOn(plan, d)).filter((x) => x !== undefined);
   const only = n === 1 ? dates[0]! : null;

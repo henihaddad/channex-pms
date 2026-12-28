@@ -4,6 +4,7 @@ import {
   commas,
   channelLabel,
   day,
+  dayMonth,
   elapsed,
   exactMoney,
   languageName,
@@ -12,6 +13,7 @@ import {
   nightRuns,
   nightsBetween,
   percent,
+  shortStay,
   signed,
   stay,
 } from "./format";
@@ -61,6 +63,16 @@ describe("format", () => {
     // in Arabic onward is to the left
     expect(stay("2026-11-14", "2026-11-17", "ar")).toMatch(/14 ← .*17 /);
     expect(nightsBetween("2026-11-14", "2026-11-17")).toBe(3);
+  });
+  it("writes the first of a month as French does", () => {
+    expect(day("2027-01-01", "fr")).toBe("ven. 1er janv.");
+    expect(dayMonth("2027-01-11", "fr")).toBe("11 janv.");
+    expect(stay("2027-01-01", "2027-01-03", "fr")).toBe("ven. 1er → dim. 3 janv.");
+    expect(stay("2026-12-30", "2027-01-01", "fr")).toBe("mer. 30 déc. → ven. 1er janv.");
+    expect(shortStay("2027-01-01", "2027-01-03", "fr")).toBe("1er–3 janv.");
+    expect(shortStay("2026-12-30", "2027-01-01", "fr")).toBe("30 déc. – 1er janv.");
+    expect(nightRuns(["2027-04-01", "2027-04-05"], "fr")).toBe("1er avr., 5 avr.");
+    expect(stay("2027-01-01", "2027-01-03", "en")).toBe("Fri 1 → Sun 3 Jan");
   });
   it("writes elapsed time", () => {
     const now = new Date("2026-11-08T12:00:00Z");

@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { clock, dayMonth, elapsed } from "@/lib/format";
+import { clock, dayMonth, elapsed, written } from "@/lib/format";
 
 /** The small phrases the list and the conversation share: how long ago, where in the stay. */
 export interface ThreadWords {
@@ -54,11 +54,10 @@ export async function threadWords(now: Date): Promise<ThreadWords> {
     },
     said: (body) => (NOTES.has(body) ? t(`inquiryKinds.${body}`) : body),
     zoned: (iso, timeZone) =>
-      `${new Intl.DateTimeFormat(lang, {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        timeZone,
-      }).format(new Date(iso))}, ${clock(iso, timeZone, locale)}`,
+      `${written(
+        new Date(iso),
+        { weekday: "short", day: "numeric", month: "short", timeZone },
+        locale,
+      )}, ${clock(iso, timeZone, locale)}`,
   };
 }

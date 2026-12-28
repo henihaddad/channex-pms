@@ -3,6 +3,7 @@ import { addressLine, type PostalAddress } from "../shared/address.js";
 import { amountText, writtenLocale } from "../shared/amount-text.js";
 import { readLanguages, type Reads } from "../shared/reads.js";
 import { withoutEnding } from "../shared/trim.js";
+import { plainDate } from "../shared/typography.js";
 import { doorCodesText } from "../operations/way-in.js";
 import type { AutomationRule, TemplateAmount, TemplateContext } from "./types.js";
 
@@ -46,15 +47,18 @@ function dayText(value: string, locale: string, timezone: string): string | null
   if (!night && !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) return null;
   const at = new Date(night ? `${value}T00:00:00Z` : value);
   if (Number.isNaN(at.getTime())) return null;
-  return new Intl.DateTimeFormat(writtenLocale(locale), {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    ...(night
-      ? { timeZone: "UTC" }
-      : { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: timezone }),
-  }).format(at);
+  return plainDate(
+    new Intl.DateTimeFormat(writtenLocale(locale), {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      ...(night
+        ? { timeZone: "UTC" }
+        : { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: timezone }),
+    }),
+    at,
+  );
 }
 
 /** A value as people write it in the language of the text around it; empty when there is none. */

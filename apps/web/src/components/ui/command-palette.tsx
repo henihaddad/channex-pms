@@ -2,7 +2,9 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useLocale } from "next-intl";
 import { Command } from "cmdk";
+import { dayMonth } from "@/lib/format";
 
 export interface PaletteItem {
   id: string;
@@ -160,6 +162,7 @@ export function CommandPalette({
   onLocale?: (form: FormData) => Promise<void>;
 }) {
   const router = useRouter();
+  const locale = useLocale();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<{ reservations: PaletteItem[]; properties: PaletteItem[] }>({
     reservations: [],
@@ -218,14 +221,7 @@ export function CommandPalette({
         id: `block-${p.id}`,
         title: fill(L.blockCmd, {
           property: p.title,
-          from: cmd.from
-            ? fill(L.fromDay, {
-                day:
-                  cmd.from.slice(8, 10) +
-                  " " +
-                  MONTHS[Number(cmd.from.slice(5, 7)) - 1]!.replace(/^./, (c) => c.toUpperCase()),
-              })
-            : "",
+          from: cmd.from ? fill(L.fromDay, { day: dayMonth(cmd.from, locale) }) : "",
         }),
         subtitle: L.blockCmdSub,
         href: `/calendar?propertyId=${p.propertyId ?? p.id}${cmd.from ? `&from=${cmd.from}` : ""}`,

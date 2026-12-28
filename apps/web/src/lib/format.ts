@@ -4,7 +4,7 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { Money, plainRange } from "@pms/core";
+import { firstOfMonth, Money, plainDate, plainRange } from "@pms/core";
 import { channelLook } from "./channel";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
@@ -111,34 +111,21 @@ export const share = (bps: number, locale = "en"): string =>
 
 const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
+/** A date as the reader's language writes it: whatever shows the day of a month goes through here. */
+export const written = (at: Date, how: Intl.DateTimeFormatOptions, locale = "en"): string =>
+  plainDate(new Intl.DateTimeFormat(dateLocale(locale), { timeZone: "UTC", ...how }), at);
+
 /** "Fri 14 Nov" */
-export function day(iso: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(parse(iso));
-}
+export const day = (iso: string, locale = "en"): string =>
+  written(parse(iso), { weekday: "short", day: "numeric", month: "short" }, locale);
 
 /** "14 Nov" */
-export function dayMonth(iso: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(parse(iso));
-}
+export const dayMonth = (iso: string, locale = "en"): string =>
+  written(parse(iso), { day: "numeric", month: "short" }, locale);
 
 /** "14 Nov 2027", for a day that may lie in another year. */
-export function dayMonthYear(iso: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(parse(iso));
-}
+export const dayMonthYear = (iso: string, locale = "en"): string =>
+  written(parse(iso), { day: "numeric", month: "short", year: "numeric" }, locale);
 
 /** "Nov", for the first night of a month in a small tile. */
 export function monthShort(iso: string, locale = "en"): string {
@@ -174,7 +161,7 @@ export function firstNightRuns(
   return {
     text: runs
       .slice(0, shown)
-      .map(({ from, to }) => (from === to ? f.format(from) : plainRange(f, from, to)))
+      .map(({ from, to }) => (from === to ? plainDate(f, from) : plainRange(f, from, to)))
       .join(", "),
     left: runs.slice(shown).reduce((sum, r) => sum + r.nights, 0),
   };
@@ -208,9 +195,12 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
     new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(x);
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
   const to = onward(locale);
-  return sameMonth
-    ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
-    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
+  return firstOfMonth(
+    sameMonth
+      ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
+      : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`,
+    locale,
+  );
 }
 
 /** What stands between a label and its value: French sets a space before the colon as well. */
@@ -290,16 +280,19 @@ export const instantOf = (text: string): number =>
   Date.parse(/(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(text) ? text : `${text}Z`);
 
 /** "27 Dec, 14:05" in the time zone given, or in the reader's own (browser only). */
-export function moment(iso: string, locale = "en", timeZone?: string): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    ...(timeZone ? { timeZone } : {}),
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(iso));
-}
+export const moment = (iso: string, locale = "en", timeZone?: string): string =>
+  written(
+    new Date(iso),
+    {
+      timeZone, // none given: the reader's own, and not the UTC a plain date is read in
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    },
+    locale,
+  );
 
 /**
  * A channel's name as it writes it itself, whatever spelling its bookings carry ("AirBNB" from

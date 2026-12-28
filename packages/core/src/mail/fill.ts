@@ -1,4 +1,4 @@
-import { frenchSpacing, plainRange } from "../shared/typography.js";
+import { frenchSpacing, plainDate, plainRange } from "../shared/typography.js";
 import { ISOLATE } from "./html.js";
 import type { AccountLanguage, GuestLanguage } from "./types.js";
 import { ACCOUNT_LANGUAGES, GUEST_LANGUAGES } from "./types.js";
@@ -39,13 +39,16 @@ const real = (iso: string | undefined): iso is string =>
 /** "Monday, 12 April 2027". */
 export const longDay = (iso: string | undefined, language: GuestLanguage): string =>
   real(iso)
-    ? new Intl.DateTimeFormat(dates(language), {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(instant(iso))
+    ? plainDate(
+        new Intl.DateTimeFormat(dates(language), {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }),
+        instant(iso),
+      )
     : "";
 
 /** "Monday 12 April", where the year goes without saying. */
@@ -62,12 +65,15 @@ export const weekDay = (iso: string | undefined, language: GuestLanguage): strin
 /** "12 April 2027", for the middle of a sentence. */
 export const plainDay = (iso: string | undefined, language: GuestLanguage): string =>
   real(iso)
-    ? new Intl.DateTimeFormat(dates(language), {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(instant(iso))
+    ? plainDate(
+        new Intl.DateTimeFormat(dates(language), {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }),
+        instant(iso),
+      )
     : "";
 
 /** "12–21 April", "28 April – 3 May": the dates of a stay as people say them. */

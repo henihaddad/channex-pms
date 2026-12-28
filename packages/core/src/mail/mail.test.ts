@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { ACCOUNT_WORDS } from "./account-words.js";
 import { contrast, hexColour, hostPalette, inkOn } from "./colour.js";
 import { exampleLetter } from "./example.js";
-import { stayDates } from "./fill.js";
+import { longDay, plainDay, stayDates } from "./fill.js";
 import { GUEST_TEMPLATES } from "./guest-letters.js";
 import { GUEST_WORDS } from "./guest-words.js";
 import { GUEST_LANGUAGES, ACCOUNT_LANGUAGES } from "./types.js";
@@ -493,6 +493,9 @@ describe("colours and dates", () => {
     expect(stayDates("2027-04-28", "2027-05-03", "en")).toBe("28 April – 3 May");
     expect(stayDates("2026-12-30", "2027-01-02", "en")).toBe("30 December 2026 – 2 January 2027");
     expect(stayDates("2027-04-12", "2027-04-21", "pt")).toBe("12–21 de abril");
+    expect(stayDates("2027-05-01", "2027-05-04", "fr")).toBe("1er–4 mai");
+    expect(longDay("2027-05-01", "fr")).toBe("samedi 1er mai 2027");
+    expect(plainDay("2027-05-01", "fr")).toBe("1er mai 2027");
     expect(stayDates("2027-04-12", undefined, "en")).toBe("12 April 2027");
     expect(stayDates(undefined, undefined, "en")).toBe("");
   });

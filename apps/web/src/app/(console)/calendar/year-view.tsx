@@ -8,7 +8,7 @@ import { withPermission } from "@/server/with-permission";
 import { CalendarViewSwitch } from "@/components/calendar-view";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, fmt, HATCH, mondayIndex } from "@/components/calendar-shared";
-import { money, percent, signed, onward } from "@/lib/format";
+import { dayMonth, money, percent, signed, onward } from "@/lib/format";
 import { removeSeasonAction } from "./calendar.actions";
 import { PropertySelect, SeasonsHeader } from "./year-forms";
 
@@ -90,10 +90,7 @@ export async function YearView({
     new Intl.DateTimeFormat(dateLocale, { month: "long", timeZone: "UTC" }).format(
       new Date(`${iso}-01T00:00:00Z`),
     );
-  const shortDate = (iso: string) =>
-    new Intl.DateTimeFormat(dateLocale, { day: "numeric", month: "short", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+  const shortDate = (iso: string) => dayMonth(iso, locale);
   const today = new Date().toISOString().slice(0, 10);
   const q = (f: string) => `/calendar?view=year&propertyId=${propertyId}&from=${f}`;
 

@@ -1,4 +1,10 @@
-import { doorCodesText, type AnswerPhrase, type PhraseParams, type ReplyPhrases } from "@pms/core";
+import {
+  doorCodesText,
+  plainDate,
+  type AnswerPhrase,
+  type PhraseParams,
+  type ReplyPhrases,
+} from "@pms/core";
 
 /**
  * The sentences a guest reads when the inbox answers from the calendar, the booking and the guide
@@ -517,7 +523,8 @@ export const replyLanguage = (...candidates: Array<string | null | undefined>): 
 const tag = (l: ReplyLanguage): string => (l === "ar" ? "ar-u-nu-latn" : l === "en" ? "en-GB" : l);
 
 const day = (iso: string, l: ReplyLanguage): string =>
-  new Intl.DateTimeFormat(tag(l), { day: "numeric", month: "long", timeZone: "UTC" }).format(
+  plainDate(
+    new Intl.DateTimeFormat(tag(l), { day: "numeric", month: "long", timeZone: "UTC" }),
     new Date(`${iso}T00:00:00Z`),
   );
 
