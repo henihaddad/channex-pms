@@ -492,6 +492,39 @@ describe("what the conversation answers (§9.2a)", () => {
     await inbox((r) => r.setAutoAnswer(flat.id, { on: false, minutes: 5 }));
   });
 
+  it("to “what time is check-in?” is the hour and never the code; “what is the address?” is the street", async () => {
+    clock.set("2026-10-20T12:30:00Z");
+    await getIn(flat, way({ way: "fixed", code: "C 4711" }));
+    const b = await book(flat, "2026-10-20", "2026-10-22");
+    await plan(flat, b.id);
+    const t = await writes(b, "What time is check-in today? And what is the address?");
+    const without = await answers(t);
+    expect(without.cards.map((c) => c.fact)).toEqual(["hours_in", "no_address"]);
+    expect(without.alone).toBe(false);
+
+    const town = { city: "Lisbon", postcode: "1100-442", country: "PT" };
+    const at = (address: object) =>
+      db((tx) =>
+        tx.execute(
+          sql`update property set address = ${JSON.stringify(address)}::jsonb where id = ${flat.id}`,
+        ),
+      );
+    // a town alone leads nobody to the door
+    await at(town);
+    expect((await answers(t)).cards[1]!.fact).toBe("no_address");
+    await at({ street: "Rua dos Remédios 41", ...town });
+
+    await inbox((r) => r.setAutoAnswer(flat.id, { on: true, minutes: 5 }));
+    clock.advance({ minutes: 6 });
+    expect((await runInbox(deps(), ORG)).answered).toBe(1);
+    const said = fake.ledger.messagesSent.at(-1)!.body;
+    expect(said).toContain("Check-in is from 15:00.");
+    expect(said).toContain("Rua dos Remédios 41, 1100-442 Lisbon");
+    expect(said).not.toContain("4711");
+    await inbox((r) => r.setAutoAnswer(flat.id, { on: false, minutes: 5 }));
+    await at({});
+  });
+
   it("to somebody who stands outside is for a person, with the code at hand", async () => {
     clock.set("2026-10-21T09:00:00Z");
     await getIn(flat, way({ way: "fixed", code: "C 4711" }));

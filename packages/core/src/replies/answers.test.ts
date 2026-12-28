@@ -37,7 +37,12 @@ const guide: PropertyGuide = {
 const ask = (
   text: string,
   facts: Partial<StayFacts> = {},
-  more: { open?: boolean; way?: WayInFact; arrival?: { body: string; sensitive: boolean } } = {},
+  more: {
+    open?: boolean;
+    way?: WayInFact;
+    arrival?: { body: string; sensitive: boolean };
+    address?: string | null;
+  } = {},
 ) => {
   const t = triage([text]);
   const cards = answerAsks({
@@ -51,6 +56,7 @@ const ask = (
       : guide,
     accessOpen: more.open ?? false,
     wayIn: more.way ?? null,
+    address: more.address === undefined ? "Rua dos Remédios 41, 1100-442 Lisbon" : more.address,
     house: { pets: "no" },
     phrases: { greeting: "", closing: "", fieldLabels: { wifi_name: "Network" } },
   });
@@ -228,6 +234,7 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
         guide: boiler,
         accessOpen: open,
         wayIn: null,
+        address: null,
         house: {},
         phrases: { greeting: "", closing: "", fieldLabels: {} },
       });
@@ -375,6 +382,84 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
     });
   });
 
+  describe("the hours and the address (MSG-29)", () => {
+    const code = { code: "739154", opens: "door" as const, room: null };
+    const open: WayInFact = { state: "open", codes: [code], note: "The blue door." };
+
+    it("what time is check-in: the hour, by itself, and no code beside it", () => {
+      for (const text of ["What time is check-in?", "Wann können wir einchecken?"]) {
+        const r = ask(text, { phase: "today" }, { open: true, way: open });
+        expect(r.cards).toHaveLength(1);
+        expect(r.cards[0]).toMatchObject({ state: "ready", fact: "hours_in", automatic: true });
+        expect(chosen(r)).toMatchObject({ phrase: "hours_in", params: { time: "15:00" } });
+        expect(JSON.stringify(r.cards)).not.toContain("739154");
+        expect(r.alone).toBe(true);
+      }
+    });
+
+    it("the hour that was agreed with this guest, not the one of the house", () => {
+      const agreed = ask("What time is check-in?", { checkIn: "13:00" });
+      expect(agreed.cards[0]!.fact).toBe("already_agreed");
+      expect(chosen(agreed)).toMatchObject({ phrase: "hours_in", params: { time: "13:00" } });
+      const out = ask("When do we have to leave?", { phase: "in_house", checkOut: "12:30" });
+      expect(chosen(out)).toMatchObject({ phrase: "hours_out", params: { time: "12:30" } });
+      expect(out.alone).toBe(true);
+    });
+
+    it("both when both are asked, and the way in as well when that is", () => {
+      const both = ask("What are the check-in and check-out times?");
+      expect(both.cards.map((c) => c.fact)).toEqual(["hours_in", "hours_out"]);
+      const more = ask(
+        "What time is check-in and how do we get in?",
+        {},
+        { open: true, way: open },
+      );
+      expect(more.cards.map((c) => c.fact)).toEqual(["hours_in", "door_code"]);
+      expect(more.alone).toBe(true);
+    });
+
+    it("says nothing about an hour that is past, or of a stay that is off", () => {
+      expect(ask("What time is check-in?", { phase: "in_house" }).cards[0]!.fact).toBe(
+        "stay_started",
+      );
+      expect(ask("What time is check-out?", { phase: "over" }).cards[0]!.fact).toBe("stay_over");
+      for (const text of ["What time is check-in?", "What is the address?"]) {
+        const off = ask(text, { phase: "cancelled" });
+        expect(off.cards[0]).toMatchObject({ state: "look", fact: "stay_cancelled" });
+        expect(off.alone).toBe(false);
+      }
+    });
+
+    it("the address goes out by itself, and a missing one is the host's to add", () => {
+      const r = ask("What is the address?");
+      expect(r.cards[0]).toMatchObject({ state: "ready", fact: "the_address", automatic: true });
+      expect(chosen(r)).toMatchObject({
+        phrase: "address_is",
+        params: { address: "Rua dos Remédios 41, 1100-442 Lisbon" },
+      });
+      expect(r.alone).toBe(true);
+      const none = ask("What is the address?", {}, { address: null });
+      expect(none.cards[0]).toMatchObject({ state: "look", fact: "no_address" });
+      expect(none.alone).toBe(false);
+    });
+
+    it("somebody without a booking hears where it is from a person", () => {
+      const t = triage(["What is the address?"]);
+      const cards = answerAsks({
+        asks: t.asks,
+        stay: null,
+        guide: null,
+        accessOpen: false,
+        wayIn: null,
+        address: "Rua dos Remédios 41, 1100-442 Lisbon",
+        house: {},
+        phrases: { greeting: "", closing: "" },
+      });
+      expect(JSON.stringify(cards)).not.toContain("Remédios");
+      expect(mayAnswerAlone(cards, t)).toBe(false);
+    });
+  });
+
   it("never promises an hour that leaves no time to clean, whatever the hours are", () => {
     const hour = fc.integer({ min: 6, max: 20 }).map((h) => `${String(h).padStart(2, "0")}:00`);
     fc.assert(
@@ -386,6 +471,7 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
           guide: null,
           accessOpen: false,
           wayIn: null,
+          address: null,
           house: {},
           phrases: { greeting: "", closing: "" },
         });

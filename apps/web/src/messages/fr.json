@@ -5633,7 +5633,10 @@
       "children": "Lit bébé ou chaise haute",
       "pets": "Animaux",
       "lost_item": "Objet oublié",
-      "problem": "Problème"
+      "problem": "Problème",
+      "hours_in": "Horaire d'arrivée",
+      "hours_out": "Horaire de départ",
+      "address": "Adresse"
     },
     "facts": {
       "room_free_before": "La chambre est vide la nuit d’avant.",
@@ -5670,7 +5673,11 @@
       "code_not_set": "La porte ne connaît pas encore leur code.",
       "stay_over": "Ce séjour est terminé.",
       "stay_no_show": "Vous avez marqué ce client comme non présenté.",
-      "stay_cancelled": "Cette réservation est annulée."
+      "stay_cancelled": "Cette réservation est annulée.",
+      "hours_in": "L'arrivée se fait à partir de {time}.",
+      "hours_out": "Le départ se fait avant {time}.",
+      "the_address": "L'adresse de ce logement.",
+      "no_address": "Ce logement n'a pas encore d'adresse complète."
     },
     "openGuide": "Ouvrir le guide",
     "writeGuide": "L’écrire dans le guide",
@@ -5709,7 +5716,10 @@
       "problem_try": "Envoyer la solution du guide",
       "your_code": "Envoyer le code",
       "code_again": "Renvoyer le code",
-      "way_later": "Dire que cela viendra à temps"
+      "way_later": "Dire que cela viendra à temps",
+      "hours_in": "Dire {time}",
+      "hours_out": "Dire {time}",
+      "address_is": "Envoyer l'adresse"
     },
     "report": {
       "open": "Créer une réparation",
@@ -5958,7 +5968,8 @@
       "again": "Réessayer",
       "dismiss": "Fermer",
       "keepMine": "Garder le mien"
-    }
+    },
+    "writeAddress": "Ajouter l'adresse"
   },
   "assistant": {
     "title": "Rédaction avec l'IA",

@@ -81,7 +81,7 @@ const LETTERS: ReadonlyArray<
     "upset",
     "today",
   ],
-  ["What time is check out, and where are the bins?", "en", ["departure"]],
+  ["What time is check out, and where are the bins?", "en", ["hours_out", "departure"]],
   ["Can I cancel my booking?", "en", ["cancel"]],
   ["Can we bring our dog?", "en", ["pets"]],
   // French
@@ -157,6 +157,54 @@ const LETTERS: ReadonlyArray<
   ["Ci sarà qualcuno ad accoglierci?", "it", ["arrival"]],
   ["Hoe komen we binnen als we laat zijn?", "nl", ["arrival"]],
   ["مرحبا، كيف ندخل إلى الشقة؟", "ar", ["arrival"]],
+  // the hour of the arrival is asked: the answer is the hour, not the code of the door
+  ["What time is check-in?", "en", ["hours_in"]],
+  ["When can we get into the flat?", "en", ["hours_in"]],
+  ["What are the check-in and check-out times?", "en", ["hours_in", "hours_out"]],
+  ["What time is check-in and how do we get in?", "en", ["hours_in", "arrival"]],
+  ["À partir de quelle heure peut-on arriver ?", "fr", ["hours_in"]],
+  ["Quels sont les horaires d’arrivée et de départ ?", "fr", ["hours_in", "hours_out"]],
+  ["¿A partir de qué hora podemos entrar?", "es", ["hours_in"]],
+  ["A que horas é o check-in?", "pt", ["hours_in"]],
+  ["Da che ora possiamo entrare?", "it", ["hours_in"]],
+  ["Um wie viel Uhr können wir einchecken?", "de", ["hours_in"]],
+  ["Hoe laat kunnen we inchecken?", "nl", ["hours_in"]],
+  ["في أي ساعة يمكننا الدخول؟", "ar", ["hours_in"]],
+  // how late they may still come is the host's to say
+  ["Bis wann können wir einchecken?", "de", ["arrival"]],
+  ["¿Hasta qué hora podemos llegar?", "es", []],
+  // and the hour of the departure
+  ["By what time do we have to be out?", "en", ["hours_out"]],
+  ["Jusqu’à quelle heure peut-on rester dimanche ?", "fr", ["hours_out"]],
+  ["¿A qué hora tenemos que dejar el apartamento?", "es", ["hours_out"]],
+  ["A que horas temos de sair?", "pt", ["hours_out"]],
+  ["Entro che ora dobbiamo lasciare l’appartamento?", "it", ["hours_out"]],
+  ["Bis wann müssen wir raus sein?", "de", ["hours_out"]],
+  ["Hoe laat moeten we uitchecken?", "nl", ["hours_out"]],
+  ["ما هو موعد المغادرة؟", "ar", ["hours_out"]],
+  // somebody else's hour
+  ["What time does the cleaner come?", "en", []],
+  // where it is
+  ["What is the address?", "en", ["address"]],
+  ["Où se trouve l’appartement ?", "fr", ["address"]],
+  ["¿Cuál es la dirección exacta?", "es", ["address"]],
+  ["Onde fica o apartamento?", "pt", ["address"]],
+  ["Qual è l’indirizzo?", "it", ["address"]],
+  ["Wie lautet die Adresse?", "de", ["address"]],
+  ["Wat is het adres?", "nl", ["address"]],
+  ["ما هو العنوان وكيف نحصل على المفاتيح؟", "ar", ["address", "arrival"]],
+  ["What is your email address?", "en", []],
+  ["Where is the house key?", "en", ["arrival"]],
+  ["Please send the invoice to our address in Porto", "en", ["invoice"]],
+  // an access code that opens a network
+  ["What is the access code for the Wi-Fi?", "en", ["wifi"]],
+  ["What are the codes for the door and the Wi-Fi?", "en", ["wifi", "arrival"]],
+  ["ما هو رمز الدخول للواي فاي؟", "ar", ["wifi"]],
+  // Arabic writes "the", "and" and "for" onto the word, and a hamza on many
+  ["كيف يعمل الإنترنت؟", "ar", ["wifi"]],
+  ["أريد إلغاء الحجز", "ar", ["cancel"]],
+  ["هل يمكن إضافة ليلة إضافية؟", "ar", ["extra_night"]],
+  ["هناك فئران في المطبخ", "ar", ["problem:pests"], "neutral", "today"],
   // Polish, read by its one common question
   ["Dzień dobry, czy domek jest przyjazny dla psów?", "pl", ["pets"]],
 ];

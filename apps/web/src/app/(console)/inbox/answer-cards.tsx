@@ -96,6 +96,11 @@ export function AnswerCards({
                     {t(c.fact === "not_in_guide" ? "writeGuide" : "openGuide")}
                   </Link>
                 ) : null}
+                {c.fact === "no_address" ? (
+                  <Link href={`/properties/${propertyId}`} className="underline">
+                    {t("writeAddress")}
+                  </Link>
+                ) : null}
                 {c.ask.kind === "availability" ? (
                   <Link href={`/calendar?propertyId=${propertyId}`} className="underline">
                     {t("openCalendar")}

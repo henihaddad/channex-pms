@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { triage, type AnswerPhrase } from "@pms/core";
 import { REPLY_LANGUAGES, replyGlue, replyLanguage, sayToGuest } from "./reply-phrases.js";
 
-const FULL = { time: "13:00", date: "2027-01-07", priceMinor: 8500, n: 4, channel: "Airbnb" };
+const FULL = {
+  time: "13:00",
+  date: "2027-01-07",
+  priceMinor: 8500,
+  n: 4,
+  channel: "Airbnb",
+  address: "Rua dos Remédios 41, 1100-442 Lisbon",
+};
 const ALL: AnswerPhrase[] = [
   "early_yes",
   "early_from",
@@ -31,6 +38,9 @@ const ALL: AnswerPhrase[] = [
   "lost_look",
   "problem_now",
   "problem_seen",
+  "hours_in",
+  "hours_out",
+  "address_is",
   "will_answer",
 ];
 
@@ -47,7 +57,7 @@ describe("what guests read", () => {
   it("the same facts appear in every translation of a sentence", () => {
     const values = (phrase: AnswerPhrase, language: (typeof REPLY_LANGUAGES)[number]) => {
       const t = sayToGuest(phrase, FULL, { language, currency: "EUR" });
-      return ["13:00", "7", "85", "4", "Airbnb"].filter((v) => t.includes(v));
+      return ["13:00", "7", "85", "4", "Airbnb", "Remédios"].filter((v) => t.includes(v));
     };
     for (const phrase of ALL)
       for (const language of REPLY_LANGUAGES)

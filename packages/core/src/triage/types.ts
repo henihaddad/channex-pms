@@ -12,7 +12,15 @@ import type { ProblemKind, RequestKind } from "./phrases.js";
 /** The guide's sections, minus the phone numbers: an emergency is a problem, not a question. */
 export type GuideAsk = Exclude<GuideSectionKind, "emergency">;
 
-export type AskKind = GuideAsk | RequestKind | "arrival_time" | "problem";
+export type AskKind =
+  | GuideAsk
+  | RequestKind
+  | "arrival_time"
+  /** "What time is check-in?", "By when do we have to leave?", "What is the address?" */
+  | "hours_in"
+  | "hours_out"
+  | "address"
+  | "problem";
 
 export interface Ask {
   kind: AskKind;

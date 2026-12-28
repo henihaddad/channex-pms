@@ -1,4 +1,5 @@
 import {
+  addressLine,
   answerAsks,
   composeAnswers,
   givenName,
@@ -357,6 +358,9 @@ export async function answersFor(
     guide,
     accessOpen: guideOpen,
     wayIn: tellable(access, look.covered === true),
+    address: read.asks.some((a) => a.kind === "address")
+      ? await placeAddress(tx, detail.propertyId, language)
+      : null,
     house: houseAnswers,
     phrases: glue,
   }).map((c) => ({
@@ -381,6 +385,17 @@ export async function answersFor(
     ),
     alone: !foreign && !foreignNote && empty.unwritten === null && mayAnswerAlone(cards, read),
   };
+}
+
+/** The street and the town in one line; null while nobody has written the street down. */
+async function placeAddress(tx: Tx, propertyId: string, language: string): Promise<string | null> {
+  const [p] = await rawRows<{ address: Record<string, string> | null }>(
+    tx,
+    sql`select address from property where id = ${propertyId}`,
+  );
+  const { city: _town, postcode: _code, country: _land, ...where } = p?.address ?? {};
+  // "Lisbon, Portugal" tells nobody where to go
+  return Object.values(where).some((v) => v?.trim()) ? addressLine(p?.address, language) : null;
 }
 
 /** GUIDE-2: what is told in a conversation, and from when on, is what the guest's page shows. */

@@ -103,7 +103,8 @@ Persona: `guest_relations`, and the host who answers from a phone (spec 02). Rea
 finding the fact and writing it down again is the work; the product has all three already.
 
 - **MSG-7** Every guest message is **read on arrival**, by rules, with no model and nothing
-  leaving the deployment: what is asked (every section of the guide, plus an earlier or later hour, bags, breakfast, one
+  leaving the deployment: what is asked (every section of the guide, plus the hours of arrival and
+  departure, an earlier or later one, the address, bags, breakfast, one
   more night, one more guest, children, pets, other dates, availability, the price, a discount, a
   refund, an invoice, a cancellation, a lost item), what is wrong (locked out, power, water, hot
   water, heating, internet, pests, cleanliness, noise, something broken), the hour they named, the
@@ -131,7 +132,11 @@ finding the fact and writing it down again is the work; the product has all thre
   before that it says when they come. "Code not on the door yet" is shown to the host, never to the
   guest. Somebody who stands outside hears from a person first, with the code one press away.
   Colleagues without the right to see codes read that the door knows one, covered, and get no reply
-  made of it. The code of the Wi-Fi is not a door's. A guest whose reservation is cancelled or marked
+  made of it. The code of the Wi-Fi is not a door's. **"What time is check-in?" is answered with the
+  hour**, the agreed one if there is one, and with no code beside it; "until when can we still
+  arrive?" is the host's to say. **"What is the address?"** is answered with the street and the town of
+  the place to whoever has a booking there; while no street is written down, the card says so and
+  links to where it goes. A guest whose reservation is cancelled or marked
   as a no-show gets no written answer about the place at all, and none by itself: the card says why
   and links to the reservation, where a no-show who came after all is taken back.
 - **MSG-10** What the product does not know it does not invent. A question the guide does not
@@ -509,7 +514,8 @@ What the code does, where it refines the text above:
 
 - **Reading a message (MSG-7).** `packages/core/src/triage`: `detectLanguage` (common words,
   letters and scripts of each language, contractions and elisions split), the phrase tables per
-  language with accents and Arabic diacritics folded, `triage(messages)` over everything the guest
+  language with accents, Arabic diacritics and the hamza folded (lists and message alike, by
+  `normaliseQuestion`), `triage(messages)` over everything the guest
   wrote since our last answer. Stored on the thread as `triage` (kinds, hour, mood, urgency,
   language, version) at ingestion; a message that does not say its language ("ok, 14:00") keeps
   the one before. When the word lists change, `TRIAGE_VERSION` goes up and the worker reads the

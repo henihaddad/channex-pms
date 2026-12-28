@@ -5633,7 +5633,10 @@
       "children": "Cot or high chair",
       "pets": "Pets",
       "lost_item": "Lost item",
-      "problem": "Problem"
+      "problem": "Problem",
+      "hours_in": "Check-in time",
+      "hours_out": "Check-out time",
+      "address": "Address"
     },
     "facts": {
       "room_free_before": "The room is empty the night before.",
@@ -5670,7 +5673,11 @@
       "code_not_set": "The door does not know their code yet.",
       "stay_over": "This stay is over.",
       "stay_no_show": "You marked this guest as a no-show.",
-      "stay_cancelled": "This reservation is cancelled."
+      "stay_cancelled": "This reservation is cancelled.",
+      "hours_in": "Check-in is from {time}.",
+      "hours_out": "Check-out is until {time}.",
+      "the_address": "The address of this place.",
+      "no_address": "This place has no street address yet."
     },
     "openGuide": "Open the guide",
     "writeGuide": "Write it in the guide",
@@ -5709,7 +5716,10 @@
       "problem_try": "Send the fix from your guide",
       "your_code": "Send the code",
       "code_again": "Send the code again",
-      "way_later": "Say they will hear in time"
+      "way_later": "Say they will hear in time",
+      "hours_in": "Say {time}",
+      "hours_out": "Say {time}",
+      "address_is": "Send the address"
     },
     "report": {
       "open": "Create a repair job",
@@ -5958,7 +5968,8 @@
       "again": "Try again",
       "dismiss": "Dismiss",
       "keepMine": "Keep mine"
-    }
+    },
+    "writeAddress": "Add the address"
   },
   "assistant": {
     "title": "AI writing",

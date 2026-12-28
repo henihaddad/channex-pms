@@ -1,19 +1,25 @@
 import { detectIntents, normaliseQuestion } from "../replies/intents.js";
 import { detectLanguage } from "./language.js";
 import {
+  ADDRESS,
+  ALSO_ASKS,
   ARRIVING,
+  AS_LATE_AS,
   ASKING,
   CLOSING,
   COURTESY,
   GETTING_IN,
+  HOURS_IN,
+  HOURS_OUT,
   LEAVING,
+  NETWORK_CODE,
+  OTHER_ADDRESS,
   PLEASED,
   PRESSING,
   PROBLEMS,
   REQUESTS,
   UPSET,
   type ProblemKind,
-  type RequestKind,
 } from "./phrases.js";
 import type { Ask, AskKind, GuideAsk, Mood, StoredTriage, Triage, Urgency } from "./types.js";
 
@@ -94,7 +100,7 @@ const PROBLEM_URGENCY: Readonly<Record<ProblemKind, Urgency>> = {
 };
 
 /** Asks that make a guide question in the same sentence redundant ("can we leave bags at check-in"). */
-const COVERS: Partial<Record<RequestKind | "problem" | "arrival_time", readonly GuideAsk[]>> = {
+const COVERS: Partial<Record<Exclude<AskKind, GuideAsk>, readonly GuideAsk[]>> = {
   problem: [
     "wifi",
     "arrival",
@@ -110,6 +116,8 @@ const COVERS: Partial<Record<RequestKind | "problem" | "arrival_time", readonly 
   extra_night: ["departure", "arrival"],
   change_dates: ["departure", "arrival"],
   arrival_time: ["arrival"],
+  hours_in: ["arrival", "departure"],
+  hours_out: ["departure", "arrival"],
   luggage: ["departure", "arrival"],
   lost_item: ["departure", "arrival", "amenities", "wifi"],
   pets: ["house_rules"],
@@ -162,6 +170,8 @@ function readSentence(sentence: string): Ask[] {
     // "not working" already says it; a cancelled flight is not a cancelled stay
     if (kind === "cancel" && / flight | vol | vuelo | voo | volo | flug | vlucht /u.test(text))
       continue;
+    // "um wie viel Uhr" asks for the hour, not for the price
+    if (kind === "price" && / wie ?viel uhr /u.test(text)) continue;
     add(kind, time && (kind === "early_checkin" || kind === "late_checkout") ? { time } : {});
   }
 
@@ -173,14 +183,30 @@ function readSentence(sentence: string): Ask[] {
     }
   }
 
+  if (asking) {
+    const kinds = new Set(out.map((a) => a.kind));
+    if (time === null) {
+      if (has(HOURS_IN, text) && !has(AS_LATE_AS, text) && !kinds.has("early_checkin"))
+        add("hours_in");
+      if (has(HOURS_OUT, text) && !kinds.has("late_checkout") && !kinds.has("luggage"))
+        add("hours_out");
+    }
+    if (has(ADDRESS, text) && !has(OTHER_ADDRESS, text) && !kinds.has("invoice")) add("address");
+  }
+
   // the guide answers questions, not statements; a couple of words ("wifi?") count as one
   if (asking || text.trim().split(" ").length <= 3) {
     const about = detectIntents(sentence);
-    const wayIn = has(GETTING_IN, text);
+    const wayIn = has(GETTING_IN, text.replace(NETWORK_CODE, " "));
+    // an hour is the whole answer to a question about the hour, unless more is asked beside it:
+    // "we land at 22:15, how do we get in?", "until when can we stay, and where do we leave the keys?"
+    const partly = new Set<AskKind>([
+      ...(wayIn ? (["arrival_time", "hours_in"] as const) : []),
+      ...(has(ALSO_ASKS, text) ? (["hours_in", "hours_out"] as const) : []),
+    ]);
     const covered = new Set<string>(
-      // "we land at 22:15, how do we get in?" names an hour and asks for the way in
       out
-        .filter((a) => a.kind !== "arrival_time" || !wayIn)
+        .filter((a) => !partly.has(a.kind))
         .flatMap((a) => COVERS[a.kind as keyof typeof COVERS] ?? []),
     );
     // "what is the code of the Wi-Fi?": that one opens no door
@@ -258,7 +284,7 @@ export function triage(messages: readonly string[]): Triage {
 }
 
 /** Raised whenever the word lists change enough that waiting threads should be read again. */
-export const TRIAGE_VERSION = 2;
+export const TRIAGE_VERSION = 3;
 
 /**
  * The triage as it is stored: the guest's sentences stay in the sealed bodies. A message that does

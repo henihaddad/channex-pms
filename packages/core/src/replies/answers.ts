@@ -86,6 +86,9 @@ export type AnswerPhrase =
   | "your_code"
   | "code_again"
   | "way_later"
+  | "hours_in"
+  | "hours_out"
+  | "address_is"
   | "will_answer";
 
 export interface PhraseParams {
@@ -97,6 +100,7 @@ export interface PhraseParams {
   channel?: string;
   /** What opens the doors of this guest. */
   codes?: readonly DoorCode[];
+  address?: string;
 }
 
 /** Why an answer is possible or not, for the person deciding; the caller has the words. */
@@ -130,6 +134,10 @@ export type AnswerFact =
   | "let_in"
   | "way_in_early"
   | "code_not_set"
+  | "hours_in"
+  | "hours_out"
+  | "the_address"
+  | "no_address"
   | "changed_on_channel"
   | "changed_here"
   | "needs_you"
@@ -184,6 +192,8 @@ export interface AnswerInput {
   accessOpen: boolean;
   /** Null where nobody has said how guests get in, and for whoever has no stay. */
   wayIn: WayInFact | null;
+  /** Of the place, in one line as the guest reads it; null while nobody has written it down. */
+  address: string | null;
   house: HouseAnswers;
   phrases: ReplyPhrases;
 }
@@ -336,6 +346,35 @@ function lateDeparture(ask: Ask, s: StayFacts): AnswerCard {
         : "no_room_yet",
     [yes(free, s.after.state === "free"), no],
     s.after.state === "free" ? { time: free } : {},
+  );
+}
+
+/** "What time is check-in?", "By when do we leave?": the hours of this stay, agreed ones included. */
+function stayHour(ask: Ask, s: StayFacts, end: "hours_in" | "hours_out"): AnswerCard {
+  if (s.phase === "over") return card(ask, "look", "stay_over", []);
+  if (end === "hours_in" && s.phase === "in_house") return card(ask, "look", "stay_started", []);
+  const [time, usual] =
+    end === "hours_in" ? [s.checkIn, s.house.checkIn] : [s.checkOut, s.house.checkOut];
+  return card(
+    ask,
+    "ready",
+    time === usual ? end : "already_agreed",
+    [{ key: "reply", recommended: true, phrase: end, params: { time } }],
+    { time },
+    true,
+  );
+}
+
+/** Whoever is coming to stay is told where to. */
+function whereItIs(ask: Ask, address: string | null): AnswerCard {
+  if (address === null) return card(ask, "look", "no_address", [seen()]);
+  return card(
+    ask,
+    "ready",
+    "the_address",
+    [{ key: "reply", recommended: true, phrase: "address_is", params: { address } }],
+    {},
+    true,
   );
 }
 
@@ -577,6 +616,9 @@ const FOR_THE_STAY: ReadonlySet<AskKind> = new Set<AskKind>([
   "arrival_time",
   "late_checkout",
   "extra_night",
+  "hours_in",
+  "hours_out",
+  "address",
 ]);
 
 /** Why a stay is off, when it is. */
@@ -619,6 +661,11 @@ export function answerAsks(input: AnswerInput): AnswerCard[] {
         return earlyArrival(ask, s);
       case "late_checkout":
         return lateDeparture(ask, s);
+      case "hours_in":
+      case "hours_out":
+        return stayHour(ask, s, kind);
+      case "address":
+        return whereItIs(ask, input.address);
       case "extra_night":
         return extraNight(ask, s);
       case "extra_guest":

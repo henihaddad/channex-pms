@@ -339,6 +339,13 @@ All notable changes to this project are documented here. The format follows
     house manual any more, on their page or in an answer to a message. Both stayed open, and with them
     the code of a key box wherever the host had written it down.
   - Hours on the reservation page, the check-in board and the guest's page are those of the place.
+- What a guest asks is read more exactly (spec 09 MSG-7, MSG-29; persona: `guest_relations`).
+  - "What time is check-in?" and "when do we have to leave?" were answered with the arrival or the
+    departure section of the guide, or not understood at all. They are answered with the hour, the
+    agreed one if there is one. "What is the address?" was not understood in any language.
+  - In Arabic, a word with a hamza (cancel, where, extra, internet) was cut in two and never found, so
+    a cancellation could be missed, and a question for the Wi-Fi code was taken for the door's.
+  - German "um wie viel Uhr?" was taken for a question about the price.
 - What a guest owes is right in the export and in the API before and after the stay. It counted only
   the nights the daily close had posted, so a guest who pays on arrival owed nothing until then, and one
   whose channel had taken the money owed the whole stay afterwards. Today says for each arrival what is

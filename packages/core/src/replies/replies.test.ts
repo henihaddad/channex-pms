@@ -11,6 +11,21 @@ describe("what was asked (spec 09 §9.3)", () => {
     expect(normaliseQuestion("كَلِمَةُ المرور")).toBe("كلمه المرور");
   });
 
+  it("keeps an Arabic word with a hamza in one piece, whichever way it was typed", () => {
+    for (const [written, read] of [
+      ["أين", "اين"],
+      ["إلغاء", "الغاء"],
+      ["الآن", "الان"],
+      ["فئران", "فيران"],
+      ["سؤال", "سوال"],
+      ["متى", "متي"],
+    ] as const)
+      for (const form of ["NFC", "NFD"] as const)
+        expect(normaliseQuestion(written.normalize(form))).toBe(read);
+    expect(detectIntents("هل يوجد إنترنت؟")).toEqual(["wifi"]);
+    expect(detectIntents("ما هي كلمة سر الواي فاي؟")).toEqual(["wifi"]);
+  });
+
   it("recognises the question in each launch locale", () => {
     expect(detectIntents("What is the wifi password?")[0]).toBe("wifi");
     expect(detectIntents("Quel est le mot de passe du réseau ?")[0]).toBe("wifi");
@@ -22,6 +37,8 @@ describe("what was asked (spec 09 §9.3)", () => {
     expect(detectIntents("How does the hot water work?")[0]).toBe("heating");
     expect(detectIntents("Le chauffage, comment ça marche ?")[0]).toBe("heating");
     expect(detectIntents("Can you recommend a restaurant nearby?")[0]).toBe("local_tips");
+    // "from when", not "to leave"
+    expect(detectIntents("À partir de quand la piscine est-elle ouverte ?")).toEqual([]);
   });
 
   it("ranks the better-matched section first and returns nothing for small talk", () => {

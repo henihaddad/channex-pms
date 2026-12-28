@@ -78,6 +78,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "I'm sorry about this. Your code is {codes}. Please type it once more, slowly, and tell me right away if the door stays shut.",
       way_later: "I will tell you how to get in shortly before you arrive.",
+      hours_in: "Check-in is from {time}.",
+      hours_out: "Check-out is until {time}.",
+      address_is: "The address is: {address}",
       will_answer: "I have seen your question and will get back to you shortly.",
       fixed: "Good news: it is fixed. Please tell me if anything is still not right.",
       automatic_note:
@@ -138,6 +141,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Je suis désolé pour ce problème. Votre code est {codes}. Tapez-le encore une fois, lentement, et dites-moi tout de suite si la porte reste fermée.",
       way_later: "Je vous dirai comment entrer peu avant votre arrivée.",
+      hours_in: "L'arrivée se fait à partir de {time}.",
+      hours_out: "Le départ se fait avant {time}.",
+      address_is: "L'adresse est : {address}",
       will_answer: "J'ai bien vu votre question et je vous réponds très vite.",
       fixed: "Bonne nouvelle : c'est réparé. Dites-moi si quelque chose ne va toujours pas.",
       automatic_note:
@@ -195,6 +201,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Siento mucho lo ocurrido. Su código es {codes}. Márquelo otra vez, despacio, y dígame enseguida si la puerta sigue cerrada.",
       way_later: "Le diré cómo entrar poco antes de su llegada.",
+      hours_in: "La entrada es a partir de las {time}.",
+      hours_out: "La salida es hasta las {time}.",
+      address_is: "La dirección es: {address}",
       will_answer: "He visto su pregunta y le respondo muy pronto.",
       fixed: "Buenas noticias: ya está arreglado. Dígame si algo sigue sin ir bien.",
       automatic_note:
@@ -249,6 +258,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Lamento o sucedido. O seu código é {codes}. Marque-o mais uma vez, devagar, e diga-me logo se a porta continuar fechada.",
       way_later: "Digo-lhe como entrar pouco antes da sua chegada.",
+      hours_in: "A entrada é a partir das {time}.",
+      hours_out: "A saída é até às {time}.",
+      address_is: "A morada é: {address}",
       will_answer: "Vi a sua pergunta e respondo-lhe muito em breve.",
       fixed: "Boas notícias: já está arranjado. Diga-me se ainda houver alguma coisa.",
       automatic_note:
@@ -306,6 +318,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Mi dispiace per il problema. Il vostro codice è {codes}. Digitatelo ancora una volta, lentamente, e ditemi subito se la porta resta chiusa.",
       way_later: "Vi dirò come entrare poco prima del vostro arrivo.",
+      hours_in: "Il check-in è a partire dalle {time}.",
+      hours_out: "Il check-out è entro le {time}.",
+      address_is: "L'indirizzo è: {address}",
       will_answer: "Ho visto la vostra domanda e vi rispondo al più presto.",
       fixed: "Buone notizie: è sistemato. Ditemi se qualcosa ancora non va.",
       automatic_note:
@@ -364,6 +379,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Das tut mir leid. Ihr Code ist {codes}. Geben Sie ihn bitte noch einmal langsam ein und sagen Sie mir sofort, falls die Tür zu bleibt.",
       way_later: "Wie Sie hineinkommen, schreibe ich Ihnen kurz vor Ihrer Anreise.",
+      hours_in: "Der Check-in ist ab {time} Uhr möglich.",
+      hours_out: "Der Check-out ist bis {time} Uhr.",
+      address_is: "Die Adresse lautet: {address}",
       will_answer: "Ich habe Ihre Frage gesehen und melde mich in Kürze.",
       fixed:
         "Gute Nachricht: Es ist repariert. Sagen Sie mir bitte, falls noch etwas nicht stimmt.",
@@ -421,6 +439,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Het spijt me. Uw code is {codes}. Toets hem nog een keer rustig in en laat het me meteen weten als de deur dicht blijft.",
       way_later: "Kort voor uw aankomst laat ik u weten hoe u binnenkomt.",
+      hours_in: "Inchecken kan vanaf {time} uur.",
+      hours_out: "Uitchecken kan tot {time} uur.",
+      address_is: "Het adres is: {address}",
       will_answer: "Ik heb uw vraag gezien en kom er zo op terug.",
       fixed: "Goed nieuws: het is gemaakt. Laat het me weten als er nog iets niet goed is.",
       automatic_note:
@@ -469,6 +490,9 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "نعتذر عن هذه المشكلة. رمزكم هو {codes}. أدخلوه مرة أخرى ببطء، وأخبروني فورًا إن بقي الباب مغلقًا.",
       way_later: "سأخبركم بطريقة الدخول قبل وصولكم بقليل.",
+      hours_in: "تسجيل الدخول ابتداءً من الساعة {time}.",
+      hours_out: "تسجيل الخروج حتى الساعة {time}.",
+      address_is: "العنوان هو: {address}",
       will_answer: "رأيت سؤالكم وسأرد عليكم قريبًا.",
       fixed: "خبر سار: تم الإصلاح. أخبروني إذا بقي أي شيء غير سليم.",
       automatic_note: "أُرسل هذا الرد تلقائيًا. إذا لم يفدكم فاكتبوا لنا وسيقرؤه أحدنا.",
@@ -532,6 +556,7 @@ export function sayToGuest(
     ...(params.n !== undefined ? { n: String(params.n) } : {}),
     ...(params.channel ? { channel: params.channel } : {}),
     ...(params.codes ? { codes: doorCodesText(params.codes, o.language) } : {}),
+    ...(params.address ? { address: params.address } : {}),
   };
   return book.phrases[key].replace(/\{(\w+)\}/g, (whole, k: string) => values[k] ?? whole);
 }

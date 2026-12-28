@@ -1,7 +1,10 @@
+import { normaliseQuestion } from "../replies/intents.js";
+
 /**
  * What guests ask for, in the words they use: English, French, Spanish, Portuguese, Italian,
- * German, Dutch and Arabic. Written normalised, as `normaliseQuestion` leaves a text (no accents,
- * no punctuation, "check-in" as "check in"). `*` ends a word stem or stands for up to four words.
+ * German, Dutch and Arabic. Matched against a text as `normaliseQuestion` leaves it, and normalised
+ * the same way, so an accent may stand or not; what a hyphen joins is two words ("check in"). `*`
+ * ends a word stem or stands for up to four words.
  *
  * A list is wrong sometimes, which is why it only ever sorts and drafts: a person sends.
  */
@@ -10,13 +13,22 @@
 const list = (...lines: string[]): readonly string[] =>
   lines.flatMap((l) => l.split("|").map((x) => x.trim())).filter(Boolean);
 
+/** Every way to ask with everything asked for: "what time" with "check in" finds "what time can we check in". */
+const asks = (questions: string, things: string): string =>
+  questions
+    .split("|")
+    .flatMap((q) => things.split("|").map((t) => `${q} * ${t}`))
+    .join("|");
+
 /** Turns the list into one expression over ` text with spaces around it `. */
 function compile(phrases: readonly string[]): RegExp {
   const one = (p: string) =>
     p
       .split(" ")
       .map((w) =>
-        w === "*" ? "(?:\\S+ ){0,4}?" : w.endsWith("*") ? `${w.slice(0, -1)}\\S* ` : `${w} `,
+        w === "*"
+          ? "(?:\\S+ ){0,4}?"
+          : `${normaliseQuestion(w.replace("*", ""))}${w.endsWith("*") ? "\\S* " : " "}`,
       )
       .join("");
   return new RegExp(`(?<= )(?:${phrases.map(one).join("|")})`, "u");
@@ -422,6 +434,188 @@ export const GETTING_IN = compile(
     "wie * rein|wie * hinein|wie * reinkommen|wie * hineinkommen|komm* * in die wohnung|komm* * in die unterkunft|komm* * in das haus|komm* * ins haus|komm* * in das apartment|komm* * ins apartment|komm* * in das studio|komm* * ins studio|wer * empfang*|jemand * empfang*|jemand da|jemand vor ort|tur|hausture|eingang|zugangscode|turcode|schlussel|schlusselubergabe|schlusselbox|schlusselkasten|schlusseltresor|rezeption",
     "hoe * binnen|hoe * in het appartement|hoe * in het huis|hoe * erin|wie * ontvang*|iemand * ontvang*|is er iemand|deur|voordeur|toegangscode|deurcode|sleutel|sleutels|sleutelkastje|sleutelkluis|receptie",
     "كيف ندخل|كيف ادخل|كيف * ندخل|كيف * الدخول|من * يستقبلنا|من سيستقبلنا|احد * يستقبلنا|احد * استقبالنا|احد * لاستقبالنا|الباب|رمز الدخول|المفتاح|المفاتيح|الاستقبال",
+  ),
+);
+
+/** "The access code of the Wi-Fi" opens no door, whatever the word says elsewhere. */
+export const NETWORK_CODE = compile(
+  list(
+    asks(
+      "access code|access codes|entry code|code d acces|codes d acces|code d entree|codigo de acceso|codigo de entrada|codigo de acesso|codice di accesso|codice d accesso|codice d ingresso|zugangscode|toegangscode|رمز الدخول",
+      "wifi|wi fi|internet|wlan|network|reseau|رمز الواي فاي|الواي فاي|للواي فاي|واي فاي|وايفاي|الانترنت|للانترنت|الشبكه|للشبكه",
+    ),
+  ),
+);
+
+/**
+ * "What time is check-in?": the hour is asked, and the hour is the answer, not the code of the door.
+ * Verbs that others do as well ("come", "arrive") count for the guests themselves only: "what time
+ * does the cleaner come?" is about somebody else.
+ */
+export const HOURS_IN = compile(
+  list(
+    asks(
+      "what time|which time|from when|when can|when could|when may|when should|when is|when does|when do",
+      "check in|checkin|the arrival|we arrive|i arrive|we get in|i get in|we get into|i get into|we enter|i enter|we come|i come|we move in|can arrive|can enter|get the keys|get the key|pick up the keys|pick up the key|collect the keys",
+    ),
+    "check in time*|checkin time*|check in hour*|the arrival time|check in and check out|check in and out|checkin and checkout",
+    asks(
+      "a quelle heure|quelle heure|a partir de quand|des quand|quand peut on|quand pouvons nous|quand pourrons nous|quand puis je|quand est",
+      "check in|checkin|l arrivee|on arriver|nous arriver|je arriver|peut arriver|peux arriver|pouvons arriver|possible d arriver|on entrer|nous entrer|je entrer|peut entrer|pouvons entrer|possible d entrer|on venir|nous venir|je venir|avoir les cles|recuperer les cles|prendre les cles",
+    ),
+    asks(
+      "quand peut on|quand pouvons nous|quand pourrons nous|quand puis je",
+      "arriver|entrer|venir",
+    ),
+    "l heure d arrivee|heures d arrivee|horaire* d arrivee|heure du check in|heure de check in|horaire* du check in|horaire* de check in|check in et check out|check in et du check out|d arrivee et de depart",
+    asks(
+      "a que hora|que hora|desde que hora",
+      "check in|checkin|la entrada|la llegada|podemos entrar|puedo entrar|podriamos entrar|se puede entrar|podemos llegar|puedo llegar|podriamos llegar|se puede llegar",
+    ),
+    asks(
+      "cuando podemos|cuando puedo|cuando podriamos|cuando se puede|cuando es",
+      "check in|checkin|entrar|llegar|la entrada|la llegada",
+    ),
+    "hora de check in|hora del check in|horario* de check in|horario* del check in|hora de entrada|la hora de llegada|horario* de entrada|horario* de llegada|check in y check out|check in y el check out|entrada y salida|entrada y de salida",
+    asks(
+      "a que horas|a que hora|que horas|desde que horas|partir de que horas|partir de que hora",
+      "check in|checkin|a entrada|a chegada|podemos entrar|posso entrar|poderiamos entrar|se pode entrar|podemos chegar|posso chegar|poderiamos chegar|se pode chegar",
+    ),
+    asks(
+      "quando podemos|quando posso|quando poderiamos|quando se pode|quando e",
+      "check in|checkin|entrar|chegar|a entrada|a chegada",
+    ),
+    "hora do check in|horario* do check in|a hora de chegada|horario* de chegada|check in e check out|check in e o check out|entrada e saida|entrada e de saida",
+    asks(
+      "a che ora|che ora|da che ora|dalle che ora",
+      "check in|checkin|l arrivo|l ingresso|possiamo entrare|posso entrare|potremmo entrare|si puo entrare|possiamo arrivare|posso arrivare|potremmo arrivare|si puo arrivare|possiamo venire|posso venire",
+    ),
+    asks(
+      "quando possiamo|quando posso|quando potremmo|quando si puo|quando e",
+      "check in|checkin|entrare|arrivare|l arrivo|l ingresso",
+    ),
+    "orari* del check in|orari* di check in|orari* check in|l orario di arrivo|l orario d arrivo|orari* di ingresso|check in e il check out|check in e del check out|arrivo e di partenza",
+    asks(
+      "wie viel uhr|wieviel uhr|ab wann|welcher uhrzeit|welche uhrzeit|wann konnen|wann kann|wann konnten|wann durfen|wann ist",
+      "einchecken|check in|checkin|anreisen|die anreise|wir ankommen|ich ankommen|wir kommen|ich kommen|wir rein|ich rein|man rein|in die wohnung|in das haus|ins haus|in die unterkunft|in das apartment|ins apartment",
+    ),
+    "check in zeit*|checkin zeit*|check in uhrzeit*|anreisezeit*|check in und check out|check in und out|an und abreisezeit*",
+    asks(
+      "hoe laat|vanaf wanneer|wanneer kunnen|wanneer kan|wanneer mogen|wanneer is",
+      "inchecken|check in|checkin|de aankomst|we aankomen|ik aankomen|wij aankomen|we terecht|wij terecht|ik terecht|we binnen|wij binnen|we komen|wij komen",
+    ),
+    "inchecktijd*|check in tijd*|incheck tijd*|check in en check out|inchecken en uitchecken|in en uitchecken|in en uitchecktijd*",
+    "موعد الدخول|وقت الدخول|ساعه الدخول|موعد الوصول|وقت الوصول|موعد تسجيل الدخول|وقت تسجيل الدخول|مواعيد الدخول|اوقات الدخول|مواعيد الوصول",
+    asks(
+      "متي|اي ساعه|الساعه كم|كم الساعه",
+      "الدخول|الوصول|ندخل|ادخل|نصل|اصل|نستلم الشقه|استلام الشقه|نستلم المفتاح|استلام المفتاح",
+    ),
+  ),
+);
+
+/** "By when do we have to leave?" */
+export const HOURS_OUT = compile(
+  list(
+    asks(
+      "what time|which time|when do|when should|when must|when is|when does|by when|until when|how late",
+      "check out|checkout|the departure|we leave|i leave|we have to leave|we need to leave|we vacate|we be out|to be out|we stay",
+    ),
+    "check out time*|checkout time*|check out hour*|the departure time|check in and check out|check in and out|checkin and checkout",
+    asks(
+      "a quelle heure|quelle heure|jusqu a quand|quand doit on|quand devons nous|quand faut il|quand est",
+      "check out|checkout|le depart|on partir|nous partir|je partir|il partir|doit partir|devons partir|quitter l appartement|quitter le logement|quitter la maison|quitter les lieux|liberer l appartement|liberer le logement|liberer la maison|liberer les lieux|rendre les cles|on rester|nous rester",
+    ),
+    asks("quand doit on|quand devons nous|quand faut il", "partir|quitter|liberer"),
+    "l heure de depart|l heure du depart|heure de depart|heures de depart|horaire* de depart|horaire* du depart|heure du check out|heure de check out|horaire* du check out|horaire* de check out|check in et check out|check in et du check out|d arrivee et de depart",
+    asks(
+      "a que hora|que hora|hasta cuando|cuando es",
+      "check out|checkout|la salida|tenemos que salir|hay que salir|debemos salir|tengo que salir|tenemos que dejar|hay que dejar|debemos dejar|podemos quedarnos|puedo quedarme|podemos estar",
+    ),
+    asks("cuando tenemos que|cuando hay que|cuando debemos", "salir|dejar|check out"),
+    "hora de check out|hora del check out|horario* de check out|horario* del check out|hora de salida|horario* de salida|check in y check out|check in y el check out|entrada y salida|entrada y de salida",
+    asks(
+      "a que horas|a que hora|que horas|ate quando|quando e",
+      "check out|checkout|a saida|temos de sair|temos que sair|devemos sair|tenho de sair|tenho que sair|temos de deixar|temos que deixar|podemos ficar|posso ficar",
+    ),
+    asks("quando temos de|quando temos que|quando devemos", "sair|deixar|check out"),
+    "hora do check out|horario* do check out|hora de saida|horario* de saida|check in e check out|check in e o check out|entrada e saida|entrada e de saida",
+    asks(
+      "a che ora|che ora|fino a quando|quando e",
+      "check out|checkout|la partenza|dobbiamo uscire|dobbiamo partire|dobbiamo lasciare|devo uscire|devo lasciare|bisogna lasciare|possiamo restare|possiamo rimanere|possiamo stare|lasciare l appartamento|lasciare la casa|lasciare l alloggio",
+    ),
+    asks("quando dobbiamo|quando devo|quando bisogna", "uscire|partire|lasciare|check out"),
+    "orari* del check out|orari* di check out|orari* check out|orari* di partenza|orari* di uscita|check in e il check out|check in e del check out|arrivo e di partenza",
+    asks(
+      "wie viel uhr|wieviel uhr|bis wann|welcher uhrzeit|wann mussen|wann muss|wann sollen|wann ist",
+      "auschecken|check out|checkout|abreisen|die abreise|raus|die wohnung verlassen|das haus verlassen|die unterkunft verlassen|das apartment verlassen|wir bleiben|ich bleiben",
+    ),
+    "check out zeit*|checkout zeit*|check out uhrzeit*|abreisezeit*|check in und check out|check in und out|an und abreisezeit*",
+    asks(
+      "hoe laat|tot wanneer|wanneer moeten|wanneer moet|wanneer is",
+      "uitchecken|check out|checkout|het vertrek|we vertrekken|wij vertrekken|moeten vertrekken|eruit|weg zijn|het huis uit|het appartement uit|we blijven|wij blijven",
+    ),
+    "uitchecktijd*|check out tijd*|check in en check out|inchecken en uitchecken|in en uitchecken|in en uitchecktijd*",
+    "موعد المغادره|وقت المغادره|ساعه المغادره|موعد الخروج|وقت الخروج|موعد تسجيل الخروج|وقت تسجيل الخروج|مواعيد الدخول والخروج|اوقات الدخول والخروج|مواعيد المغادره",
+    asks(
+      "متي|اي ساعه|الساعه كم|كم الساعه",
+      "المغادره|الخروج|نغادر|اغادر|نخرج|نسلم الشقه|تسليم الشقه",
+    ),
+  ),
+);
+
+/** "How late can we still arrive?" asks for the other end of the evening, which only the host knows. */
+export const AS_LATE_AS = compile(
+  list(
+    "until what time|until when|till what time|till when|how late|latest|by what time|by when",
+    "jusqu a quelle heure|jusqu a quand|plus tard|avant quelle heure",
+    "hasta que hora|hasta cuando|mas tarde|mas tardar|antes de que hora",
+    "ate que hora|ate que horas|ate quando|mais tarde|mais tardar",
+    "fino a che ora|fino a quando|piu tardi|entro che ora",
+    "bis wann|bis wie viel uhr|bis wieviel uhr|bis zu welcher uhrzeit|wie spat|spatestens",
+    "tot hoe laat|tot wanneer|uiterlijk",
+    "حتي اي ساعه|حتي متي|اخر موعد|اخر وقت|اقصي",
+  ),
+);
+
+/** "What is the address?", "Where is the flat?" */
+export const ADDRESS = compile(
+  list(
+    "the address|your address|full address|exact address|complete address|what address|which address|address please|exact location|send * location|share * location|what is the location|where is the location|location please|where are you located|where is it located|where is the flat|where is the apartment|where is the house|where is the place|where is the property|where is the studio|where is the villa|where is your place|where is your flat|where is your apartment|where is your house",
+    "l adresse|votre adresse|adresse exacte|adresse complete|adresse precise|quelle adresse|adresse svp|adresse s il vous plait|la localisation|ou se trouve l appartement|ou se trouve le logement|ou se trouve la maison|ou se trouve le studio|ou se trouve la villa|ou se situe l appartement|ou se situe le logement|ou se situe la maison|ou est situe l appartement|ou est situe le logement|ou est situee la maison|ou est l appartement|ou est le logement|ou est la maison",
+    "la direccion|su direccion|tu direccion|vuestra direccion|direccion exacta|direccion completa|que direccion|direccion por favor|la ubicacion|ubicacion exacta|donde esta el apartamento|donde esta el piso|donde esta la casa|donde esta el alojamiento|donde se encuentra el apartamento|donde se encuentra el piso|donde se encuentra la casa|donde se encuentra el alojamiento|donde queda el apartamento|donde queda la casa",
+    "a morada|sua morada|vossa morada|morada exata|morada completa|morada por favor|o endereco|seu endereco|endereco exato|endereco completo|endereco por favor|a localizacao|localizacao exata|onde fica o apartamento|onde fica a casa|onde fica o alojamento|onde e o apartamento|onde e a casa",
+    "l indirizzo|vostro indirizzo|suo indirizzo|tuo indirizzo|indirizzo esatto|indirizzo completo|indirizzo preciso|indirizzo per favore|posizione esatta|dove si trova l appartamento|dove si trova la casa|dove si trova l alloggio|dove e l appartamento|dove e la casa",
+    "die adresse|der adresse|ihre adresse|eure adresse|deine adresse|genaue adresse|welche adresse|adresse bitte|die anschrift|genaue anschrift|genauer standort|den standort|wo liegt die wohnung|wo ist die wohnung|wo befindet sich die wohnung|wo liegt die unterkunft|wo ist die unterkunft|wo befindet sich die unterkunft|wo liegt das haus|wo ist das haus|wo befindet sich das haus|wo liegt das apartment|wo ist das apartment|wo befindet sich das apartment",
+    "het adres|uw adres|jullie adres|je adres|exacte adres|volledige adres|precieze adres|welk adres|adres graag|adres alstublieft|exacte locatie|waar ligt het appartement|waar is het appartement|waar bevindt zich het appartement|waar ligt het huis|waar is het huis|waar bevindt zich het huis",
+    "العنوان|عنوان الشقه|عنوان البيت|عنوان المنزل|عنوان السكن|عنوان المكان|عنوانكم|ما هو عنوان|ما عنوان|الموقع بالضبط|موقع الشقه|موقع البيت|موقع المنزل|موقع السكن|اين تقع الشقه|اين يقع البيت|اين يقع المنزل|اين يقع السكن|اين الشقه|اين البيت|اين المنزل|اين السكن|اللوكيشن|لوكيشن",
+  ),
+);
+
+/** An address that is not the one of the place, and things that only begin like it. */
+export const OTHER_ADDRESS = compile(
+  list(
+    "email address|e mail address|mail address|billing address|house key|house keys|house rules|flat key|flat keys|apartment key|apartment keys",
+    "adresse mail|adresse e mail|adresse email|adresse electronique|adresse de facturation",
+    "direccion de correo|correo electronico|direccion de email|direccion de facturacion|direccion fiscal",
+    "endereco de email|endereco de e mail|endereco eletronico|morada fiscal|morada de faturacao",
+    "indirizzo mail|indirizzo email|indirizzo e mail|indirizzo di posta|indirizzo di fatturazione",
+    "mail adresse|email adresse|mailadresse|rechnungsadresse",
+    "mail adres|email adres|mailadres|factuuradres",
+    "عنوان البريد|البريد الالكتروني|عنوان الفاتوره",
+  ),
+);
+
+/** Something else is asked in the same breath: "…and how do we give the keys back?" */
+export const ALSO_ASKS = compile(
+  list(
+    "how do|how can|how should|how to|where",
+    "comment|ou est|ou sont|ou se|ou peut on|ou laisser|ou rendre|ou deposer|ou recuperer",
+    "como|donde",
+    "onde",
+    "come si|come faccio|come facciamo|come posso|come possiamo|dove",
+    "wie kommen|wie komme|wie funktioniert|wie geht|wie geben|wie gebe|wo",
+    "hoe kunnen|hoe kan|hoe moeten|hoe moet|hoe werkt|waar",
+    "كيف|اين",
   ),
 );
 

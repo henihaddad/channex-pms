@@ -8,24 +8,24 @@ import type { GuideSectionKind } from "../guides/types.js";
  * is why the draft is labelled with what it thinks was asked and a human presses send.
  */
 
-/** Diacritics folded and Arabic normalised, so "Wi-Fi", "wifi" and "واي-فاي" all land. */
+/**
+ * Diacritics folded and Arabic normalised, so "Wi-Fi", "wifi" and "واي-فاي" all land. Taken apart
+ * first, the hamza is a mark of its own like any accent: left standing it cuts the word in two, and
+ * "أين" is found by nobody who looks for "اين".
+ */
 export function normaliseQuestion(text: string): string {
   return text
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "") // Latin accents
-    .replace(/[ً-ْـ]/g, "") // Arabic harakat and tatweel
-    .replace(/[أإآ]/g, "ا") // alef forms
-    .replace(/ى/g, "ي") // alef maqsura
-    .replace(/ة/g, "ه") // ta marbuta
+    .replace(/[\u0300-\u036f]/g, "") // Latin accents
+    .replace(/[\u064b-\u0655\u0670\u0640]/g, "") // Arabic harakat, hamza and madda, tatweel
+    .replace(/\u0649/g, "\u064a") // alef maqsura is written for a final ya
+    .replace(/\u0629/g, "\u0647") // ta marbuta for a final ha
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
-/**
- * Keywords per section. Written normalised (no accents, no hyphens) because the question
- * is normalised the same way before matching.
- */
+/** Keywords per section. Accents and hyphens may be left out: both sides are normalised alike. */
 const KEYWORDS: Readonly<Record<GuideSectionKind, readonly string[]>> = {
   wifi: [
     "wifi",
@@ -40,8 +40,13 @@ const KEYWORDS: Readonly<Record<GuideSectionKind, readonly string[]>> = {
     "connexion",
     "واي فاي",
     "انترنت",
+    "وايفاي",
     "كلمه المرور",
-    "الشبكه",
+    "كلمه السر",
+    "كلمه سر",
+    "باسورد",
+    "شبكه",
+    "النت",
     "contrasena",
     "clave",
     "red",
@@ -97,6 +102,9 @@ const KEYWORDS: Readonly<Record<GuideSectionKind, readonly string[]>> = {
     "eingang",
     "zugang",
     "ankunft",
+    "einchecken",
+    "anreise",
+    "anreisen",
     "chiave",
     "chiavi",
     "portone",
@@ -109,6 +117,7 @@ const KEYWORDS: Readonly<Record<GuideSectionKind, readonly string[]>> = {
     "ingang",
     "toegang",
     "aankomst",
+    "inchecken",
     "turcode",
   ],
   parking: [
@@ -431,19 +440,33 @@ const NEARBY: readonly string[] = [
   "قريب",
 ];
 
+/** What Arabic writes onto the word itself: "the", "and", "by", "for". */
+const JOINED = ["ال", "و", "وال", "ب", "بال", "ل", "لل"];
+const IN_ARABIC = /^\p{Script=Arabic}/u;
+
+/** The whole word, or a long stem at its start ("recommand" in "recommandez"). */
+const stands = (w: string, text: string): boolean =>
+  text.includes(` ${w} `) ||
+  (w.length >= 6 && text.includes(` ${w}`)) ||
+  (IN_ARABIC.test(w) && JOINED.some((j) => text.includes(` ${j}${w} `)));
+
+const SECTIONS = (Object.entries(KEYWORDS) as Array<[GuideSectionKind, readonly string[]]>).map(
+  ([kind, words]) => [kind, [...new Set(words.map(normaliseQuestion))]] as const,
+);
+
+/** "à partir de quelle heure" says from when, not that somebody leaves. */
+const FROM = / a partir (?=d[a-z]{0,3} )/gu;
+
 /** The sections a question seems to be about, best match first; empty when nothing matched. */
 export function detectIntents(question: string): readonly GuideSectionKind[] {
-  const text = ` ${normaliseQuestion(question)} `;
+  const text = ` ${normaliseQuestion(question)} `.replace(FROM, " ");
   if (text.trim() === "") return [];
   const scored: Array<{ kind: GuideSectionKind; score: number; longest: number }> = [];
-  for (const [kind, words] of Object.entries(KEYWORDS) as Array<
-    [GuideSectionKind, readonly string[]]
-  >) {
+  for (const [kind, words] of SECTIONS) {
     let score = 0;
     let longest = 0;
     for (const w of words) {
-      // the whole word, or a long stem at its start ("recommand" in "recommandez")
-      if (text.includes(` ${w} `) || (w.length >= 6 && text.includes(` ${w}`))) {
+      if (stands(w, text)) {
         score++;
         longest = Math.max(longest, w.length);
       }
