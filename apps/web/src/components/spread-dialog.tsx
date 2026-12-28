@@ -138,7 +138,7 @@ export function SpreadDialog<P extends SpreadPlace, K extends string>({
             </Button>
           ))}
         </div>
-        <ul className="mt-3 max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+        <ul className="relative mt-3 max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
           {others.map((p) => (
             <li key={p.propertyId} className="px-3.5 py-2.5">
               <Checkbox

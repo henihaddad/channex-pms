@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, Stat, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { Eyebrow } from "@/components/site";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth, money, nightsBetween, percent } from "@/lib/format";
+import { channelLabel, dayMonth, money, nightsBetween, percent, onward } from "@/lib/format";
 import {
   loadPortalCalendar,
   loadPortalHome,
@@ -250,7 +250,8 @@ export default async function OwnerHome() {
                 {upcoming.map((b) => (
                   <li key={b.id} className="flex justify-between gap-3">
                     <span>
-                      {dayMonth(b.arrivalDate, locale)} → {dayMonth(b.departureDate, locale)} ·{" "}
+                      {dayMonth(b.arrivalDate, locale)} {onward(locale)}{" "}
+                      {dayMonth(b.departureDate, locale)} ·{" "}
                       {t("nightsCount", { count: nightsBetween(b.arrivalDate, b.departureDate) })}
                     </span>
                     <span className="text-muted">{channelLabel(b.channel, t("direct"))}</span>

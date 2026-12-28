@@ -11,11 +11,14 @@ export function CancelWords({
   cost,
   name,
   canTell,
+  leavesCode,
   cur,
   t,
 }: {
   cost: CancelCost | null;
   name: string;
+  /** A door goes on opening with this guest's own code until somebody takes it off. */
+  leavesCode: boolean;
   /** We know the guest's address. */
   canTell: boolean;
   cur: (minor: number) => string;
@@ -25,6 +28,7 @@ export function CancelWords({
   return (
     <span className="flex flex-col gap-2">
       <span>{t("cancelConfirmBody")}</span>
+      {leavesCode ? <span>{t("leavesCode")}</span> : null}
       {cost ? (
         <span data-testid="cancel-money">
           {cost.feeMinor === 0
@@ -72,6 +76,7 @@ export function NoShowWords({
   name,
   channel,
   tell,
+  leavesCode,
   cur,
   t,
 }: {
@@ -80,12 +85,14 @@ export function NoShowWords({
   channel: string;
   /** The channel can be told in the same go (Booking.com, for two days). */
   tell: boolean;
+  leavesCode: boolean;
   cur: (minor: number) => string;
   t: T;
 }) {
   return (
     <span className="flex flex-col gap-2">
       <span>{t("noShowBody")}</span>
+      {leavesCode ? <span>{t("leavesCode")}</span> : null}
       <span data-testid="no-show-money">
         {cost.channelPays
           ? t("absent.channel", { channel })

@@ -1,3 +1,4 @@
+import { Money } from "@pms/core";
 import { DrizzleReservationRepository, type ReservationFilters } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
@@ -62,8 +63,8 @@ export const GET = withPermission.route<ReservationFilters>(
           r.departureDate,
           r.nights,
           r.currency,
-          (r.totalAmountMinor / 100).toFixed(2),
-          (r.balanceMinor / 100).toFixed(2),
+          Money.of(r.stayTotalMinor, r.currency).toDecimalString(),
+          Money.of(r.balanceMinor, r.currency).toDecimalString(),
           r.unitNames,
           r.mappingState,
         ]

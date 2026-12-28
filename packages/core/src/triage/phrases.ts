@@ -407,17 +407,35 @@ export const REQUESTS: ReadonlyArray<[RequestKind, RegExp]> = (
   ] as const
 ).map(([k, l]) => [k, compile(l)]);
 
+/**
+ * "How do we get into the flat?", "Will somebody meet us?", "Where are the keys?": the way in, which
+ * is something else than the hour of the arrival. The code of the Wi-Fi is not meant: a sentence
+ * about the network needs one of these words as well.
+ */
+export const GETTING_IN = compile(
+  list(
+    "how * get in|how * get into|how * get inside|how * enter|how * let * in|who * let us in|who * let me in|who * meet us|who * meet me|someone * meet|somebody * meet|someone * let us in|somebody * let us in|someone * there|somebody * there|anyone * there|anybody * there|self check in|self checkin|door|doors|entrance|access code*|entry code*|key|keys|lockbox|lock box|key box|keybox|reception",
+    "comment * entrer|comment * entrons|comment on entre|comment entre t on|comment * rentrer|comment * accede*|qui * accueill*|quelqu un * accueill*|quelqu un sera|y aura t il quelqu un|arrivee autonome|porte|code d entree|code* d acces|digicode|cle|cles|boite a cles|reception",
+    "como * entrar|como * entramos|como entro|como se entra|como * acced*|quien * recib*|alguien * recib*|habra alguien|estara alguien|puerta|portal|codigo de acceso|codigo de entrada|llave|llaves|recepcion",
+    "como * entrar|como * entramos|como entro|como se entra|como * aced*|quem * receb*|alguem * receb*|havera alguem|vai estar alguem|estara alguem|porta|codigo de acesso|codigo de entrada|chave|chaves|rececao|recepcao",
+    "come * entrare|come * entriamo|come entro|come si entra|come * acced*|chi * accogli*|qualcuno * accogli*|ci sara qualcuno|porta|portone|codice di accesso|codice d accesso|codice d ingresso|chiave|chiavi|reception",
+    "wie * rein|wie * hinein|wie * reinkommen|wie * hineinkommen|komm* * in die wohnung|komm* * in die unterkunft|komm* * in das haus|komm* * ins haus|komm* * in das apartment|komm* * ins apartment|komm* * in das studio|komm* * ins studio|wer * empfang*|jemand * empfang*|jemand da|jemand vor ort|tur|hausture|eingang|zugangscode|turcode|schlussel|schlusselubergabe|schlusselbox|schlusselkasten|schlusseltresor|rezeption",
+    "hoe * binnen|hoe * in het appartement|hoe * in het huis|hoe * erin|wie * ontvang*|iemand * ontvang*|is er iemand|deur|voordeur|toegangscode|deurcode|sleutel|sleutels|sleutelkastje|sleutelkluis|receptie",
+    "كيف ندخل|كيف ادخل|كيف * ندخل|كيف * الدخول|من * يستقبلنا|من سيستقبلنا|احد * يستقبلنا|احد * استقبالنا|احد * لاستقبالنا|الباب|رمز الدخول|المفتاح|المفاتيح|الاستقبال",
+  ),
+);
+
 /** "We will be there at six": a time to keep, not a question. */
 export const ARRIVING = compile(
   list(
-    "arrive|arriving|arrives|arrival|we ll be there|we will be there|be there around|be there at|be there by|check in at|check in around|checking in at|checking in around|get there|reach|lands|landing|flight|eta",
-    "arrive|arriver|arrivons|arriverons|arrivee|serons la|atterrit|atterrissage|vol|venir",
-    "llegar|llegamos|llegaremos|llegada|estaremos|aterriza|vuelo|entrar",
-    "chegar|chegamos|chegaremos|chegada|estaremos|aterra|voo|entrar",
-    "arrivare|arriviamo|arriveremo|arrivo|saremo|atterra|volo|entrare",
-    "ankommen|ankunft|kommen|anreisen|anreise|landet|flug|einchecken|sind gegen|sind um",
-    "aankomen|aankomst|komen|arriveren|landt|vlucht|inchecken",
-    "نصل|سنصل|الوصول|وصولنا|رحلتنا|تهبط|الدخول",
+    "arrive|arriving|arrives|arrival|we ll be there|we will be there|be there around|be there at|be there by|check in at|check in around|checking in at|checking in around|get there|reach|land|lands|landing|touch down|flight|eta",
+    "arrive|arriver|arrivons|arriverons|arrivee|serons la|atterrit|atterrir|atterrissons|atterrirons|atterrissage|vol|venir",
+    "llegar|llegamos|llegaremos|llegada|estaremos|aterriza|aterrizar|aterrizamos|aterrizaremos|vuelo|entrar",
+    "chegar|chegamos|chegaremos|chegada|estaremos|aterra|aterrar|aterramos|aterrissamos|pousamos|voo|entrar",
+    "arrivare|arriviamo|arriveremo|arrivo|saremo|atterra|atterrare|atterriamo|atterreremo|volo|entrare",
+    "ankommen|ankunft|kommen|anreisen|anreise|landet|landen|lande|flug|einchecken|sind gegen|sind um|sind erst",
+    "aankomen|aankomst|komen|arriveren|landt|landen|vlucht|inchecken",
+    "نصل|سنصل|الوصول|وصولنا|رحلتنا|تهبط|نهبط|سنهبط|الدخول",
   ),
 );
 

@@ -16,7 +16,12 @@ import {
 import { daysOf, momentOf, MOMENTS, plannedFor, reachOf, type JourneyStay } from "./moments.js";
 import { READY_MADE } from "./ready-made.js";
 import { fieldsOf, interpolate, isTemplateField, textWarnings } from "./templates.js";
-import { AUTOMATION_TRIGGERS, type AutomationRule, type AutomationTrigger } from "./types.js";
+import {
+  AUTOMATION_TRIGGERS,
+  type AutomationRule,
+  type AutomationTrigger,
+  type TemplateContext,
+} from "./types.js";
 
 const ms = (iso: string) => Date.parse(iso);
 const HOUR = 3_600_000;
@@ -49,7 +54,7 @@ const stay = (more: Partial<JourneyStay> = {}): JourneyStay => ({
   bookedAt: "2026-09-10T12:00:00Z",
   changedAt: "2026-09-10T12:00:00Z",
   checkedInAt: null,
-  code: null,
+  wayIn: "no_way_in",
   readyAt: null,
   imported: false,
   ...more,
@@ -123,19 +128,25 @@ describe("the moments of a stay (spec 09 §9.5)", () => {
     );
   });
 
-  it("of the door code follow the code: a day before it opens, and again when there is a new one", () => {
-    const code = { id: "c1", validFrom: "2026-10-10T13:00:00Z", issuedAt: "2026-09-10T12:01:00Z" };
+  it("of the way in follow the code: a day before it opens, and again when there is a new one", () => {
+    const wayIn = { id: "c1", validFrom: "2026-10-10T13:00:00Z", since: "2026-09-10T12:01:00Z" };
     const r = rule("access_window");
-    expect(at(r, stay())).toBe("no_code");
-    expect(at(r, stay({ code }))).toBe("2026-10-09T13:00:00.000Z");
-    expect(at({ ...r, offsetDays: 0, atLocalTime: "09:00" }, stay({ code }))).toBe(
+    for (const why of ["no_way_in", "no_room", "code_not_set"] as const) {
+      expect(at(r, stay({ wayIn: why }))).toBe(why);
+      expect(step(r, stay({ wayIn: why }), "2026-10-10T13:00:00Z")).toEqual({ do: "expect", why });
+    }
+    expect(at(r, stay({ wayIn }))).toBe("2026-10-09T13:00:00.000Z");
+    expect(at({ ...r, offsetDays: 0, atLocalTime: "09:00" }, stay({ wayIn }))).toBe(
       "2026-10-10T08:00:00.000Z",
     );
     // changed while the guest is there: at once, and the key is another one
-    const changed = { ...code, id: "c2", issuedAt: "2026-10-12T21:30:00Z" };
-    expect(at(r, stay({ code: changed }))).toBe("2026-10-12T21:30:00.000Z");
-    expect(runKey(r, stay({ code }))).not.toBe(runKey(r, stay({ code: changed })));
-    expect(step(r, stay({ code: changed }), "2026-10-12T21:31:00Z")).toEqual({ do: "send" });
+    const changed = { ...wayIn, id: "c2", since: "2026-10-12T21:30:00Z" };
+    expect(at(r, stay({ wayIn: changed }))).toBe("2026-10-12T21:30:00.000Z");
+    expect(runKey(r, stay({ wayIn }))).not.toBe(runKey(r, stay({ wayIn: changed })));
+    expect(step(r, stay({ wayIn: changed }), "2026-10-12T21:31:00Z")).toEqual({ do: "send" });
+    // the same code on other days: they were told the old ones
+    const later = stay({ wayIn, arrivalDate: "2026-10-12", departureDate: "2026-10-16" });
+    expect(runKey(r, stay({ wayIn }))).not.toBe(runKey(r, later));
   });
 
   it("know when a stay is too short, or something has not happened", () => {
@@ -203,7 +214,7 @@ describe("what happens to a message now", () => {
     expect(dueMoment(arrival, stay(), ms("2026-10-07T09:00:00Z"))).not.toBeNull();
     expect(step(rule("access_window"), stay(), "2026-10-09T13:00:00Z")).toEqual({
       do: "expect",
-      why: "no_code",
+      why: "no_way_in",
     });
   });
 
@@ -270,9 +281,9 @@ describe("what happens to a message now", () => {
 
   it("never drops what a guest needs, and holds back what is only friendly", () => {
     const busy = { questionOpen: true, friendlyToday: 1, friendlyInStay: 4, hadProblem: true };
-    const code = { id: "c", validFrom: "2026-10-10T13:00:00Z", issuedAt: "2026-09-10T12:01:00Z" };
+    const wayIn = { id: "c", validFrom: "2026-10-10T13:00:00Z", since: "2026-09-10T12:01:00Z" };
     const door = rule("access_window");
-    expect(step(door, stay({ code }), "2026-10-09T13:00:00Z", { talk: busy })).toEqual({
+    expect(step(door, stay({ wayIn }), "2026-10-09T13:00:00Z", { talk: busy })).toEqual({
       do: "send",
     });
     const now = "2026-10-11T09:00:00Z";
@@ -385,10 +396,10 @@ describe("the stays whoever sends them has to look at", () => {
           const now = base + 13 * HOUR;
           const arrival = base + from * DAY;
           const booked = Math.min(now - hoursAgo * HOUR, arrival + 20 * HOUR);
-          const code = {
+          const wayIn = {
             id: "c",
             validFrom: new Date(arrival + 14 * HOUR).toISOString(),
-            issuedAt: new Date(booked).toISOString(),
+            since: new Date(booked).toISOString(),
           };
           const s = stay({
             timezone,
@@ -399,7 +410,7 @@ describe("the stays whoever sends them has to look at", () => {
             changedAt: new Date(changed ? now - HOUR : booked).toISOString(),
             checkedInAt: new Date(arrival + 15 * HOUR).toISOString(),
             readyAt: new Date(arrival + 11 * HOUR).toISOString(),
-            code,
+            wayIn,
           });
           const max = MOMENTS[trigger].days?.max ?? 0;
           for (const more of [{}, { offsetDays: Math.min(offsetDays, max), atLocalTime }]) {
@@ -449,10 +460,10 @@ describe("any stay, looked at every hour", () => {
             arrivalDate: day(0),
             departureDate: day(nights),
             bookedAt: new Date(bookedMs).toISOString(),
-            code: {
+            wayIn: {
               id: "c",
               validFrom: new Date(arrivalMs + 14 * HOUR).toISOString(),
-              issuedAt: new Date(bookedMs).toISOString(),
+              since: new Date(bookedMs).toISOString(),
             },
           });
           const sent = new Map<string, number>();
@@ -501,7 +512,7 @@ describe("any stay, looked at every hour", () => {
 });
 
 describe("the ready-made messages (AUTO-12)", () => {
-  const ctx = {
+  const ctx: TemplateContext = {
     timezone: "Europe/Lisbon",
     guest: { first_name: "Ana" },
     booking: {
@@ -517,7 +528,7 @@ describe("the ready-made messages (AUTO-12)", () => {
       check_in_time: "15:00",
       check_out_time: "11:00",
     },
-    access: { code: "4821" },
+    access: { codes: [{ code: "4821", opens: "door", room: null }] },
     host: { name: "Maya" },
   };
 
@@ -549,6 +560,34 @@ describe("the ready-made messages (AUTO-12)", () => {
         expect(textWarnings(body), where).toEqual([]);
         for (const f of fieldsOf(body)) expect(isTemplateField(f.name), f.name).toBe(true);
       }
+  });
+
+  it("tell somebody who passes two doors which code is whose, and nobody a code who is let in", () => {
+    const way = READY_MADE.find((m) => m.key === "code")!.texts;
+    const codes = [
+      { code: "4821", opens: "door", room: null },
+      { code: "3095", opens: "door", room: "Room 3" },
+    ] as const;
+    const both = interpolate(way.en, { ...ctx, access: { codes } }, "en");
+    expect(both.text).toContain("Your code: 4821 (front door) and 3095 (Room 3)\n");
+    expect(interpolate(way.fr, { ...ctx, access: { codes } }, "fr").text).toContain(
+      "4821 (entrée) et 3095 (Room 3)",
+    );
+    const met = {
+      ...ctx,
+      access: {},
+      unneeded: ["access.code"],
+      unit: { access_instructions: "Ring Rui on the ground floor." },
+    };
+    for (const [locale, body] of Object.entries(way)) {
+      const { text, missing } = interpolate(body, met, locale);
+      expect(missing, locale).toEqual([]);
+      expect(text.split("\n").length, locale).toBeLessThan(body.split("\n").length);
+      expect(text, locale).toContain("15:00");
+      expect(text, locale).toContain("Ring Rui");
+    }
+    // without anybody to let them in, a missing code is missing
+    expect(interpolate(way.en, { ...ctx, access: {} }, "en").missing).toEqual(["access.code"]);
   });
 
   it("say the same in every language", () => {

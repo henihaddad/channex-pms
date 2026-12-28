@@ -240,6 +240,13 @@ export function MyDayApp({ work }: { work: MyWork }) {
               if (step.state === "done") dropTicks(me, task.id);
               void put({ method: "PATCH", path: taskPath(task.id), body: { ...step } });
             }}
+            onCode={(codeId, set) =>
+              void put({
+                method: "POST",
+                path: `${taskPath(task.id)}/code`,
+                body: { codeId, set },
+              })
+            }
             onProblem={(description) => {
               setStatus(online ? t("issueSent") : t("issueKept"));
               void put({

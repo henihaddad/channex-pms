@@ -1,7 +1,9 @@
 import { GUIDE_VARIABLES } from "../guides/index.js";
 import { addressLine, type PostalAddress } from "../shared/address.js";
 import { amountText, writtenLocale } from "../shared/amount-text.js";
+import { readLanguages, type Reads } from "../shared/reads.js";
 import { withoutEnding } from "../shared/trim.js";
+import { doorCodesText } from "../operations/way-in.js";
 import type { AutomationRule, TemplateAmount, TemplateContext } from "./types.js";
 
 /**
@@ -57,6 +59,7 @@ function dayText(value: string, locale: string, timezone: string): string | null
 
 /** A value as people write it in the language of the text around it; empty when there is none. */
 function written(name: string, ctx: TemplateContext, locale: string): string {
+  if (name === "access.code") return doorCodesText(ctx.access?.codes ?? [], locale);
   const [section, key] = name.split(".") as [string, string];
   const v = (ctx as unknown as Record<string, Record<string, TemplateValue | null> | undefined>)[
     section
@@ -74,9 +77,9 @@ const NAMES: ReadonlySet<string> = new Set(["guest.first_name", "guest.last_name
 
 /**
  * Write a text for one guest. A field without a value is reported and left as it was written, never
- * silently blanked (MSG-19); a line whose field is marked "if any" is left out instead. A guest a
- * channel gives no name for is greeted without one: "Hi," and not "Hi ,". Dates and amounts are
- * written out in `locale`, the language the text is in.
+ * silently blanked (MSG-19); a line whose field is marked "if any", or means nothing for this guest,
+ * is left out instead. A guest a channel gives no name for is greeted without one: "Hi," and not
+ * "Hi ,". Dates and amounts are written out in `locale`, the language the text is in.
  */
 export function interpolate(
   body: string,
@@ -97,7 +100,7 @@ export function interpolate(
       const value = written(f.name, ctx, locale);
       if (value) said += value;
       else if (NAMES.has(f.name)) said = withoutEnding(said, " ,،");
-      else if (f.optional) leaveOut = true;
+      else if (f.optional || ctx.unneeded?.includes(f.name)) leaveOut = true;
       else {
         lacks.push(f.name);
         said += m[0];
@@ -119,16 +122,17 @@ export function interpolate(
 /** The language a guest reads: their own, else English, else the one it was first written in. */
 export function pickLanguage(
   written: readonly string[],
-  guestLanguage: string | null | undefined,
+  guestReads: Reads,
   mainLocale: string,
 ): string {
-  const short = (l: string): string => l.slice(0, 2).toLowerCase();
-  const own = guestLanguage ? short(guestLanguage) : null;
+  const reads = readLanguages(guestReads);
   // nothing known about the guest: the host's first choice, not English
-  if (own === null) return mainLocale;
-  return (
-    written.find((l) => short(l) === own) ?? written.find((l) => short(l) === "en") ?? mainLocale
-  );
+  if (reads.length === 0) return mainLocale;
+  for (const language of [...reads, "en"]) {
+    const found = written.find((l) => readLanguages(l)[0] === language);
+    if (found) return found;
+  }
+  return mainLocale;
 }
 
 /** An automatic message as one guest gets it. */
@@ -240,6 +244,9 @@ export const TEMPLATE_FIELDS = {
   guide: GUIDE_VARIABLES.filter((v) => !v.startsWith("guide.wifi")),
   host: ["host.name", "property.contact_phone"],
 } as const satisfies Record<string, readonly string[]>;
+
+/** What only somebody with a code of their own can be told. */
+export const CODE_FIELDS = ["access.code", "access.valid_from", "access.valid_to"] as const;
 
 const KNOWN: ReadonlySet<string> = new Set([
   ...Object.values(TEMPLATE_FIELDS).flat(),

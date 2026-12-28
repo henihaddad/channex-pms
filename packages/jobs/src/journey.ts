@@ -24,6 +24,7 @@ import {
 } from "@pms/core";
 import {
   asSystem,
+  DrizzleAccessRepository,
   DrizzleJourneyRepository,
   DrizzleMessagingRepository,
   DrizzlePropertyRepository,
@@ -342,7 +343,8 @@ export async function send(
   const threadId = run.threadId ?? (await messaging.ensureThreadForBooking(stay.bookingId));
   const messageId = await queue(messaging, threadId, rule, words.text, run.at);
   await repo.carried(runId, threadId, messageId);
-  if (words.usesCode && stay.code) await messaging.markCredentialDelivered(stay.code.id);
+  if (words.usesCode)
+    await new DrizzleAccessRepository(tx, orgId, deps.crypto).markTold(stay.bookingId);
   return { messageId, threadId };
 }
 

@@ -1,6 +1,7 @@
 import type { HouseAnswers } from "@pms/core";
 import { answersFor, type ThreadAnswers } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
+import { mayDo } from "../assistant";
 import { container } from "../container";
 import { assertThreadInProperty, messaging, providerLabel } from "../inbox";
 import { portfolioToday } from "../portfolio-day";
@@ -67,6 +68,7 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
   const c = await container();
   const repo = await messaging(ctx);
   const nowIso = c.clock.now().toString();
+  const covered = !(await mayDo(ctx, "access_credential:read"));
   const out: WaitingGuest[] = [];
   for (const row of (await waitingThreads(ctx, await portfolioToday(ctx))).slice(0, GUESTS_HERE)) {
     const detail = await repo.detail(row.id, nowIso);
@@ -86,6 +88,7 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
         { tx: ctx.tx, orgId: ctx.orgId, crypto: c.crypto, clock: c.clock },
         detail,
         ctx.locale,
+        { covered },
       ),
       known: (await repo.inboxSettings(row.propertyId)).houseAnswers,
     });

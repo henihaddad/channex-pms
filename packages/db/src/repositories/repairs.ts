@@ -10,6 +10,8 @@ export interface RepairRow {
   id: string;
   propertyId: string;
   propertyTitle: string;
+  /** Null for the whole place. */
+  unitId: string | null;
   /** Null for the whole place, and where the place is one room. */
   unitName: string | null;
   currency: string;
@@ -49,7 +51,7 @@ export interface RepairPlace {
   /** The room to take off sale where the place is one room. */
   only: string | null;
 }
-const COLUMNS = sql`i.id, i.property_id as "propertyId", p.title as "propertyTitle", case when u.is_system_managed then null else u.name end as "unitName",
+const COLUMNS = sql`i.id, i.property_id as "propertyId", p.title as "propertyTitle", i.unit_id as "unitId", case when u.is_system_managed then null else u.name end as "unitName",
   p.currency, p.timezone as zone, i.severity, i.category, i.description, i.state, i.reported_via as "reportedVia", i.photos,
   i.assignee_id as "assigneeId", who.name as "assigneeName", i.vendor, i.outcome, i.cost_minor::text as "costMinor", i.rebill_to_owner as "rebillToOwner",
   (select coalesce(a.deductibles->'maintenance'->>'kind', '') <> 'absorbed' from owner_agreement a where a.property_id = p.id and a.effective_from <= current_date

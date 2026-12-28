@@ -3,6 +3,8 @@ import {
   checklistBlockers,
   checklistFor,
   dayRoute,
+  LocalDate,
+  localTime,
   type ChecklistItem,
   type TaskState,
 } from "@pms/core";
@@ -11,10 +13,13 @@ import {
   DrizzleOperationsRepository,
   rawRows,
   sql,
+  type CodeForClean,
   type TaskRow,
 } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
-import { HttpProblem } from "./errors";
+import { container } from "./container";
+import { HttpProblem, Refusal } from "./errors";
+import { doorsOf, waysThere, type WayThere } from "./staff-ways";
 import { cleaningJob } from "./today/cleans";
 
 export interface TaskUpdate {
@@ -54,6 +59,7 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
       const detail = t("checklist", { items: left });
       throw new HttpProblem(422, "checklist_incomplete", detail, detail);
     }
+    await codeOnTheDoor(ctx, task.id, progress);
     // fresh linen in a room says nothing about the rest of it
     if (task.type !== "linen")
       await ops.roomIs(task.unitId, task.type === "inspection" ? "inspected" : "clean");
@@ -63,6 +69,55 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
     ...(input.notes ? { notes: input.notes } : {}),
   });
   return { state };
+}
+
+/** What a tick beside the next guest's code is called; `nocode:` says that it could not be set. */
+const tick = (codeId: string) => ({ set: `code:${codeId}`, not: `nocode:${codeId}` });
+
+/**
+ * The last clean before a guest puts their code on the door (OPS-16). It is not done without it,
+ * unless the cleaner says that it could not be set: then the code is on the office's list again.
+ */
+async function codeOnTheDoor(
+  ctx: ActorCtx,
+  taskId: string,
+  progress: TaskRow["progress"],
+): Promise<void> {
+  const doors = await doorsOf(ctx);
+  const [next] = await doors.forCleans([taskId]);
+  if (!next || next.set) return;
+  const said = (key: string) => progress.some((p) => p.key === key && p.done);
+  const { set, not } = tick(next.codeId);
+  if (said(set)) await doors.markSet(next.codeId, (await container()).clock.now().toString());
+  else if (!said(not)) {
+    const t = await getTranslations("cleaner.errors");
+    // dates that changed since the phone last asked bring another code
+    throw new Refusal(422, "code_not_set", t("code", { code: next.code }));
+  }
+}
+
+export interface CodeAtClean {
+  taskId: string;
+  codeId: string;
+  /** False: it was ticked by mistake. */
+  set: boolean;
+}
+
+/** Ticked at the door: the guest can be told at once, not only when the last bed is made. */
+export async function codeAtClean(ctx: ActorCtx, i: CodeAtClean): Promise<{ set: boolean }> {
+  const task = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).task(i.taskId);
+  const t = await getTranslations("cleaner.errors");
+  if (!task) throw new Refusal(404, "not_found", t("taskGone"));
+  if (task.assigneeId !== ctx.userId && ctx.rowFilter)
+    throw new Refusal(403, "not_yours", t("notYours"));
+  const doors = await doorsOf(ctx);
+  const [next] = await doors.forCleans([i.taskId]);
+  if (next?.codeId !== i.codeId)
+    throw new Refusal(409, "code_changed", next ? t("code", { code: next.code }) : t("codeGone"));
+  if (next.set === i.set) return { set: next.set };
+  if (i.set) await doors.markSet(next.codeId, (await container()).clock.now().toString());
+  else await doors.unmarkSet({ id: next.codeId, setAt: null, setFrom: null, setTo: null });
+  return { set: i.set };
 }
 
 async function isCoordinator(ctx: ActorCtx): Promise<boolean> {
@@ -80,15 +135,34 @@ export interface MyDay {
       checklist: ChecklistItem[];
       /** Minutes from the place before; null for the first, and where nobody can tell. */
       travel: number | null;
+      /** How to get in (OPS-17): the day before until the day after, while it is to be cleaned. */
+      waysIn: WayThere[];
+      /** The next guest's code, where this clean is the one that puts it on the door (OPS-16). */
+      nextCode: Omit<CodeForClean, "taskId"> | null;
     }
   >;
 }
+
+/** Yesterday's late finish, today, and tomorrow, which the phone keeps for a dead spot. */
+const isNear = (t: TaskRow, nowMs: number): boolean =>
+  Math.abs(LocalDate.parse(localTime(nowMs, t.timezone).date).daysUntil(LocalDate.parse(t.date))) <=
+  1;
+const TO_DO: readonly TaskState[] = ["assigned", "accepted", "on_site"];
 
 /** Only the caller's assignments, only what a cleaner needs: no financials, no PII beyond first names. */
 export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
   const lists = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklists();
+  const nowMs = (await container()).clock.now().epochMilliseconds;
+  const near = tasks.filter((t) => TO_DO.includes(t.state) && isNear(t, nowMs));
+  const waysTo = await waysThere(ctx, near);
+  const codes = new Map(
+    (await (await doorsOf(ctx)).forCleans(near.map((t) => t.id))).map(({ taskId, ...c }) => [
+      taskId,
+      c,
+    ]),
+  );
   // OPS-2: the order that works best, by deadline and by the way there
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return {
@@ -99,6 +173,8 @@ export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
         ...t,
         travel: stop.travel,
         checklist: checklistFor(lists, t.type, t.propertyId),
+        waysIn: near.includes(t) ? waysTo(t) : [],
+        nextCode: codes.get(t.id) ?? null,
       };
     }),
   };

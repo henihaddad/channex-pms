@@ -1,6 +1,5 @@
 import {
   bookingReference,
-  accessRevealOpen,
   cancelBill,
   chargeExtra,
   diffProjection,
@@ -27,7 +26,6 @@ import {
   type Clock,
   type Crypto,
   type Id as IdT,
-  type LockProvider,
   type Mailer,
   type Offer,
   type OpenNights,
@@ -74,8 +72,10 @@ import {
   type ReservationDetail,
   type StorefrontProperty,
   type Tx,
+  DrizzleAccessRepository,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { guestAccess, isOff, planAccess, type GuestAccess } from "./access.js";
 import { queueAriPush } from "./ari-events.js";
 import { recomputeAvailability } from "./availability.js";
 import {
@@ -87,7 +87,6 @@ import {
   writeCharges,
 } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
-import { issueCredential } from "./operations.js";
 import { askConfirmation, confirmationMail, guestPageLink } from "./guest-mail.js";
 import { askRefund } from "./refunds.js";
 
@@ -98,7 +97,6 @@ export interface EngineDeps {
   log: Logger;
   mailer: Mailer;
   payments: PaymentProvider;
-  lock: LockProvider;
   /** Public base URL for portal links in mails. */
   appUrl?: string;
 }
@@ -926,21 +924,7 @@ async function finalize(
     sql`select ota_reservation_code as code from booking where id = ${bookingId}`,
   );
   await new DrizzleMessagingRepository(tx, orgId, deps.crypto).ensureThreadForBooking(bookingId);
-  await issueCredential(
-    { db: deps.db, clock: deps.clock, crypto: deps.crypto, lock: deps.lock, log: deps.log },
-    tx,
-    orgId,
-    {
-      propertyId: hold.propertyId,
-      bookingId,
-      unitId: null,
-      type: "door_code",
-      timezone: prop?.timezone ?? "UTC",
-      arrivalDate: hold.arrivalDate,
-      departureDate: hold.departureDate,
-      issuedBy: "booking_engine",
-    },
-  );
+  await planAccess(deps, tx, orgId, { propertyId: hold.propertyId, bookingIds: [bookingId] });
   const page = await guestPageLink(deps, tx, orgId, bookingId, hold.departureDate);
   await audit(
     deps,
@@ -1110,10 +1094,7 @@ export interface GuestPortal {
   toPay: Array<{ id: string; note: string | null; dueOn: string; amountMinor: number }>;
   /** A card the guest left is charged on those days. */
   cardKept: boolean;
-  access:
-    | { state: "none" }
-    | { state: "hidden"; opensAt: string }
-    | { state: "revealed"; code: string; validFrom: string; validTo: string };
+  access: GuestAccess;
   preCheckin: {
     arrivalTime: string | null;
     preferences: string | null;
@@ -1122,7 +1103,10 @@ export interface GuestPortal {
   };
   /** What can still be added, with what it costs for this stay and party. */
   extras: Array<{ id: string; name: string; priceMinor: number; per: string; amountMinor: number }>;
-  /** The guest guide in the guest's language (spec 10 §10.6b); empty until it is published. */
+  /**
+   * The guest guide in the guest's language (spec 10 §10.6b); empty until it is published, and for
+   * a stay that is off.
+   */
   guide: readonly GuestGuideSection[];
   messages: Array<{ direction: string; body: string; sentAt: string }>;
   cancellation: {
@@ -1139,10 +1123,13 @@ export async function guestPortal(
   tx: Tx,
   orgId: string,
   bookingId: string,
+  /** What the reader's own device asks for, the best first; the booking's language comes after. */
+  reads: readonly string[] = [],
 ): Promise<GuestPortal | null> {
   const nowIso = deps.clock.now().toString();
   const detail = await new DrizzleReservationRepository(tx, orgId, deps.crypto).detail(bookingId);
   if (!detail) return null;
+  const languages = [...reads, detail.guest?.language ?? ""];
   const repo = repoFor(deps, tx, orgId);
   const settings = await repo.settings(detail.propertyId);
   const [prop] = await rawRows<{ address: Record<string, string> }>(
@@ -1151,29 +1138,9 @@ export async function guestPortal(
   );
   const ops = new DrizzleOperationsRepository(tx, orgId);
   const times = await ops.stayTimes(detail.propertyId, bookingId);
-  const cred = (await ops.activeCredentials(bookingId))[0] ?? null;
-  let access: GuestPortal["access"] = { state: "none" };
-  if (cred) {
-    if (accessRevealOpen(nowIso, cred.validFrom, cred.validTo, settings.accessRevealHours)) {
-      const sealed = await ops.credentialSecret(cred.id);
-      access = {
-        state: "revealed",
-        code: sealed ? await deps.crypto.open(sealed) : cred.valueMasked,
-        validFrom: cred.validFrom,
-        validTo: cred.validTo,
-      };
-      if (cred.deliveryState !== "delivered")
-        await new DrizzleMessagingRepository(tx, orgId, deps.crypto).markCredentialDelivered(
-          cred.id,
-        );
-    } else
-      access = {
-        state: "hidden",
-        opensAt: new Date(
-          Date.parse(cred.validFrom) - settings.accessRevealHours * 3_600_000,
-        ).toISOString(),
-      };
-  }
+  const { access, guideOpen } = await guestAccess(deps, tx, orgId, bookingId, languages);
+  if (access.state === "revealed" && access.codes.length > 0)
+    await new DrizzleAccessRepository(tx, orgId, deps.crypto).markTold(bookingId);
   const pre = await repo.preCheckin(bookingId);
   const folios = await new DrizzleBillingRepository(tx, orgId).foliosForBooking(bookingId);
   // room nights post to the folio at daily close; the booking's own total stands for them
@@ -1195,25 +1162,15 @@ export async function guestPortal(
   const cancel = (await cancelFeeNow(deps, tx, orgId, bookingId, detail))!;
   const room = detail.rooms[0];
   const today = deps.clock.today(detail.timezone).toString();
-  /**
-   * GUIDE-2's window. A door code has its own: the guide follows it exactly. A stay with
-   * no code still needs the Wi-Fi, so the guide falls back to the stay's own window,
-   * opening `accessRevealHours` (in whole days, as nights are dates) before arrival and
-   * closing at departure.
-   */
-  const guideWindowOpen =
-    access.state === "revealed" ||
-    (access.state === "none" &&
-      today >=
-        LocalDate.parse(detail.arrivalDate)
-          .minusDays(Math.ceil(settings.accessRevealHours / 24))
-          .toString() &&
-      today <= detail.departureDate);
-  const guide = guestGuide(
-    await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId),
-    detail.guest?.language,
-    { accessOpen: guideWindowOpen },
-  );
+  // hosts write key box codes into the guide as well: a stay that is off reads none of it (GUIDE-2)
+  const off = isOff(access);
+  const guide = off
+    ? []
+    : guestGuide(
+        await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId),
+        languages,
+        { accessOpen: guideOpen },
+      );
   const guestNames = room?.guestNames[0];
   const nights = LocalDate.parse(detail.arrivalDate).daysUntil(
     LocalDate.parse(detail.departureDate),
@@ -1233,7 +1190,7 @@ export async function guestPortal(
       timezone: detail.timezone,
       checkInTime: times.checkIn,
       checkOutTime: times.checkOut,
-      houseManual: settings.houseManual,
+      houseManual: off ? null : settings.houseManual,
     },
     hostPhone: (await new DrizzleLetterheadRepository(tx, orgId).contact()).phone,
     arrivalDate: detail.arrivalDate,

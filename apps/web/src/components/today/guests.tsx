@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "@/components/link";
 import { Button, Checkbox, Chip, Textarea, announce } from "@/components/ui";
-import { elapsed, languageName } from "@/lib/format";
+import { channelLabel, elapsed, languageName } from "@/lib/format";
 import type { WaitingGuest } from "@/server/today";
 import { AnswerCards } from "@/app/(console)/inbox/answer-cards";
 import { waitingReplyAction } from "@/app/(console)/inbox/inbox.actions";
@@ -160,7 +160,8 @@ function GuestCard({ g, canSend }: { g: WaitingGuest; canSend: boolean }) {
             {g.guest}
           </strong>{" "}
           <span className="text-[12.5px] text-muted">
-            {g.place} · {g.channel} · {t("guests.ago", { ago: elapsed(g.at, new Date(), locale) })}
+            {g.place} · {channelLabel(g.channel, t("direct"))} ·{" "}
+            {t("guests.ago", { ago: elapsed(g.at, new Date(), locale) })}
           </span>
         </p>
         <Link

@@ -1430,8 +1430,8 @@ export function CalendarGrid({
         >
           <p className="font-medium">{L.conflictTitle}</p>
           <p className="text-xs">
-            {L.mine}: {describe(conflict.mine, data, L, locale)} · {L.theirs}:{" "}
-            {describe(conflict.theirs, data, L, locale)}
+            {L.mine + colon(locale) + describe(conflict.mine, data, L, locale)} ·{" "}
+            {L.theirs + colon(locale) + describe(conflict.theirs, data, L, locale)}
           </p>
           <div className="mt-2 flex gap-2">
             <button

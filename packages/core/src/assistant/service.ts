@@ -51,6 +51,7 @@ export function stayLines(
     today: "The guest arrives today.",
     in_house: "The guest is staying in the house now.",
     over: "The stay is over.",
+    no_show: "The guest did not come, and the stay was closed.",
     cancelled: "This booking was cancelled.",
   };
   const price = (minor: number): string => Money.of(minor, o.currency).toString();

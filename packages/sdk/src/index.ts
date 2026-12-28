@@ -346,7 +346,9 @@ export interface ReservationSummary {
   adults: number;
   children: number;
   currency: string;
+  /** Everything the guest pays for the stay, fees and taxes inside, whoever collects it. */
   totalMinor: number;
+  /** What the guest still has to pay the host; below 0 it is to be given back. */
   balanceMinor: number;
   unit: string | null;
 }

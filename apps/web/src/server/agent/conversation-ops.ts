@@ -27,9 +27,12 @@ export const readingOf = (t: ThreadRow) => ({
 /** The open questions with the fact, the possible answers, and the whole reply as it would go out. */
 export async function openQuestions(ctx: ActorCtx, detail: ThreadDetail) {
   const c = await container();
+  // a door code never goes to a key (spec 08 §8.4a): it stays covered, and no reply is made of it
   const a = await answersFor(
     { tx: ctx.tx, orgId: ctx.orgId, crypto: c.crypto, clock: c.clock },
     detail,
+    undefined,
+    { covered: true },
   );
   return {
     hours: a.stay

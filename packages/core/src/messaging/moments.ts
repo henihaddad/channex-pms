@@ -64,8 +64,11 @@ export interface JourneyStay {
   /** The last change: for a cancelled stay, when it was cancelled. */
   changedAt: string;
   checkedInAt: string | null;
-  /** The door code in force. */
-  code: { id: string; validFrom: string; issuedAt: string } | null;
+  /**
+   * How this guest gets in (spec 08 §8.4a): from when on, and since when there is something to tell
+   * them; or what is missing until there is.
+   */
+  wayIn: { id: string; validFrom: string; since: string } | NoWayIn;
   /** When the clean for this arrival was finished. */
   readyAt: string | null;
   /** Came along with a channel connected later: this guest booked long before we knew. */
@@ -81,12 +84,24 @@ export interface Moment {
   untilMs: number;
 }
 
+/**
+ * Why a guest cannot be told yet how to get in: nobody has said how, they have no room yet and each
+ * room has its own code, or the door does not know their code.
+ */
+export type NoWayIn = "no_way_in" | "no_room" | "code_not_set";
+
 /** Nothing to send yet, because something has not happened, or never for this stay. */
-export type NotYet = "no_code" | "not_checked_in" | "not_ready";
+export type NotYet = NoWayIn | "not_checked_in" | "not_ready";
 export type NotForThem =
   "no_show" | "imported" | "booked_late" | "too_short" | "not_early" | "asked_only";
 
-const NOT_YET: ReadonlySet<string> = new Set<NotYet>(["no_code", "not_checked_in", "not_ready"]);
+const NOT_YET: ReadonlySet<string> = new Set<NotYet>([
+  "no_way_in",
+  "no_room",
+  "code_not_set",
+  "not_checked_in",
+  "not_ready",
+]);
 export const isNotYet = (why: string): why is NotYet => NOT_YET.has(why);
 
 /** The days a host chose, or the usual ones. */
@@ -106,7 +121,8 @@ export function occasionOf(trigger: AutomationTrigger, stay: JourneyStay): strin
     case "checkout_day":
       return stay.departureDate;
     case "access_window":
-      return stay.code?.id ?? null;
+      // the same code on other days is news as well
+      return typeof stay.wayIn === "string" ? null : `${stay.wayIn.id}:${stay.arrivalDate}`;
     default:
       return null;
   }
@@ -156,8 +172,10 @@ export function plannedFor(rule: AutomationRule, stay: JourneyStay): number {
     case "before_arrival":
       return on(arrival.minusDays(days), time);
     case "access_window":
-      return stay.code && rule.offsetDays === undefined && rule.atLocalTime === undefined
-        ? Date.parse(stay.code.validFrom) - CODE_BEFORE_MS
+      return typeof stay.wayIn !== "string" &&
+        rule.offsetDays === undefined &&
+        rule.atLocalTime === undefined
+        ? Date.parse(stay.wayIn.validFrom) - CODE_BEFORE_MS
         : on(arrival.minusDays(days), time);
     case "place_ready": {
       const morning = on(arrival, MORNING);
@@ -212,7 +230,9 @@ export function momentOf(rule: AutomationRule, stay: JourneyStay): Moment | NotY
         ? "booked_late"
         : until(Math.min(on(arrival.plusDays(1), "00:00"), checkedIn));
     case "access_window":
-      return stay.code ? until(over, Math.max(planned, Date.parse(stay.code.issuedAt))) : "no_code";
+      return typeof stay.wayIn === "string"
+        ? stay.wayIn
+        : until(over, Math.max(planned, Date.parse(stay.wayIn.since)));
     case "place_ready": {
       if (stay.readyAt === null) return "not_ready";
       const early = Math.min(on(arrival, stay.checkInTime), checkedIn);

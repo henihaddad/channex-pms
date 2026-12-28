@@ -95,7 +95,13 @@ describe("SLA and views (spec 09 §9.1, §9.4)", () => {
   it("views", () => {
     const now = "2026-10-01T10:10:00Z";
     expect(matchesView(base, "needs_reply", { nowIso: now, userId: "u" })).toBe(true);
-    expect(matchesView(base, "breaching_sla", { nowIso: now, userId: "u" })).toBe(true);
+    // ten minutes in, twenty to go: they wait, but nobody is late yet
+    expect(matchesView(base, "breaching_sla", { nowIso: now, userId: "u" })).toBe(false);
+    const late = { nowIso: "2026-10-01T10:31:00Z", userId: "u" };
+    expect(matchesView(base, "breaching_sla", late)).toBe(true);
+    expect(
+      matchesView({ ...base, snoozedUntil: "2026-10-02T00:00:00Z" }, "breaching_sla", late),
+    ).toBe(false);
     expect(matchesView(base, "unassigned", { nowIso: now, userId: "u" })).toBe(true);
     expect(
       matchesView({ ...base, assigneeId: "u" }, "assigned_to_me", { nowIso: now, userId: "u" }),
@@ -261,6 +267,10 @@ describe("templates (spec 09 §9.3)", () => {
     expect(pickLanguage(["fr", "en"], "de", "fr")).toBe("en");
     expect(pickLanguage(["fr", "pt"], "de", "fr")).toBe("fr");
     expect(pickLanguage(["fr", "en"], null, "fr")).toBe("fr");
+    // several languages: the best of them that it was written in
+    expect(pickLanguage(["en", "fr", "de"], ["pl", "de-AT", "fr"], "fr")).toBe("de");
+    expect(pickLanguage(["en", "fr"], ["en-US", "fr"], "fr")).toBe("en");
+    expect(pickLanguage(["en", "fr"], [], "fr")).toBe("fr");
   });
 
   it("warns about what a channel holds against a host (AUTO-7), in the host's language too", () => {

@@ -5,7 +5,6 @@ import {
   createProperty,
   directBookingChange,
   FakeClock,
-  FakeLockProvider,
   FakePaymentProvider,
   followPlan,
   Id,
@@ -266,7 +265,6 @@ beforeAll(async () => {
       },
     },
     payments,
-    lock: new FakeLockProvider(() => 0.42),
     appUrl: "https://pms.example",
   };
   await withoutTenant(handle.db, (tx) =>

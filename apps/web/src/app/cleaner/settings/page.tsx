@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { setLocaleAction } from "@/app/(console)/shell.actions";
-import { logoutAction } from "@/app/(auth)/auth.actions";
 import { loadNoticeChoices } from "@/app/notices.actions";
 import Link from "@/components/link";
 import { NoticeSettings } from "@/components/notices/settings";
@@ -13,6 +12,7 @@ import { currentUserProfile, memberships } from "@/server/auth-flows";
 import { guard } from "@/server/guard";
 import { myWork } from "@/server/my-work";
 import { currentOrgId, currentSession } from "@/server/session";
+import { SignOut } from "./sign-out";
 
 export async function generateMetadata() {
   const t = await getTranslations("cleaner");
@@ -92,11 +92,7 @@ export default async function CleanerSettingsPage() {
             label={(name) => tNav("openOrg", { name })}
             className={wide}
           />
-          <form action={logoutAction}>
-            <button type="submit" className={wide} data-testid="sign-out">
-              {tNav("signOut")}
-            </button>
-          </form>
+          <SignOut className={wide}>{tNav("signOut")}</SignOut>
         </div>
       </Card>
     </main>

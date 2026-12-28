@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { FakeLockProvider, SystemClock } from "@pms/core";
+import { SystemClock } from "@pms/core";
 import { selectMoneyProviders, whopKeyFrom } from "@pms/connectivity";
 import { queueEnqueue } from "@pms/cloudflare";
 import { connectPg } from "@pms/db";
@@ -74,7 +74,6 @@ export function runtime(env: Env): Runtime {
     log,
     mailer: selectMailer(config, log),
     push: webPush({ appUrl: config.NEXT_PUBLIC_APP_URL }),
-    lock: new FakeLockProvider(),
     payments: money.payments,
     payouts: money.payouts,
     billing: money.billing,

@@ -133,7 +133,7 @@ export default async function InboxPage({
         {head}
         <div
           className={cn(
-            "grid gap-4 lg:h-[calc(100dvh-13.5rem)] lg:min-h-[600px] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+            "grid gap-4 lg:-mb-4 lg:h-[calc(100dvh-14.625rem)] lg:min-h-[600px] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
             open && "min-[85rem]:grid-cols-[minmax(270px,300px)_minmax(0,1fr)_minmax(240px,262px)]",
           )}
         >

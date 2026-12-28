@@ -3,7 +3,6 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
-  FakeLockProvider,
   FakePaymentProvider,
   Id,
   NO_BOOKING_RULES,
@@ -189,7 +188,6 @@ beforeAll(async () => {
     log,
     mailer: { send: async () => undefined },
     payments: new FakePaymentProvider(),
-    lock: new FakeLockProvider(() => 0.42),
   };
   await withoutTenant(handle.db, (tx) =>
     tx

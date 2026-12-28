@@ -1,12 +1,14 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "./cn";
 
 /**
  * A native modal dialog driven by state: it traps focus, closes on Escape or a press outside
  * and gives focus back to whatever opened it. `side` is a panel against the end edge, for
- * things that are read next to the page rather than instead of it.
+ * things that are read next to the page rather than instead of it; on a phone it covers the
+ * page, so there is no outside to press and it carries a cross that stays in view.
  */
 export function Dialog({
   open,
@@ -29,7 +31,9 @@ export function Dialog({
   className?: string;
   testId?: string;
 }) {
+  const t = useTranslations("system");
   const ref = useRef<HTMLDialogElement>(null);
+  const side = placement === "side";
   const titleId = useId();
   const bodyId = useId();
   useEffect(() => {
@@ -51,20 +55,53 @@ export function Dialog({
       data-testid={testId}
       className={cn(
         "border border-border bg-surface p-0 text-foreground shadow-float backdrop:bg-foreground/40",
-        placement === "center"
-          ? "m-auto max-h-[min(90dvh,48rem)] w-[min(30rem,calc(100vw-2rem))] rounded-card"
-          : "ms-auto me-0 mt-0 h-dvh max-h-none w-[min(28rem,100vw)] border-y-0 border-e-0",
+        side
+          ? "ms-auto me-0 mt-0 h-dvh max-h-none w-[min(28rem,100vw)] border-y-0 border-e-0"
+          : "m-auto max-h-[min(90dvh,48rem)] w-[min(30rem,calc(100vw-2rem))] rounded-card",
         className,
       )}
     >
       {open ? (
-        <div className={cn("flex flex-col gap-4 p-5", placement === "side" && "min-h-full")}>
-          <header>
-            <h2 id={titleId} className="font-display text-lg font-bold">
-              {title}
-            </h2>
+        <div className={cn("flex flex-col gap-4 p-5", side && "min-h-full")}>
+          <header className={cn(side && "contents")}>
+            <div
+              className={cn(
+                side &&
+                  "sticky top-0 z-10 -mx-5 -mt-5 -mb-2 flex items-start gap-3 bg-surface px-5 pt-5 pb-2",
+              )}
+            >
+              <h2
+                id={titleId}
+                className="min-w-0 flex-1 font-display text-lg font-bold wrap-anywhere"
+              >
+                {title}
+              </h2>
+              {side ? (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={t("close")}
+                  className="-me-2 -mt-1 grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-default hover:text-foreground pointer-coarse:-mt-2 pointer-coarse:size-11"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="size-4.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              ) : null}
+            </div>
             {description ? (
-              <div id={bodyId} className="mt-1.5 text-sm leading-relaxed text-muted">
+              <div
+                id={bodyId}
+                className={cn("text-sm leading-relaxed text-muted", side ? "-mt-2" : "mt-1.5")}
+              >
                 {description}
               </div>
             ) : null}
@@ -75,7 +112,7 @@ export function Dialog({
               className={cn(
                 // however long it is, its buttons stay in view
                 "sticky bottom-0 -mx-5 mt-auto -mb-5 flex flex-wrap justify-end gap-2 bg-surface px-5",
-                placement === "side"
+                side
                   ? "border-t border-border py-3.5"
                   : "pt-1 pb-5 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-surface before:to-transparent",
               )}

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { container } from "@/server/container";
-import { day, elapsed } from "@/lib/format";
+import { day, elapsed, commas } from "@/lib/format";
 import { acknowledgeEventAction, loadChannelsOverview, loadHealthBoard } from "./channels.actions";
 import { CHANNELS, channelOf, type ChannelKey } from "./channel-meta";
 import { IcalCopy } from "./copy-link";
@@ -100,7 +100,7 @@ export default async function ChannelsPage({
         <Stat
           label={tb("connected")}
           value={String(connectedNames.length)}
-          hint={connectedNames.length ? connectedNames.join(", ") : tb("connectedNone")}
+          hint={connectedNames.length ? commas(connectedNames, locale) : tb("connectedNone")}
         />
         <Stat
           label={tb("rooms")}
@@ -159,7 +159,10 @@ export default async function ChannelsPage({
           const blurb =
             missing.length > 0
               ? tb("notAssigned", {
-                  rooms: missing.map((r) => `${r.propertyTitle} · ${r.roomTitle}`).join(", "),
+                  rooms: commas(
+                    missing.map((r) => `${r.propertyTitle} · ${r.roomTitle}`),
+                    locale,
+                  ),
                 })
               : tb(`blurb.${key}`);
           return (

@@ -77,6 +77,9 @@ const mine = (me: string) => (i: Sent) => i.by === undefined || i.by === me;
 const taken: Sent[] = [];
 export const takenSoFar = (): number => taken.length;
 
+/** What the version before kept says nothing of doors. */
+const withDoors = <T extends object>(row: T): T => ({ waysIn: [], nextCode: null, ...row });
+
 /** What the office said, with updates it may not know of on top. */
 const onTop = <T extends { id: string }>(
   rows: readonly T[],
@@ -128,7 +131,7 @@ export const keptDay = (me: string, date: string): Task[] | null => {
   const day = keptDays(me).days.find((d) => d.date === date);
   if (!day) return null;
   const ticks = ticksOf(me);
-  return onTop(day.tasks, taskPath, waiting().filter(mine(me))).map((t) =>
+  return onTop(day.tasks.map(withDoors), taskPath, waiting().filter(mine(me))).map((t) =>
     t.state === "on_site" && ticks[t.id] ? { ...t, progress: ticks[t.id]! } : t,
   );
 };
@@ -141,9 +144,23 @@ export const keepRepairs = (me: string, repairs: MyRepair[], since: number) =>
     by: me,
     repairs: onTop(repairs, repairPath, taken.slice(since).filter(mine(me))),
   });
+/**
+ * Whoever signs out leaves no door codes on the phone: the days and the repairs go. What the office
+ * has not heard yet stays, and is sent when the same person is back.
+ */
+export const forgetDays = () => {
+  for (const key of [KEY.days, KEY.repairs]) {
+    unstored.delete(key);
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // a browser that keeps nothing has nothing to forget
+    }
+  }
+};
 export const keptRepairs = (me: string): MyRepair[] | null => {
   const kept = repairsOf(me);
-  return kept && onTop(kept, repairPath, waiting().filter(mine(me)));
+  return kept && onTop(kept.map(withDoors), repairPath, waiting().filter(mine(me)));
 };
 /**
  * The office has it. What is kept on the phone has it from now on too: when the signal goes in

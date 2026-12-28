@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { BLOCK_REASONS, type BlockReason } from "@pms/core";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, Kbd } from "@/components/calendar-shared";
 import { Alert, Button, Dialog, Input, LinkButton, Select } from "@/components/ui";
+import { commas } from "@/lib/format";
 import { blockRoomAction, unblockRoomAction } from "@/app/(console)/calendar/rooms.actions";
 import type { UnitRow } from "./rows";
 
@@ -38,12 +39,16 @@ export function RoomPanel({
   onBlocked: (placed: PlacedBlock[], message: string) => void;
 }) {
   const t = useTranslations("stays");
+  const locale = useLocale();
   const [reason, setReason] = useState<BlockReason>("maintenance");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const only = rows.length === 1 ? rows[0]! : null;
-  const names = rows.map((r) => r.unit.name).join(", ");
+  const names = commas(
+    rows.map((r) => r.unit.name),
+    locale,
+  );
 
   const block = async () => {
     setBusy(true);

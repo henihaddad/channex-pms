@@ -197,7 +197,7 @@ handler finds the filter in `ctx.rowFilter` and the person in `ctx.userId`.
 | Payment instrument | ! | ! | ○ | ! | · | ! | · | · | · | · | ! | · | · |
 | Create / modify / cancel booking | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | · | · | · | · | · | · | · |
 | Assign unit, check in/out | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | · | · | · | · | · | · |
-| Access credentials | ✓ | ✓ | ✓ | ✓ | · | ✓ | ○ | · | · | ○ | · | · | · |
+| Access credentials | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | · | · | R | · | · | · |
 | Unmapped booking queue | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | · |
 | Turnover board | ✓ | ✓ | ✓ | ✓ | · | R | ✓ | ⊙ | · | · | · | R⊙ | R |
 | Assign crews / tasks | ✓ | ✓ | ✓ | ✓ | · | · | ✓ | · | · | · | · | · | · |
@@ -226,6 +226,12 @@ handler finds the filter in `ctx.rowFilter` and the person in `ctx.userId`.
 
 This table is **normative**: `packages/authz/roles.ts` is generated from it and a
 test asserts they agree. Changing a cell means changing the spec.
+
+*Access credentials* are door codes ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)).
+`ops_coordinator` puts them on doors, and `guest_relations` is the one a guest writes to when the
+door stays shut. `cleaner` and `maintenance_tech` have no right to codes: their phone page shows how
+to get into the places of their own open work, on the days around it (OPS-17). Saying once how
+guests get into a place is `property:update`.
 
 ## 2.5 Custom roles
 

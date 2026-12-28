@@ -1,4 +1,5 @@
 import {
+  doorCodesText,
   guideForGuest,
   pickGuide,
   stayLines,
@@ -14,7 +15,8 @@ import {
   type ThreadDetail,
   type Tx,
 } from "@pms/db";
-import { accessOpen, answersFor, waitingMessages } from "./answers.js";
+import { isOff } from "./access.js";
+import { answersFor, waitingMessages, wayInOf } from "./answers.js";
 
 /** What a model writes from, still with its private details: `writeDraft` hides them (spec 09 §9.3a). */
 export interface DraftMaterial {
@@ -49,10 +51,17 @@ export async function draftMaterial(
     guides.filter((g) => g.published),
     answers.unwritten ?? answers.language,
   );
-  const sections = guideForGuest(guide, {
-    // GUIDE-2: what the guest portal still holds back is not in a draft either
-    accessOpen: await accessOpen(tx, repo, detail, clock.now().toString()),
-  });
+  const language = answers.unwritten ?? answers.language;
+  // GUIDE-2: what the guest portal still holds back is not in a draft either
+  const { access, guideOpen } = await wayInOf(deps, detail, language);
+  const sections = isOff(access) ? [] : guideForGuest(guide, { accessOpen: guideOpen });
+  const wayIn =
+    access.state === "revealed"
+      ? [
+          access.codes.length > 0 ? `Code: ${doorCodesText(access.codes, language)}` : "",
+          access.note ?? "",
+        ].filter(Boolean)
+      : [];
   const { houseAnswers } = await repo.inboxSettings(detail.propertyId);
   const first = detail.guestName.trim().split(/\s+/)[0] ?? "";
   const ours = detail.messages.filter(
@@ -60,7 +69,7 @@ export async function draftMaterial(
       m.kind === "guest_message" && m.direction === "outbound" && m.deliveryState !== "scheduled",
   );
   return {
-    language: answers.unwritten ?? answers.language,
+    language,
     sure: answers.read.language !== null || detail.triage?.language != null,
     known: { ...known, names: [detail.guestName, ...known.names] },
     facts: {
@@ -69,12 +78,15 @@ export async function draftMaterial(
       guestName: /^\p{L}[\p{L}'’-]*$/u.test(first) && first !== "Guest" ? first : null,
       before: ours.at(-1)?.body ?? null,
       decided: decided.map((d) => d.trim()).filter(Boolean),
-      guide: sections.map((s) => ({
-        kind: s.heading ?? s.kind.replace(/_/gu, " "),
-        text: [...Object.entries(s.fields).map(([k, v]) => `${k}: ${v}`), s.body]
-          .filter(Boolean)
-          .join("\n"),
-      })),
+      guide: [
+        ...(wayIn.length > 0 ? [{ kind: "how this guest gets in", text: wayIn.join("\n") }] : []),
+        ...sections.map((s) => ({
+          kind: s.heading ?? s.kind.replace(/_/gu, " "),
+          text: [...Object.entries(s.fields).map(([k, v]) => `${k}: ${v}`), s.body]
+            .filter(Boolean)
+            .join("\n"),
+        })),
+      ],
       stay: answers.stay
         ? stayLines(answers.stay, {
             today: clock.today(detail.timezone).toString(),

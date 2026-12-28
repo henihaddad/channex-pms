@@ -14,6 +14,7 @@ import {
   requestDeadline,
   requestOutcome,
   slaState,
+  stayStands,
   storedTriage,
   triage,
   TRIAGE_VERSION,
@@ -33,11 +34,15 @@ import {
   type PropertyGuide,
   type StoredTriage,
   type ThreadPage,
+  CODE_FIELDS,
+  type WayInState,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { doorCodes, WAY_IN, wayInNote } from "./access.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { askNews } from "./outbox.js";
+import { STAY_STATES } from "./reservations.js";
 import { DrizzleTermsRepository } from "./terms.js";
 
 export interface ThreadRow {
@@ -66,7 +71,8 @@ export interface ThreadRow {
   arrivalDate: string | null;
   departureDate: string | null;
   bookingStatus: string | null;
-  opsState: string | null;
+  /** What was noted per room of the booking: expected | checked_in | checked_out | no_show. */
+  stayStates: string[];
   /** What the guest's waiting messages ask for, how urgent it is and in which language (§9.2a). */
   triage: StoredTriage | null;
   /** False when nobody owes this conversation an answer: the guest said thank you. */
@@ -150,10 +156,8 @@ export interface ThreadDetail extends ThreadRow {
     arrivalDate: string;
     departureDate: string;
     status: string;
-    opsState: string;
+    stayStates: string[];
     currency: string;
-    totalMinor: number;
-    balanceMinor: number;
     roomType: string | null;
     unit: string | null;
     previousStays: number;
@@ -464,7 +468,7 @@ export class DrizzleMessagingRepository {
       arrival_date: string | null;
       departure_date: string | null;
       booking_status: string | null;
-      ops_state: string | null;
+      stay_states: string[];
       preview_enc: string | null;
       preview_by: string | null;
       triage: StoredTriage | null;
@@ -476,7 +480,7 @@ export class DrizzleMessagingRepository {
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.provider_thread_id, t.kind, t.state,
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
-            t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, b.ops_state,
+            t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, ${STAY_STATES} as stay_states,
             t.triage, t.answer_needed, last.body_enc as preview_enc, last.author_type as preview_by,
             (select min(m.scheduled_for)::text from message m where m.thread_id = t.id and m.delivery_state = 'scheduled') as scheduled_reply_at,
             (select jsonb_agg(jsonb_build_object('userId', d.user_id, 'name', du.name, 'at', d.updated_at) order by d.updated_at desc)
@@ -519,7 +523,7 @@ export class DrizzleMessagingRepository {
         arrivalDate: r.arrival_date,
         departureDate: r.departure_date,
         bookingStatus: r.booking_status,
-        opsState: r.ops_state,
+        stayStates: r.stay_states,
         triage: r.triage,
         answerNeeded: r.answer_needed,
         previewBy: r.preview_by as ThreadRow["previewBy"],
@@ -551,13 +555,26 @@ export class DrizzleMessagingRepository {
       .slice(0, 10);
     const q = f.search?.trim().toLowerCase();
     return rows.filter((r) => {
+      const stands =
+        r.arrivalDate && r.departureDate
+          ? stayStands(
+              {
+                status: r.bookingStatus ?? "",
+                stayStates: r.stayStates,
+                arrivalDate: r.arrivalDate,
+                departureDate: r.departureDate,
+              },
+              f.today,
+            )
+          : null;
       if (
         !matchesView(toThread(r), f.view, {
           nowIso: f.nowIso,
           userId: f.userId,
           arrivalWindow: { from: f.today, to: tomorrow },
-          arrivalDate: r.arrivalDate,
-          inHouse: r.opsState === "in_house",
+          // whoever cancelled or did not come is not arriving
+          arrivalDate: stands === "cancelled" || stands === "no_show" ? null : r.arrivalDate,
+          inHouse: stands === "in_house",
         })
       )
         return false;
@@ -678,18 +695,13 @@ export class DrizzleMessagingRepository {
         arrival_date: string;
         departure_date: string;
         status: string;
-        ops_state: string;
         currency: string;
-        total_amount_minor: number;
-        balance_minor: number | null;
         room_type: string | null;
         unit: string | null;
         previous_stays: number;
       }>(
         this.tx,
-        sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.ops_state, b.currency, b.total_amount_minor,
-              (select coalesce(sum(fl.amount_minor), 0) - coalesce((select sum(p.amount_minor) from payment p join folio f2 on f2.id = p.folio_id where f2.booking_id = b.id), 0)
-                 from folio_line fl join folio f on f.id = fl.folio_id where f.booking_id = b.id)::int as balance_minor,
+        sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.currency,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
               (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays
@@ -702,10 +714,8 @@ export class DrizzleMessagingRepository {
           arrivalDate: b.arrival_date,
           departureDate: b.departure_date,
           status: b.status,
-          opsState: b.ops_state,
+          stayStates: row.stayStates,
           currency: b.currency,
-          totalMinor: Number(b.total_amount_minor),
-          balanceMinor: Number(b.balance_minor ?? 0),
           roomType: b.room_type,
           unit: b.unit,
           previousStays: b.previous_stays,
@@ -1387,13 +1397,6 @@ export class DrizzleMessagingRepository {
     return opened?.id ?? (await this.threadForBooking(bookingId))!.id;
   }
 
-  /** The guest was told the door code (spec 08 §8.4 delivery state). */
-  async markCredentialDelivered(credentialId: string): Promise<void> {
-    await this.tx.execute(
-      sql`update access_credential set delivery_state = 'delivered' where id = ${credentialId}`,
-    );
-  }
-
   /** Everything a template can interpolate for a booking (spec 09 §9.3), PII opened here only. */
   async templateContext(
     bookingId: string,
@@ -1411,12 +1414,9 @@ export class DrizzleMessagingRepository {
       surnameEnc: string | null;
       language: string | null;
       unitName: string | null;
-      unitAccess: Record<string, string> | null;
       unitAttributes: Record<string, string> | null;
-      codeEnc: string | null;
-      codeCovered: string | null;
-      validFrom: string | null;
-      validTo: string | null;
+      unitIds: string[];
+      way: WayInState;
       checkIn: string | null;
       checkOut: string | null;
     }>(
@@ -1424,15 +1424,13 @@ export class DrizzleMessagingRepository {
       sql`select b.agreed_checkin as "checkIn", b.agreed_checkout as "checkOut", b.arrival_date::text as arrival, b.departure_date::text as departure,
             b.currency, b.ota_reservation_code as code, b.channex_booking_id as remote, b.property_id as "propertyId",
             g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", coalesce(t.triage ->> 'language', t.guest_language, g.language) as language,
-            u.name as "unitName", u.access as "unitAccess", u.attributes as "unitAttributes",
-            ac.value_enc as "codeEnc", ac.value_masked as "codeCovered", ${isoAt(sql`ac.valid_from`)} as "validFrom", ${isoAt(sql`ac.valid_to`)} as "validTo"
+            u.name as "unitName", u.attributes as "unitAttributes", ${WAY_IN} as way,
+            array(select r.assigned_unit_id from booking_room r where r.booking_id = b.id and r.assigned_unit_id is not null) as "unitIds"
           from booking b
           left join guest g on g.id = b.guest_id
           left join lateral (select guest_language, triage from message_thread where booking_id = b.id order by created_at limit 1) t on true
           left join lateral (select assigned_unit_id from booking_room where booking_id = b.id order by id limit 1) br on true
           left join unit u on u.id = coalesce(br.assigned_unit_id, (select u2.id from unit u2 where u2.property_id = b.property_id and u2.is_system_managed limit 1))
-          left join lateral (select value_enc, value_masked, valid_from, valid_to from access_credential a
-            where a.booking_id = b.id and a.revoked_at is null and a.set_at is not null order by issued_at desc limit 1) ac on true
           where b.id = ${bookingId}`,
     );
     if (!b) return null;
@@ -1450,7 +1448,8 @@ export class DrizzleMessagingRepository {
     };
     const balance = bookingBalance({ ...sum, paidMinor: price.receivedMinor });
     const money = (minor: number) => ({ minor, currency: b.currency });
-    const access = b.unitAccess ?? {};
+    const door = await doorCodes(this.tx, this.crypto, bookingId, covered);
+    const howTo = (await wayInNote(this.tx, b.propertyId, b.unitIds, b.language))?.text;
     return {
       ...place,
       guest: {
@@ -1470,7 +1469,7 @@ export class DrizzleMessagingRepository {
       unit: {
         ...place.unit,
         ...(b.unitName ? { name: b.unitName } : {}),
-        ...(access.instructions ? { access_instructions: access.instructions } : {}),
+        ...(howTo ? { access_instructions: howTo } : {}),
       },
       property: {
         ...place.property,
@@ -1478,13 +1477,9 @@ export class DrizzleMessagingRepository {
         ...(b.checkIn ? { check_in_time: b.checkIn.slice(0, 5) } : {}),
         ...(b.checkOut ? { check_out_time: b.checkOut.slice(0, 5) } : {}),
       },
-      access: {
-        ...(b.codeEnc
-          ? { code: (covered && b.codeCovered) || (await this.crypto.open(b.codeEnc)) }
-          : {}),
-        ...(b.validFrom ? { valid_from: b.validFrom } : {}),
-        ...(b.validTo ? { valid_to: b.validTo } : {}),
-      },
+      // half of the codes would leave them standing between two doors
+      access: b.way === "told" || b.way === "ready" ? door : {},
+      ...(b.way === "met" ? { unneeded: CODE_FIELDS } : {}),
     };
   }
 

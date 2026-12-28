@@ -622,9 +622,11 @@ export function Conversation(p: Props) {
               ) : null}
               <SendLater options={p.sendOptions} zone={p.timeZone} onPick={setLeaving} />
               <SubmitButton pendingLabel={t("sending")} testId="send-guest">
-                {leaving
-                  ? t("scheduleVia", { name: p.guestFirstName, channel: p.providerLabel })
-                  : t("sendToVia", { name: p.guestFirstName, channel: p.providerLabel })}
+                {t(leaving ? "scheduleVia" : "sendToVia", {
+                  name: p.guestFirstName,
+                  channel: p.providerLabel,
+                  mail: p.provider === "direct" ? "yes" : "no",
+                })}
               </SubmitButton>
             </div>
           </form>

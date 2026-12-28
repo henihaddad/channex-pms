@@ -382,7 +382,7 @@ describe("metering and plans (§12.5)", () => {
       bookingSites: expect.any(Number),
       rateImports: expect.any(Number),
       plugins: expect.any(Number),
-      lockCredentials: expect.any(Number),
+      waysIn: expect.any(Number),
       assistants: 0,
     });
     // the period closes at zero: the invoice is paid without a provider call, nothing starts dunning

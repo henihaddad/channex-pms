@@ -161,6 +161,7 @@ describe("locale choice mirrors a template's (spec 09 §9.3)", () => {
     expect(pickGuide([en, fr], "fr-CA")?.locale).toBe("fr");
     expect(pickGuide([en, fr], "de")?.locale).toBe("en");
     expect(pickGuide([fr], "de", "en")?.locale).toBe("fr");
+    expect(pickGuide([en, fr], ["de", "fr-CA", "en"])?.locale).toBe("fr");
     expect(pickGuide([en, fr], null)?.locale).toBe("en");
     expect(pickGuide([], "fr")).toBeNull();
   });

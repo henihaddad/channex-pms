@@ -5,6 +5,7 @@ import {
   ASKING,
   CLOSING,
   COURTESY,
+  GETTING_IN,
   LEAVING,
   PLEASED,
   PRESSING,
@@ -174,11 +175,19 @@ function readSentence(sentence: string): Ask[] {
 
   // the guide answers questions, not statements; a couple of words ("wifi?") count as one
   if (asking || text.trim().split(" ").length <= 3) {
-    const covered = new Set(
-      out.flatMap((a) => COVERS[a.kind as keyof typeof COVERS] ?? []) as string[],
+    const about = detectIntents(sentence);
+    const wayIn = has(GETTING_IN, text);
+    const covered = new Set<string>(
+      // "we land at 22:15, how do we get in?" names an hour and asks for the way in
+      out
+        .filter((a) => a.kind !== "arrival_time" || !wayIn)
+        .flatMap((a) => COVERS[a.kind as keyof typeof COVERS] ?? []),
     );
-    for (const kind of detectIntents(sentence).slice(0, 2))
-      if (kind !== "emergency" && !covered.has(kind)) add(kind);
+    // "what is the code of the Wi-Fi?": that one opens no door
+    if (about.includes("wifi") && !wayIn) covered.add("arrival");
+    const kinds = about.slice(0, 2);
+    if (wayIn && !kinds.includes("arrival")) kinds.push("arrival");
+    for (const kind of kinds) if (kind !== "emergency" && !covered.has(kind)) add(kind);
   }
   return out;
 }
@@ -249,7 +258,7 @@ export function triage(messages: readonly string[]): Triage {
 }
 
 /** Raised whenever the word lists change enough that waiting threads should be read again. */
-export const TRIAGE_VERSION = 1;
+export const TRIAGE_VERSION = 2;
 
 /**
  * The triage as it is stored: the guest's sentences stay in the sealed bodies. A message that does

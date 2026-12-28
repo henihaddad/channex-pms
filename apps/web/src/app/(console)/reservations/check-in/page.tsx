@@ -16,7 +16,8 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { day, dayMonth } from "@/lib/format";
+import { WayInChip } from "@/components/doors/way-in-chip";
+import { day, moment } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { BalanceChip } from "../words";
 import { loadCheckinBoard, sendCheckinRemindersAction } from "./check-in.actions";
@@ -35,6 +36,7 @@ export async function generateMetadata() {
 export default async function CheckInPage() {
   const t = await getTranslations("reservations.checkin");
   const tr = await getTranslations("reservations");
+  const td = await getTranslations("doors");
   const locale = await getLocale();
   const b = await guard(() => loadCheckinBoard());
   const arrivals = b.rows.filter((r) => r.arrivalDate >= b.today);
@@ -124,7 +126,9 @@ export default async function CheckInPage() {
               const when =
                 phase.kind === "arrives"
                   ? phase.inDays === 0
-                    ? `${tr("when.today")}${r.arrivalTime ? `, ${r.arrivalTime}` : ""}`
+                    ? r.arrivalTime
+                      ? tr("when.todayAt", { time: r.arrivalTime })
+                      : tr("when.today")
                     : day(r.arrivalDate, locale)
                   : tr("phase.inHouse");
               const balance = bookingBalance({
@@ -179,19 +183,17 @@ export default async function CheckInPage() {
                     />
                   </Td>
                   <Td label={t("col.code")}>
-                    {r.codeMasked ? (
-                      r.codeDelivery === "delivered" ? (
-                        <Chip color="success">{t("code.sent")}</Chip>
-                      ) : (
-                        <Chip color="success">
-                          {t("code.ready", {
-                            when: `${dayMonth(r.codeValidFrom!, locale)} ${r.codeValidFrom!.slice(11, 16)}`,
-                          })}
-                        </Chip>
-                      )
-                    ) : (
-                      <Chip color="warning">{t("code.notIssued")}</Chip>
-                    )}
+                    <WayInChip
+                      state={r.wayIn}
+                      words={
+                        r.wayIn === "ready" && r.codeValidFrom
+                          ? t("codeFrom", {
+                              state: td("state.ready"),
+                              when: moment(r.codeValidFrom, locale, r.timezone),
+                            })
+                          : td(`state.${r.wayIn}`)
+                      }
+                    />
                   </Td>
                 </Tr>
               );

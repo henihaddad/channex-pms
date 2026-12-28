@@ -13,11 +13,13 @@ import { myHome } from "@/server/home";
 import { currentOrgId, currentSession } from "@/server/session";
 import { onboarding } from "@/server/onboarding";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
+import type { DoorsNeed } from "@/server/getting-in";
 import type { RequestsNeed } from "@/server/requests";
 import type { TodayView } from "@/server/today";
 import { alertText } from "@/lib/alert-text";
-import { elapsed, exactMoney, money, percent, signed, stay, timeLeft } from "@/lib/format";
+import { day, elapsed, exactMoney, money, percent, signed, stay, timeLeft } from "@/lib/format";
 import { payoutReason } from "@/lib/payout-reason";
+import { placeName } from "@/lib/place";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
 import { loadTodayAction } from "./today.actions";
@@ -69,7 +71,7 @@ export default async function TodayPage() {
   const broken = (d.sync?.places ?? []).reduce((n, p) => n + p.refused + p.different, 0);
   const showOps = d.role !== "viewer";
   const needsYou = (links: LinkNeed[], below: ReactNode = null) => (
-    <ClientMessages namespaces={["today", "replies", "smartPricing.step", "holidays"]}>
+    <ClientMessages namespaces={["today", "replies", "smartPricing.step", "holidays", "doors"]}>
       <div className="flex flex-col gap-5">
         <NeedsYou
           view={d}
@@ -267,6 +269,7 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
   const { payouts, statements, unacked, disputes, expiringCards } = d.elsewhere;
   const needs: LinkNeed[] = [];
   if (d.requests) needs.push(await requestNeed(d.requests, locale));
+  if (d.doors) needs.push(...(await doorNeeds(d.doors, d.today, locale)));
   if (payouts.first)
     needs.push({
       key: "payout",
@@ -370,6 +373,46 @@ async function requestNeed({ count, first }: RequestsNeed, locale: string): Prom
     href: "/reservations/requests",
     cta: tn("cta.requests"),
   };
+}
+
+/** A guest nobody can let in is the first thing of the day (spec 08 §8.4a). */
+async function doorNeeds(d: DoorsNeed, today: string, locale: string): Promise<LinkNeed[]> {
+  const tn = await getTranslations("dashboard.t.need");
+  const needs: LinkNeed[] = [];
+  const who = (x: { guest: string | null; arrivalDate: string }) => ({
+    guest: x.guest ?? tn("someone"),
+    day: day(x.arrivalDate, locale),
+  });
+  const [code] = d.toSet;
+  if (code)
+    needs.push({
+      key: "codes",
+      first: code.arrivalDate <= today,
+      title: tn("codes", { n: d.toSet.length, ...who(code) }),
+      sub: tn("codesSub", { ...who(code), place: placeName(code.propertyTitle, code.room) }),
+      href: "/properties/getting-in",
+      cta: tn("cta.codes"),
+    });
+  const [unsaid] = d.unsaid;
+  if (unsaid)
+    needs.push({
+      key: "doors",
+      first: unsaid.arrivalDate <= today,
+      title: tn("doors", { n: d.unsaid.length, place: unsaid.propertyTitle }),
+      sub: tn("doorsSub", who(unsaid)),
+      href: `/properties/getting-in?propertyId=${unsaid.propertyId}`,
+      cta: tn("cta.doors"),
+    });
+  const [old] = d.toTakeOff;
+  if (old)
+    needs.push({
+      key: "old-codes",
+      title: tn("oldCodes", { n: d.toTakeOff.length, ...who(old) }),
+      sub: placeName(old.propertyTitle, old.room),
+      href: "/properties/getting-in",
+      cta: tn("cta.oldCodes"),
+    });
+  return needs;
 }
 
 function SyncPill({

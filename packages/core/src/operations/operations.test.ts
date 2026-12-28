@@ -8,12 +8,7 @@ import {
   transitionTask,
 } from "./turnover.js";
 import { dueEscalations } from "./routing.js";
-import {
-  credentialActionForDiff,
-  credentialWindow,
-  FakeLockProvider,
-  maskCredential,
-} from "./access.js";
+import { credentialWindow, maskCredential } from "./access.js";
 import {
   cancelBill,
   cancellationFee,
@@ -329,8 +324,8 @@ describe("escalation (OPS-4)", () => {
   });
 });
 
-describe("access credentials (INV-14)", () => {
-  it("window brackets the stay in the property zone; cancellation revokes, moved dates reissue", async () => {
+describe("door codes", () => {
+  it("open an hour before the stay in the place's zone, and an hour after it", () => {
     const w = credentialWindow({
       arrivalDate: "2026-10-04",
       departureDate: "2026-10-06",
@@ -340,47 +335,14 @@ describe("access credentials (INV-14)", () => {
       validFrom: "2026-10-04T13:00:00.000Z",
       validTo: "2026-10-06T10:00:00.000Z",
     });
-    const noDiff = {
-      first: false,
-      statusChanged: null,
-      datesChanged: null,
-      amountChanged: true,
-      nightsAdded: [],
-      nightsRemoved: [],
-      mappingState: "mapped" as const,
-    };
-    expect(credentialActionForDiff(noDiff, true)).toBe("none");
-    expect(
-      credentialActionForDiff({ ...noDiff, statusChanged: { from: "new", to: "cancelled" } }, true),
-    ).toBe("revoke");
-    expect(
-      credentialActionForDiff(
-        {
-          ...noDiff,
-          datesChanged: {
-            from: { arrival: "2026-10-04", departure: "2026-10-06" },
-            to: { arrival: "2026-10-04", departure: "2026-10-07" },
-          },
-        },
-        true,
-      ),
-    ).toBe("reissue");
-    expect(
-      credentialActionForDiff(
-        { ...noDiff, statusChanged: { from: "new", to: "cancelled" } },
-        false,
-      ),
-    ).toBe("none");
-    const lock = new FakeLockProvider(() => 0.5);
-    const issued = await lock.issue({
-      unitRef: "u",
-      bookingId: "b",
-      window: w,
-      type: "smart_lock",
-    });
-    expect(issued.value).toMatch(/^\d{6}$/);
-    expect(maskCredential(issued.value)).toBe("••••" + issued.value.slice(-2));
-    expect(issued.providerRef).toBe("fake-lock:u:1");
+  });
+  it("are told apart by their end, and never by half of a short one", () => {
+    expect(["4711", "739154", "73915482", "7"].map(maskCredential)).toEqual([
+      "•••1",
+      "•••••4",
+      "••••••82",
+      "••",
+    ]);
   });
 });
 

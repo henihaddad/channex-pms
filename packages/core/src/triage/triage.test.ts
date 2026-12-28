@@ -135,6 +135,28 @@ const LETTERS: ReadonlyArray<
   ["ما هي كلمة المرور للواي فاي؟", "ar", ["wifi"]],
   ["لا يوجد ماء ساخن في الحمام", "ar", ["problem:hot_water"], "neutral", "today"],
   ["هل يوجد موقف للسيارة قريب من الشقة؟", "ar", ["parking"]],
+  // the way in, however it is asked, also beside the hour of the arrival
+  [
+    "Hallo! Wir landen erst um 22:15 Uhr. Wie kommen wir so spät noch in die Wohnung?",
+    "de",
+    ["arrival_time@22:15", "arrival"],
+  ],
+  ["We land at 23:40, how do we get into the flat?", "en", ["arrival_time@23:40", "arrival"]],
+  ["Will someone be there to meet us?", "en", ["arrival"]],
+  ["Can you send me the Wi-Fi password and the door code?", "en", ["wifi", "arrival"]],
+  ["What is the code for the Wi-Fi?", "en", ["wifi"]],
+  ["Quel est le code du wifi ?", "fr", ["wifi"]],
+  ["Bonsoir, comment entrons-nous dans l’appartement ?", "fr", ["arrival"]],
+  ["Est-ce que quelqu’un sera sur place pour nous accueillir ?", "fr", ["arrival"]],
+  [
+    "Hola, llegamos a las 23:30, ¿cómo entramos en el apartamento?",
+    "es",
+    ["arrival_time@23:30", "arrival"],
+  ],
+  ["Olá, como entramos no apartamento?", "pt", ["arrival"]],
+  ["Ci sarà qualcuno ad accoglierci?", "it", ["arrival"]],
+  ["Hoe komen we binnen als we laat zijn?", "nl", ["arrival"]],
+  ["مرحبا، كيف ندخل إلى الشقة؟", "ar", ["arrival"]],
   // Polish, read by its one common question
   ["Dzień dobry, czy domek jest przyjazny dla psów?", "pl", ["pets"]],
 ];

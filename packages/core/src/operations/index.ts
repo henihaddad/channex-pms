@@ -8,13 +8,31 @@ export {
   TASK_TYPES,
 } from "./turnover.js";
 export { dueEscalations, haversineKm, travelMinutes, type EscalationLevel } from "./routing.js";
+export { credentialWindow, maskCredential } from "./access.js";
 export {
-  credentialWindow,
-  credentialActionForDiff,
-  FakeLockProvider,
-  maskCredential,
-  type CredentialAction,
-} from "./access.js";
+  codeProblem,
+  doorCodesText,
+  dueAtDoor,
+  guestCode,
+  isRoomNumber,
+  planCodes,
+  CODE_DIGITS,
+  OPENS,
+  SETTERS,
+  WAYS,
+  type CodeGone,
+  type CodeInForce,
+  type CodeMaker,
+  type CodeProblem,
+  type CodeStep,
+  type DoorCode,
+  type Opens,
+  type Setter,
+  type StayToOpen,
+  type Way,
+  type WayIn,
+  type WayInState,
+} from "./way-in.js";
 export {
   roomLines,
   touristTax,

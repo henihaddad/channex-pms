@@ -1,6 +1,7 @@
-import { AUTOMATED_RATE_SOURCES } from "@pms/core";
+import { AUTOMATED_RATE_SOURCES, type WayInState } from "@pms/core";
 import { sql } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
+import { WAY_IN } from "./access.js";
 import { lastSentAt, ofItsPlaces } from "./its-places.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
@@ -18,7 +19,8 @@ export interface StayDetail {
   /** The hour the guest wrote in the check-in form. */
   saidArrival: string | null;
   formDone: boolean;
-  code: "sent" | "made" | null;
+  /** Where their way in stands (spec 08 §8.4a). */
+  wayIn: WayInState;
   /** The clean between the guest before and this one, when it is on this very day. */
   clean: { state: string; who: string | null; from: string; to: string } | null;
   threadId: string | null;
@@ -266,8 +268,7 @@ export class DrizzleTodayRepository {
           coalesce(b.agreed_checkout, pol.check_out_time, ${HOUSE_TIMES.checkOut}) as "checkOut",
           b.agreed_checkin is not null as "agreedIn", b.agreed_checkout is not null as "agreedOut",
           pc.arrival_time as "saidArrival", coalesce(pc.completed_at is not null, false) as "formDone",
-          (select case when bool_or(ac.delivery_state = 'delivered') then 'sent' when count(*) > 0 then 'made' end
-             from access_credential ac where ac.booking_id = b.id and ac.revoked_at is null) as code,
+          ${WAY_IN} as "wayIn",
           coalesce((select json_agg(json_build_object('id', br.id,
               'unit', case when u.is_system_managed then null else u.name end,
               'state', coalesce(ss.state, 'expected')) order by br.id)

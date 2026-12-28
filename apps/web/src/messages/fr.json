@@ -384,10 +384,19 @@
           "disputes": "Vérifier",
           "expiringCards": "Voir les cartes",
           "alert": "Ouvrir l'alerte",
-          "requests": "Répondre"
+          "requests": "Répondre",
+          "codes": "Régler",
+          "doors": "Le dire",
+          "oldCodes": "Le retirer"
         },
         "requests": "{n, plural, one {# voyageur Airbnb attend} other {# voyageurs Airbnb attendent}} votre réponse",
-        "requestsFirst": "La première expire dans {time}"
+        "requestsFirst": "La première expire dans {time}",
+        "someone": "un voyageur",
+        "codes": "{n, plural, one {La porte ne connaît pas encore le code de {guest}} other {# codes à régler sur une porte}}",
+        "codesSub": "{place} · {guest} arrive {day}",
+        "doors": "{n, plural, one {Comment entre-t-on dans {place} ?} other {Comment entre-t-on dans # logements ?}}",
+        "doorsSub": "{guest} arrive {day}, et personne ne l’a encore dit",
+        "oldCodes": "{n, plural, one {L’ancien code de {guest} ouvre encore la porte} other {# anciens codes ouvrent encore une porte}}"
       },
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
       "from": "dès {time}",
@@ -552,7 +561,7 @@
     "viaApp": "via {name}",
     "what": {
       "access_credential_issue": "Code d'accès créé",
-      "access_credential_read": "Code d'accès affiché",
+      "access_credential_read": "Code d’un voyageur affiché",
       "access_credential_revoke": "Code d'accès annulé",
       "agreement_any": "Contrat de propriétaire enregistré",
       "agreement_read": "Contrats consultés",
@@ -680,7 +689,13 @@
       "yield_rule_update": "Réglages de prix, frais ou règles modifiés",
       "yield_rule_any": "Réglages de prix consultés",
       "other": "Autre modification",
-      "label": "Quoi"
+      "label": "Quoi",
+      "access_credential_issue__way_in": "Accès des voyageurs modifié",
+      "access_credential_read__way_in": "Code de la porte d’un logement affiché",
+      "access_credential_issue__door": "Code enregistré sur la porte",
+      "access_credential_revoke__door": "Code retiré de la porte",
+      "access_credential_issue__booking": "Autre code pour un voyageur",
+      "turnover_complete__door": "Code réglé sur la porte pendant un ménage"
     },
     "lead": "Qui a fait quoi, du plus récent au plus ancien. Ce qui a seulement été consulté n'apparaît que sur demande.",
     "who": "Qui",
@@ -934,7 +949,8 @@
       "roomsEmpty": "Aucun type de chambre. Ajoutez d'abord un logement.",
       "plansLead": "Chaque plan tarifaire avec le prix de ce soir, le séjour minimum et les canaux où il est vendu.",
       "plansEmpty": "Aucun plan tarifaire. Ajoutez d'abord un logement.",
-      "amenitiesLead": "Ce que chaque logement propose. Les clients le lisent sur votre site de réservation dans leur langue et filtrent avec. Un import Airbnb le remplit."
+      "amenitiesLead": "Ce que chaque logement propose. Les clients le lisent sur votre site de réservation dans leur langue et filtrent avec. Un import Airbnb le remplit.",
+      "gettingIn": "Accès"
     },
     "cols": {
       "property": "Logement",
@@ -1678,7 +1694,7 @@
     "acknowledgeChange": "Prendre acte du changement",
     "cancel": "Annuler la réservation",
     "cancelConfirmTitle": "Annuler cette réservation ?",
-    "cancelConfirmBody": "Les nuits sont remises en vente sur tous les canaux. Le ménage est annulé et le code d’accès ne marche plus.",
+    "cancelConfirmBody": "Les nuits repartent en vente sur tous les canaux et le ménage est annulé.",
     "keepReservation": "Garder la réservation",
     "cancelling": "Annulation…",
     "cancelNamed": "Annuler la réservation de {name}",
@@ -1689,18 +1705,9 @@
     "checkOut": "Départ",
     "noShow": "Non-présentation",
     "noShowTitle": "Marquer {name} comme non présenté ?",
-    "noShowBody": "Les nuits à partir d’aujourd’hui sont remises en vente. Le ménage est annulé et le code d’accès ne marche plus.",
+    "noShowBody": "Les nuits à partir d’aujourd’hui repartent en vente et le ménage est annulé.",
     "noShowConfirm": "Marquer non présenté",
     "autoAssign": "Attribution automatique",
-    "access": "Accès",
-    "issueCode": "Émettre un code",
-    "reveal": "Afficher",
-    "revoke": "Révoquer",
-    "revokeTitle": "Révoquer le code d’accès {code} ?",
-    "revokeBody": "Le client ne pourra plus ouvrir la porte avec ce code. Vous pourrez en émettre un nouveau ensuite.",
-    "revokeConfirm": "Révoquer le code",
-    "revokeKeep": "Garder le code",
-    "revokeNamed": "Révoquer le code d’accès {code}",
     "revealPii": "Afficher les coordonnées (audité)",
     "financials": "Finances",
     "roomRevenue": "Revenu hébergement",
@@ -1729,7 +1736,7 @@
       "same_day_changeovers": "Rotations le jour même",
       "unassigned": "Non attribuées",
       "unmapped": "Sans chambre",
-      "no_access_code": "Sans code d'accès",
+      "no_access_code": "Accès pas prêt",
       "cancelled_this_week": "Annulées cette semaine",
       "modified_since_yesterday": "Modifiées depuis hier",
       "payment_action_needed": "Action de paiement requise",
@@ -1808,7 +1815,8 @@
     "pinned": "Épinglée",
     "when": {
       "today": "aujourd’hui",
-      "yesterday": "hier"
+      "yesterday": "hier",
+      "todayAt": "aujourd'hui, {time}"
     },
     "chips": {
       "updatedBy": "Mise à jour par {channel} {when}",
@@ -1820,14 +1828,10 @@
       "checkIn": "Arrivée",
       "checkOut": "Départ",
       "room": "Logement",
-      "doorCode": "Code d’accès",
       "from": "à partir de {time}",
       "by": "avant {time}",
       "sleeps": "{units, plural, one {# logement} other {# logements}} · {n} couchages",
-      "units": "{units, plural, one {# logement} other {# logements}}",
-      "validity": "valable {from} → {to}",
-      "notIssued": "Pas encore émis",
-      "accessKind": "Type d’accès"
+      "units": "{units, plural, one {# logement} other {# logements}}"
     },
     "money": {
       "title": "Argent",
@@ -1906,17 +1910,6 @@
         "checked_out": "Parti",
         "no_show": "Non présenté"
       },
-      "credential": {
-        "door_code": "Code d’accès",
-        "smart_lock": "Serrure connectée",
-        "lockbox": "Boîte à clés",
-        "key_handover": "Remise des clés"
-      },
-      "delivery": {
-        "pending": "pas encore envoyé",
-        "scheduled": "programmé",
-        "delivered": "envoyé"
-      },
       "nightPrices": "Prix de chaque nuit"
     },
     "guestCard": {
@@ -1961,8 +1954,8 @@
       "by": "Par {channel}",
       "byYou": "Par votre équipe",
       "form_done": "Enregistrement en ligne fait",
-      "code_issued": "Code d’accès émis",
-      "code_revoked": "Code d’accès révoqué",
+      "code_issued": "Code de la porte créé",
+      "code_revoked": "Code de la porte annulé",
       "checked_in": "Arrivée enregistrée",
       "checked_out": "Départ enregistré",
       "messageSent": "Message envoyé",
@@ -1973,7 +1966,17 @@
       "no_show": "Absence du client",
       "told_no_show": "{channel} prévenu de l'absence",
       "told_invalid_card": "{channel} prévenu que la carte ne fonctionne pas",
-      "told_cancel_invalid_card": "Annulation demandée à {channel} à cause de la carte"
+      "told_cancel_invalid_card": "Annulation demandée à {channel} à cause de la carte",
+      "code_set": "Code mis sur la porte",
+      "gone": {
+        "cancelled": "séjour annulé",
+        "no_show": "personne n’est venu",
+        "room_changed": "autre chambre",
+        "dates_changed": "autres dates",
+        "by_hand": "votre équipe en a donné un autre",
+        "code_changed": "le logement a un autre code",
+        "way_changed": "on entre autrement maintenant"
+      }
     },
     "turnover": {
       "title": "Ménage",
@@ -2097,7 +2100,7 @@
         "listed": "Voyageurs listés",
         "id": "Pièce d’identité",
         "balance": "Solde",
-        "code": "Code d’accès"
+        "code": "Accès"
       },
       "empty": "Personne n’arrive dans les sept prochains jours.",
       "form": {
@@ -2106,11 +2109,6 @@
       },
       "listedOf": "{listed} sur {expected}",
       "idOnFile": "Enregistrée",
-      "code": {
-        "sent": "Envoyé",
-        "ready": "Code prêt {when}",
-        "notIssued": "Pas émis"
-      },
       "fill": {
         "title": "Ce que remplissent les voyageurs",
         "lead": "Demandé dans le portail voyageur, depuis la confirmation et vos rappels. Environ deux minutes.",
@@ -2138,7 +2136,8 @@
         "export": "Export des déclarations",
         "exportValue": "Un CSV des voyageurs nommés pour les sept prochains jours ; la déclaration SEF ou Alloggiati n’est pas connectée."
       },
-      "reminderBody": "Bonjour {name}, avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}"
+      "reminderBody": "Bonjour {name}, avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}",
+      "codeFrom": "{state}, à partir du {when}"
     },
     "errors": {
       "checkFields": "Vérifiez les champs signalés ci-dessous.",
@@ -2413,7 +2412,8 @@
     "direct": "Direct",
     "matchRooms": "Associer les chambres",
     "noRoomToGive": "{place} n'a pas encore de chambre avec un plan tarifaire.",
-    "addRoom": "Ajouter une chambre"
+    "addRoom": "Ajouter une chambre",
+    "leavesCode": "Leur propre code ouvre encore la porte tant que personne ne l’a retiré : il rejoint votre liste."
   },
   "operations": {
     "title": "Tableau des rotations",
@@ -2664,7 +2664,9 @@
     "errors": {
       "taskGone": "Le bureau a supprimé cette tâche.",
       "notYours": "Cette tâche est maintenant attribuée à quelqu'un d'autre.",
-      "checklist": "Reste à faire : {items}."
+      "checklist": "Reste à faire : {items}.",
+      "code": "Le code du prochain voyageur n’est pas encore sur la porte : {code}.",
+      "codeGone": "Le prochain voyageur n’a plus besoin d’un code de votre part."
     },
     "way": "à environ {n} min du logement précédent",
     "dayBefore": "Le jour précédent",
@@ -2705,6 +2707,20 @@
       "title": "Paramètres",
       "back": "Retour à ma journée",
       "account": "Votre compte"
+    },
+    "door": {
+      "title": "Comment vous entrez",
+      "front": "la porte",
+      "room": "la porte de la chambre",
+      "keyBox": "la boîte à clés",
+      "next": "Pour le prochain voyageur, {day}",
+      "setOnDoor": "Réglez ce code sur la porte :",
+      "setOnBox": "Réglez ce code sur la boîte à clés, avec la clé dedans :",
+      "doorSet": "C’est réglé, et ça ouvre",
+      "boxSet": "C’est réglé, et la clé est dedans",
+      "cannot": "Je n’y arrive pas",
+      "officeKnows": "Le bureau est prévenu et s’en occupe.",
+      "problem": "Le code {code} du prochain voyageur n’a pas pu être réglé sur la porte."
     }
   },
   "inbox": {
@@ -3871,10 +3887,9 @@
     "linkInvalid": "Ce lien est invalide ou a expiré.",
     "reference": "Référence",
     "status": "Statut",
-    "access": "Code de la porte",
-    "accessHidden": "Apparaît ici à partir du {when}.",
-    "accessCode": "Code de la porte",
-    "accessValid": "Valable du {from} au {to}",
+    "access": "Votre accès",
+    "accessHidden": "Votre code apparaît ici à partir du {when}.",
+    "accessValid": "Ouvre du {from} au {to}",
     "houseManual": "Instructions d'arrivée et livret d'accueil",
     "preCheckin": "Enregistrement en ligne",
     "arrivalTime": "Heure d'arrivée",
@@ -3914,7 +3929,7 @@
     "messageHost": "Écrire à {host}",
     "directions": "Itinéraire",
     "addToCalendar": "Ajouter au calendrier",
-    "accessNone": "Pas de code d'accès pour ce séjour ; votre hôte vous dira comment entrer.",
+    "accessNone": "Votre hôte vous dira comment entrer.",
     "beforeArrive": "Avant d'arriver",
     "preCheckinHint": "Dites-nous quand vous arrivez et qui vient. Deux minutes, et l'arrivée est plus rapide.",
     "checkOutTitle": "Départ",
@@ -3940,7 +3955,15 @@
     "payNowNamed": "Payer {amount} maintenant",
     "extraForStay": "{total} pour votre séjour ({price})",
     "cancelBack": "{amount} vous sont remboursés sur votre carte.",
-    "callHost": "Appeler le <n>{phone}</n>"
+    "callHost": "Appeler le <n>{phone}</n>",
+    "accessMetHidden": "Qui vous ouvre, et où, apparaît ici à partir du {when}.",
+    "accessWaiting": "Votre code n’est pas encore prêt. Il apparaît ici dès qu’il ouvre la porte. Il manque encore peu avant votre arrivée ? Écrivez à votre hôte.",
+    "accessMet": "Quelqu’un vous ouvre",
+    "frontDoor": "Entrée",
+    "keyBox": "Boîte à clés",
+    "roomNo": "Chambre {room}",
+    "whoStays": "Qui séjourne",
+    "whoStaysHint": "Votre hôte a encore besoin du nom de chaque personne qui séjourne."
   },
   "engine": {
     "title": "Site de réservation",
@@ -4371,7 +4394,8 @@
     "owner": "Ajouter un propriétaire",
     "template": "Enregistrer une réponse que vous donnez souvent",
     "automation": "Activer vos messages automatiques",
-    "crew": "Ajouter une équipe de ménage"
+    "crew": "Ajouter une équipe de ménage",
+    "doors": "Dire comment vos voyageurs entrent"
   },
   "payments": {
     "title": "Règles de paiement",
@@ -4391,7 +4415,6 @@
     "properties": "Biens",
     "allProperties": "Tous les biens",
     "channels": "Canaux",
-    "allChannels": "Tous les canaux",
     "direct": "Réservations directes",
     "enabled": "Active",
     "save": "Enregistrer",
@@ -4707,7 +4730,7 @@
       "stripe_billing": "Votre propre abonnement. Uniquement sur la version hébergée : l'installer vous-même est gratuit.",
       "mail": "Confirmations, relevés, rapports programmés et le lien du client vers sa page.",
       "pricing": "Des prix calculés ailleurs, dans les limites que vous fixez et avec un essai à blanc d'abord. Fonctionne avec leur export CSV.",
-      "locks": "Des codes de porte par séjour. Aujourd'hui, vous saisissez les codes ; une marque de serrure s'ajoute par extension.",
+      "locks": "Chaque client reçoit un code avec sa réservation, et vous ou la personne qui fait le ménage le mettez sur la porte : n'importe quel digicode, boîte à clés ou appli de serrure convient. Aucune serrure n'est encore pilotée directement.",
       "assistant": "Rédige des réponses à partir du calendrier, de la réservation et du guide, change le ton et traduit. Désactivé tant que vous ne le connectez pas ; noms, codes et téléphones ne sortent jamais. Une installation autonome peut utiliser son propre modèle.",
       "plugins": "Envoi signé des événements que vous choisissez, avec nouvel essai en cas d'échec : tout ce que vous faites tourner peut réagir à une réservation.",
       "whatsapp": "Messages avec les clients sur votre propre numéro professionnel, dans la même messagerie que les canaux.",
@@ -4723,7 +4746,7 @@
       "stripe_billing": "Stripe Billing (votre abonnement)",
       "mail": "E-mail (SMTP ou Resend)",
       "pricing": "Moteurs de prix (PriceLabs, Wheelhouse)",
-      "locks": "Serrures connectées (Nuki, TTLock, Igloohome)",
+      "locks": "Codes de porte, pour toute serrure",
       "assistant": "Claude dans votre messagerie (votre propre clé)",
       "plugins": "Votre propre code (webhooks)",
       "guest_registration": "Déclaration des clients (Alloggiati, SES, AIMA)",
@@ -5057,7 +5080,8 @@
     "noAccessTitle": "Il n'y a plus rien ici pour vous",
     "noAccessBody": "Votre accès à cette organisation a pris fin. Si c'est une erreur, demandez à la personne qui la dirige de vous inviter de nouveau.",
     "signOut": "Se déconnecter",
-    "openOrg": "Ouvrir {name}"
+    "openOrg": "Ouvrir {name}",
+    "close": "Fermer"
   },
   "smartPricing": {
     "title": "Prix intelligents",
@@ -5640,7 +5664,14 @@
       "needs_details": "Il vous faut d’abord les coordonnées de l’entreprise.",
       "problem": "Il y a un problème dans le logement.",
       "problem_guide": "Votre guide indique quoi essayer d’abord.",
-      "night_preparation": "Libre le {date}, mais gardée entre deux séjours."
+      "night_preparation": "Libre le {date}, mais gardée entre deux séjours.",
+      "door_code": "La porte connaît leur code : {codes}.",
+      "let_in": "Quelqu’un ouvre à ce voyageur.",
+      "way_in_early": "Leur code leur parvient peu avant l’arrivée.",
+      "code_not_set": "La porte ne connaît pas encore leur code.",
+      "stay_over": "Ce séjour est terminé.",
+      "stay_no_show": "Vous avez marqué ce client comme non présenté.",
+      "stay_cancelled": "Cette réservation est annulée."
     },
     "openGuide": "Ouvrir le guide",
     "writeGuide": "L’écrire dans le guide",
@@ -5676,7 +5707,10 @@
       "problem_now": "Dire que vous vous en occupez",
       "problem_seen": "Dire que quelqu’un passe",
       "will_answer": "Dire que vous revenez vers lui",
-      "problem_try": "Envoyer la solution du guide"
+      "problem_try": "Envoyer la solution du guide",
+      "your_code": "Envoyer le code",
+      "code_again": "Renvoyer le code",
+      "way_later": "Dire que cela viendra à temps"
     },
     "report": {
       "open": "Créer une réparation",
@@ -5754,8 +5788,8 @@
     "remembered": "Retenu pour tous les clients.",
     "notWritten": "La réponse est partie, mais la réservation n’a pas changé. Réglez les horaires à côté de la conversation.",
     "sending": "Envoi…",
-    "sendToVia": "Envoyer à {name} via {channel}",
-    "scheduleVia": "Programmer pour {name} via {channel}",
+    "sendToVia": "Envoyer à {name} {mail, select, yes {par e-mail} other {via {channel}}}",
+    "scheduleVia": "Programmer pour {name} {mail, select, yes {par e-mail} other {via {channel}}}",
     "noteHint": "Les notes internes ne sont jamais envoyées au client. Elles restent dans votre équipe.",
     "saveNote": "Enregistrer la note interne",
     "savingNote": "Enregistrement…",
@@ -6180,10 +6214,6 @@
         "now": "Ménage en cours",
         "who": "Ménage : {name}, {from} à {to}",
         "nobody": "Ménage sans personne"
-      },
-      "code": {
-        "sent": "Code envoyé",
-        "made": "Code pas encore envoyé"
       },
       "form": "Formulaire rempli",
       "due": "{amount} à payer",
@@ -6683,6 +6713,13 @@
       "city": "{city} ({count})",
       "nothing": "Rien de réglé",
       "save": "Enregistrer pour {count, plural, one {# logement} other {# logements}}"
+    },
+    "languages": {
+      "label": "Langues",
+      "add": "Ajouter une langue",
+      "remove": "Retirer : {language}",
+      "reads": "Les clients lisent leur langue si elle est là, sinon en {fallback}.",
+      "readsOne": "Tout le monde lit en {language}. Ajoutez les langues de vos clients."
     }
   },
   "rulesPage": {
@@ -7294,8 +7331,8 @@
       "booking_confirmed": "Dès la réservation",
       "booking_cancelled": "Quand une réservation est annulée",
       "before_arrival": "{n, plural, =0 {Le jour de l'arrivée} one {La veille de l'arrivée} other {# jours avant l'arrivée}}, {time}",
-      "access_window": "{n, plural, =0 {Le jour de l'arrivée} one {La veille de l'arrivée} other {# jours avant l'arrivée}}, {time}, dès qu'il y a un code de porte",
-      "access_open": "24 heures avant que le code de la porte ne marche",
+      "access_window": "{n, plural, =0 {Le jour de l'arrivée} one {La veille de l'arrivée} other {# jours avant l'arrivée}}, {time}, dès que leur accès est prêt",
+      "access_open": "24 heures avant qu’ils puissent entrer",
       "place_ready": "Quand le logement est prêt avant l'heure d'arrivée",
       "checked_in": "Quand l'arrivée est notée",
       "after_arrival": "{n, plural, one {Le lendemain de l'arrivée} other {# jours après l'arrivée}}, {time}",
@@ -7350,9 +7387,11 @@
       "asked": "C'était prévu pour le {when}. À l'activation, on vous demandera pour ce client"
     },
     "expects": {
-      "no_code": "Part dès qu'il y a un code de porte",
       "not_checked_in": "Part quand l'arrivée est notée",
-      "not_ready": "Part si le logement est prêt en avance"
+      "not_ready": "Part si le logement est prêt en avance",
+      "no_way_in": "Part dès que vous avez dit comment les voyageurs entrent",
+      "no_room": "Part dès qu’une chambre leur est attribuée",
+      "code_not_set": "Part dès que la porte connaît leur code"
     },
     "holds": {
       "stopped": "En attente : ce logement n'envoie rien tout seul",
@@ -7376,9 +7415,11 @@
       "nothing_to_pay": "Il ne reste rien à payer",
       "by_hand": "Laissé de côté à la main",
       "error": "Il n'a pas pu être écrit",
-      "no_code": "Il n'y avait pas de code de la porte",
       "not_checked_in": "Personne n'a noté leur arrivée",
-      "not_ready": "Le logement n'était pas prêt en avance"
+      "not_ready": "Le logement n'était pas prêt en avance",
+      "no_way_in": "Personne n’avait dit comment les voyageurs entrent",
+      "no_room": "Aucune chambre ne leur était attribuée",
+      "code_not_set": "La porte n’a jamais connu leur code"
     },
     "late": {
       "stopped": "Trop tard : ce logement n'envoyait rien tout seul",
@@ -7527,11 +7568,6 @@
       "freeAfter": "Seulement si la nuit d'après est libre",
       "freeHint": "Vérifié dans le calendrier juste avant l'envoi.",
       "text": "Ce qu'il dit",
-      "languages": "Langues",
-      "addLanguage": "Ajouter une langue",
-      "removeLanguage": "Retirer : {language}",
-      "reads": "Les clients le lisent dans leur langue si elle est là, sinon en {fallback}.",
-      "readsOne": "Tout le monde le lit en {language}. Ajoutez les langues de vos clients.",
       "placeholder": "Bonjour {name},",
       "insert": "Remplir pour chaque client",
       "search": "Chercher : code, stationnement…",
@@ -7595,5 +7631,213 @@
       "nobody": "Personne dans les prochaines semaines.",
       "failed": "Cela n'a pas fonctionné. Réessayez."
     }
+  },
+  "wayIn": {
+    "title": "Comment vos voyageurs entrent",
+    "lead": "Dites-le une fois pour chaque logement. Les voyageurs l'apprennent au bon moment : dans votre message et sur leur page.",
+    "teller": {
+      "on": "Votre message <a>{name}</a> donne leur code aux voyageurs.",
+      "off": "Aucun message ne donne leur code aux voyageurs : « {name} » est désactivé.",
+      "none": "Aucun message ne donne encore leur code aux voyageurs : ils devraient vous le demander.",
+      "switch": "Voir le message",
+      "add": "Ajouter le message"
+    },
+    "unsaid": "{n, plural, one {# logement où personne ne l'a encore dit} other {# logements où personne ne l'a encore dit}}",
+    "said": "Déjà dit",
+    "none": "Les voyageurs n'apprennent rien et doivent vous le demander.",
+    "say": "Indiquer",
+    "sayOf": "Indiquer comment on entre : {place}",
+    "change": "Modifier",
+    "changeOf": "Modifier l'accès : {place}",
+    "how": "Comment les voyageurs entrent-ils ?",
+    "ways": {
+      "fixed": "Le même code pour tous",
+      "per_guest": "Un nouveau code pour chaque voyageur",
+      "met": "Quelqu'un les accueille"
+    },
+    "wayHint": {
+      "fixed": "Un digicode ou une boîte à clés avec un seul code, jusqu'à ce que vous le changiez.",
+      "per_guest": "Nous en créons un pour chaque séjour. Le voyageur l'apprend dès que la porte le connaît.",
+      "met": "Vous les accueillez, ou il y a une réception."
+    },
+    "opens": "Ce qu'il ouvre",
+    "opensWhat": {
+      "door": "La porte",
+      "key_box": "Une boîte à clés"
+    },
+    "code": "Le code",
+    "newCode": "Le nouveau code",
+    "codeExample": "Par exemple 4718",
+    "changeCode": "Un autre code",
+    "keepCode": "Garder l'ancien",
+    "problem": {
+      "empty": "Saisissez le code.",
+      "short": "Un code a au moins deux signes.",
+      "long": "Un code a douze signes au plus. Le reste va dans vos mots au voyageur.",
+      "signs": "Un code se compose de lettres, de chiffres et de # * + -."
+    },
+    "holders": "Connaissent déjà un code et viennent encore, ou sont sur place : {names}.",
+    "andMore": "{n} autres",
+    "holdersTold": "Votre message « {name} » leur dit de lui-même ce qui change.",
+    "holdersAlone": "Aucun message ne leur dit ce qui change : écrivez-leur vous-même.",
+    "digits": "Nombre de chiffres",
+    "digitsHint": "Six conviennent à la plupart des serrures, et Nuki n'accepte rien d'autre. Nous n'utilisons jamais de zéro.",
+    "setter": "Qui le met sur la porte",
+    "setters": {
+      "office": "Vous, dans l'appli de la serrure",
+      "cleaner": "Qui fait le ménage avant le voyageur"
+    },
+    "setterHint": {
+      "office": "L'appli garde un code par voyageur, avec ses jours. Nous listons ceux à saisir, ici et dans Aujourd'hui.",
+      "cleaner": "Le digicode ou la boîte ne connaît qu'un code à la fois. Le prochain est sur le téléphone de qui fait le ménage, et le ménage n'est pas fini sans lui."
+    },
+    "setterShared": "Les voyageurs de plusieurs chambres passent par cette porte : elle doit connaître tous leurs codes à la fois. Il faut une serrure avec une appli.",
+    "notes": "Ce que lisent les voyageurs",
+    "notesIn": "Ce que lisent les voyageurs, {language}",
+    "notesHint": {
+      "code": "Où est la porte ou la boîte à clés, et comment elle marche. Sans le code : nous l'ajoutons.",
+      "met": "Qui les accueille, où, et qui appeler en cas de retard."
+    },
+    "notesExample": {
+      "door": "Le digicode est à droite de la porte bleue. Tapez le code, puis la touche avec la clé.",
+      "key_box": "La boîte à clés est derrière le pot de fleurs, à côté de la porte. Tournez les molettes sur le code et tirez le couvercle vers le bas.",
+      "met": "Joana vous attend à la porte. En cas de retard, appelez le +351 912 345 678."
+    },
+    "notesCode": "Le code figure dans vos mots. Enlevez-le : nous l'ajoutons, et il change en même temps que le code.",
+    "notesNeeded": "Dites qui les accueille, et où.",
+    "noNote": "Les voyageurs n'apprennent pas où il se trouve.",
+    "rooms": "Les chambres ont-elles leur propre code ?",
+    "roomsWay": {
+      "none": "Non",
+      "fixed": "Toujours le même",
+      "per_guest": "Nouveau à chaque voyageur"
+    },
+    "roomsEmpty": "Laissez vides celles qui n'en ont pas.",
+    "roomCode": "Code : {room}",
+    "roomWhere": "Où trouver : {room}",
+    "roomWhereExample": "Deuxième étage, à gauche",
+    "roomsOwn": "{n} chambres sur {total} ont leur propre code",
+    "roomsNew": "Un nouveau par chambre et par voyageur",
+    "staff": "Seulement pour votre équipe",
+    "staffHint": "Lu le jour même par qui vient faire le ménage ou réparer : où est la clé de secours, comment couper l'alarme.",
+    "since": "Le même depuis le {date}",
+    "told": "{n, plural, =0 {aucun voyageur ne l'a encore eu} one {# voyageur l'a eu} other {# voyageurs l'ont eu}}",
+    "by": {
+      "office": "{n} chiffres, saisis par vous dans l'appli de la serrure",
+      "cleaner": "{n} chiffres, {opens, select, key_box {mis sur la boîte à clés} other {mis sur la porte}} au moment du ménage"
+    },
+    "forget": "Retirer cet accès",
+    "forgetHint": "Vos voyageurs ne sont plus informés et doivent vous demander.",
+    "saveNext": "Enregistrer et passer au suivant",
+    "gone": "{place} : l'accès n'est plus indiqué.",
+    "part": {
+      "way": "Comment les voyageurs entrent",
+      "both": "Comment les voyageurs entrent, et ce qu'ils lisent",
+      "notes": "Ce que lisent les voyageurs",
+      "staff": "La note pour votre équipe"
+    },
+    "search": "Rechercher un logement",
+    "savedNext": "{place} : enregistré. Au suivant :",
+    "forgetSure": "Retirer l’accès de {place} ?",
+    "roomNone": "Laissé vide : cette chambre n’a alors plus de code à elle.",
+    "roomSees": "Nouveau pour chaque voyageur",
+    "missing": "Il manque encore quelque chose : voyez les parties signalées.",
+    "spreadNote": "Les codes ne sont jamais copiés : un logement avec un seul code pour tous garde le sien.",
+    "staffHas": "une note pour votre équipe",
+    "roomsWayHint": {
+      "fixed": "Les voyageurs reçoivent les deux : celui de l'entrée, puis celui de leur chambre.",
+      "per_guest": "Nous en créons un pour la chambre à chaque séjour. Les voyageurs reçoivent les deux."
+    },
+    "roomsList": {
+      "fixed": "Les codes des chambres, et où elles se trouvent",
+      "per_guest": "Où se trouvent les chambres"
+    }
+  },
+  "doors": {
+    "title": "À faire aux portes",
+    "lead": "Les voyageurs apprennent leur code quand vous avez dit qu'il est sur la porte.",
+    "code": "Code",
+    "show": "Afficher",
+    "showOf": "Afficher le code : {what}",
+    "hide": "Masquer",
+    "copy": "Copier",
+    "copied": "Copié",
+    "failed": "Cela n'a pas marché. Réessayez.",
+    "somebody": "un voyageur",
+    "arrives": "arrivée : {when}",
+    "set": "{opens, select, key_box {Régler la boîte à clés} other {Le mettre sur la porte}}",
+    "setOf": "Mettre sur la porte le code de {guest}",
+    "newHours": "Nouvelles heures",
+    "titleOf": "Code pour {guest}",
+    "how": {
+      "app": "Saisissez-le dans l'appli de la serrure, avec ces heures.",
+      "hours": "La serrure connaît déjà ce code. Seules ses heures changent.",
+      "door": "{opens, select, key_box {Réglez la boîte à clés sur ce code, à la place de l'actuel, et remettez la clé dedans.} other {Mettez-le sur la porte à la place de celui qui y est.}}"
+    },
+    "from": "De",
+    "until": "Jusqu'à",
+    "clock": "Heures sur place ({place}).",
+    "isOn": "{opens, select, key_box {La boîte à clés est réglée} other {Il est sur la porte}}",
+    "later": "Plus tard",
+    "saidOn": "La porte connaît maintenant le code de {guest}.",
+    "offTitle": "Ouvre encore, alors que personne n'en a besoin",
+    "offOf": "plus nécessaire : {guest}",
+    "off": "Il n'est plus sur la porte",
+    "saidOff": "Noté : ce code n'ouvre plus rien.",
+    "withClean": "{n, plural, one {# autre est mis} other {# autres sont mis}} sur la porte au ménage avant le voyageur.",
+    "front": "Entrée",
+    "keyBox": "Boîte à clés",
+    "covered": "Code masqué, il finit par {end}",
+    "at": "Porte",
+    "state": {
+      "met": "Accueil sur place",
+      "told": "Code envoyé",
+      "ready": "Code prêt",
+      "not_set": "Code pas encore sur la porte",
+      "no_room": "La chambre, puis le code",
+      "none": "Accès pas encore dit"
+    },
+    "stay": {
+      "label": "Accès",
+      "title": "Comment {guest} entre",
+      "open": "Détails",
+      "openOf": "Détails : comment {guest} entre",
+      "close": "Fermer",
+      "closed": "Plus rien ne s’ouvre pour ce séjour.",
+      "say": {
+        "met": "Quelqu’un ouvre à ce voyageur. Ce que vous avez écrit figure sur sa page et dans votre message.",
+        "told": "Ce voyageur connaît son code.",
+        "ready": "La porte connaît le code. Il est envoyé le moment venu.",
+        "not_set": "Le code n’est envoyé qu’une fois que la porte le connaît.",
+        "no_room": "Ici, les chambres ont leur propre code. Attribuez une chambre à ce séjour et le code suivra.",
+        "none": "Personne n’a encore dit comment on entre à {place} : rien n’est envoyé."
+      },
+      "since": "{opens, select, key_box {Sur la boîte à clés} other {Sur la porte}} depuis le {when}",
+      "notYet": "{opens, select, key_box {Boîte à clés pas encore réglée} other {Pas encore sur la porte}}",
+      "everybody": "Le même pour tous",
+      "hand": "Pour ce voyageur seulement",
+      "works": "Fonctionne du {from} au {until}",
+      "another": "Un autre code",
+      "anotherOf": "Un autre code : {what}",
+      "make": "En créer un nouveau",
+      "makeSure": "Le code actuel ne compte plus. Le nouveau doit être mis sur la porte avant d’être envoyé à ce voyageur.",
+      "usual": "Revenir à l’accès habituel",
+      "usualSure": "Ce voyageur entre alors comme tous les autres ici.",
+      "give": "Donner un code à ce voyageur",
+      "only": "Un code pour ce voyageur seulement",
+      "already": "La porte le connaît déjà",
+      "alreadyHint": "Sinon il rejoint la liste des codes à mettre sur les portes.",
+      "saved": "{guest} : il y a maintenant un autre code.",
+      "place": "Comment on entre à {place}",
+      "back": "Pas maintenant"
+    },
+    "problem": {
+      "empty": "Saisissez le code.",
+      "short": "Un code a au moins deux signes.",
+      "long": "Un code a au plus douze signes.",
+      "signs": "Un code se compose de lettres, de chiffres et de # * + -."
+    },
+    "more": "En afficher {n} de plus, jusqu'au {day}",
+    "room": "Chambre {room}"
   }
 }

@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { triage } from "../triage/index.js";
 import type { PropertyGuide } from "../guides/types.js";
-import { answerAsks, composeAnswers, mayAnswerAlone, type StayFacts } from "./answers.js";
+import {
+  answerAsks,
+  composeAnswers,
+  mayAnswerAlone,
+  type StayFacts,
+  type WayInFact,
+} from "./answers.js";
 
 const stay: StayFacts = {
   arrivalDate: "2027-01-04",
@@ -28,13 +34,23 @@ const guide: PropertyGuide = {
     { kind: "wifi", body: "", fields: { name: "Loft", password: "azulejo" } },
   ],
 };
-const ask = (text: string, facts: Partial<StayFacts> = {}, more: { open?: boolean } = {}) => {
+const ask = (
+  text: string,
+  facts: Partial<StayFacts> = {},
+  more: { open?: boolean; way?: WayInFact; arrival?: { body: string; sensitive: boolean } } = {},
+) => {
   const t = triage([text]);
   const cards = answerAsks({
     asks: t.asks,
     stay: { ...stay, ...facts },
-    guide,
+    guide: more.arrival
+      ? {
+          ...guide,
+          sections: [...guide.sections, { kind: "arrival", fields: {}, ...more.arrival }],
+        }
+      : guide,
     accessOpen: more.open ?? false,
+    wayIn: more.way ?? null,
     house: { pets: "no" },
     phrases: { greeting: "", closing: "", fieldLabels: { wifi_name: "Network" } },
   });
@@ -211,6 +227,7 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
         stay: { ...stay, phase: "in_house" },
         guide: boiler,
         accessOpen: open,
+        wayIn: null,
         house: {},
         phrases: { greeting: "", closing: "", fieldLabels: {} },
       });
@@ -235,6 +252,129 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
     expect(told("There are cockroaches in the kitchen").card.fact).toBe("problem");
   });
 
+  describe("the way in (spec 08 §8.4a)", () => {
+    const code = { code: "739154", opens: "door" as const, room: null };
+    const open: WayInFact = { state: "open", codes: [code], note: "The blue door." };
+    const stairs = { body: "Second floor.", sensitive: true };
+
+    it("the code, what the host says beside it and the guide's part, and that alone when asked at night", () => {
+      const r = ask(
+        "What was the door code again?",
+        {},
+        { open: true, way: open, arrival: stairs },
+      );
+      expect(r.cards[0]).toMatchObject({ state: "ready", fact: "door_code", automatic: true });
+      expect(chosen(r)).toMatchObject({
+        phrase: "your_code",
+        params: { codes: [code] },
+        text: "The blue door.\n\nSecond floor.",
+        quotes: ["way_in", "guide"],
+      });
+      expect(r.alone).toBe(true);
+      // no word beside it: the code is answer enough
+      const bare = ask("What is the code?", {}, { open: true, way: { ...open, note: null } });
+      expect(chosen(bare)).not.toHaveProperty("text");
+    });
+
+    it("whom somebody lets in reads what the host says, and nothing of a code", () => {
+      const met: WayInFact = { state: "open", codes: [], note: "Maria is there at three." };
+      const r = ask("How do we get in?", {}, { open: true, way: met });
+      expect(r.cards[0]).toMatchObject({ fact: "let_in", params: {} });
+      expect(chosen(r)).toMatchObject({ text: "Maria is there at three.", quotes: ["way_in"] });
+      expect(chosen(r)).not.toHaveProperty("phrase");
+      const silent = ask("How do we get in?", {}, { open: true, way: { ...met, note: " " } });
+      expect(silent.cards[0]).toMatchObject({ state: "look", fact: "let_in" });
+      expect(silent.alone).toBe(false);
+    });
+
+    it("tells no code before its hour: what the guide says openly, or that they will hear", () => {
+      const early = ask("What is the door code?", {}, { way: { state: "early" } });
+      expect(early.cards[0]).toMatchObject({ state: "choose", fact: "way_in_early" });
+      expect(chosen(early)).toMatchObject({ phrase: "way_later" });
+      expect(early.alone).toBe(false);
+      const kept = ask("How do we get in?", {}, { way: { state: "early" }, arrival: stairs });
+      expect(kept.cards[0]!.options.map((o) => [o.key, o.recommended])).toEqual([
+        ["reply", true],
+        ["guide", false],
+      ]);
+      const told = ask(
+        "How do we get in?",
+        {},
+        { way: { state: "early" }, arrival: { ...stairs, sensitive: false } },
+      );
+      expect(told.cards[0]).toMatchObject({ state: "ready", fact: "in_guide" });
+    });
+
+    it("a code the door does not know is told to nobody, and stands first where somebody waits", () => {
+      const way: WayInFact = { state: "not_set" };
+      const r = ask("What is the door code?", { phase: "today" }, { open: true, way });
+      expect(r.cards[0]).toMatchObject({ state: "look", fact: "code_not_set" });
+      expect(JSON.stringify(r.cards)).not.toContain("739154");
+      const stuck = ask("We are locked out!", { phase: "today" }, { open: true, way });
+      expect(stuck.cards[0]).toMatchObject({ fact: "code_not_set" });
+      expect(chosen(stuck)).toMatchObject({ phrase: "problem_now" });
+    });
+
+    it("a stay that is off opens nothing: not the guide, not a code, not by itself", () => {
+      const box = { body: "The key box beside the door opens with 4711.", sensitive: false };
+      const questions = [
+        "How do we get in?",
+        "Where can we park?",
+        "What is the wifi password?",
+        "Can we check in early, at 1pm?",
+        "Could we check out at 2pm?",
+        "Can we stay one more night?",
+      ];
+      for (const phase of ["cancelled", "no_show"] as const)
+        for (const text of questions) {
+          const r = ask(text, { phase }, { arrival: box });
+          expect(r.cards[0], text).toMatchObject({ state: "look", fact: `stay_${phase}` });
+          expect(chosen(r), text).toBeUndefined();
+          expect(JSON.stringify(r.cards), text).not.toMatch(/4711|azulejo|Space 4/);
+          expect(r.alone, text).toBe(false);
+        }
+      // at two in the morning somebody marked as not arrived stands at the door
+      const late = ask("We are locked out!", { phase: "no_show" }, { arrival: box });
+      expect(late.cards[0]).toMatchObject({ state: "look", fact: "stay_no_show" });
+      expect(late.cards[0]!.options.map((o) => o.phrase)).toEqual(["problem_now"]);
+      // what is said to everybody is said to them too
+      expect(ask("Do you take dogs?", { phase: "cancelled" }).cards[0]).toMatchObject({
+        fact: "house_answer",
+      });
+      expect(ask("Could we check out at 2pm?", { phase: "over" }).cards[0]).toMatchObject({
+        fact: "stay_over",
+      });
+    });
+
+    it("whoever may not see codes gets no answer made of them, and none of what is said beside", () => {
+      const covered: WayInFact = {
+        state: "open",
+        covered: true,
+        codes: [{ code: "•••1", opens: "door", room: null }],
+        note: "The street door is 1111",
+      };
+      for (const text of ["What is the door code?", "The code does not work, we are locked out"]) {
+        const r = ask(text, {}, { open: true, way: covered, arrival: stairs });
+        expect(r.cards[0]).toMatchObject({ state: "look", fact: "door_code" });
+        expect(r.alone).toBe(false);
+        expect(r.cards[0]!.options.map((o) => o.key)).toEqual(["reply"]);
+        expect(JSON.stringify(r.cards[0]!.options)).not.toMatch(/•|1111/);
+      }
+      const met = ask("How do we get in?", {}, { open: true, way: { ...covered, codes: [] } });
+      expect(met.cards[0]).toMatchObject({ state: "look", fact: "let_in" });
+    });
+
+    it("a guest who is locked out hears from a person, with the code one press away", () => {
+      const r = ask("The code does not work, we are locked out", {}, { open: true, way: open });
+      expect(r.cards[0]).toMatchObject({ state: "look", fact: "door_code" });
+      expect(r.cards[0]!.options).toMatchObject([
+        { phrase: "problem_now", recommended: true },
+        { phrase: "code_again", recommended: false, text: "The blue door." },
+      ]);
+      expect(r.alone).toBe(false);
+    });
+  });
+
   it("never promises an hour that leaves no time to clean, whatever the hours are", () => {
     const hour = fc.integer({ min: 6, max: 20 }).map((h) => `${String(h).padStart(2, "0")}:00`);
     fc.assert(
@@ -245,6 +385,7 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
           stay: { ...facts, before: { state: "leaving", leavesAt } },
           guide: null,
           accessOpen: false,
+          wayIn: null,
           house: {},
           phrases: { greeting: "", closing: "" },
         });

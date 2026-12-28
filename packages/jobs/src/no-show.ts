@@ -1,13 +1,6 @@
-import {
-  noShowFee,
-  type CancellationPolicy,
-  type Clock,
-  type Crypto,
-  type LockProvider,
-} from "@pms/core";
+import { noShowFee, type CancellationPolicy, type Clock, type Crypto } from "@pms/core";
 import {
   DrizzleBillingRepository,
-  DrizzleOperationsRepository,
   DrizzleReservationRepository,
   DrizzleTermsRepository,
   rawRows,
@@ -15,6 +8,7 @@ import {
   type ReservationDetail,
   type Tx,
 } from "@pms/db";
+import { planAccess } from "./access.js";
 import { recomputeAvailability } from "./availability.js";
 import { cancellationPolicy } from "./booking-engine.js";
 import { followMoney } from "./booking-money.js";
@@ -28,7 +22,6 @@ import { followMoney } from "./booking-money.js";
 export interface NoShowDeps {
   clock: Clock;
   crypto: Crypto;
-  lock: LockProvider;
 }
 
 export interface NoShowCost {
@@ -113,13 +106,7 @@ export async function markNoShow(
     // the reduction stays on the bill, so that much more of the nights does
     feeMinor: cost.channelPays ? null : feeMinor + cost.goneMinor,
   });
-  if (nobodyElse(d, n.bookingRoomId)) {
-    const ops = new DrizzleOperationsRepository(tx, orgId);
-    for (const c of await ops.activeCredentials(n.bookingId)) {
-      await deps.lock.revoke({ unitRef: c.unitId ?? d.propertyId, providerRef: c.providerRef });
-      await ops.revokeCredential(c.id, "did not come");
-    }
-  }
+  await planAccess(deps, tx, orgId, { propertyId: d.propertyId, bookingIds: [n.bookingId] });
   await followMoney(deps, tx, orgId, n.bookingId);
   await release(deps, tx, orgId, d, n.bookingRoomId);
   return { feeMinor: cost.channelPays ? 0 : feeMinor };
@@ -147,6 +134,8 @@ export async function undoNoShow(
             and o.checkin_date < br.checkout_date and o.checkout_date > br.checkin_date)
         returning br.id`,
   );
+  // the code they were told opens again
+  await planAccess(deps, tx, orgId, { propertyId: d.propertyId, bookingIds: [n.bookingId] });
   await followMoney(deps, tx, orgId, n.bookingId);
   const { overbooked } = await release(deps, tx, orgId, d, n.bookingRoomId);
   return { overbooked: overbooked > 0, lostRoom: lost.length > 0 };

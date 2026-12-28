@@ -305,7 +305,7 @@ export const listReservations = op({
   name: "list_reservations",
   title: "List or search reservations",
   description:
-    "List reservations, newest arrival first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, balance_due, cancelled), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
+    "List reservations, newest arrival first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, balance_due, cancelled), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units: totalMinor is everything the guest pays for the stay, balanceMinor what they still have to pay the host (below 0: to be given back).",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -358,7 +358,7 @@ export const listReservations = op({
         adults: r.adults,
         children: r.children,
         currency: r.currency,
-        totalMinor: r.totalAmountMinor,
+        totalMinor: r.stayTotalMinor,
         balanceMinor: r.balanceMinor,
         unit: r.unitNames,
       })),
@@ -370,7 +370,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, payment collection, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, room and rate plan, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -378,8 +378,11 @@ export const getReservation = op({
   schema: z.object({ reservationId: id }),
   rest: { method: "GET", path: "/api/v1/reservations/{id}", idKey: "reservationId" },
   run: async (ctx, i) => {
-    const d = await (await reservationsRepo(ctx)).detail(i.reservationId);
+    const repo = await reservationsRepo(ctx);
+    const d = await repo.detail(i.reservationId);
     if (!d) throw new HttpProblem(404, "not_found", "Reservation not found");
+    const [money] = (await repo.list({ bookingId: d.id, limit: 1 }, await portfolioToday(ctx)))
+      .rows;
     return {
       id: d.id,
       code: d.otaReservationCode,
@@ -390,7 +393,8 @@ export const getReservation = op({
       arrival: d.arrivalDate,
       departure: d.departureDate,
       currency: d.currency,
-      totalMinor: d.totalAmountMinor,
+      totalMinor: money?.stayTotalMinor ?? d.totalAmountMinor,
+      balanceMinor: money?.balanceMinor ?? 0,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
       rooms: d.rooms.map((r) => ({
@@ -654,7 +658,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, and suggestedReply, the whole reply already written from those facts. Prefer those facts over guesses; where hostDecides is true, ask the host. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes), the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, and suggestedReply, the whole reply already written from those facts. Prefer those facts over guesses; where hostDecides is true, ask the host. Door codes stay covered (fact door_code, shown as •••1): the guest reads theirs on their own page and in the host's automatic message, never from you. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,

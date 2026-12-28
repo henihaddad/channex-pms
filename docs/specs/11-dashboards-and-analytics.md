@@ -102,7 +102,11 @@ ten minutes in the morning; `front_desk` and `ops_coordinator` see the part thei
   CAL-12), empty nights this week (a lower price, below), nights a channel refused, repairs
   nobody has, bookings without a rate, and what waits elsewhere (failed payouts, statements to
   approve, disputes, cards that expire). An Airbnb request stands above all of them, because it
-  runs out ([09 §9.12](./09-messaging-and-inbox.md#912-airbnb-requests)). A matter that is clear is
+  runs out ([09 §9.12](./09-messaging-and-inbox.md#912-airbnb-requests)). So do, on the day they
+  matter, a code its door does not know while the guest is on the way, and a place somebody comes to
+  without anybody having said how they get in; both look two days ahead, and an old code that still
+  opens a door is a line further down
+  ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)). A matter that is clear is
   not listed. When nothing is left the page says so. While the account is still being set up, the
   page of first steps shows requests and guests who wait on top.
 - **TOD-2** A fix is one press, or "look first": the panel under the line shows what will be done
@@ -119,8 +123,10 @@ ten minutes in the morning; `front_desk` and `ops_coordinator` see the part thei
   shorter minimum stay where that is what blocks the night; or 10, 15 or 20 % less; never below
   the host's lowest price. Places on autopilot are left to it, and a night somebody priced in the
   last 24 hours is left out for a day.
-- **TOD-5** Arrivals, departures and who stays carry the hour agreed, form, balance and door code,
-  with "Arrived" and "Left" on the line; leaving marks the room for cleaning. Both can be undone.
+- **TOD-5** Arrivals, departures and who stays carry the hour agreed, the form, what the guest still
+  has to pay and how they get in, with "Arrived" and "Left" on the line; leaving marks the room for
+  cleaning. Both can be undone. Somebody who pays on arrival owes the whole stay when they stand
+  there, not only the nights the daily close has posted.
 - **TOD-6** A line can be put aside for the day ("Not today"), on this device only; it comes back
   tomorrow, or at once with "Show".
 - **TOD-7** Today counts rooms, not bookings: a booking of two rooms is two rooms sold tonight.

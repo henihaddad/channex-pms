@@ -8,6 +8,7 @@ import type {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { DrizzleAccessRepository } from "./access.js";
 
 /** The model an organization connected, without its key (spec 09 §9.3a). */
 export interface AssistantConnection extends AssistantAddress, AssistantSettings {
@@ -81,10 +82,15 @@ export class DrizzleAssistantRepository {
     const kept = await rawRows<{ v: string | null }>(
       this.tx,
       sql`select u.attributes ->> 'wifi_password' as v from unit u where u.property_id = ${propertyId}
-          union select e.value from unit u, jsonb_each_text(u.access) e where u.property_id = ${propertyId} and e.key <> 'instructions'
           union select x.section -> 'fields' ->> 'password' from property_guide g, jsonb_array_elements(g.sections) as x(section) where g.property_id = ${propertyId}`,
     );
     for (const k of kept) if (k.v) secrets.push(k.v);
+    const ways = new DrizzleAccessRepository(this.tx, this.orgId, this.crypto);
+    for (const w of await ways.openWays(propertyId)) if (w.code) secrets.push(w.code);
+    // whatever else opens or stops something there: the alarm, the box, the gate
+    for (const w of await ways.ways([propertyId]))
+      for (const note of [w.staffNote, ...Object.values(w.notes)])
+        secrets.push(...(note?.match(/\d{4,}/g) ?? []));
     return { names: [...new Set(names)].filter(Boolean), secrets: [...new Set(secrets)] };
   }
 

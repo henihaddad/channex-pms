@@ -30,7 +30,7 @@ import { rulePlaces } from "@/server/booking-rules";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { channelName } from "@/lib/channels";
-import { currencySign, dayMonth, dayMonthYear, money, percent, signed } from "@/lib/format";
+import { currencySign, dayMonth, dayMonthYear, money, percent, signed, onward } from "@/lib/format";
 import { derivedChange } from "../../properties/derived-label";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
@@ -524,7 +524,7 @@ export default async function PricingSettingsPage({
                         </Td>
                         <Td card="meta">
                           {p.stayFrom || p.stayTo
-                            ? `${p.stayFrom ? short(p.stayFrom) : "…"} → ${p.stayTo ? short(p.stayTo) : "…"}`
+                            ? `${p.stayFrom ? short(p.stayFrom) : "…"} ${onward(locale)} ${p.stayTo ? short(p.stayTo) : "…"}`
                             : t("anyNight")}
                         </Td>
                         <Td label={t("discount")}>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  commas,
   channelLabel,
   day,
   elapsed,
@@ -57,6 +58,8 @@ describe("format", () => {
     expect(day("2026-11-14")).toBe("Sat 14 Nov");
     expect(stay("2026-11-14", "2026-11-17")).toMatch(/14 → .* 17 Nov$/);
     expect(stay("2026-11-30", "2026-12-02")).toMatch(/30 Nov → .* 2 Dec$/);
+    // in Arabic onward is to the left
+    expect(stay("2026-11-14", "2026-11-17", "ar")).toMatch(/14 ← .*17 /);
     expect(nightsBetween("2026-11-14", "2026-11-17")).toBe(3);
   });
   it("writes elapsed time", () => {
@@ -83,6 +86,10 @@ describe("money without a currency", () => {
     expect(listed(["a", "b", "c"], "en")).toBe("a, b and c");
     expect(listed(["a", "b"], "fr")).toBe("a et b");
     expect(listed([], "en")).toBe("");
+    expect(listed(["Ana", "Rui"], "ar")).toBe("\u200f\u2068Ana\u2069 و\u2068Rui\u2069");
+    expect(listed([], "ar")).toBe("");
+    expect(commas(["Ana 8", "Rui 6"], "fr")).toBe("Ana 8, Rui 6");
+    expect(commas(["Ana 8", "Rui 6"], "ar")).toBe("\u200f\u2068Ana 8\u2069، \u2068Rui 6\u2069");
     expect(languageName("fr", "en")).toBe("French");
     expect(languageName("fr", "fr")).toBe("français");
   });

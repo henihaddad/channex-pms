@@ -5,8 +5,8 @@ import { fillDate, readLog } from "./ui";
 /**
  * M3 exit (spec 15): a staff booking on the single creation path generates a
  * turnover task with no manual step; the cleaner completes it offline with a
- * photo and loses nothing on reconnect (OPS-6); the reservation detail issues a
- * door code, reveals PII under audit and invoices the folio gaplessly.
+ * photo and loses nothing on reconnect (OPS-6); on the reservation the guest gets
+ * a door code of their own, PII opens under audit and the folio is invoiced gaplessly.
  */
 async function signUp(page: Page, stamp: string): Promise<string> {
   await page.goto("/signup");
@@ -144,11 +144,25 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.goto("/operations/blocks");
   await expect(page.locator("select[name=status]").first()).toHaveValue("clean");
 
-  // reservation detail: door code issued and revealed, PII under audit, invoice numbered
+  // nobody has said how guests get into this place: this one gets a code all the same
   await page.goto("/reservations?view=arrivals_today");
   await page.locator("[data-booking] a").first().click();
-  await page.getByTestId("issue-code").click();
-  await expect(page.getByTestId("issued-code")).toContainText(/\d{6}/);
+  const doors = page.getByTestId("stay-doors");
+  await expect(doors).toHaveAttribute("data-state", "none");
+  await hydrated(doors.getByTestId("stay-doors-open"));
+  await doors.getByTestId("stay-doors-open").click();
+  await page.getByTestId("give-code").click();
+  await page.getByLabel("A code for this guest only").fill("4718");
+  await page.getByRole("checkbox", { name: /The door knows it already/ }).check();
+  await page.getByTestId("typed-code-save").click();
+  await expect(page.getByTestId("stay-door")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(doors).toHaveAttribute("data-state", "ready");
+  await expect(doors).not.toContainText("4718");
+  await doors.getByTestId("show-code").click();
+  await expect(doors.getByTestId("covered-code")).toContainText("4718");
+
+  // PII under audit, invoice numbered
   await page.getByTestId("reveal-pii").click();
   await expect(page.getByTestId("guest-pii")).toContainText("Ana Silva");
   // room revenue posts at daily close; a charge added now can be invoiced immediately, gaplessly numbered

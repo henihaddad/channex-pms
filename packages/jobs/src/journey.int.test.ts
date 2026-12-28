@@ -3,7 +3,6 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
-  FakeLockProvider,
   Id,
   ingestProperty,
   type AutomationTrigger,
@@ -15,6 +14,7 @@ import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
+  DrizzleAccessRepository,
   DrizzleGuideRepository,
   DrizzleJourneyRepository,
   DrizzleMessagingRepository,
@@ -27,8 +27,10 @@ import {
   type DbHandle,
   type MessageToSave,
   type Tx,
+  type WayToSave,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
+import { planAccess, replaceCode } from "./access.js";
 import { orgsWithAutomation, runAutomation } from "./journey.js";
 import {
   dropAutomatic,
@@ -38,7 +40,6 @@ import {
   tryMessage,
 } from "./journey-view.js";
 import { deliverOutbound } from "./messaging.js";
-import { issueCredential } from "./operations.js";
 
 /**
  * The guest journey on real situations (spec 09 §9.5): booked months ahead or an hour before
@@ -170,24 +171,43 @@ async function ingest(): Promise<void> {
   });
 }
 
-const code = (bookingId: string, arrivalDate: string, departureDate: string, seed = 0.3) =>
-  db((tx) =>
-    issueCredential(
-      { db: handle.db, clock, crypto, lock: new FakeLockProvider(() => seed), log },
-      tx,
-      ORG,
-      {
-        propertyId,
-        bookingId,
+const access = <T>(fn: (r: DrizzleAccessRepository) => Promise<T>) =>
+  db((tx) => fn(new DrizzleAccessRepository(tx, ORG, crypto)));
+/** How guests get in from now on, and every stay that is still to come with it. */
+async function getIn(...ways: Array<Partial<WayToSave>>): Promise<void> {
+  await access((r) =>
+    r.saveWays(
+      propertyId,
+      ways.map((w) => ({
         unitId: null,
-        type: "door_code",
-        timezone: "Europe/Lisbon",
-        arrivalDate,
-        departureDate,
-        issuedBy: "test",
-      },
+        way: "per_guest" as const,
+        opens: "door" as const,
+        code: null,
+        digits: 6,
+        setter: "office" as const,
+        notes: {},
+        mainLocale: "en",
+        staffNote: null,
+        ...w,
+      })),
+      nowIso(),
     ),
   );
+  await db((tx) => planAccess(deps(), tx, ORG, { propertyId }));
+}
+/** Somebody has put the guest's code on the door. */
+const onTheDoor = (bookingId: string) =>
+  access(async (r) => {
+    const [c] = await r.ofStay(bookingId);
+    await r.markSet(c!.id, nowIso());
+    return (await r.codeOf(c!.id))!.code;
+  });
+/** The code a guest gets with their booking; the queue plans it right after. */
+const code = async (bookingId: string, set = true): Promise<string> => {
+  await db((tx) => planAccess(deps(), tx, ORG, { propertyId, bookingIds: [bookingId] }));
+  if (set) return onTheDoor(bookingId);
+  return access(async (r) => (await r.codeOf((await r.ofStay(bookingId))[0]!.id))!.code);
+};
 
 /** Everything the guest of a stay was sent, oldest first. */
 const told = (bookingId: string) =>
@@ -279,6 +299,7 @@ beforeEach(async () => {
     );
   });
   await inbox((r) => r.setKillSwitch(propertyId, false));
+  await getIn({});
 });
 
 describe("what a guest needs", () => {
@@ -323,7 +344,7 @@ describe("what a guest needs", () => {
     });
     await message("booking_confirmed", "Thank you!");
     const b = await book("2026-10-05", "2026-10-06");
-    await code(b.id, "2026-10-05", "2026-10-06");
+    await code(b.id);
     const outcomes = [];
     for (let minute = 0; minute < 6; minute++) {
       outcomes.push((await run()).sent);
@@ -345,7 +366,7 @@ describe("what a guest needs", () => {
   it("does not wait behind a question; what is only friendly does, and follows once it is answered", async () => {
     clock.set("2026-10-15T09:00:00Z");
     const b = await book("2026-10-20", "2026-10-24");
-    await code(b.id, "2026-10-20", "2026-10-24");
+    await code(b.id);
     await message("access_window", "Your code is {{access.code}}.");
     await message("after_arrival", "Is everything all right?", {
       offsetDays: 1,
@@ -453,30 +474,113 @@ describe("what a guest needs", () => {
     clock.set("2026-11-14T09:00:00Z");
     await message("access_window", "Code {{access.code}}");
     const b = await book("2026-11-16", "2026-11-18");
-    const first = await code(b.id, "2026-11-16", "2026-11-18", 0.3);
-    await db((tx) =>
-      tx.execute(sql`update access_credential set set_at = null where id = ${first.id}`),
-    );
+    const first = await code(b.id, false);
     clock.set("2026-11-15T14:30:00Z");
     expect(await run()).toEqual({ sent: 0, held: 0, skipped: 0 });
     // somebody sets it on the door, later than the guest was meant to hear about it
-    await db((tx) =>
-      tx.execute(
-        sql`update access_credential set set_at = ${nowIso()}::timestamptz where id = ${first.id}`,
-      ),
-    );
+    await onTheDoor(b.id);
     expect((await run()).sent).toBe(1);
-    await db((tx) =>
-      tx.execute(
-        sql`update access_credential set revoked_at = ${nowIso()}::timestamptz, revoke_reason = 'changed' where id = ${first.id}`,
-      ),
-    );
     clock.set("2026-11-17T21:40:00Z");
-    const second = await code(b.id, "2026-11-16", "2026-11-18", 0.9);
-    expect(second.value).not.toBe(first.value);
+    const at = { propertyId, bookingId: b.id, unitId: null };
+    expect(await db((tx) => replaceCode(deps(), tx, ORG, at, null))).toBe(true);
+    expect((await run()).sent).toBe(0);
+    const second = await onTheDoor(b.id);
+    expect(second).not.toBe(first);
     // at a quarter to ten at night, because they are standing at the door
     expect((await run()).sent).toBe(1);
-    expect(await told(b.id)).toEqual([`Code ${first.value}`, `Code ${second.value}`]);
+    expect(await told(b.id)).toEqual([`Code ${first}`, `Code ${second}`]);
+  });
+
+  it("is the code of the place where everybody has the same, and the new one when it changes", async () => {
+    clock.set("2026-11-20T09:00:00Z");
+    await getIn({ way: "fixed", code: "C 4711" });
+    await message("access_window", "Code {{access.code}}");
+    const there = await book("2026-11-21", "2026-11-24");
+    const later = await book("2026-11-28", "2026-11-30");
+    for (const b of [there, later]) await code(b.id, false);
+    clock.set("2026-11-20T14:30:00Z");
+    expect((await run()).sent).toBe(1);
+    // on their second evening the host has another one engraved
+    clock.set("2026-11-22T20:00:00Z");
+    await getIn({ way: "fixed", code: "C 2580" });
+    expect((await run()).sent).toBe(1);
+    expect(await told(there.id)).toEqual(["Code C 4711", "Code C 2580"]);
+    // whoever has not been told anything yet hears the new one, at their own time
+    expect(await told(later.id)).toEqual([]);
+    clock.set("2026-11-27T14:30:00Z");
+    expect((await run()).sent).toBe(1);
+    expect(await told(later.id)).toEqual(["Code C 2580"]);
+  });
+
+  it("is told again when the days change, for the code they know opens on others now", async () => {
+    clock.set("2026-12-01T09:00:00Z");
+    await message("access_window", "Code {{access.code}} until {{booking.departure}}");
+    const b = await book("2026-12-02", "2026-12-04");
+    const known = await code(b.id);
+    clock.set("2026-12-01T14:30:00Z");
+    expect((await run()).sent).toBe(1);
+    // one more night: the same moment has passed, so nobody writes again
+    fake.modifyBooking(b.remote, {
+      departureDate: "2026-12-05",
+      days: nights("2026-12-02", "2026-12-05"),
+    });
+    await ingest();
+    expect(await code(b.id)).toBe(known);
+    expect((await run()).sent).toBe(0);
+    // a week later instead: they were told the wrong days
+    fake.modifyBooking(b.remote, {
+      arrivalDate: "2026-12-09",
+      departureDate: "2026-12-12",
+      days: nights("2026-12-09", "2026-12-12"),
+    });
+    await ingest();
+    expect(await code(b.id)).toBe(known);
+    clock.set("2026-12-08T14:30:00Z");
+    expect((await run()).sent).toBe(1);
+    expect(await told(b.id)).toEqual([
+      `Code ${known} until Friday, 4 December 2026`,
+      `Code ${known} until Saturday, 12 December 2026`,
+    ]);
+  });
+
+  it("tells whoever is let in who does it, and says nothing of codes", async () => {
+    clock.set("2026-12-14T09:00:00Z");
+    await getIn({
+      way: "met",
+      notes: { en: "Rui waits for you at the door.", fr: "Rui vous attend devant la porte." },
+    });
+    await message("access_window", {
+      en: "Your code: {{access.code}}\nFrom {{property.check_in_time}}\n{{unit.access_instructions?}}",
+      fr: "Votre code : {{access.code}}\nDès {{property.check_in_time}}\n{{unit.access_instructions?}}",
+    });
+    const b = await book("2026-12-15", "2026-12-17", { language: "fr" });
+    expect(await db((tx) => planAccess(deps(), tx, ORG, { propertyId }))).toEqual({
+      issued: 0,
+      moved: 0,
+      revoked: 0,
+    });
+    clock.set("2026-12-14T14:30:00Z");
+    expect((await run()).sent).toBe(1);
+    expect(await told(b.id)).toEqual(["Dès 15:00\nRui vous attend devant la porte."]);
+  });
+
+  it("waits, and says for what, while nobody has said how guests get in", async () => {
+    clock.set("2027-01-04T09:00:00Z");
+    await getIn();
+    await message("access_window", "Code {{access.code}}");
+    const b = await book("2027-01-05", "2027-01-07");
+    await db((tx) => planAccess(deps(), tx, ORG, { propertyId }));
+    clock.set("2027-01-04T14:30:00Z");
+    expect(await run()).toEqual({ sent: 0, held: 0, skipped: 0 });
+    const step = async () =>
+      (await db((tx) => guestJourney({ tx, orgId: ORG, crypto, clock }, b.id)))!.messages[0]!.step;
+    expect(await step()).toEqual({ do: "expect", why: "no_way_in" });
+    await getIn({});
+    expect(await step()).toEqual({ do: "expect", why: "code_not_set" });
+    // the host says it at last, and the guest hears it within the minute
+    await getIn({ way: "fixed", code: "1949" });
+    expect((await run()).sent).toBe(1);
+    expect(await told(b.id)).toEqual(["Code 1949"]);
   });
 
   it("still comes a week after they have left, when the host wants it then", async () => {
@@ -812,7 +916,7 @@ describe("the journey of one guest", () => {
     expect(plan.messages.map((m) => [m.text, m.missing, m.step?.do])).toEqual([
       ["Merci Léa !", [], "send"],
       ["Hills: {{guide.heating}}", ["guide.heating"], "wait"],
-      ["Code ••••, bill €120.00", [], "wait"],
+      ["Code ••••••, bill €120.00", [], "wait"],
     ]);
   });
 });

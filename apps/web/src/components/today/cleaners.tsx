@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Dotted } from "@/components/dotted";
 import { Button, LinkButton, Select } from "@/components/ui";
-import { day, listed } from "@/lib/format";
+import { day, listed, commas } from "@/lib/format";
 import type { CleanersNeed, CleanView } from "@/server/today";
 import { giveCleansAction, takeCleansBackAction } from "@/app/(console)/today.actions";
 import { skipCleanAction, unskipCleanAction } from "@/app/(console)/operations/operations.actions";
@@ -112,7 +112,10 @@ export function CleansRow({
             sameDay > 0 ? t("cleaners.sameDay", { n: sameDay }) : null,
             share.length > 0
               ? t("cleaners.suggested", {
-                  who: share.map((s) => (only ? s.name : `${s.name} ${String(s.n)}`)).join(", "),
+                  who: commas(
+                    share.map((s) => (only ? s.name : `${s.name} ${String(s.n)}`)),
+                    locale,
+                  ),
                 })
               : need.cleaners
                 ? null

@@ -41,7 +41,7 @@ async function What({ task: x }: { task: TaskRow }) {
       <bdi dir="ltr" className="whitespace-nowrap">
         {end ? `${x.windowFrom} – ${end}` : x.windowFrom}
       </bdi>
-      {x.type === "inspection" && x.arrivalTime
+      {x.type === "inspection" && x.arrivalTime && x.nextArrival === x.date
         ? ` ${t("arrival", { time: x.arrivalTime })}`
         : null}
     </>

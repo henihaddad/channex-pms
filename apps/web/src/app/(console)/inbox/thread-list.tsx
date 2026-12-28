@@ -221,7 +221,8 @@ export async function ThreadList({
           }
         />
       ) : null}
-      <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {/* `relative`: text for screen readers inside would otherwise stretch the page below the list */}
+      <ul className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {listing.rows.map((r) => {
           const current = selected === r.id;
           return (

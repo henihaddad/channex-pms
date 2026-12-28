@@ -277,10 +277,10 @@
       "property_manager": "✓",
       "revenue_manager": "·",
       "reservations_agent": "✓",
-      "ops_coordinator": "○",
+      "ops_coordinator": "✓",
       "cleaner": "·",
       "maintenance_tech": "·",
-      "guest_relations": "○",
+      "guest_relations": "R",
       "finance": "·",
       "owner": "·",
       "viewer": "·"

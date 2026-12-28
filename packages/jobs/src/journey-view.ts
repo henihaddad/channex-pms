@@ -1,6 +1,8 @@
 import {
   answersAGuest,
   channelCapabilities,
+  CODE_FIELDS,
+  credentialWindow,
   dueMoment,
   localTime,
   LocalDate,
@@ -21,8 +23,11 @@ import {
 } from "@pms/core";
 import {
   BY_HAND,
+  DrizzleAccessRepository,
   DrizzleJourneyRepository,
   DrizzleMessagingRepository,
+  wayInNote,
+  wayShown,
   type AutomaticMessage,
   type MessageRun,
   type StayToWrite,
@@ -125,8 +130,7 @@ async function realGuest(deps: JourneyDeps, bookingId: string): Promise<Found | 
   return { stay, reader: await readerOf(deps, deps.tx, deps.orgId, stay, { covered: true }) };
 }
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+const DAY = 86_400_000;
 
 /** How far off the invented guest arrives, and for how long: every message has its turn. */
 const ARRIVES_IN_DAYS = 6;
@@ -150,6 +154,19 @@ async function invented(deps: JourneyDeps, who: InventedGuest): Promise<Found | 
   const departureDate = arrival.plusDays(STAYS_NIGHTS).toString();
   const at = new Date(nowMs).toISOString();
   const money = (minor: number) => ({ minor, currency: place.currency });
+  const hours = {
+    checkInTime: about.property.check_in_time ?? "15:00",
+    checkOutTime: about.property.check_out_time ?? "11:00",
+  };
+  const window = credentialWindow({
+    arrivalDate,
+    departureDate,
+    timezone: place.timezone,
+    ...hours,
+  });
+  const units = place.unitId ? [place.unitId] : [];
+  const { way, codes } = await wayShown(deps.tx, place.propertyId, units);
+  const note = await wayInNote(deps.tx, place.propertyId, units, who.language);
   const ctx: TemplateContext = {
     ...about,
     guest: { ...about.guest, first_name: who.name, language: who.language },
@@ -164,11 +181,12 @@ async function invented(deps: JourneyDeps, who: InventedGuest): Promise<Found | 
     unit: {
       ...about.unit,
       ...(place.unitName ? { name: place.unitName } : {}),
-      ...(place.access["instructions"]
-        ? { access_instructions: place.access["instructions"] }
-        : {}),
+      ...(note ? { access_instructions: note.text } : {}),
     },
-    access: { code: "••••", valid_from: at, valid_to: at },
+    ...(way === "door"
+      ? { access: { codes, valid_from: window.validFrom, valid_to: window.validTo } }
+      : {}),
+    ...(way === "met" ? { unneeded: CODE_FIELDS } : {}),
   };
   const stay: StayToWrite = {
     bookingId: "",
@@ -180,16 +198,11 @@ async function invented(deps: JourneyDeps, who: InventedGuest): Promise<Found | 
     arrivalDate,
     departureDate,
     timezone: place.timezone,
-    checkInTime: about.property.check_in_time ?? "15:00",
-    checkOutTime: about.property.check_out_time ?? "11:00",
+    ...hours,
     bookedAt: at,
     changedAt: at,
     checkedInAt: null,
-    code: {
-      id: "",
-      validFrom: new Date(nowMs + ARRIVES_IN_DAYS * DAY).toISOString(),
-      issuedAt: at,
-    },
+    wayIn: way === null ? "no_way_in" : { id: "", validFrom: window.validFrom, since: at },
     readyAt: null,
     imported: false,
     stopped: false,
@@ -258,8 +271,13 @@ export async function tryMessage(
   const coming: typeof had = [];
   const passed: typeof had = [];
   const without = new Map<string, number>();
-  for (const stay of stays) {
-    if (!ruleApplies(rule, stay)) continue;
+  const codes = await codesOfToday(deps, stays);
+  for (const read of stays) {
+    if (!ruleApplies(rule, read)) continue;
+    const window = codes.has(read.bookingId) ? credentialWindow(read) : null;
+    const stay = window
+      ? { ...read, wayIn: { id: "", validFrom: window.validFrom, since: read.bookedAt } }
+      : read;
     const planned = plannedFor(rule, stay);
     const then = planned >= from && planned <= nowMs;
     const moment = channelCapabilities(stay.provider).messaging
@@ -294,6 +312,7 @@ export async function tryMessage(
     deps,
     rule,
     had.sort((a, b) => byTime(b, a)).slice(0, MOST_READ),
+    codes,
   );
   if (paid > 0) without.set("nothing_to_pay", paid);
   return {
@@ -308,18 +327,47 @@ export async function tryMessage(
   };
 }
 
+/**
+ * Guests who came before their place said how they get in never had a code. They are read as if
+ * the place had always said it: whoever has just set it up wants to see the message as it will be.
+ */
+async function codesOfToday(
+  deps: JourneyDeps,
+  stays: readonly StayToWrite[],
+): Promise<ReadonlyMap<string, NonNullable<TemplateContext["access"]>>> {
+  const without = stays.filter((stay) => stay.wayIn === "code_not_set");
+  const places = [...new Set(without.map((stay) => stay.propertyId))];
+  const said = await new DrizzleAccessRepository(deps.tx, deps.orgId, deps.crypto).saidSince(
+    places,
+  );
+  const covered = new Map<string, Awaited<ReturnType<typeof wayShown>>["codes"]>();
+  for (const id of said.keys()) covered.set(id, (await wayShown(deps.tx, id, [])).codes);
+  const out = new Map<string, NonNullable<TemplateContext["access"]>>();
+  for (const stay of without) {
+    const since = said.get(stay.propertyId);
+    const codes = covered.get(stay.propertyId) ?? [];
+    const window = credentialWindow(stay);
+    if (!since || codes.length === 0 || Date.parse(window.validFrom) >= Date.parse(since)) continue;
+    out.set(stay.bookingId, { codes, valid_from: window.validFrom, valid_to: window.validTo });
+  }
+  return out;
+}
+
 /** Write the message out for these guests and count what it lacks. */
 async function readAll(
   deps: JourneyDeps,
   rule: AutomaticMessage,
   guests: ReadonlyArray<{ stay: StayToWrite }>,
+  codes: ReadonlyMap<string, NonNullable<TemplateContext["access"]>>,
 ): Promise<Pick<Trial, "read" | "complete" | "missing" | "languages"> & { paid: number }> {
   const lacks = new Map<string, { guests: number; places: Map<string, string> }>();
   const languages = new Map<string, { guests: number; written: boolean }>();
   let complete = 0;
   let paid = 0;
   for (const { stay } of guests) {
-    const reader = await readerOf(deps, deps.tx, deps.orgId, stay, { covered: true });
+    const read = await readerOf(deps, deps.tx, deps.orgId, stay, { covered: true });
+    const access = codes.get(stay.bookingId);
+    const reader = access ? { ...read, ctx: { ...read.ctx, access } } : read;
     const words = wordsFor(rule, reader);
     if (nothingToPay(words.missing)) {
       paid++;

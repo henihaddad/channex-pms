@@ -15,6 +15,7 @@ import { dashboardRole, type DashboardRole } from "../analytics";
 import { container } from "../container";
 import { portfolioZone } from "../portfolio-day";
 import { repairPeople } from "../repairs";
+import { doorsNeed, type DoorsNeed } from "../getting-in";
 import { requestsNeed, type RequestsNeed } from "../requests";
 import { rightsOf } from "../rights";
 import { previewWaiting, type RoomPreview } from "../rooms";
@@ -147,7 +148,7 @@ async function activity(
         channel: b.otaName,
         arrivalDate: b.arrivalDate,
         departureDate: b.departureDate,
-        totalMinor: b.totalAmountMinor,
+        totalMinor: b.stayTotalMinor,
         currency: b.currency,
         needsRoom:
           b.status !== "cancelled" && (b.mappingState !== "mapped" || b.unassignedRooms > 0),
@@ -183,6 +184,8 @@ export interface TodayView {
   tips: number;
   /** Airbnb guests who asked and wait: their time runs. */
   requests: RequestsNeed | null;
+  /** Codes no door knows yet, or knows for nothing, and guests nobody has told how to get in. */
+  doors: DoorsNeed | null;
   elsewhere: WaitingElsewhere;
   alerts: AlertRow[];
   stays: TodayStays | null;
@@ -226,6 +229,7 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
     tips: tips ? [...tips.values()].reduce((n, t) => n + t.open, 0) : 0,
     // for whoever may answer them
     requests: may("booking:modify") ? await requestsNeed(ctx) : null,
+    doors: may("access_credential:issue") ? await doorsNeed(ctx, today) : null,
     // an owner's money is for those who may open the owner's page
     elsewhere: {
       payouts: may("payout:read") ? elsewhere.payouts : { count: 0, first: null },

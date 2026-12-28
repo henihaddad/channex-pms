@@ -65,6 +65,7 @@ export async function replyDesk(ctx: ActorCtx, detail: ThreadDetail): Promise<Re
     { tx: ctx.tx, orgId: ctx.orgId, crypto: c.crypto, clock: c.clock },
     detail,
     ctx.locale,
+    { covered: !(await mayDo(ctx, "access_credential:read")) },
   );
   const model = await (await assistantRepo(ctx)).get();
   const issues = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).issuesForThread(

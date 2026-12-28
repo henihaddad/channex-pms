@@ -22,6 +22,7 @@ import {
   pollPayouts,
   escalateTurnovers,
   expireHolds,
+  followAgreedTimes,
   followRoomChange,
   closeBillingPeriods,
   deliverPluginEvents,
@@ -114,7 +115,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       1000,
     ),
   );
-  const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
+  const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, log };
   let replanned = 0;
   // the same consumers, in the same order, as the worker (packages/jobs worker/runtime.ts)
   for (const e of events)
@@ -123,6 +124,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       await replanOperations(opsDeps, e);
       replanned++;
     } else if (e.type === "booking.room_changed") await followRoomChange(opsDeps, e);
+    else if (e.type === "booking.times_agreed") await followAgreedTimes(opsDeps, e);
   // spec 06 §6.4: rules saved for many places, and the lines the day has moved
   await moveBookingRules(opsDeps);
   const escalations = await escalateTurnovers(opsDeps);
@@ -199,7 +201,6 @@ export const POST = publicRoute("test_hook", async (req) => {
     log,
     mailer: c.mailer,
     payments: c.payments,
-    lock: c.lock,
     appUrl: c.config.NEXT_PUBLIC_APP_URL,
   };
   const holds = await expireHolds(engine, body.orgId);
@@ -243,8 +244,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       );
     else if (e.type === "channel.earlier")
       await fetchEarlier({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
-    else if (e.type === "cleaning.plan")
-      await planAllPlaces({ db: c.db.db, clock: c.clock, log }, e.orgId);
+    else if (e.type === "cleaning.plan") await planAllPlaces(opsDeps, e.orgId);
   const collected = body.collectDue ? await collectDuePayments(engine) : null;
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {

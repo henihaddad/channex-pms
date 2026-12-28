@@ -8,7 +8,7 @@ import { withPermission } from "@/server/with-permission";
 import { CalendarViewSwitch } from "@/components/calendar-view";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, fmt, HATCH, mondayIndex } from "@/components/calendar-shared";
-import { money, percent, signed } from "@/lib/format";
+import { money, percent, signed, onward } from "@/lib/format";
 import { removeSeasonAction } from "./calendar.actions";
 import { PropertySelect, SeasonsHeader } from "./year-forms";
 
@@ -246,7 +246,9 @@ export async function YearView({
                       </span>
                     </Td>
                     <Td card="meta">
-                      {s.ranges.map((r) => `${shortDate(r.from)} → ${shortDate(r.to)}`).join(" · ")}
+                      {s.ranges
+                        .map((r) => `${shortDate(r.from)} ${onward(locale)} ${shortDate(r.to)}`)
+                        .join(" · ")}
                     </Td>
                     <Td label={L.basePrice}>{money(p.weekdayMinor, d.currency, locale)}</Td>
                     <Td label={L.weekendPrice}>{money(p.weekendMinor, d.currency, locale)}</Td>

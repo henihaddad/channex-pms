@@ -3,8 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
-import { Id, openReports, splitFullName, type OpenReports } from "@pms/core";
 import {
+  credentialWindow,
+  Id,
+  openReports,
+  splitFullName,
+  type OpenReports,
+  type WayInState,
+} from "@pms/core";
+import {
+  DrizzleAccessRepository,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
   DrizzleChannelReportRepository,
@@ -18,12 +26,13 @@ import {
   type ReservationDetail,
   type ReservationFilters,
   type ReservationRow,
+  type ShownCode,
   sql,
   type TaskRow,
 } from "@pms/db";
 import {
-  issueCredential,
   markNoShow,
+  planAccess,
   priceStaffStay,
   recomputeAvailability,
   takesPayments,
@@ -104,7 +113,13 @@ export const saveViewAction = withPermission<[FormData], void>(
 export interface ReservationView {
   detail: ReservationDetail;
   tasks: TaskRow[];
-  credentials: Awaited<ReturnType<DrizzleOperationsRepository["activeCredentials"]>>;
+  /** How this guest gets in (spec 08 §8.4a); `over` once the last hour of the stay has passed. */
+  wayIn: {
+    state: WayInState;
+    codes: ShownCode[];
+    over: boolean;
+    may: { read: boolean; change: boolean };
+  };
   folios: FolioView[];
   money: BookingMoney;
   /** What the channel can be told about this booking now, and what it was told (spec 08 §8.4). */
@@ -130,10 +145,16 @@ export const loadReservation = withPermission<[string], ReservationView>(
     const folios = await new DrizzleBillingRepository(ctx.tx, ctx.orgId).foliosForBooking(id);
     const told = (await new DrizzleChannelReportRepository(ctx.tx, ctx.orgId).stay(id))!;
     const may = await rightsOf(ctx);
+    const access = new DrizzleAccessRepository(ctx.tx, ctx.orgId, c.crypto);
     return {
       detail,
       tasks: await ops.tasksForBooking(id),
-      credentials: await ops.activeCredentials(id),
+      wayIn: {
+        state: await access.stateOf(id),
+        codes: await access.ofStay(id),
+        over: Date.parse(credentialWindow(detail).validTo) < c.clock.now().epochMilliseconds,
+        may: { read: may("access_credential:read"), change: may("access_credential:issue") },
+      },
       folios,
       money: await bookingMoney(ctx, detail, folios),
       told: {
@@ -294,76 +315,6 @@ export const autoAssignAction = withPermission<[FormData], void>(
   },
 );
 
-export const issueCredentialAction = withPermission<
-  [FormData],
-  { value: string; validFrom: string; validTo: string }
->("access_credential:issue", aboutBooking, async (ctx, fd) => {
-  await assertBookingInProperty(ctx, fd);
-  const c = await container();
-  const bookingId = String(fd.get("bookingId"));
-  const d = (await reservations(ctx, c).detail(bookingId))!;
-  const unitId =
-    d.rooms[0]?.assignedUnitId ??
-    (await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).unitIds(d.propertyId))[0]?.id ??
-    null;
-  const r = await issueCredential(
-    { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log: ctx.log },
-    ctx.tx,
-    ctx.orgId,
-    {
-      propertyId: d.propertyId,
-      bookingId,
-      unitId,
-      type: String(fd.get("type") || "door_code") as
-        "door_code" | "lockbox" | "smart_lock" | "key_handover",
-      timezone: d.timezone,
-      arrivalDate: d.arrivalDate,
-      departureDate: d.departureDate,
-      issuedBy: ctx.userId,
-    },
-  );
-  revalidatePath(`/reservations/${bookingId}`);
-  return { value: r.value, validFrom: r.validFrom, validTo: r.validTo };
-});
-
-export const revokeCredentialAction = withPermission<[FormData], void>(
-  "access_credential:revoke",
-  {
-    ...bookingScope,
-    subject: (fd) => ({ kind: "access_credential", id: String(fd.get("credentialId")) }),
-  },
-  async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const c = await container();
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const cred = (await ops.activeCredentials(String(fd.get("bookingId")))).find(
-      (x) => x.id === String(fd.get("credentialId")),
-    );
-    if (cred) await c.lock.revoke({ unitRef: cred.unitId ?? "", providerRef: cred.providerRef });
-    await ops.revokeCredential(
-      String(fd.get("credentialId")),
-      String(fd.get("reason") || "revoked by staff"),
-    );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
-  },
-);
-
-/** Reveal a code: audited per view, never logged (spec 08 §8.2). */
-export const revealCredential = withPermission<
-  [{ bookingId: string; credentialId: string }],
-  string | null
->(
-  "access_credential:read",
-  { scope: "organization", subject: (i) => ({ kind: "access_credential", id: i.credentialId }) },
-  async (ctx, { credentialId }) => {
-    const c = await container();
-    const sealed = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).credentialSecret(
-      credentialId,
-    );
-    return sealed ? c.crypto.open(sealed) : null;
-  },
-);
-
 export const stayStateAction = withPermission<[FormData], void>(
   "booking:check_in_out",
   aboutRoom,
@@ -511,6 +462,7 @@ export const resolveUnmappedAction = withPermission<[FormData], void>(
     const ratePlanId = (pickedRoom && pickedRate) || String(fd.get("ratePlanId"));
     await reservations(ctx, c).resolveMapping(bookingId, roomTypeId, ratePlanId);
     const d = (await reservations(ctx, c).detail(bookingId))!;
+    await planAccess(c, ctx.tx, ctx.orgId, { propertyId: d.propertyId, bookingIds: [bookingId] });
     await recomputeAvailability(
       ctx.tx,
       ctx.orgId,

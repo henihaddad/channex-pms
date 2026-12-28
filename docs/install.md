@@ -3,6 +3,43 @@
 Sixty minutes from `docker compose up` to the first OTA booking on screen is the target; the
 steps below are everything that stands between you and it.
 
+## Try it with a sample portfolio
+
+To look around before anything is connected, Node 22 and pnpm 10 (`corepack enable`) are enough. No
+Docker, no database, no keys:
+
+```sh
+git clone https://github.com/henihaddad/channex-pms.git && cd channex-pms
+pnpm install
+pnpm sample
+```
+
+After two or three minutes, most of them for the build, it prints who can sign in at
+`http://localhost:3000/login`, all with the password `correct horse battery staple`:
+
+- **Maya**, who runs ten places in Portugal, a guest house with rooms among them: thirteen months of
+  stays from Airbnb, Booking.com, Vrbo and direct, guests who arrive today, questions in several languages,
+  reviews, repairs, crews and what the owners get;
+- three **cleaners**, whose page is made for a phone (`/cleaner`);
+- an **owner**, who sees their own places, stays and statements (`/owner`);
+- and the address of the **booking site** her guests see.
+
+The database lives in memory and the channel is a pretend one, so nothing leaves your computer: mails
+are not sent, Airbnb is not told. Everything is gone when you stop it, and `.env` is not read. Another
+port: `pnpm sample http://localhost:3005`.
+
+To fill an app that runs on a Postgres of its own instead, start it with `PMS_ENV=test
+PMS_TEST_HOOKS=1` and without `CHANNEX_API_KEY`, and name its address. Never do that with a database
+that holds real guests: the hooks let anybody who can reach the app write into it.
+
+```sh
+export DATABASE_URL=postgres://pms:pms@localhost:5432/pms_sample
+pnpm turbo run build --filter=@pms/web
+pnpm --filter @pms/db db:migrate
+(cd apps/web && PMS_ENV=test PMS_TEST_HOOKS=1 pnpm start) &
+pnpm sample http://localhost:3000
+```
+
 ## Requirements
 
 - A Linux host with Docker 24+ and Compose v2, 4 vCPU and 8 GB for the reference load

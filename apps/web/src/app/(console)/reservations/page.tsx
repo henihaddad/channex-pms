@@ -436,7 +436,7 @@ export default async function ReservationsPage({
                     <StatusChip status={status} t={t} />
                   </Td>
                   <Td className="text-end tabular-nums">
-                    {money(Number(r.totalAmountMinor), r.currency, locale)}
+                    {money(r.stayTotalMinor, r.currency, locale)}
                   </Td>
                   <Td className="text-end tabular-nums">
                     <BalanceWords

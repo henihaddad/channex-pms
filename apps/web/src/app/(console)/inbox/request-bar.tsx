@@ -68,7 +68,7 @@ export function RequestBar({ r, mayAnswer }: { r: RequestView; mayAnswer: boolea
         </Button>
       </div>
       {open ? (
-        <div className="max-h-[60dvh] overflow-y-auto border-t border-default bg-surface px-4 py-4 lg:px-5">
+        <div className="relative max-h-[60dvh] overflow-y-auto border-t border-default bg-surface px-4 py-4 lg:px-5">
           <RequestCard r={r} mayAnswer={mayAnswer} within="bar" />
         </div>
       ) : null}

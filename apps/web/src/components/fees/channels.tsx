@@ -326,7 +326,7 @@ export function UnsentMarkups({
           </>
         }
       >
-        <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+        <ul className="relative max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
           {waiting.map((w) => (
             <li
               key={w.place.propertyId}

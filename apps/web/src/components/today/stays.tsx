@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
+import { WayInChip } from "@/components/doors/way-in-chip";
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Button, Card, Chip, Segmented, announce, useToast } from "@/components/ui";
@@ -152,10 +153,10 @@ function StayLine({
   const Message = navIcons.inbox;
   return (
     <li
-      className="flex items-center justify-between gap-x-4 border-b border-border/70 py-3 last:border-b-0 last:pb-0"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border/70 py-3 last:border-b-0 last:pb-0"
       data-testid="stay-line"
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <Link
             href={`/reservations/${s.bookingId}`}
@@ -180,11 +181,11 @@ function StayLine({
             ]}
           />
         </p>
-        <p className="mt-1.5 flex flex-wrap gap-1.5 empty:hidden">
-          <Ready s={s} tab={tab} settled={gone || absent || (tab !== "leaving" && here)} />
-        </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+      <p className="col-span-2 row-start-2 mt-1.5 flex flex-wrap gap-1.5 empty:hidden sm:col-span-1">
+        <Ready s={s} tab={tab} settled={gone || absent || (tab !== "leaving" && here)} />
+      </p>
+      <div className="col-start-2 row-start-1 flex items-center gap-1 sm:row-span-2 sm:gap-2">
         {here && tab !== "leaving" ? <Chip color="success">{t("stays.here")}</Chip> : null}
         {gone ? <Chip>{t("stays.gone")}</Chip> : null}
         {absent ? <Chip color="warning">{t("stays.noShow")}</Chip> : null}
@@ -249,6 +250,7 @@ function Hours({ s, tab }: { s: TodayStay; tab: Tab }) {
 /** What is ready for them and what is not; nothing more once they are here or gone. */
 function Ready({ s, tab, settled }: { s: TodayStay; tab: Tab; settled: boolean }) {
   const t = useTranslations("today");
+  const td = useTranslations("doors");
   const locale = useLocale();
   const d = s.detail;
   const due =
@@ -285,10 +287,9 @@ function Ready({ s, tab, settled }: { s: TodayStay; tab: Tab; settled: boolean }
           </Chip>
         )
       ) : null}
-      {tab === "arriving" && d?.code ? (
-        <Chip size="sm" color={d.code === "sent" ? "success" : "warning"}>
-          {t(`stays.code.${d.code}`)}
-        </Chip>
+      {/* where nobody has said how guests get in there is nothing to wait for */}
+      {tab === "arriving" && d && d.wayIn !== "none" && d.wayIn !== "no_room" ? (
+        <WayInChip size="sm" state={d.wayIn} words={td(`state.${d.wayIn}`)} />
       ) : null}
       {tab === "arriving" && d?.formDone ? (
         <Chip size="sm" color="success">

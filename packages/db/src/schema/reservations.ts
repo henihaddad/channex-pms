@@ -91,6 +91,7 @@ export const booking = pgTable(
     paymentType: text("payment_type"),
     guestId: uuid("guest_id").references(() => guest.id),
     mappingState: text("mapping_state").notNull().default("mapped"), // mapped|unmapped_room|unmapped_rate
+    /** Written by nobody: `stay_state` says per room who has arrived, left or not come. */
     opsState: text("ops_state").notNull().default("expected"),
     /** "HH:MM" agreed with this guest instead of the house times: the plan, the codes and the portal follow. */
     agreedCheckin: text("agreed_checkin"),

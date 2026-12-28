@@ -9,7 +9,9 @@ import {
   splitFullName,
   spreadTotal,
   stayPhase,
+  stayStands,
   stayStatus,
+  stayTotalMinor,
 } from "./front-office.js";
 
 const base = {
@@ -72,6 +74,19 @@ describe("bookingBalance", () => {
       kind: "ota",
     });
   });
+  it("is a part of the total beside it, whoever collects", () => {
+    const stay = { ...base, otherChargesMinor: 20_200 };
+    expect(stayTotalMinor(stay)).toBe(44_200);
+    expect(bookingBalance(stay)).toEqual({ kind: "due", dueMinor: 44_200 });
+    expect(stayTotalMinor({ ...stay, roomChargesMinor: 24_000 })).toBe(44_200);
+    // the channel has the nights, we have the tourist tax: the guest pays both
+    expect(bookingBalance({ ...stay, paymentCollect: "ota" })).toEqual({
+      kind: "due",
+      dueMinor: 20_200,
+    });
+    // a cancelled one keeps the price it had, and may owe a fee out of it
+    expect(stayTotalMinor({ ...base, status: "cancelled", otherChargesMinor: 8_000 })).toBe(24_000);
+  });
   it("never reports a due amount that is not positive, in whole minor units", () => {
     fc.assert(
       fc.property(
@@ -131,6 +146,36 @@ describe("stayStatus", () => {
     expect(stayStatus({ ...s, unassignedRooms: 1, unacknowledged: true })).toBe("needs_room");
     expect(stayStatus({ ...s, mappingState: "unmapped_room" })).toBe("needs_room");
     expect(stayStatus({ ...s, status: "cancelled", unassignedRooms: 1 })).toBe("cancelled");
+  });
+});
+
+describe("stayStands", () => {
+  const stay = { status: "new", arrivalDate: "2026-11-14", departureDate: "2026-11-17" };
+  const on = (day: string, stayStates: string[] = ["expected"], status = "new") =>
+    stayStands({ ...stay, status, stayStates }, day);
+
+  it("goes by the calendar where nobody notes who comes and goes", () => {
+    expect(on("2026-11-13")).toBe("ahead");
+    expect(on("2026-11-14")).toBe("today");
+    expect(on("2026-11-15")).toBe("in_house");
+    expect(on("2026-11-17")).toBe("in_house");
+    expect(on("2026-11-18")).toBe("over");
+    expect(on("2026-11-15", [])).toBe("in_house");
+  });
+
+  it("believes what was noted first, and one room does not speak for all", () => {
+    expect(on("2026-11-14", ["checked_in"])).toBe("in_house");
+    expect(on("2026-11-15", ["checked_out"])).toBe("over");
+    expect(on("2026-11-14", ["checked_out", "expected"])).toBe("in_house");
+    expect(on("2026-11-15", ["no_show", "checked_out"])).toBe("over");
+    expect(on("2026-11-14", ["no_show", "expected"])).toBe("today");
+    expect(on("2026-11-15", ["no_show", "no_show"])).toBe("no_show");
+  });
+
+  it("is off when it is cancelled, and a no-show stays one when the channel cancels it", () => {
+    expect(on("2026-11-13", ["expected"], "cancelled")).toBe("cancelled");
+    expect(on("2026-11-20", ["checked_out"], "cancelled")).toBe("cancelled");
+    expect(on("2026-11-15", ["no_show"], "cancelled")).toBe("no_show");
   });
 });
 

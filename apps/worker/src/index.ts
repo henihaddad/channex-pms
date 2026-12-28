@@ -1,11 +1,6 @@
 import { QUEUES, selectMailer, webPush, type QueueName } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
-import {
-  FakeBillingProvider,
-  FakeLockProvider,
-  FakePaymentProvider,
-  FakePayoutProvider,
-} from "@pms/core";
+import { FakeBillingProvider, FakePaymentProvider, FakePayoutProvider } from "@pms/core";
 import {
   StripeBillingProvider,
   StripeConnectPayoutProvider,
@@ -44,7 +39,6 @@ const wiring: WorkerWiring = {
   log,
   mailer: selectMailer(c.config, log),
   push: webPush({ appUrl: c.config.NEXT_PUBLIC_APP_URL }),
-  lock: new FakeLockProvider(),
   payments: stripeKey
     ? new StripePaymentProvider(stripeTransport(), stripeKey)
     : new FakePaymentProvider(),

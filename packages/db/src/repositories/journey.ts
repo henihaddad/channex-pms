@@ -1,4 +1,5 @@
 import {
+  credentialWindow,
   Id,
   isNeeded,
   localTime,
@@ -12,11 +13,13 @@ import {
   type JourneyTalk,
   type RuleConditions,
   type RunReason,
+  type WayInState,
   type WritingGuest,
 } from "@pms/core";
 import { sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
+import { NOTHING_TO_TELL, WAY_IN } from "./access.js";
 import { AUTO_ANSWER_MINUTES } from "./messaging.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { UNANSWERED } from "./unanswered.js";
@@ -109,8 +112,9 @@ export interface PlaceToShow {
   title: string;
   timezone: string;
   currency: string;
+  /** A room of it, where it has several. */
+  unitId: string | null;
   unitName: string | null;
-  access: Record<string, string>;
   attributes: Record<string, string>;
 }
 
@@ -303,11 +307,13 @@ export class DrizzleJourneyRepository {
 
   private async readStays(which: SQL, ready: SQL): Promise<StayToWrite[]> {
     const rows = await rawRows<
-      Omit<StayToWrite, "provider" | "code"> & {
+      Omit<StayToWrite, "provider" | "wayIn"> & {
         otaName: string | null;
+        way: WayInState;
         codeId: string | null;
         codeFrom: string | null;
         codeAt: string | null;
+        metSince: string | null;
       }
     >(
       this.tx,
@@ -317,7 +323,8 @@ export class DrizzleJourneyRepository {
             left(coalesce(b.agreed_checkout, po.check_out_time, ${HOUSE_TIMES.checkOut}), 5) as "checkOutTime",
             ${isoAt(sql`booked.at`)} as "bookedAt", ${isoAt(sql`coalesce(${utc(sql`b.last_revision_inserted_at`)}, b.updated_at)`)} as "changedAt",
             rooms.none as "noShow", ${isoAt(sql`rooms.checked_in_at`)} as "checkedInAt",
-            ac.id as "codeId", ${isoAt(sql`ac.valid_from`)} as "codeFrom", ${isoAt(sql`greatest(ac.issued_at, ac.set_at)`)} as "codeAt",
+            ${WAY_IN} as way, codes.id as "codeId", ${isoAt(sql`codes.valid_from`)} as "codeFrom", ${isoAt(sql`codes.at`)} as "codeAt",
+            (select ${isoAt(sql`w.since`)} from way_in w where w.property_id = b.property_id and w.unit_id is null) as "metSince",
             ${isoAt(sql`clean.at`)} as "readyAt", ${STOPPED} as stopped,
             coalesce(b.ota_name <> '' and (
               exists (select 1 from channel_connection c where c.property_id = b.property_id and c.earlier_state = 'asked'
@@ -334,8 +341,8 @@ export class DrizzleJourneyRepository {
             select coalesce(bool_and(coalesce(ss.state, '') = 'no_show'), false) as none, min(ss.checked_in_at) as checked_in_at
             from booking_room br left join stay_state ss on ss.booking_room_id = br.id where br.booking_id = b.id) rooms on true
           left join lateral (
-            select id, valid_from, issued_at, set_at from access_credential a
-            where a.booking_id = b.id and a.revoked_at is null and a.set_at is not null order by a.issued_at desc limit 1) ac on true
+            select (array_agg(a.id order by a.issued_at desc, a.id desc))[1] as id, min(a.valid_from) as valid_from, max(greatest(a.issued_at, a.set_at)) as at
+            from access_credential a where a.booking_id = b.id and a.revoked_at is null) codes on true
           left join lateral (
             select case when bool_and(coalesce(u.status in ('clean', 'inspected') and last.done_at is not null, false)) then max(last.done_at) end as at
             from booking_room br
@@ -347,13 +354,15 @@ export class DrizzleJourneyRepository {
             where br.booking_id = b.id) clean on ${ready}
           where ${which}`,
     );
-    return rows.map(({ otaName, codeId, codeFrom, codeAt, ...r }) => ({
+    return rows.map(({ otaName, way, codeId, codeFrom, codeAt, metSince, ...r }) => ({
       ...r,
       provider: providerCode(otaName),
-      code:
-        codeId === null || codeFrom === null || codeAt === null
-          ? null
-          : { id: codeId, validFrom: codeFrom, issuedAt: codeAt },
+      wayIn:
+        NOTHING_TO_TELL[way] ??
+        (codeId !== null && codeFrom !== null && codeAt !== null
+          ? { id: codeId, validFrom: codeFrom, since: codeAt }
+          : // somebody lets them in, when the place is theirs
+            { id: "met", validFrom: credentialWindow(r).validFrom, since: metSince ?? r.bookedAt }),
     }));
   }
 
@@ -408,19 +417,16 @@ export class DrizzleJourneyRepository {
   /** One place, or the first one, with what its messages can say about the room. */
   async placeToShow(propertyId: string | null): Promise<PlaceToShow | null> {
     const [p] = await rawRows<
-      Omit<PlaceToShow, "access" | "attributes"> & {
-        access: Record<string, string> | null;
-        attributes: Record<string, string> | null;
-      }
+      Omit<PlaceToShow, "attributes"> & { attributes: Record<string, string> | null }
     >(
       this.tx,
-      sql`select p.id as "propertyId", p.title, p.timezone, p.currency, u.name as "unitName", u.access, u.attributes
+      sql`select p.id as "propertyId", p.title, p.timezone, p.currency, case when not u.is_system_managed then u.id end as "unitId", u.name as "unitName", u.attributes
           from property p
-          left join lateral (select name, access, attributes from unit where property_id = p.id order by is_system_managed desc, name, id limit 1) u on true
+          left join lateral (select id, name, attributes, is_system_managed from unit where property_id = p.id order by is_system_managed desc, name, id limit 1) u on true
           where p.org_id = ${this.orgId} and p.archived_at is null ${propertyId ? sql`and p.id = ${propertyId}` : sql``}
           order by p.created_at, p.id limit 1`,
     );
-    return p ? { ...p, access: p.access ?? {}, attributes: p.attributes ?? {} } : null;
+    return p ? { ...p, attributes: p.attributes ?? {} } : null;
   }
 
   /** The rooms of a stay, for the question whether there is one more night to offer. */

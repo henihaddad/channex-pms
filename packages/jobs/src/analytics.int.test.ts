@@ -19,6 +19,7 @@ import {
   DrizzleSyncHealthRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   DrizzleTodayRepository,
   inTurn,
   rawRows,
@@ -225,6 +226,40 @@ describe("KPI engine over the rollups", () => {
       // a no-show still holds its room on Today; the rollup does not count it as sold
       expect(n.nights[0]!.sold).toBe(sum("roomsSold") + real!.absent);
     }
+  });
+
+  it("the lists of the day say who has arrived, and a no-show is not in the house", async () => {
+    const [stay] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ room: string; booking: string; on: string }>(
+        tx,
+        sql`select br.id as room, b.id as booking, b.arrival_date::text as "on" from booking_room br join booking b on b.id = br.booking_id
+          where b.status <> 'cancelled' and b.departure_date > b.arrival_date
+            and not exists (select 1 from stay_state ss where ss.booking_id = b.id) order by br.id limit 1`,
+      ),
+    );
+    const { room, booking, on } = stay!;
+    const states = async (key: "arrivals" | "in_house") => {
+      const r = await asSystem(handle.db, ORG, (tx) =>
+        runReport(tx, ORG, crypto, key, { from: on, to: on, date: on }),
+      );
+      const of = r.columns.indexOf("state");
+      return r.rows.map((x) => (x[of] as { word: string }).word);
+    };
+    const note = (state: "checked_in" | "no_show") =>
+      asSystem(handle.db, ORG, (tx) =>
+        new DrizzleReservationRepository(tx, ORG, crypto).setStayState(room, state, "test"),
+      );
+    const before = await states("in_house");
+    expect(await states("arrivals")).not.toContain("checked_in");
+    await note("checked_in");
+    expect(await states("arrivals")).toContain("checked_in");
+    expect(await states("in_house")).toHaveLength(before.length);
+    await note("no_show");
+    expect(await states("arrivals")).toContain("no_show");
+    expect(await states("in_house")).toHaveLength(before.length - 1);
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(sql`delete from stay_state where booking_id = ${booking}`),
+    );
   });
 
   it("a booking of two rooms counts as two rooms sold", async () => {

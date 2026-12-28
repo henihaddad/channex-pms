@@ -1,5 +1,7 @@
 import { guideSectionSpec, sectionSensitive, sectionWritten } from "../guides/service.js";
 import type { GuideSection, GuideSectionKind, PropertyGuide } from "../guides/types.js";
+import type { DoorCode } from "../operations/way-in.js";
+import type { StayStands } from "../reservations/front-office.js";
 import type { ProblemKind } from "../triage/phrases.js";
 import type { Ask, AskKind, GuideAsk } from "../triage/types.js";
 import { sectionText } from "./service.js";
@@ -42,8 +44,8 @@ export interface StayFacts {
   guests: number;
   /** People the room sleeps, when the room type says so. */
   sleeps: number | null;
-  /** The stay has started, is over, or is cancelled: early arrivals stop making sense. */
-  phase: "ahead" | "today" | "in_house" | "over" | "cancelled";
+  /** `no_show` and `cancelled`: the stay is off, and nothing of the place is told any more. */
+  phase: StayStands;
   /** The channel's name when the stay was sold there, `null` for a direct booking. */
   channel: string | null;
 }
@@ -81,6 +83,9 @@ export type AnswerPhrase =
   | "problem_now"
   | "problem_seen"
   | "problem_try"
+  | "your_code"
+  | "code_again"
+  | "way_later"
   | "will_answer";
 
 export interface PhraseParams {
@@ -90,6 +95,8 @@ export interface PhraseParams {
   priceMinor?: number;
   n?: number;
   channel?: string;
+  /** What opens the doors of this guest. */
+  codes?: readonly DoorCode[];
 }
 
 /** Why an answer is possible or not, for the person deciding; the caller has the words. */
@@ -102,6 +109,9 @@ export type AnswerFact =
   | "within_hours"
   | "already_agreed"
   | "stay_started"
+  | "stay_over"
+  | "stay_no_show"
+  | "stay_cancelled"
   | "nobody_arrives"
   | "arriving_that_day"
   | "night_free"
@@ -116,6 +126,10 @@ export type AnswerFact =
   | "in_guide"
   | "in_guide_locked"
   | "not_in_guide"
+  | "door_code"
+  | "let_in"
+  | "way_in_early"
+  | "code_not_set"
   | "changed_on_channel"
   | "changed_here"
   | "needs_you"
@@ -129,8 +143,10 @@ export interface AnswerOption {
   recommended: boolean;
   phrase?: AnswerPhrase;
   params?: PhraseParams;
-  /** The manager's own words from the guide; a phrase beside them introduces them. */
+  /** The manager's own words; a phrase beside them introduces them. */
   text?: string;
+  /** Where those words stand. */
+  quotes?: ReadonlyArray<"guide" | "way_in">;
   /** Hours to put on the booking once the reply goes out. */
   agree?: { checkIn?: string; checkOut?: string };
   /** An answer that holds for every guest of this property. */
@@ -148,12 +164,26 @@ export interface AnswerCard {
   automatic: boolean;
 }
 
+/** The way in, as far as this guest may be told of it by now (spec 08 §8.4a, GUIDE-2). */
+export type WayInFact =
+  /**
+   * The codes of their doors, none where somebody lets them in, and what the host says beside.
+   * `covered`: whoever reads along may not see them, so no answer is written with them.
+   */
+  | { state: "open"; codes: readonly DoorCode[]; note: string | null; covered?: boolean }
+  /** It is too early for it. */
+  | { state: "early" }
+  /** It is time, and the door does not know their code. */
+  | { state: "not_set" };
+
 export interface AnswerInput {
   asks: readonly Ask[];
   stay: StayFacts | null;
   guide: PropertyGuide | null;
   /** Whether held-back sections (the Wi-Fi password, the way in) may be told yet (GUIDE-2). */
   accessOpen: boolean;
+  /** Null where nobody has said how guests get in, and for whoever has no stay. */
+  wayIn: WayInFact | null;
   house: HouseAnswers;
   phrases: ReplyPhrases;
 }
@@ -176,8 +206,8 @@ const card = (
 
 /** An earlier arrival: is the room empty the night before, and if not, when can it be ready? */
 function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
-  if (s.phase === "in_house" || s.phase === "over" || s.phase === "cancelled")
-    return card(ask, "look", "stay_started", []);
+  if (s.phase === "in_house") return card(ask, "look", "stay_started", []);
+  if (s.phase === "over") return card(ask, "look", "stay_over", []);
   const wanted = ask.time ?? null;
   // "can we come at 16:00?" is within the house hours: nothing to decide
   if (wanted !== null && minutes(wanted) >= minutes(s.checkIn))
@@ -247,7 +277,7 @@ function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
 
 /** A later departure: does anyone arrive that day, and how long does the clean leave? */
 function lateDeparture(ask: Ask, s: StayFacts): AnswerCard {
-  if (s.phase === "over" || s.phase === "cancelled") return card(ask, "look", "stay_started", []);
+  if (s.phase === "over") return card(ask, "look", "stay_over", []);
   const wanted = ask.time ?? null;
   const reply = (time: string): AnswerOption => ({
     key: "reply",
@@ -310,8 +340,7 @@ function lateDeparture(ask: Ask, s: StayFacts): AnswerCard {
 }
 
 function extraNight(ask: Ask, s: StayFacts): AnswerCard {
-  if (s.phase === "over" || s.phase === "cancelled" || !s.extraNight)
-    return card(ask, "look", "needs_you", [seen()]);
+  if (s.phase === "over" || !s.extraNight) return card(ask, "look", "needs_you", [seen()]);
   const date = s.departureDate;
   const no: AnswerOption = { key: "no", recommended: false, phrase: "night_no", params: { date } };
   const price = s.extraNight.priceMinor !== null ? { priceMinor: s.extraNight.priceMinor } : {};
@@ -381,10 +410,13 @@ function houseAnswer(ask: Ask, kind: HouseAsk, house: HouseAnswers): AnswerCard 
   );
 }
 
-function fromGuide(ask: Ask, kind: GuideAsk, input: AnswerInput): AnswerCard {
-  const section = (input.guide?.sections ?? []).find(
+const written = (kind: GuideAsk, input: AnswerInput): GuideSection | undefined =>
+  (input.guide?.sections ?? []).find(
     (s: GuideSection) => s.kind === (kind as GuideSectionKind) && sectionWritten(s),
   );
+
+function fromGuide(ask: Ask, kind: GuideAsk, input: AnswerInput): AnswerCard {
+  const section = written(kind, input);
   if (!section || guideSectionSpec(kind) === null)
     return card(ask, "look", "not_in_guide", [seen()]);
   const locked = sectionSensitive(section) && !input.accessOpen;
@@ -392,10 +424,99 @@ function fromGuide(ask: Ask, kind: GuideAsk, input: AnswerInput): AnswerCard {
     ask,
     locked ? "choose" : "ready",
     locked ? "in_guide_locked" : "in_guide",
-    [{ key: "guide", recommended: !locked, text: sectionText(section, input.phrases) }],
+    [
+      {
+        key: "guide",
+        recommended: !locked,
+        text: sectionText(section, input.phrases),
+        quotes: ["guide"],
+      },
+    ],
     {},
     !locked,
   );
+}
+
+/** What the host says of the way in: beside the code, then in the guide's part about the arrival. */
+function saidOfTheWayIn(
+  note: string | null,
+  input: AnswerInput,
+): Pick<AnswerOption, "text" | "quotes"> {
+  const section = written("arrival", input);
+  const tell = section !== undefined && (!sectionSensitive(section) || input.accessOpen);
+  const said = [
+    ...(note?.trim() ? [{ from: "way_in" as const, text: note.trim() }] : []),
+    ...(tell ? [{ from: "guide" as const, text: sectionText(section, input.phrases) }] : []),
+  ];
+  return said.length === 0
+    ? {}
+    : { text: said.map((s) => s.text).join("\n\n"), quotes: said.map((s) => s.from) };
+}
+
+/**
+ * "How do we get in?", "What was the code again?": the codes of this guest's doors with what the
+ * host says beside them, from the hour they may know them. Before that, what the guide says openly
+ * of the way there, or that they will hear in time.
+ */
+function howToGetIn(ask: Ask, input: AnswerInput): AnswerCard {
+  const way = input.wayIn;
+  if (way === null) return fromGuide(ask, "arrival", input);
+  if (way.state === "not_set") return card(ask, "look", "code_not_set", [seen()]);
+  if (way.state === "early") {
+    const there = fromGuide(ask, "arrival", input);
+    if (there.automatic) return there;
+    return card(ask, "choose", "way_in_early", [
+      { key: "reply", recommended: true, phrase: "way_later" },
+      ...there.options.filter((o) => o.key === "guide"),
+    ]);
+  }
+  const { codes } = way;
+  if (way.covered)
+    return card(ask, "look", codes.length === 0 ? "let_in" : "door_code", [seen()], { codes });
+  const said = saidOfTheWayIn(way.note, input);
+  if (codes.length === 0 && said.text === undefined) return card(ask, "look", "let_in", [seen()]);
+  return card(
+    ask,
+    "ready",
+    codes.length === 0 ? "let_in" : "door_code",
+    [
+      {
+        key: "guide",
+        recommended: true,
+        ...(codes.length === 0 ? {} : { phrase: "your_code", params: { codes } }),
+        ...said,
+      },
+    ],
+    codes.length === 0 ? {} : { codes },
+    true,
+  );
+}
+
+/** Somebody stands outside: a person writes to them first, with their code at hand. */
+function outside(ask: Ask, input: AnswerInput, way: WayInFact): AnswerCard {
+  const come: AnswerOption = { key: "reply", recommended: true, phrase: "problem_now" };
+  if (way.state !== "open") return card(ask, "look", "code_not_set", [come]);
+  const { codes } = way;
+  if (way.covered)
+    return card(ask, "look", codes.length === 0 ? "let_in" : "door_code", [come], { codes });
+  const said = saidOfTheWayIn(way.note, input);
+  if (codes.length > 0)
+    return card(
+      ask,
+      "look",
+      "door_code",
+      [
+        come,
+        { key: "guide", recommended: false, phrase: "code_again", params: { codes }, ...said },
+      ],
+      { codes },
+    );
+  return card(ask, "look", "let_in", [
+    come,
+    ...(said.text === undefined
+      ? []
+      : [{ key: "guide" as const, recommended: false, phrase: "problem_try" as const, ...said }]),
+  ]);
 }
 
 /** The part of the guide that may already hold the fix for what a guest reports. */
@@ -411,7 +532,9 @@ const SELF_HELP: Partial<Record<ProblemKind, GuideAsk>> = {
  * reset is worth a minute; a guest in front of a locked door hears from a person first.
  */
 function somethingWrong(ask: Ask, input: AnswerInput): AnswerCard {
-  const outside = ask.problem === "locked_out";
+  const lockedOut = ask.problem === "locked_out";
+  if (lockedOut && input.wayIn !== null && input.wayIn.state !== "early")
+    return outside(ask, input, input.wayIn);
   const kind = ask.problem ? SELF_HELP[ask.problem] : undefined;
   const section = (input.guide?.sections ?? []).find(
     (s: GuideSection) => s.kind === kind && s.body.trim() !== "",
@@ -419,20 +542,21 @@ function somethingWrong(ask: Ask, input: AnswerInput): AnswerCard {
   const help = section !== undefined && (!sectionSensitive(section) || input.accessOpen);
   const come: AnswerOption = {
     key: "reply",
-    recommended: !help || outside,
+    recommended: !help || lockedOut,
     phrase:
-      outside || ask.problem === "power" || ask.problem === "water"
+      lockedOut || ask.problem === "power" || ask.problem === "water"
         ? "problem_now"
         : "problem_seen",
   };
   if (!help) return card(ask, "look", "problem", [come]);
   const first: AnswerOption = {
     key: "guide",
-    recommended: !outside,
+    recommended: !lockedOut,
     phrase: "problem_try",
     text: sectionText(section, input.phrases),
+    quotes: ["guide"],
   };
-  return card(ask, "look", "problem_guide", outside ? [come, first] : [first, come]);
+  return card(ask, "look", "problem_guide", lockedOut ? [come, first] : [first, come]);
 }
 
 const GUIDE_KINDS: ReadonlySet<AskKind> = new Set<AskKind>([
@@ -446,6 +570,21 @@ const GUIDE_KINDS: ReadonlySet<AskKind> = new Set<AskKind>([
   "local_tips",
 ]);
 
+/** What only somebody who is coming to stay is told, or agrees with the host. */
+const FOR_THE_STAY: ReadonlySet<AskKind> = new Set<AskKind>([
+  ...GUIDE_KINDS,
+  "early_checkin",
+  "arrival_time",
+  "late_checkout",
+  "extra_night",
+]);
+
+/** Why a stay is off, when it is. */
+const OFF: Partial<Record<StayFacts["phase"], AnswerFact>> = {
+  no_show: "stay_no_show",
+  cancelled: "stay_cancelled",
+};
+
 /** One card per thing the guest asked, in the order of the triage: what cannot wait stands first. */
 export function answerAsks(input: AnswerInput): AnswerCard[] {
   const s = input.stay;
@@ -454,10 +593,16 @@ export function answerAsks(input: AnswerInput): AnswerCard[] {
   const asks = input.asks.filter(
     (a) => a.kind !== "price" || !priced || !input.asks.some((o) => o.kind === "extra_night"),
   );
+  const off = s === null ? undefined : OFF[s.phase];
   return asks.map((ask): AnswerCard => {
     const kind = ask.kind;
+    // a booking that is off opens no door: the person reading knows it before they write
+    if (off !== undefined && FOR_THE_STAY.has(kind)) return card(ask, "look", off, [seen()]);
+    if (off !== undefined && ask.problem === "locked_out")
+      return card(ask, "look", off, [{ key: "reply", recommended: true, phrase: "problem_now" }]);
     if (kind === "problem") return somethingWrong(ask, input);
     if (isHouseAsk(kind)) return houseAnswer(ask, kind, input.house);
+    if (kind === "arrival") return howToGetIn(ask, input);
     if (GUIDE_KINDS.has(kind)) return fromGuide(ask, kind as GuideAsk, input);
     if (kind === "invoice")
       return card(ask, "ready", "needs_details", [

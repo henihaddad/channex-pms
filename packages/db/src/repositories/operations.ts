@@ -2,13 +2,10 @@ import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import {
   Id,
   LocalDate,
-  maskCredential,
   planTurnovers,
   reconcileTasks,
   transitionTask,
   type CleanedBefore,
-  type CredentialType,
-  type CredentialWindow,
   type ExistingTask,
   type GuestsThere,
   type PlannedTask,
@@ -921,115 +918,6 @@ export class DrizzleOperationsRepository {
     }));
   }
 
-  // ---- access credentials (INV-14, INV-7) ----------------------------------------------
-
-  async activeCredentials(bookingId: string): Promise<
-    Array<{
-      id: string;
-      unitId: string | null;
-      type: CredentialType;
-      providerRef: string | null;
-      valueMasked: string;
-      validFrom: string;
-      validTo: string;
-      deliveryState: string;
-    }>
-  > {
-    const rows = await this.tx
-      .select()
-      .from(s.accessCredential)
-      .where(
-        and(eq(s.accessCredential.bookingId, bookingId), isNull(s.accessCredential.revokedAt)),
-      );
-    return rows.map((r) => ({
-      id: r.id,
-      unitId: r.unitId,
-      type: r.type as CredentialType,
-      providerRef: r.providerRef,
-      valueMasked: r.valueMasked,
-      validFrom: r.validFrom,
-      validTo: r.validTo,
-      deliveryState: r.deliveryState,
-    }));
-  }
-  async insertCredential(c: {
-    id: string;
-    propertyId: string;
-    bookingId: string;
-    unitId: string | null;
-    type: CredentialType;
-    valueEnc: string;
-    value: string;
-    window: CredentialWindow;
-    providerRef: string | null;
-    issuedBy: string;
-    issuedAt: string;
-    /** Since when the door knows it; null while somebody still has to set it there. */
-    setAt: string | null;
-  }): Promise<void> {
-    // INV-7 / PCI-3: the scanner raises rather than writes; the sealed value is opaque to the database check
-    if (/\d{13,19}/.test(c.value) || /\d{13,19}/.test(c.providerRef ?? ""))
-      throw new RangeError("credential value looks like a card number (INV-7)");
-    await this.tx.insert(s.accessCredential).values({
-      id: c.id,
-      orgId: this.orgId,
-      propertyId: c.propertyId,
-      bookingId: c.bookingId,
-      unitId: c.unitId,
-      type: c.type,
-      valueEnc: c.valueEnc,
-      valueMasked: maskCredential(c.value),
-      validFrom: c.window.validFrom,
-      validTo: c.window.validTo,
-      providerRef: c.providerRef,
-      issuedBy: c.issuedBy,
-      issuedAt: c.issuedAt,
-      setAt: c.setAt,
-    });
-  }
-  /** The same code, valid at other hours: the guest keeps what they were sent. */
-  async moveCredentialWindow(id: string, window: CredentialWindow): Promise<void> {
-    await this.tx
-      .update(s.accessCredential)
-      .set({ validFrom: window.validFrom, validTo: window.validTo })
-      .where(eq(s.accessCredential.id, id));
-  }
-  async revokeCredential(id: string, reason: string): Promise<void> {
-    await this.tx
-      .update(s.accessCredential)
-      .set({ revokedAt: sql`now()`, revokeReason: reason })
-      .where(eq(s.accessCredential.id, id));
-  }
-  async credentialSecret(id: string): Promise<string | null> {
-    const [r] = await this.tx
-      .select({ v: s.accessCredential.valueEnc })
-      .from(s.accessCredential)
-      .where(eq(s.accessCredential.id, id))
-      .limit(1);
-    return r?.v ?? null;
-  }
-  /** Bookings with dates changed or cancelled since a moment, still holding an active credential (the INV-14 sweep). */
-  async credentialsNeedingAction(): Promise<
-    Array<{
-      credentialId: string;
-      bookingId: string;
-      status: string;
-      arrivalDate: string;
-      departureDate: string;
-      validFrom: string;
-      validTo: string;
-      propertyId: string;
-      unitId: string | null;
-      timezone: string;
-      type: CredentialType;
-    }>
-  > {
-    return rawRows(
-      this.tx,
-      sql`select c.id as "credentialId", c.booking_id as "bookingId", b.status, b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate", c.valid_from as "validFrom", c.valid_to as "validTo", c.property_id as "propertyId", c.unit_id as "unitId", p.timezone, c.type
-      from access_credential c join booking b on b.id = c.booking_id join property p on p.id = b.property_id where c.revoked_at is null`,
-    );
-  }
   async unitIds(propertyId: string): Promise<
     Array<{
       id: string;
@@ -1037,7 +925,6 @@ export class DrizzleOperationsRepository {
       roomTypeId: string;
       status: string;
       attributes: Record<string, unknown>;
-      access: Record<string, unknown>;
     }>
   > {
     const rows = await this.tx
@@ -1051,7 +938,6 @@ export class DrizzleOperationsRepository {
       roomTypeId: u.roomTypeId,
       status: u.status,
       attributes: u.attributes as Record<string, unknown>,
-      access: u.access as Record<string, unknown>,
     }));
   }
   async cancelTasksForBooking(bookingId: string): Promise<number> {

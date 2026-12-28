@@ -20,6 +20,7 @@ export interface StayCard {
   adults: number;
   children: number;
   currency: string;
+  /** Everything the guest pays for the stay, to us or to the channel. */
   totalMinor: number;
   balance: BalanceState;
   state: "expected" | "checked_in" | "checked_out" | "no_show";
@@ -90,7 +91,7 @@ export async function stayCard(
     adults: b.adults,
     children: b.children,
     currency: b.currency,
-    totalMinor: b.totalAmountMinor,
+    totalMinor: b.stayTotalMinor,
     balance: bookingBalance({ ...b, totalMinor: b.totalAmountMinor }),
     units: (units ?? []).sort((x, y) => x.name.localeCompare(y.name, "en", { numeric: true })),
     notes: (notes ?? []).slice(0, 3),

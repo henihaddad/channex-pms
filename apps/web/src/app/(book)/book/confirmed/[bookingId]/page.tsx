@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { addressLine, icsFor } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
 import { guestPortal, type GuestPortal } from "@pms/jobs";
+import { readerLanguages } from "@/i18n/request";
 import { container } from "@/server/container";
 import { orgBrand, orgForBooking } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
@@ -30,19 +31,20 @@ export default async function ConfirmedPage({
 }) {
   const { bookingId } = await params;
   const sp = await searchParams;
-  const [t, locale, orgId, guest, c] = await Promise.all([
+  const [t, locale, orgId, guest, c, reads] = await Promise.all([
     getTranslations("book"),
     getLocale(),
     orgForBooking(bookingId),
     currentGuest(),
     container(),
+    readerLanguages(),
   ]);
   const theirs = guest?.bookingId === bookingId ? guest : null;
   const [org, stay] = await Promise.all([
     orgId ? orgBrand(orgId, { bookingId }) : null,
     theirs
       ? asSystem(c.db.db, theirs.orgId, async (tx) => {
-          const p = await guestPortal(c, tx, theirs.orgId, bookingId);
+          const p = await guestPortal(c, tx, theirs.orgId, bookingId, reads);
           if (!p) return null;
           const repo = new DrizzleBookingEngineRepository(tx, theirs.orgId, c.crypto);
           const [place] = await repo.storefront({ propertyId: p.property.id });

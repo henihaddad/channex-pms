@@ -75,10 +75,7 @@ export function matchesView(
     case "needs_reply":
       return sla.needsReply && !snoozed;
     case "breaching_sla":
-      return (
-        sla.needsReply &&
-        (sla.breached || (sla.remainingMinutes !== null && sla.remainingMinutes <= 30))
-      );
+      return sla.breached && !snoozed;
     case "assigned_to_me":
       return t.assigneeId === ctx.userId && t.state === "open";
     case "unassigned":

@@ -164,6 +164,9 @@ act on: **Connected** (built, keyed on this deployment and in use by this organi
 a channel connection made, a booking site switched on, a pricing import set up, a plugin
 installed), **Available** (can be set up today, including interfaces whose only adapter is
 the built-in stand-in) or **Planned**. `integrationState()` decides; filter chips count each.
+**Door codes, for any lock** is `partial`: codes are planned, handed to whoever puts them on the door
+and told to the guest ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)), and no lock
+is spoken to yet; it counts as connected once a place has said how guests get in.
 Claude in the inbox ([09 §9.3a](./09-messaging-and-inbox.md)) is listed as built and counts as
 connected once the organization has connected its key. WhatsApp and Home Assistant are listed as planned; the iCal export (closed nights per property, CX-9) is listed as partly built, since importing from iCal is not.
 

@@ -250,7 +250,52 @@ export const maintenanceIssue = pgTable(
   ],
 );
 
-/** Time-boxed, sealed, never logged; revoked on cancellation or moved dates within a minute (INV-14, INV-7). */
+/**
+ * How guests get into a place, and on top of it into one of its rooms (spec 08 §8.4a): one row for
+ * the place (`unit_id` null), and one for each room with a code of its own.
+ */
+export const wayIn = pgTable(
+  "way_in",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => property.id, { onDelete: "cascade" }),
+    unitId: uuid("unit_id").references(() => unit.id, { onDelete: "cascade" }),
+    way: text("way").notNull(), // fixed|per_guest|met
+    opens: text("opens").notNull().default("door"), // door|key_box
+    /** The code everybody types, sealed; only where it is the same for all. */
+    codeEnc: text("code_enc"),
+    codeMasked: text("code_masked"),
+    /** For codes we make: how long they are, and who puts them on the door. */
+    digits: integer("digits").notNull().default(6),
+    setter: text("setter").notNull().default("office"), // office|cleaner
+    /** What guests are told with it, by language: where the key box hangs, who lets them in. */
+    notes: jsonb("notes").notNull().default({}).$type<Record<string, string>>(),
+    mainLocale: text("main_locale").notNull().default("en"),
+    /** For the host's own people alone, sealed: the code they use, the alarm. */
+    staffNoteEnc: text("staff_note_enc"),
+    /** Since when guests get in like this, with this code. */
+    since: ts("since").notNull(),
+    updatedBy: uuid("updated_by"),
+    createdAt: ts("created_at").notNull().default(now()),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [
+    index("way_in_org_idx").on(t.orgId, t.propertyId),
+    uniqueIndex("way_in_place_idx")
+      .on(t.propertyId)
+      .where(sql`unit_id is null`),
+    uniqueIndex("way_in_room_idx")
+      .on(t.unitId)
+      .where(sql`unit_id is not null`),
+  ],
+);
+
+/** A code one stay gets in with: sealed, never logged, gone with the booking (INV-14, INV-7). */
 export const accessCredential = pgTable(
   "access_credential",
   {
@@ -264,8 +309,11 @@ export const accessCredential = pgTable(
     bookingId: uuid("booking_id")
       .notNull()
       .references(() => booking.id),
+    /** The room it opens; null for the door of the whole place. */
     unitId: uuid("unit_id").references(() => unit.id),
-    type: text("type").notNull(),
+    opens: text("opens").notNull().default("door"), // door|key_box
+    /** The place's own code, one we made for this guest, or one somebody typed for this stay. */
+    madeBy: text("made_by").notNull().default("hand"), // fixed|guest|hand
     valueEnc: text("value_enc").notNull(),
     valueMasked: text("value_masked").notNull(),
     validFrom: ts("valid_from").notNull(),
@@ -277,14 +325,28 @@ export const accessCredential = pgTable(
     /** Since when the door knows it (OPS-15). No guest is told a code before that. */
     setAt: ts("set_at"),
     setBy: uuid("set_by"),
+    /** The hours the lock was told; null where it was told none and just opens. */
+    setFrom: ts("set_from"),
+    setTo: ts("set_to"),
     revokedAt: ts("revoked_at"),
     revokeReason: text("revoke_reason"),
+    /** Taken off the door after it was revoked. */
+    removedAt: ts("removed_at"),
   },
   (t) => [
     index("access_credential_booking_idx").on(t.bookingId),
+    index("access_credential_place_idx").on(t.propertyId, t.validTo),
+    // what the lock was told no longer fits the stay, or nobody has told it anything
     index("access_credential_to_set_idx")
       .on(t.orgId, t.validFrom)
-      .where(sql`${t.setAt} is null and ${t.revokedAt} is null`),
+      .where(
+        sql`${t.revokedAt} is null and (${t.setAt} is null or ${t.setFrom} > ${t.validFrom} or ${t.setTo} < ${t.validTo} or ${t.validFrom} - ${t.setFrom} >= interval '12 hours' or ${t.setTo} - ${t.validTo} >= interval '12 hours')`,
+      ),
+    index("access_credential_to_take_off_idx")
+      .on(t.orgId, t.validTo)
+      .where(
+        sql`${t.revokedAt} is not null and ${t.setAt} is not null and ${t.removedAt} is null and ${t.madeBy} <> 'fixed'`,
+      ),
   ],
 );
 

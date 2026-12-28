@@ -71,11 +71,14 @@ export function fillHref(
   name: string,
   at: { propertyId: string | null; bookingId: string | null },
 ): string | null {
-  const [section] = plainField(name).split(".");
+  const field = plainField(name);
+  const [section] = field.split(".");
   const place = at.propertyId && `/properties/${at.propertyId}`;
-  if (name === "property.contact_phone" || section === "host") return "/settings/guest-emails";
-  if (section === "guide") return place && `${place}/guide`;
-  if (section === "property" || section === "unit" || section === "access") return place;
+  if (field === "property.contact_phone" || section === "host") return "/settings/guest-emails";
+  if (section === "guide" || field.startsWith("unit.wifi")) return place && `${place}/guide`;
+  if (section === "access" || field === "unit.access_instructions")
+    return place && `/properties/getting-in?propertyId=${at.propertyId}`;
+  if (section === "property") return place;
   return at.bookingId && `/reservations/${at.bookingId}`;
 }
 

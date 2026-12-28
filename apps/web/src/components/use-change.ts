@@ -19,7 +19,7 @@ export type Change = (run: () => Promise<unknown>, said: Said, more?: More) => v
 /** What a change answers when there is something to ask first: nothing is said, nothing is done. */
 export const ASK_FIRST = Symbol("ask first");
 
-/** One change at a time, said in a line at the bottom, with its undo. */
+/** One change at a time, said in a line at the bottom, with its undo; `show` says anything else there. */
 export function useChange() {
   const t = useTranslations("perPlace");
   const [toast, show] = useToast();
@@ -40,5 +40,5 @@ export function useChange() {
         ...(back ? { action: { label: t("undo"), run: () => change(back, t("undone")) } } : {}),
       });
     });
-  return { toast, busy, change };
+  return { toast, busy, change, show };
 }

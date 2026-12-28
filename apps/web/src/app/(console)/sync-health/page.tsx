@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { Dotted } from "@/components/dotted";
-import { day, elapsed, money } from "@/lib/format";
+import { day, elapsed, money, onward } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import { forceResyncAction } from "../properties/[id]/property.actions";
 import { loadSyncHealth, loadSyncOverview, verifyNowAction } from "./sync-health.actions";
@@ -190,7 +190,7 @@ export default async function SyncHealthPage() {
                       <Td className="whitespace-nowrap" card="meta">
                         {r.to === r.date
                           ? day(r.date, locale)
-                          : `${day(r.date, locale)} → ${day(r.to, locale)}`}
+                          : `${day(r.date, locale)} ${onward(locale)} ${day(r.to, locale)}`}
                       </Td>
                       <Td label={t("local")}>{value(r, r.local)}</Td>
                       <Td label={t("channel")}>{value(r, r.channel)}</Td>

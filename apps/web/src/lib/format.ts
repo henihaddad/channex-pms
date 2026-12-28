@@ -179,6 +179,9 @@ export const shortStay = (arrival: string, departure: string, locale = "en"): st
     : // over New Year the browser would write both years out, in the one column without room
       `${dayMonth(arrival, locale)} – ${dayMonth(departure, locale)}`;
 
+/** The arrow of "from → to", pointing the way the language is read. */
+export const onward = (locale = "en"): string => (locale.startsWith("ar") ? "←" : "→");
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);
@@ -188,18 +191,37 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   const mon = (x: Date) =>
     new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(x);
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
+  const to = onward(locale);
   return sameMonth
-    ? `${wd(a)} ${a.getUTCDate()} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
-    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
+    ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
+    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
 }
 
 /** What stands between a label and its value: French sets a space before the colon as well. */
 export const colon = (locale = "en"): string => (locale.startsWith("fr") ? "\u00a0: " : ": ");
 
-/** "Ana, Rui and Inês", in the locale's own way. */
-export function listed(parts: readonly string[], locale = "en"): string {
-  return new Intl.ListFormat(dateLocale(locale), { type: "conjunction" }).format(parts);
+/**
+ * A row of names. In Arabic each keeps its own direction (U+2068 to U+2069) and the row still reads
+ * from the right: the mark in front keeps a Latin first name from turning the whole of it round.
+ */
+function inRow(
+  parts: readonly string[],
+  locale: string,
+  join: (parts: readonly string[]) => string,
+): string {
+  if (parts.length === 0 || !locale.startsWith("ar")) return join(parts);
+  return `\u200f${join(parts.map((p) => `\u2068${p}\u2069`))}`;
 }
+
+/** "Ana, Rui and Inês", in the locale's own way. */
+export const listed = (parts: readonly string[], locale = "en"): string =>
+  inRow(parts, locale, (p) =>
+    new Intl.ListFormat(dateLocale(locale), { type: "conjunction" }).format(p),
+  );
+
+/** "Ana 8, Rui 6": a row without an "and", for one that goes on or stands between brackets. */
+export const commas = (parts: readonly string[], locale = "en"): string =>
+  inRow(parts, locale, (p) => p.join(locale.startsWith("ar") ? "، " : ", "));
 
 /** Whole nights between two dates. */
 export function nightsBetween(arrival: string, departure: string): number {
@@ -246,6 +268,10 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
     timeZone,
   }).format(new Date(value));
 }
+
+/** An instant as the database or a channel writes it; without a zone it is UTC. */
+export const instantOf = (text: string): number =>
+  Date.parse(/(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(text) ? text : `${text}Z`);
 
 /** "27 Dec, 14:05" in the time zone given, or in the reader's own (browser only). */
 export function moment(iso: string, locale = "en", timeZone?: string): string {

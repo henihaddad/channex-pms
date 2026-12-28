@@ -3,7 +3,6 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
-  FakeLockProvider,
   Id,
   ingestProperty,
   type Crypto,
@@ -131,10 +130,7 @@ async function ingest(propertyId: string): Promise<void> {
   );
   for (const e of events)
     if (e.type === "booking.revision_applied")
-      await replanOperations(
-        { db: handle.db, clock, crypto, lock: new FakeLockProvider(), log },
-        e,
-      );
+      await replanOperations({ db: handle.db, clock, crypto, log }, e);
 }
 
 async function book(

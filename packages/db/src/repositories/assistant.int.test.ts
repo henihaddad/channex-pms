@@ -217,7 +217,7 @@ describe("the connected model", () => {
         orgId: ORG,
         propertyId,
         bookingId,
-        type: "door_code",
+        opens: "door",
         valueEnc: await crypto.seal("4471#"),
         valueMasked: "••••#",
         validFrom: "2026-12-04T15:00:00Z",

@@ -693,7 +693,7 @@ export async function runReport(
           ? sql`b.arrival_date = ${date}`
           : key === "departures"
             ? sql`b.departure_date = ${date}`
-            : sql`b.arrival_date <= ${date} and b.departure_date > ${date}`;
+            : sql`b.arrival_date <= ${date} and b.departure_date > ${date} and coalesce(ss.state, 'expected') <> 'no_show'`;
       const rows = await rawRows<{
         property: string;
         guest: string;
@@ -705,8 +705,8 @@ export async function runReport(
         state: string;
       }>(
         tx,
-        sql`select p.title as property, coalesce(br.guest_names->0->>'name', 'Guest') || ' ' || coalesce(br.guest_names->0->>'surname', '') as guest, u.name as unit, b.arrival_date::text as arrival, b.departure_date::text as departure, b.ota_name as channel, b.ota_reservation_code as code, b.ops_state as state
-        from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.org_id = ${orgId} and b.status <> 'cancelled' and ${cond} ${scope} order by p.title, guest`,
+        sql`select p.title as property, coalesce(br.guest_names->0->>'name', 'Guest') || ' ' || coalesce(br.guest_names->0->>'surname', '') as guest, u.name as unit, b.arrival_date::text as arrival, b.departure_date::text as departure, b.ota_name as channel, b.ota_reservation_code as code, coalesce(ss.state, 'expected') as state
+        from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id left join stay_state ss on ss.booking_room_id = br.id where b.org_id = ${orgId} and b.status <> 'cancelled' and ${cond} ${scope} order by p.title, guest`,
       );
       return {
         ...base,

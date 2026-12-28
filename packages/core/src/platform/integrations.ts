@@ -124,11 +124,11 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   {
     key: "locks",
     group: "guest_ops",
-    name: "Smart locks (Nuki, TTLock, Igloohome)",
-    status: "port",
-    href: "/operations",
-    port: "LockProvider",
-    spec: "08 §8.4",
+    name: "Door codes, for any lock",
+    // codes are planned and handed out; a person or the cleaner puts them on the door
+    status: "partial",
+    href: "/properties/getting-in",
+    spec: "08 §8.4a",
   },
   {
     key: "assistant",

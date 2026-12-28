@@ -20,8 +20,10 @@ export { MemoryBookingRepository } from "./memory-repo.js";
 export {
   bookingBalance,
   owedMinor,
+  stayTotalMinor,
   stayStatus,
   stayPhase,
+  stayStands,
   checkinFormState,
   splitFullName,
   revisionEvent,
@@ -32,6 +34,7 @@ export {
   type BalanceInput,
   type StayStatus,
   type StayPhase,
+  type StayStands,
   type CheckinFormState,
   type RevisionEvent,
 } from "./front-office.js";

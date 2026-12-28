@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { doorCodesText } from "@pms/core";
 import type { ThreadAnswers } from "@pms/jobs";
 import Link from "@/components/link";
 import { Chip, cn } from "@/components/ui";
@@ -42,6 +43,7 @@ export function AnswerCards({
     priced: p.priceMinor !== undefined ? "yes" : "no",
     n: p.n ?? 0,
     channel: p.channel ?? "",
+    codes: p.codes ? doorCodesText(p.codes, locale) : "",
   });
   const { read } = answers;
   return (
@@ -102,6 +104,9 @@ export function AnswerCards({
                 {bookingId &&
                 (c.fact === "changed_here" ||
                   c.fact === "night_preparation" ||
+                  c.fact === "code_not_set" ||
+                  c.fact === "stay_no_show" ||
+                  c.fact === "stay_cancelled" ||
                   (c.fact === "night_free" && !c.params.channel)) ? (
                   <Link href={`/reservations/${bookingId}`} className="underline">
                     {t("openStay")}

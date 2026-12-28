@@ -1,6 +1,6 @@
 # 08 — Reservations, Turnover & Field Operations
 
-**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1), automated code delivery (M4 automation).
+**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1). Revised 2026-12-28: §8.4a, how guests get in, takes the place of the door codes M3 made up for a lock that did not exist.
 
 **Primary personas:** `ops_coordinator`, `cleaner`, `maintenance_tech`,
 `reservations_agent`, `property_manager`.
@@ -21,7 +21,7 @@ group · channel · status · mapping state · payment state · unit · unassign
 access-credential state · flagged · free text (guest, email, OTA reference, phone).
 
 Shipped views: **Arrivals today**, **Departures today**, **In stay**,
-**Same-day changeovers**, **Unassigned**, **Unmapped**, **No access code issued**,
+**Same-day changeovers**, **Unassigned**, **Unmapped**, **Way in not ready** (§8.4a),
 **Cancelled this week**, **Modified since yesterday**, **Payment action needed**.
 
 The list opens with who is here and who comes next, the soonest arrival first; stays that are over
@@ -41,7 +41,10 @@ dot, one status word (**Confirmed**, **Checked in**, **Checked out**, **Assign a
 in words (**Paid by Airbnb** when the channel collected, **Paid**, **€450 due**). The room is
 owed from the moment of booking, not from the daily close that posts it; a channel-collected
 booking owes only what was charged locally; a cancelled one only its fees (core
-`bookingBalance`, `stayStatus`, `stayPhase`). The list shows 50 rows and loads 50 more on
+`owedMinor`, `bookingBalance`, `stayStatus`, `stayPhase`). **The total is everything the stay costs
+the guest**, fees, extras and taxes inside, whoever collects it (`stayTotalMinor`): what is still to
+pay is never more than the total beside it, here, on the calendar's card, beside a conversation, on
+Today, in the CSV and in the API. The list shows 50 rows and loads 50 more on
 request. On a phone each reservation is a card (guest, property, stay, status, balance); the
 table starts at tablet width. The channel filter lists the organization's own channels, and an
 empty result offers **Clear filters**. Persona: `reservations_agent`, `property_manager`.
@@ -73,7 +76,7 @@ includes contact details and so needs `booking:read_pii` (audited).
 |---|---|
 | **Header** | Guest, channel logo, OTA reference, status, dates, nights, total, balance, flags, actions bar. |
 | **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. |
-| **Access** | Issued credentials: type, validity window, delivery state, rotate/revoke actions. Gated by `access_credential:read`; values masked by default. |
+| **Access** | How this guest gets in (§8.4a): the code of every door they pass, since when the door knows it, its hours, whether they were told, and another code for them alone. Codes are covered until somebody with `access_credential:read` asks, which the activity log keeps; they cover themselves after a minute. What stays in sight is never more than a quarter of a code: of four digits the last one. |
 | **Guest** | Contact, language, country, stay history, notes, preferences. Gated by `booking:read_pii`. |
 | **Financials** | Room revenue, extras, taxes, **OTA-withheld taxes separately**, OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), expected payout, folio balance, **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never gets a payment schedule (spec 10 §10.4). |
 | **Payment** | Instrument metadata (masked card / VCC balance and window). Step-up gated, audited per view. |
@@ -86,13 +89,14 @@ On screen (design canvas, November 2026) the detail is two columns under the cru
 "Reservations / guest / reference". The wide column holds a header card (property, stay, party,
 status chips: status, channel and reference, "Updated by Airbnb today", "Check-in form done",
 and the acknowledge button while a change is unacknowledged) with four tiles (**Check-in** with
-the policy time, **Check-out**, **Room**, **Door code**: masked until revealed, issued from the
-tile when there is none); **Money** (nights × price, extras, taxes, commission, expected payout,
+the policy time, **Check-out**, **Room**, **Getting in**: the covered code with "Code not on the door
+yet", "Code ready" or "Code sent" under it, or "Met at the door"; "Details" opens every door);
+**Money** (nights × price, extras, taxes, commission, expected payout,
 what was collected and charged here, a "Dates changed" callout after a date revision, and the
 folio operations behind **Record payment**); **Conversation** (the last messages of the
 booking's thread, read under `message:read` without marking it read, a reply box and "Open in
-inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show, issued
-credentials) and **Notes**. The narrow column holds **Guest** (stays count, country, language,
+inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show) and **Notes**. The
+narrow column holds **Guest** (stays count, country, language,
 contact sealed behind an audited "Show", **Open as the guest**, which mints a one-hour portal
 session for this booking under `booking:read_pii` because the mailed link is stored only as a
 hash, and the check-in form state), **Actions** (Check in / Check out, Move to another room,
@@ -104,8 +108,9 @@ presses the button that shows it. Direct bookings change dates here: the nights 
 count as free for itself, new nights are priced from the rate plan, kept nights keep their price
 (`booking:modify`, one booking path); dates that cannot be sold come back on the form with the
 reasons in words, not as an error page. Cancel reservation, a refund (amount and method named,
-reason typed in the dialog), a no-show and revoking a door code each ask first in a dialog that
-names the consequence; an action that is off says why under it, not only in a hover title.
+reason typed in the dialog), a no-show and a new door code each ask first and name the consequence;
+an action that is off says why under it, not only in a hover title. Hours in the timeline are those
+of the place's clock, wherever the reader sits.
 
 **Hours of a stay.** Under the tiles one line gives the arrival and departure hours: the house's
 (the property's policy) until something else is agreed with the guest, then the agreed hour with the
@@ -123,8 +128,9 @@ code's window. The hours stay with the booking when its dates change.
 - A **human-readable diff**: "Departure 14 Mar → 16 Mar (+2 nights, +€230)".
 - Raw payload viewable by `property_manager`+ for disputes.
 - An unacknowledged-change indicator until a human confirms they saw it.
-- **RES-4** A date or unit change automatically regenerates turnover tasks and
-  revokes/reissues access credentials (INV-14), and says so in the timeline.
+- **RES-4** A date or unit change automatically regenerates turnover tasks and moves the door codes
+  with the stay (INV-14): another room has another code, other dates give the same code other hours.
+  The timeline says so.
 
 ## 8.4 Actions
 
@@ -133,7 +139,7 @@ code's window. The hours stay with the booking when its dates change.
 | Assign / move unit | On the reservation, its card, and by dragging on the calendar (CAL-12). One rule for all of them, checked by the server under a lock on the property (RES-7). `single_unit` properties skip this entirely. |
 | Lock a room | "She asked for 201": the stay keeps its room until someone unlocks it; auto-assign and drags leave it alone. |
 | Auto-assign | For `multi_unit`/`hotel`: gives a room to every stay that waits for one, back to back so long free stretches survive; nobody who has a room is moved; undoable. |
-| Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
+| How they get in | Nobody issues codes: they follow the stay (§8.4a). By hand, for one guest: another code, typed or made anew, and back to the usual way. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
 | No-show | The policy's fee and nothing else, the nights left back on sale, Booking.com told on request, undo (RES-10, RES-12). |
 | Modify (direct bookings) | Dates: built, priced with everything the guest pays (RES-8). Extras and charges: on the bill. Occupancy and rate plan: cancel and book again for now. **OTA bookings are modified at the OTA**; we say so plainly. |
@@ -190,6 +196,76 @@ code's window. The hours stay with the booking when its dates change.
   written down, sent, retried for half an hour when Booking.com cannot be reached, and its answer
   kept: accepted, or refused with the reason and a way to send it again. Told that no fee is asked
   for, Booking.com takes no commission on a no-show.
+
+## 8.4a How guests get in
+
+Personas: the `property_manager`, who is asked "how do we get in?" by every guest; the
+`ops_coordinator` and the `reservations_agent`, who put codes on doors; the `cleaner` and the
+`maintenance_tech`, who stand in front of them; the guest, at ten at night with a suitcase.
+
+A place **says once how guests get in** (Properties → Getting in, one page for all places, the ones
+nobody has said anything about on top). Where nobody has, no code is made up.
+
+| How guests get in | What it means | Who puts the code on the door |
+|---|---|---|
+| **The same code for everybody** | a keypad or a key box with one code, until the host changes it | nobody, the door knows it |
+| **A new code for each guest** | one for every stay, with four to eight digits (six to begin with) | the office, in the lock's app, which keeps a code for each guest with its days; or whoever cleans before the guest, where the keypad or the key box knows one code at a time |
+| **Somebody lets them in** | no code; the host's words say who, where, and whom to call when they are late | |
+
+With it goes what it opens (the door or a key box), what guests are told about it, per language and
+without the code (we add it, so it changes when the code does), and a note only the host's own people
+read. In a place with rooms, a room can have a code of its own on top: the guest is told both, the
+front door's and "Room 102". Guests of several rooms come through one front door at any hour, so a
+new code for each of them there needs a lock with an app; the page says why the cleaner is not
+offered. What was said of one place can be used for others, never the code itself, and "Save and next
+place" walks through the ones that are left.
+
+**A stay has exactly the codes of the doors it passes** (INV-14). They come with the booking, on
+whatever channel, and go with a cancellation or a no-show. Another room has another code; a guest who
+is moved back gets the one they had there. New dates or another hour of arrival keep the code and
+change its hours, and the guest is told again. When a place gets another code or another way in, the
+guests who were told the old one hear the new one from the automatic message; without one the page
+names them, because somebody has to write. One guest can have a code of their own: typed by hand, or
+made anew because theirs does not work.
+
+- **OPS-15 No guest is told a code the door does not know.** A code keeps since when the door knows
+  it (`set_at`) and, in a lock's app, for which hours. The guest's own page, the automatic message
+  (`access_window`) and the answer in the inbox all ask the same question; until the answer is yes the
+  page says that the code is not ready yet, the message waits and says for whom (AUTO-8), and the
+  inbox tells the host what is missing instead of writing a code. The same holds for a stay with two
+  doors of which one does not know its code, and for a stay that has no room yet where rooms have
+  codes.
+- **OPS-16 What the doors still have to learn is a list**, on "Getting in" for the coming two weeks
+  and on Today for the coming two days, the next guest first: the code, big, its hours, and "It is on
+  the door", which can be taken back. A code whose hours are wrong for the stay is on it as well (it
+  would not open in time, or half a day longer than it should). A code that still opens a door for
+  somebody who does not come any more, or who has another one, is listed until somebody took it off.
+  Where whoever cleans sets the code, the last clean before the guest shows it on the phone page. The
+  clean is not done without it, unless the cleaner says that it could not be set: then the office has
+  a problem to look at and the code is on its list again. A tick counts at once, not when the last bed
+  is made; without a signal it waits like every other step (OPS-6). When no clean is left before the
+  guest, the code is the office's.
+- **OPS-17 Whoever works there gets in, too.** The phone page of cleaners and technicians says what
+  opens the place today (the code for everybody, or the one that is on the door just now) and the
+  note for the host's own people ("the spare key is with the café next door"): for their own open
+  work only, from the day before to the day after, without any right to read codes. Nothing of it
+  stays on the phone after signing out.
+- **OPS-18 A code is a key.** One we make comes from a cryptographic random source,
+  has the digits 1 to 9, each at most once, never in steps (3456, 2468), never starting with 12, and is
+  not one a guest had at this place in the last 90 days. That fits keypads without a zero, key boxes
+  whose buttons are pressed once, and Nuki, which takes six digits, no zero and nothing that starts
+  with 12. Codes are sealed in the database, never logged, and covered on every page until somebody
+  asks, which the activity log keeps. Who may see one, or say that a door knows it, is in the matrix
+  ([02 §2.4](./02-personas-and-rbac.md)). None ever goes to an API key or to a language model: they
+  learn that there is one.
+
+`planAccess` in `@pms/jobs` keeps the codes in step, under the lock of the place, after a booking, a
+change, another room, other hours, a no-show, another way in, and every night; asked twice it does
+nothing the second time.
+
+*Not built yet:* a connection to a lock, which would put codes on doors by itself: a third answer to
+"who puts it on the door", beside the office and the cleaner. The integrations page says so
+([12 §12.7b](./12-platform-admin-and-billing.md)).
 
 ## 8.5 Mapping resolution queue
 
@@ -283,8 +359,7 @@ reservation lists (Arrivals, Departures) rather than on this board.
   comes after it. A kind without its own list uses the one after a stay, so that no clean starts
   with an empty list by accident. A line can ask for a photo. The list is read when it is needed, so
   a change reaches every clean that is not finished.
-- **OPS-15** No guest is told a code the door does not know. A code keeps since when the door knows
-  it (`set_at`); an automatic message counts it only from then on (AUTO-8 otherwise).
+- **OPS-15** to **OPS-18**: how guests, and whoever works there, get in: §8.4a.
 
 **Crews and checklists** (`/operations/crews`) is one page: everybody who cleans, with or without a
 crew; the towns of each crew, ticked and saved with an undo; how places are cleaned; and the
@@ -296,7 +371,7 @@ typed one after the other with Enter, moved with the mouse or the arrow keys.
 One page (`/cleaner`) designed for a phone in a stairwell, in the person's language, for `cleaner`
 and `maintenance_tech`: their cleans of the day and the repairs given to them.
 
-- **My day**: an ordered route of tasks (OPS-2) with addresses, access instructions,
+- **My day**: an ordered route of tasks (OPS-2) with addresses, how to get in (OPS-17),
   time windows and the minutes from the place before. One tap to navigate. The day is the places'
   day, whatever the phone's clock says; a step back or forward leads to the next one. A clean says
   when the next guest really comes ("next guest arrives 16:00", "… Wed 30 Dec, 16:00") or that
@@ -310,7 +385,8 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
   `restock:<item>`, the item in the words the cleaner saw, and shown on the coordinator's card),
   and a "Mark clean · n left" button. Every control is at least 44px tall; going offline,
-  coming back and the queue emptying are announced to screen readers. Checklist item keys are
+  coming back and the queue emptying are announced to screen readers. Where the clean puts the next
+  guest's code on the door, it stands there big and counts among what is left (OPS-16). Checklist item keys are
   made from the label in any script, and fall back to the item's position when two would clash.
 - Per task: checklist (photo-required items enforced), supplies notes, "report
   issue" (creates a `MaintenanceIssue` with photos in ≤3 taps), guest-facing

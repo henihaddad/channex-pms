@@ -70,6 +70,10 @@ pnpm check           # lint, typecheck, test, build, what CI runs
 pnpm format          # Prettier
 ```
 
+`pnpm sample` shows the product with a portfolio in it and needs neither Docker nor a `.env`
+([install.md](./docs/install.md#try-it-with-a-sample-portfolio)). Judge a change to a screen there: ten
+places with thirteen months behind them show what an empty account hides.
+
 `packages/core` is framework-free by lint rule; the worker is a separate process; every Server
 Action and route handler will be permission-wrapped (see [spec 14 §14.3](./docs/specs/14-tech-stack.md)
 and [CLAUDE.md](./CLAUDE.md) for the rules agents and humans both follow).

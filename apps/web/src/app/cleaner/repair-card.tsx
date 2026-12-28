@@ -9,7 +9,7 @@ import { Button, Chip, FieldError, Figure, Label, TextareaField } from "@/compon
 import { elapsed } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { MyRepair } from "@/server/repairs";
-import { Directions } from "./phone";
+import { Directions, GetIn } from "./phone";
 
 export interface RepairDone {
   state: RepairStep;
@@ -74,6 +74,7 @@ export function RepairCard({
             )}
             <Directions address={r.address} />
           </div>
+          <GetIn ways={r.waysIn} />
           {finishing ? (
             <Finish r={r} onStep={onStep} onCancel={() => setFinishing(false)} />
           ) : (

@@ -58,6 +58,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   turnover_task: "org",
   maintenance_issue: "org",
   access_credential: "org",
+  way_in: "org",
   note: "org",
   folio: "org",
   folio_line: "org",

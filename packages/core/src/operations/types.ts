@@ -74,26 +74,9 @@ export interface ChecklistProgress {
   photoRef?: string;
 }
 
-export type CredentialType = "door_code" | "lockbox" | "smart_lock" | "key_handover";
 export interface CredentialWindow {
   validFrom: string;
   validTo: string;
-}
-
-/** The lock port (spec 08 §8.4): a smart-lock integration or manual code entry. */
-export interface LockProvider {
-  issue(input: {
-    unitRef: string;
-    bookingId: string;
-    window: CredentialWindow;
-    type: CredentialType;
-  }): Promise<{ value: string; providerRef: string | null }>;
-  revoke(input: { unitRef: string; providerRef: string | null }): Promise<void>;
-  /**
-   * Move an issued code's window without changing the code, for a guest who agreed another hour.
-   * A lock that cannot do it leaves this out, and the code is replaced instead.
-   */
-  extend?(input: { unitRef: string; providerRef: string; window: CredentialWindow }): Promise<void>;
 }
 
 export type FolioLineKind =

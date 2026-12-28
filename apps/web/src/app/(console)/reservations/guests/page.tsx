@@ -15,7 +15,7 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { channelLabel, dayMonth, money, percent } from "@/lib/format";
+import { channelLabel, dayMonth, money, percent, commas } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadGuests, type GuestPill } from "./guests.actions";
 
@@ -157,7 +157,7 @@ export default async function GuestsPage({
               <Td className="tabular-nums" label={t("col.stays")}>
                 {g.stays}
               </Td>
-              <Td label={t("col.properties")}>{g.properties.join(", ") || "—"}</Td>
+              <Td label={t("col.properties")}>{commas(g.properties, locale) || "—"}</Td>
               <Td className="tabular-nums" card="aside">
                 {g.value.map((x) => money(x.amountMinor, x.currency, locale)).join(" + ") || "—"}
               </Td>
@@ -177,8 +177,10 @@ export default async function GuestsPage({
                 ) : null}
               </Td>
               <Td label={t("col.via")}>
-                {[...new Set(g.channels.map((c) => channelLabel(c, t("direct"))))].join(", ") ||
-                  "—"}
+                {commas(
+                  [...new Set(g.channels.map((c) => channelLabel(c, t("direct"))))],
+                  locale,
+                ) || "—"}
               </Td>
             </Tr>
           ))}

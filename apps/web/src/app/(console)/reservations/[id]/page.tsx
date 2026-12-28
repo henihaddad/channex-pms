@@ -1,7 +1,13 @@
 import { cache } from "react";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { checkinFormState, revisionEvent, stayStatus, type RevisionEvent } from "@pms/core";
+import {
+  checkinFormState,
+  localTime,
+  revisionEvent,
+  stayStatus,
+  type RevisionEvent,
+} from "@pms/core";
 import {
   Button,
   Card,
@@ -15,10 +21,19 @@ import {
   cn,
   buttonClasses,
 } from "@/components/ui";
-import { day, dayMonth, exactMoney, languageName, nightsBetween, stay } from "@/lib/format";
+import {
+  day,
+  dayMonth,
+  exactMoney,
+  instantOf,
+  languageName,
+  nightsBetween,
+  stay,
+} from "@/lib/format";
 import { channelLook } from "@/lib/channel";
 import { ClientMessages } from "@/components/client-messages";
 import { Dotted } from "@/components/dotted";
+import { StayDoors } from "@/components/doors/stay-doors";
 import { StayHours } from "@/components/stay-hours";
 import { guard } from "@/server/guard";
 import { sendReplyAction } from "../../inbox/inbox.actions";
@@ -30,7 +45,6 @@ import {
   loadBookingConversation,
   loadReservation,
   noShowAction,
-  revokeCredentialAction,
   stayStateAction,
   undoNoShowAction,
   type BookingConversation,
@@ -43,7 +57,6 @@ import { Payments } from "./payments";
 import { ToldCard, ToldNoShow } from "./told";
 import {
   ChangeDates,
-  DoorCodeTile,
   GuestContact,
   InstrumentPanel,
   Kbd,
@@ -119,9 +132,10 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       })
     : checkinFormState({ completedAt: null, guestsListed: 0, guestsExpected: adults + children });
   const cur = (m: number) => exactMoney(m, d.currency, locale);
+  // on the place's own clock, like the hours of the stay above it
   const when = (iso: string) => {
-    const date = iso.slice(0, 10);
-    const time = iso.length > 10 ? iso.slice(11, 16) : "";
+    const { date, time } =
+      iso.length > 10 ? localTime(instantOf(iso), d.timezone) : { date: iso, time: "" };
     const diff = Math.round(
       (Date.parse(`${v.today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000,
     );
@@ -181,18 +195,25 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             : t("tl.messageSent")
           : t(`tl.${e.kind}`, { channel: ch.label }),
       sub: [
-        e.kind === "message_sent"
-          ? t("tl.automation")
-          : e.kind === "form_done"
-            ? t("tl.guest")
-            : t("tl.staff"),
+        ...(e.kind.startsWith("code_")
+          ? []
+          : [
+              e.kind === "message_sent"
+                ? t("tl.automation")
+                : e.kind === "form_done"
+                  ? t("tl.guest")
+                  : t("tl.staff"),
+            ]),
         when(e.at),
+        // the room whose door it is; why a code stopped counting
+        ...(e.detail && (e.kind === "code_issued" || e.kind === "code_set") ? [e.detail] : []),
+        ...(e.detail && e.kind === "code_revoked" ? [t(`tl.gone.${e.detail}`)] : []),
         // what the channel said to what it was told
         ...(e.kind.startsWith("told_") ? [t(`told.state.${e.detail ?? "sending"}`)] : []),
       ].join(" · "),
       accent: e.kind === "no_show",
     })),
-  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+  ].sort((a, b) => instantOf(b.at) - instantOf(a.at));
 
   const latest = revEvents[revEvents.length - 1];
   const datesChange =
@@ -205,7 +226,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       .map((r) => r.unitName ?? r.roomTypeTitle)
       .filter(Boolean)
       .join(", ") || t("stayStatus.needs_room_short");
-  const cred = v.credentials[0];
+  /** A code of their own that a door still knows once this stay is off. */
+  const leavesCode = v.wayIn.codes.some((c) => c.madeBy !== "fixed" && c.setAt !== null);
   const expectedRoom = d.rooms.find((r) => r.stayState === "expected");
   const inHouseRoom = d.rooms.find((r) => r.stayState === "checked_in");
   const hidden = (extra: Record<string, string> = {}) => (
@@ -258,6 +280,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         "reservations.pay",
         "reservations.folio",
         "reservations.actions",
+        "doors",
+        "perPlace",
       ]}
     >
       <div className="flex flex-col gap-5" data-testid="reservation-detail" data-status={d.status}>
@@ -329,37 +353,18 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       ? t("tiles.sleeps", { units: d.rooms.length, n: firstRoom.maxOccupancy })
                       : t("tiles.units", { units: d.rooms.length }),
                   )}
-                  <DoorCodeTile
-                    bookingId={d.id}
-                    propertyId={d.propertyId}
-                    closed={!live || nobodyCame}
-                    credential={
-                      cred
-                        ? {
-                            id: cred.id,
-                            valueMasked: cred.valueMasked,
-                            validity: t("tiles.validity", {
-                              from: `${dayMonth(cred.validFrom, locale)} ${cred.validFrom.slice(11, 16)}`,
-                              to: `${dayMonth(cred.validTo, locale)} ${cred.validTo.slice(11, 16)}`,
-                            }),
-                          }
-                        : null
-                    }
-                    labels={{
-                      title: t("tiles.doorCode"),
-                      issue: t("issueCode"),
-                      reveal: t("reveal"),
-                      notIssued: t("tiles.notIssued"),
-                      validity: t("tiles.validity", { from: "{from}", to: "{to}" }),
-                      kind: t("tiles.accessKind"),
-                      kinds: {
-                        door_code: t("rooms.credential.door_code"),
-                        smart_lock: t("rooms.credential.smart_lock"),
-                        lockbox: t("rooms.credential.lockbox"),
-                        key_handover: t("rooms.credential.key_handover"),
-                      },
+                  <StayDoors
+                    stay={{
+                      bookingId: d.id,
+                      propertyId: d.propertyId,
+                      propertyTitle: d.propertyTitle,
+                      timezone: d.timezone,
+                      guest: firstName,
                     }}
-                    locale={locale}
+                    state={v.wayIn.state}
+                    codes={v.wayIn.codes}
+                    closed={!live || nobodyCame || v.wayIn.over}
+                    may={v.wayIn.may}
                   />
                 </div>
                 {/* agreed with this guest, or the house hours: the cleaning and the code follow */}
@@ -624,6 +629,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                                 name={firstName}
                                 channel={ch.label}
                                 tell={tellsChannel(r.id)}
+                                leavesCode={leavesCode}
                                 cur={cur}
                                 t={t}
                               />
@@ -652,39 +658,6 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   </div>
                 ) : null}
               </div>
-              {v.credentials.length > 0 ? (
-                <div className="mt-2 border-t border-border pt-3 text-sm">
-                  <p className="mb-1 font-semibold">{t("access")}</p>
-                  <ul className="flex flex-col gap-1 text-xs text-muted">
-                    {v.credentials.map((c) => (
-                      <li key={c.id} className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono">{c.valueMasked}</span> ·{" "}
-                        {t(`rooms.credential.${c.type}`)} ·{" "}
-                        {t("tiles.validity", {
-                          from: `${dayMonth(c.validFrom, locale)} ${c.validFrom.slice(11, 16)}`,
-                          to: `${dayMonth(c.validTo, locale)} ${c.validTo.slice(11, 16)}`,
-                        })}{" "}
-                        · {t(`rooms.delivery.${c.deliveryState}`)}
-                        <form action={revokeCredentialAction}>
-                          {hidden({ credentialId: c.id })}
-                          <ConfirmSubmit
-                            variant="ghost"
-                            tone="danger"
-                            className="h-auto px-0 text-danger underline"
-                            title={t("revokeTitle", { code: c.valueMasked })}
-                            body={t("revokeBody")}
-                            confirmLabel={t("revokeConfirm")}
-                            cancelLabel={t("revokeKeep")}
-                            aria-label={t("revokeNamed", { code: c.valueMasked })}
-                          >
-                            {t("revoke")}
-                          </ConfirmSubmit>
-                        </form>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
             </Card>
 
             <Card title={t("notes")} className="max-lg:order-7">
@@ -859,6 +832,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                           cost={money.cancel}
                           name={firstName}
                           canTell={Boolean(d.guest?.hasEmail)}
+                          leavesCode={leavesCode}
                           cur={cur}
                           t={t}
                         />

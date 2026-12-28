@@ -62,6 +62,13 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
   access_credential: (ids) =>
     sql`${booking(sql`a.id`, sql`access_credential a join booking b on b.id = a.booking_id`)}
       where a.id = any(${ids})`,
+  // the same code, told apart from its reading: what was said about the door
+  door: (ids) =>
+    sql`${booking(sql`a.id`, sql`access_credential a join booking b on b.id = a.booking_id`)}
+      where a.id = any(${ids})`,
+  way_in: (ids) =>
+    sql`select p.id, ${PLACE}, '/properties/getting-in?propertyId=' || p.id as href
+      from property p where p.id = any(${ids})`,
   booking_request: (ids) =>
     sql`select q.id, ${PLACE}, '/reservations/requests' as href
       from booking_request q join property p on p.id = q.property_id where q.id = any(${ids})`,

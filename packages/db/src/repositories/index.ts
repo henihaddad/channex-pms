@@ -1,3 +1,24 @@
+export {
+  DOOR_KNOWS,
+  doorCodes,
+  DrizzleAccessRepository,
+  NOTHING_TO_TELL,
+  WAY_IN,
+  wayInNote,
+  wayShown,
+  type CodeForClean,
+  type CodeHolder,
+  type CodeMark,
+  type CodeToDo,
+  type KeptWay,
+  type NewCode,
+  type PlaceToEnter,
+  type ShownCode,
+  type StaffWay,
+  type StayWithCodes,
+  type UnsaidPlace,
+  type WayToSave,
+} from "./access.js";
 export { DrizzleAssistantRepository, type AssistantConnection } from "./assistant.js";
 export { DrizzleIdentityRepository, evaluated, scopeGraph } from "./identity.js";
 export {

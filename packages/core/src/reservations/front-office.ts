@@ -47,6 +47,15 @@ export function owedMinor(i: Omit<BalanceInput, "paidMinor">): number {
   return room + i.otherChargesMinor;
 }
 
+/**
+ * Everything the stay costs the guest, whoever collects it: what a list or a card calls its total,
+ * so that what is still to collect is a part of the figure above it. A booking that was cancelled
+ * keeps the price it had.
+ */
+export function stayTotalMinor(i: Omit<BalanceInput, "paidMinor" | "paymentCollect">): number {
+  return i.status === "cancelled" ? i.totalMinor : owedMinor({ ...i, paymentCollect: null });
+}
+
 export function bookingBalance(i: BalanceInput): BalanceState {
   const due = owedMinor(i) - i.paidMinor;
   if (due > 0) return { kind: "due", dueMinor: due };
@@ -100,6 +109,29 @@ export function stayPhase(today: string, arrival: string, departure: string): St
   if (t.isBefore(d)) return { kind: "in_house", nightsLeft: t.daysUntil(d) };
   if (t.equals(d)) return { kind: "departs_today" };
   return { kind: "departed", daysAgo: d.daysUntil(t) };
+}
+
+/** How far a stay is; `no_show` and `cancelled`: it is off. */
+export type StayStands = "ahead" | "today" | "in_house" | "over" | "no_show" | "cancelled";
+
+/** What was noted per room counts; where nobody notes who comes and goes, the calendar does. */
+export function stayStands(
+  s: {
+    status: string;
+    stayStates: readonly string[];
+    arrivalDate: string;
+    departureDate: string;
+  },
+  today: string,
+): StayStands {
+  const all = (...states: string[]): boolean =>
+    s.stayStates.length > 0 && s.stayStates.every((x) => states.includes(x));
+  if (all("no_show")) return "no_show";
+  if (s.status === "cancelled") return "cancelled";
+  if (all("no_show", "checked_out") || today > s.departureDate) return "over";
+  const came = s.stayStates.some((x) => x === "checked_in" || x === "checked_out");
+  if (came || today > s.arrivalDate) return "in_house";
+  return today === s.arrivalDate ? "today" : "ahead";
 }
 
 /** The online check-in form (spec 10 §10.6): done, short of guests, or not started. */

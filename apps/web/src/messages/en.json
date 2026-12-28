@@ -384,10 +384,19 @@
           "disputes": "Review",
           "expiringCards": "See cards",
           "alert": "Open alert",
-          "requests": "Answer"
+          "requests": "Answer",
+          "codes": "Set it",
+          "doors": "Say it",
+          "oldCodes": "Take it off"
         },
         "requests": "{n, plural, one {# Airbnb guest waits} other {# Airbnb guests wait}} for your answer",
-        "requestsFirst": "The first ends in {time}"
+        "requestsFirst": "The first ends in {time}",
+        "someone": "a guest",
+        "codes": "{n, plural, one {The door does not know {guest}’s code yet} other {# codes to put on a door}}",
+        "codesSub": "{place} · {guest} arrives {day}",
+        "doors": "{n, plural, one {How do guests get into {place}?} other {How do guests get into # places?}}",
+        "doorsSub": "{guest} arrives {day}, and nobody has said it yet",
+        "oldCodes": "{n, plural, one {{guest}’s old code still opens the door} other {# old codes still open a door}}"
       },
       "adults": "{n, plural, one {# adult} other {# adults}}",
       "from": "from {time}",
@@ -552,7 +561,7 @@
     "viaApp": "via {name}",
     "what": {
       "access_credential_issue": "Door code made",
-      "access_credential_read": "Door code shown",
+      "access_credential_read": "A guest’s door code shown",
       "access_credential_revoke": "Door code cancelled",
       "agreement_any": "Owner agreement saved",
       "agreement_read": "Agreements opened",
@@ -680,7 +689,13 @@
       "yield_rule_update": "Price settings, fees or rules changed",
       "yield_rule_any": "Price settings opened",
       "other": "Other change",
-      "label": "What"
+      "label": "What",
+      "access_credential_issue__way_in": "How guests get in changed",
+      "access_credential_read__way_in": "Door code of a place shown",
+      "access_credential_issue__door": "Code put on the door",
+      "access_credential_revoke__door": "Code taken off the door",
+      "access_credential_issue__booking": "Another code for a guest",
+      "turnover_complete__door": "Code put on the door at a clean"
     },
     "lead": "Who did what, newest first. What was only opened is left out unless you ask for it.",
     "who": "Who",
@@ -934,7 +949,8 @@
       "roomsEmpty": "No room types yet. Add a property first.",
       "plansLead": "Every rate plan with tonight's rate and minimum stay, and the channels it sells on.",
       "plansEmpty": "No rate plans yet. Add a property first.",
-      "amenitiesLead": "What each property offers. Guests read it on your booking site in their own language and filter by it. An Airbnb import fills it in."
+      "amenitiesLead": "What each property offers. Guests read it on your booking site in their own language and filter by it. An Airbnb import fills it in.",
+      "gettingIn": "Getting in"
     },
     "cols": {
       "property": "Property",
@@ -1678,7 +1694,7 @@
     "acknowledgeChange": "Acknowledge change",
     "cancel": "Cancel reservation",
     "cancelConfirmTitle": "Cancel this reservation?",
-    "cancelConfirmBody": "The nights go back on sale on every channel. The clean is called off and the door code stops working.",
+    "cancelConfirmBody": "The nights go back on sale on every channel, and the clean is called off.",
     "keepReservation": "Keep reservation",
     "cancelling": "Cancelling…",
     "cancelNamed": "Cancel the reservation for {name}",
@@ -1689,18 +1705,9 @@
     "checkOut": "Check out",
     "noShow": "No-show",
     "noShowTitle": "Mark {name} as a no-show?",
-    "noShowBody": "The nights from today on go back on sale. The clean is called off and the door code stops working.",
+    "noShowBody": "The nights from today on go back on sale, and the clean is called off.",
     "noShowConfirm": "Mark as no-show",
     "autoAssign": "Auto-assign units",
-    "access": "Access",
-    "issueCode": "Issue code",
-    "reveal": "Reveal",
-    "revoke": "Revoke",
-    "revokeTitle": "Revoke door code {code}?",
-    "revokeBody": "The guest can no longer open the door with it. You can issue a new one afterwards.",
-    "revokeConfirm": "Revoke code",
-    "revokeKeep": "Keep code",
-    "revokeNamed": "Revoke door code {code}",
     "revealPii": "Show contact details (audited)",
     "financials": "Financials",
     "roomRevenue": "Room revenue",
@@ -1729,7 +1736,7 @@
       "same_day_changeovers": "Same-day changeovers",
       "unassigned": "Unassigned",
       "unmapped": "Needs a room",
-      "no_access_code": "No access code issued",
+      "no_access_code": "Way in not ready",
       "cancelled_this_week": "Cancelled this week",
       "modified_since_yesterday": "Modified since yesterday",
       "payment_action_needed": "Payment action needed",
@@ -1808,7 +1815,8 @@
     "pinned": "Pinned",
     "when": {
       "today": "today",
-      "yesterday": "yesterday"
+      "yesterday": "yesterday",
+      "todayAt": "today, {time}"
     },
     "chips": {
       "updatedBy": "Updated by {channel} {when}",
@@ -1820,14 +1828,10 @@
       "checkIn": "Check-in",
       "checkOut": "Check-out",
       "room": "Room",
-      "doorCode": "Door code",
       "from": "from {time}",
       "by": "by {time}",
       "sleeps": "{units, plural, one {# unit} other {# units}} · sleeps {n}",
-      "units": "{units, plural, one {# unit} other {# units}}",
-      "validity": "valid {from} → {to}",
-      "notIssued": "Not issued",
-      "accessKind": "Kind of access"
+      "units": "{units, plural, one {# unit} other {# units}}"
     },
     "money": {
       "title": "Money",
@@ -1906,17 +1910,6 @@
         "checked_out": "Checked out",
         "no_show": "No-show"
       },
-      "credential": {
-        "door_code": "Door code",
-        "smart_lock": "Smart lock",
-        "lockbox": "Lockbox",
-        "key_handover": "Key handover"
-      },
-      "delivery": {
-        "pending": "not sent yet",
-        "scheduled": "scheduled",
-        "delivered": "sent"
-      },
       "nightPrices": "Price of each night"
     },
     "guestCard": {
@@ -1961,8 +1954,8 @@
       "by": "By {channel}",
       "byYou": "By your team",
       "form_done": "Online check-in done",
-      "code_issued": "Door code issued",
-      "code_revoked": "Door code revoked",
+      "code_issued": "Door code made",
+      "code_revoked": "Door code no longer counts",
       "checked_in": "Checked in",
       "checked_out": "Checked out",
       "messageSent": "Message sent",
@@ -1973,7 +1966,17 @@
       "no_show": "Did not come",
       "told_no_show": "{channel} told about the no-show",
       "told_invalid_card": "{channel} told that the card does not work",
-      "told_cancel_invalid_card": "{channel} asked to cancel because of the card"
+      "told_cancel_invalid_card": "{channel} asked to cancel because of the card",
+      "code_set": "Code put on the door",
+      "gone": {
+        "cancelled": "the stay was cancelled",
+        "no_show": "nobody came",
+        "room_changed": "another room",
+        "dates_changed": "other dates",
+        "by_hand": "your team gave this guest another one",
+        "code_changed": "the place has another code",
+        "way_changed": "guests get in another way now"
+      }
     },
     "turnover": {
       "title": "Turnover",
@@ -2097,7 +2100,7 @@
         "listed": "Guests listed",
         "id": "ID",
         "balance": "Balance",
-        "code": "Door code"
+        "code": "Getting in"
       },
       "empty": "Nobody arrives in the next seven days.",
       "form": {
@@ -2106,11 +2109,6 @@
       },
       "listedOf": "{listed} of {expected}",
       "idOnFile": "On file",
-      "code": {
-        "sent": "Sent",
-        "ready": "Code ready {when}",
-        "notIssued": "Not issued"
-      },
       "fill": {
         "title": "What guests fill in",
         "lead": "Asked in the guest portal, linked from the confirmation and from your reminders. Takes about two minutes.",
@@ -2138,7 +2136,8 @@
         "export": "Registration export",
         "exportValue": "A CSV of the named guests for the next seven days; filing with SEF or Alloggiati is not connected."
       },
-      "reminderBody": "Hi {name}, before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}"
+      "reminderBody": "Hi {name}, before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}",
+      "codeFrom": "{state}, from {when}"
     },
     "errors": {
       "checkFields": "Check the fields marked below.",
@@ -2413,7 +2412,8 @@
     "direct": "Direct",
     "matchRooms": "Match rooms",
     "noRoomToGive": "{place} has no room with a rate plan yet.",
-    "addRoom": "Add a room"
+    "addRoom": "Add a room",
+    "leavesCode": "Their own code still opens the door until somebody takes it off: it goes on your list."
   },
   "operations": {
     "title": "Turnover board",
@@ -2664,7 +2664,9 @@
     "errors": {
       "taskGone": "This task was removed by the office.",
       "notYours": "This task is assigned to someone else now.",
-      "checklist": "Still to do: {items}."
+      "checklist": "Still to do: {items}.",
+      "code": "The next guest’s code is not on the door yet: {code}.",
+      "codeGone": "The next guest needs no code from you any more."
     },
     "way": "about {n} min from the place before",
     "dayBefore": "The day before",
@@ -2705,6 +2707,20 @@
       "title": "Settings",
       "back": "Back to my day",
       "account": "Your account"
+    },
+    "door": {
+      "title": "How you get in",
+      "front": "the door",
+      "room": "the room’s door",
+      "keyBox": "the key box",
+      "next": "For the next guest, {day}",
+      "setOnDoor": "Set this code on the door:",
+      "setOnBox": "Set this code on the key box, with the key inside:",
+      "doorSet": "It is set, and it opens",
+      "boxSet": "It is set, and the key is inside",
+      "cannot": "I cannot set it",
+      "officeKnows": "The office knows, and takes care of it.",
+      "problem": "The next guest’s code {code} could not be set on the door."
     }
   },
   "inbox": {
@@ -3871,10 +3887,9 @@
     "linkInvalid": "This link is invalid or has expired.",
     "reference": "Reference",
     "status": "Status",
-    "access": "Door code",
-    "accessHidden": "Appears here from {when}.",
-    "accessCode": "Door code",
-    "accessValid": "Valid {from} to {to}",
+    "access": "Getting in",
+    "accessHidden": "Your code appears here from {when}.",
+    "accessValid": "Opens from {from} to {to}",
     "houseManual": "Arrival instructions and house manual",
     "preCheckin": "Online check-in",
     "arrivalTime": "Arrival time",
@@ -3914,7 +3929,7 @@
     "messageHost": "Message {host}",
     "directions": "Directions",
     "addToCalendar": "Add to calendar",
-    "accessNone": "No door code for this stay; your host will tell you how to get in.",
+    "accessNone": "Your host will tell you how to get in.",
     "beforeArrive": "Before you arrive",
     "preCheckinHint": "Tell us when you arrive and who is coming. Two minutes, and check-in is quicker.",
     "checkOutTitle": "Check-out",
@@ -3940,7 +3955,15 @@
     "payNowNamed": "Pay {amount} now",
     "extraForStay": "{total} for your stay ({price})",
     "cancelBack": "{amount} goes back to your card.",
-    "callHost": "Call <n>{phone}</n>"
+    "callHost": "Call <n>{phone}</n>",
+    "accessMetHidden": "Who lets you in, and where, appears here from {when}.",
+    "accessWaiting": "Your code is not ready yet. It appears here as soon as it opens the door. Is it still missing shortly before you arrive? Write to your host.",
+    "accessMet": "Somebody lets you in",
+    "frontDoor": "Front door",
+    "keyBox": "Key box",
+    "roomNo": "Room {room}",
+    "whoStays": "Who is staying",
+    "whoStaysHint": "Your host still needs the name of everybody who stays."
   },
   "engine": {
     "title": "Booking site",
@@ -4371,7 +4394,8 @@
     "owner": "Add an owner",
     "template": "Save an answer you often give",
     "automation": "Switch on your automatic messages",
-    "crew": "Add a cleaning crew"
+    "crew": "Add a cleaning crew",
+    "doors": "Say how your guests get in"
   },
   "payments": {
     "title": "Payment rules",
@@ -4391,7 +4415,6 @@
     "properties": "Properties",
     "allProperties": "All properties",
     "channels": "Channels",
-    "allChannels": "All channels",
     "direct": "Direct bookings",
     "enabled": "Active",
     "save": "Save",
@@ -4707,7 +4730,7 @@
       "stripe_billing": "Your own subscription. Only on the hosted version: running it yourself is free.",
       "mail": "Confirmations, statements, scheduled reports and the guest's link to their page.",
       "pricing": "Prices worked out elsewhere, within limits you set and with a trial run first. Works with their CSV export.",
-      "locks": "Door codes per stay. Today you set the codes by hand; a lock maker comes as a plugin.",
+      "locks": "Every guest gets a code with their booking, and you or whoever cleans puts it on the door: any keypad, key box or lock app will do. No lock is steered directly yet.",
       "assistant": "Writes replies from your calendar, booking and guide, changes their tone and translates. Off until you connect it; names, codes and phone numbers never leave. A self-hosted install can use its own model instead.",
       "plugins": "Signed deliveries of the events you choose, tried again when they fail, so anything you run can react to a booking.",
       "whatsapp": "Messages with guests on your own business number, in the same inbox as the channels.",
@@ -4723,7 +4746,7 @@
       "stripe_billing": "Stripe Billing (your subscription)",
       "mail": "Email (SMTP or Resend)",
       "pricing": "Pricing engines (PriceLabs, Wheelhouse)",
-      "locks": "Smart locks (Nuki, TTLock, Igloohome)",
+      "locks": "Door codes, for any lock",
       "assistant": "Claude in your inbox (your own key)",
       "plugins": "Your own code (webhooks)",
       "guest_registration": "Guest registration (Alloggiati, SES, AIMA)",
@@ -5057,7 +5080,8 @@
     "noAccessTitle": "There is nothing here for you any more",
     "noAccessBody": "Your access to this organization has ended. If that is a mistake, ask the person who runs it to invite you again.",
     "signOut": "Sign out",
-    "openOrg": "Open {name}"
+    "openOrg": "Open {name}",
+    "close": "Close"
   },
   "smartPricing": {
     "title": "Smart pricing",
@@ -5640,7 +5664,14 @@
       "needs_details": "You need their company details first.",
       "problem": "Something is wrong at the property.",
       "problem_guide": "Your guide says what to try first.",
-      "night_preparation": "Free on {date}, but you keep it between stays."
+      "night_preparation": "Free on {date}, but you keep it between stays.",
+      "door_code": "The door knows their code: {codes}.",
+      "let_in": "Somebody lets this guest in.",
+      "way_in_early": "They get their code shortly before they arrive.",
+      "code_not_set": "The door does not know their code yet.",
+      "stay_over": "This stay is over.",
+      "stay_no_show": "You marked this guest as a no-show.",
+      "stay_cancelled": "This reservation is cancelled."
     },
     "openGuide": "Open the guide",
     "writeGuide": "Write it in the guide",
@@ -5676,7 +5707,10 @@
       "problem_now": "Say you are on it",
       "problem_seen": "Say someone is coming",
       "will_answer": "Say you will get back to them",
-      "problem_try": "Send the fix from your guide"
+      "problem_try": "Send the fix from your guide",
+      "your_code": "Send the code",
+      "code_again": "Send the code again",
+      "way_later": "Say they will hear in time"
     },
     "report": {
       "open": "Create a repair job",
@@ -5754,8 +5788,8 @@
     "remembered": "Remembered for every guest.",
     "notWritten": "The reply was sent, but the booking was not changed. Set the hours beside the conversation.",
     "sending": "Sending…",
-    "sendToVia": "Send to {name} via {channel}",
-    "scheduleVia": "Schedule for {name} via {channel}",
+    "sendToVia": "Send to {name} {mail, select, yes {by email} other {via {channel}}}",
+    "scheduleVia": "Schedule for {name} {mail, select, yes {by email} other {via {channel}}}",
     "noteHint": "Internal notes are never sent to the guest. They stay with your team.",
     "saveNote": "Save internal note",
     "savingNote": "Saving…",
@@ -6180,10 +6214,6 @@
         "now": "Being cleaned",
         "who": "{name} cleans {from} to {to}",
         "nobody": "Nobody cleans it yet"
-      },
-      "code": {
-        "sent": "Code sent",
-        "made": "Code not sent yet"
       },
       "form": "Form done",
       "due": "{amount} due",
@@ -6683,6 +6713,13 @@
       "city": "{city} ({count})",
       "nothing": "Nothing set",
       "save": "Save for {count, plural, one {# place} other {# places}}"
+    },
+    "languages": {
+      "label": "Languages",
+      "add": "Add a language",
+      "remove": "Leave out {language}",
+      "reads": "Guests read their own language when it is here, otherwise {fallback}.",
+      "readsOne": "Everybody reads it in {language}. Add the languages your guests speak."
     }
   },
   "rulesPage": {
@@ -7294,8 +7331,8 @@
       "booking_confirmed": "As soon as they book",
       "booking_cancelled": "When a booking is cancelled",
       "before_arrival": "{n, plural, =0 {On the day of arrival} one {The day before arrival} other {# days before arrival}}, {time}",
-      "access_window": "{n, plural, =0 {On the day of arrival} one {The day before arrival} other {# days before arrival}}, {time}, once there is a door code",
-      "access_open": "24 hours before the door code works",
+      "access_window": "{n, plural, =0 {On the day of arrival} one {The day before arrival} other {# days before arrival}}, {time}, once they can get in",
+      "access_open": "24 hours before they can get in",
       "place_ready": "When the place is ready before check-in time",
       "checked_in": "When their arrival is noted",
       "after_arrival": "{n, plural, one {The day after arrival} other {# days after arrival}}, {time}",
@@ -7350,9 +7387,11 @@
       "asked": "Its moment was {when}. You are asked about this guest when you switch it on"
     },
     "expects": {
-      "no_code": "Goes out as soon as there is a door code",
       "not_checked_in": "Goes out when their arrival is noted",
-      "not_ready": "Goes out if the place is ready early"
+      "not_ready": "Goes out if the place is ready early",
+      "no_way_in": "Goes out once you have said how guests get in",
+      "no_room": "Goes out once they have a room",
+      "code_not_set": "Goes out once the door knows their code"
     },
     "holds": {
       "stopped": "On hold: this place sends nothing by itself",
@@ -7376,9 +7415,11 @@
       "nothing_to_pay": "There is nothing left to pay",
       "by_hand": "Left out by hand",
       "error": "It could not be written",
-      "no_code": "There was no door code",
       "not_checked_in": "Nobody noted their arrival",
-      "not_ready": "The place was not ready early"
+      "not_ready": "The place was not ready early",
+      "no_way_in": "Nobody had said how guests get in",
+      "no_room": "They had no room yet",
+      "code_not_set": "The door never learnt their code"
     },
     "late": {
       "stopped": "Too late: the place sent nothing by itself then",
@@ -7527,11 +7568,6 @@
       "freeAfter": "Only if the night after their stay is free",
       "freeHint": "Checked against the calendar right before it goes out.",
       "text": "What it says",
-      "languages": "Languages",
-      "addLanguage": "Add a language",
-      "removeLanguage": "Leave out {language}",
-      "reads": "Guests read it in their own language when it is here, otherwise in {fallback}.",
-      "readsOne": "Everybody reads it in {language}. Add the languages your guests speak.",
       "placeholder": "Hi {name},",
       "insert": "Fill in for each guest",
       "search": "Find: door code, parking…",
@@ -7595,5 +7631,213 @@
       "nobody": "Nobody in the next weeks.",
       "failed": "That did not work. Try again."
     }
+  },
+  "wayIn": {
+    "title": "How guests get in",
+    "lead": "Say it once for each place. Guests are told when it is time: in your message, and on their page.",
+    "teller": {
+      "on": "Your message <a>{name}</a> tells guests their code.",
+      "off": "No message tells guests their code: “{name}” is switched off.",
+      "none": "No message tells guests their code yet, so they would have to ask you for it.",
+      "switch": "Go to the message",
+      "add": "Add the message"
+    },
+    "unsaid": "{n, plural, one {# place where nobody has said it yet} other {# places where nobody has said it yet}}",
+    "said": "Said",
+    "none": "Guests are told nothing, and have to ask you.",
+    "say": "Say how",
+    "sayOf": "Say how guests get into {place}",
+    "change": "Change",
+    "changeOf": "Change how guests get into {place}",
+    "how": "How do guests get in?",
+    "ways": {
+      "fixed": "The same code for everybody",
+      "per_guest": "A new code for each guest",
+      "met": "Somebody lets them in"
+    },
+    "wayHint": {
+      "fixed": "A keypad or a key box with one code, until you change it.",
+      "per_guest": "We make one for every stay. The guest is told it once the door knows it.",
+      "met": "You meet them, or there is a reception."
+    },
+    "opens": "What it opens",
+    "opensWhat": {
+      "door": "The door",
+      "key_box": "A key box"
+    },
+    "code": "The code",
+    "newCode": "The new code",
+    "codeExample": "For example 4718",
+    "changeCode": "Another code",
+    "keepCode": "Keep the old one",
+    "problem": {
+      "empty": "Type the code.",
+      "short": "A code has at least two signs.",
+      "long": "A code has at most twelve signs. The rest belongs in your words to the guest.",
+      "signs": "A code is made of letters, digits and # * + -."
+    },
+    "holders": "Already told a code, and still coming or staying: {names}.",
+    "andMore": "{n} more",
+    "holdersTold": "Your message “{name}” tells them what is new by itself.",
+    "holdersAlone": "No message tells them what is new: write to them yourself.",
+    "digits": "How many digits",
+    "digitsHint": "Six fit most locks, and Nuki takes no other number. We never use a zero.",
+    "setter": "Who puts it on the door",
+    "setters": {
+      "office": "You, in the lock's app",
+      "cleaner": "Whoever cleans before the guest"
+    },
+    "setterHint": {
+      "office": "The app keeps a code for each guest, with its days. We list the ones to type in, here and on Today.",
+      "cleaner": "The keypad or key box knows one code at a time. The next one is on the cleaner's phone, and the clean is not done without it."
+    },
+    "setterShared": "Guests of several rooms come through this door, so it has to know all their codes at once. That takes a lock with an app.",
+    "notes": "What guests are told",
+    "notesIn": "What guests are told, {language}",
+    "notesHint": {
+      "code": "Where the door or the key box is, and how it works. Leave the code out: we add it.",
+      "met": "Who lets them in, where, and whom to call when they are late."
+    },
+    "notesExample": {
+      "door": "The keypad is to the right of the blue door. Type the code, then press the key sign.",
+      "key_box": "The key box hangs behind the plant pot next to the door. Turn the wheels to the code and pull the lid down.",
+      "met": "Joana waits for you at the door. If you are late, call +351 912 345 678."
+    },
+    "notesCode": "The code stands in your words. Leave it out: we add it, and it changes when the code does.",
+    "notesNeeded": "Say who lets them in, and where.",
+    "noNote": "Guests are not told where it is.",
+    "rooms": "Do the rooms have a code of their own?",
+    "roomsWay": {
+      "none": "No",
+      "fixed": "Always the same",
+      "per_guest": "New for each guest"
+    },
+    "roomsEmpty": "Leave out the rooms that have none.",
+    "roomCode": "Code of {room}",
+    "roomWhere": "Where to find {room}",
+    "roomWhereExample": "Second floor, on the left",
+    "roomsOwn": "{n} of {total} rooms have a code of their own",
+    "roomsNew": "Each room has a new one for every guest",
+    "staff": "Only for your own people",
+    "staffHint": "Read on the day by whoever cleans or repairs here: where the spare key is, how to switch the alarm off.",
+    "since": "The same since {date}",
+    "told": "{n, plural, =0 {no guest has had it yet} one {# guest has had it} other {# guests have had it}}",
+    "by": {
+      "office": "{n} digits, typed into the lock's app by you",
+      "cleaner": "{n} digits, {opens, select, key_box {set on the key box} other {put on the door}} with the clean"
+    },
+    "forget": "Remove this way in",
+    "forgetHint": "Guests are told nothing any more, and have to ask you.",
+    "saveNext": "Save and next place",
+    "gone": "{place}: nobody says any more how guests get in.",
+    "part": {
+      "way": "How guests get in",
+      "both": "How guests get in, and what they are told",
+      "notes": "What guests are told",
+      "staff": "The note for your own people"
+    },
+    "search": "Search places",
+    "savedNext": "{place} is saved. Next:",
+    "forgetSure": "Remove the way into {place}?",
+    "roomNone": "Left empty: this room has no code of its own then.",
+    "roomSees": "New for each guest",
+    "missing": "Something is still missing: look at the marked parts.",
+    "spreadNote": "Codes are never copied: a place with one code for everybody keeps its own.",
+    "staffHas": "a note for your own people",
+    "roomsWayHint": {
+      "fixed": "Guests are told both: the front door's, then their room's.",
+      "per_guest": "We make one for the room with every stay. Guests are told both."
+    },
+    "roomsList": {
+      "fixed": "The rooms' codes, and where the rooms are",
+      "per_guest": "Where the rooms are"
+    }
+  },
+  "doors": {
+    "title": "To do at the doors",
+    "lead": "Guests are told their code once you have said that it is on the door.",
+    "code": "Code",
+    "show": "Show",
+    "showOf": "Show the code: {what}",
+    "hide": "Hide",
+    "copy": "Copy",
+    "copied": "Copied",
+    "failed": "That did not work. Please try again.",
+    "somebody": "a guest",
+    "arrives": "arrives {when}",
+    "set": "{opens, select, key_box {Set the key box} other {Put it on the door}}",
+    "setOf": "Put the code of {guest} on the door",
+    "newHours": "New hours",
+    "titleOf": "Code for {guest}",
+    "how": {
+      "app": "Type it into the lock's app, with these hours.",
+      "hours": "The lock knows this code already. Only its hours are new.",
+      "door": "{opens, select, key_box {Set the key box to it, in place of the code it has now, and put the key back inside.} other {Put it on the door in place of the one that is there now.}}"
+    },
+    "from": "From",
+    "until": "Until",
+    "clock": "Hours at {place}.",
+    "isOn": "{opens, select, key_box {The key box is set} other {It is on the door}}",
+    "later": "Later",
+    "saidOn": "The door knows the code of {guest} now.",
+    "offTitle": "Still opens, though nobody needs it",
+    "offOf": "no longer needed by {guest}",
+    "off": "It is off the door",
+    "saidOff": "Noted: that code opens nothing any more.",
+    "withClean": "{n, plural, one {# more is} other {# more are}} put on the door with the clean before the guest.",
+    "front": "Front door",
+    "keyBox": "Key box",
+    "covered": "Covered code, it ends in {end}",
+    "at": "Door",
+    "state": {
+      "met": "Met at the door",
+      "told": "Code sent",
+      "ready": "Code ready",
+      "not_set": "Code not on the door yet",
+      "no_room": "Room first, then the code",
+      "none": "No way in yet"
+    },
+    "stay": {
+      "label": "Getting in",
+      "title": "How {guest} gets in",
+      "open": "Details",
+      "openOf": "Details: how {guest} gets in",
+      "close": "Close",
+      "closed": "Nothing opens for this stay any more.",
+      "say": {
+        "met": "Somebody lets them in. What you wrote about it stands on their page and in your message.",
+        "told": "They have been told their code.",
+        "ready": "The door knows the code. They are told it when it is time.",
+        "not_set": "They are not told their code before the door knows it.",
+        "no_room": "Rooms here have a code of their own. Give this stay a room, and the code follows.",
+        "none": "Nobody has said yet how guests get into {place}, so they are told nothing."
+      },
+      "since": "{opens, select, key_box {On the key box} other {On the door}} since {when}",
+      "notYet": "{opens, select, key_box {Key box not set yet} other {Not on the door yet}}",
+      "everybody": "The same for everybody",
+      "hand": "For this guest only",
+      "works": "Works from {from} to {until}",
+      "another": "Another code",
+      "anotherOf": "Another code: {what}",
+      "make": "Make a new one",
+      "makeSure": "The code there is now stops counting. The new one has to be put on the door before this guest is told it.",
+      "usual": "Back to the usual way",
+      "usualSure": "This guest then gets in like everybody else here.",
+      "give": "Give this guest a code",
+      "only": "A code for this guest only",
+      "already": "The door knows it already",
+      "alreadyHint": "Otherwise it goes on the list of codes to put on the doors.",
+      "saved": "{guest}: there is another code now.",
+      "place": "How guests get into {place}",
+      "back": "Not now"
+    },
+    "problem": {
+      "empty": "Type the code.",
+      "short": "A code has at least two signs.",
+      "long": "A code has at most twelve signs.",
+      "signs": "A code is made of letters, digits and # * + -."
+    },
+    "more": "Show {n} more, until {day}",
+    "room": "Room {room}"
   }
 }

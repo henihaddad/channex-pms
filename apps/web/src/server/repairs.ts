@@ -21,6 +21,7 @@ import { forbidden, Refusal } from "./errors";
 import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
 import { blockRoom } from "./rooms";
+import { waysThere, type WayThere } from "./staff-ways";
 import { whoAmI, type Person } from "./today/week";
 import type { ActorCtx } from "./with-permission";
 
@@ -241,11 +242,19 @@ export type MyRepair = Pick<
   | "costMinor"
   | "stays"
   | "createdAt"
->;
+> & {
+  /** How to get in, while it is still to be repaired (OPS-17). */
+  waysIn: WayThere[];
+};
 
 /** What the person asking has to repair, and what they finished since yesterday. */
 export async function myRepairs(ctx: ActorCtx): Promise<MyRepair[]> {
-  return (await repairs(ctx).of(ctx.userId)).map((r) => ({
+  const mine = await repairs(ctx).of(ctx.userId);
+  const waysTo = await waysThere(
+    ctx,
+    mine.filter((r) => r.state !== "closed"),
+  );
+  return mine.map((r) => ({
     id: r.id,
     propertyTitle: r.propertyTitle,
     unitName: r.unitName,
@@ -259,6 +268,7 @@ export async function myRepairs(ctx: ActorCtx): Promise<MyRepair[]> {
     costMinor: r.costMinor,
     stays: r.stays,
     createdAt: r.createdAt,
+    waysIn: r.state === "closed" ? [] : waysTo(r),
   }));
 }
 

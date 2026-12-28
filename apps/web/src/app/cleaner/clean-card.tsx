@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
-import { Directions, FOCUS, TAP } from "./phone";
+import { Directions, FOCUS, GetIn, NextCode, TAP } from "./phone";
 import type { Task } from "./kept";
 
 /**
@@ -26,12 +26,15 @@ export function CleanCard({
   task,
   onStep,
   onTicks,
+  onCode,
   onProblem,
 }: {
   task: Task;
   onStep: (step: CleanStep) => void;
   /** Ticks stay on the phone until the clean is done. */
   onTicks: (progress: Task["progress"]) => void;
+  /** The office hears of the next guest's code at once: the guest is told it from then on. */
+  onCode: (codeId: string, set: boolean) => void;
   onProblem: (description: string) => void;
 }) {
   const t = useTranslations("cleaner");
@@ -78,8 +81,20 @@ export function CleanCard({
     const p = task.progress.find((x) => x.key === c.key);
     return Boolean(p?.done && (!c.requiresPhoto || p.photoRef));
   };
-  const done = task.checklist.filter(complete).length;
-  const left = task.checklist.length - done;
+  // the next guest's code is one more thing on the list, wherever this clean puts it on the door
+  const code = task.nextCode;
+  const ticked = (key: string) => task.progress.find((p) => p.key === key)?.done;
+  const codeState = !code
+    ? null
+    : ticked(`nocode:${code.codeId}`)
+      ? "cannot"
+      : (ticked(`code:${code.codeId}`) ?? code.set)
+        ? "set"
+        : "open";
+  const total = task.checklist.length + (code ? 1 : 0);
+  const done =
+    task.checklist.filter(complete).length + (codeState !== null && codeState !== "open" ? 1 : 0);
+  const left = total - done;
   const needed = task.progress
     .filter((p) => p.key.startsWith("restock:") && p.done)
     .map((p) => p.key.slice(8));
@@ -100,10 +115,8 @@ export function CleanCard({
               ? t("from", { time: task.windowFrom })
               : `${task.windowFrom}–${task.windowTo}`}
           </span>
-          {task.checklist.length ? (
-            <span className="font-medium text-background">
-              {t("progress", { done, total: task.checklist.length })}
-            </span>
+          {total ? (
+            <span className="font-medium text-background">{t("progress", { done, total })}</span>
           ) : null}
         </div>
         <h3 className="mt-1 text-xl font-bold">
@@ -133,6 +146,7 @@ export function CleanCard({
             </p>
           </div>
         ) : null}
+        <GetIn ways={task.waysIn} />
         {task.state === "assigned" ? (
           <Button
             className="w-full"
@@ -202,6 +216,23 @@ export function CleanCard({
                 );
               })}
             </ul>
+            {code && codeState ? (
+              <NextCode
+                code={code.code}
+                opens={code.opens}
+                arrives={day(code.arrivalDate, locale)}
+                state={codeState}
+                onSet={(set) => {
+                  const key = `code:${code.codeId}`;
+                  onTicks([...task.progress.filter((p) => p.key !== key), { key, done: set }]);
+                  onCode(code.codeId, set);
+                }}
+                onCannot={() => {
+                  toggle(`nocode:${code.codeId}`);
+                  onProblem(t("door.problem", { code: code.code }));
+                }}
+              />
+            ) : null}
             <div className="rounded-card border border-default p-3">
               <p className="font-semibold">{t("restockTitle")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -293,9 +324,7 @@ export function CleanCard({
               data-testid="done"
               disabled={left > 0}
             >
-              {left > 0
-                ? t("markCleanLeft", { left, total: task.checklist.length })
-                : t("markClean")}
+              {left > 0 ? t("markCleanLeft", { left, total }) : t("markClean")}
             </Button>
           </>
         ) : null}

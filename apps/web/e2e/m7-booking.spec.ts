@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
+import { hydrated } from "./sample";
 import { pickOption, fillDate } from "./ui";
 
 /**
  * M7 exit (spec 15, spec 10): a commission-free booking flows end to end. The
- * manager turns the direct channel on, adds a promo code and an extra; a guest
- * searches with keyboard only, holds a room (OTA availability drops at once),
- * gets declined, pays, is confirmed and mailed an .ics and a portal link; the door
- * code is issued at confirm and revealed in the portal only inside the window;
+ * manager turns the direct channel on, adds a promo code and an extra, and says
+ * how guests get in; a guest searches with keyboard only, holds a room (OTA
+ * availability drops at once), gets declined, pays, is confirmed and mailed an .ics
+ * and a portal link; the code is on the reservation from the first moment and in
+ * the portal only when it is time;
  * a portal message lands in the inbox; a second hold expires and gives the room
  * back; the booking shows up on the owner's statement; the widget script and the
  * embed page serve; the storefront meets the LCP budget on an idle machine.
@@ -74,6 +76,17 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await expect(page.getByTestId("engine-prices")).toContainText("€2");
   await page.goto("/booking-engine");
   await expect(page.getByTestId("engine-row")).toHaveAttribute("data-enabled", "1");
+
+  // how guests get in: a key box, with one code for everybody
+  await page.goto(`/properties/getting-in?propertyId=${propertyId}`);
+  const way = page.getByTestId("way-editor");
+  await hydrated(way.getByTestId("ways").getByRole("radio").first());
+  await way.getByRole("radio", { name: "The same code for everybody" }).check();
+  await way.getByTestId("opens").getByRole("radio", { name: "A key box" }).check({ force: true });
+  await way.getByLabel("The code").fill("2749");
+  await way.getByTestId("way-notes").fill("The key box hangs to the left of the door.");
+  await way.getByTestId("save-way").click();
+  await expect(page.getByTestId("way-place")).toHaveAttribute("data-way", "fixed");
 
   // the widget script and the framed page serve; the storefront stays inside the LCP budget
   const widget = await request.get("/widget.js");
@@ -159,18 +172,18 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await expect(guest.getByTestId("hold-until")).toContainText(/expired/);
   expect(await grid(arrival)).toBe(0);
 
-  // manager: one direct reservation, the door code issued at confirm
+  // manager: one direct reservation, and the door knows its code already
   await page.goto("/reservations");
   const row = page.locator('[data-testid="reservations-table"] tbody tr').first();
   await expect(row).toContainText(/direct/i);
   await row.getByRole("link").first().click();
   await expect(page.getByTestId("reservation-detail")).toBeVisible();
-  // issued at confirm: the masked credential is there to reveal, nobody clicked "issue"
-  await page
-    .getByRole("button", { name: /reveal/i })
-    .first()
-    .click();
-  await expect(page.getByTestId("revealed-code")).toBeVisible();
+  const doors = page.getByTestId("stay-doors");
+  await expect(doors).toHaveAttribute("data-state", "ready");
+  await expect(doors).not.toContainText("2749");
+  await hydrated(doors.getByTestId("show-code"));
+  await doors.getByTestId("show-code").click();
+  await expect(doors.getByTestId("covered-code")).toContainText("2749");
 
   // BE-7: the mail carries the .ics and the portal link; the portal hides the code until the window
   const mail = (await (
@@ -185,6 +198,7 @@ test("direct booking → OTA availability → door code → portal → owner sta
   );
   await expect(guest.getByTestId("guest-stay")).toBeVisible();
   await expect(guest.getByTestId("guest-access")).toHaveAttribute("data-state", "hidden");
+  expect(await guest.content()).not.toContain("2749");
   await expect(guest.getByTestId("guest-portal")).toContainText("lockbox");
   await guest.getByLabel("Arrival time").fill("18:30");
   await guest.getByTestId("save-precheckin").click();

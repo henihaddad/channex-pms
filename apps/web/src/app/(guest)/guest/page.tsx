@@ -1,13 +1,14 @@
 import type React from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { addressLine, icsFor, type Spot } from "@pms/core";
+import { addressLine, icsFor, isRoomNumber, type Spot } from "@pms/core";
 import { asSystem } from "@pms/db";
-import { guestPortal, takesPayments } from "@pms/jobs";
+import { guestPortal, takesPayments, type GuestAccess } from "@pms/jobs";
+import { readerLanguages } from "@/i18n/request";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { channelLabel, clock, day, daysFrom, exactMoney, money } from "@/lib/format";
+import { channelLabel, clock, colon, day, daysFrom, exactMoney, money } from "@/lib/format";
 import { chargeLabel } from "@/lib/stay-price";
 import { Logo } from "@/components/logo";
 import { Brand, HostColour, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
@@ -57,6 +58,99 @@ function localWhen(iso: string, timeZone: string, locale: string): string {
   }).format(new Date(iso));
 }
 
+/**
+ * How this guest gets in, from the day before (GUIDE-2): the code of every door they pass, or that
+ * somebody waits for them, and the host's own words on where to go. Gone once the stay is over.
+ */
+function WayIn({
+  access: a,
+  timezone,
+  locale,
+  t,
+}: {
+  access: GuestAccess;
+  timezone: string;
+  locale: string;
+  t: (key: string, values?: Record<string, string>) => string;
+}) {
+  if (a.state === "over") return null;
+  const small = "text-xs leading-relaxed text-rail-foreground";
+  return (
+    <div
+      className="flex w-full flex-col gap-2 rounded-2xl bg-white/[0.06] p-[18px] sm:w-[300px]"
+      data-testid="guest-access"
+      data-state={a.state}
+    >
+      <h2 className="text-[13px] font-normal text-rail-foreground">{t("access")}</h2>
+      {a.state === "none" ? (
+        <span className={small}>{t("accessNone")}</span>
+      ) : a.state === "revealed" ? (
+        <>
+          {a.met ? (
+            <strong className="font-display text-xl leading-tight font-bold text-accent-soft">
+              {t("accessMet")}
+            </strong>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {a.codes.map((c) => (
+                <li key={`${c.room ?? ""}${c.code}`} className="flex flex-col">
+                  {a.codes.length > 1 || c.opens === "key_box" ? (
+                    <bdi className="text-xs font-semibold text-white">
+                      {c.room === null
+                        ? t(c.opens === "key_box" ? "keyBox" : "frontDoor")
+                        : isRoomNumber(c.room)
+                          ? t("roomNo", { room: c.room })
+                          : c.room}
+                    </bdi>
+                  ) : null}
+                  <code
+                    dir="ltr"
+                    className="font-display text-[28px] font-bold tracking-[0.2em] wrap-anywhere text-accent-soft rtl:text-end"
+                    data-testid="door-code"
+                  >
+                    {c.code}
+                  </code>
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.note ? (
+            <p className="text-[13px] leading-relaxed whitespace-pre-line text-white" dir="auto">
+              {a.note}
+            </p>
+          ) : null}
+          {a.met ? null : (
+            <span className={small}>
+              {t("accessValid", {
+                from: localWhen(a.validFrom, timezone, locale),
+                to: localWhen(a.validTo, timezone, locale),
+              })}
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          {a.met ? null : (
+            <span
+              className="font-display text-[26px] tracking-[0.35em] text-accent-soft"
+              aria-hidden="true"
+            >
+              ••••
+            </span>
+          )}
+          <span className={small}>
+            {a.state === "waiting"
+              ? t("accessWaiting")
+              : t(a.met ? "accessMetHidden" : "accessHidden", {
+                  when: localWhen(a.opensAt, timezone, locale),
+                })}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Where the place is on OpenStreetMap: the spot the host marked, else a search for the address. */
 const mapLink = (address: string, spot: Spot | null): string =>
   spot
@@ -104,9 +198,9 @@ export default async function GuestPortalPage({
         </SiteMain>
       </>
     );
-  const c = await container();
+  const [c, reads] = await Promise.all([container(), readerLanguages()]);
   const [p, org] = await Promise.all([
-    asSystem(c.db.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId)),
+    asSystem(c.db.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId, reads)),
     orgBrand(guest.orgId, { bookingId: guest.bookingId }),
   ]);
   if (!p) redirect("/guest?error=invalid");
@@ -125,8 +219,16 @@ export default async function GuestPortalPage({
         : until === 0
           ? t("greetToday", { name: first })
           : today < p.departureDate
-            ? t("greetStaying", { name: first, date: day(p.departureDate, locale) })
+            ? // "… jusqu'au mer. 30 déc." ends with the month's own full stop
+              t("greetStaying", { name: first, date: day(p.departureDate, locale) }).replace(
+                "..",
+                ".",
+              )
             : t("greetAfter", { name: first });
+  // who has arrived is only asked for the names that are missing, who has left for nothing
+  const arrived = until < 0;
+  const asksForForm =
+    !cancelled && (!arrived || (today < p.departureDate && p.preCheckin.completedAt === null));
   const address = addressLine(p.property.address, locale);
   const ics = icsFor({
     bookingId: p.bookingId,
@@ -197,7 +299,7 @@ export default async function GuestPortalPage({
                     </span>
                   </a>
                 ) : null}
-                {address || p.property.spot ? (
+                {!cancelled && (address || p.property.spot) ? (
                   <a
                     href={mapLink(address, p.property.spot)}
                     rel="noopener noreferrer"
@@ -207,54 +309,21 @@ export default async function GuestPortalPage({
                     {t("directions")}
                   </a>
                 ) : null}
-                <a
-                  href={`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`}
-                  download={`${p.reference}.ics`}
-                  className={cn(pill, "border-white/25 text-white hover:bg-white/10 max-sm:hidden")}
-                >
-                  {t("addToCalendar")}
-                </a>
+                {cancelled ? null : (
+                  <a
+                    href={`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`}
+                    download={`${p.reference}.ics`}
+                    className={cn(
+                      pill,
+                      "border-white/25 text-white hover:bg-white/10 max-sm:hidden",
+                    )}
+                  >
+                    {t("addToCalendar")}
+                  </a>
+                )}
               </div>
             </div>
-            <div
-              className="flex w-full flex-col gap-2 rounded-2xl bg-white/[0.06] p-[18px] sm:w-[300px]"
-              data-testid="guest-access"
-              data-state={p.access.state}
-            >
-              <span className="text-[13px] text-rail-foreground">{t("accessCode")}</span>
-              {p.access.state === "revealed" ? (
-                <>
-                  <code
-                    className="font-display text-[28px] font-bold tracking-[0.2em] text-accent-soft"
-                    data-testid="door-code"
-                  >
-                    {p.access.code}
-                  </code>
-                  <span className="text-xs text-rail-foreground">
-                    {t("accessValid", {
-                      from: day(p.access.validFrom, locale),
-                      to: day(p.access.validTo, locale),
-                    })}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span
-                    className="font-display text-[26px] tracking-[0.35em] text-accent-soft"
-                    aria-hidden="true"
-                  >
-                    ••••#
-                  </span>
-                  <span className="text-xs leading-relaxed text-rail-foreground">
-                    {p.access.state === "hidden"
-                      ? t("accessHidden", {
-                          when: localWhen(p.access.opensAt, p.property.timezone, locale),
-                        })
-                      : t("accessNone")}
-                  </span>
-                </>
-              )}
-            </div>
+            <WayIn access={p.access} timezone={p.property.timezone} locale={locale} t={t} />
           </section>
 
           {cancelled ? (
@@ -267,9 +336,9 @@ export default async function GuestPortalPage({
 
           {/* before you arrive, then the guide the manager wrote */}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {!cancelled ? (
+            {asksForForm ? (
               <Tile
-                title={t("beforeArrive")}
+                title={t(arrived ? "whoStays" : "beforeArrive")}
                 className={
                   p.preCheckin.completedAt ? undefined : "border-warning/40 bg-warning-soft/60"
                 }
@@ -282,21 +351,30 @@ export default async function GuestPortalPage({
                     {t("preCheckinDone", { time: day(p.preCheckin.completedAt, locale) })}
                   </p>
                 ) : (
-                  <p className="text-[13px] text-muted">{t("preCheckinHint")}</p>
+                  <p className="text-[13px] text-muted">
+                    {t(arrived ? "whoStaysHint" : "preCheckinHint")}
+                  </p>
                 )}
                 <form action={savePreCheckinAction} className="mt-1 flex flex-col gap-2">
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      {t("arrivalTime")}
-                      <Input
-                        id="arrivalTime"
-                        name="arrivalTime"
-                        type="time"
-                        defaultValue={p.preCheckin.arrivalTime ?? ""}
-                        className="h-9"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
+                    {arrived ? null : (
+                      <label className="flex flex-col gap-1 text-xs font-semibold">
+                        {t("arrivalTime")}
+                        <Input
+                          id="arrivalTime"
+                          name="arrivalTime"
+                          type="time"
+                          defaultValue={p.preCheckin.arrivalTime ?? ""}
+                          className="h-9"
+                        />
+                      </label>
+                    )}
+                    <label
+                      className={cn(
+                        "flex flex-col gap-1 text-xs font-semibold",
+                        arrived && "col-span-2",
+                      )}
+                    >
                       {t("preferences")}
                       <Input
                         id="preferences"
@@ -337,7 +415,9 @@ export default async function GuestPortalPage({
               >
                 {Object.entries(section.fields).map(([field, value]) => (
                   <p key={field} className="text-[13px]">
-                    <span className="text-muted">{tg(`fields.${section.kind}_${field}`)}:</span>{" "}
+                    <span className="text-muted">
+                      {tg(`fields.${section.kind}_${field}`) + colon(locale)}
+                    </span>
                     <code className="rounded bg-background px-1.5 py-0.5">{value}</code>
                   </p>
                 ))}
@@ -355,7 +435,7 @@ export default async function GuestPortalPage({
                 </p>
               </Tile>
             ) : null}
-            {p.guide.some((section) => section.kind === "departure") ? null : (
+            {cancelled || p.guide.some((section) => section.kind === "departure") ? null : (
               <Tile title={t("checkOutTitle")}>
                 <p className="text-[13px] leading-relaxed text-muted">
                   {t("checkOutLine", {

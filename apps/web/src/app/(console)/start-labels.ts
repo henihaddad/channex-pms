@@ -31,6 +31,7 @@ export function startLabels(t: T): StartLabels {
       rates: t("rates"),
       engine: t("engine"),
       owner: t("owner"),
+      doors: t("doors"),
       template: t("template"),
       automation: t("automation"),
       crew: t("crew"),

@@ -36,13 +36,22 @@ export {
   type AriRealtimeMessage,
 } from "./realtime.js";
 export {
+  guestAccess,
+  planAccess,
+  replaceCode,
+  type AccessDeps,
+  type CodesPlanned,
+  type GuestAccess,
+  type OwnCode,
+} from "./access.js";
+export {
   nightlyCleans,
   planAllPlaces,
   planPlace,
   replanOperations,
+  followAgreedTimes,
   followRoomChange,
   type RoomChange,
-  issueCredential,
   escalateTurnovers,
   runDailyCloses,
   purgeCardMetadata,

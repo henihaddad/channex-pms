@@ -6,7 +6,16 @@ import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Button, Card, Checkbox, Dialog, EmptyState, LinkButton } from "@/components/ui";
 import { undoPrices } from "@/components/smart-pricing/undo";
-import { channelLabel, colon, day, elapsed, listed, money, nightsBetween } from "@/lib/format";
+import {
+  channelLabel,
+  colon,
+  day,
+  elapsed,
+  listed,
+  money,
+  nightsBetween,
+  commas,
+} from "@/lib/format";
 import { placeName } from "@/lib/place";
 import { useRemembered } from "@/lib/use-remembered";
 import type { EmptyPlace, TodayView, WaitingGuest } from "@/server/today";
@@ -164,8 +173,8 @@ export function NeedsYou({
         key={l.key}
         id={l.alert ? "alert" : l.key}
         tone="warning"
-        title={<span dir="auto">{l.title}</span>}
-        sub={l.sub ? <span dir="auto">{l.sub}</span> : null}
+        title={l.title}
+        sub={l.sub || null}
         actions={
           <LinkButton href={l.href} size="sm">
             {l.cta}
@@ -438,14 +447,12 @@ export function NeedsYou({
         id="prices"
         title={t("prices.title", { n: empty.nights })}
         sub={
-          <span dir="auto">
-            {empty.places.length > 2
-              ? t("prices.places", {
-                  first: empty.places.slice(0, 2).join(", "),
-                  n: empty.places.length - 2,
-                })
-              : listed(empty.places, locale)}
-          </span>
+          empty.places.length > 2
+            ? t("prices.places", {
+                first: commas(empty.places.slice(0, 2), locale),
+                n: empty.places.length - 2,
+              })
+            : listed(empty.places, locale)
         }
         error={failed["prices"]}
         open={open === "prices"}
@@ -510,7 +517,10 @@ export function NeedsYou({
       ? {
           key: "cleaners",
           label: t("cleaners.assign", { n: cleans.picks.length }),
-          sub: cleans.share.map((s) => `${s.name} ${String(s.n)}`).join(", "),
+          sub: commas(
+            cleans.share.map((s) => `${s.name} ${String(s.n)}`),
+            locale,
+          ),
           run: assignCleans,
         }
       : null,

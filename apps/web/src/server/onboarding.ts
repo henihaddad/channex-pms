@@ -29,6 +29,7 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
       templates: number;
       automations: number;
       crews: number;
+      ways: number;
     }>(
       tx,
       sql`select
@@ -40,7 +41,8 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
         (select count(*)::int from owner where org_id = ${orgId} and archived_at is null) as owners,
         (select count(*)::int from message_template where org_id = ${orgId} and archived_at is null) as templates,
         (select count(*)::int from automation_rule where org_id = ${orgId} and enabled and archived_at is null) as automations,
-        (select count(*)::int from crew where org_id = ${orgId} and archived_at is null) as crews`,
+        (select count(*)::int from crew where org_id = ${orgId} and archived_at is null) as crews,
+        (select count(*)::int from way_in where org_id = ${orgId}) as ways`,
     ),
   );
   const providerConfigured = Boolean(process.env.CHANNEX_API_KEY) || c.fake !== undefined;
@@ -72,6 +74,7 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
     {
       key: "automate",
       steps: [
+        { key: "doors", done: n(steps?.ways) > 0, href: "/properties/getting-in", minutes: 2 },
         { key: "template", done: n(steps?.templates) > 0, href: "/inbox/templates", minutes: 4 },
         {
           key: "automation",

@@ -43,7 +43,7 @@ Filters and views:
 | View | Definition |
 |---|---|
 | **Needs reply** *(default)* | Open, last message inbound, no staff reply since |
-| **Past target** | First-response due within 30 min, or already past the target |
+| **Past target** | Waiting longer than the target for a first response; a snoozed one is not |
 | **Assigned to me** | — |
 | **Unassigned** | Open with no assignee |
 | **Inquiries** | Threads with no booking (Airbnb pre-booking) |
@@ -91,7 +91,7 @@ internal note to a guest.** Therefore:
 - **MSG-3** Notes and guest replies are separate, visually distinct composers —
   different background colour, different label, different button text.
 - **MSG-4** The guest composer always names the recipient and channel on the send
-  button: "Send to Ana via Booking.com".
+  button: "Send to Ana via Booking.com", "Send to Henrik by email" for a guest who booked direct.
 - **MSG-5** Switching composer mode clears nothing and carries nothing over: each composer keeps
   its own words, so text written for a colleague cannot become text for a guest by a switch.
 - **MSG-6** Internal notes are never transmitted to any provider, enforced at the
@@ -123,6 +123,17 @@ finding the fact and writing it down again is the work; the product has all thre
   The recommended answers are already written in the reply box as one message, in the guest's
   language, with a greeting; pressing another answer rewrites that paragraph only. Once a person
   has typed, their words are never replaced: a chosen answer is added below them.
+- **MSG-29 "How do we get in?"** and "what is the code?" are answered from the way in
+  ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)), not from the guide's arrival
+  section alone, in the words guests use for it ("how do we get into the flat?", "will somebody meet
+  us?"), also when the same sentence names an hour of arrival. The answer gives the codes of the
+  guest's doors and the host's words, once it is time (GUIDE-2) and the door knows them (OPS-15);
+  before that it says when they come. "Code not on the door yet" is shown to the host, never to the
+  guest. Somebody who stands outside hears from a person first, with the code one press away.
+  Colleagues without the right to see codes read that the door knows one, covered, and get no reply
+  made of it. The code of the Wi-Fi is not a door's. A guest whose reservation is cancelled or marked
+  as a no-show gets no written answer about the place at all, and none by itself: the card says why
+  and links to the reservation, where a no-show who came after all is taken back.
 - **MSG-10** What the product does not know it does not invent. A question the guide does not
   answer links to the guide, because writing it once stops the question coming back; money,
   discounts, other dates and cancellations are the manager's, with "I will get back to you" as the
@@ -152,7 +163,10 @@ finding the fact and writing it down again is the work; the product has all thre
   them as words in brackets ("[Guest's first name]"), picked from a list that is searched by typing.
   Values are written as a person would write them in the message's language: "Monday,
   12 October 2026", "€1,240", the door code's hours on the clock of the place, the address as a
-  line. `{{booking.total}}` is everything the guest pays, fees and taxes included;
+  line. `{{access.code}}` is every code the guest needs, with what it opens where there is more
+  than one ("4718 (front door) and 2653 (room 102)"), and `{{unit.access_instructions}}` what the host
+  wrote about getting in; neither has a value before the door knows the codes (OPS-15).
+  `{{booking.total}}` is everything the guest pays, fees and taxes included;
   `{{booking.balance}}` is what they still owe the host, and has no value for a guest who paid
   the channel; `{{property.contact_phone}}` is the number of §9.5a.
 - **MSG-19 A message with a hole is never sent.** An automatic message, whatever starts it, waits
@@ -160,7 +174,7 @@ finding the fact and writing it down again is the work; the product has all thre
   mark (`{{guide.parking?}}`, "if any" on the page) is left out with its line instead. Raw braces
   never reach a guest, and nobody is greeted as "Guest".
 - **Several languages** — the text in the guest's language is picked by itself, with a manual
-  override.
+  override. Where a guest reads several, the first of them somebody has written in is taken.
 - **Guest guide variables** — every section of the property's guest guide
   ([10 §10.6b](./10-booking-engine.md)) is readable as `{{guide.<section>}}` and every
   structured field as `{{guide.<section>_<field>}}`, so a pre-arrival template answers the
@@ -257,7 +271,7 @@ it, and beside it the same guest's view, which follows every key pressed.
 |---|---|---|---|
 | Somebody books | `booking_confirmed` | at once | 2 days later |
 | 0 to 90 days before arrival | `before_arrival` | 3 days before at 10:00 to begin with; at once to whoever books after that | the arrival day is over, or they are in |
-| The way in | `access_window` | at the hour chosen, else 24 hours before the code opens the door, and again when the code changes | they have left |
+| The way in | `access_window` | at the hour chosen, else 24 hours before the code opens the door, once the door knows it; and again when the code or the dates change | they have left |
 | The place is ready early | `place_ready` | when the clean is done, not before 08:00 | check-in time |
 | Checked in | `checked_in` | at once | a day later |
 | 1 to 30 days after arrival | `after_arrival` | the next day at 10:00 | a day later |
@@ -285,7 +299,7 @@ before or after the stay is still free (an offer of one more night).
   answers (MSG-13) are answers, with their own limits. Whoever had a problem in the stay is not asked
   how lovely it was.
 - **AUTO-4 One message per guest and occasion**, however often anybody looks and however many workers
-  look at once. A stay with new dates gets the directions for the new ones, a door with a new code
+  look at once. A stay with new dates gets the directions and the code's hours for the new ones, a door with a new code
   tells it. Each message is labelled in the conversation with its name and version, and audited.
 - **AUTO-5 Nothing is switched on blind.** The guest's view is a real booking. A **trial run** asks
   what the message would have done in the last 30 days of real stays: how many would have got it, for

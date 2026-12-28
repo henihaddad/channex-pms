@@ -63,6 +63,7 @@ export default async function IntegrationsPage({
     pricing: usage.rateImports > 0,
     plugins: usage.plugins > 0,
     assistant: usage.assistants > 0,
+    locks: usage.waysIn > 0,
   };
   const stateOf = (i: IntegrationEntry): IntegrationState =>
     integrationState(i, { configured: configured[i.key], inUse: inUse[i.key] });

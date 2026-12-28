@@ -269,8 +269,18 @@ the guest gets (09 §9.5a).
   required, arrival time, preferences — feeding the front desk board and cutting
   arrival queues.
 - Purchase extras and upgrades.
-- **Access code reveal** at the configured time before arrival, plus arrival
-  instructions and house manual — the portal is how guests reach an empty flat.
+- **Getting in** ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)): from the
+  configured time before arrival the code of every door the guest passes with what it opens, or that
+  somebody lets them in, and the host's words about it; plus arrival instructions and house manual —
+  the portal is how guests reach an empty flat. Before that it says from when, on the clock of the
+  place. A code no door knows yet is not shown: the page says that it is not ready. After the stay
+  there is nothing there any more.
+- **In the reader's language**: the page, the guide and the words about getting in follow the
+  languages the reader's own device asks for, the first of them that was written, also ones the
+  product itself does not speak; then the language of the booking. A letter goes to the guest who
+  booked and is in theirs.
+- The check-in form is there until the day of arrival, and for somebody who has arrived only while
+  the names are missing.
 - Message the property (creating a `direct` thread in the unified inbox).
 - Self-service cancellation until the day of arrival, with the fee and what goes back shown before
   confirming; the money goes back to the card (PAY-9). A change of dates is asked for in a message,
@@ -287,8 +297,9 @@ send, and registrations to file (shown as "—" until a filing integration exist
 and the like are not connected). The table lists everyone arriving within seven days or in
 house: the form state (done, missing n guests, not started; a saved form with no names counts
 the booker), guests listed of guests expected, whether an ID is on file (the portal has no
-upload yet, so this reads "—"), the balance in words and the door code (code ready from its
-validity start, sent once delivered, not issued). Rows that still need the form are amber.
+upload yet, so this reads "—"), the balance in words and how they get in ("Code sent", "Code ready",
+"Code not on the door yet", "Room first, then the code", "Met at the door", "No way in yet"). Rows
+that still need the form are amber.
 **Send reminders · n** writes one staff message per unfinished arrival on the booking's thread,
 in the guest's language, with a fresh portal link (`message:send`). **Export registrations**
 downloads the named guests as CSV (`booking:read_pii`, audited). "What guests fill in" lists what
@@ -329,10 +340,14 @@ PMS can do about repetitive guest messages, and it needs no AI: the guide *is* t
   or a message, until the manager publishes it. Saving never publishes; a draft in the
   guest's language never shadows a published guide in another.
 - **GUIDE-2 — the Wi-Fi follows the door code.** A section marked sensitive (the Wi-Fi by
-  default) appears only once the access window is open — the window that reveals the code
-  (§10.6). A stay with no access credential uses the stay's own window instead, opening
-  `access_reveal_hours` before arrival and closing at departure, so the guest is never
-  left without the network.
+  default) appears only once the access window is open: `access_reveal_hours` before the code's
+  first hour, which is one hour before the arrival, until one hour after the departure. That window
+  belongs to the stay, not to a code, so it is the same where somebody meets the guests or nobody has
+  said how they get in: nobody is left without the network. Whether the *code* is shown in it depends
+  on the door (OPS-15). A stay that is off, cancelled or marked as a no-show, has no window, and its
+  guest reads nothing of the guide or the house manual any more, also not in an answer to a message:
+  hosts write the code of a key box into the open parts too, and it is still the code for the next
+  guest.
 - **The guide speaks in messages too.** Every section can be put into any saved reply or
   automatic message as `{{guide.<section>}}`, and every field as `{{guide.<section>_<field>}}`, so
   the message before arrival answers the question before it is asked. An unwritten section is
@@ -437,7 +452,7 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   `recovery_mailed_at`). Best-rate messaging against OTA parity is deferred.
 - **Guest portal (§10.6).** `guest_session` tokens from the confirmation mail, cookie `pms_guest`,
   the `withGuestSession` action wrapper (recognised by the handler build check). Pre-check-in
-  feeds `pre_checkin`; the door code is revealed `access_reveal_hours` before `valid_from`;
+  feeds `pre_checkin`; the way in is shown from `access_reveal_hours` before `valid_from` (`guestAccess`);
   messages land as inbound entries on the booking's `direct` thread; cancellation follows the
   property policy with the fee shown first and the card refunded through the provider.
   *Deferred:* ID upload, invoice download, the review link.

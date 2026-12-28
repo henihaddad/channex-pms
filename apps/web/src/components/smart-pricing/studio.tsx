@@ -25,6 +25,7 @@ import {
   Button,
   Card,
   Chip,
+  Choices,
   cn,
   Dialog,
   Input,
@@ -423,34 +424,16 @@ export function PricingStudio({ detail }: { detail: PricingDetail }) {
 
       <aside className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-4">
         <Card data-testid="pricing-controls" className="space-y-5">
-          <fieldset>
-            <legend className="text-sm font-bold">{t("strategy")}</legend>
-            <div className="mt-2.5 grid gap-1.5">
-              {PRICING_STRATEGIES.map((s) => (
-                <label
-                  key={s}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-accent",
-                    draft.strategy === s
-                      ? "border-accent bg-selected"
-                      : "border-border hover:border-border-control",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="strategy"
-                    checked={draft.strategy === s}
-                    onChange={() => change({ ...draft, strategy: s })}
-                    className="size-4 shrink-0 accent-accent"
-                  />
-                  <span className="min-w-0 text-sm">
-                    <span className="font-semibold">{t(`strategies.${s}`)}</span>
-                    <span className="block text-xs text-muted">{t(`strategyHint.${s}`)}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <Choices
+            label={t("strategy")}
+            value={draft.strategy}
+            onChange={(strategy) => change({ ...draft, strategy })}
+            options={PRICING_STRATEGIES.map((s) => ({
+              value: s,
+              label: t(`strategies.${s}`),
+              hint: t(`strategyHint.${s}`),
+            }))}
+          />
 
           <fieldset className="border-t border-border pt-4">
             <legend className="float-start mb-2.5 text-sm font-bold">{t("prices")}</legend>
@@ -730,7 +713,7 @@ function CopyDialog({
         </>
       }
     >
-      <div className="max-h-80 overflow-y-auto rounded-xl border border-border">
+      <div className="relative max-h-80 overflow-y-auto rounded-xl border border-border">
         <Pick
           checked={all}
           onChange={() => setChosen(all ? new Set() : new Set(others.map((o) => o.ratePlanId)))}

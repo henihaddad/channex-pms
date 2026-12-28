@@ -1,9 +1,12 @@
 import {
   checklistItems,
   createProperty,
+  credentialWindow,
+  guestCode,
   Id,
   ingestProperty,
   LocalDate,
+  localToInstant,
   READY_MADE,
   type AgreementTerms,
   type Id as IdT,
@@ -12,6 +15,7 @@ import {
 import {
   asSystem,
   BookingRepositoryPerCall,
+  DrizzleAccessRepository,
   DrizzleBookingEngineRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
@@ -25,12 +29,25 @@ import {
   rawRows,
   schema,
   sql,
+  withTenant,
   type Tx,
 } from "@pms/db";
 import { withIdMap, type FakeProvider } from "@pms/connectivity";
+import { planAccess } from "@pms/jobs";
 import { getTranslations } from "next-intl/server";
 import type { WebContainer } from "../container";
-import { GUESTS, GUIDE, LISTINGS, REVIEWS, THREADS, type ShowcaseListing } from "./data";
+import {
+  ARRIVAL,
+  DOORS,
+  GUESTS,
+  GUIDE,
+  LISTINGS,
+  REVIEWS,
+  STORY,
+  THREADS,
+  type ShowcaseListing,
+  type When,
+} from "./data";
 
 /**
  * A lived-in portfolio, in two steps with a provisioning run between them: the places, then the
@@ -152,7 +169,10 @@ export async function seedPlaces(
           id,
           "en",
           {
-            sections: Object.entries(GUIDE)
+            sections: Object.entries<(typeof GUIDE)[string]>({
+              arrival: { body: ARRIVAL[l.key]! },
+              ...GUIDE,
+            })
               .filter(([kind]) => l.key !== "chiado" || kind !== "parking")
               .map(([kind, v]) => ({
                 kind: kind as never,
@@ -167,7 +187,7 @@ export async function seedPlaces(
   return out;
 }
 
-interface PlacedProperty {
+export interface PlacedProperty {
   key: string;
   listing: ShowcaseListing;
   id: string;
@@ -185,9 +205,10 @@ interface PlacedProperty {
 }
 
 const OTA_NAME = { AirBNB: "AirBNB", BookingCom: "Booking.com", VRBO: "Vrbo" } as const;
-const COMMISSION_BPS = { AirBNB: 300, BookingCom: 1500, VRBO: 800 } as const;
+/** What they keep of a host whose calendar comes from connected software, at the end of 2026. */
+const COMMISSION_BPS = { AirBNB: 1550, BookingCom: 1500, VRBO: 1200 } as const;
 
-async function loadPlaces(c: WebContainer, orgId: string): Promise<PlacedProperty[]> {
+export async function loadPlaces(c: WebContainer, orgId: string): Promise<PlacedProperty[]> {
   return asSystem(c.db.db, orgId, async (tx) => {
     const repo = new DrizzlePropertyRepository(tx, orgId);
     const rows = await repo.list();
@@ -250,9 +271,24 @@ export async function seedPeople(
   const places = await loadPlaces(c, orgId);
   const today = c.clock.today("Europe/Lisbon");
   const nowMs = c.clock.now().epochMilliseconds;
-  const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * 60_000).toISOString();
+  const at = (when: When) => {
+    if (typeof when === "number") return new Date(nowMs - when * 60_000).toISOString();
+    const [days, time] = when.split(" ") as [string, string];
+    const date = today.plusDays(Number(days)).toString();
+    return new Date(localToInstant(date, time, "Europe/Lisbon")).toISOString();
+  };
   let bookings = 0;
   const r = rng(20261227);
+  // nobody is in two places at once, as far as the names go round
+  const about = new Set<string>();
+  const somebody = (day: number, language?: string) => {
+    const near = day > -6 && day < 7;
+    const speak = language ? GUESTS.filter((g) => g[3] === language) : GUESTS;
+    const fresh = speak.filter((g) => !about.has(g[1]));
+    const guest = pick(r, near && fresh.length > 0 ? fresh : speak);
+    if (near) about.add(guest[1]);
+    return guest;
+  };
 
   await asSystem(c.db.db, orgId, (tx) => seedConnections(tx, orgId, places, at(4)));
 
@@ -260,13 +296,16 @@ export async function seedPeople(
     for (const rt of p.roomTypes)
       for (let u = 0; u < rt.units.length; u++) {
         let day = -input.pastDays + Math.floor(r() * 4);
+        const story = STORY[p.key] ?? [];
         while (day < input.futureDays) {
           const date = today.plusDays(day);
-          if (r() > fillChance(p.listing.demand, day, date.month)) {
+          const told = story.find(([from]) => from === day);
+          const before = story.find(([from]) => from > day)?.[0] ?? Infinity;
+          if (!told && r() > fillChance(p.listing.demand, day, date.month)) {
             day += 1;
             continue;
           }
-          const nights = pick(r, STAY_LENGTHS);
+          const nights = told?.[1] ?? Math.min(pick(r, STAY_LENGTHS), before - day);
           const arrival = date;
           const days: Record<string, number> = {};
           for (let i = 0; i < nights; i++) {
@@ -275,7 +314,7 @@ export async function seedPeople(
           }
           const total = Object.values(days).reduce((a, b) => a + b, 0);
           const channel = pick(r, p.listing.channels);
-          const [name, surname, country, language] = pick(r, GUESTS);
+          const [name, surname, country, language] = somebody(day, told?.[2]);
           const lead = Math.max(1, Math.round(-Math.log(1 - r() * 0.98) * 26));
           // a stay still ahead was booked before now: its lead time is at least the wait to it
           const bookedAgo = Math.max(day <= 0 ? -day + lead : lead - day, 0);
@@ -302,7 +341,7 @@ export async function seedPeople(
             },
           });
           bookings += 1;
-          day += nights + (r() < 0.55 ? 0 : 1 + Math.floor(r() * 2));
+          day = Math.min(day + nights + (r() < 0.55 ? 0 : 1 + Math.floor(r() * 2)), before);
         }
       }
     fake.nowSource = () => new Date().toISOString();
@@ -326,17 +365,27 @@ export async function seedPeople(
         and payload->>'bookingId' in (select id::text from booking where departure_date < ${today.minusDays(3).toString()})`);
     await placeInUnits(tx, orgId, today.toString());
     await seedStayStates(tx, orgId, today.toString(), userId);
+    await seedForms(tx, c, orgId, today);
     await seedPayments(tx, orgId, today.toString(), userId);
   });
   const threads = await seedThreads(c, orgId, places, at, today.toString());
   const reviews = await seedReviews(c, orgId, places, at);
-  await asSystem(c.db.db, orgId, async (tx) => {
+  await asHost(c, orgId, userId, async (tx) => {
     await seedOwners(tx, c, orgId, userId, places, today);
     await seedOperations(tx, orgId, userId, places, today);
+    await seedDoors(tx, c, orgId, places, today);
     await seedMessagingLibrary(tx, c, orgId, userId);
   });
   return { bookings, threads, reviews };
 }
+
+/** What the host does by hand: a clean asked for, a code typed in, a repair given to somebody. */
+export const asHost = <T>(
+  c: WebContainer,
+  orgId: string,
+  userId: string,
+  run: (tx: Tx) => Promise<T>,
+): Promise<T> => withTenant(c.db.db, { orgId, actor: { type: "user", id: userId } }, run);
 
 async function seedConnections(tx: Tx, orgId: string, places: PlacedProperty[], syncedAt: string) {
   const ch = new DrizzleChannelRepository(tx, orgId);
@@ -422,6 +471,47 @@ async function seedStayStates(tx: Tx, orgId: string, today: string, userId: stri
     on conflict (booking_room_id) do nothing`);
 }
 
+/** Those who travel with the guests of the check-in forms. */
+const WITH_THEM = ["Alex", "Sam", "Robin", "Mika", "Noa", "Kim", "Toni"];
+
+/** Most guests of these days have filled in their check-in form; the later they come, the fewer. */
+async function seedForms(tx: Tx, c: WebContainer, orgId: string, today: LocalDate) {
+  const stays = await rawRows<{
+    id: string;
+    name: string;
+    surname: string;
+    adults: number;
+    ahead: number;
+  }>(
+    tx,
+    sql`select b.id, g.name_enc as name, g.surname_enc as surname, b.arrival_date - ${today.toString()}::date as ahead,
+          coalesce((select sum((br.occupancy->>'adults')::int) from booking_room br where br.booking_id = b.id), 1)::int as adults
+        from booking b join guest g on g.id = b.guest_id
+        where b.org_id = ${orgId} and b.status <> 'cancelled' and b.departure_date > ${today.toString()} and b.arrival_date <= ${today.plusDays(5).toString()}
+        order by b.arrival_date, b.id`,
+  );
+  const engine = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
+  for (const [i, s] of stays.entries()) {
+    // who is there has filled it in but for one, who comes this week every other
+    if (s.ahead < 0 ? i === 3 : i % (s.ahead < 2 ? 3 : 2) === 0) continue;
+    const [name, surname] = [await c.crypto.open(s.name), await c.crypto.open(s.surname)];
+    await engine.savePreCheckin(s.id, {
+      arrivalTime: ["16:30", "18:00", "19:30", "21:00"][i % 4]!,
+      idDocumentRef: null,
+      preferences: i % 5 === 0 ? "Two single beds, please, if that is possible." : null,
+      guests: Array.from({ length: s.adults }, (_, k) => ({
+        name: k === 0 ? name : WITH_THEM[(i + k) % WITH_THEM.length]!,
+        surname,
+      })),
+    });
+    const day = today.plusDays(Math.min(s.ahead, 0) - 1 - (i % 2)).toString();
+    const done = localToInstant(day, `${String(10 + (i % 10))}:24`, "Europe/Lisbon");
+    await tx.execute(
+      sql`update pre_checkin set completed_at = ${new Date(done).toISOString()}::timestamptz where booking_id = ${s.id}`,
+    );
+  }
+}
+
 /** Booking.com's guests pay at the place. The last few still owe, as on any real morning. */
 async function seedPayments(tx: Tx, orgId: string, today: string, userId: string) {
   const stays = await rawRows<{
@@ -468,7 +558,7 @@ async function seedThreads(
   c: WebContainer,
   orgId: string,
   places: PlacedProperty[],
-  at: (minutesAgo: number) => string,
+  at: (when: When) => string,
   today: string,
 ): Promise<number> {
   let n = 0;
@@ -477,8 +567,8 @@ async function seedThreads(
     if (!p) continue;
     await asSystem(c.db.db, orgId, async (tx) => {
       const where = {
-        in_house: sql`b.arrival_date <= ${today} and b.departure_date > ${today}`,
-        next: sql`b.arrival_date > ${today}`,
+        in_house: sql`b.arrival_date < ${today} and b.departure_date > ${today}`,
+        next: sql`b.arrival_date >= ${today}`,
         later: sql`b.arrival_date > ${today}::date + 10`,
         past: sql`b.departure_date < ${today}`,
         inquiry: sql`false`,
@@ -724,7 +814,7 @@ async function seedOperations(
         "Clean the kitchen and empty the fridge*",
         "Clean the bathroom, check the drains*",
         "Refill coffee, soap and paper",
-        "Keys back in the box, code changed",
+        "Every key back in its place",
       ],
     ],
     ["mid_stay", null, ["Fresh towels and bed linen", "Clean the bathroom", "Empty the bins"]],
@@ -743,8 +833,8 @@ async function seedOperations(
       });
   }
   for (const [key, days, type, notes] of [
-    ["chiado", 3, "deep", "The oven and the windows on the terrace side"],
-    ["cascais", 2, "inspection", "Guests come back who stayed in May: check the sofa bed"],
+    ["chiado", 7, "deep", "The oven and the windows on the terrace side"],
+    ["cascais", 3, "inspection", "They were here in May and come back: check the sofa bed"],
   ] as const) {
     const p = at(key);
     if (p)
@@ -760,10 +850,10 @@ async function seedOperations(
         crewId: null,
       });
   }
-  for (const [key, description, severity, category, state] of [
-    ["alfama", "No hot water: the boiler shows error E9", "urgent", "plumbing", "open"],
-    ["ribeira", "Shower drains slowly", "normal", "plumbing", "assigned"],
-    ["chiado", "Terrace light flickers", "low", "electrical", "open"],
+  for (const [key, description, severity, category, whose] of [
+    ["alfama", "No hot water: the boiler shows error E9", "urgent", "plumbing", null],
+    ["ribeira", "Shower drains slowly", "normal", "plumbing", people[2]!],
+    ["chiado", "Terrace light flickers", "low", "electrical", null],
   ] as const) {
     const p = places.find((x) => x.key === key);
     if (p)
@@ -774,7 +864,8 @@ async function seedOperations(
         severity,
         category,
         description,
-        state,
+        state: whose ? "assigned" : "open",
+        assigneeId: whose,
         reportedBy: userId,
       });
   }
@@ -789,8 +880,171 @@ async function seedOperations(
       dateTo: today.plusDays(103).toString(),
       reason: "owner_stay",
       reducesAvailability: true,
-      note: "Teresa, Easter week",
+      note: "Teresa and her family",
     });
+}
+
+/** So many guests of the next days whose code nobody has put into the lock's app yet. */
+const LEFT_TO_DO = 2;
+
+/**
+ * Where each door is said, and who has been told: guests who are there know their code. The lock's
+ * app has those of the coming days but for the last ones; a door that knows one code at a time has
+ * that of whoever is there, until the clean before the next guest.
+ */
+async function seedDoors(
+  tx: Tx,
+  c: WebContainer,
+  orgId: string,
+  places: PlacedProperty[],
+  today: LocalDate,
+) {
+  const repo = new DrizzleAccessRepository(tx, orgId, c.crypto);
+  const nowIso = c.clock.now().toString();
+  for (const p of places) {
+    const door = DOORS[p.key];
+    if (!door) continue;
+    const { way, opens = "door", code = null, digits = 6, setter = "office" } = door;
+    const rooms = door.roomDigits ? p.roomTypes.flatMap((rt) => rt.units) : [];
+    const from = today.minusDays(door.saidDaysAgo).toString();
+    const said = new Date(localToInstant(from, "10:30", "Europe/Lisbon")).toISOString();
+    await repo.saveWays(
+      p.id,
+      [
+        {
+          unitId: null,
+          way,
+          opens,
+          code,
+          digits,
+          setter,
+          notes: door.notes,
+          mainLocale: "en",
+          staffNote: door.staffNote ?? null,
+        },
+        ...rooms.map((unitId) => ({
+          unitId,
+          way: "per_guest" as const,
+          opens: "door" as const,
+          code: null,
+          digits: door.roomDigits!,
+          setter: "office" as const,
+          notes: {},
+          mainLocale: "en",
+          staffNote: null,
+        })),
+      ],
+      said,
+    );
+    if (way !== "met")
+      await codesOfPastGuests(tx, repo, p.id, { from, said, today, nowIso }, [
+        { unitId: null, opens, code, digits },
+        ...rooms.map((unitId) => ({
+          unitId,
+          opens: "door" as const,
+          code: null,
+          digits: door.roomDigits!,
+        })),
+      ]);
+    await planAccess({ clock: c.clock, crypto: c.crypto }, tx, orgId, { propertyId: p.id });
+  }
+  const due = await repo.toSet({ nowIso, untilIso: `${today.plusDays(7).toString()}T00:00:00Z` });
+  const inTheApp = due.filter((d) => !d.alone);
+  const soon = inTheApp.filter((d) => d.arrivalDate <= today.plusDays(2).toString());
+  const waiting = new Set(
+    soon
+      .filter((d) => d.arrivalDate > today.toString())
+      .slice(-LEFT_TO_DO)
+      .map((d) => d.id),
+  );
+  const there = await rawRows<{ id: string; propertyId: string }>(
+    tx,
+    sql`select distinct b.id, b.property_id as "propertyId" from stay_state ss join booking b on b.id = ss.booking_id
+        where ss.org_id = ${orgId} and ss.state = 'checked_in'`,
+  );
+  const lived = new Set(there.map((s) => s.propertyId));
+  const known = new Set<string>();
+  for (const d of due) {
+    const door = `${d.propertyId}:${d.unitId ?? ""}`;
+    const comes = d.arrivalDate >= today.toString();
+    if (d.alone ? known.has(door) || (comes && lived.has(d.propertyId)) : waiting.has(d.id))
+      continue;
+    known.add(door);
+    // typed in the evening before, or yesterday evening for whoever is still to come
+    const eve = LocalDate.parse(comes ? today.toString() : d.arrivalDate).minusDays(1);
+    const typed = localToInstant(eve.toString(), "18:10", "Europe/Lisbon");
+    await repo.markSet(d.id, new Date(typed).toISOString());
+  }
+  // a code is as old as its booking, and on the door a while later
+  await tx.execute(sql`
+    update access_credential c set issued_at = least(c.issued_at, b.made + interval '1 minute'),
+      set_at = case when c.set_at is null then null else least(now(), greatest(c.set_at, b.made + interval '20 minutes')) end
+    from (select booking_id, min(inserted_at)::timestamptz as made from booking_revision where org_id = ${orgId} group by booking_id) b
+    where b.booking_id = c.booking_id and c.org_id = ${orgId} and c.made_by <> 'fixed'`);
+  for (const s of there) await repo.markTold(s.id);
+}
+
+/** So many days back every guest still has the code that was made for them. */
+const CODES_KEPT_DAYS = 14;
+
+/** Whoever has left already was told a code too: everybody's, or the one made for them. */
+async function codesOfPastGuests(
+  tx: Tx,
+  repo: DrizzleAccessRepository,
+  propertyId: string,
+  at: { from: string; said: string; today: LocalDate; nowIso: string },
+  doors: ReadonlyArray<{
+    unitId: string | null;
+    opens: "door" | "key_box";
+    code: string | null;
+    digits: number;
+  }>,
+) {
+  const were = await rawRows<{
+    id: string;
+    arrivalDate: string;
+    departureDate: string;
+    units: Array<string | null>;
+  }>(
+    tx,
+    sql`select b.id, b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate", array_agg(br.assigned_unit_id) as units
+        from booking b join booking_room br on br.booking_id = b.id
+        where b.property_id = ${propertyId} and b.status <> 'cancelled' and b.arrival_date > ${at.from}::date and b.departure_date <= ${at.today.toString()}
+        group by b.id order by b.departure_date, b.id`,
+  );
+  const kept = at.today.minusDays(CODES_KEPT_DAYS).toString();
+  const r = rng(were.length);
+  for (const b of were) {
+    const window = credentialWindow({ ...b, timezone: "Europe/Lisbon" });
+    if (Date.parse(window.validTo) > Date.parse(at.nowIso)) continue;
+    const eve = LocalDate.parse(b.arrivalDate).minusDays(1).toString();
+    const typed = new Date(localToInstant(eve, "18:10", "Europe/Lisbon")).toISOString();
+    for (const d of doors) {
+      if (d.unitId !== null && !b.units.includes(d.unitId)) continue;
+      if (d.code === null && b.departureDate < kept) continue;
+      const code = d.code ?? guestCode(d.digits, (below) => Math.floor(r() * below));
+      await repo.issue(
+        [
+          {
+            propertyId,
+            bookingId: b.id,
+            unitId: d.unitId,
+            opens: d.opens,
+            madeBy: d.code === null ? "guest" : "fixed",
+            code,
+            window,
+            set: true,
+            hours: false,
+            issuedBy: "showcase",
+          },
+        ],
+        d.code === null ? typed : at.said,
+      );
+    }
+  }
+  await tx.execute(
+    sql`update access_credential set delivery_state = 'delivered' where property_id = ${propertyId}`,
+  );
 }
 
 /** The six usual messages, switched off as a new customer finds them, and a few replies kept to hand. */

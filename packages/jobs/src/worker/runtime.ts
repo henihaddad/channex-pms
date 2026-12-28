@@ -5,7 +5,6 @@ import {
   type ConnectivityProvider,
   type Crypto,
   type DomainEvent,
-  type LockProvider,
   type Mailer,
   type PaymentProvider,
   type PayoutProvider,
@@ -110,7 +109,6 @@ export interface WorkerWiring {
   mailer: Mailer;
   /** Messages to people's phones and computers (spec 09 §9.11). */
   push: PushSender;
-  lock: LockProvider;
   payments: PaymentProvider;
   payouts: PayoutProvider;
   billing: BillingProvider;
@@ -166,8 +164,8 @@ export function buildWorkerDeps(w: WorkerWiring) {
     booking: { ...base, provider: w.provider, alerts },
     provisioning: { ...base, provider: w.provider, callbackBase: w.appUrl },
     channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log, lease: w.lease },
-    // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
-    ops: { ...base, lock: w.lock },
+    // spec 08: the cleans, and the door code of every guest
+    ops: base,
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
     messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
     // spec 09 §9.11: who has to hear of what, on their phone or by mail
@@ -177,7 +175,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // spec 11: rollups, alerts, reconciliation and scheduled reports
     analytics: { ...base, mailer: w.mailer },
     // spec 10: holds expire every minute; abandonment mails (consent, opt-in) hourly
-    engine: { ...base, mailer: w.mailer, payments: w.payments, lock: w.lock, appUrl: w.appUrl },
+    engine: { ...base, mailer: w.mailer, payments: w.payments, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
     platform: { ...base, billing: w.billing, sellerCountry: w.sellerCountry },
   };
@@ -498,12 +496,12 @@ export async function runSystemJob(
       await escalateTurnovers(d.ops);
       return;
     case "cleaning.nightly": {
-      const r = await nightlyCleans({ db, clock: w.clock, log });
+      const r = await nightlyCleans(d.ops);
       log.info(r, "cleaning.nightly.run");
       return;
     }
     case "cleaning.plan":
-      await planAllPlaces({ db, clock: w.clock, log }, (data as DomainEvent).orgId);
+      await planAllPlaces(d.ops, (data as DomainEvent).orgId);
       return;
     case "daily_close":
       await runDailyCloses({ db, clock: w.clock, log });

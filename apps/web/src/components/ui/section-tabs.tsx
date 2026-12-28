@@ -21,7 +21,7 @@ export function SectionTabs({ items, ariaLabel }: { items: SectionTab[]; ariaLab
   useEffect(() => bringCurrentIntoRow(row.current), [pathname]);
   return (
     <nav ref={row} aria-label={ariaLabel} className="scrollbar-none overflow-x-auto">
-      <ul className="flex gap-0.5 border-b border-border">
+      <ul className="flex w-max min-w-full gap-0.5 border-b border-border">
         {items.map((it) => {
           const active = it.exact
             ? pathname === it.href

@@ -1,3 +1,4 @@
+import type { DoorCode } from "../operations/way-in.js";
 import type { PostalAddress } from "../shared/address.js";
 
 /** Channel code (`booking_com`, `airbnb`, `expedia`, `direct`, …); open string so new adapters need no core change. */
@@ -130,7 +131,13 @@ export interface TemplateContext {
     check_out_time?: string;
     contact_phone?: string;
   };
-  access?: { code?: string; valid_from?: string; valid_to?: string };
+  /** The codes this guest has: the front door's, and the room's where it has one of its own. */
+  access?: { codes?: readonly DoorCode[]; valid_from?: string; valid_to?: string };
+  /**
+   * Fields that mean nothing for this guest: somebody who is let in has no code. Lines that carry
+   * one are left out, not reported as missing.
+   */
+  unneeded?: readonly string[];
   /** The property's guest guide, flattened by `guideVariables` (spec 10 §10.6b). */
   guide?: Readonly<Record<string, string>>;
   /** Who writes: the name the host signs with, as in the letters (MSG-20). */

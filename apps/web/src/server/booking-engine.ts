@@ -3,7 +3,7 @@ import { placeColour, rawRows, sql, withoutTenant } from "@pms/db";
 import type { EngineDeps } from "@pms/jobs";
 import { container } from "./container";
 
-/** The engine's job dependencies from the web container (fake payments and lock unless configured). */
+/** The engine's job dependencies from the web container (fake payments unless configured). */
 export async function engineDeps(): Promise<EngineDeps> {
   const c = await container();
   return {
@@ -13,7 +13,6 @@ export async function engineDeps(): Promise<EngineDeps> {
     log: c.log,
     mailer: c.mailer,
     payments: c.payments,
-    lock: c.lock,
     appUrl: c.config.NEXT_PUBLIC_APP_URL,
   };
 }

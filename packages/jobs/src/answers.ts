@@ -1,13 +1,14 @@
 import {
-  accessRevealOpen,
   answerAsks,
   composeAnswers,
   givenName,
   LocalDate,
+  maskCredential,
   mayAnswerAlone,
   openDirect,
   pickGuide,
   soldHere,
+  stayStands,
   triage,
   type AnswerCard,
   type AnswerOption,
@@ -15,9 +16,11 @@ import {
   type Crypto,
   type StayFacts,
   type Triage,
+  type WayInFact,
 } from "@pms/core";
 import {
   asSystem,
+  DrizzleAccessRepository,
   DrizzleAriStore,
   DrizzleGuideRepository,
   DrizzleMessagingRepository,
@@ -33,6 +36,7 @@ import {
   type ThreadDetail,
   type Tx,
 } from "@pms/db";
+import { guestAccess, isOff, type GuestAccess } from "./access.js";
 import { freeForGuest } from "./availability.js";
 import { deliverOutbound, type MessagingDeps } from "./messaging.js";
 import { replyGlue, replyLanguage, sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
@@ -148,18 +152,7 @@ async function stayFacts(
       rooms.length > 0 && rooms.every((r) => r.sleeps !== null)
         ? rooms.reduce((n, r) => n + (r.sleeps ?? 0), 0)
         : null,
-    phase:
-      booking.status === "cancelled"
-        ? "cancelled"
-        : booking.opsState === "checked_out" ||
-            booking.opsState === "no_show" ||
-            today > booking.departureDate
-          ? "over"
-          : booking.opsState === "checked_in" || today > booking.arrivalDate
-            ? "in_house"
-            : today === booking.arrivalDate
-              ? "today"
-              : "ahead",
+    phase: stayStands(booking, today),
     channel: soldHere(otaName) ? null : (channelNames[(otaName ?? "").toLowerCase()] ?? otaName),
   };
 }
@@ -317,6 +310,8 @@ export async function answersFor(
   detail: ThreadDetail,
   /** The language of the person reading along, so they know what they are about to send. */
   reader?: string | null,
+  /** For somebody who may not see door codes: they stay covered, and no answer is made of them. */
+  look: { covered?: boolean } = {},
 ): Promise<ThreadAnswers> {
   const { tx, orgId, crypto, clock } = deps;
   const read = triage(waitingMessages(detail.messages).map((m) => m.body));
@@ -344,8 +339,9 @@ export async function answersFor(
   const guides = (
     await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId)
   ).filter((g) => g.published);
-  const guide = pickGuide(guides, language);
   const { houseAnswers } = await repo.inboxSettings(detail.propertyId);
+  const { access, guideOpen } = await wayInOf(deps, detail, language);
+  const guide = isOff(access) ? null : pickGuide(guides, language);
   const own = replyLanguage(reader, language);
   const say = (o: AnswerOption, to: ReplyLanguage): string =>
     [
@@ -359,7 +355,8 @@ export async function answersFor(
     asks: read.asks,
     stay: empty.stay,
     guide,
-    accessOpen: await accessOpen(tx, repo, detail, clock.now().toString()),
+    accessOpen: guideOpen,
+    wayIn: tellable(access, look.covered === true),
     house: houseAnswers,
     phrases: glue,
   }).map((c) => ({
@@ -370,8 +367,9 @@ export async function answersFor(
       ...(own !== language && o.phrase ? { meaning: say(o, own) } : {}),
     })),
   }));
-  const quoted = cards.some((c) => c.options.some((o) => o.key === "guide"));
-  const foreign = quoted && guide !== null && guide.locale.slice(0, 2) !== language;
+  const quoted = new Set(cards.flatMap((c) => c.options.flatMap((o) => o.quotes ?? [])));
+  const foreign = quoted.has("guide") && guide !== null && guide.locale.slice(0, 2) !== language;
+  const foreignNote = quoted.has("way_in") && access.state === "revealed" && access.foreign;
   return {
     ...empty,
     guideLocale: foreign ? guide.locale : null,
@@ -381,28 +379,41 @@ export async function answersFor(
       glue,
       { problem: cards.some((c) => c.ask.kind === "problem") },
     ),
-    alone: !foreign && empty.unwritten === null && mayAnswerAlone(cards, read),
+    alone: !foreign && !foreignNote && empty.unwritten === null && mayAnswerAlone(cards, read),
   };
 }
 
-/** GUIDE-2: the Wi-Fi password and the way in are told in the same window the guest portal uses. */
-export async function accessOpen(
-  tx: Tx,
-  repo: DrizzleMessagingRepository,
+/** GUIDE-2: what is told in a conversation, and from when on, is what the guest's page shows. */
+export async function wayInOf(
+  deps: { tx: Tx; orgId: string; crypto: Crypto; clock: Clock },
   detail: ThreadDetail,
-  nowIso: string,
-): Promise<boolean> {
-  const ctx = detail.booking ? await repo.templateContext(detail.booking.id) : null;
-  const [settings] = await rawRows<{ hours: number }>(
-    tx,
-    sql`select access_reveal_hours as hours from booking_engine_settings where property_id = ${detail.propertyId}`,
-  );
-  return accessRevealOpen(
-    nowIso,
-    ctx?.access?.valid_from ?? null,
-    ctx?.access?.valid_to ?? null,
-    Number(settings?.hours ?? 24),
-  );
+  language: string,
+): Promise<{ access: GuestAccess; guideOpen: boolean }> {
+  return detail.booking
+    ? guestAccess(deps, deps.tx, deps.orgId, detail.booking.id, language)
+    : { access: { state: "none" }, guideOpen: false };
+}
+
+function tellable(access: GuestAccess, covered: boolean): WayInFact | null {
+  switch (access.state) {
+    case "none":
+    case "over":
+      return null;
+    case "hidden":
+      return { state: "early" };
+    case "waiting":
+      return { state: "not_set" };
+    case "revealed":
+      return covered
+        ? {
+            state: "open",
+            covered,
+            codes: access.codes.map((c) => ({ ...c, code: maskCredential(c.code) })),
+            // what the host says may hold the code of the street door
+            note: null,
+          }
+        : { state: "open", codes: access.codes, note: access.note };
+  }
 }
 
 /** Organizations with a reply due or a property that answers by itself, for the minute tick. */
@@ -449,6 +460,8 @@ export async function runInbox(
         sentAt: nowIso,
         assist: { by: "guide", asks: kinds, automatic: true },
       });
+      if (detail.booking && a.cards.some((c) => c.fact === "door_code"))
+        await new DrizzleAccessRepository(tx, orgId, deps.crypto).markTold(detail.booking.id);
       answered++;
     }
     return { released, answered };

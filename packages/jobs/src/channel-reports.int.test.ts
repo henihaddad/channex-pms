@@ -3,7 +3,6 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
-  FakeLockProvider,
   Id,
   ingestProperty,
   TransientError,
@@ -54,7 +53,6 @@ fake.nowSource = () => clock.now().toString();
 let propertyId: string;
 let roomTypeId: string;
 let ratePlanId: string;
-const lock = new FakeLockProvider(() => 0.42);
 const run = <T>(fn: (tx: Parameters<Parameters<typeof asSystem>[2]>[0]) => Promise<T>) =>
   asSystem(handle.db, ORG, fn);
 
@@ -70,7 +68,7 @@ async function work(provider: ConnectivityProvider = fake): Promise<string[]> {
       const r = await sendChannelReport({ db: handle.db, provider, clock, log }, e);
       said.push(r.error ? `${r.state}: ${r.error}` : r.state);
     } else if (e.type === "booking.revision_applied")
-      await replanOperations({ db: handle.db, clock, crypto, lock, log }, e);
+      await replanOperations({ db: handle.db, clock, crypto, log }, e);
   return said;
 }
 
@@ -139,7 +137,7 @@ const tell = (
 ) => run((tx) => tellChannel({ clock }, tx, ORG, { bookingId, kind, waivedFees, by: "u:1" }));
 const absent = (bookingId: string, bookingRoomId: string, waiveFee = false) =>
   run((tx) =>
-    markNoShow({ clock, crypto, lock }, tx, ORG, { bookingId, bookingRoomId, by: "u:1", waiveFee }),
+    markNoShow({ clock, crypto }, tx, ORG, { bookingId, bookingRoomId, by: "u:1", waiveFee }),
   );
 
 beforeAll(async () => {

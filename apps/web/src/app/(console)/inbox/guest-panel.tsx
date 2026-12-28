@@ -171,7 +171,7 @@ export function GuestPanel({ request, ...p }: Props & { request: ReactNode }) {
   return (
     <aside
       aria-label={t("panel.title")}
-      className="hidden min-h-0 overflow-y-auto rounded-card border border-border bg-surface p-4.5 min-[85rem]:block"
+      className="relative hidden min-h-0 overflow-y-auto rounded-card border border-border bg-surface p-4.5 min-[85rem]:block"
       data-testid="guest-aside"
     >
       {request ? <div className="mb-4 border-b border-border pb-4">{request}</div> : null}

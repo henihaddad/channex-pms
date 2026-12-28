@@ -8,6 +8,30 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **How guests get in** (spec 08 §8.4a, OPS-15 to OPS-18; personas: the `property_manager`, the guest,
+  the `cleaner`, the `ops_coordinator`). Properties → Getting in says for every place, on one page, how
+  guests come through the door: the same code for everybody, a new code for each guest, or somebody
+  who lets them in. With it go your words about it in every language your guests read, a code of its
+  own for a room behind the front door, and a note only your own people see.
+  - Nobody is told a code before the door knows it: not on their page, not by the automatic message,
+    not in the inbox. What still has to go on a door is a list, the next guest first, on that page and
+    on Today, and so are old codes that still open one. It works with any lock, because it is you, or
+    whoever cleans, who puts the code there.
+  - Where a keypad or a key box knows one code at a time, the clean before the guest shows the next one
+    on the cleaner's phone, without a signal too, and is not done without it.
+  - Codes follow the stay: a cancellation or a no-show ends them, another room has another one, new
+    dates change the hours, and the guest is told again. One guest can have a code of their own.
+  - Cleaners and technicians see how they get into the places of their own open work.
+  - "How do we get into the flat?" is understood in eight languages and answered with the code and your
+    words once it is time. Somebody who stands outside is yours first, with the code one press away.
+  *After upgrading:* codes are no longer made up (see Fixed), so Today asks how guests get into each
+  place somebody comes to within two days. Migration 0051.
+
+- **See it with a portfolio in it** (personas: whoever tries the product, and contributors): after
+  `pnpm install`, `pnpm sample` starts the product with ten places in Portugal, thirteen months of
+  stays, conversations, reviews, owners, crews and repairs, and prints who can sign in. It needs no
+  Docker, no database and no keys ([install.md](docs/install.md#try-it-with-a-sample-portfolio)).
+
 - **Automatic messages, read as one stay** (spec 09 §9.5 AUTO-1 to AUTO-12; personas: the
   `property_manager` who writes them, the guest who reads them). The page shows the messages from the
   booking to the goodbye on the left, and on the right the same stay as one of your own guests reads
@@ -189,6 +213,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A reservation's total is everything the stay costs the guest, fees, extras and taxes inside, whoever
+  collects it: in the list and its export, on the calendar's card, beside a conversation, on Today and
+  in the API (`totalMinor` of `list_reservations` and `get_reservation`, which also has `balanceMinor`
+  now). It was the nights alone, beside a "to collect" that had the cleaning fee and the city tax in it.
+
+- `ops_coordinator` may see door codes and put them on doors, and `guest_relations` may see them
+  (spec 02 §2.4). Settings → Integrations calls "Smart locks" what they are here: door codes, for any
+  lock, with none steered directly yet.
+
+- "Past target" in the inbox, the number beside it in the menu and the alert that goes with it count
+  guests who have waited longer than the target. They counted everybody who waits.
+
+- The guest's page and the guide speak the language the guest's own device asks for, also one the
+  product itself does not speak when you have written in it. Letters stay in the language of the
+  booking.
+
 - Counting days costs next to nothing now. A `LocalDate` is a whole number of days instead of a
   Temporal date; the number of nights between two days took thirty microseconds and is asked for all
   over the calendar, prices and rules. Its answers are the same, and tests hold them against Temporal's.
@@ -288,6 +328,27 @@ All notable changes to this project are documented here. The format follows
   channex_property_id is not null group by 1 having count(*) > 1`.
 
 ### Fixed
+
+- Door codes are codes a door knows (spec 08 §8.4a; persona: the guest at the door). Whoever booked on
+  the host's own site was told a number made up by a stand-in for a lock that was only meant for tests,
+  also for a place without a keypad, and "Issue code" on a reservation made one up as well: whoever
+  relied on it stood outside. Guests of a channel got none by themselves.
+  - The Wi-Fi password was never given to guests of a place without a door code, and the guest's page
+    still promised a code after the stay.
+  - A guest whose reservation is cancelled, or marked as a no-show, reads nothing of the guide and the
+    house manual any more, on their page or in an answer to a message. Both stayed open, and with them
+    the code of a key box wherever the host had written it down.
+  - Hours on the reservation page, the check-in board and the guest's page are those of the place.
+- What a guest owes is right in the export and in the API before and after the stay. It counted only
+  the nights the daily close had posted, so a guest who pays on arrival owed nothing until then, and one
+  whose channel had taken the money owed the whole stay afterwards. Today says for each arrival what is
+  still to be paid.
+- The inbox's list "In house" shows the guests who are staying: it was always empty. "Arriving" leaves
+  out who cancelled or did not come, and the reports of arrivals, departures and guests in the house
+  say who has checked in, left or not come instead of "Expected" for everybody.
+- Every panel that opens from the side can be closed on a phone without saving: it has a cross now.
+- The button to answer a guest who booked direct says that it goes out by email; in Arabic, arrows
+  between dates point the way one reads and lists of places are in order.
 
 - Automatic messages reach the guests they are for (spec 09 §9.5; persona: the guest at the door).
   - The limit of one message a day dropped the **door code** of whoever booked on the day or the day

@@ -368,7 +368,10 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   more than 366 nights or 2,000 cells rather than truncating, and the edits go through the
   calendar's own path (`applyCellEdits`: version check, undo record, push queue) with source
   `manual`, so a rate import never overwrites what the host's assistant set. Money is
-  integer minor units (`priceMinor`, `totalMinor`). A guest message goes out through the
+  integer minor units (`priceMinor`, `totalMinor`). A reservation's `totalMinor` is everything the
+  stay costs the guest, fees, extras and taxes inside, whoever collects it; `balanceMinor` is what
+  the guest still owes the host, which is nothing where the channel took the money. Until 2026-12-28
+  `totalMinor` was the nights alone and `balanceMinor` only what the daily close had posted. A guest message goes out through the
   same queue as the console's composer (the channel, or email for a direct booking); an
   internal note needs `message:send` here (the console's note composer sits under
   `message:read`) so a read-only key never writes. Reading a conversation does not mark it
@@ -377,7 +380,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   the possible answers in the guest's language, whether the host has to decide, and the whole
   reply already written, so the assistant answers from facts and not from a guess. A promise
   is its own call: `agree_hours` moves the cleaning and the door code, `report_problem` opens
-  the repair. `sendAt` keeps a reply until its moment, and holds it back when the guest writes
+  the repair. A door code is never in an answer to a key ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)):
+  the fact says that the door knows one, and no reply is written with it. `sendAt` keeps a reply until its moment, and holds it back when the guest writes
   first unless `holdIfGuestWrites` is false. Searching reservations by `q` also matches the lead guest's decrypted
   name on a bounded page, since names are sealed in SQL. The existing per-cell routes
   (`PATCH /api/v1/ari/rates`, `/restrictions`, `POST /api/v1/ari/bulk`, `GET

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  forgetDays,
   keepDay,
   keepRepairs,
+  keepTicks,
   keptDay,
   keptRepairs,
   markTaken,
@@ -34,6 +36,9 @@ const storage = (full = false) => {
     setItem: (k: string, v: string) => {
       if (full) throw new Error("QuotaExceededError");
       kept.set(k, v);
+    },
+    removeItem: (k: string) => {
+      kept.delete(k);
     },
   };
 };
@@ -73,5 +78,34 @@ describe.each([
     markTaken("rui", update(taskPath("c1"), { state: "on_site" }, "rui"));
     keepDay("rosa", DAY, [clean()], since);
     expect(keptDay("rosa", DAY)).toMatchObject([{ state: "assigned" }]);
+  });
+
+  it("says nothing of doors where the version before kept nothing of them", () => {
+    keepDay("rosa", DAY, [clean()], takenSoFar());
+    expect(keptDay("rosa", DAY)).toMatchObject([{ waysIn: [], nextCode: null }]);
+    keepRepairs("rosa", [repair()], takenSoFar());
+    expect(keptRepairs("rosa")).toMatchObject([{ waysIn: [] }]);
+  });
+
+  it("still knows that the next guest's code was set, when the page was thrown away", () => {
+    const nextCode = { codeId: "k1", code: "7356", opens: "key_box", set: false };
+    const day = [clean({ state: "on_site", nextCode } as Partial<Task>)];
+    keepDay("rosa", DAY, day, takenSoFar());
+    keepTicks("rosa", "c1", [{ key: "code:k1", done: true }]);
+    expect(keptDay("rosa", DAY)).toMatchObject([{ progress: [{ key: "code:k1", done: true }] }]);
+    // whoever has the phone next has not ticked anything
+    keepDay("rui", DAY, day, takenSoFar());
+    expect(keptDay("rui", DAY)?.[0]?.progress).toEqual([]);
+  });
+
+  it("keeps no door code after signing out, and still sends what waits", () => {
+    const waits = JSON.stringify([update(taskPath("c1"), { state: "on_site" })]);
+    if (!full) localStorage.setItem("pms.cleaner.queue", waits);
+    keepDay("rosa", DAY, [clean()], takenSoFar());
+    keepRepairs("rosa", [repair()], takenSoFar());
+    forgetDays();
+    expect(keptDay("rosa", DAY)).toBeNull();
+    expect(keptRepairs("rosa")).toBeNull();
+    expect(localStorage.getItem("pms.cleaner.queue")).toBe(full ? null : waits);
   });
 });

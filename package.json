@@ -20,7 +20,8 @@
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "test:integration": "turbo run test:integration",
-    "db:migrate": "turbo run db:migrate"
+    "db:migrate": "turbo run db:migrate",
+    "sample": "node scripts/sample-portfolio.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260902.1",
