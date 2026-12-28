@@ -1,0 +1,18 @@
+# Secret scanning (spec 13 §13.5): the rules of gitleaks, less what looks like a secret and is none.
+# Add a value here only when it opens nothing anywhere, and say what it is.
+title = "Channex PMS"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Invented values in the demo data and the tests"
+regexTarget = "match"
+regexes = [
+  # the Wi-Fi password of a holiday home that does not exist
+  '''bem-vindos-2026''',
+  # the receiver's key in the worked example of RFC 8291, which our web push must reproduce
+  '''BTBZMqHH6r4Tts7J_aSIgg''',
+  # the tail of a link to a made-up site, to test that a long address is shown shortened
+  '''CHvzn73OGhPY4bLGruZyAOjtdKGo_f94''',
+]
