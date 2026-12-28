@@ -184,7 +184,9 @@ connected once the organization has connected its key. WhatsApp and Home Assista
   explicit job; every release documents its expected migration duration.
 - **Backups** — nightly full plus WAL/PITR, restore tested quarterly, and a
   documented one-command restore for self-hosters. An untested backup is not a
-  backup.
+  backup. A restore is all or nothing and gives the app's role its rights back
+  (`packages/db/rights.sql`): an archive carries none, and a new server has never
+  heard of that role.
 - **Zero-downtime deploys** for the API; workers drain gracefully so no job is
   killed mid-push.
 - **Version and trace visible in the UI footer**, so bug reports are actionable.
@@ -256,8 +258,9 @@ product and is not shown.
   per-plugin cursor over the outbox, timeouts, exponential retries, a circuit breaker and a
   dedicated job (`plugins.deliver`), so a slow plugin never touches `ari.push`. Reference plugins
   `plugins/accounting-csv` and `plugins/slack-notify`; verification helpers in `@channex-pms/sdk`.
-- **Operations** (§12.8): backup and restore scripts, the drills workflow (backup → restore,
-  upgrade from the previous tag → rollback, `docker compose up` from the README), the security
+- **Operations** (§12.8): backup and restore scripts, the drills workflow (backup → restore on a
+  server that has never seen the app, upgrade from the previous tag → rollback, `docker compose up`
+  from the README followed by a backup, its restore and a sign-in), the security
   workflow (gitleaks, PAN scan, `pnpm audit`, SBOM, CodeQL) and k6 scenarios for the §13.7
   budgets. Version and request id are in the diagnostics bundle; the UI footer shows them from
   `PMS_VERSION` when set.

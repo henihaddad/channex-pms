@@ -358,6 +358,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A restored backup is a database that the app can work with** (persona: whoever runs OTAbridge
+  themselves, spec 02 and 12 §12.8, NFR-6). A backup carries no rights, so on a new server every page
+  ended at a role that did not exist. `scripts/restore.sh` gives the rights back, takes archives read by
+  newer Postgres clients, and leaves nothing behind when an archive is damaged. Without `DATABASE_URL`,
+  it and `scripts/backup.sh` work on the Compose installation, whose database cannot be reached from
+  outside.
 - **The installation starts again** (persona: whoever runs OTAbridge themselves, spec 02, 04 §4.8 and
   12 §12.4). `docker compose up` and `pnpm infra:up` pulled MinIO, which is no longer published where
   they looked, and stopped there. Nothing ever stored a file in it, so it is gone. Compose says which
