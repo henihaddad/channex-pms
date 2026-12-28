@@ -15,17 +15,11 @@ import {
 } from "@pms/core";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
+import { MADE_AT, todayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 const ISO = (column: SQL) =>
   sql`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
-
-/**
- * When a stay was made: what the channel says, and for the ones typed in here the moment they
- * were saved. A channel that is connected later brings its old bookings along, and those did
- * not happen today.
- */
-const MADE_AT = sql`coalesce((select min(r.inserted_at)::timestamptz from booking_revision r where r.booking_id = b.id), b.created_at)`;
 
 /** Bookings the team typed in, as opposed to guests who booked on the own site. */
 const TYPED_IN = DIRECT_SOURCES.filter((x) => x !== "direct");
@@ -72,7 +66,7 @@ export class DrizzleCalendarLinkRepository {
     private readonly crypto: Crypto,
   ) {}
 
-  async list(q: { today: string; propertyId?: string; id?: string }): Promise<CalendarLinkRow[]> {
+  async list(q: { nowIso: string; propertyId?: string; id?: string }): Promise<CalendarLinkRow[]> {
     const rows = await rawRows<
       Omit<CalendarLinkRow, "ahead"> & {
         stays: number;
@@ -98,7 +92,7 @@ export class DrizzleCalendarLinkRepository {
             count(*) filter (where kind <> 'stay' and outcome in ('adds', 'clash')) as closed,
             count(*) filter (where outcome = 'same') as same,
             count(*) filter (where outcome = 'clash') as clashes
-          from calendar_link_entry e where e.link_id = l.id and e.gone_at is null and e.date_to > ${q.today}
+          from calendar_link_entry e where e.link_id = l.id and e.gone_at is null and e.date_to > ${todayThere(q.nowIso)}
         ) e on true
         where l.state <> 'removed' and p.archived_at is null
           ${q.propertyId ? sql`and l.property_id = ${q.propertyId}` : sql``}

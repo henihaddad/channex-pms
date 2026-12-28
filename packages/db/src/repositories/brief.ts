@@ -1,6 +1,7 @@
 import type { Permission } from "@pms/authz";
 import type { BriefBooked, BriefDone, BriefSetting } from "@pms/core";
 import { sql } from "drizzle-orm";
+import { portfolioZone } from "../portfolio-day.js";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { BOOKING_DUE } from "./booking-money.js";
@@ -80,13 +81,9 @@ export class DrizzleBriefRepository {
     return rows.length > 0;
   }
 
-  /** The clock on the wall of the first listing, for somebody whose own is not known. */
-  async clockOfHomes(): Promise<string> {
-    const [r] = await rawRows<{ timezone: string }>(
-      this.tx,
-      sql`select timezone from property where archived_at is null order by created_at limit 1`,
-    );
-    return r?.timezone ?? "UTC";
+  /** The clock most of the listings live by, for somebody whose own is not known. */
+  clockOfHomes(): Promise<string> {
+    return portfolioZone(this.tx, this.orgId);
   }
 
   /**

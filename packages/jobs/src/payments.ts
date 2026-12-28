@@ -11,6 +11,7 @@ import {
   type StayMoney,
   type Tx,
 } from "@pms/db";
+import { DAY_BEGINS_AT } from "@pms/core";
 import { refreshInstalments } from "./instalments.js";
 import { notifyTeam } from "./notifications.js";
 import {
@@ -43,8 +44,8 @@ export interface Collected {
  */
 export async function collectDuePayments(deps: PaymentJobDeps): Promise<Collected> {
   const done: Collected = { charged: 0, asked: 0, failed: 0, cancelled: 0 };
-  // the furthest any listing's calendar can be ahead of UTC is into tomorrow
-  const latest = deps.clock.today("UTC").plusDays(1).toString();
+  // where a day begins first: due anywhere, and each stay then goes by its own listing's day
+  const latest = deps.clock.today(DAY_BEGINS_AT).toString();
   const stays = await withoutTenant(deps.db, (tx) => staysWithDuePayments(tx, latest));
   for (const s of stays) {
     const today = deps.clock.today(s.timezone).toString();

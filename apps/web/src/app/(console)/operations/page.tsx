@@ -1,3 +1,4 @@
+import { dayHere } from "@/server/today";
 import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -36,7 +37,6 @@ const shift = (iso: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const todayIso = () => new Date().toISOString().slice(0, 10);
 const VIEWS = ["board", "list", "cleaner"] as const;
 type View = (typeof VIEWS)[number];
 type Tone = "warning" | "default" | "info" | "success";
@@ -60,7 +60,7 @@ export default async function OperationsPage({
   searchParams: Promise<{ date?: string; view?: string }>;
 }) {
   const { date: qd, view: qv } = await searchParams;
-  const today = todayIso();
+  const { today } = await dayHere();
   const from = isDay(qd) ? qd : today;
   const view: View = VIEWS.includes(qv as View) ? (qv as View) : "board";
   const t = await getTranslations("operations");
@@ -521,7 +521,7 @@ export default async function OperationsPage({
                   ? `${i.propertyTitle} · ${i.unitName}`
                   : i.propertyTitle}
               </bdi>,
-              day(i.createdAt.slice(0, 10), locale),
+              day(i.createdOn, locale),
               i.assigneeName ? <bdi key="who">{i.assigneeName}</bdi> : t("unassigned"),
               <Chip
                 key="state"

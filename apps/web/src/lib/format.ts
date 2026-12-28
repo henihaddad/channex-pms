@@ -4,7 +4,7 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { channelTitle, firstOfMonth, Money } from "@pms/core";
+import { channelTitle, dayIn, firstOfMonth, Money } from "@pms/core";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
@@ -211,6 +211,12 @@ export function instant(iso: string): string {
   if (!zone) return `${at}Z`;
   return zone.length === 3 ? `${at}:00` : at;
 }
+
+/**
+ * The day on which something happened, at the place it is about: an instant cut off after ten
+ * letters is the day in London (spec 11 §11.5).
+ */
+export const dateThere = (iso: string, timeZone: string): string => dayIn(instant(iso), timeZone);
 
 /** "4 Oct 15:00": an instant on the clock of the place it is about. */
 export const dayClock = (iso: string, timeZone: string, locale = "en"): string =>

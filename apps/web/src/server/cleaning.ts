@@ -29,7 +29,7 @@ import {
 } from "@pms/jobs";
 import { cleanWords } from "../components/clean-words";
 import { day } from "../lib/format";
-import { portfolioToday } from "./check-in-desk";
+import { portfolioToday } from "./today";
 import { container } from "./container";
 import { notFound } from "./errors";
 import type { ActorCtx } from "./with-permission";
@@ -69,7 +69,7 @@ const depsOf = async () => {
   const { clock, config, crypto } = await container();
   return { clock, crypto, appUrl: baseUrl(config.NEXT_PUBLIC_APP_URL) };
 };
-const today = async (ctx: ActorCtx) => (await portfolioToday(ctx, await container())).toString();
+const today = async (ctx: ActorCtx) => (await portfolioToday(ctx)).toString();
 
 /** Everybody a clean can be given to: the crews, whoever asks, and the cleaners with a link. */
 export const peopleWhoClean = (ctx: ActorCtx): Promise<Person[]> =>

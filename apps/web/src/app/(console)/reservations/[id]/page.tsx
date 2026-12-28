@@ -557,6 +557,7 @@ export default async function ReservationPage({
                       : Math.max(0, d.totalAmountMinor - roomChargesMinor)
                   }
                   canSend={v.canSendBack}
+                  timeZone={d.timezone}
                   locale={locale}
                   t={t}
                   tb={tb}

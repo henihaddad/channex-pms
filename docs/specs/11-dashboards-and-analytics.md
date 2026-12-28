@@ -229,6 +229,20 @@ Deliberately unfashionable, because a hotel is small data:
   widget declares its freshness and shows it.
 - **Timezone correctness**: a night belongs to the property's local date; a
   portfolio roll-up across timezones uses each property's local date and says so.
+  For everything that says "today" that means:
+  - What is about one property goes by the day there: the price of tonight, a double booking, the
+    last evening of a promo code, a month that is over for its owner, a night kept in a linked
+    calendar, the check-in link.
+  - A page, a file or a job about several properties goes by the day where most of them are, the
+    oldest of them deciding a tie (`portfolioToday`). When some of them have another day at that
+    moment, the front page says how many and which day it is there.
+  - What happened on a day (a booking, a cancellation, a payment, a repair) is counted on the day it
+    was at the property. A booking that came in with a channel connected later counts on the day the
+    channel took it, not on the day it was imported.
+  - A page that stays open turns to the new day by itself (`useToday`).
+  - The platform's own invoices, trials and usage counts are in UTC, and so are the operators' pages.
+  - A lint rule (`eslint.today.mjs`) refuses the shapes that mean the server's day: `today("UTC")`,
+    the first ten characters of an instant, `current_date`.
 - **Cancellation restatement**: a cancellation restates history at the original
   stay date. Reports state which basis they use, because "revenue in March"
   silently changing is a support nightmare.

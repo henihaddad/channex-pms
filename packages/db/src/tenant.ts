@@ -35,9 +35,10 @@ export async function withTenant<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    // one round trip for the role switch and every setting: on a remote database each statement costs a hop
+    // one round trip for the role switch and every setting: on a remote database each statement costs a hop.
+    // A channel gives its times without saying that they are UTC, and a server may be set to local time.
     await tx.execute(
-      sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
+      sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true), set_config('TimeZone', 'UTC', true)`,
     );
     return fn(tx as unknown as Tx);
   });

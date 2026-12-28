@@ -16,6 +16,7 @@ import {
   type ReportResult,
   type ReportsOverview,
 } from "@pms/jobs";
+import { dayOfPage, portfolioToday, type DayOfPage } from "@/server/today";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -24,11 +25,10 @@ import { parseAmount } from "@/server/money";
 import { propertyCurrency } from "@/server/owners";
 
 const org = { scope: "organization" as const, audit: false };
-const today = () => new Date().toISOString().slice(0, 10);
 
 export interface DashboardData {
   role: DashboardRole;
-  today: string;
+  day: DayOfPage;
   month: DashboardKpis;
   board: Awaited<ReturnType<ReturnType<typeof analytics>["today"]>>;
   queue: Awaited<ReturnType<ReturnType<typeof analytics>["actionQueue"]>>;
@@ -48,7 +48,8 @@ export const loadDashboard = withPermission<[{ propertyId?: string | null }], Da
   async (ctx, f) => {
     const c = await container();
     const repo = analytics(ctx);
-    const t = today();
+    const day = await dayOfPage(ctx, f.propertyId ?? null);
+    const t = day.today;
     const w = monthWindow(t);
     const ids = f.propertyId ? [f.propertyId] : null;
     const month = await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today: t });
@@ -69,7 +70,7 @@ export const loadDashboard = withPermission<[{ propertyId?: string | null }], Da
     const counts = await msgs.counts(ctx.userId, new Date().toISOString());
     return {
       role: await dashboardRole(ctx),
-      today: t,
+      day,
       month,
       board: await repo.today(t, ids),
       queue: await repo.actionQueue(t),
@@ -98,7 +99,7 @@ export const loadReportsOverview = withPermission<
   ReportsOverview & { dictionary: Record<KpiKey, KpiDefinition> }
 >("report:read", org, async (ctx, f) => ({
   ...(await reportsOverview(ctx.tx, ctx.orgId, {
-    today: today(),
+    today: (await portfolioToday(ctx)).toString(),
     days: [7, 30, 90, 365].includes(f.days) ? f.days : 30,
     propertyIds: f.propertyId ? [f.propertyId] : null,
   })),
@@ -110,7 +111,7 @@ export const refreshRollupsAction = withPermission<[FormData], void>(
   "report:read",
   { scope: "organization" },
   async (ctx) => {
-    const t = today();
+    const t = (await portfolioToday(ctx)).toString();
     await rollup(
       {
         db: (await container()).db.db,
@@ -138,7 +139,8 @@ export const listReports = withPermission<
   }
 >("report:read", org, async (ctx) => {
   const repo = analytics(ctx);
-  const league = await repo.league(today(), today());
+  const t = (await portfolioToday(ctx)).toString();
+  const league = await repo.league(t, t);
   return {
     catalogue: REPORT_CATALOGUE.filter((r) => reportRights(r.key).every(ctx.may)),
     schedules: ctx.may("export:execute") ? await repo.schedules() : [],
@@ -162,7 +164,7 @@ export const runCatalogueReport = withPermission<[z.infer<typeof filtersSchema>]
     if (!REPORT_CATALOGUE.some((r) => r.key === f.key))
       throw new HttpProblem(404, "not_found", "Unknown report");
     const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c.crypto, f.key, {
+    return runReport(ctx.tx, ctx.orgId, c, f.key, {
       from: f.from,
       to: f.to,
       propertyId: f.propertyId ?? null,

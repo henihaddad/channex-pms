@@ -24,6 +24,7 @@ import {
   ownerAhead,
   ownerHomes,
   ownerMonth,
+  ownersDay,
   stillTheirs,
   type OwnerAhead,
   type OwnerMonthView,
@@ -208,7 +209,8 @@ export const loadPortalIssues = withPermission<
   }
 >("maintenance:read", ownScope, async (ctx) => {
   const [o, repo] = [await portalOwner(ctx), ownerHomes(ctx)];
-  const now = stillTheirs(await repo.homes(o.id), new Date().toISOString().slice(0, 10));
+  const homes = await repo.homes(o.id);
+  const now = stillTheirs(homes, await ownersDay(homes));
   return {
     issues: await repo.issues(o.id, ctx.userId),
     properties: now.map((h) => ({ id: `${h.propertyId}~${h.unitId ?? ""}`, title: h.title })),
@@ -262,11 +264,14 @@ export const loadPortalDocuments = withPermission<
   {
     documents: Awaited<ReturnType<Awaited<ReturnType<typeof owners>>["documents"]>>;
     agreements: AgreementRow[];
+    /** What tells the terms in force from those to come and those before. */
+    today: string;
   }
 >("agreement:read", ownScope, async (ctx) => {
   const [o, repo] = [await portalOwner(ctx), await owners(ctx)];
   return {
     documents: await repo.documents(o.id),
     agreements: await repo.listAgreements({ ownerId: o.id }),
+    today: await ownersDay(await ownerHomes(ctx).homes(o.id)),
   };
 });

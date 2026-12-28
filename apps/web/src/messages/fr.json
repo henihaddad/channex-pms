@@ -371,6 +371,8 @@
     },
     "t": {
       "dateLine": "{date} · {place}",
+      "otherDay": "Dans {n, plural, one {un logement} other {# logements}}, on est {when, select, later {déjà} other {encore}} le {day}.",
+      "dayOfMost": "Cette page suit la date de la plupart de vos logements.",
       "syncedAgo": "Tous les canaux synchronisés · il y a {ago}",
       "formsDone": "{n} avec le formulaire d'arrivée rempli",
       "changeovers": "{n, plural, one {# rotation le même jour} other {# rotations le même jour}}",
@@ -655,6 +657,7 @@
       "none": "Aucun",
       "groups": "Groupes",
       "templateName": "Nom du modèle",
+      "templateDefault": "Modèle du {day}",
       "saveTemplate": "Enregistrer comme modèle",
       "create": "Créer le logement",
       "creating": "Création…",

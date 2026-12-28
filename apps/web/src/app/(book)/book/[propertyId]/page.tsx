@@ -178,7 +178,7 @@ export default async function PropertyBookingPage({
           direct: search.direct,
           taxes: p.settings.taxes,
           guarantee: p.settings.guarantee,
-          nowIso: `${today}T00:00:00Z`,
+          today,
           arrivalDate: arrival,
           departureDate: departure,
         }).totalMinor
@@ -356,7 +356,7 @@ export default async function PropertyBookingPage({
             guarantee={p.settings.guarantee}
             promo={search?.promo ?? null}
             direct={search?.direct ?? null}
-            nowIso={`${today}T00:00:00Z`}
+            today={today}
             fromMinor={p.minRateMinor}
             fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
             scarce={p.kind === "multi_unit"}

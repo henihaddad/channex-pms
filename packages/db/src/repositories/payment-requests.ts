@@ -163,6 +163,7 @@ export class DrizzlePaymentRequestRepository {
       PaymentRequestRow & {
         reference: string;
         property: string;
+        timezone: string;
         guest: string | null;
         openMinor: number;
       }
@@ -172,6 +173,7 @@ export class DrizzlePaymentRequestRepository {
       PaymentRequestRow & {
         reference: string;
         property: string;
+        timezone: string;
         nameEnc: string | null;
         surnameEnc: string | null;
         due: string;
@@ -179,7 +181,7 @@ export class DrizzlePaymentRequestRepository {
     >(
       this.tx,
       sql`select ${COLUMNS}, coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-            p.title as property, g.name_enc as "nameEnc", g.surname_enc as "surnameEnc",
+            p.title as property, p.timezone, g.name_enc as "nameEnc", g.surname_enc as "surnameEnc",
             ${BOOKING_DUE}::bigint as due
           from payment_request r join booking b on b.id = r.booking_id join property p on p.id = r.property_id
             left join guest g on g.id = b.guest_id

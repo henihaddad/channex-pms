@@ -1,6 +1,7 @@
+import { dayHere } from "@/server/today";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelBucket } from "@pms/core";
+import { channelBucket, LocalDate } from "@pms/core";
 import {
   AnchorButton,
   Card,
@@ -20,7 +21,7 @@ import {
 import { BUCKET_COLOR, Columns, Donut } from "@/components/finance";
 import { channelName } from "@/lib/channels";
 import { opens } from "@/lib/console-map";
-import { dayMonth, money, signed } from "@/lib/format";
+import { dateThere, dayMonth, money, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { myRights } from "@/server/my-rights";
 import { MonthOverview } from "./month-overview";
@@ -39,8 +40,6 @@ export async function generateMetadata() {
   return { title: t("title") };
 }
 
-const monthAgo = () => new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
-const todayIso = () => new Date().toISOString().slice(0, 10);
 const numeric = (v: unknown) =>
   typeof v === "number" || (typeof v === "string" && /^-?\d+([.,]\d+)?%?$/.test(v));
 const PERIODS = [7, 30, 90, 365] as const;
@@ -71,14 +70,15 @@ export default async function ReportsPage({
   const t = await getTranslations("reports");
   const locale = await getLocale();
   const days = PERIODS.find((p) => String(p) === sp.days) ?? 30;
-  const [v, o, rights] = await Promise.all([
+  const [v, o, rights, { today, zone }] = await Promise.all([
     guard(() => listReports()),
     guard(() => loadReportsOverview({ days, propertyId: sp.property ?? null })),
     myRights(),
+    dayHere(),
   ]);
   const mayExport = rights.may("export:execute");
-  const from = sp.from ?? monthAgo();
-  const to = sp.to ?? todayIso();
+  const from = sp.from ?? LocalDate.parse(today).minusDays(30).toString();
+  const to = sp.to ?? today;
   const def = sp.key ? v.catalogue.find((r) => r.key === sp.key) : null;
   const result = def
     ? await guard(() =>
@@ -443,7 +443,7 @@ export default async function ReportsPage({
                   </span>,
                   t.has(`cadence.${s.cadence}`) ? t(`cadence.${s.cadence}`) : s.cadence,
                   s.format.toUpperCase(),
-                  s.lastSentAt ? dayMonth(s.lastSentAt.slice(0, 10), locale) : "—",
+                  s.lastSentAt ? dayMonth(dateThere(s.lastSentAt, zone), locale) : "—",
                   <form key="d" action={deleteScheduleAction}>
                     <input type="hidden" name="id" value={s.id} />
                     <SubmitButton variant="ghost" size="sm">

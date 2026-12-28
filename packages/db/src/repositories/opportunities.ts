@@ -14,6 +14,7 @@ import {
   type RestrictionValues,
 } from "@pms/core";
 import { sql } from "drizzle-orm";
+import { dayThere, MADE_AT } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { BOOKING_DUE } from "./booking-money.js";
 
@@ -28,7 +29,8 @@ export interface OpportunityActionRow extends ListingRef {
   /** Nights nobody could have booked before the fix; null when that cannot be said. */
   freed: number | null;
   operationId: string | null;
-  actedAt: string;
+  /** The day at the listing. */
+  actedOn: string;
   actedByName: string | null;
   /** Bookings made since on those nights. */
   soldNights: number;
@@ -38,8 +40,8 @@ export interface OpportunityActionRow extends ListingRef {
 const num = (v: string | number | null | undefined): number => Number(v ?? 0);
 const amount = (v: string | number | null): number | null => (v === null ? null : Number(v));
 
-/** When a booking was made: its first revision, or its row when there is none. */
-const BOOKED_AT = sql`coalesce((select min(r.inserted_at)::timestamptz from booking_revision r where r.booking_id = b.id), b.created_at)`;
+/** The last day on which a review can be answered. */
+const CLOSES_ON = dayThere(sql`r.reply_expires_at`);
 
 /**
  * The facts behind the opportunities list, read from the calendar and the bookings each time
@@ -247,10 +249,10 @@ export class DrizzleOpportunityRepository {
     return rawRows(
       this.tx,
       sql`select p.id as "propertyId", p.title as listing, p.currency, count(*)::int as waiting,
-          min(r.rating)::int as lowest, min(r.reply_expires_at)::date::text as "closesOn"
+          min(r.rating)::int as lowest, min(${CLOSES_ON})::text as "closesOn"
         from review r join property p on p.id = r.property_id
         where r.org_id = ${this.orgId} and p.archived_at is null and r.response_state = 'pending' and r.can_respond and not r.hidden
-          and (r.reply_expires_at is null or r.reply_expires_at::date >= ${today}::date)
+          and (r.reply_expires_at is null or ${CLOSES_ON} >= ${today}::date)
         group by p.id, p.title, p.currency order by p.id`,
     );
   }
@@ -374,12 +376,12 @@ export class DrizzleOpportunityRepository {
               and brd.room_type_id = (a.frees->>'roomTypeId')::uuid and brd.status = 'confirmed'
             join booking_room br on br.id = brd.booking_room_id
             join booking b on b.id = br.booking_id and b.status <> 'cancelled'
-          where a.fix <> 'undone' and a.frees is not null and ${BOOKED_AT} > a.acted_at
+          where a.fix <> 'undone' and a.frees is not null and ${MADE_AT} > a.acted_at
           group by a.id)
         select a.id, a.key, a.kind, a.fix as state, a.property_id as "propertyId", a.listing, a.currency, a.value_minor as value, a.detail,
-          jsonb_array_length(a.frees->'dates') as freed, a.operation_id as "operationId", a.acted_at::text as "actedAt",
+          jsonb_array_length(a.frees->'dates') as freed, a.operation_id as "operationId", ${dayThere(sql`a.acted_at`)}::text as "actedOn",
           u.name as "actedByName", coalesce(sold.nights, 0) as "soldNights", sold.minor as sold
-        from a left join sold on sold.id = a.id left join "user" u on u.id = a.acted_by
+        from a join property p on p.id = a.property_id left join sold on sold.id = a.id left join "user" u on u.id = a.acted_by
         order by a.acted_at desc, a.id desc`,
     );
     return rows.map(({ value, sold, ...r }) => ({

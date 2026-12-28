@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { asSystem, rawRows, sql } from "@pms/db";
+import { asSystem, rawRows, sql, todayThere } from "@pms/db";
 import { container } from "./container";
 
 export interface ReservationBadges {
@@ -36,7 +36,8 @@ async function reservationBadgesUncached(orgId: string): Promise<ReservationBadg
           (select count(*)::int from stay_extra e where e.org_id = ${orgId} and e.state = 'requested') as extras,
           (select count(distinct a.key)::int from alert a where a.org_id = ${orgId} and a.type = 'double_booking' and a.state = 'open') as booked2,
           (exists (select 1 from alert a where a.org_id = ${orgId} and a.type = 'double_booking' and a.state in ('open', 'acknowledged'))
-            or exists (select 1 from unit_block k where k.org_id = ${orgId} and k.reason = 'rebooking' and k.cancelled_at is null and k.date_to > current_date)) as "hasDoubles"`,
+            or exists (select 1 from unit_block k join property p on p.id = k.property_id where k.org_id = ${orgId} and k.reason = 'rebooking'
+              and k.cancelled_at is null and k.date_to > ${todayThere(c.clock.now().toString())})) as "hasDoubles"`,
       ),
     );
     return r ?? NONE;

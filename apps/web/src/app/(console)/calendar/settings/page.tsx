@@ -1,7 +1,9 @@
+import { listingToday } from "@/server/today";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { guestPrice, Money, type PricingDefaults } from "@pms/core";
 import {
+  dayThere,
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
@@ -45,11 +47,13 @@ type Plan = {
 };
 
 const loadSettings = withPermission<
-  [{ propertyId?: string; ratePlanId?: string; today: string }],
+  [{ propertyId?: string; ratePlanId?: string }],
   {
     plans: Plan[];
     plan: Plan | null;
     data: {
+      /** The day it is at the listing. */
+      today: string;
       derived: Array<{
         title: string;
         option: { kind: string; direction: string; value: number } | null;
@@ -82,7 +86,7 @@ const loadSettings = withPermission<
         title: string;
         taxes: Array<{ name: string; rate: number; logic: string; isInclusive: boolean }>;
       }>;
-      connections: Array<{ adapterCode: string; state: string; lastPushAt: string | null }>;
+      connections: Array<{ adapterCode: string; state: string; lastPushOn: string | null }>;
       channelPrices: Awaited<ReturnType<typeof listingChannelPrices>>;
     } | null;
   }
@@ -101,6 +105,7 @@ const loadSettings = withPermission<
     null;
   if (!plan) return { plans, plan: null, data: null };
   const pid = plan.propertyId;
+  const today = (await listingToday(ctx, pid)).toString();
   const [stats] = await rawRows<{
     weekday: number | null;
     weekend: number | null;
@@ -115,19 +120,20 @@ const loadSettings = withPermission<
       mode() within group (order by coalesce((values->>'minStay')::int, 1)) as min_stay,
       mode() within group (order by (values->>'maxStay')::int) filter (where values ? 'maxStay') as max_stay,
       (select max(date)::text from rate_day where rate_plan_id = ${plan.id}) as horizon_end
-      from rate_day where rate_plan_id = ${plan.id} and date between ${q.today}::date and ${q.today}::date + 90`,
+      from rate_day where rate_plan_id = ${plan.id} and date between ${today}::date and ${today}::date + 90`,
   );
   const week = await rawRows<{ d: number; cta: boolean; ctd: boolean }>(
     ctx.tx,
     sql`select extract(isodow from date)::int as d,
         bool_and(coalesce((values->>'closedToArrival')::boolean, false)) as cta,
         bool_and(coalesce((values->>'closedToDeparture')::boolean, false)) as ctd
-      from rate_day where rate_plan_id = ${plan.id} and date between ${q.today}::date and ${q.today}::date + 90 group by 1`,
+      from rate_day where rate_plan_id = ${plan.id} and date between ${today}::date and ${today}::date + 90 group by 1`,
   );
   return {
     plans,
     plan,
     data: {
+      today,
       derived: await rawRows(
         ctx.tx,
         sql`select title, derived_option as option from rate_plan where parent_rate_plan_id = ${plan.id} and archived_at is null order by title`,
@@ -159,7 +165,9 @@ const loadSettings = withPermission<
       ),
       connections: await rawRows(
         ctx.tx,
-        sql`select adapter_code as "adapterCode", state, last_push_at::text as "lastPushAt" from channel_connection where property_id = ${pid} and archived_at is null order by adapter_code`,
+        sql`select c.adapter_code as "adapterCode", c.state, ${dayThere(sql`c.last_push_at`)}::text as "lastPushOn"
+              from channel_connection c join property p on p.id = c.property_id
+              where c.property_id = ${pid} and c.archived_at is null order by c.adapter_code`,
       ),
       channelPrices: await listingChannelPrices(ctx, pid),
     },
@@ -202,14 +210,11 @@ export default async function PricingSettingsPage({
     getTranslations("channelPrices"),
     getLocale(),
   ]);
-  const today = new Date().toISOString().slice(0, 10);
   const {
     plans,
     plan,
     data: d,
-  } = await guard(() =>
-    loadSettings({ propertyId: sp.propertyId, ratePlanId: sp.ratePlanId, today }),
-  );
+  } = await guard(() => loadSettings({ propertyId: sp.propertyId, ratePlanId: sp.ratePlanId }));
   if (!plan || !d)
     return (
       <div className="space-y-5">
@@ -230,6 +235,7 @@ export default async function PricingSettingsPage({
         </Card>
       </div>
     );
+  const { today } = d;
   const cur = plan.currency;
   const symbol = money(0, cur, locale).replace(/[\d.,\s−-]/g, "") || cur;
   // a price as its field shows it: the locale's decimal mark, the currency's exponent, no float
@@ -772,9 +778,9 @@ export default async function PricingSettingsPage({
                           `state.${["active", "error", "paused"].includes(c.state) ? c.state : "other"}`,
                         )}
                       </Chip>
-                      {c.lastPushAt ? (
+                      {c.lastPushOn ? (
                         <span className="text-xs text-muted">
-                          {t("lastPush", { date: dayMonth(c.lastPushAt.slice(0, 10), locale) })}
+                          {t("lastPush", { date: dayMonth(c.lastPushOn, locale) })}
                         </span>
                       ) : null}
                     </span>

@@ -14,6 +14,7 @@ import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { clock, day } from "@/lib/format";
 import { dropPhoto, isWaiting, photoFrom, shelvePhoto } from "@/lib/photo-shelf";
 import { shrinkPhoto } from "@/lib/shrink-photo";
+import { useToday } from "@/lib/use-today";
 import { keepMyPhoneAction, myPhoneOffAction, myPhoneOnAction } from "./phone.actions";
 
 type Progress = { key: string; done: boolean; photoRef?: string };
@@ -139,10 +140,20 @@ const save = (k: string, v: unknown) => {
  * reconnect with a visible pending state. Nothing here needs a signal to work.
  * Persona: the cleaner (spec 02), on a phone in a stairwell, in their own language.
  */
-export function CleanerApp({ today, children }: { today: string; children?: ReactNode }) {
+export function CleanerApp({
+  here,
+  children,
+}: {
+  /** The day it is at the homes, and the clock that says so. */
+  here: { today: string; zone: string };
+  children?: ReactNode;
+}) {
   const t = useTranslations("cleaner");
   const locale = useLocale();
-  const [date, setDate] = useState(today);
+  const today = useToday(here);
+  /** Another day than today, once somebody asked for it; a phone left on turns to the new day. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const date = picked ?? today;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [queue, setQueue] = useState<Queued[]>(() =>
     typeof window === "undefined" ? [] : load<Queued[]>(KEY_QUEUE, []),
@@ -161,8 +172,8 @@ export function CleanerApp({ today, children }: { today: string; children?: Reac
   const dayInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const typed = dayInput.current?.value;
-    if (typed && typed !== today) setDate(typed);
-  }, [today]);
+    if (typed && typed !== here.today) setPicked(typed);
+  }, [here.today]);
   const shownDate = useRef(date);
   useEffect(() => {
     shownDate.current = date;
@@ -348,7 +359,7 @@ export function CleanerApp({ today, children }: { today: string; children?: Reac
             ref={dayInput}
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => setPicked(e.target.value === today ? null : e.target.value)}
             className={cn(
               TAP,
               FOCUS,

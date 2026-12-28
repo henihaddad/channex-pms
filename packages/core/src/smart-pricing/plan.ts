@@ -45,6 +45,8 @@ export function planSmartPrices(input: {
   usualMinStay: ReadonlyMap<string, number>;
   guardRails: PricingGuardRails;
   nowIso: string;
+  /** The day at the listing. */
+  today: string;
   /** Price these nights even though a person set them (the "hand back" button). */
   handBack?: ReadonlySet<string>;
   /** Only these nights, when the manager ticked some of the list. */
@@ -73,9 +75,10 @@ export function planSmartPrices(input: {
         ...(n.minStay === null ? {} : { minStay: n.minStay }),
       })),
       mapping: new Map([["smart", input.ratePlanId]]),
-      horizonEnd: input.nights.at(-1)?.date ?? input.nowIso.slice(0, 10),
+      horizonEnd: input.nights.at(-1)?.date ?? input.today,
       guardRails: input.guardRails,
       nowIso: input.nowIso,
+      today: input.today,
     },
     new Map([...input.current].map(([date, values]) => [key(date), values])),
   );

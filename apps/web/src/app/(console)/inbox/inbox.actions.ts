@@ -37,6 +37,7 @@ import {
   suggestThreadReply,
   type FirstResponseKpi,
 } from "@pms/jobs";
+import { portfolioToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { autopilot, threadAutopilot, type ThreadAutopilot } from "@/server/autopilot";
 import { container } from "@/server/container";
@@ -71,7 +72,6 @@ const threadScope = {
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
   subject: (fd: FormData) => ({ kind: "message_thread", id: String(fd.get("threadId")) }),
 };
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export interface InboxListing {
   rows: ThreadRow[];
@@ -116,7 +116,7 @@ export const listInbox = withPermission<
     view,
     userId: ctx.userId,
     nowIso,
-    today: todayIso(),
+    today: (await portfolioToday(ctx)).toString(),
     propertyId: f.propertyId ?? null,
     provider: f.provider ?? null,
     search: f.q ?? null,
@@ -578,7 +578,7 @@ export const testSendAction = withPermission<
     const repo = await messaging(ctx);
     const rule = (await repo.listRules()).find((r) => r.id === String(fd.get("id")));
     if (!rule) throw new HttpProblem(404, "not_found", "Rule not found");
-    const next = await repo.nextUpcomingBooking(todayIso());
+    const next = await repo.nextUpcomingBooking((await portfolioToday(ctx)).toString());
     const rendered = await renderTemplate(
       await templateDeps(),
       ctx.tx,

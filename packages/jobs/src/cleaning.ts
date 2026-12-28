@@ -21,6 +21,7 @@ import {
   DrizzleCleaningRepository,
   DrizzleOperationsRepository,
   eraseOldCleanPhotos,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -367,18 +368,24 @@ export async function cleanerPage(
   const cleaner = await repo.get(cleanerId);
   if (!cleaner) return null;
   const now = deps.clock.now().toString();
-  const utc = LocalDate.parse(now.slice(0, 10));
+  const utc = LocalDate.parse(dayIn(now, "UTC"));
   const rows = (
     await repo.jobs(
       cleanerId,
-      utc.minusDays(1).toString(),
+      // yesterday where it is still the day before
+      utc.minusDays(2).toString(),
       utc.plusDays(PAGE_DAYS).toString(),
       only,
     )
   )
     .map((r) => ({ r, today: dayIn(now, r.timezone) }))
     // yesterday's is still there while it is not finished: somebody forgot to say so
-    .filter(({ r, today }) => r.date >= today || !["done", "inspected"].includes(r.state));
+    .filter(
+      ({ r, today }) =>
+        r.date >= today ||
+        (r.date === LocalDate.parse(today).minusDays(1).toString() &&
+          !["done", "inspected"].includes(r.state)),
+    );
   const ids = rows.map(({ r }) => r.id);
   const ops = new DrizzleOperationsRepository(tx, orgId);
   const lists = new Map<string, readonly ChecklistItem[]>();
@@ -391,7 +398,7 @@ export async function cleanerPage(
   const [photos, problems, finished, [org]] = await Promise.all([
     repo.photos(ids),
     repo.problems(ids),
-    repo.finished([cleanerId], utc.toString()),
+    portfolioToday(tx, orgId, deps.clock).then((day) => repo.finished([cleanerId], day.toString())),
     rawRows<{ name: string }>(tx, sql`select name from organization where id = ${orgId}`),
   ]);
   return {

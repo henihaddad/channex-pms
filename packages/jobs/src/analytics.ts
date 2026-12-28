@@ -4,6 +4,7 @@ import {
   cancellationSpike,
   channelMix,
   csvCell,
+  dayIn,
   kpis,
   lowOccupancy,
   median,
@@ -28,8 +29,12 @@ import {
 } from "@pms/core";
 import {
   asSystem,
+  dayThere,
   DrizzleAnalyticsRepository,
   DrizzleMessagingRepository,
+  onDaysThere,
+  portfolioToday,
+  portfolioZone,
   rawRows,
   sql,
   withoutTenant,
@@ -82,9 +87,11 @@ export async function nightlyRollups(
           ),
         )
       ).map((r) => r.id);
-  const today = deps.clock.today("UTC").toString();
   let days = 0;
   for (const org of orgs) {
+    const today = (
+      await asSystem(deps.db, org, (tx) => portfolioToday(tx, org, deps.clock))
+    ).toString();
     const r = await rollup(
       deps,
       org,
@@ -180,10 +187,10 @@ export async function computeAlerts(
   deps: AnalyticsDeps,
   orgId: string,
 ): Promise<{ raised: number; resolved: number }> {
-  const today = deps.clock.today("UTC").toString();
   const nowIso = deps.clock.now().toString();
   return asSystem(deps.db, orgId, async (tx) => {
     const repo = repoFor(tx, orgId);
+    const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
     const candidates: AlertCandidate[] = [];
     const near = new Map<string, Parameters<typeof lowOccupancy>[0] & { nights: NearNight[] }>();
     for (const { propertyId, propertyTitle, rooms, ...night } of await repo.nearDates(
@@ -269,9 +276,9 @@ export async function reconcileStatements(
   deps: AnalyticsDeps,
   orgId: string,
 ): Promise<{ checked: number; mismatches: number }> {
-  const today = deps.clock.today("UTC").toString();
   return asSystem(deps.db, orgId, async (tx) => {
     const repo = repoFor(tx, orgId);
+    const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
     const rows = await repo.statementReconciliation();
     const bad = rows
       .map((r) => statementMismatch(r))
@@ -464,7 +471,7 @@ const rowOf = (f: DailyFact & { propertyId?: string }, currency: string) => {
 export async function runReport(
   tx: Tx,
   orgId: string,
-  crypto: Crypto,
+  { crypto, clock }: { crypto: Crypto; clock: Clock },
   key: string,
   f: ReportFilters,
 ): Promise<ReportResult> {
@@ -472,7 +479,7 @@ export async function runReport(
   const def = REPORT_CATALOGUE.find((r) => r.key === key);
   if (!def) throw new Error(`unknown report ${key}`);
   const ids = f.propertyId ? [f.propertyId] : null;
-  const generatedAt = new Date().toISOString();
+  const generatedAt = clock.now().toString();
   const base = {
     key,
     name: def.name,
@@ -563,7 +570,7 @@ export async function runReport(
       };
     }
     case "pace_pickup": {
-      const today = f.date ?? generatedAt.slice(0, 10);
+      const today = f.date ?? dayIn(generatedAt, await portfolioZone(tx, orgId));
       const rows: ReportResult["rows"] = [];
       let m = new Date(`${f.from.slice(0, 7)}-01T00:00:00Z`);
       while (m.toISOString().slice(0, 10) < f.to) {
@@ -707,7 +714,7 @@ export async function runReport(
     case "sync_health_history": {
       const rows = await rawRows<{ day: string; property: string; kind: string; n: number }>(
         tx,
-        sql`select e.created_at::date::text as day, p.title as property, e.kind, count(*)::int as n from channel_event e join property p on p.id = e.property_id where e.org_id = ${orgId} and e.created_at >= ${f.from} and e.created_at < ${f.to} ${f.propertyId ? sql`and e.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
+        sql`select ${dayThere(sql`e.created_at`)}::text as day, p.title as property, e.kind, count(*)::int as n from channel_event e join property p on p.id = e.property_id where e.org_id = ${orgId} and ${onDaysThere(sql`e.created_at`, f.from, f.to)} ${f.propertyId ? sql`and e.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
       ).catch(() => []);
       return {
         ...base,
@@ -725,7 +732,7 @@ export async function runReport(
         state: string;
       }>(
         tx,
-        sql`select b.created_at::date::text as day, p.title as property, b.ota_name as channel, b.ota_reservation_code as code, b.mapping_state as state from booking b join property p on p.id = b.property_id where b.org_id = ${orgId} and (b.mapping_state <> 'mapped' or exists (select 1 from booking_revision r where r.booking_id = b.id and r.revision_type = 'new' and r.normalised->'rooms'->0->>'roomTypeId' is null)) and b.created_at >= ${f.from} and b.created_at < ${f.to} ${scope} order by b.created_at desc`,
+        sql`select ${dayThere(sql`b.created_at`)}::text as day, p.title as property, b.ota_name as channel, b.ota_reservation_code as code, b.mapping_state as state from booking b join property p on p.id = b.property_id where b.org_id = ${orgId} and (b.mapping_state <> 'mapped' or exists (select 1 from booking_revision r where r.booking_id = b.id and r.revision_type = 'new' and r.normalised->'rooms'->0->>'roomTypeId' is null)) and ${onDaysThere(sql`b.created_at`, f.from, f.to)} ${scope} order by b.created_at desc`,
       );
       return {
         ...base,
@@ -803,7 +810,7 @@ export async function runReport(
         currency: string;
       }>(
         tx,
-        sql`select i.number, i.kind, i.issued_at::date::text as issued, p.title as property, i.total_minor as total, i.currency from invoice i join property p on p.id = i.property_id where i.org_id = ${orgId} and i.issued_at >= ${f.from} and i.issued_at < ${f.to} ${f.propertyId ? sql`and i.property_id = ${f.propertyId}` : sql``} order by i.issued_at`,
+        sql`select i.number, i.kind, ${dayThere(sql`i.issued_at`)}::text as issued, p.title as property, i.total_minor as total, i.currency from invoice i join property p on p.id = i.property_id where i.org_id = ${orgId} and ${onDaysThere(sql`i.issued_at`, f.from, f.to)} ${f.propertyId ? sql`and i.property_id = ${f.propertyId}` : sql``} order by i.issued_at`,
       ).catch(() => []);
       return {
         ...base,
@@ -895,7 +902,7 @@ export async function runReport(
         n: number;
       }>(
         tx,
-        sql`select to_char(r.inserted_at, 'YYYY-MM') as month, p.title as property, r.ota, round(avg(r.rating)::numeric, 2) as avg, count(*)::int as n from review r join property p on p.id = r.property_id where r.org_id = ${orgId} and r.inserted_at >= ${f.from} and r.inserted_at < ${f.to} ${f.propertyId ? sql`and r.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
+        sql`select to_char(${dayThere(sql`r.inserted_at`)}, 'YYYY-MM') as month, p.title as property, r.ota, round(avg(r.rating)::numeric, 2) as avg, count(*)::int as n from review r join property p on p.id = r.property_id where r.org_id = ${orgId} and ${onDaysThere(sql`r.inserted_at`, f.from, f.to)} ${f.propertyId ? sql`and r.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
       );
       return {
         ...base,
@@ -968,14 +975,19 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
           ),
         )
       ).map((r) => r.id);
-  const today = deps.clock.today("UTC").toString();
   let sent = 0;
   for (const org of orgs) {
-    const due = await asSystem(deps.db, org, async (tx) =>
-      (await repoFor(tx, org).schedules()).filter(
-        (s) => s.enabled && isDue(s.cadence, s.lastSentAt, today),
-      ),
-    );
+    const { today, due } = await asSystem(deps.db, org, async (tx) => {
+      const zone = await portfolioZone(tx, org);
+      const day = deps.clock.today(zone).toString();
+      const all = await repoFor(tx, org).schedules();
+      return {
+        today: day,
+        due: all.filter(
+          (s) => s.enabled && isDue(s.cadence, s.lastSentAt && dayThen(s.lastSentAt, zone), day),
+        ),
+      };
+    });
     for (const sch of due) {
       const window = sch.cadence === "daily" ? 1 : sch.cadence === "weekly" ? 7 : 30;
       const filters = {
@@ -984,7 +996,7 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
         ...(sch.filters as Partial<ReportFilters>),
       };
       const result = await asSystem(deps.db, org, (tx) =>
-        runReport(tx, org, deps.crypto, sch.reportKey, filters),
+        runReport(tx, org, deps, sch.reportKey, filters),
       );
       const attachment =
         sch.format === "pdf"
@@ -1009,9 +1021,12 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
   return sent;
 }
 
-function isDue(cadence: string, lastSentAt: string | null, today: string): boolean {
-  if (!lastSentAt) return true;
-  const last = lastSentAt.slice(0, 10);
+/** The day of a moment as the database writes it ("2026-12-28 05:00:00+00"). */
+const dayThen = (moment: string, zone: string): string =>
+  dayIn(new Date(moment).toISOString(), zone);
+
+function isDue(cadence: string, last: string | null, today: string): boolean {
+  if (!last) return true;
   const days = Math.round((Date.parse(today) - Date.parse(last)) / 86_400_000);
   return cadence === "daily" ? days >= 1 : cadence === "weekly" ? days >= 7 : days >= 28;
 }

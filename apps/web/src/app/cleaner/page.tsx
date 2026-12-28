@@ -1,3 +1,4 @@
+import { dayHere } from "@/server/today";
 import Link from "@/components/link";
 import { SessionKeepAlive } from "@/components/session-keep-alive";
 import { redirect } from "next/navigation";
@@ -33,13 +34,14 @@ export async function generateMetadata() {
 export default async function CleanerPage() {
   const session = await currentSession();
   if (!session) redirect("/login");
-  const [locale, messages, orgId, publicKey, hosts, rights, t, tn, ts] = await Promise.all([
+  const [locale, messages, orgId, publicKey, hosts, rights, here, t, tn, ts] = await Promise.all([
     getLocale(),
     getMessages(),
     currentOrgId(),
     phoneKey(),
     memberships(session.userId),
     myRights(),
+    dayHere(),
     getTranslations("cleaner"),
     getTranslations("nav"),
     getTranslations("system"),
@@ -51,7 +53,7 @@ export default async function CleanerPage() {
       <SessionKeepAlive />
       {/* the root layout sends only a few namespaces to the client; this screen needs its own */}
       <NextIntlClientProvider locale={locale} messages={{ cleaner: messages.cleaner }}>
-        <CleanerApp today={new Date().toISOString().slice(0, 10)}>
+        <CleanerApp here={here}>
           {orgId ? (
             <MyPhone
               who={whoIs(orgId, session.userId)}

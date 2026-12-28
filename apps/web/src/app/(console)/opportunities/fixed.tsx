@@ -66,7 +66,7 @@ export function Fixed({
                   <p className="text-xs text-muted">
                     {t("done.by", {
                       name: d.actedByName ?? "API",
-                      day: dayMonth(d.actedAt, locale),
+                      day: dayMonth(d.actedOn, locale),
                     })}
                     {" · "}
                     {d.state === "undone"

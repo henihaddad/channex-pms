@@ -28,6 +28,7 @@ import {
   writeStatementLine,
   type OwnerDeps,
 } from "@pms/jobs";
+import { portfolioToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { EXPENSE_CATEGORIES } from "@/lib/agreement-terms";
@@ -87,7 +88,7 @@ export const loadOwnersBoard = withPermission<[], OwnersBoard>(
       repo.orgSetting("statement_auto_send"),
       repo.orgSetting("statement_auto_send_days"),
     ]);
-    const today = (await container()).clock.today("UTC").toString();
+    const today = (await portfolioToday(ctx)).toString();
     return {
       owners: list,
       agreements,

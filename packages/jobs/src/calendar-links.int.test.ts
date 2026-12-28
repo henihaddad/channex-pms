@@ -142,9 +142,11 @@ const alerts = async (type: string) =>
   (await h.run((tx) => new DrizzleAnalyticsRepository(tx, h.ORG).alerts("open"))).filter(
     (a) => a.type === type && a.propertyId === home.propertyId,
   );
+/** Whatever the test does with the clock, the nights are counted from here. */
+const OCTOBER_1 = { today: () => LocalDate.parse("2026-10-01") };
 const double = async () => {
   const mine = [home.roomTypeId];
-  const all = await h.run((tx) => findDoubleBookings(tx, h.ORG, h.crypto, "2026-10-01"));
+  const all = await h.run((tx) => findDoubleBookings(tx, h.ORG, h.crypto, OCTOBER_1));
   return all.filter((d) => mine.includes(d.listingId));
 };
 
@@ -528,7 +530,7 @@ describe("combined listings", () => {
     expect(await closed(up)).toEqual(["10-11", "10-12"]);
     expect(await closed(down)).toEqual(["10-10", "10-11", "10-12"]);
     // the family in the villa and the couple downstairs want the same night
-    const found = await h.run((tx) => findDoubleBookings(tx, h.ORG, h.crypto, "2026-10-01"));
+    const found = await h.run((tx) => findDoubleBookings(tx, h.ORG, h.crypto, OCTOBER_1));
     const mine = found.filter((d) => d.listingId === down.roomTypeId);
     expect(mine).toMatchObject([{ from: "2026-10-11", to: "2026-10-12" }]);
     await cancel(b, "2026-10-10", "2026-10-12");
@@ -561,7 +563,7 @@ describe("combined listings", () => {
         parts: wanted,
       }),
     );
-    const then = await h.run((tx) => findDoubleBookings(tx, h.ORG, h.crypto, "2026-10-01", wanted));
+    const then = await h.run((tx) => findDoubleBookings(tx, h.ORG, h.crypto, OCTOBER_1, wanted));
     expect(
       then
         .filter((d) => all.some((l) => l.roomTypeId === d.listingId))

@@ -12,6 +12,7 @@ import {
   type SmartPricingSettings,
 } from "@pms/core";
 import { sql } from "drizzle-orm";
+import { dayThere, MADE_AT } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 /** What the last run did, or would do while it only suggests. */
@@ -57,8 +58,8 @@ export interface SmartNight extends NightState {
 
 const num = (v: string | number | null | undefined): number => Number(v ?? 0);
 
-/** The day a booking was made: its first revision, or its row when there is none. */
-const BOOKED_ON = sql`coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date)`;
+/** The day a booking was made, on the calendar of its listing. */
+const BOOKED_ON = dayThere(MADE_AT);
 
 /** Smart pricing settings, its inputs from the calendar and bookings, and its explanations. */
 export class DrizzleSmartPricingRepository {
@@ -195,6 +196,7 @@ export class DrizzleSmartPricingRepository {
         rt as (select count_of_rooms as n from room_type where id = ${plan.roomTypeId}),
         bk as (select brd.date, count(*)::int as n, sum(brd.amount_minor)::bigint as amount, max(brd.date - ${BOOKED_ON}) as lead
           from booking_room_day brd join booking_room br on br.id = brd.booking_room_id join booking b on b.id = br.booking_id
+            join property p on p.id = b.property_id
           where brd.room_type_id = ${plan.roomTypeId} and brd.status = 'confirmed' and b.status <> 'cancelled'
             and brd.date between ${from} and ${to} group by brd.date),
         bl as (select d.date, count(*)::int as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
@@ -226,8 +228,8 @@ export class DrizzleSmartPricingRepository {
     const [r] = await rawRows<{ nights: string | number; booked: number[] }>(
       this.tx,
       sql`with p as (
-          select p.id, greatest(${today}::date - 365, least(p.created_at::date,
-            coalesce((select min(${BOOKED_ON}) from booking b where b.property_id = p.id), p.created_at::date))) as start
+          select p.id, p.timezone, greatest(${today}::date - 365, least(${dayThere(sql`p.created_at`)},
+            (select min(${BOOKED_ON}) from booking b where b.property_id = p.id))) as start
           from property p where p.archived_at is null ${propertyId ? sql`and p.id = ${propertyId}` : sql``}),
         rooms as (select coalesce(sum(rt.count_of_rooms * greatest(${today}::date - p.start, 0)), 0) as n
           from p join room_type rt on rt.property_id = p.id and rt.archived_at is null),

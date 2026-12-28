@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { dayInLondon } from "../../eslint.today.mjs";
 
 export default defineConfig([
   ...nextVitals,
@@ -40,6 +41,12 @@ export default defineConfig([
         },
       ],
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    // the operator's pages and the test hooks are about no place in particular
+    ignores: ["src/**/*.test.{ts,tsx}", "src/app/ops/**", "src/app/api/v1/test/**"],
+    rules: { "no-restricted-syntax": ["error", ...dayInLondon] },
   },
   globalIgnores([
     ".next/**",

@@ -424,6 +424,7 @@ export {
   listingNames,
   watchDoubleBookings,
   watchDoubleBookingsIn,
+  type DoubleThere,
 } from "./double-bookings.js";
 export { cancelStay, guestCancel, type CancelledStay, type HowCancelled } from "./cancellation.js";
 export {

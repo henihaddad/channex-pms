@@ -3,9 +3,9 @@ import { z } from "zod";
 import { GROUP_OF, OPPORTUNITY_KINDS, type Opportunity } from "@pms/core";
 import { lineText, nightRange } from "../../components/opportunity-text";
 import type { Say } from "../../components/smart-pricing-text";
-import { container } from "../container";
 import { applyOpportunities, openOpportunities, putAsideOpportunities } from "../opportunities";
 import { op } from "./op";
+import { portfolioToday } from "../today";
 
 /**
  * The opportunities list for the host's assistant and scripts (spec 11 §11.8): the same lines
@@ -66,14 +66,11 @@ export const listOpportunities = op({
   }),
   rest: { method: "GET", path: "/api/v1/opportunities" },
   run: async (ctx, i) => {
-    const [t, { clock }] = await Promise.all([
-      getTranslations({ locale: "en", namespace: "opportunities" }),
-      container(),
-    ]);
+    const t = await getTranslations({ locale: "en", namespace: "opportunities" });
     const list = (await openOpportunities(ctx)).filter(
       (o) => (!i.propertyId || o.propertyId === i.propertyId) && (!i.kind || o.kind === i.kind),
     );
-    const today = clock.today("UTC").toString();
+    const today = (await portfolioToday(ctx)).toString();
     return {
       total: list.length,
       opportunities: list.slice(0, i.limit).map((o) => present(o, t as unknown as Say, today)),

@@ -23,6 +23,7 @@ import {
   DrizzlePropertyRepository,
 } from "@pms/db";
 import { queueAriPush } from "@pms/jobs";
+import { listingToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -226,7 +227,7 @@ export const loadAirbnbImport = withPermission<
         : properties.some((p) => p.id === input.propertyId)
           ? input.propertyId!
           : listing.matchId;
-    const today = LocalDate.today("UTC");
+    const today = await listingToday(ctx, propertyId);
     const { snapshot } = await readListing(ctx, channelId, listing.code, today);
     const { local, markupBps } = await readLocal(ctx, propertyId, today);
     return {
@@ -279,7 +280,7 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
       const t = await getTranslations({ locale: ctx.locale, namespace: "properties" });
       return { error: t("airbnbImport.alreadyImported") };
     }
-    const today = LocalDate.today("UTC");
+    const today = await listingToday(ctx, target);
     const { snapshot } = await readListing(ctx, channelId, listingId, today);
     const {
       local,

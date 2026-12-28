@@ -1,6 +1,7 @@
 "use server";
 
 import { DrizzlePropertyRepository, DrizzleReservationRepository } from "@pms/db";
+import { portfolioToday } from "@/server/today";
 import { withPermission } from "@/server/with-permission";
 import { getLocale, getTranslations } from "next-intl/server";
 import { container } from "@/server/container";
@@ -20,7 +21,7 @@ export const paletteSearch = withPermission<[{ q: string }], PaletteResults>(
     const query = q.trim();
     if (query.length < 2) return { reservations: [], properties: [] };
     const c = await container();
-    const today = c.clock.today("UTC").toString();
+    const today = (await portfolioToday(ctx)).toString();
     const found = ctx.may("booking:read")
       ? await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
           { q: query, limit: 6 },

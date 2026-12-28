@@ -13,6 +13,7 @@ import {
   type TaskRow,
 } from "@pms/db";
 import { recomputeAvailability } from "@pms/jobs";
+import { listingToday } from "@/server/today";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -422,8 +423,10 @@ export const reportIssueFromTaskAction = withPermission<
 // ---- front desk (spec 08 §8.10) -----------------------------------------------------------
 
 export const loadFrontDesk = withPermission<
-  [{ propertyId: string; date: string }],
+  [{ propertyId: string; date?: string | undefined }],
   {
+    /** The day on the page: the one asked for, or today at the house. */
+    date: string;
     rack: Awaited<ReturnType<DrizzleReservationRepository["roomRack"]>>;
     today: { arrivals: Board["arrivals"]; departures: Board["departures"]; inHouse: number };
   }
@@ -434,15 +437,16 @@ export const loadFrontDesk = withPermission<
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
     audit: false,
   },
-  async (ctx, { propertyId, date }) => {
+  async (ctx, { propertyId, date: asked }) => {
     const c = await container();
+    const date = asked ?? (await listingToday(ctx, propertyId)).toString();
     const rack = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).roomRack(
       propertyId,
       date,
       addDays(date, 13),
     );
     const board = await loadBoardFor(ctx.tx, propertyId, date);
-    return { rack, today: board };
+    return { date, rack, today: board };
   },
 );
 

@@ -23,7 +23,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { capital, dayMonth } from "@/lib/format";
+import { capital, dateThere, dayMonth } from "@/lib/format";
 import { disputeStatementAction, loadPortalStatement } from "../../portal.actions";
 
 /** One read per request: the title and the page share it, so the audited read is logged once. */
@@ -54,7 +54,8 @@ export default async function OwnerStatement({ params }: { params: Promise<{ id:
   if (!st) notFound();
   const view = onScreen(st, locale);
   const { paper, words: w, money: fmt } = view;
-  const when = st.state === "paid" ? st.paidAt : st.sentAt;
+  const at = st.state === "paid" ? st.paidAt : st.sentAt;
+  const when = at && dateThere(at, st.timezone);
   return (
     <div className="flex flex-col gap-5" data-testid="owner-statement-detail">
       <div>
@@ -176,6 +177,7 @@ export default async function OwnerStatement({ params }: { params: Promise<{ id:
               said={st.conversation}
               you={t("you")}
               other={t("yourManager")}
+              timeZone={st.timezone}
               locale={locale}
               testId="owner-conversation"
             />

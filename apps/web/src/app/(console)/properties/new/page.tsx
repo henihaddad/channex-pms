@@ -1,7 +1,9 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { WhenOpen } from "@/components/doors";
 import { Card, LinkButton, PageHeader } from "@/components/ui";
+import { longDate } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { dayHere } from "@/server/today";
 import { listGroups, listTemplates } from "../properties.actions";
 import { PropertyWizard, type WizardLabels } from "./wizard";
 import { loadOrganization } from "../../settings/organization/organization.actions";
@@ -30,9 +32,11 @@ const TZ: Record<string, string> = {
 export default async function NewPropertyPage() {
   const t = await getTranslations("properties");
   const w = await getTranslations("properties.wizard");
-  const [templates, groups, org] = await guard(() =>
-    Promise.all([listTemplates(), listGroups(), loadOrganization()]),
-  );
+  const [[templates, groups, org], { today }, locale] = await Promise.all([
+    guard(() => Promise.all([listTemplates(), listGroups(), loadOrganization()])),
+    dayHere(),
+    getLocale(),
+  ]);
   const labels: WizardLabels = {
     basics: w("basics"),
     firstRoom: w("firstRoom"),
@@ -67,6 +71,7 @@ export default async function NewPropertyPage() {
     none: w("none"),
     groups: w("groups"),
     templateName: w("templateName"),
+    templateDefault: w("templateDefault", { day: longDate(today, locale) }),
     saveTemplate: w("saveTemplate"),
     create: w("create"),
     creating: w("creating"),

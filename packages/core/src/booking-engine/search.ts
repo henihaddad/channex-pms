@@ -78,15 +78,17 @@ export function searchOffers(
   );
 }
 
-/** Spec 10 §10.5 promo codes: percentage or amount within their validity, stay and usage constraints. */
+/**
+ * Spec 10 §10.5 promo codes: percentage or amount within their validity, stay and usage
+ * constraints. `today` is the day at the listing: a code is good until its last evening is over there.
+ */
 export function promoDiscount(
   promo: PromoCode | null,
   offer: Pick<Offer, "roomMinor" | "nights" | "propertyId">,
   q: Pick<SearchQuery, "arrivalDate" | "departureDate">,
-  nowIso: string,
+  today: string,
 ): { discountMinor: number; reason: string | null } {
   if (!promo) return { discountMinor: 0, reason: null };
-  const today = nowIso.slice(0, 10);
   if (!promo.active) return { discountMinor: 0, reason: "code is not active" };
   if (promo.propertyId && promo.propertyId !== offer.propertyId)
     return { discountMinor: 0, reason: "code is for another property" };
@@ -175,7 +177,8 @@ export function quote(input: {
   direct?: DirectDiscount | null;
   taxes: TaxRules;
   guarantee: GuaranteePolicy;
-  nowIso: string;
+  /** The day at the listing. */
+  today: string;
   arrivalDate: string;
   departureDate: string;
 }): Quote {
@@ -191,7 +194,7 @@ export function quote(input: {
     input.offer.roomMinor,
     {
       code: input.promo,
-      minor: promoDiscount(input.promo, input.offer, input, input.nowIso).discountMinor,
+      minor: promoDiscount(input.promo, input.offer, input, input.today).discountMinor,
     },
     input.direct ?? null,
   );

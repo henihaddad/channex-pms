@@ -22,7 +22,7 @@ import { Dots } from "@/components/dots";
 import { guard } from "@/server/guard";
 import { myButtons, myRights } from "@/server/my-rights";
 import { opens } from "@/lib/console-map";
-import { channelLabel, day, elapsed, money, percent } from "@/lib/format";
+import { channelLabel, dateThere, day, elapsed, money, percent } from "@/lib/format";
 import { countryOptions } from "@/lib/iso";
 import {
   addDerivedPlanAction,
@@ -353,7 +353,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 <ul className="text-xs text-muted">
                   {d.bulkOps.map((op) => (
                     <li key={op.id}>
-                      {day(op.createdAt, locale)} · {t("detail.bulkCells", { count: op.cellCount })}
+                      {day(dateThere(op.createdAt, d.property.timezone), locale)} ·{" "}
+                      {t("detail.bulkCells", { count: op.cellCount })}
                     </li>
                   ))}
                 </ul>

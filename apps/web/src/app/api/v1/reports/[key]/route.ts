@@ -58,7 +58,7 @@ export const GET = withPermission.route<Input>(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.from) || !/^\d{4}-\d{2}-\d{2}$/.test(input.to))
       throw new HttpProblem(422, "range", "from and to are required (YYYY-MM-DD)");
     const c = await container();
-    const result = await runReport(ctx.tx, ctx.orgId, c.crypto, input.key, {
+    const result = await runReport(ctx.tx, ctx.orgId, c, input.key, {
       from: input.from,
       to: input.to,
       propertyId: input.propertyId,

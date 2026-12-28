@@ -12,6 +12,7 @@ import {
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
   erasePriceHistory,
+  listingToday,
   rawRows,
   sql,
   withoutTenant,
@@ -131,7 +132,7 @@ async function runOne(
     const settings = await settingsRepo.get(propertyId);
     const repo = new DrizzlePropertyRepository(tx, orgId);
     const ratePlanIds = [...new Set(Object.values(settings.mapping))];
-    const today = nowIso.slice(0, 10);
+    const today = (await listingToday(tx, propertyId, deps.clock)).toString();
     const [horizon] = await rawRows<{ horizon_end: string | null }>(
       tx,
       sql`select max(date)::text as horizon_end from availability_day where property_id = ${propertyId}`,
@@ -157,6 +158,7 @@ async function runOne(
         manualEditedAt: await repo.manualEditedAt(ratePlanIds, today, horizonEnd),
         holdHours: settings.holdHours,
         nowIso,
+        today,
       },
       current,
     );

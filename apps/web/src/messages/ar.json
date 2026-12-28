@@ -371,6 +371,8 @@
     },
     "t": {
       "dateLine": "{date} · {place}",
+      "otherDay": "في {n, plural, one {عقار واحد} two {عقارين} few {# عقارات} many {# عقارًا} other {# عقار}} {when, select, later {بدأ بالفعل يوم} other {ما زال اليوم}} {day}.",
+      "dayOfMost": "تعتمد هذه الصفحة التاريخ في معظم عقاراتك.",
       "syncedAgo": "كل القنوات متزامنة · منذ {ago}",
       "formsDone": "{n} أكملوا نموذج الوصول",
       "changeovers": "{n, plural, one {# تبديل في اليوم نفسه} other {# تبديلات في اليوم نفسه}}",
@@ -655,6 +657,7 @@
       "none": "بدون",
       "groups": "المجموعات",
       "templateName": "اسم القالب",
+      "templateDefault": "قالب {day}",
       "saveTemplate": "حفظ كقالب",
       "create": "إنشاء العقار",
       "creating": "جارٍ الإنشاء…",

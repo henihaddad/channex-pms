@@ -39,6 +39,7 @@ import { decimalToMinor } from "../lib/amounts";
 import { engineDeps } from "./booking-engine";
 import { notFound } from "./errors";
 import type { ActorCtx } from "./with-permission";
+import { portfolioToday } from "./today";
 
 /**
  * Quotes for one guest, for the console and the API (spec 10 §10.5b; personas: the reservations
@@ -199,7 +200,7 @@ export async function quoteForm(ctx: ActorCtx, id: string | null): Promise<Quote
     homes: await quoteHomes(ctx),
     extras,
     takesMoney: deps.payments.kind !== "unconfigured",
-    today: deps.clock.today("UTC").toString(),
+    today: (await portfolioToday(ctx)).toString(),
     quote,
   };
 }

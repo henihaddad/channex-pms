@@ -22,6 +22,8 @@ import {
   DrizzleAnalyticsRepository,
   DrizzleCalendarLinkRepository,
   DrizzleOperationsRepository,
+  listingToday,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -390,7 +392,7 @@ async function readingFailed(
         facts: { site: link.name, home: title },
       },
     ],
-    now.slice(0, 10),
+    (await listingToday(tx, link.propertyId, deps.clock)).toString(),
   );
   if (told.length > 0)
     await notifyTeam(tx, orgId, now, {
@@ -559,14 +561,15 @@ export async function judgeCalendarsAgain(
 
 /** Stays of last year, and what the sites had written about them, are nobody's business any more. */
 export async function forgetOldCalendarEntries(deps: CalendarDeps): Promise<number> {
-  const before = deps.clock.today("UTC").minusDays(90).toString();
   const orgs = await withoutTenant(deps.db, (tx) =>
     rawRows<{ id: string }>(tx, sql`select distinct org_id as id from calendar_link`),
   );
   let gone = 0;
   for (const { id } of orgs)
-    gone += await asSystem(deps.db, id, (tx) =>
-      new DrizzleCalendarLinkRepository(tx, id, deps.crypto).forgetGone(before),
+    gone += await asSystem(deps.db, id, async (tx) =>
+      new DrizzleCalendarLinkRepository(tx, id, deps.crypto).forgetGone(
+        (await portfolioToday(tx, id, deps.clock)).minusDays(90).toString(),
+      ),
     );
   return gone;
 }

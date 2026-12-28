@@ -134,13 +134,16 @@ const spans = (dates: readonly string[]): Span[] => {
 async function after(
   ctx: ActorCtx,
   i: CombinedInput,
-): Promise<{ before: Part[]; parts: Part[]; problem: CombineProblem | null }> {
+): Promise<{ before: Part[]; parts: Part[]; problem: CombineProblem | null; today: string }> {
   const before = await combinedParts(ctx.tx);
   const rooms = await listingRooms(ctx.tx, [i.wholeId, ...i.parts.map((p) => p.partId)]);
-  if (!rooms.has(i.wholeId)) throw notFound();
+  const whole = rooms.get(i.wholeId);
+  if (!whole) throw notFound();
   const others = before.filter((p) => p.wholeId !== i.wholeId);
   return {
     before,
+    // where the house is
+    today: (await container()).clock.today(whole.timezone).toString(),
     parts: [...others, ...i.parts.map((p) => ({ wholeId: i.wholeId, ...p }))],
     problem: combineProblem(
       i.wholeId,
@@ -154,10 +157,9 @@ async function after(
 /** What would close, what would open and who is booked twice already. Saves nothing. */
 export async function previewCombined(ctx: ActorCtx, i: CombinedInput): Promise<CombinedPreview> {
   const c = await container();
-  const { before, parts, problem } = await after(ctx, i);
+  const { before, parts, problem, today } = await after(ctx, i);
   // taking a combination apart is always possible
   if (problem !== null && problem !== "nothing") return { problem, changes: [], clashes: [] };
-  const today = c.clock.today("UTC").toString();
   const changed = await ifCombined(ctx.tx, {
     around: around(before, i),
     parts,
@@ -166,9 +168,9 @@ export async function previewCombined(ctx: ActorCtx, i: CombinedInput): Promise<
     nowIso: c.clock.now().toString(),
   });
   const now = new Set(
-    (await findDoubleBookings(ctx.tx, ctx.orgId, c.crypto, today)).map((d) => d.key),
+    (await findDoubleBookings(ctx.tx, ctx.orgId, c.crypto, c.clock)).map((d) => d.key),
   );
-  const fresh = (await findDoubleBookings(ctx.tx, ctx.orgId, c.crypto, today, parts)).filter(
+  const fresh = (await findDoubleBookings(ctx.tx, ctx.orgId, c.crypto, c.clock, parts)).filter(
     (d) => !now.has(d.key),
   );
   const names = await listingNames(ctx.tx, [
@@ -209,11 +211,10 @@ const around = (before: readonly Part[], i: CombinedInput): string[] => [
  */
 export async function saveCombined(ctx: ActorCtx, i: CombinedInput): Promise<{ found: number }> {
   const c = await container();
-  const { before, problem } = await after(ctx, i);
+  const { before, problem, today } = await after(ctx, i);
   if (problem !== null && problem !== "nothing")
     throw new HttpProblem(422, `combine_${problem}`, "These listings cannot be combined like this");
   await saveCombinedParts(ctx.tx, ctx.orgId, i.wholeId, i.parts, ctx.userId);
-  const today = c.clock.today("UTC").toString();
   const touched = around(before, i);
   const homes = await listingRooms(ctx.tx, touched);
   for (const id of touched) {

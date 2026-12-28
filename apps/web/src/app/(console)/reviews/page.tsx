@@ -1,3 +1,4 @@
+import { dayHere } from "@/server/today";
 import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -17,7 +18,7 @@ import {
 import { Stars } from "@/components/stars";
 import { guard } from "@/server/guard";
 import { providerLabel } from "@/server/inbox";
-import { channelLabel, dayMonth, percent } from "@/lib/format";
+import { channelLabel, dateThere, dayMonth, daysFrom, percent } from "@/lib/format";
 import {
   listReviews,
   loadAutomation,
@@ -46,12 +47,12 @@ export default async function ReviewsPage({
   const t = await getTranslations("inbox");
   const tr = await getTranslations("inbox.rev");
   const ta = await getTranslations("inbox.auto");
-  const [{ rows: all, properties }, automation, locale] = await Promise.all([
+  const [{ rows: all, properties }, automation, locale, { today, zone }] = await Promise.all([
     guard(() => listReviews({})),
     loadAutomation().catch(() => null),
     getLocale(),
+    dayHere(),
   ]);
-  const today = isoDaysAgo(0).slice(0, 10);
   const yearAgo = isoDaysAgo(365);
 
   // the numbers on top read every review, whatever the filter
@@ -84,17 +85,13 @@ export default async function ReviewsPage({
   const deliveryWord = (state: string) =>
     t.has(`delivery.${state}`) ? t(`delivery.${state}`) : state;
   const ago = (iso: string) => {
-    const d = iso.slice(0, 10);
-    const days = Math.round(
-      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000,
-    );
-    return days <= 0
-      ? dayMonth(iso, locale)
-      : days === 1
-        ? tr("yesterday")
-        : days < 7
-          ? tr("daysAgo", { n: days })
-          : dayMonth(iso, locale);
+    const on = dateThere(iso, zone);
+    const days = -daysFrom(today, on);
+    return days === 1
+      ? tr("yesterday")
+      : days > 1 && days < 7
+        ? tr("daysAgo", { n: days })
+        : dayMonth(on, locale);
   };
   const byProperty = properties
     .map((p) => {

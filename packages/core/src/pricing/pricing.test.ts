@@ -10,6 +10,7 @@ const base = {
   mapping: new Map([["L1", "rp1"]]),
   horizonEnd: "2027-09-30",
   nowIso: NOW,
+  today: NOW.slice(0, 10),
 };
 const row = (
   date: string,

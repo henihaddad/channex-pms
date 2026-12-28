@@ -19,7 +19,7 @@ import {
 import { homeName, notifyTeam, recomputeAvailability, updateRepair } from "@pms/jobs";
 import { parseUnitChoice } from "../lib/checklist";
 import { decimalToMinor } from "../lib/amounts";
-import { portfolioToday } from "./check-in-desk";
+import { portfolioToday } from "./today";
 import { container } from "./container";
 import type { ActorCtx } from "./with-permission";
 
@@ -49,7 +49,7 @@ export interface RepairsDesk {
 export async function repairsDesk(ctx: ActorCtx, done: boolean): Promise<RepairsDesk> {
   const c = await container();
   const repo = new DrizzleMaintenanceRepository(ctx.tx, ctx.orgId);
-  const today = await portfolioToday(ctx, c);
+  const today = await portfolioToday(ctx);
   const mine = ctx.rowFilter === "own";
   const only = mine ? { assigneeId: ctx.userId } : {};
   const rows = await repo.list({ done, today: today.toString(), ...only });

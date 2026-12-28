@@ -116,5 +116,8 @@ function perZone(
 /** The hour a clock on the wall of a place shows at an instant, "18:40". */
 export const clockIn = perZone("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
+/** Where a day begins first: no listing's calendar is further ahead than this clock. */
+export const DAY_BEGINS_AT = "Pacific/Kiritimati";
+
 /** The calendar day it is at a place when an instant happens there. */
 export const dayIn = perZone("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });

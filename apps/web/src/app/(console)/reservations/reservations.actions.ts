@@ -31,6 +31,7 @@ import {
   type TaskRow,
 } from "@pms/db";
 import { issueCredential, noLinkFor, recomputeAvailability, replanProperty } from "@pms/jobs";
+import { listingToday, portfolioToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import {
   applyDirect,
@@ -110,7 +111,7 @@ export const listReservations = withPermission<
 >("booking:read", { scope: "organization", audit: false }, async (ctx, filters) => {
   const c = await container();
   const repo = reservations(ctx, c);
-  const today = await portfolioToday(ctx);
+  const today = (await portfolioToday(ctx)).toString();
   return {
     ...(await repo.list(filters, today)),
     pills: await repo.pillCounts(today),
@@ -124,16 +125,6 @@ export const listReservations = withPermission<
     ).map((r) => r.ota_name),
   };
 });
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 export const saveViewAction = withPermission<[FormData], void>(
   "booking:read",
@@ -646,9 +637,9 @@ export const issueInvoiceAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
     await assertOnBill(ctx, bookingId, { folio: String(fd.get("folioId")) });
-    const c = await container();
     await new DrizzleBillingRepository(ctx.tx, ctx.orgId).issueInvoice(String(fd.get("folioId")), {
-      year: Number(c.clock.today("UTC").toString().slice(0, 4)),
+      // numbers start again with the year, which begins when it begins at the listing
+      year: (await listingToday(ctx, String(fd.get("propertyId")))).year,
       issuedBy: ctx.userId,
       kind: String(fd.get("kind") || "invoice") as never,
     });

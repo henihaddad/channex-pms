@@ -38,6 +38,7 @@ import { container } from "./container";
 import { HttpProblem } from "./errors";
 import { already, asReady, makeReady, messagesWith } from "./ready-messages";
 import type { ActorCtx } from "./with-permission";
+import { portfolioToday } from "./today";
 
 /** What `@pms/jobs` needs to take, answer and undo an extra (spec 10 §10.5a). */
 export async function extraDeps(): Promise<StayExtraDeps & StayOfferDeps> {
@@ -121,7 +122,7 @@ export async function extrasPage(ctx: ActorCtx, listingId: string | null): Promi
   ];
   const listings = rows.map((l) => ({ ...l, own: scope.own.has(l.id) }));
   const listing = listings.find((l) => l.id === listingId) ?? null;
-  const today = deps.clock.today("UTC").toString();
+  const today = (await portfolioToday(ctx)).toString();
   const scoped = listing?.id ?? null;
   const upcoming = await repo.stays(
     await repo.upcoming(today, PREVIEW_DAYS, EXTRAS_PREVIEW_STAYS, scoped),

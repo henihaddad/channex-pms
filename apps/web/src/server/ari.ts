@@ -21,6 +21,7 @@ import {
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
 import { planRanges } from "./ari-ranges";
+import { listingToday } from "./today";
 
 export interface EditResult {
   outcomes: CellEditOutcome[];
@@ -80,7 +81,6 @@ export async function runBulk(
   propertyId: string,
   input: BulkInput,
   dryRun: boolean,
-  today: string,
 ) {
   await assertPlansInProperty(ctx, propertyId, input.ratePlanIds);
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
@@ -88,6 +88,7 @@ export async function runBulk(
   for (const id of input.ratePlanIds)
     for (const c of await repo.rateCells(id, input.dateFrom, input.dateTo))
       current.set(`${id}|${c.date}`, c.values);
+  const today = (await listingToday(ctx, propertyId)).toString();
   const plan = planBulkUpdate(input, current, await medianRate(ctx.tx, propertyId, today));
   const summary = {
     cellCount: plan.cellCount,
@@ -133,8 +134,9 @@ export async function runRateImport(
   const ratePlanIds = [...new Set(args.mapping.values())];
   await assertPlansInProperty(ctx, propertyId, ratePlanIds);
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+  const today = (await listingToday(ctx, propertyId)).toString();
   const dates = args.rows.map((r) => r.date).sort();
-  const from = dates[0] ?? args.nowIso.slice(0, 10);
+  const from = dates[0] ?? today;
   const to = dates.at(-1) ?? from;
   const current = new Map<string, RestrictionValues>();
   for (const id of ratePlanIds)
@@ -142,6 +144,7 @@ export async function runRateImport(
   const plan = planRateImport(
     {
       ...args,
+      today,
       horizonEnd: await horizonEnd(ctx, propertyId),
       manualEditedAt: await repo.manualEditedAt(ratePlanIds, from, to),
     },
@@ -177,7 +180,7 @@ async function horizonEnd(ctx: ActorCtx, propertyId: string): Promise<string> {
     ctx.tx,
     sql`select max(date)::text as horizon_end from availability_day where property_id = ${propertyId}`,
   );
-  return r?.horizon_end ?? new Date().toISOString().slice(0, 10);
+  return r?.horizon_end ?? (await listingToday(ctx, propertyId)).toString();
 }
 
 /** CAL-4 / BULK-2: apply the recorded inverse; the undo is itself a new, reversible operation. */

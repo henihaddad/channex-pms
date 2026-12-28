@@ -22,6 +22,7 @@ import {
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   enqueueOutbox,
+  listingToday,
   rawRows,
   sql,
   type OfferStayRow,
@@ -458,7 +459,7 @@ async function undo(
   const nowIso = deps.clock.now().toString();
   if (o.folioLineId)
     await bill(tx, orgId, o, {
-      date: o.day ?? nowIso.slice(0, 10),
+      date: o.day ?? (await listingToday(tx, o.propertyId, deps.clock)).toString(),
       sign: -1,
       userId: userId ?? null,
     });

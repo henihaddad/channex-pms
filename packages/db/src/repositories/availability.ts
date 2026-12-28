@@ -56,6 +56,7 @@ export async function tiedProperties(tx: Tx, propertyId: string): Promise<string
 export interface ListingRooms {
   propertyId: string;
   rooms: number;
+  timezone: string;
 }
 
 /** How many rooms listings have, and whose they are. */
@@ -64,11 +65,12 @@ export async function listingRooms(
   ids: readonly string[],
 ): Promise<Map<string, ListingRooms>> {
   if (ids.length === 0) return new Map();
-  const rows = await rawRows<{ id: string; property_id: string; count_of_rooms: number }>(
+  const rows = await rawRows<ListingRooms & { id: string }>(
     tx,
-    sql`select id, property_id, count_of_rooms from room_type where id in (${inList(ids)})`,
+    sql`select rt.id, rt.property_id as "propertyId", rt.count_of_rooms as rooms, p.timezone
+        from room_type rt join property p on p.id = rt.property_id where rt.id in (${inList(ids)})`,
   );
-  return new Map(rows.map((r) => [r.id, { propertyId: r.property_id, rooms: r.count_of_rooms }]));
+  return new Map(rows.map(({ id, ...r }) => [id, r]));
 }
 
 /**

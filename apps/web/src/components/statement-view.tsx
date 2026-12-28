@@ -8,7 +8,7 @@ import {
   type StatementWords,
 } from "@pms/jobs";
 import { cn, DataTable, Table, TBody, Td, Tr } from "@/components/ui";
-import { dayMonth, money, percentBps, stay } from "@/lib/format";
+import { dateThere, dayMonth, money, percentBps, stay } from "@/lib/format";
 
 /** A statement read for the screen, in the reader's language. */
 export interface OnScreen {
@@ -144,12 +144,14 @@ export function StatementTalk({
   said,
   you,
   other,
+  timeZone,
   locale,
   testId,
 }: {
   said: Array<{ id: string; mine: boolean; body: string; sentAt: string }>;
   you: string;
   other: string;
+  timeZone: string;
   locale: string;
   testId: string;
 }) {
@@ -167,7 +169,7 @@ export function StatementTalk({
           )}
         >
           <p className="text-xs font-semibold">
-            <bdi>{m.mine ? you : other}</bdi> · {dayMonth(m.sentAt, locale)}
+            <bdi>{m.mine ? you : other}</bdi> · {dayMonth(dateThere(m.sentAt, timeZone), locale)}
           </p>
           <p className="mt-0.5 whitespace-pre-line" dir="auto">
             {m.body}

@@ -1,5 +1,4 @@
 import {
-  LocalDate,
   markupStanding,
   markupUnconfirmed,
   MAX_FEE_BPS,
@@ -14,6 +13,7 @@ import { queueChannelPrices, takesPrices } from "@pms/jobs";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
 import type { ActorCtx } from "./with-permission";
+import { portfolioToday } from "./today";
 
 /**
  * Prices on each channel for the console and the API (spec 06 §6.6a; personas: the
@@ -33,6 +33,8 @@ export interface ChannelPriceCell {
   /** What the channel adds now; null while its price rule was never ours. */
   sentBps: number | null;
   sentAt: string | null;
+  /** The day of it at the listing. */
+  sentOn: string | null;
   standing: MarkupStanding;
   problem: Pick<MarkupProblem, "kind" | "message" | "at"> | null;
 }
@@ -87,6 +89,7 @@ const cellOf = (c: ChannelPriceConnection): ChannelPriceCell => ({
   wantedBps: c.wantedBps,
   sentBps: c.sentBps,
   sentAt: c.sentAt,
+  sentOn: c.sentOn,
   standing: markupStanding(c, c.problem, takesPrices(c)),
   problem: c.problem
     ? { kind: c.problem.kind, message: c.problem.message, at: c.problem.at }
@@ -97,9 +100,9 @@ export async function channelPricesView(
   ctx: ActorCtx,
   only: { propertyId?: string } = {},
 ): Promise<ChannelPricesView> {
-  const { clock } = await container();
-  const today = clock.today("UTC").toString();
-  const since = LocalDate.parse(today).minusDays(FEE_DAYS).toString();
+  const day = await portfolioToday(ctx);
+  const today = day.toString();
+  const since = day.minusDays(FEE_DAYS).toString();
   const r = repo(ctx);
   const connections = await r.connections(only);
   const listings = (await r.listings(today)).filter(

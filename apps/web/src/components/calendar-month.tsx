@@ -30,6 +30,7 @@ import { nightRange } from "@/components/opportunity-text";
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { May, useMay } from "@/components/doors";
 import { day, money, nightsBetween, stay as stayDates } from "@/lib/format";
+import { useToday } from "@/lib/use-today";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
 
 /** Loaded when somebody asks what happened to a price, not with the calendar. */
@@ -66,11 +67,13 @@ export function CalendarMonth({
   properties,
   propertyId: initialProperty,
   start,
+  dayHere,
   labels: L,
 }: {
-  properties: Array<{ id: string; title: string }>;
+  properties: Array<{ id: string; title: string; timezone: string }>;
   propertyId?: string;
   start: string;
+  dayHere: { today: string; zone: string };
   /** How many price tips wait (none yet: the sheet then offers no tip). */
   tipsCount?: number;
   labels: CalendarLabels;
@@ -100,7 +103,11 @@ export function CalendarMonth({
   /** Where a finger or the mouse went down, and the night it has been moved to. */
   const dragging = useRef<{ from: string; to: string } | null>(null);
   const last = monthEnd(first);
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  /** The listing's own day: the month shows one home, wherever the others are. */
+  const today = useToday({
+    today: dayHere.today,
+    zone: properties.find((p) => p.id === pid)?.timezone ?? dayHere.zone,
+  });
 
   const load = useCallback(() => {
     if (!pid) return Promise.resolve();

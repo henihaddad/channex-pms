@@ -11,8 +11,6 @@ export async function generateMetadata() {
   return { title: t("nav.documents") };
 }
 
-const today = (): string => new Date().toISOString().slice(0, 10);
-
 /** The versions of one agreement, newest first: those to come, the one in force, those before. */
 function byTime(versions: AgreementRow[], day: string) {
   const coming = versions.filter((a) => a.effectiveFrom > day);
@@ -37,7 +35,6 @@ export default async function OwnerDocuments() {
       a.agreementKey,
       [...(groups.get(a.agreementKey) ?? []), a].sort((x, y) => y.version - x.version),
     );
-  const day = today();
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -45,7 +42,7 @@ export default async function OwnerDocuments() {
         <p className="mt-1 text-sm text-muted">{t("documentsHint")}</p>
       </div>
       {[...groups].map(([key, versions]) => {
-        const { coming, now, before } = byTime(versions, day);
+        const { coming, now, before } = byTime(versions, v.today);
         return (
           <Card
             key={key}

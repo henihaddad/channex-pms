@@ -2,6 +2,8 @@ import {
   availableOn,
   byCharacter,
   connectedListings,
+  DAY_BEGINS_AT,
+  dayIn,
   DEFAULT_HORIZON_DAYS,
   LocalDate,
   type Part,
@@ -29,7 +31,7 @@ export async function recomputeAvailability(
   const none = { cells: 0, overbooked: 0, overbookedHere: 0 };
   const now = new Date(nowMs).toISOString();
   // nights past the calendar are worked out when the calendar gets there
-  const end = LocalDate.parse(now.slice(0, 10)).plusDays(DEFAULT_HORIZON_DAYS).toString();
+  const end = LocalDate.parse(dayIn(now, DAY_BEGINS_AT)).plusDays(DEFAULT_HORIZON_DAYS).toString();
   const to = dateTo < end ? dateTo : end;
   if (dateFrom > to) return none;
   const c = await countsFor(tx, roomTypeId, { from: dateFrom, to, nowIso: now, alone: true });

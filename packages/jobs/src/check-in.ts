@@ -37,6 +37,7 @@ import {
   DrizzleAuditWriter,
   DrizzleBookingEngineRepository,
   DrizzleCheckInRepository,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -259,7 +260,7 @@ export async function followCheckIn(
 export async function followCheckInSettings(deps: Reading, tx: Tx, orgId: string): Promise<number> {
   const repo = checkInRepo(deps, tx, orgId);
   const scope = await repo.scope();
-  const begun = await repo.begun(deps.clock.now().toString().slice(0, 10));
+  const begun = await repo.begun(deps.clock.now().toString());
   for (const row of begun) await note(deps, tx, orgId, withView(deps, scope, row));
   return begun.length;
 }
@@ -513,7 +514,7 @@ export async function rulesSample(
   locales: readonly string[],
 ): Promise<Readonly<Record<string, RulesValues>> | null> {
   const next = await checkInRepo(deps, tx, orgId).nextArrival(
-    deps.clock.now().toString().slice(0, 10),
+    deps.clock.now().toString(),
     propertyId,
   );
   const c = next && (await checkInFor(deps, tx, orgId, next));
@@ -676,7 +677,7 @@ export async function registrations(
   orgId: string,
 ): Promise<RegistrationUnit[]> {
   const repo = checkInRepo(deps, tx, orgId);
-  const now = LocalDate.parse(deps.clock.now().toString().slice(0, 10));
+  const now = await portfolioToday(tx, orgId, deps.clock);
   const scope = await repo.scope();
   const listings = (await repo.places()).filter(
     (p) => (scope.own.get(p.id) ?? scope.portfolio).register && authorityOf(p.country) !== null,

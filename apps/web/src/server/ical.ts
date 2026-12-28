@@ -43,12 +43,13 @@ export async function calendarExport(
       title: string;
       webhook_token: string | null;
       room_type_id: string | null;
+      timezone: string;
     }>(
       tx,
-      sql`select org_id, id as property_id, title, webhook_token, null::uuid as room_type_id from property
+      sql`select org_id, id as property_id, title, webhook_token, null::uuid as room_type_id, timezone from property
             where id = ${id} and archived_at is null
           union all
-          select l.org_id, p.id, p.title, p.webhook_token, l.room_type_id from calendar_link l
+          select l.org_id, p.id, p.title, p.webhook_token, l.room_type_id, p.timezone from calendar_link l
             join property p on p.id = l.property_id
             where l.id = ${id} and l.state <> 'removed' and p.archived_at is null`,
     ),
@@ -61,7 +62,7 @@ export async function calendarExport(
       : linkToken(c.crypto, id, p.webhook_token);
   if (right !== token) return null;
   const now = c.clock.now().toString();
-  const today = c.clock.today("UTC").toString();
+  const today = c.clock.today(p.timezone).toString();
   return asSystem(c.db.db, p.org_id, async (tx) => {
     if (listing === null)
       return feed(p.title, p.property_id, await propertyNights(tx, p.property_id, today), now);

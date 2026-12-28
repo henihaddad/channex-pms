@@ -12,11 +12,11 @@ import { Tile } from "./tile";
  */
 export async function CheckInCard({
   view,
-  completedAt,
+  completedOn,
   held,
 }: {
   view: CheckInView;
-  completedAt: string | null;
+  completedOn: string | null;
   /** The door code waits for it. */
   held: boolean;
 }) {
@@ -27,8 +27,8 @@ export async function CheckInCard({
     return (
       <Tile title={t("title")} data-testid="check-in-card" data-done="true">
         <p className="text-[13px] text-success-soft-foreground" data-testid="precheckin-done">
-          {completedAt
-            ? t("card.doneOn", { date: dayInWords(completedAt, locale) })
+          {completedOn
+            ? t("card.doneOn", { date: dayInWords(completedOn, locale) })
             : t("done.all")}
         </p>
         <Link

@@ -38,7 +38,7 @@ export default async function OwnerMaintenance() {
                 <p className="mt-0.5 text-sm text-muted">
                   <Dots
                     parts={[
-                      longDate(i.createdAt.slice(0, 10), locale),
+                      longDate(i.createdOn, locale),
                       i.propertyTitle,
                       i.rebilled && t("billedToYou"),
                     ]}

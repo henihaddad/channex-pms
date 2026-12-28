@@ -1,4 +1,5 @@
 import { movementsCsv } from "@pms/jobs";
+import { portfolioToday } from "@/server/today";
 import { movementFilter } from "@/app/(console)/financials/movement-filter";
 import { container } from "@/server/container";
 import { withPermission } from "@/server/with-permission";
@@ -15,7 +16,7 @@ export const GET = withPermission.route<z.output<typeof movementFilter>>(
   },
   async (ctx, filter) => {
     const c = await container();
-    const name = `transactions-${filter.month ?? c.clock.today("UTC").toString()}`;
+    const name = `transactions-${filter.month ?? (await portfolioToday(ctx)).toString()}`;
     return new Response(await movementsCsv(c, ctx.tx, filter), {
       headers: {
         "content-type": "text/csv; charset=utf-8",

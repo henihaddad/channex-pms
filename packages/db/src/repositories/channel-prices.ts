@@ -10,6 +10,7 @@ import {
   type OtaChannel,
   type PricingDefaults,
 } from "@pms/core";
+import { dayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 /** One listing on one channel: what is asked for there and what the channel has. */
@@ -25,6 +26,8 @@ export interface ChannelPriceConnection {
   wantedBps: number;
   sentBps: number | null;
   sentAt: string | null;
+  /** The day of it at the listing. */
+  sentOn: string | null;
   problem: MarkupProblem | null;
 }
 
@@ -71,12 +74,14 @@ export class DrizzleChannelPriceRepository {
       pricing: unknown;
       sent_markup_bps: number | null;
       sent_at: string | null;
+      sent_on: string | null;
       markup_problem: MarkupProblem | null;
     }>(
       this.tx,
       sql`select c.id, c.property_id, c.adapter_code, c.channex_channel_id, c.state, c.settings,
             p.settings -> 'pricing' as pricing, c.sent_markup_bps, c.markup_problem,
-            to_char(c.markup_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as sent_at
+            to_char(c.markup_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as sent_at,
+            ${dayThere(sql`c.markup_sent_at`)}::text as sent_on
           from channel_connection c join property p on p.id = c.property_id
           where c.org_id = ${this.orgId} and c.archived_at is null and c.adapter_code <> 'direct'
             and p.archived_at is null
@@ -98,6 +103,7 @@ export class DrizzleChannelPriceRepository {
           wantedBps: parsePricingDefaults(r.pricing).markupBps[channel] ?? 0,
           sentBps: r.sent_markup_bps,
           sentAt: r.sent_at,
+          sentOn: r.sent_on,
           problem: r.markup_problem,
         },
       ];

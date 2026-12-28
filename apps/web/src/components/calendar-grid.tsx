@@ -48,6 +48,7 @@ import { parsePrice, priceFigure, priceInput, priceText } from "@/components/cal
 import { useClosed, useMay, WhenOpen } from "@/components/doors";
 import { channelColour, channelInk, channelName, channelNameOf } from "@/lib/channels";
 import { day as dayLabel, money as moneyText } from "@/lib/format";
+import { useToday } from "@/lib/use-today";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
 
 type Row =
@@ -107,6 +108,7 @@ export function CalendarGrid({
   properties: allProperties,
   tips,
   smartPlanIds,
+  dayHere,
   viewSwitch,
   labels: L,
 }: {
@@ -118,6 +120,8 @@ export function CalendarGrid({
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
   /** Rate plans with smart pricing on: their nights can say why they cost what they cost. */
   smartPlanIds: string[];
+  /** The day it is at the listings, and the clock that says so. */
+  dayHere: { today: string; zone: string };
   viewSwitch: ReactNode;
   labels: CalendarLabels;
 }) {
@@ -188,7 +192,7 @@ export function CalendarGrid({
   /** "Tue 24 Dec" per column, for the header's and the cells' accessible names. */
   const dayNames = useMemo(() => dates.map((d) => dayLabel(d, locale)), [dates, locale]);
   const end = dates[dates.length - 1] ?? start;
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = useToday(dayHere);
   const colW = Math.max(MIN_COL_W, Math.floor((width - LABEL_W - 2) / days));
 
   // the strip fills the width it is given; the page never scrolls sideways on 14 nights

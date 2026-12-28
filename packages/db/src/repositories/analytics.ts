@@ -10,6 +10,7 @@ import {
   type NearNight,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { CANCELLED_AT, dayThere, MADE_AT } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
@@ -146,32 +147,33 @@ export class DrizzleAnalyticsRepository {
              case when b.total_amount_minor > 0 then round(sum(d.amount_minor) * coalesce(b.ota_commission_minor, est.minor, 0)::numeric / greatest(b.total_amount_minor, 1)) else 0 end as commission_minor,
              (b.ota_commission_minor is null and est.minor > 0) as commission_estimated,
              case when b.total_amount_minor > 0 then round(sum(d.amount_minor) * coalesce(wt.minor, 0)::numeric / greatest(b.total_amount_minor, 1)) else 0 end as withheld_tax_minor,
-             (b.arrival_date - coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date)) as lead_days,
+             (b.arrival_date - ${dayThere(MADE_AT)}) as lead_days,
              (${CHANNEL_SQL}) = 'direct' as is_direct,
              b.currency
       from booking b
+      join property p on p.id = b.property_id
       join booking_room br on br.booking_id = b.id
       join booking_room_day d on d.booking_room_id = br.id
       left join lateral (select case ${CHANNEL_SQL} when 'booking_com' then round(b.total_amount_minor * 0.15) when 'airbnb' then round(b.total_amount_minor * 0.03) when 'expedia' then round(b.total_amount_minor * 0.18) else 0 end as minor) est on true
       left join lateral (select coalesce(sum(round((t->>'amount')::numeric * 100)), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t where r.id = b.last_revision_id and (t->>'withheldByOta')::boolean) wt on true
       where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to}
-      group by b.id, d.date, est.minor, wt.minor`);
+      group by b.id, d.date, p.timezone, est.minor, wt.minor`);
     await this.tx.execute(
       sql`delete from fact_booking where org_id = ${this.orgId} and booking_id in (select id from booking where org_id = ${this.orgId} and departure_date > ${from} and arrival_date <= ${to})`,
     );
     const bookings = await this.tx.execute(sql`
       insert into fact_booking (org_id, property_id, booking_id, channel, booked_date, arrival_date, departure_date, nights, status, total_minor, room_revenue_minor, commission_minor, lead_days, cancelled_date, currency)
       select b.org_id, b.property_id, b.id, ${CHANNEL_SQL},
-             coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date) as booked_date,
+             ${dayThere(MADE_AT)} as booked_date,
              b.arrival_date, b.departure_date, (b.departure_date - b.arrival_date),
              case when b.status = 'cancelled' then 'cancelled' when exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') then 'no_show' else 'confirmed' end,
              b.total_amount_minor,
              coalesce((select sum(d.amount_minor) from booking_room br join booking_room_day d on d.booking_room_id = br.id where br.booking_id = b.id and d.status = 'confirmed'), 0),
              coalesce(b.ota_commission_minor, 0),
-             (b.arrival_date - coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date)),
-             case when b.status = 'cancelled' then coalesce(b.last_revision_inserted_at::date, b.updated_at::date) else null end,
+             (b.arrival_date - ${dayThere(MADE_AT)}),
+             case when b.status = 'cancelled' then ${dayThere(CANCELLED_AT)} else null end,
              b.currency
-      from booking b where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.departure_date > ${from} and b.arrival_date <= ${to}`);
+      from booking b join property p on p.id = b.property_id where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.departure_date > ${from} and b.arrival_date <= ${to}`);
     await this.tx.execute(
       sql`delete from agg_daily_kpi where org_id = ${this.orgId} and date >= ${from} and date <= ${to}`,
     );

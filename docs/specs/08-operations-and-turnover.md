@@ -22,7 +22,8 @@ access-credential state · flagged · free text (guest, email, OTA reference, ph
 
 Shipped views: **Arrivals today**, **Departures today**, **In stay**,
 **Same-day changeovers**, **Unassigned**, **Unmapped**, **No access code issued**,
-**Cancelled this week**, **Modified since yesterday**, **Payment action needed**.
+**Cancelled this week** (cancelled in the last seven days, whenever it was booked),
+**Modified since yesterday**, **Payment action needed**.
 
 The list leads with four filters and their counts: **Arriving this week**, **In house**,
 **Balance due** and **Cancelled**; the other shipped views, the date and channel filters,

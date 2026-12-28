@@ -13,6 +13,7 @@ import {
   type TaskState,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { dayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { TIED_LISTINGS } from "./availability.js";
 
@@ -24,7 +25,7 @@ export interface RecentIssue {
   unitName: string | null;
   category: string;
   state: string;
-  createdAt: string;
+  createdOn: string;
   assigneeName: string | null;
   reportedVia: string;
 }
@@ -316,9 +317,9 @@ export class DrizzleOperationsRepository {
     const [r] = await rawRows<TaskRow>(this.tx, sql`${this.taskSelect()} where t.id = ${id}`);
     return r ?? null;
   }
-  /** Same-day changeovers still without a cleaner, from yesterday on (`today` defaults to the database's date). */
+  /** Same-day changeovers still without a cleaner, from the day before this one on. */
   async openSameDayTasks(
-    today?: string,
+    today: string,
   ): Promise<
     Array<ExistingTask & { timezone: string; propertyId: string; escalatedLevel: string | null }>
   > {
@@ -340,7 +341,7 @@ export class DrizzleOperationsRepository {
     }>(
       this.tx,
       sql`select t.id, t.unit_id, t.date::text, t.type, t.window_from, t.window_to, t.is_same_day, t.departing_booking_id, t.arriving_booking_id, t.state, t.assignee_id, p.timezone, t.property_id, t.escalated_level
-        from turnover_task t join property p on p.id = t.property_id where t.is_same_day and t.assignee_id is null and t.state in ('planned','assigned') and t.date >= ${today ? sql`${today}::date` : sql`current_date`} - 1`,
+        from turnover_task t join property p on p.id = t.property_id where t.is_same_day and t.assignee_id is null and t.state in ('planned','assigned') and t.date >= ${today}::date - 1`,
     );
     return rows.map((r) => ({
       id: r.id,
@@ -636,7 +637,7 @@ export class DrizzleOperationsRepository {
       this.tx,
       sql`select b.id, b.property_id as "propertyId", p.title as "propertyTitle", b.room_type_id as "roomTypeId", b.unit_id as "unitId", u.name as "unitName", b.date_from::text as "dateFrom", b.date_to::text as "dateTo", b.reason, b.reduces_availability as "reducesAvailability", b.note,
         b.calendar_link_id as "linkId"
-      from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id where b.cancelled_at is null ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``} and b.date_to >= current_date - 30 order by b.date_from`,
+      from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id where b.cancelled_at is null ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``} and b.date_to >= ${dayThere(sql`now()`)} - 30 order by b.date_from`,
     );
   }
   /** Blocking units per room type and date (for availability derivation, INV-2). */
@@ -702,7 +703,7 @@ export class DrizzleOperationsRepository {
   async recentIssues(limit = 20): Promise<RecentIssue[]> {
     return rawRows<RecentIssue>(
       this.tx,
-      sql`select i.id, i.description, p.title as "propertyTitle", u.name as "unitName", i.category, i.state, i.created_at::text as "createdAt", coalesce(usr.name, i.vendor) as "assigneeName", i.reported_via as "reportedVia"
+      sql`select i.id, i.description, p.title as "propertyTitle", u.name as "unitName", i.category, i.state, ${dayThere(sql`i.created_at`)}::text as "createdOn", coalesce(usr.name, i.vendor) as "assigneeName", i.reported_via as "reportedVia"
         from maintenance_issue i join property p on p.id = i.property_id left join unit u on u.id = i.unit_id left join "user" usr on usr.id = i.assignee_id
         where i.state <> 'closed' or i.closed_at > now() - interval '7 days'
         order by i.state = 'closed', i.created_at desc limit ${limit}`,

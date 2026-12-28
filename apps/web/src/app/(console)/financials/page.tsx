@@ -372,10 +372,10 @@ export default async function FinancialsPage() {
               <bdi key="for">{r.label ?? t("wholeBalance")}</bdi>,
               fmt(r.amountMinor, r.currency),
               <span key="state" className="whitespace-nowrap">
-                {r.seenAt
-                  ? t("linkOpened", { day: dayMonth(r.seenAt, locale) })
-                  : r.sentAt
-                    ? t("linkSent", { day: dayMonth(r.sentAt, locale) })
+                {r.seenOn
+                  ? t("linkOpened", { day: dayMonth(r.seenOn, locale) })
+                  : r.sentOn
+                    ? t("linkSent", { day: dayMonth(r.sentOn, locale) })
                     : t("linkMade")}
               </span>,
               <Link

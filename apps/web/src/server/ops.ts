@@ -11,6 +11,7 @@ import { addCleanPhoto } from "@pms/jobs";
 import { container } from "./container";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
+import { portfolioToday } from "./today";
 
 export interface TaskUpdate {
   taskId: string;
@@ -91,8 +92,12 @@ export interface MyDay {
   >;
 }
 
-/** Only the caller's assignments, only what a cleaner needs: no financials, no PII beyond first names. */
-export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
+/**
+ * Only the caller's assignments, only what a cleaner needs: no financials, no PII beyond first
+ * names. Without a date, today where the listings are.
+ */
+export async function myDay(ctx: ActorCtx, asked: string | null): Promise<MyDay> {
+  const date = asked ?? (await portfolioToday(ctx)).toString();
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
   // one checklist query per task type, not per task: a day of six changeovers reads it once

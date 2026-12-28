@@ -251,7 +251,7 @@ payment service is never called inside a tenant transaction. API and assistant:
 ## 10.5 Direct-only commercial tools
 
 - **Promo codes** — percentage or amount, date and stay constraints, usage caps,
-  single-use codes.
+  single-use codes. The first and the last day of a code are days at the property.
 - **Direct discounts** (BE-12; persona: the owner-operator, and the guest who stays longer) — a week
   or more (7 nights), a month or more (28), early bird and last minute, set per listing under
   *Pricing & availability → Discounts*. A stay gets the largest one it earns, and discounts never

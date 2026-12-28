@@ -6,6 +6,7 @@ import {
   type PropertyGuide,
   type TemplateContext,
 } from "@pms/core";
+import { dayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 /** What is written down about a listing, in the shape a message to a guest uses it. */
@@ -45,7 +46,7 @@ export async function listingWords(tx: Tx): Promise<ListingWords[]> {
     sql`select p.id, p.title, p.timezone, p.currency, p.address, p.settings,
           pol.check_in_time as "checkIn", pol.check_out_time as "checkOut",
           exists (select 1 from booking b join access_credential a on a.booking_id = b.id
-                  where b.property_id = p.id and b.departure_date >= current_date - 90 and a.revoked_at is null) as "doorCodes"
+                  where b.property_id = p.id and b.departure_date >= ${dayThere(sql`now()`)} - 90 and a.revoked_at is null) as "doorCodes"
         from property p
         left join lateral (select check_in_time, check_out_time from policy where property_id = p.id order by id limit 1) pol on true
         where p.archived_at is null order by p.title, p.id`,

@@ -292,8 +292,8 @@ describe("payment links (spec 10 §10.4c)", () => {
       bookingId: stay,
       label: null,
       amountMinor: 15_000,
-      sentAt: null,
-      seenAt: "2026-10-06T10:00:00Z",
+      sentOn: null,
+      seenOn: "2026-10-06",
     });
   });
 

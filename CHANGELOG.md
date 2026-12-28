@@ -89,6 +89,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- "Today" is the day where the listings are (personas: everybody who works in the console, the owner and the
+  guest, spec 02 and 11 §11.5). Much of the app went by the day in London. In New York tomorrow began at seven
+  in the evening: the front page turned to the next day, tonight got no suggested price any more, a night booked
+  twice was no longer reported on its last evening and a promo code ended before its own was over. In Tokyo the
+  new day began at nine in the morning. What is about one listing goes by the day there now. Pages about several
+  go by the day at most of them, and the front page says when some are on another one. Bookings, cancellations
+  and payments count on the day they happened at the listing, and the bookings that come along with a newly
+  connected channel on the day they were made.
+
+- *Cancelled this week* lists what was cancelled in the last seven days (persona: the reservations agent,
+  spec 02 and 08 §8.1). It listed the cancelled stays that had been booked in the last seven days.
+
 - The installation starts again (persona: whoever runs OTAbridge themselves, spec 02, 04 §4.8 and 12 §12.4).
   `docker compose up` and `pnpm infra:up` pulled MinIO, which is no longer published where they looked, and
   stopped there. Nothing ever stored a file in it, so it is gone. Compose says which key is missing instead of

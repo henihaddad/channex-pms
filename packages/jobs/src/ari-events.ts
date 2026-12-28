@@ -41,9 +41,9 @@ export async function overduePushes(db: Db): Promise<Array<{ orgId: string; prop
       sql`select p.org_id as "orgId", p.id as "propertyId" from property p
           where p.archived_at is null and p.state in ('syncing', 'live') and p.channex_property_id is not null
             and (exists (select 1 from availability_day a where a.property_id = p.id and a.sync_state in ('pending', 'in_flight')
-                  and a.date >= current_date and a.updated_at < now() - make_interval(mins => ${OVERDUE_MINUTES}))
+                  and a.date >= (now() at time zone p.timezone)::date and a.updated_at < now() - make_interval(mins => ${OVERDUE_MINUTES}))
               or exists (select 1 from rate_day r where r.property_id = p.id and r.sync_state in ('pending', 'in_flight')
-                  and r.date >= current_date and r.updated_at < now() - make_interval(mins => ${OVERDUE_MINUTES})))
+                  and r.date >= (now() at time zone p.timezone)::date and r.updated_at < now() - make_interval(mins => ${OVERDUE_MINUTES})))
           order by p.org_id, p.id`,
     ),
   );

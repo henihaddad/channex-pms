@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { rawRows, sql } from "@pms/db";
+import { dayIn } from "@pms/core";
+import { dayHere } from "@/server/today";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
@@ -18,15 +20,15 @@ import { YearView } from "./year-view";
 const loadCalendarContext = withPermission<
   [],
   {
-    properties: Array<{ id: string; title: string }>;
+    properties: Array<{ id: string; title: string; timezone: string }>;
     tips: Array<{ propertyId: string | null; title: string; link: string }>;
     smart: SmartSuggestion[];
     smartPlanIds: string[];
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
-  properties: await rawRows<{ id: string; title: string }>(
+  properties: await rawRows<{ id: string; title: string; timezone: string }>(
     ctx.tx,
-    sql`select id, title from property where archived_at is null and state <> 'archived' order by title, id`,
+    sql`select id, title, timezone from property where archived_at is null and state <> 'archived' order by title, id`,
   ),
   ...(await smartSuggestions(ctx)),
   tips: await rawRows<{ propertyId: string | null; title: string; link: string }>(
@@ -68,12 +70,12 @@ export default async function CalendarPage({
     getLocale(),
     getMessages(),
   ]);
-  const [groups, ctx, phone] = await Promise.all([
+  const [groups, ctx, phone, most] = await Promise.all([
     guard(() => listGroups()),
     guard(() => loadCalendarContext()),
     looksLikePhone(),
+    dayHere(),
   ]);
-  const today = new Date().toISOString().slice(0, 10);
   // raw: the views format placeholders and ICU plurals themselves, with the count they know
   const labels = Object.fromEntries(
     CALENDAR_LABEL_KEYS.map((k) => [k, t.raw(k) as string]),
@@ -89,6 +91,10 @@ export default async function CalendarPage({
       })),
   ];
   const propertyId = sp.propertyId ?? sp.property;
+  // one listing goes by its own clock, all of them by the one most of them live by
+  const own = ctx.properties.find((p) => p.id === propertyId)?.timezone;
+  const here = own ? { today: dayIn(new Date().toISOString(), own), zone: own } : most;
+  const { today } = here;
   const fromParam = sp.from ?? sp.date;
   const from = fromParam && ISO.test(fromParam) ? fromParam : today;
   const view = VIEWS.includes(sp.view as CalendarMode) ? (sp.view as CalendarMode) : undefined;
@@ -124,6 +130,7 @@ export default async function CalendarPage({
           }
           properties={ctx.properties}
           from={sp.from && ISO.test(sp.from) ? sp.from : today}
+          today={today}
           tipsCount={tips.length}
           labels={labels}
         />
@@ -138,6 +145,7 @@ export default async function CalendarPage({
             properties={ctx.properties}
             tips={tips}
             smartPlanIds={ctx.smartPlanIds}
+            dayHere={here}
             phone={phone}
             labels={labels}
           />

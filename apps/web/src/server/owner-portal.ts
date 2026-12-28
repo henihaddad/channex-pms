@@ -26,6 +26,10 @@ export const ownerHomes = (ctx: ActorCtx) => new DrizzleOwnerHomesRepository(ctx
 const isIn = (x: { propertyId: string; unitId: string | null }, h: OwnerHome): boolean =>
   x.propertyId === h.propertyId && (x.unitId === null ? h.only : x.unitId === h.unitId);
 
+/** The owner's own day: the one at the first of their homes (spec 11 §11.5). */
+export const ownersDay = async (homes: readonly OwnerHome[]): Promise<string> =>
+  (await container()).clock.today(homes[0]?.timezone ?? "UTC").toString();
+
 /** Homes that are still theirs on a day: a stay can be booked and a problem reported there. */
 export const stillTheirs = (homes: readonly OwnerHome[], today: string): OwnerHome[] =>
   homes.filter((h) => h.until === null || h.until > today);
@@ -60,7 +64,7 @@ export async function ownerMonth(
 ): Promise<OwnerMonthView> {
   const [owner, repo, c] = [await portalOwner(ctx), ownerHomes(ctx), await container()];
   const homes = await repo.homes(owner.id);
-  const day = c.clock.today(homes[0]?.timezone ?? "UTC").toString();
+  const day = await ownersDay(homes);
   let home = homes.find((h) => h.id === q.home) ?? null;
   if (!home && homes.length > 1) {
     const next = (await repo.stays(owner.id, { from: day, to: plus(day, 120) })).find(
@@ -137,9 +141,9 @@ export interface OwnerAhead {
 }
 
 export async function ownerAhead(ctx: ActorCtx, days: number): Promise<OwnerAhead> {
-  const [owner, repo, c] = [await portalOwner(ctx), ownerHomes(ctx), await container()];
+  const [owner, repo] = [await portalOwner(ctx), ownerHomes(ctx)];
   const homes = await repo.homes(owner.id);
-  const today = c.clock.today(homes[0]?.timezone ?? "UTC").toString();
+  const today = await ownersDay(homes);
   const range = { from: today, to: plus(today, days) };
   const nights = Array.from({ length: days }, (_, i) => plus(today, i));
   const stays = (await repo.stays(owner.id, range)).filter((s) => !s.cancelled);

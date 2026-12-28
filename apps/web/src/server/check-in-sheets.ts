@@ -27,6 +27,7 @@ import {
 import { SHEET_WORDS, type SheetWords } from "../components/sheet-words";
 import { checkInDeps, stayOf } from "./check-in-desk";
 import type { ActorCtx } from "./with-permission";
+import { portfolioToday } from "./today";
 
 /**
  * What guests answered, in the open: the printed sheets of one stay and the table of everybody
@@ -282,8 +283,7 @@ export async function answersTable(
   to: string | null,
 ): Promise<{ name: string; body: string; stays: number }> {
   const deps = await checkInDeps();
-  const today = deps.clock.today("UTC");
-  const first = from ?? today.toString();
+  const first = from ?? (await portfolioToday(ctx)).toString();
   const last = to ?? LocalDate.parse(first).plusDays(7).toString();
   const stays = await checkInsArriving(deps, ctx.tx, ctx.orgId, first, last);
   const lines = stays.flatMap(({ row, view }) => {

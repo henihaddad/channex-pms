@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import type { AutomationTrigger } from "@pms/core";
 import {
   Button,
@@ -23,7 +23,7 @@ import {
 import { May, ReadOnly } from "@/components/doors";
 import { guard } from "@/server/guard";
 import { PROVIDER_LABELS, TRIGGERS } from "@/server/inbox";
-import { clock, dayMonth } from "@/lib/format";
+import { dayClock } from "@/lib/format";
 import {
   killSwitchAction,
   loadAutomation,
@@ -77,6 +77,7 @@ export default async function AutomationPage({
   const sp = await searchParams;
   const t = await getTranslations("inbox");
   const ta = await getTranslations("inbox.auto");
+  const locale = await getLocale();
   const view = await guard(() => loadAutomation());
   const preview = sp.test
     ? await guard(async () => {
@@ -309,7 +310,7 @@ export default async function AutomationPage({
                     >
                       {ta(`run.${r.state}`)}
                     </Chip>
-                    {dayMonth(r.executedAt)} {clock(r.executedAt)}
+                    {dayClock(r.executedAt, r.timezone, locale)}
                   </span>
                 </li>
               ))}

@@ -396,16 +396,17 @@ async function priceHold(
   }
   const { promo, promoProblem } = await resolvePromo(repo, q, input.propertyId);
   if (promoProblem) throw new EngineError("promo_invalid", promoProblem);
+  const pricing = await repo.directPricing(input.propertyId);
   const quote = buildQuote({
     offer,
     adults: input.adults,
     children: input.children,
     extras,
     promo,
-    direct: directDiscountFor(await repo.directPricing(input.propertyId), input, nowIso),
+    direct: directDiscountFor(pricing, input, nowIso),
     taxes: settings.taxes,
     guarantee: settings.guarantee,
-    nowIso,
+    today: dayIn(nowIso, pricing.timezone),
     arrivalDate: input.arrivalDate,
     departureDate: input.departureDate,
   });

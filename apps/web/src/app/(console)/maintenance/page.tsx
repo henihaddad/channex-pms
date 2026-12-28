@@ -180,7 +180,7 @@ function Repair({
           oneUnit: r.oneUnit,
         })
       : t("wholeOf", { home: r.propertyTitle });
-  const on = (iso: string) => day(iso.slice(0, 10), locale);
+  const on = (iso: string) => day(iso, locale);
   const who = r.assigneeName ?? r.vendor;
   const [chip, color] =
     r.state === "closed"
@@ -220,10 +220,10 @@ function Repair({
           <p className="text-xs text-muted">
             <Dots
               parts={[
-                `${t(`via.${via}`)}, ${on(r.createdAt)}`,
+                `${t(`via.${via}`)}, ${on(r.createdOn)}`,
                 r.category === "general" ? null : r.category,
                 r.state === "in_progress" && !mine ? who : null,
-                r.closedAt ? t("doneOn", { date: on(r.closedAt) }) : null,
+                r.closedOn ? t("doneOn", { date: on(r.closedOn) }) : null,
               ]}
             />
           </p>

@@ -139,7 +139,7 @@ export function stayQuote(input: {
     taxes: input.taxes,
     guarantee: input.guarantee,
     // no code and no dated discount: neither the hour nor the days ahead change anything
-    nowIso: "",
+    today: "",
     arrivalDate: "",
     departureDate: "",
   });

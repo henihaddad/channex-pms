@@ -808,8 +808,8 @@ function Standing({
       <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", tone)} aria-hidden="true" />
       <span className="min-w-0">
         {standing === "on" ? (
-          cell.sentAt ? (
-            t("state.on", { channel: name, date: dayMonth(cell.sentAt.slice(0, 10), locale) })
+          cell.sentOn ? (
+            t("state.on", { channel: name, date: dayMonth(cell.sentOn, locale) })
           ) : (
             t("state.onPlain", { channel: name })
           )

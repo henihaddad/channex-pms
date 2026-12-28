@@ -159,6 +159,7 @@ export function SmartPricingStudio({
             ),
             guardRails: data.guardRails,
             nowIso: `${today}T12:00:00Z`,
+            today,
           }),
     [priced, data, plan.ratePlanId, plan.startedAt, today],
   );

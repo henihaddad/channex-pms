@@ -1,5 +1,6 @@
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { dayHere } from "@/server/today";
 import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { Dots } from "@/components/dots";
@@ -29,11 +30,12 @@ export default async function ExpensesPage({
 }) {
   const sp = await searchParams;
   const state = STATES.find((s) => s === sp.state) ?? null;
-  const [t, locale, messages, v] = await Promise.all([
+  const [t, locale, messages, v, { today }] = await Promise.all([
     getTranslations("expenses"),
     getLocale(),
     getMessages(),
     guard(() => listExpenses({ state })),
+    dayHere(),
   ]);
   return (
     <div className="flex flex-col gap-5">
@@ -151,11 +153,7 @@ export default async function ExpensesPage({
             </ul>
           </Card>
           <Card title={t("newTitle")}>
-            <ExpenseForm
-              properties={v.properties}
-              today={new Date().toISOString().slice(0, 10)}
-              fourEyes={v.fourEyes}
-            />
+            <ExpenseForm properties={v.properties} today={today} fourEyes={v.fourEyes} />
           </Card>
         </div>
       </NextIntlClientProvider>

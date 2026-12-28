@@ -167,9 +167,8 @@ export async function calendarLinksView(
   ctx: ActorCtx,
   only: { propertyId?: string } = {},
 ): Promise<CalendarLinksView> {
-  const c = await container();
-  const today = c.clock.today("UTC").toString();
-  const rows = await (await links(ctx)).list({ today, ...only });
+  const nowIso = (await container()).clock.now().toString();
+  const rows = await (await links(ctx)).list({ nowIso, ...only });
   const open = await new DrizzleAnalyticsRepository(ctx.tx, ctx.orgId).alerts("open");
   return {
     links: await viewsOf(ctx, rows),
@@ -227,11 +226,11 @@ export async function calendarLinkPage(
   linkId: string,
 ): Promise<CalendarLinkPage | null> {
   if (!/^[0-9a-f-]{36}$/.test(linkId)) return null;
-  const c = await container();
-  const today = c.clock.today("UTC").toString();
+  const { clock } = await container();
   const repo = await links(ctx);
-  const [row] = await repo.list({ today, id: linkId });
+  const [row] = await repo.list({ nowIso: clock.now().toString(), id: linkId });
   if (!row) return null;
+  const today = clock.today(row.timezone).toString();
   const entries = (await repo.entries(linkId)).filter((e) => e.to > today);
   const stays = await staysOf(
     ctx,

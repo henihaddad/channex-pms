@@ -8,7 +8,7 @@ import { Dots } from "@/components/dots";
 import Link from "@/components/link";
 import { Alert, Card, Chip, cn, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { channelColour, channelName } from "@/lib/channels";
-import { dayMonth, money, nightsBetween, stay } from "@/lib/format";
+import { dateThere, dayMonth, money, nightsBetween, stay } from "@/lib/format";
 import type { DoubleCase, DoubleParty, Kept, Place, WayOut } from "@/server/double-bookings";
 import { guard } from "@/server/guard";
 import { AutoRefresh } from "../../auto-refresh";
@@ -95,7 +95,7 @@ async function Case({ c }: { c: DoubleCase }) {
           <Party
             key={p.id}
             p={p}
-            caseTitle={c.title}
+            at={c}
             moving={movers.has(p.id)}
             choice={c.parties.filter((x) => x.kind !== "block").length > 1}
           />
@@ -158,22 +158,23 @@ const who = (p: DoubleParty, t: Say): string =>
   p.calendar ? t("guestFrom", { site: p.calendar.name }) : p.booking?.guest || t("aGuest");
 
 /** "Booked 4 min ago" for what just happened, "Booked on 3 Nov" for the rest. */
-function whenText(p: DoubleParty, t: Say, locale: string): string {
+function whenText(p: DoubleParty, timeZone: string, t: Say, locale: string): string {
   const now = new Date();
   const key = p.kind === "booking" ? "booked" : p.kind === "calendar" ? "seen" : "closed";
   return now.getTime() - Date.parse(p.at) < 36 * 3_600_000
     ? t(`party.${key}Ago`, { ago: agoText(p.at, now, locale, t as unknown as SayLinks) })
-    : t(`party.${key}On`, { date: dayMonth(p.at, locale) });
+    : t(`party.${key}On`, { date: dayMonth(dateThere(p.at, timeZone), locale) });
 }
 
 async function Party({
   p,
-  caseTitle,
+  at,
   moving,
   choice,
 }: {
   p: DoubleParty;
-  caseTitle: string;
+  /** The home that both of them want. */
+  at: Pick<DoubleCase, "title" | "timezone">;
   moving: boolean;
   /** More than one guest: it is the host's to say who moves. */
   choice: boolean;
@@ -244,10 +245,10 @@ async function Party({
       <p className="text-muted">
         <Dots
           parts={[
-            p.listing === caseTitle ? null : p.listing,
+            p.listing === at.title ? null : p.listing,
             b && b.adults + b.children > 0 ? t("guests", { n: b.adults + b.children }) : null,
             b?.paidMinor != null ? money(b.paidMinor, b.currency, locale) : null,
-            whenText(p, t, locale),
+            whenText(p, at.timezone, t, locale),
           ]}
         />
       </p>

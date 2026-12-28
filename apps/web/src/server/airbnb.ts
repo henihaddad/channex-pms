@@ -3,7 +3,6 @@ import {
   Id,
   listingConflictMessage,
   listingConflicts,
-  LocalDate,
   nameSimilarity,
   type ListingClaim,
 } from "@pms/core";
@@ -11,6 +10,7 @@ import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
+import { listingToday } from "./today";
 
 /**
  * Airbnb through Channex (spec 07 CH-5), shared by the console and the agent tools: the
@@ -208,7 +208,7 @@ export async function importAirbnbListing(
   if (input.propertyId && !(await repo.get(input.propertyId)))
     throw new HttpProblem(404, "not_found", "Property not found", "Check propertyId");
 
-  const today = LocalDate.today("UTC");
+  const today = await listingToday(ctx, input.propertyId);
   const range = { from: today.toString(), to: today.plusDays(IMPORT_HORIZON_DAYS).toString() };
   let propertyId = input.propertyId;
   let calendar: Awaited<ReturnType<typeof c.provider.getChannelListingCalendar>> | null = null;

@@ -69,6 +69,7 @@ export interface StatementRow {
   agreementKey: string;
   propertyId: string;
   propertyTitle: string;
+  timezone: string;
   periodFrom: string;
   periodTo: string;
   state: string;
@@ -987,6 +988,7 @@ export class DrizzleOwnerRepository {
       agreement_key: string;
       property_id: string;
       property_title: string;
+      timezone: string;
       period_from: string;
       period_to: string;
       state: string;
@@ -1006,7 +1008,7 @@ export class DrizzleOwnerRepository {
       previous_statement_id: string | null;
     }>(
       this.tx,
-      sql`select st.id, st.owner_id, o.name as owner_name, st.agreement_key, st.property_id, p.title as property_title, st.period_from::text, st.period_to::text, st.state, st.dispute_state,
+      sql`select st.id, st.owner_id, o.name as owner_name, st.agreement_key, st.property_id, p.title as property_title, p.timezone, st.period_from::text, st.period_to::text, st.state, st.dispute_state,
             st.dispute_thread_id, st.currency, st.totals, st.segments, st.warnings, st.anomalies, st.input_hash, st.generated_at::text, st.approved_at::text, st.sent_at::text, st.paid_at::text, st.pdf_ref, st.previous_statement_id
           from owner_statement st join owner o on o.id = st.owner_id join property p on p.id = st.property_id
           where ${sql.join(conds, sql` and `)} order by st.period_from desc, o.name limit 500`,
@@ -1018,6 +1020,7 @@ export class DrizzleOwnerRepository {
       agreementKey: r.agreement_key,
       propertyId: r.property_id,
       propertyTitle: r.property_title,
+      timezone: r.timezone,
       periodFrom: r.period_from,
       periodTo: r.period_to,
       state: r.state,

@@ -174,6 +174,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             said={v.conversation.map((m) => ({ ...m, mine: !m.mine }))}
             you={t("team")}
             other={firstName}
+            timeZone={st.timezone}
             locale={locale}
             testId="statement-conversation"
           />

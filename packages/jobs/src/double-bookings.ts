@@ -11,7 +11,9 @@ import {
   combinedParts,
   DrizzleAnalyticsRepository,
   DrizzleCalendarLinkRepository,
+  earliestToday,
   listingRooms,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -30,28 +32,41 @@ export interface WatchDeps {
 
 export const DOUBLE_BOOKINGS_PATH = "/reservations/double-bookings";
 
+/** A double booking on the clock of its listing: nights before `today` are over there. */
+export interface DoubleThere extends DoubleBooking {
+  today: string;
+  timezone: string;
+}
+
 /**
- * Who wants the same bed from today on, worked out from what the calendar holds now. With
- * `combined`, as it would be if listings were combined like that.
+ * Who wants the same bed from today on, worked out from what the calendar holds now. Today is each
+ * listing's own: a night in New York is still ahead while Lisbon sleeps. With `combined`, as it
+ * would be if listings were combined like that.
  */
 export async function findDoubleBookings(
   tx: Tx,
   orgId: string,
   crypto: Crypto,
-  today: string,
+  clock: Pick<Clock, "today">,
   combined?: readonly Part[],
-): Promise<DoubleBooking[]> {
-  const claims = await new DrizzleCalendarLinkRepository(tx, orgId, crypto).claims(today);
+): Promise<DoubleThere[]> {
+  const from = (await earliestToday(tx, orgId, clock)).toString();
+  const claims = await new DrizzleCalendarLinkRepository(tx, orgId, crypto).claims(from);
   const parts = combined ?? (await combinedParts(tx));
   const listings = await listingRooms(tx, [
     ...new Set([...claims.map((c) => c.listingId), ...parts.map((p) => p.partId)]),
   ]);
   return doubleBookings({
-    today,
+    today: from,
     rooms: new Map([...listings].map(([id, l]) => [id, l.rooms])),
     parts,
     claims,
-  });
+  })
+    .map((d) => {
+      const timezone = listings.get(d.listingId)?.timezone ?? "UTC";
+      return { ...d, timezone, today: clock.today(timezone).toString() };
+    })
+    .filter((d) => d.to > d.today);
 }
 
 /**
@@ -72,8 +87,7 @@ export async function watchDoubleBookingsIn(
   orgId: string,
 ): Promise<{ open: number; told: number }> {
   const now = deps.clock.now().toString();
-  const today = deps.clock.today("UTC").toString();
-  const found = await findDoubleBookings(tx, orgId, deps.crypto, today);
+  const found = await findDoubleBookings(tx, orgId, deps.crypto, deps.clock);
   const alerts = new DrizzleAnalyticsRepository(tx, orgId);
   await alerts.resolveStale(
     "double_booking",
@@ -97,7 +111,7 @@ export async function watchDoubleBookingsIn(
         link: DOUBLE_BOOKINGS_PATH,
         facts: { home: listing.title, count: d.claims.length, from: d.from, to: d.to },
       })),
-      today,
+      (await portfolioToday(tx, orgId, deps.clock)).toString(),
     ),
   );
   for (const { d, listing } of named)

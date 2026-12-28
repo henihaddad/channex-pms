@@ -1,5 +1,6 @@
 import { csvLine, Money } from "@pms/core";
 import { DrizzleReservationRepository } from "@pms/db";
+import { portfolioToday } from "@/server/today";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -12,7 +13,7 @@ export const GET = withPermission.route<Record<string, never>>(
   { scope: "organization", input: () => ({}), subject: () => ({ kind: "export", id: "guests" }) },
   async (ctx) => {
     const c = await container();
-    const today = c.clock.today("UTC").toString();
+    const today = (await portfolioToday(ctx)).toString();
     const repo = new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
     const lines = [
       "name,email,phone,country,language,stays,properties,lifetime value,booked via,marketing consent",

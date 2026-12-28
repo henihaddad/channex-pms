@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import { providerCode } from "@pms/core";
+import { dayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 /** A home of an owner as the portal shows it: one unit, or a listing that has no units of its own. */
@@ -201,19 +202,19 @@ export class DrizzleOwnerHomesRepository {
       propertyTitle: string;
       description: string;
       state: string;
-      createdAt: string;
+      createdOn: string;
       /** Its cost is on a statement they have been sent. */
       rebilled: boolean;
     }>
   > {
     return rawRows(
       this.tx,
-      sql`select m.id, p.title as "propertyTitle", m.description, m.state, m.created_at::text as "createdAt",
+      sql`select m.id, p.title as "propertyTitle", m.description, m.state, ${dayThere(sql`m.created_at`)}::text as "createdOn",
             exists (select 1 from owner_expense e join owner_statement st on st.id = e.statement_id
               where e.id = m.owner_expense_id and st.owner_id = ${ownerId} and st.state in ('sent', 'paid')) as rebilled
           from maintenance_issue m join property p on p.id = m.property_id
           where m.reported_by = ${userId}
-            or ${theirs(ownerId, { property: sql`m.property_id`, unit: sql`m.unit_id`, from: sql`m.created_at::date`, to: sql`(m.created_at::date + 1)` })}
+            or ${theirs(ownerId, { property: sql`m.property_id`, unit: sql`m.unit_id`, from: dayThere(sql`m.created_at`), to: sql`(${dayThere(sql`m.created_at`)} + 1)` })}
           order by m.created_at desc limit 200`,
     );
   }
@@ -232,15 +233,15 @@ export class DrizzleOwnerHomesRepository {
     return rawRows(
       this.tx,
       sql`select r.id, p.title as "propertyTitle", r.rating, r.body, r.ota,
-            coalesce(r.received_at, r.inserted_at)::date::text as day
+            ${dayThere(sql`coalesce(r.received_at, r.inserted_at)`)}::text as day
           from review r join property p on p.id = r.property_id
             left join lateral (select br.assigned_unit_id as unit, br.checkin_date as "from", br.checkout_date as "to"
               from booking_room br where br.booking_id = r.booking_id order by br.id limit 1) s on true
           where not r.hidden and ${theirs(ownerId, {
             property: sql`r.property_id`,
             unit: sql`s.unit`,
-            from: sql`coalesce(s."from", r.inserted_at::date)`,
-            to: sql`coalesce(s."to", r.inserted_at::date + 1)`,
+            from: sql`coalesce(s."from", ${dayThere(sql`r.inserted_at`)})`,
+            to: sql`coalesce(s."to", ${dayThere(sql`r.inserted_at`)} + 1)`,
           })}
           order by coalesce(r.received_at, r.inserted_at) desc limit 100`,
     );

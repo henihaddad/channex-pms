@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { StatementRow } from "@pms/db";
 import { Chip } from "@/components/ui";
-import { dayMonth } from "@/lib/format";
+import { dateThere, dayMonth } from "@/lib/format";
 
 /** What a statement pays out: less than its net due when a small amount waits for the next one. */
 export const payableOf = (s: Pick<StatementRow, "totals">): number =>
@@ -11,7 +11,7 @@ export const payableOf = (s: Pick<StatementRow, "totals">): number =>
 export async function StatementState({
   s,
 }: {
-  s: Pick<StatementRow, "totals" | "state" | "disputeState" | "sentAt">;
+  s: Pick<StatementRow, "totals" | "state" | "disputeState" | "sentAt" | "timezone">;
 }) {
   const [t, locale] = await Promise.all([getTranslations("owner"), getLocale()]);
   if (s.disputeState === "open")
@@ -29,7 +29,9 @@ export async function StatementState({
   if (payableOf(s) <= 0) return <Chip size="sm">{t("nothingDue")}</Chip>;
   return (
     <Chip color="accent" size="sm">
-      {s.sentAt ? t("stateSentOn", { date: dayMonth(s.sentAt, locale) }) : t("stateReady")}
+      {s.sentAt
+        ? t("stateSentOn", { date: dayMonth(dateThere(s.sentAt, s.timezone), locale) })
+        : t("stateReady")}
     </Chip>
   );
 }

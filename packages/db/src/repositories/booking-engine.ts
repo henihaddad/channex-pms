@@ -265,7 +265,7 @@ export class DrizzleBookingEngineRepository {
     }>(
       this.tx,
       sql`select p.id, p.title, p.currency, p.timezone, p.address, p.kind,
-            (select min((rd.values->>'rate')::bigint) from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id where rp.property_id = p.id and rd.date >= current_date and rd.date < current_date + 60 and rd.values ? 'rate') as min_rate,
+            (select min((rd.values->>'rate')::bigint) from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id where rp.property_id = p.id and rd.date >= (now() at time zone p.timezone)::date and rd.date < (now() at time zone p.timezone)::date + 60 and rd.values ? 'rate') as min_rate,
             (select max(rt.max_occupancy) from room_type rt where rt.property_id = p.id and rt.archived_at is null) as sleeps,
             (select count(*)::int from review rv where rv.property_id = p.id and not rv.hidden) as review_count,
             (select coalesce(sum(rv.rating), 0)::int from review rv where rv.property_id = p.id and not rv.hidden) as rating_sum,

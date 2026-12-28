@@ -2,7 +2,7 @@ import { Dots } from "@/components/dots";
 import Link from "@/components/link";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
-import { DEFAULT_SLA, type GuideSectionKind, type InboxView } from "@pms/core";
+import { dayIn, DEFAULT_SLA, LocalDate, type GuideSectionKind, type InboxView } from "@pms/core";
 import { periodName } from "@pms/jobs";
 import { reasonTexts, sourcesText, writeHref, type Sourced } from "@/components/autopilot-text";
 import type { Say } from "@/components/smart-pricing-text";
@@ -24,6 +24,7 @@ import {
   clock,
   dayMonth,
   elapsed,
+  instant,
   nightsBetween,
   stay as stayDates,
 } from "@/lib/format";
@@ -118,27 +119,29 @@ export default async function InboxPage({
       <input type="hidden" name="propertyId" value={propertyId} />
     </>
   );
-  const today = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
   const weekday = (iso: string) =>
     new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
       weekday: "short",
       timeZone: "UTC",
     }).format(new Date(`${iso}T12:00:00Z`));
-  const stayWord = (arrival: string | null, departure: string | null): string => {
+  // every line goes by the clock of the home that it is about
+  const stayWord = (arrival: string | null, departure: string | null, zone: string): string => {
     if (!arrival || !departure) return t("inquiry");
+    const today = dayIn(nowIso, zone);
     if (arrival === today) return t("row.arrivesToday");
     if (arrival > today) return t("row.arrives", { day: weekday(arrival) });
     if (departure > today) return t("row.inHouse");
     return t("row.leftOn", { day: dayMonth(departure, locale) });
   };
-  const when = (iso: string | null) => {
+  const when = (iso: string | null, zone: string) => {
     if (!iso) return "";
-    if (iso.slice(0, 10) === today) return elapsed(iso, new Date(), locale);
-    const y = new Date(`${today}T00:00:00Z`);
-    y.setUTCDate(y.getUTCDate() - 1);
-    return iso.slice(0, 10) === y.toISOString().slice(0, 10)
+    const today = dayIn(nowIso, zone);
+    const on = dayIn(instant(iso), zone);
+    if (on === today) return elapsed(iso, new Date(), locale);
+    return on === LocalDate.parse(today).minusDays(1).toString()
       ? t("row.yesterday")
-      : dayMonth(iso, locale);
+      : dayMonth(on, locale);
   };
   const pill = (active: boolean, tone: "dark" | "amber" | "plain") =>
     cn(
@@ -484,11 +487,11 @@ export default async function InboxPage({
                             <Chip size="sm" color={r.sla.breached ? "warning" : "default"}>
                               {slaText(r.sla)}
                             </Chip>
-                            {when(r.lastInboundAt)}
+                            {when(r.lastInboundAt, r.timezone)}
                           </span>
                         ) : (
                           <span className="shrink-0 text-xs text-muted">
-                            {when(r.lastMessageAt)}
+                            {when(r.lastMessageAt, r.timezone)}
                           </span>
                         )}
                       </div>
@@ -497,7 +500,7 @@ export default async function InboxPage({
                           parts={[
                             r.propertyTitle,
                             fromWhere(r.provider),
-                            stayWord(r.arrivalDate, r.departureDate),
+                            stayWord(r.arrivalDate, r.departureDate, r.timezone),
                             r.assigneeName,
                             r.state !== "open" && t(`states.${r.state}`),
                           ]}
@@ -917,7 +920,7 @@ export default async function InboxPage({
                           <Dots
                             parts={[
                               ...author,
-                              when(m.sentAt),
+                              when(m.sentAt, open.detail.timezone),
                               m.kind === "guest_message" &&
                                 out &&
                                 m.deliveryState !== "sent" &&

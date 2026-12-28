@@ -371,6 +371,8 @@
     },
     "t": {
       "dateLine": "{date} · {place}",
+      "otherDay": "At {n, plural, one {one listing} other {# listings}} it is {when, select, later {already} other {still}} {day}.",
+      "dayOfMost": "This page goes by the day at most of your listings.",
       "syncedAgo": "All channels in sync · {ago} ago",
       "formsDone": "{n} with the check-in form done",
       "changeovers": "{n, plural, one {# same-day changeover} other {# same-day changeovers}}",
@@ -655,6 +657,7 @@
       "none": "None",
       "groups": "Groups",
       "templateName": "Template name",
+      "templateDefault": "Template of {day}",
       "saveTemplate": "Save as template",
       "create": "Create property",
       "creating": "Creating…",

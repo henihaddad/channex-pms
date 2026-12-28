@@ -131,6 +131,7 @@ export async function proposeSmartPrices(
     ),
     guardRails,
     nowIso: opts.nowIso,
+    today: opts.today,
     ...(opts.only ? { only: opts.only } : {}),
     ...(opts.handBack ? { handBack: opts.handBack } : {}),
   });

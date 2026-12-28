@@ -6,7 +6,6 @@ import {
   rankOtherListings,
   type CalendarSite,
   type Claim,
-  type DoubleBooking,
   type OtherListing,
 } from "@pms/core";
 import {
@@ -29,6 +28,7 @@ import {
   rebookingText,
   recomputeAvailability,
   watchDoubleBookingsIn,
+  type DoubleThere,
   type RebookingFacts,
 } from "@pms/jobs";
 import { container } from "./container";
@@ -121,6 +121,7 @@ export interface DoubleCase {
   key: string;
   title: string;
   propertyId: string;
+  timezone: string;
   from: string;
   to: string;
   nights: number;
@@ -160,10 +161,9 @@ const keptOf = (k: KeptPlace): Kept => ({
 
 const nightsBetween = (from: string, to: string): number => dayNumber(to) - dayNumber(from);
 
-async function found(ctx: ActorCtx): Promise<{ all: DoubleBooking[]; today: string }> {
+async function found(ctx: ActorCtx): Promise<DoubleThere[]> {
   const c = await container();
-  const today = c.clock.today("UTC").toString();
-  return { all: await findDoubleBookings(ctx.tx, ctx.orgId, c.crypto, today), today };
+  return findDoubleBookings(ctx.tx, ctx.orgId, c.crypto, c.clock);
 }
 
 export async function doubleBookingsView(
@@ -171,7 +171,7 @@ export async function doubleBookingsView(
   /** The claim somebody would rather move than whoever came last. */
   q: { move?: string | null } = {},
 ): Promise<DoubleBookingsView> {
-  const { all, today } = await found(ctx);
+  const all = await found(ctx);
   const r = await repo(ctx);
   const claims = [...new Map(all.flatMap((d) => d.claims).map((c) => [c.id, c])).values()];
   const ids = (kind: Claim["kind"]) => claims.filter((c) => c.kind === kind).map((c) => c.id);
@@ -183,11 +183,11 @@ export async function doubleBookingsView(
   ];
   const names = await listingNames(ctx.tx, listings);
   const rooms = await listingRooms(ctx.tx, listings);
-  const kept = await r.kept(today);
+  const kept = await r.kept((await container()).clock.now().toString());
   const alerts = await new DrizzleAnalyticsRepository(ctx.tx, ctx.orgId).alerts("acknowledged");
   const left = new Set(alerts.filter((a) => a.type === "double_booking").map((a) => a.key));
 
-  const party = (c: Claim, d: DoubleBooking): DoubleParty => {
+  const party = (c: Claim, d: DoubleThere): DoubleParty => {
     const b = bookings.get(c.id);
     const e = calendars.get(c.id);
     // one room, one guest here, one there: the only case in which they can be the same person
@@ -239,7 +239,7 @@ export async function doubleBookingsView(
     const parties = d.claims.map((c) => party(c, d));
     const guests = parties.filter((p) => p.kind !== "block");
     const moved = new Map<string, WayOut["moved"]>();
-    for (const p of guests) if (p.booking) moved.set(p.id, await movedTo(ctx, p, today));
+    for (const p of guests) if (p.booking) moved.set(p.id, await movedTo(ctx, p, d.today));
     // whoever somebody has begun to move stays the one to move, until they pick another
     const begun = (p: DoubleParty) => !!moved.get(p.id) || kept.some((k) => k.keptFor === p.id);
     const last = guests.filter((p) => p.last);
@@ -252,12 +252,13 @@ export async function doubleBookingsView(
           0,
           Math.max(started.length, last.length),
         ))
-      ways.push(await wayFor(ctx, p, d, today, kept, moved.get(p.id) ?? null));
+      ways.push(await wayFor(ctx, p, d, kept, moved.get(p.id) ?? null));
     const at = names.get(d.listingId);
     cases.push({
       key: d.key,
       title: at?.title ?? "",
       propertyId: at?.propertyId ?? "",
+      timezone: d.timezone,
       from: d.from,
       to: d.to,
       nights: nightsBetween(d.from, d.to),
@@ -313,12 +314,11 @@ export async function nightsAtRisk(ctx: ActorCtx): Promise<NightsAtRisk> {
 async function wayFor(
   ctx: ActorCtx,
   p: DoubleParty,
-  d: DoubleBooking,
-  today: string,
+  d: DoubleThere,
   allKept: readonly KeptPlace[],
   moved: WayOut["moved"],
 ): Promise<WayOut> {
-  const places = (await placesFor(ctx, p, d, today)).slice(0, PLACES);
+  const places = (await placesFor(ctx, p, d)).slice(0, PLACES);
   const kept = allKept.filter((k) => k.keptFor === p.id).map(keptOf);
   return {
     partyId: p.id,
@@ -402,12 +402,7 @@ const asPlace = (f: FreeListing, booked: number | null): Place => ({
 });
 
 /** Where a guest could go instead: free on all their nights, big enough, as near as possible. */
-async function placesFor(
-  ctx: ActorCtx,
-  p: DoubleParty,
-  d: DoubleBooking,
-  today: string,
-): Promise<Place[]> {
+async function placesFor(ctx: ActorCtx, p: DoubleParty, d: DoubleThere): Promise<Place[]> {
   const parts = await combinedParts(ctx.tx);
   // a home that is part of the problem is no way out of it
   const except = [
@@ -420,7 +415,7 @@ async function placesFor(
     await repo(ctx)
   ).freeListings({
     listingId: p.roomTypeId,
-    from: p.from > today ? p.from : today,
+    from: p.from > d.today ? p.from : d.today,
     to: p.to,
     except: [...new Set(except)],
   });
@@ -441,11 +436,10 @@ async function placesFor(
 }
 
 async function caseOf(ctx: ActorCtx, claimId: string) {
-  const { all, today } = await found(ctx);
-  const d = all.find((x) => x.claims.some((c) => c.id === claimId));
+  const d = (await found(ctx)).find((x) => x.claims.some((c) => c.id === claimId));
   const claim = d?.claims.find((c) => c.id === claimId);
   if (!d || !claim) throw new HttpProblem(409, "solved", "This double booking is already solved");
-  return { d, claim, today };
+  return { d, claim };
 }
 
 /** Closes the nights of another home for a guest, so that nobody books it while they think. */
@@ -454,8 +448,8 @@ export async function keepFree(
   i: { claimId: string; propertyId: string; roomTypeId: string },
 ): Promise<{ blockId: string }> {
   const c = await container();
-  const { d, claim, today } = await caseOf(ctx, i.claimId);
-  const from = claim.from > today ? claim.from : today;
+  const { d, claim } = await caseOf(ctx, i.claimId);
+  const from = claim.from > d.today ? claim.from : d.today;
   const free = await (
     await repo(ctx)
   ).freeListings({ listingId: claim.listingId, from, to: claim.to, except: [d.listingId] });

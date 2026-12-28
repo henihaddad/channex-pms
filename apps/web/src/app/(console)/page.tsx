@@ -22,8 +22,10 @@ import {
   capital,
   channelLabel,
   clock,
+  dateThere,
   day as dayLabel,
   dayClock,
+  dayInWords,
   dayMonth,
   duration,
   elapsed,
@@ -98,6 +100,7 @@ export default async function TodayPage({
     orgId ? consoleContext(orgId) : Promise.resolve(null),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
+  const { today, zone, elsewhere } = d.day;
   const setup = cx?.onboarding ?? null;
   const connect = setup?.find((tr) => tr.key === "connect");
   const firstRun =
@@ -105,7 +108,7 @@ export default async function TodayPage({
   const firstName = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
 
   const dateLine = written(
-    new Date(`${d.today}T12:00:00Z`),
+    new Date(`${today}T12:00:00Z`),
     { weekday: "long", day: "numeric", month: "long" },
     locale,
   );
@@ -117,6 +120,20 @@ export default async function TodayPage({
         <p className="text-sm text-muted">
           {tt("dateLine", { date: dateLine, place })}
           <span className="sr-only">{t("welcome", { name: org?.name ?? "" })}</span>
+          {elsewhere.length > 0 ? (
+            <span className="mt-0.5 block" data-testid="other-day">
+              {elsewhere
+                .map((o) =>
+                  tt("otherDay", {
+                    n: o.listings,
+                    when: o.today > today ? "later" : "earlier",
+                    day: dayInWords(o.today, locale, true),
+                  }),
+                )
+                .join(" ")}{" "}
+              {tt("dayOfMost")}
+            </span>
+          ) : null}
         </p>
         <SyncPill
           issues={d.queue.failedCells + d.queue.conflictedCells}
@@ -197,13 +214,13 @@ export default async function TodayPage({
   }
 
   const arrivals = await partOf(() => listReservations({ view: "arrivals_today", limit: 8 }));
-  const since = shiftDays(d.today, -1);
+  const since = shiftDays(today, -1);
   const [atRisk, asked, quotes, homeless, booked, modified, worth, messages, topp, ta] =
     await Promise.all([
       guard(() => loadNightsAtRisk()),
       partOf(() => loadRequestsWaiting()),
       partOf(() => loadQuotesEndingToday()),
-      partOf(() => loadCleansForNobody(d.today)),
+      partOf(() => loadCleansForNobody(today)),
       partOf(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
       partOf(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
       rights.may("ari:bulk_execute") ? guard(() => loadWorthDoing()) : null,
@@ -225,7 +242,7 @@ export default async function TodayPage({
   const weekdayLastWeek = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
     weekday: "long",
     timeZone: "UTC",
-  }).format(new Date(`${d.today}T12:00:00Z`));
+  }).format(new Date(`${today}T12:00:00Z`));
   const revDelta =
     det.revenueSameDayLastWeekMinor > 0
       ? Math.round(
@@ -374,7 +391,7 @@ export default async function TodayPage({
       key: "clean",
       by: PUT_RIGHT_BY.clean,
       title: tt("need.clean", { n: homeless.n }),
-      sub: tt(homeless.date === d.today ? "need.cleanToday" : "need.cleanTomorrow", {
+      sub: tt(homeless.date === today ? "need.cleanToday" : "need.cleanTomorrow", {
         property: homeless.home,
       }),
       href: homeless.n === 1 ? `/operations/cleans/${homeless.taskId}` : "/operations",
@@ -516,17 +533,15 @@ export default async function TodayPage({
   const moreAlerts = open.length - alerts.length;
 
   // Activity: what changed since yesterday, newest first
-  const yesterday = shiftDays(d.today, -1);
+  const yesterday = shiftDays(today, -1);
   const when = (iso: string) => {
-    const at = new Date(iso);
-    const sameDay = iso.slice(0, 10) === d.today;
-    // the dashboard's day is the UTC day (loadDashboard), so its times read on the same clock
-    if (sameDay) return clock(at.toISOString(), "UTC", locale);
-    return iso.slice(0, 10) === yesterday ? tt("act.yesterday") : dayMonth(iso, locale);
+    const on = dateThere(iso, zone);
+    if (on === today) return clock(instant(iso), zone, locale);
+    return on === yesterday ? tt("act.yesterday") : dayMonth(on, locale);
   };
   const activity = recent
     ?.map((r) => {
-      const isNew = r.createdAt.slice(0, 10) >= shiftDays(d.today, -1) && r.status !== "cancelled";
+      const isNew = dateThere(r.createdAt, zone) >= yesterday && r.status !== "cancelled";
       // each part keeps its own direction: a Latin name first would turn an Arabic line around
       const line = (...parts: string[]) =>
         parts.map((p) => `\u2068${p}\u2069`).join(locale === "ar" ? "، " : ", ");

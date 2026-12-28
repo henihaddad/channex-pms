@@ -40,6 +40,7 @@ import {
   DrizzleGuideRepository,
   DrizzleBookingEngineRepository,
   DrizzleMessagingRepository,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -618,7 +619,7 @@ export async function runAutomation(
     const repo = repoFor(deps, tx, orgId);
     const rules = (await repo.listRules()).filter((r) => r.enabled);
     if (rules.length === 0) return;
-    const today = deps.clock.today("UTC").toString();
+    const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
     const { pastDays, futureDays } = reachOf(rules);
     const bookings = await repo.bookingsForAutomation(
       today,

@@ -38,6 +38,8 @@ export interface WizardLabels {
   none: string;
   groups: string;
   templateName: string;
+  /** "Template of 28 December", until somebody gives it a better name. */
+  templateDefault: string;
   saveTemplate: string;
   create: string;
   creating: string;
@@ -382,11 +384,7 @@ export function PropertyWizard({
           <div className="flex items-end gap-2 sm:col-span-2">
             <div className="max-w-xs flex-1">
               <Label htmlFor="templateName">{L.templateName}</Label>
-              <Input
-                id="templateName"
-                name="templateName"
-                defaultValue={`Template ${new Date().toISOString().slice(0, 10)}`}
-              />
+              <Input id="templateName" name="templateName" defaultValue={L.templateDefault} />
             </div>
             <Button type="submit" variant="secondary" formAction={saveTemplateAction}>
               {L.saveTemplate}

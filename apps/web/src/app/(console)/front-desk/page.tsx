@@ -41,7 +41,6 @@ export default async function FrontDeskPage({
     k && t.has(`unitState.${k}`) ? t(`unitState.${k}`) : (k ?? t("unitStatusUnknown"));
   const properties = (await guard(() => listProperties())).filter((p) => p.kind === "hotel");
   const propertyId = sp.propertyId ?? properties[0]?.id;
-  const date = sp.date ?? new Date().toISOString().slice(0, 10);
   if (!propertyId)
     return (
       <div className="flex flex-col gap-5">
@@ -59,7 +58,8 @@ export default async function FrontDeskPage({
         </Card>
       </div>
     );
-  const fd = await guard(() => loadFrontDesk({ propertyId, date }));
+  const fd = await guard(() => loadFrontDesk({ propertyId, date: sp.date }));
+  const { date } = fd;
   const days = Array.from({ length: 14 }, (_, i) => {
     const d = new Date(`${date}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + i);

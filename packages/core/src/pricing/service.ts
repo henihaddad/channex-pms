@@ -63,7 +63,6 @@ export function planRateImport(
   const rails = input.guardRails ?? {};
   const holdMs = (input.holdHours ?? HOLD_HOURS) * 3_600_000;
   const now = Date.parse(input.nowIso);
-  const today = input.nowIso.slice(0, 10);
 
   for (const row of input.rows) {
     const ratePlanId = input.mapping.get(row.listingRef);
@@ -71,7 +70,7 @@ export function planRateImport(
       unmapped.push(row);
       continue;
     }
-    if (row.date > input.horizonEnd || row.date < today) {
+    if (row.date > input.horizonEnd || row.date < input.today) {
       outside.push(row);
       continue;
     }

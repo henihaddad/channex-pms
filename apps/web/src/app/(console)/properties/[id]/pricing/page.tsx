@@ -1,8 +1,9 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { AUTOMATED_RATE_SOURCES } from "@pms/core";
+import { AUTOMATED_RATE_SOURCES, dayIn, LocalDate } from "@pms/core";
 import { DrizzleRateImportRepository, rawRows, sql, type RateImportSettings } from "@pms/db";
+import { listingToday } from "@/server/today";
 import { May, ReadOnly } from "@/components/doors";
 import {
   Alert,
@@ -41,8 +42,10 @@ type PlanRow = {
 };
 
 const loadPricing = withPermission<
-  [{ propertyId: string; today: string }],
+  [{ propertyId: string }],
   {
+    /** The day it is at the listing. */
+    today: string;
     title: string;
     currency: string;
     timezone: string;
@@ -60,7 +63,8 @@ const loadPricing = withPermission<
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
     audit: false,
   },
-  async (ctx, { propertyId, today }) => {
+  async (ctx, { propertyId }) => {
+    const today = (await listingToday(ctx, propertyId)).toString();
     const [p] = await rawRows<{ title: string; currency: string; timezone: string }>(
       ctx.tx,
       sql`select title, currency, timezone from property where id = ${propertyId} and archived_at is null`,
@@ -107,6 +111,7 @@ const loadPricing = withPermission<
               order by rd.date limit 12`,
           );
     return {
+      today,
       title: p.title,
       currency: p.currency,
       timezone: p.timezone,
@@ -130,18 +135,20 @@ const PROVIDER: Record<string, string> = {
   pricelabs: "PriceLabs",
   wheelhouse: "Wheelhouse",
 };
-/** The worker pulls every scheduled engine at 02:40 UTC (spec 06 §6.5b, `rates.import`); shown in the property's time zone. */
-const PULL_AT = "02:40";
+/** The worker pulls every scheduled engine at 02:40 UTC (spec 06 §6.5b, `rates.import`). */
+function nextPull(now: Date): string {
+  const at = new Date(now);
+  at.setUTCHours(2, 40, 0, 0);
+  if (at <= now) at.setUTCDate(at.getUTCDate() + 1);
+  return at.toISOString();
+}
 
-const today = () => new Date().toISOString().slice(0, 10);
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string, night: string) =>
-  guard(() => loadPricing({ propertyId, today: night })),
-);
+const load = cache((propertyId: string) => guard(() => loadPricing({ propertyId })));
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [d, t] = await Promise.all([load(id, today()), getTranslations("pricing")]);
+  const [d, t] = await Promise.all([load(id), getTranslations("pricing")]);
   return { title: d ? `${t("title")} · ${d.title}` : t("title") };
 }
 
@@ -152,8 +159,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function PricingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const todayIso = today();
-  const d = await load(id, todayIso);
+  const d = await load(id);
   if (!d) notFound();
   const [t, tp, tsp, locale] = await Promise.all([
     getTranslations("pricing"),
@@ -169,16 +175,16 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
   const ceiling = s.guardRails.ceilingMinor ?? null;
   const major = (m: number | null) => minorToDecimal(m, d.currency);
   const now = new Date();
-  const pullToday = `${todayIso}T${PULL_AT}:00Z`;
   /** The nightly pull as the clock in the property reads it. */
-  const pullAt = clock(pullToday, d.timezone, locale);
-  const nextPullToday = now.toISOString() < pullToday;
+  const pull = nextPull(now);
+  const pullAt = clock(pull, d.timezone, locale);
+  const pullDay = dayIn(pull, d.timezone) === d.today ? t("today") : t("tomorrow");
   const when = (iso: string) => {
-    const date = iso.slice(0, 10);
+    const date = dayIn(iso, d.timezone);
     const label =
-      date === todayIso
+      date === d.today
         ? t("today")
-        : date === new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
+        : date === LocalDate.parse(d.today).minusDays(1).toString()
           ? t("yesterday")
           : day(date, locale);
     return `${label} ${clock(iso, d.timezone, locale)}`;
@@ -245,7 +251,7 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
         />
         <Stat
           label={t("kpiNext")}
-          value={scheduled ? `${nextPullToday ? t("today") : t("tomorrow")} ${pullAt}` : "—"}
+          value={scheduled ? `${pullDay} ${pullAt}` : "—"}
           hint={
             scheduled ? (s.autoApply ? t("kpiNextAuto") : t("kpiNextReview")) : t("kpiNextManual")
           }

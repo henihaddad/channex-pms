@@ -1,5 +1,5 @@
 import { csvLine, Money, type Crypto } from "@pms/core";
-import { rawRows, sql, type Tx } from "@pms/db";
+import { dayThere, rawRows, sql, type Tx } from "@pms/db";
 
 /**
  * Money in and out in one list (spec 11 §11.5b, FIN-6): what guests paid and got back, what was
@@ -53,10 +53,15 @@ export interface MovementPage {
   totals: MovementTotals[];
 }
 
-/** `moved`: a deposit that is only held and a payout that failed have moved nothing yet. */
+const THERE = sql`pr.timezone`;
+
+/**
+ * `moved`: a deposit that is only held and a payout that failed have moved nothing yet. Days are
+ * those at the listing, which is where a bank statement or a cash book of it is kept.
+ */
 const MOVEMENTS = sql`(
   select p.id, case when p.amount_minor < 0 or p.state = 'refunded' then 'refund' else 'payment' end as kind,
-         p.received_at::date::text as date, p.method, null::text as party,
+         ${dayThere(sql`p.received_at`, THERE)}::text as date, p.method, null::text as party,
          g.name_enc as "nameEnc", g.surname_enc as "surnameEnc",
          pr.id as "propertyId", pr.title as "propertyTitle",
          coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
@@ -68,11 +73,11 @@ const MOVEMENTS = sql`(
     left join guest g on g.id = b.guest_id
   union all
   select e.id, 'expense', e.date::text, e.category, e.vendor, null, null, pr.id, pr.title,
-         e.description, null, -e.amount_minor, e.currency, e.state, e.date::timestamptz, true
+         e.description, null, -e.amount_minor, e.currency, e.state, e.date::timestamp at time zone ${THERE}, true
   from owner_expense e join property pr on pr.id = e.property_id
   where e.state <> 'rejected'
   union all
-  select op.id, 'owner_payout', coalesce(op.paid_at, op.created_at)::date::text, op.method,
+  select op.id, 'owner_payout', ${dayThere(sql`coalesce(op.paid_at, op.created_at)`, THERE)}::text, op.method,
          o.name, null, null, pr.id, pr.title, op.reference, null, -op.amount_minor, op.currency,
          op.state, coalesce(op.paid_at, op.created_at), op.state = 'paid'
   from owner_payout op join owner o on o.id = op.owner_id

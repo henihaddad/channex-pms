@@ -2,6 +2,7 @@ import { SYSTEM_ROLE_TABLE } from "@pms/authz";
 import type { Repair } from "@pms/core";
 import { and, eq, sql } from "drizzle-orm";
 import * as s from "../schema/index.js";
+import { dayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 /** What became of the bill that was made of a repair for the owner; "kept" when it is not theirs to pay after all. */
@@ -22,8 +23,8 @@ export interface RepairRow extends Repair {
   description: string;
   photos: string[];
   reportedVia: string;
-  createdAt: string;
-  closedAt: string | null;
+  createdOn: string;
+  closedOn: string | null;
   assigneeName: string | null;
   /** Whose home it is today, and whether they pay for repairs by their agreement. */
   owner: { name: string; pays: boolean } | null;
@@ -67,7 +68,8 @@ export class DrizzleMaintenanceRepository {
       this.tx,
       sql`select i.id, i.property_id as "propertyId", p.title as "propertyTitle", i.unit_id as "unitId", u.name as "unitName",
             one.unit as "oneUnit", p.address, p.currency, i.severity, i.category, i.description, i.photos, i.state,
-            i.reported_via as "reportedVia", i.created_at::text as "createdAt", i.closed_at::text as "closedAt",
+            i.reported_via as "reportedVia", ${dayThere(sql`i.created_at`)}::text as "createdOn",
+            ${dayThere(sql`i.closed_at`)}::text as "closedOn",
             i.assignee_id as "assigneeId", a.name as "assigneeName", i.vendor, i.cost_minor::float8 as "costMinor",
             i.rebill_to_owner as "rebillToOwner",
             case when own.name is not null then jsonb_build_object('name', own.name, 'pays', own.pays) end as owner,

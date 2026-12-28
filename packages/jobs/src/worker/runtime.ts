@@ -328,7 +328,7 @@ export async function handleQueueJob(
       await processWebhook(w.db, data as DomainEvent, log);
       return;
     case QUEUES.reconcileAri: {
-      const ev = data as DomainEvent | { orgId: string; propertyId: string; timezone: string };
+      const ev = data as DomainEvent | { orgId: string; propertyId: string };
       const payload = "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
       const [prop] = await rawRows<{ timezone: string }>(
         w.db,
@@ -469,8 +469,8 @@ export async function runSystemJob(
         await enqueue(
           QUEUES.reconcileAri,
           "reconcile",
-          { ...p, timezone: "UTC" },
-          { jobId: `reconcile:${p.propertyId}:${new Date().toISOString().slice(0, 10)}` },
+          { ...p },
+          { jobId: `reconcile:${p.propertyId}:${String(Math.floor(Date.now() / 86_400_000))}` },
         );
       return;
     }
@@ -736,7 +736,7 @@ export async function runSystemJob(
             await enqueue(
               QUEUES.reconcileAri,
               "reconcile",
-              { ...p, timezone: "UTC" },
+              { ...p },
               { jobId: `reconcile:${p.propertyId}:now:${String(Math.floor(Date.now() / 60_000))}` },
             );
           return { queued: mine.length };

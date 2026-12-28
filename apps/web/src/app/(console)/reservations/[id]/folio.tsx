@@ -16,7 +16,7 @@ import {
   cn,
 } from "@/components/ui";
 import { minorToDecimal } from "@/lib/amounts";
-import { day, money, signed } from "@/lib/format";
+import { dateThere, day, money, signed } from "@/lib/format";
 import {
   addChargeAction,
   addPaymentAction,
@@ -47,6 +47,7 @@ export function FolioOperations({
   channel,
   toComeMinor,
   canSend,
+  timeZone,
   locale,
   t,
   tb,
@@ -62,6 +63,7 @@ export function FolioOperations({
   toComeMinor: number;
   /** A payment service is connected, so a card payment can go back by itself. */
   canSend: boolean;
+  timeZone: string;
   locale: string;
   t: T;
   /** Messages `moneyBack` and `charges`. */
@@ -131,11 +133,13 @@ export function FolioOperations({
                 ))}
                 {f.payments.map((p) => (
                   <Tr key={p.id}>
-                    <Td className={DATE}>{day(p.receivedAt, locale)}</Td>
+                    <Td className={DATE}>{day(dateThere(p.receivedAt, timeZone), locale)}</Td>
                     <Td className="w-full">
                       {t(`folio.methods.${p.method}`)}
                       <span className="block text-xs text-muted">
-                        <span className="sm:hidden">{day(p.receivedAt, locale)} · </span>
+                        <span className="sm:hidden">
+                          {day(dateThere(p.receivedAt, timeZone), locale)} ·{" "}
+                        </span>
                         {t(`folio.states.${p.state}`)}
                         {p.reason ? (
                           <>

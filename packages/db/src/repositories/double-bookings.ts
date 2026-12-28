@@ -1,5 +1,6 @@
 import type { CalendarSite, Crypto, OtherListing } from "@pms/core";
 import { sql, type SQL } from "drizzle-orm";
+import { todayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 
 const ISO = (column: SQL) =>
@@ -189,8 +190,8 @@ export class DrizzleDoubleBookingRepository {
     }));
   }
 
-  /** Nights kept free for guests who were booked twice, from today on. */
-  async kept(today: string): Promise<KeptPlace[]> {
+  /** Nights kept free for guests who were booked twice, from today on where they are. */
+  async kept(nowIso: string): Promise<KeptPlace[]> {
     return rawRows<{ [K in keyof KeptPlace]: KeptPlace[K] }>(
       this.tx,
       sql`select u.id as "blockId", u.kept_for as "keptFor", u.property_id as "propertyId", u.room_type_id as "roomTypeId",
@@ -201,7 +202,7 @@ export class DrizzleDoubleBookingRepository {
         left join booking_room br on br.id = u.kept_for
         left join booking b on b.id = br.booking_id and b.status <> 'cancelled'
         where u.org_id = ${this.orgId} and u.reason = 'rebooking' and u.kept_for is not null
-          and u.cancelled_at is null and u.date_to > ${today}
+          and u.cancelled_at is null and u.date_to > ${todayThere(nowIso)}
         order by u.date_from, u.id`,
     );
   }

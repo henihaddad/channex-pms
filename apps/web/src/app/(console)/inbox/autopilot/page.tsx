@@ -14,7 +14,7 @@ import { May } from "@/components/doors";
 import Link from "@/components/link";
 import type { Say } from "@/components/smart-pricing-text";
 import { Card, Chip, cn, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
-import { clock, day } from "@/lib/format";
+import { clock, dateThere, day } from "@/lib/format";
 import { LOOK_BACK_DAYS, type AutopilotOverview } from "@/server/autopilot";
 import { guard } from "@/server/guard";
 import { loadAutopilot, loadLookBack } from "./autopilot.actions";
@@ -246,7 +246,7 @@ async function Log({ view }: { view: AutopilotOverview }) {
                       </Link>
                       <span className="text-xs text-muted">
                         {" "}
-                        · <bdi>{d.propertyTitle}</bdi> · {day(d.at, locale)},{" "}
+                        · <bdi>{d.propertyTitle}</bdi> · {day(dateThere(d.at, d.timezone), locale)},{" "}
                         {clock(d.at, d.timezone, locale)}
                       </span>
                     </span>

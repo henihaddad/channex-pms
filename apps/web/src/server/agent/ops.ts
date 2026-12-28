@@ -55,6 +55,7 @@ import {
   listDoubleBookings,
   setCombinedListing,
 } from "./sold-once-ops";
+import { portfolioToday } from "../today";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -63,16 +64,6 @@ const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
 const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const MAX_CALENDAR_NIGHTS = 62;
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
 async function ratePlansFor(ctx: ActorCtx, propertyId: string, named?: string[]) {
@@ -333,7 +324,7 @@ export const listReservations = op({
   }),
   rest: { method: "GET", path: "/api/v1/reservations" },
   run: async (ctx, i) => {
-    const today = await portfolioToday(ctx);
+    const today = (await portfolioToday(ctx)).toString();
     const repo = await reservationsRepo(ctx);
     const { rows, total } = await repo.list(i, today);
     return {
@@ -522,7 +513,7 @@ export const listConversations = op({
       view: i.filter,
       userId: ctx.userId,
       nowIso,
-      today: await portfolioToday(ctx),
+      today: (await portfolioToday(ctx)).toString(),
       propertyId: i.propertyId ?? null,
       search: i.q ?? null,
     });
@@ -801,7 +792,7 @@ export const getToday = op({
   schema: z.object({}),
   rest: { method: "GET", path: "/api/v1/today" },
   run: async (ctx) => {
-    const today = await portfolioToday(ctx);
+    const today = (await portfolioToday(ctx)).toString();
     const repo = await reservationsRepo(ctx);
     const brief = (r: Awaited<ReturnType<typeof repo.list>>["rows"][number]) => ({
       reservationId: r.id,

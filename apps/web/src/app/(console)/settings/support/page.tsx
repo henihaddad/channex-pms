@@ -1,7 +1,9 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { May } from "@/components/doors";
 import { Card, Field, Label, SectionTitle, SubmitButton } from "@/components/ui";
+import { clock, dayClock, instant } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { dayHere } from "@/server/today";
 import {
   decideImpersonationAction,
   grantSupportAccessAction,
@@ -16,7 +18,11 @@ export async function generateMetadata() {
 
 /** Support (spec 12 §12.6, spec 02 §2.7): pre-granted access, impersonation approvals, the diagnostics bundle. */
 export default async function SupportPage() {
-  const t = await getTranslations("support");
+  const [t, locale, { zone }] = await Promise.all([
+    getTranslations("support"),
+    getLocale(),
+    dayHere(),
+  ]);
   const v = await guard(() => loadSupport());
   return (
     <div className="space-y-6">
@@ -26,7 +32,7 @@ export default async function SupportPage() {
         {v.access ? (
           <div className="mt-2 flex items-center gap-3 text-sm">
             <span data-testid="support-access-active">
-              {t("active", { time: v.access.expiresAt.slice(0, 16).replace("T", " ") })}
+              {t("active", { time: dayClock(v.access.expiresAt, zone, locale) })}
             </span>
             <May do="org:update">
               <form action={revokeSupportAccessAction}>
@@ -60,7 +66,7 @@ export default async function SupportPage() {
             >
               <p>
                 <strong>{r.state}</strong> · {t("reason")}: {r.reason} · {t("operator")}:{" "}
-                {r.operatorId.slice(0, 8)} · {r.createdAt.slice(0, 16)}
+                {r.operatorId.slice(0, 8)} · {dayClock(r.createdAt, zone, locale)}
                 {r.breakGlass ? " · break-glass" : ""}
               </p>
               {r.state === "requested" ? (
@@ -88,7 +94,7 @@ export default async function SupportPage() {
                   <ul>
                     {r.transcript.map((x, i) => (
                       <li key={i}>
-                        {x.at.slice(11, 19)} {x.action}
+                        {clock(instant(x.at), zone, locale)} {x.action}
                       </li>
                     ))}
                   </ul>

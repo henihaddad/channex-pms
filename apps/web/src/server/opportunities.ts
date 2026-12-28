@@ -15,6 +15,7 @@ import type { ActorCtx } from "./with-permission";
 import { applyCellEdits, undoOperation } from "./ari";
 import { container } from "./container";
 import { applySmartPricing, smartPlan, undoSmartPricing } from "./smart-pricing";
+import { portfolioToday } from "./today";
 
 /**
  * Opportunities for the console and the API (spec 11 §11.8). The list is worked out from the
@@ -29,13 +30,13 @@ const LATER_DAYS = 7;
 /** A price cut gets two weeks to work before the same listing is called slow again. */
 const SETTLE_DAYS = 14;
 
-async function clockNow(): Promise<{ nowIso: string; today: string }> {
+async function clockNow(ctx: ActorCtx): Promise<{ nowIso: string; today: string }> {
   const { clock } = await container();
-  return { nowIso: clock.now().toString(), today: clock.today("UTC").toString() };
+  return { nowIso: clock.now().toString(), today: (await portfolioToday(ctx)).toString() };
 }
 
 export async function openOpportunities(ctx: ActorCtx): Promise<Opportunity[]> {
-  const { today } = await clockNow();
+  const { today } = await clockNow(ctx);
   const hidden = await repo(ctx).hidden(today);
   return findOpportunities(await repo(ctx).facts(today)).filter((o) => !hidden.has(o.key));
 }
@@ -48,7 +49,7 @@ export interface OpportunitiesView {
 }
 
 export async function opportunitiesView(ctx: ActorCtx): Promise<OpportunitiesView> {
-  const { today } = await clockNow();
+  const { today } = await clockNow(ctx);
   return {
     today,
     cards: opportunityCards(await openOpportunities(ctx), today),
@@ -62,7 +63,7 @@ export async function topOpportunities(
   ctx: ActorCtx,
   limit: number,
 ): Promise<{ today: string; cards: OpportunityCard[] }> {
-  const { today } = await clockNow();
+  const { today } = await clockNow(ctx);
   return { today, cards: opportunityCards(await openOpportunities(ctx), today).slice(0, limit) };
 }
 
@@ -87,7 +88,7 @@ export async function applyOpportunities(
   keys: readonly string[],
   propertyId?: string,
 ): Promise<FixResult> {
-  const at = await clockNow();
+  const at = await clockNow(ctx);
   const wanted = new Set(keys);
   const list = (await openOpportunities(ctx)).filter(
     (o) =>
@@ -168,7 +169,7 @@ export async function putAsideOpportunities(
   keys: readonly string[],
   how: "later" | "never",
 ): Promise<{ aside: number }> {
-  const at = await clockNow();
+  const at = await clockNow(ctx);
   const wanted = new Set(keys);
   const list = (await openOpportunities(ctx)).filter(
     (o) => wanted.has(o.key) && o.propertyId === propertyId,

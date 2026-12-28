@@ -18,6 +18,7 @@ import {
 } from "@pms/core";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
+import { dayThere, MADE_AT, todayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { AGREED_TIME } from "./upsells.js";
 
@@ -253,12 +254,12 @@ export class DrizzleCheckInRepository {
   }
 
   /** The next stay to come, of one listing or of any: what the host's previews are made with. */
-  async nextArrival(today: string, propertyId: string | null): Promise<string | null> {
+  async nextArrival(nowIso: string, propertyId: string | null): Promise<string | null> {
     const [next] = await rawRows<{ id: string }>(
       this.tx,
       sql`select b.id from booking b join property p on p.id = b.property_id
           where b.org_id = ${this.orgId} and p.archived_at is null and b.status <> 'cancelled'
-            and b.arrival_date >= ${today}::date ${propertyId === null ? sql`` : sql`and b.property_id = ${propertyId}`}
+            and b.arrival_date >= ${todayThere(nowIso)} ${propertyId === null ? sql`` : sql`and b.property_id = ${propertyId}`}
           order by b.arrival_date, b.id limit 1`,
     );
     return next?.id ?? null;
@@ -282,9 +283,9 @@ export class DrizzleCheckInRepository {
   }
 
   /** Stays that are not over and have an answer or a signature to look at again. */
-  async begun(today: string): Promise<CheckInRow[]> {
+  async begun(nowIso: string): Promise<CheckInRow[]> {
     return this.rows(
-      sql`b.status <> 'cancelled' and b.departure_date >= ${today}::date and pc.booking_id is not null`,
+      sql`b.status <> 'cancelled' and b.departure_date >= ${todayThere(nowIso)} and pc.booking_id is not null`,
     );
   }
 
@@ -311,7 +312,7 @@ export class DrizzleCheckInRepository {
       sql`select b.id, b.property_id, p.title as property_title, p.kind as property_kind, p.timezone,
             upper(p.address->>'country') as country,
             b.arrival_date::text as arrival, b.departure_date::text as departure, b.ota_name, b.status, b.ota_reservation_code as reference,
-            coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date)::text as booked_on,
+            ${dayThere(MADE_AT)}::text as booked_on,
             b.total_amount_minor as total, b.currency, b.payment_collect as collect,
             (select pay.method from payment pay join folio f on f.id = pay.folio_id
               where f.booking_id = b.id and pay.state = 'captured' order by pay.received_at desc limit 1) as paid_by,

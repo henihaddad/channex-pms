@@ -59,6 +59,8 @@ export interface RateImportInput {
   manualEditedAt?: ReadonlyMap<string, string>;
   holdHours?: number;
   nowIso: string;
+  /** The day at the listing: tonight can still be priced while it is evening there. */
+  today: string;
   /** Explicit override of the guard rails, recorded in the audit log (BULK-4). */
   override?: boolean;
 }

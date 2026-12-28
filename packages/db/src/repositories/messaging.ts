@@ -1475,6 +1475,7 @@ export class DrizzleMessagingRepository {
       ruleName: string;
       ruleVersion: number;
       propertyTitle: string;
+      timezone: string;
       bookingId: string | null;
       state: string;
       reason: string | null;
@@ -1487,6 +1488,7 @@ export class DrizzleMessagingRepository {
       rule_name: string;
       rule_version: number;
       property_title: string;
+      timezone: string;
       booking_id: string | null;
       state: string;
       reason: string | null;
@@ -1494,7 +1496,7 @@ export class DrizzleMessagingRepository {
       executed_at: string;
     }>(
       this.tx,
-      sql`select ar.id, r.name as rule_name, ar.rule_version, p.title as property_title, ar.booking_id, ar.state, ar.reason, ar.scheduled_for::text, ar.executed_at::text
+      sql`select ar.id, r.name as rule_name, ar.rule_version, p.title as property_title, p.timezone, ar.booking_id, ar.state, ar.reason, ar.scheduled_for::text, ar.executed_at::text
           from automation_run ar join automation_rule r on r.id = ar.rule_id join property p on p.id = ar.property_id
           where ar.org_id = ${this.orgId} order by ar.executed_at desc limit ${limit}`,
     );
@@ -1503,6 +1505,7 @@ export class DrizzleMessagingRepository {
       ruleName: r.rule_name,
       ruleVersion: r.rule_version,
       propertyTitle: r.property_title,
+      timezone: r.timezone,
       bookingId: r.booking_id,
       state: r.state,
       reason: r.reason,

@@ -6,7 +6,7 @@ import { guestPortal, noLinkFor, paymentsAhead } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, dayInWords, daysFrom, money } from "@/lib/format";
+import { clock, dateThere, day, dayInWords, daysFrom, money } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
 import { MessageText } from "@/components/message-text";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
@@ -122,7 +122,11 @@ export default async function GuestPortalPage({
     </p>
   );
   const beforeArrival = toDo ? (
-    <CheckInCard view={view} completedAt={row.completedAt} held={p.access.state === "held"} />
+    <CheckInCard
+      view={view}
+      completedOn={row.completedAt && dateThere(row.completedAt, p.property.timezone)}
+      held={p.access.state === "held"}
+    />
   ) : null;
   return (
     <>
@@ -395,7 +399,8 @@ export default async function GuestPortalPage({
                         {m.direction === "inbound" ? m.body : <MessageText text={m.body} />}
                       </p>
                       <span className="mt-0.5 block text-[11px] text-muted">
-                        {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
+                        {m.direction === "inbound" ? t("you") : host} ·{" "}
+                        {day(dateThere(m.sentAt, p.property.timezone), locale)}
                       </span>
                     </li>
                   ))}

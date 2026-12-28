@@ -1,6 +1,7 @@
 import {
   credentialActionForDiff,
   credentialWindow,
+  dayIn,
   dueEscalations,
   Id,
   LocalDate,
@@ -385,7 +386,8 @@ export async function issueCredential(
 
 /** OPS-4 every minute: escalate unassigned same-day changeovers; each level notifies once. */
 export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: number }> {
-  const today = deps.clock.now().toString().slice(0, 10);
+  // a day back from here is early enough for every listing; the minutes count from its own window
+  const today = dayIn(deps.clock.now().toString(), "UTC");
   const orgs = await withoutTenant(deps.db, (tx) =>
     rawRows<{ org_id: string }>(
       tx,
@@ -456,7 +458,7 @@ export async function purgeCardMetadata(
 ): Promise<{ purged: number }> {
   const r = await withoutTenant(deps.db, (tx) =>
     tx.execute(sql`update payment_instrument set masked_number = null, expiry = null, cardholder = null, provider_token_ref = null, vcc_balance_minor = null, purge_after = now()
-    where purge_after is null and created_at < now() - make_interval(days => ${retentionDays}::int) and booking_id in (select id from booking where departure_date < current_date - ${retentionDays}::int)`),
+    where purge_after is null and created_at < now() - make_interval(days => ${retentionDays}::int) and booking_id in (select id from booking where departure_date < (now() - make_interval(days => ${retentionDays}::int))::date)`),
   );
   const purged = Number((r as { rowCount?: number }).rowCount ?? 0);
   deps.log.info({ purged }, "retention.card_metadata");

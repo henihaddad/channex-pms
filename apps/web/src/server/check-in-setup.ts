@@ -22,7 +22,7 @@ import {
   rulesSample,
   type CheckInMessage,
 } from "@pms/jobs";
-import { checkInDeps, portfolioToday } from "./check-in-desk";
+import { checkInDeps } from "./check-in-desk";
 import { HttpProblem } from "./errors";
 import {
   already,
@@ -33,6 +33,7 @@ import {
   type TimedPlan,
 } from "./ready-messages";
 import type { ActorCtx } from "./with-permission";
+import { portfolioToday } from "./today";
 
 /** What the online check-in asks for, and the numbers the authorities gave (spec 10 §10.6a). */
 export interface SetupListing {
@@ -115,7 +116,7 @@ export async function checkInSetup(ctx: ActorCtx, listingId: string | null): Pro
             or exists (select 1 from channel_connection where org_id = ${ctx.orgId} and adapter_code ilike '%airbnb%' and archived_at is null) as there`,
   );
   return {
-    today: (await portfolioToday(ctx, deps)).toString(),
+    today: (await portfolioToday(ctx)).toString(),
     listings,
     listing,
     settings,
@@ -157,7 +158,7 @@ export async function saveCheckIn(
   const repo = checkInRepo(deps, ctx.tx, ctx.orgId);
   const before = (await repo.scope()).portfolio;
   // whoever came before today was reported some other way, unless the host names an earlier day
-  const from = asked.registerFrom ?? (await portfolioToday(ctx, deps)).toString();
+  const from = asked.registerFrom ?? (await portfolioToday(ctx)).toString();
   const settings = { ...asked, registerFrom: asked.register ? from : null };
   await repo.saveSettings(propertyId, settings, ctx.userId);
   await followCheckInSettings(deps, ctx.tx, ctx.orgId);

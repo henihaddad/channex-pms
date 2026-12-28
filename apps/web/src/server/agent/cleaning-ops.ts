@@ -2,9 +2,8 @@ import { z } from "zod";
 import { LocalDate } from "@pms/core";
 import { DrizzleOperationsRepository, type TaskRow } from "@pms/db";
 import { homeName } from "@pms/jobs";
-import { portfolioToday } from "../check-in-desk";
+import { portfolioToday } from "../today";
 import { assignClean, cleanersDesk, saveCleanNote } from "../cleaning";
-import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { op } from "./op";
 
@@ -61,7 +60,7 @@ export const listCleans = op({
   }),
   rest: { method: "GET", path: "/api/v1/cleans" },
   run: async (ctx, i) => {
-    const from = i.from ?? (await portfolioToday(ctx, await container())).toString();
+    const from = i.from ?? (await portfolioToday(ctx)).toString();
     const until = i.until ?? LocalDate.parse(from).plusDays(6).toString();
     if (until < from || until > LocalDate.parse(from).plusDays(MAX_DAYS).toString())
       throw new HttpProblem(422, "invalid_range", `Pass at most ${String(MAX_DAYS)} days`);

@@ -13,6 +13,8 @@ import {
   asSystem,
   DrizzleOwnerCorrectionsRepository,
   DrizzleOwnerRepository,
+  listingToday,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -187,12 +189,12 @@ export async function generateDueStatements(
           rawRows<{ org_id: string }>(tx, sql`select distinct org_id from owner_agreement`),
         )
       ).map((r) => r.org_id);
-  const today = deps.clock.today("UTC").toString();
   const out = { generated: 0, refreshed: 0 };
   for (const org of orgs) {
     const inOrg: TxRunner = run && orgId ? run : (fn) => asSystem(deps.db, org, fn);
     const keys = await inOrg(async (tx) => {
       const repo = repoFor(deps, tx, org);
+      const today = (await portfolioToday(tx, org, deps.clock)).toString();
       const monthly = await repo.agreementKeysActive(periodEndingBefore("monthly", today));
       const fortnightly = await repo.agreementKeysActive(periodEndingBefore("fortnightly", today));
       return [
@@ -201,10 +203,14 @@ export async function generateDueStatements(
       ];
     });
     for (const k of keys) {
-      const period = periodEndingBefore(k.frequency, today);
-      const existing = await inOrg((tx) =>
-        repoFor(deps, tx, org).statements({ agreementKey: k.agreementKey }),
-      );
+      const { period, existing } = await inOrg(async (tx) => ({
+        // a month is over when it is over at the listing
+        period: periodEndingBefore(
+          k.frequency,
+          (await listingToday(tx, k.propertyId, deps.clock)).toString(),
+        ),
+        existing: await repoFor(deps, tx, org).statements({ agreementKey: k.agreementKey }),
+      }));
       const forPeriod = existing.find((s) => s.periodFrom === period.from);
       if (forPeriod && forPeriod.state !== "draft") continue;
       try {

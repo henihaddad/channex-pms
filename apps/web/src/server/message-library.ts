@@ -15,6 +15,7 @@ import { container } from "./container";
 import { already, makeReady, type ReadyMessage } from "./ready-messages";
 import { offerMessages } from "./stay-extras";
 import type { ActorCtx } from "./with-permission";
+import { portfolioToday } from "./today";
 
 /** What a listing does not say, and what that does to a message there. */
 export interface MessageGap {
@@ -102,7 +103,7 @@ export async function messageLibrary(
     "en";
   const how = {
     language,
-    today: c.clock.today("UTC").toString(),
+    today: (await portfolioToday(ctx)).toString(),
     appUrl: baseUrl(c.config.NEXT_PUBLIC_APP_URL),
   };
   const { templates, byId, rules } = await rulesHere(ctx);
@@ -187,7 +188,7 @@ export async function previewTemplate(
   const l = listings.find((x) => x.propertyId === i.listing) ?? listings[0] ?? null;
   const how = {
     language: i.language,
-    today: c.clock.today("UTC").toString(),
+    today: (await portfolioToday(ctx)).toString(),
     appUrl: baseUrl(c.config.NEXT_PUBLIC_APP_URL),
   };
   return {

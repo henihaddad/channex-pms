@@ -513,6 +513,7 @@ describe("changing the calendar", () => {
       usualMinStay: new Map(),
       guardRails: {},
       nowIso,
+      today: TODAY,
       ...over,
     });
   };

@@ -15,7 +15,7 @@ import {
 } from "@/components/autopilot-text";
 import Link from "@/components/link";
 import { Card, cn } from "@/components/ui";
-import { clock, day } from "@/lib/format";
+import { clock, dateThere, day } from "@/lib/format";
 import type { LookBack as LookBackData, LookBackExample } from "@/server/autopilot";
 
 /** Without you in the brand's green, left to you in greys and one amber: the part you can change. */
@@ -156,7 +156,8 @@ function Example({ e, guideLocale }: { e: LookBackExample; guideLocale: string }
           >
             <bdi>{e.guestName ?? t("back.open")}</bdi>
           </Link>{" "}
-          · <bdi>{e.propertyTitle}</bdi> · {day(e.at, locale)}, {clock(e.at, e.timezone, locale)}
+          · <bdi>{e.propertyTitle}</bdi> · {day(dateThere(e.at, e.timezone), locale)},{" "}
+          {clock(e.at, e.timezone, locale)}
         </span>
         <span className={cn(would && "font-semibold text-foreground")}>
           {e.really

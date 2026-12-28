@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Dots } from "@/components/dots";
 import Link from "@/components/link";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
-import { capital, dayInWords, elapsed, longMoment, money, stay } from "@/lib/format";
+import { capital, dateThere, dayInWords, elapsed, longMoment, money, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 import type { QuoteLine } from "@/server/quotes";
 import { loadQuotes } from "./quotes.actions";
@@ -75,7 +75,7 @@ function Lines({ quotes, t, locale }: { quotes: QuoteLine[]; t: Say; locale: str
   const ago = (iso: string) => elapsed(iso, now, locale);
   const since = (q: QuoteLine): string | null =>
     q.standing === "accepted" && q.acceptedAt
-      ? t("line.accepted", { date: dayInWords(q.acceptedAt, locale) })
+      ? t("line.accepted", { date: dayInWords(dateThere(q.acceptedAt, q.timezone), locale) })
       : q.standing !== "open"
         ? null
         : q.seenAt

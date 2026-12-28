@@ -2,7 +2,6 @@ import { getTranslations } from "next-intl/server";
 import {
   authorityOf,
   bookingBalance,
-  LocalDate,
   type Authority,
   type BalanceState,
   type CheckInStep,
@@ -37,6 +36,7 @@ import { container } from "./container";
 import { HttpProblem } from "./errors";
 import { queueDelivery } from "./inbox";
 import type { ActorCtx } from "./with-permission";
+import { portfolioToday } from "./today";
 
 /**
  * The host's side of the online check-in (spec 10 §10.6a): who arrives and what is still
@@ -291,22 +291,10 @@ export interface CheckInDesk {
   hasHotel: boolean;
 }
 
-/** Today at the first listing: the day the board is about. */
-export async function portfolioToday(
-  ctx: ActorCtx,
-  deps: Pick<CheckInDeps, "clock">,
-): Promise<LocalDate> {
-  const [first] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return deps.clock.today(first?.timezone ?? "UTC");
-}
-
 export async function checkInDesk(ctx: ActorCtx): Promise<CheckInDesk> {
   const deps = await checkInDeps();
   const reader = await readerOf(ctx, deps);
-  const day = await portfolioToday(ctx, deps);
+  const day = await portfolioToday(ctx);
   const now = deps.clock.now().toString();
   const today = day.toString();
   const stays = await checkInsArriving(

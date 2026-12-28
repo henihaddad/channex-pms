@@ -5,8 +5,10 @@ import {
   DrizzlePaymentRequestRepository,
   rawRows,
   sql,
+  todayThere,
   type Tx,
 } from "@pms/db";
+import { dayIn } from "@pms/core";
 
 /**
  * Everything about money that is waiting on a person (spec 11 §11.5b).
@@ -71,8 +73,8 @@ export interface MoneyQueue {
     amountMinor: number;
     currency: string;
     /** Null for a link that the team passed on by itself. */
-    sentAt: string | null;
-    seenAt: string | null;
+    sentOn: string | null;
+    seenOn: string | null;
   }>;
   /** Stays whose bill is still open, those who have left longest ago first. */
   unpaidFolios: Array<{
@@ -137,7 +139,6 @@ export async function moneyQueue(
   orgId: string,
 ): Promise<MoneyQueue> {
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
-  const today = deps.clock.today("UTC").toString();
   const [drafts, approved, sent, expenses, paidPayouts] = await Promise.all([
     owners.statements({ state: "draft" }),
     owners.statements({ state: "approved" }),
@@ -191,7 +192,7 @@ export async function moneyQueue(
                  ps.currency, ps.attempts
           from payment_schedule ps join booking b on b.id = ps.booking_id
             join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
-          where ps.state = 'scheduled' and ps.amount_minor > 0 and ps.due_on <= ${today}
+          where ps.state = 'scheduled' and ps.amount_minor > 0 and ps.due_on <= ${todayThere(deps.clock.now().toString())}
           order by ps.due_on limit 25`,
     ),
     paymentLinks: (
@@ -205,8 +206,8 @@ export async function moneyQueue(
       label: r.label,
       amountMinor: Math.min(r.amountMinor ?? r.openMinor, r.openMinor),
       currency: r.currency,
-      sentAt: r.sentAt,
-      seenAt: r.seenAt,
+      sentOn: r.sentAt && dayIn(r.sentAt, r.timezone),
+      seenOn: r.seenAt && dayIn(r.seenAt, r.timezone),
     })),
     // a room is owed from the booking on, and a stay that the channel collected owes only what was charged here
     unpaidFolios: await named(

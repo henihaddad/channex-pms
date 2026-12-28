@@ -50,7 +50,7 @@ export function BookingPanel({
   guarantee,
   promo,
   direct,
-  nowIso,
+  today,
   fromMinor,
   fromCompare,
   error,
@@ -77,7 +77,7 @@ export function BookingPanel({
   promo: PromoCode | null;
   /** What these dates get off for being booked direct (BE-12); the server worked it out. */
   direct: DirectDiscount | null;
-  nowIso: string;
+  today: string;
   fromMinor: number | null;
   fromCompare: { minor: number; label: string } | null;
   error: string | null;
@@ -108,7 +108,7 @@ export function BookingPanel({
       direct,
       taxes,
       guarantee,
-      nowIso,
+      today,
       arrivalDate: sp.arrival ?? "",
       departureDate: sp.departure ?? "",
     });
@@ -176,7 +176,7 @@ export function BookingPanel({
               name="arrival"
               required
               defaultValue={sp.arrival}
-              min={nowIso.slice(0, 10)}
+              min={today}
               onChange={resubmit}
               data-testid="date-arrival"
               className={control}
@@ -190,7 +190,7 @@ export function BookingPanel({
               name="departure"
               required
               defaultValue={sp.departure}
-              min={nowIso.slice(0, 10)}
+              min={today}
               onChange={resubmit}
               data-testid="date-departure"
               className={control}
