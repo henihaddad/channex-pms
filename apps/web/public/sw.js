@@ -23,16 +23,14 @@ self.addEventListener("install", (e) => {
   self.skipWaiting();
   // the page that brought us here was loaded before we could see it
   e.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then((all) =>
-        Promise.all(
-          all
-            .map((c) => new URL(c.url))
-            .filter(theirPage)
-            .map((u) => keepPage(u.origin + u.pathname)),
-        ),
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) =>
+      Promise.all(
+        all
+          .map((c) => new URL(c.url))
+          .filter(theirPage)
+          .map((u) => keepPage(u.origin + u.pathname)),
       ),
+    ),
   );
 });
 self.addEventListener("activate", (e) => {
@@ -41,7 +39,9 @@ self.addEventListener("activate", (e) => {
       .keys()
       .then((all) =>
         Promise.all(
-          all.filter((k) => k.startsWith("pms-cleaner-") && k !== CACHE).map((k) => caches.delete(k)),
+          all
+            .filter((k) => k.startsWith("pms-cleaner-") && k !== CACHE)
+            .map((k) => caches.delete(k)),
         ),
       )
       // the page is asked for while this script still starts: nobody waits for it
@@ -54,9 +54,21 @@ self.addEventListener("activate", (e) => {
 
 /** The way back for an app that has no browser around it: without a signal it would show nothing. */
 const NO_SIGNAL = {
-  en: ["No connection", "OTAbridge shows what stands now, and needs the internet for that.", "Try again"],
-  fr: ["Pas de connexion", "OTAbridge montre l’état du moment, et a besoin d’internet pour cela.", "Réessayer"],
-  ar: ["لا يوجد اتصال", "يعرض OTAbridge الوضع كما هو الآن، ويحتاج إلى الإنترنت من أجل ذلك.", "إعادة المحاولة"],
+  en: [
+    "No connection",
+    "OTAbridge shows what stands now, and needs the internet for that.",
+    "Try again",
+  ],
+  fr: [
+    "Pas de connexion",
+    "OTAbridge montre l’état du moment, et a besoin d’internet pour cela.",
+    "Réessayer",
+  ],
+  ar: [
+    "لا يوجد اتصال",
+    "يعرض OTAbridge الوضع كما هو الآن، ويحتاج إلى الإنترنت من أجل ذلك.",
+    "إعادة المحاولة",
+  ],
 };
 const noSignal = () => {
   const lang = (self.navigator.language || "en").slice(0, 2);
@@ -105,7 +117,11 @@ self.addEventListener("fetch", (e) => {
   );
   // the page brought itself up to date: so does the copy
   if (theirPage(url) && url.search)
-    e.waitUntil(answer.then((r) => (r.ok ? keepPage(url.origin + url.pathname) : undefined)).catch(() => undefined));
+    e.waitUntil(
+      answer
+        .then((r) => (r.ok ? keepPage(url.origin + url.pathname) : undefined))
+        .catch(() => undefined),
+    );
 });
 
 // ---- notifications ---------------------------------------------------------------------------------
