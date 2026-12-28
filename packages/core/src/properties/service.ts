@@ -32,12 +32,6 @@ export interface CreatedProperty {
 }
 
 /**
- * Create a property with its inventory (spec 03 §3.2, MODEL-1, INV-11):
- * a single_unit property gets exactly one system-managed room type and unit,
- * invisible in the UI; multi_unit and hotel get what the wizard specified.
- * Rate plans are seeded for the horizon so the calendar is never empty.
- */
-/**
  * What a night costs until somebody says so: 100 of a currency with cents or millimes, 10,000 of one
  * without. It is there to be changed, and no trifle in any currency until it is.
  */
@@ -51,6 +45,12 @@ function singleUnitSleeps(sleeps: number | undefined): number {
     : 2;
 }
 
+/**
+ * Create a property with its inventory (spec 03 §3.2, MODEL-1, INV-11):
+ * a single_unit property gets exactly one system-managed room type and unit,
+ * invisible in the UI; multi_unit and hotel get what the wizard specified.
+ * Rate plans are seeded for the horizon so the calendar is never empty.
+ */
 export async function createProperty(
   deps: CreatePropertyDeps,
   input: PropertyInput,
