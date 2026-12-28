@@ -69,17 +69,27 @@ API.** So we build the other half, the product, in the open:
 ## Key capabilities
 
 - **Portfolio-first channel manager**: connect OTAs, map inventory, push rates and availability,
-  watch channel health, at 200 listings, not just 20.
+  watch channel health, at 200 listings, not just 20. Calendar links for the sites Channex does not
+  reach, and combined listings for a house that is also sold by the floor.
 - **Reservations that are never silently lost**: every OTA booking with full revision history,
-  reconciled continuously against the provider.
+  reconciled continuously against the provider, and an alarm with a way out when two guests hold
+  the same night.
+- **Prices that explain themselves**: smart pricing shows the sum behind every price, opportunities
+  say what to fix today and what it is worth, and every night remembers who changed it.
 - **Turnover operations instead of a front desk**: cleaning coordination, same-day changeovers, a
-  cleaner app, access codes, self check-in, maintenance. Hotel-kind properties get a real front desk.
+  cleaner app or a link that needs no account, access codes, maintenance. Hotel-kind properties get
+  a real front desk.
+- **Online check-in and extras**: signature, guest registration files for Portugal, Spain and Italy,
+  early check-in and late check-out offered only when the calendar allows.
 - **Unified guest inbox**: Booking.com, Airbnb and Expedia threads in one place, with templates,
-  automation and response-time SLAs.
+  automation, response-time SLAs, and an autopilot that answers in your own words only and says why
+  it did or didn't.
 - **Owner management, the module no channel manager ships**: agreements, auto-generated monthly
   statements, expenses, payouts and an owner portal.
-- **Commission-free direct booking engine**: multi-property search, treated as a first-class channel.
-- **Dashboards per role**: occupancy, ADR, RevPAR, pace and channel mix.
+- **Commission-free direct booking engine**: multi-property search, treated as a first-class channel,
+  with quotes and payment links for the guests who write first.
+- **Dashboards per role**: occupancy, ADR, RevPAR, pace and channel mix, a morning brief by mail, and
+  a phone that rings only when somebody is needed.
 - **Real roles**: fifteen personas from org owner to cleaner to property owner, scoped grants,
   everything audited.
 - **Self-hosted or hosted, same codebase**: no crippled community build. Your data is yours and
