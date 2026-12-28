@@ -7,7 +7,15 @@ import {
   taskKey,
   transitionTask,
 } from "./turnover.js";
-import { dueEscalations, localToInstant, suggestRoute } from "./routing.js";
+import {
+  crewPeople,
+  dueEscalations,
+  localToInstant,
+  suggestRoute,
+  travelMinutes,
+  UNKNOWN_TRAVEL_MINUTES,
+  whereabouts,
+} from "./routing.js";
 import {
   credentialActionForDiff,
   credentialWindow,
@@ -269,6 +277,54 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
       ).toBeLessThanOrEqual(300);
     }
     expect(r.plans.flatMap((p) => p.stops).every((s) => !s.late)).toBe(true);
+  });
+  it("plans for a host who never entered coordinates, wherever they are", () => {
+    const paris = whereabouts("48.8566", "2,3522");
+    expect(paris).toEqual({ lat: 48.8566, lng: 2.3522 });
+    for (const [lat, lng] of [
+      [null, null],
+      ["48.8", null],
+      ["", ""],
+      ["north", "2.3"],
+      ["98", "2.3"],
+    ] as const)
+      expect(whereabouts(lat, lng)).toEqual({ lat: null, lng: null });
+    const nowhere = whereabouts(null, null);
+    expect(travelMinutes(paris, nowhere)).toBe(UNKNOWN_TRAVEL_MINUTES);
+    // a listing in Paris, a crew without an address, a second listing without one
+    const day = { deadline: "2026-10-04T16:00:00Z", durationMinutes: 90 };
+    const r = suggestRoute(
+      [
+        { id: "t1", ...paris, ...day },
+        { id: "t2", ...nowhere, ...day },
+      ],
+      [{ id: "w", ...nowhere, startsAt: "2026-10-04T08:00:00Z", capacityMinutes: 480 }],
+    );
+    expect(r.unassigned).toEqual([]);
+    expect(r.plans[0]?.stops.map((s) => s.travelMinutesEstimate)).toEqual([20, 20]);
+  });
+  it("counts somebody who cleans for several crews once, with one working day", () => {
+    const person = fc.record({
+      userId: fc.constantFrom("ana", "bo", "chi", "dora"),
+      name: fc.constantFrom("Ana", "Bo"),
+    });
+    const crew = fc.record({ name: fc.string(), members: fc.array(person, { maxLength: 6 }) });
+    let shared = 0;
+    fc.assert(
+      fc.property(fc.array(crew, { minLength: 2, maxLength: 6 }), (crews) => {
+        const people = crewPeople(crews);
+        const ids = people.map((p) => p.userId);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(new Set(ids)).toEqual(new Set(crews.flatMap((c) => c.members.map((m) => m.userId))));
+        for (const p of people) {
+          expect(p.crews).toEqual(
+            crews.filter((c) => c.members.some((m) => m.userId === p.userId)),
+          );
+          if (p.crews.length > 1) shared++;
+        }
+      }),
+    );
+    expect(shared).toBeGreaterThan(50);
   });
   it("escalates unassigned same-day changeovers by time left", () => {
     const base: ExistingTask & { timezone: string } = {

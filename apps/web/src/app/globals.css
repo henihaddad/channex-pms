@@ -196,6 +196,13 @@
   unicode-bidi: plaintext;
   text-align: var(--start-side, left);
 }
+/*
+ * Text of several lines that somebody typed: every paragraph reads and starts the way it was
+ * written, an English message on an Arabic page as well as an Arabic one on an English page.
+ */
+@utility as-written {
+  unicode-bidi: plaintext;
+}
 /* Thin scrollbars inside panes; none on horizontal tab strips. */
 @utility scrollbar {
   scrollbar-width: thin;

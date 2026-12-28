@@ -101,7 +101,7 @@ export function Textarea({ className, rows = 4, ...props }: ComponentProps<"text
   return (
     <textarea
       rows={rows}
-      className={cn(controlClasses, "resize-y py-2.5 leading-relaxed", className)}
+      className={cn(controlClasses, "as-written resize-y py-2.5 leading-relaxed", className)}
       {...props}
     />
   );

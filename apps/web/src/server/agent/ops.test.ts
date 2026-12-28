@@ -129,6 +129,8 @@ describe("agent operations", () => {
         "list_reservations",
         "get_reservation",
         "create_reservation",
+        "set_arrival_time",
+        "tell_cleaners",
         "cancel_reservation",
         "list_conversations",
         "read_conversation",

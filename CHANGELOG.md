@@ -88,6 +88,21 @@ All notable changes to this project are documented here. The format follows
   (personas: the portfolio manager, finance; spec 11 §11.2b).
 - Two more tools for the API and AI assistants (spec 04 §4.7a): `list_reports` and `run_report`,
   which gives the rows, the totals and the unit of every column. The SDK has `client.reports`.
+- What the guest asked for (personas: the reservations agent, the operations coordinator, the
+  owner-operator, the cleaner; spec 05 BK-12, spec 08 OPS-9). "A quiet room, we arrive at 22:00" came
+  with the booking and was thrown away here, and what a guest wrote on the arrival form was shown
+  nowhere. Now the hour, the wishes, the meals, the promotion they booked with, what cancelling costs
+  them, their address and their company stand on the reservation; hour and wishes on the check-in
+  board, on Today, in the inbox and in the arrivals report too. Anybody who answers the telephone can
+  note the hour. One press passes a wish on to the cleaners, who read it on the clean before the
+  guests come. The words and the address are encrypted, and a card number somebody types among them
+  is masked.
+- Two more tools for the API and AI assistants (spec 04 §4.7a): `set_arrival_time` and
+  `tell_cleaners`. `get_reservation` says when the guests come, what they asked for and on which terms
+  they booked, and `create_reservation` takes the first two. The SDK has
+  `client.reservations.expectAt` and `client.reservations.tellCleaners`.
+- Notes of a reservation say who wrote them and when, and can be taken back (persona: the
+  reservations agent; spec 08 §8.2).
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
@@ -128,6 +143,9 @@ All notable changes to this project are documented here. The format follows
   says (persona: the platform operator; spec 13 §13.4).
 - When a trial is over or an account is suspended, every page leads to the one that opens it again,
   not to "You don't have access to this page" (persona: the owner-operator; spec 12 §12.3).
+- A clean that is in no hurry says which day the next guests come ("next guests Thu 31 Dec"), on the
+  board and in the cleaner app; it used to say "next check-in from 15:00" on days when nobody comes
+  (personas: the cleaner, the operations coordinator; spec 08 §8.6).
 - Forms keep what you filled in when something is wrong with it (every persona; spec 14 §14.4).
   Before, a choice quietly jumped back to the first one, so an invitation could go out with the
   wrong role on the second try.
@@ -236,6 +254,17 @@ All notable changes to this project are documented here. The format follows
   the limit (persona: the revenue manager; spec 14 §14.8).
 - A reservation names every service and tax the channel sent, and says so when the channel's figures
   do not add up (persona: finance; spec 05 BK-8).
+- "Suggest routing" left every clean without a cleaner as soon as a crew started from anywhere but
+  Lisbon: every listing counted as standing there, because the place a host enters for it was not
+  read. Somebody in three crews got three working days and stood three times in every list (personas:
+  the operations coordinator, the cleaner; spec 08 OPS-2).
+- An English message on an Arabic page, or an Arabic note on an English one, had its full stops and
+  question marks on the wrong side. What somebody typed keeps the direction it was written in
+  (personas: guest relations, the guest; spec 13 §13.8).
+- "Explore with sample data" took a minute and a half on an installation with many reservations, and
+  takes eight seconds. The daily figures of the reports are counted faster as well, also on a database
+  that was filled a minute ago (personas: the host deciding whether to move, the portfolio manager;
+  spec 11 §11.7).
 - Taking a price import back is no longer counted as pricing by hand, so the corrected file is not
   held up for two days (persona: the revenue manager; spec 06 RI-4).
 - Matching a listing of a price file no longer clears the price limits and the schedule, and saving

@@ -14,6 +14,7 @@ export { byText } from "./shared/sort.js";
 export { amountText, currencyText, textLocale } from "./shared/amount-text.js";
 export { xlsx, XLSX_TYPE, type Workbook, type WorkbookCell } from "./shared/xlsx.js";
 export { latinDigits, parseAmount } from "./shared/typed-amount.js";
+export { maskCardNumbers } from "./shared/card-number.js";
 export { SystemClock, FakeClock, type Clock } from "./shared/clock.js";
 export { ok, err, DomainError, type Result } from "./shared/result.js";
 export type { DomainEvent } from "./shared/domain-event.js";

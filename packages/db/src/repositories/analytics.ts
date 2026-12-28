@@ -18,9 +18,10 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { ARRIVAL_HOUR } from "./told.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { channelCodeSql, usualCommissionSql } from "./channel-sql.js";
-import { ROOMS_IN, roomsIn, roomsPerNight, WHOLES } from "./inventory.js";
+import { byDay, onDay, ROOMS_IN, roomsIn, roomsPerNight, WHOLES } from "./inventory.js";
 import { CARD_RUNS_OUT } from "./reservations.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
@@ -281,39 +282,38 @@ export class DrizzleAnalyticsRepository {
     const days = await this.tx.execute(sql`
       insert into agg_daily_kpi (org_id, property_id, date, rooms_available, rooms_sold, room_revenue_minor, total_revenue_minor, commission_minor, withheld_tax_minor, bookings_created, cancellations, arrivals, no_shows, direct_nights, currency, computed_at)
       with ${roomsPerNight({ where: sql`p.org_id = ${this.orgId} and p.archived_at is null`, from, to, closed: "repairs" })},
-      -- a day is counted in the listing's own currency: a stay sold in another one adds its nights, not its amount
-      sold as (
-        select f.property_id, f.date, sum(f.rooms) as rooms, sum(f.room_revenue_minor) filter (where f.currency = p.currency) as revenue,
-               sum(f.commission_minor) filter (where f.currency = p.currency) as commission, sum(f.withheld_tax_minor) filter (where f.currency = p.currency) as withheld,
-               coalesce(sum(f.rooms) filter (where f.is_direct), 0) as direct
-        from fact_room_night f join property p on p.id = f.property_id
-        where f.org_id = ${this.orgId} and f.status = 'confirmed' and f.date >= ${from} and f.date <= ${to} group by 1, 2),
       -- a tax is the town's or the state's money, never revenue
-      extras as (
-        select fo.property_id, fl.date, sum(fl.amount_minor) as minor
+      ${byDay(
+        "extras",
+        sql`select fo.property_id, fl.date, sum(fl.amount_minor) as n
         from folio_line fl join folio fo on fo.id = fl.folio_id join property p on p.id = fo.property_id
         where fo.org_id = ${this.orgId} and fo.currency = p.currency and fl.date >= ${from} and fl.date <= ${to}
-          and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit', 'tax', 'tourist_tax') group by 1, 2),
-      made as (select property_id, booked_date as date, count(*) as n from fact_booking
-               where org_id = ${this.orgId} and booked_date >= ${from} and booked_date <= ${to} group by 1, 2),
-      gone as (select property_id, cancelled_date as date, count(*) as n from fact_booking
-               where org_id = ${this.orgId} and cancelled_date >= ${from} and cancelled_date <= ${to} group by 1, 2),
-      came as (select property_id, arrival_date as date, count(*) filter (where status <> 'cancelled') as n, count(*) filter (where status = 'no_show') as no_shows
-               from fact_booking where org_id = ${this.orgId} and arrival_date >= ${from} and arrival_date <= ${to} group by 1, 2),
+          and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit', 'tax', 'tourist_tax') group by 1, 2`,
+      )},
+      ${byDay(
+        "gone",
+        sql`select property_id, cancelled_date as date, count(*) as n from fact_booking
+        where org_id = ${this.orgId} and cancelled_date >= ${from} and cancelled_date <= ${to} group by 1, 2`,
+      )},
       -- a listing counts from the day it joined, or from its first stay when that was earlier: nobody
       -- could sleep there before. One value to look a listing up in, like rooms_in above.
       joined as materialized (select jsonb_object_agg(p.id::text, least((p.created_at at time zone p.timezone)::date,
                   (select min(b.arrival_date) from booking b where b.property_id = p.id and b.status <> 'cancelled'))) as days
                 from property p where p.org_id = ${this.orgId})
-      select p.org_id, p.id, dd.date, dd.available, coalesce(sold.rooms, 0), coalesce(sold.revenue, 0), coalesce(sold.revenue, 0) + coalesce(extras.minor, 0),
-             coalesce(sold.commission, 0), coalesce(sold.withheld, 0), coalesce(made.n, 0), coalesce(gone.n, 0), coalesce(came.n, 0), coalesce(came.no_shows, 0),
+      select p.org_id, p.id, dd.date, dd.available, coalesce(sold.rooms, 0), coalesce(sold.revenue, 0), coalesce(sold.revenue, 0) + ${onDay("extras", "dd")},
+             coalesce(sold.commission, 0), coalesce(sold.withheld, 0), made.n, ${onDay("gone", "dd")}, came.n, came.no_shows,
              coalesce(sold.direct, 0), p.currency, now()
       from rooms dd join property p on p.id = dd.property_id
-      left join sold on sold.property_id = p.id and sold.date = dd.date
-      left join extras on extras.property_id = p.id and extras.date = dd.date
-      left join made on made.property_id = p.id and made.date = dd.date
-      left join gone on gone.property_id = p.id and gone.date = dd.date
-      left join came on came.property_id = p.id and came.date = dd.date
+      -- a day is counted in the listing's own currency: a stay sold in another one adds its nights, not its amount
+      cross join lateral (
+        select sum(f.rooms) as rooms, sum(f.room_revenue_minor) filter (where f.currency = p.currency) as revenue,
+               sum(f.commission_minor) filter (where f.currency = p.currency) as commission, sum(f.withheld_tax_minor) filter (where f.currency = p.currency) as withheld,
+               sum(f.rooms) filter (where f.is_direct) as direct
+        from fact_room_night f where f.property_id = p.id and f.date = dd.date and f.status = 'confirmed' offset 0) sold
+      cross join lateral (select count(*) as n from fact_booking f where f.property_id = p.id and f.booked_date = dd.date offset 0) made
+      cross join lateral (
+        select count(*) filter (where f.status <> 'cancelled') as n, count(*) filter (where f.status = 'no_show') as no_shows
+        from fact_booking f where f.property_id = p.id and f.arrival_date = dd.date offset 0) came
       where dd.date >= ((select days from joined)->>(p.id::text))::date`);
     return { nights: count(nights), bookings: count(bookings), days: count(days) };
   }
@@ -846,7 +846,7 @@ export class DrizzleAnalyticsRepository {
       same_day: boolean | null;
     }>(
       this.tx,
-      sql`select b.id as booking_id, (pc.completed_at is not null) as form_done, pc.arrival_time,
+      sql`select b.id as booking_id, (pc.completed_at is not null) as form_done, ${ARRIVAL_HOUR} as arrival_time,
                  exists (select 1 from access_credential ac where ac.booking_id = b.id and ac.revoked_at is null and ac.delivery_state = 'delivered') as code_sent,
                  t.state as cleaning, coalesce(u.name, cr.name) as who, t.window_to as until, t.is_same_day as same_day
           from booking b left join pre_checkin pc on pc.booking_id = b.id

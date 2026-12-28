@@ -15,6 +15,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { ARRIVAL_HOUR, saveArrivalHour, SEALED_WISHES, type SealedWishes } from "./told.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -784,21 +785,28 @@ export class DrizzleBookingEngineRepository {
     guests: Array<{ name: string; surname: string }>;
     completedAt: string | null;
   } | null> {
-    const [r] = await this.tx
-      .select()
-      .from(s.preCheckin)
-      .where(eq(s.preCheckin.bookingId, bookingId));
-    return r
-      ? {
-          arrivalTime: r.arrivalTime,
-          idDocumentRef: r.idDocumentRef,
-          preferences: r.preferences,
-          guests: r.guests,
-          completedAt: r.completedAt,
-        }
-      : null;
+    const [r] = await rawRows<{
+      hour: string | null;
+      wishes: SealedWishes;
+      idDocumentRef: string | null;
+      guests: Array<{ name: string; surname: string }>;
+      completedAt: string | null;
+    }>(
+      this.tx,
+      sql`select ${ARRIVAL_HOUR} as hour, ${SEALED_WISHES} as wishes, f.id_document_ref as "idDocumentRef",
+            coalesce(f.guests, '[]') as guests, f.completed_at::text as "completedAt"
+          from booking b left join pre_checkin f on f.booking_id = b.id where b.id = ${bookingId}`,
+    );
+    if (!r) return null;
+    const { hour, wishes, ...form } = r;
+    return {
+      ...form,
+      arrivalTime: hour,
+      preferences: wishes.form ? await this.crypto.open(wishes.form) : wishes.formBefore,
+    };
   }
 
+  /** The arrival form: when they come goes to the booking, what they write is sealed (BK-12). */
   async savePreCheckin(
     bookingId: string,
     p: {
@@ -808,12 +816,18 @@ export class DrizzleBookingEngineRepository {
       guests: Array<{ name: string; surname: string }>;
     },
   ): Promise<void> {
+    const form = {
+      ...{ guests: p.guests, idDocumentRef: p.idDocumentRef },
+      ...{ arrivalTime: null, preferences: null },
+      preferencesEnc: p.preferences ? await this.crypto.seal(p.preferences) : null,
+    };
     await this.tx
       .insert(s.preCheckin)
-      .values({ bookingId, orgId: this.orgId, ...p, completedAt: sql`now()` })
+      .values({ bookingId, orgId: this.orgId, ...form, completedAt: sql`now()` })
       .onConflictDoUpdate({
         target: s.preCheckin.bookingId,
-        set: { ...p, completedAt: sql`now()`, updatedAt: sql`now()` },
+        set: { ...form, completedAt: sql`now()`, updatedAt: sql`now()` },
       });
+    await saveArrivalHour(this.tx, bookingId, p.arrivalTime);
   }
 }

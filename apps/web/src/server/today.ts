@@ -4,6 +4,7 @@ import {
   DrizzleReservationRepository,
   type AlertRow,
   type DrizzleAnalyticsRepository,
+  type GuestWishes,
   type ReservationRow,
   type TodayDetails,
 } from "@pms/db";
@@ -35,6 +36,8 @@ export interface TodayView {
     leaving: ReservationRow[];
     /** Booked, changed or cancelled since yesterday, newest first. */
     changed: ReservationRow[];
+    /** What the guests who arrive asked for. */
+    wishes: ReadonlyMap<string, GuestWishes>;
   } | null;
 }
 
@@ -81,8 +84,10 @@ async function staysOf(ctx: ActorCtx, today: string, propertyId: string | null) 
     ...(await list({ dateType: "booked", from: since, limit: 12 })),
     ...(await list({ view: "modified_since_yesterday", limit: 12 })),
   ];
+  const arriving = await list({ view: "arrivals_today" });
   return {
-    arriving: await list({ view: "arrivals_today" }),
+    arriving,
+    wishes: await repo.wishesOf(arriving.map((r) => r.id)),
     leaving: await list({ view: "departures_today" }),
     changed: [...new Map(recent.map((r) => [r.id, r])).values()].sort((a, b) =>
       b.updatedAt > a.updatedAt ? 1 : -1,

@@ -256,6 +256,7 @@ describe("a simulated week of operations", () => {
       arrivalDate: "2026-10-07",
       departureDate: "2026-10-09",
       days: { "2026-10-07": 9000, "2026-10-08": 9000 },
+      told: { arrivalHour: "15:30", wishes: ["Two single beds"] },
     });
     await ingestAndReplan();
     const open = (await tasks()).filter((x) => x.state !== "cancelled");
@@ -270,6 +271,84 @@ describe("a simulated week of operations", () => {
     clock.set("2026-10-07T11:00:00Z"); // 2.5 h left → property manager
     expect(await escalateTurnovers({ db: handle.db, ...deps })).toEqual({ escalated: 1 });
     expect(notifications.at(-1)?.text).toContain("property manager");
+  });
+
+  it("the cleaner reads when the next guest comes and what the team told them, nothing else (OPS-9)", async () => {
+    const ops = <T>(fn: (repo: DrizzleOperationsRepository) => Promise<T>) =>
+      asSystem(handle.db, ORG, (tx) => fn(new DrizzleOperationsRepository(tx, ORG)));
+    const stays = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string; day: string }>(
+        tx,
+        sql`select id, arrival_date::text as day from booking where status <> 'cancelled'`,
+      ),
+    );
+    const [last, next] = ["2026-10-03", "2026-10-07"].map(
+      (day) => stays.find((s) => s.day === day)!.id,
+    ) as [string, string];
+    const note = (subjectId: string, body: string, more: { readers?: "cleaners" } = {}) =>
+      ops((r) =>
+        r.addNote({ subjectType: "booking", subjectId, body, authorId: Id.next(), ...more }),
+      );
+    await note(next, "Two single beds", { readers: "cleaners" });
+    await note(last, "They broke a glass in the kitchen", { readers: "cleaners" });
+    await note(next, "Friends of the owner");
+    const changeover = async () =>
+      (await ops((r) => r.tasksOn("2026-10-07"))).find((t) => t.state !== "cancelled")!;
+    const seen = await changeover();
+    expect(seen.expectedAt).toBe("15:30");
+    // what the next guests need comes first
+    expect(seen.told.map((n) => [n.about, n.body])).toEqual([
+      ["next", "Two single beds"],
+      ["last", "They broke a glass in the kitchen"],
+    ]);
+    expect(seen.nextArrival).toBeNull(); // they come today: the hour says it
+    // the day the next guests leave, only what is about them
+    const leavingOn = async (day: string) =>
+      (await ops((r) => r.tasksOn(day))).find((t) => t.state !== "cancelled");
+    const leaving = await leavingOn("2026-10-09");
+    expect(leaving).toMatchObject({ expectedAt: null, nextArrival: null });
+    expect(leaving!.told.map((n) => [n.about, n.body])).toEqual([["last", "Two single beds"]]);
+
+    // somebody books for later: this clean can wait until then, and the coordinates are the listing's
+    const later = fake.emitBooking({
+      propertyId,
+      roomTypeId,
+      ratePlanId,
+      arrivalDate: "2026-10-12",
+      departureDate: "2026-10-13",
+      days: { "2026-10-12": 9000 },
+    });
+    await ingestAndReplan();
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.insert(schema.bookingEngineSettings).values({
+        propertyId,
+        orgId: ORG,
+        lat: "38.7118",
+        lng: "-9.1430",
+      }),
+    );
+    expect(await leavingOn("2026-10-09")).toMatchObject({
+      type: "departure",
+      nextArrival: "2026-10-12",
+      lat: "38.7118",
+      lng: "-9.1430",
+    });
+    expect((await changeover()).nextArrival).toBeNull();
+    fake.cancelBooking(later.bookingId);
+    await ingestAndReplan();
+    expect((await leavingOn("2026-10-09"))?.nextArrival).toBeNull();
+
+    // taken back: gone from the cleaner's day as well, and only once
+    const [beds] = seen.told.filter((n) => n.about === "next");
+    const other = Id.next();
+    expect(await ops((r) => r.removeNote("booking", last, beds!.id))).toBe(false);
+    expect(await ops((r) => r.removeNote("booking", next, other))).toBe(false);
+    expect(await ops((r) => r.removeNote("booking", next, beds!.id))).toBe(true);
+    expect(await ops((r) => r.removeNote("booking", next, beds!.id))).toBe(false);
+    expect((await changeover()).told.map((n) => n.about)).toEqual(["last"]);
+    expect((await ops((r) => r.notesFor("booking", next))).map((n) => [n.body, n.readers])).toEqual(
+      [["Friends of the owner", "staff"]],
+    );
   });
 
   it("Friday: the cleaner completes the changeover with photos; the unit flips to clean and daily close posts each night once", async () => {

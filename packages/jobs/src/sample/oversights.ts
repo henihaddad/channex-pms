@@ -1,5 +1,5 @@
-import type { LocalDate } from "@pms/core";
-import { sql, type Tx } from "@pms/db";
+import { LocalDate } from "@pms/core";
+import { rawRows, sql, type Tx } from "@pms/db";
 
 /** Nobody has looked at this one for a while: its channel broke, its rules are off. */
 export const NEGLECTED = "Tavira Old Town";
@@ -32,14 +32,22 @@ export async function sampleOversights(
     sql`date between ${night(OLD_PRICES.from)} and ${night(OLD_PRICES.to)}`,
   );
   // the first free stretch long enough, so no sold night is ever closed
+  const free = await rawRows<{ date: string }>(
+    tx,
+    sql`select date::text from availability_day where room_type_id = ${roomTypeId} and available > 0
+          and date >= ${night(CLOSED.from - 1)} order by date`,
+  );
+  const first = free.find(
+    ({ date }, i) => LocalDate.parse(date).daysUntil(lastOf(free, i)) === CLOSED.nights + 1,
+  );
+  if (!first) return;
+  const from = LocalDate.parse(first.date).plusDays(1);
   await write(
     sql`'{"stopSell": true}'::jsonb`,
-    sql`date in (
-      select first.date + k from (
-        select a.date from availability_day a where a.room_type_id = ${roomTypeId} and a.date >= ${night(CLOSED.from)}
-          and (select count(*) from availability_day b where b.room_type_id = a.room_type_id and b.available > 0
-            and b.date between a.date - 1 and a.date + ${CLOSED.nights}::int) = ${CLOSED.nights}::int + 2
-        order by a.date limit 1
-      ) first cross join generate_series(0, ${CLOSED.nights}::int - 1) as k)`,
+    sql`date between ${from.toString()} and ${from.plusDays(CLOSED.nights - 1).toString()}`,
   );
 }
+
+/** The free night that stands as far on in the list as the closed ones and one more. */
+const lastOf = (free: ReadonlyArray<{ date: string }>, i: number): LocalDate =>
+  LocalDate.parse(free[Math.min(i + CLOSED.nights + 1, free.length - 1)]!.date);

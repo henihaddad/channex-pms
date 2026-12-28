@@ -227,7 +227,7 @@ export default async function ReviewsPage({
                     ) : null}
                   </span>
                 </div>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">{r.body}</p>
+                <p className="as-written text-sm leading-relaxed whitespace-pre-wrap">{r.body}</p>
                 {r.response ? (
                   <p className="rounded-xl bg-selected p-3 text-sm" data-testid="review-response">
                     <strong className="block text-xs text-accent-soft-foreground">

@@ -279,7 +279,15 @@ describe("revisionEvent", () => {
       fromMinor: 26_500,
       toMinor: 37_500,
     });
-    expect(revisionEvent({ ...r, previousAmountMinor: 37_500, diff })).toEqual({ kind: "updated" });
+    const same = { ...r, previousAmountMinor: 37_500 };
+    expect(revisionEvent({ ...same, diff })).toEqual({ kind: "updated" });
+    const arrivalHourChanged = { from: null, to: "22:00" };
+    expect(
+      revisionEvent({ ...same, diff: { ...diff, arrivalHourChanged, wishesChanged: true } }),
+    ).toEqual({ kind: "arrival_changed", ...arrivalHourChanged });
+    expect(revisionEvent({ ...same, diff: { ...diff, wishesChanged: true } })).toEqual({
+      kind: "wishes_changed",
+    });
   });
 });
 

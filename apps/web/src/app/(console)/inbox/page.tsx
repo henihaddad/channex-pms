@@ -16,7 +16,16 @@ import {
   cn,
   pillClasses,
 } from "@/components/ui";
-import { arrow, clock, colon, dayMonth, dotted, elapsed, nightsBetween } from "@/lib/format";
+import {
+  arrow,
+  asWritten,
+  clock,
+  colon,
+  dayMonth,
+  dotted,
+  elapsed,
+  nightsBetween,
+} from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
 import { presetDate, SNOOZE_TIME } from "./snooze";
 import { guard } from "@/server/guard";
@@ -138,6 +147,7 @@ export default async function InboxPage({
   };
   const openRow = open ? listing.rows.find((r) => r.id === open.detail.id) : undefined;
   const booking = open?.detail.booking ?? null;
+  const asked = booking ? [...booking.wishes.booking, ...booking.wishes.form] : [];
   const lastInbound = open
     ? [...open.detail.messages]
         .reverse()
@@ -479,9 +489,18 @@ export default async function InboxPage({
                       t("nightsCount", {
                         n: nightsBetween(booking.arrivalDate, booking.departureDate),
                       }),
+                    booking?.arrivalHour && t("arrivesAbout", { time: booking.arrivalHour }),
                     t("viaChannel", { channel: channelName(open.detail.provider, t("direct")) }),
                   )}
                 </p>
+                {asked.length > 0 ? (
+                  <p
+                    className="mt-0.5 line-clamp-2 text-[13px] wrap-anywhere"
+                    data-testid="asks-for"
+                  >
+                    {t("asksFor", { list: asWritten(locale, ...asked) })}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {booking ? (
@@ -699,7 +718,7 @@ export default async function InboxPage({
                       data-kind={m.kind}
                       data-delivery={m.deliveryState ?? ""}
                     >
-                      <p className="wrap-break-word whitespace-pre-wrap">
+                      <p className="as-written wrap-break-word whitespace-pre-wrap">
                         <LinkedText>{m.body}</LinkedText>
                       </p>
                       {m.attachments.map((a) => (

@@ -118,6 +118,11 @@ describe("sample portfolio", () => {
           (select count(*)::int from owner_statement where state = 'draft') as draft_statements,
           (select count(*)::int from payment) as payments,
           (select count(*)::int from pre_checkin) as checkins,
+          (select count(*)::int from pre_checkin where preferences_enc is not null) as written_forms,
+          (select count(*)::int from booking where wishes_enc is not null) as wishes,
+          (select count(*)::int from booking where arrival_hour is not null) as arrival_times,
+          (select count(*)::int from booking where address_enc like '%company%') as companies,
+          (select count(*)::int from note where visibility = 'cleaners') as told_to_cleaners,
           (select count(*)::int from fact_room_night) as facts`,
       ),
     );

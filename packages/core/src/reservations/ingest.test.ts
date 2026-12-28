@@ -514,6 +514,64 @@ describe("nights booked and given back", () => {
   });
 });
 
+describe("when a guest is expected, and what they asked for (BK-12)", () => {
+  /** What the channel says in one revision after another; a word from anybody else in between. */
+  const step = fc.record({
+    who: fc.constantFrom("channel", "somebody" as const),
+    time: fc.constantFrom(undefined, "10:00", "10:00", "15:00", "22:00"),
+    wishes: fc.constantFrom<string[] | undefined>(undefined, ["a cot"], ["a cot", "quiet"]),
+  });
+
+  it("goes by what was said last, and the channel repeating itself says nothing", () => {
+    let overruled = 0;
+    fc.assert(
+      fc.property(fc.array(step, { minLength: 8, maxLength: 12 }), (steps) => {
+        let booking: BookingProjection | null = null;
+        const said: string[] = [];
+        let fromChannel: string | undefined;
+        steps.forEach(({ who, time, wishes }, i) => {
+          if (who === "somebody") {
+            if (booking && time) {
+              booking = { ...booking, arrivalHour: time };
+              said.push(time);
+            }
+            return;
+          }
+          const next: BookingProjection = projectRevision(
+            rev({
+              systemId: String(1_000 + i),
+              ...(time ? { arrivalHour: time } : {}),
+              ...(wishes ? { wishes } : {}),
+            }),
+            "b",
+            booking,
+          );
+          const diff = diffProjection(booking, next);
+          if (time && time !== fromChannel) said.push(time);
+          else if (time && booking?.arrivalHour !== time) overruled += 1;
+          fromChannel = time ?? fromChannel;
+          expect(next.wishes).toEqual(wishes ?? booking?.wishes);
+          expect(diff.wishesChanged ?? false).toBe(
+            booking !== null && String(next.wishes) !== String(booking.wishes),
+          );
+          expect(diff.arrivalHourChanged ?? null).toEqual(
+            booking && next.arrivalHour !== booking.arrivalHour
+              ? { from: booking.arrivalHour ?? null, to: next.arrivalHour }
+              : null,
+          );
+          booking = next;
+        });
+        expect((booking as BookingProjection | null)?.arrivalHour).toBe(
+          booking ? said.at(-1) : undefined,
+        );
+      }),
+      { numRuns: 400 },
+    );
+    // the case this is about came up: the channel repeats an old time after somebody corrected it
+    expect(overruled).toBeGreaterThan(60);
+  });
+});
+
 describe("what people decided about a stay (BK-9)", () => {
   const room = (over: Partial<BookingRevisionPayload["rooms"][number]> = {}) => ({
     ...rev().rooms[0]!,

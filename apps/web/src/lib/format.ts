@@ -85,6 +85,19 @@ export function dotted(
   return (isRtl(locale) ? said.map((p) => `\u2068${p}\u2069`) : said).join(" · ");
 }
 
+/** Any letter of a script that is read from right to left. */
+const RTL_LETTER = /[\u0590-\u08ff]/;
+
+/**
+ * What somebody typed, inside a sentence of ours: "Asks for: a quiet room · arriving late". It keeps
+ * its own direction, so the full stop of an English wish stays behind it on an Arabic page, and an
+ * Arabic wish is one piece on an English one.
+ */
+export function asWritten(locale: string, ...texts: readonly string[]): string {
+  const said = texts.join(" · ");
+  return isRtl(locale) || RTL_LETTER.test(said) ? `\u2068${said}\u2069` : said;
+}
+
 /** The arrow from one day to the next, pointing the way the language is read. */
 export const arrow = (locale: string): string => (isRtl(locale) ? "←" : "→");
 

@@ -186,6 +186,7 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await expect(guest.getByTestId("guest-access")).toHaveAttribute("data-state", "hidden");
   await expect(guest.getByTestId("guest-portal")).toContainText("lockbox");
   await guest.getByLabel("Arrival time").fill("18:30");
+  await guest.getByLabel("Anything we should prepare?").fill("A cot for the baby");
   await guest.getByTestId("save-precheckin").click();
   await expect(guest.getByTestId("precheckin-done")).toBeVisible();
   await guest.getByPlaceholder("Ask anything about your stay").fill("Is early check-in possible?");
@@ -200,6 +201,9 @@ test("direct booking → OTA availability → door code → portal → owner sta
   );
   await page.goto("/inbox?view=all");
   await expect(page.getByTestId("thread-row").first()).toContainText("Ana Silva");
+  // what the guest wrote on the arrival form is there for whoever answers (spec 05 BK-12)
+  await page.getByTestId("thread-row").first().click();
+  await expect(page.getByTestId("asks-for")).toContainText("A cot for the baby");
 
   // a second hold on other dates expires and gives the room back (BE-5)
   const later = plus(20);

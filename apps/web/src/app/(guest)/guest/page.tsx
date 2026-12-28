@@ -6,7 +6,17 @@ import { asSystem } from "@pms/db";
 import { guestPortal, type GuestMoneyView } from "@pms/jobs";
 import { engineDeps, orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, colon, day, dayInText, daysFrom, dotted, exactMoney, money } from "@/lib/format";
+import {
+  asWritten,
+  clock,
+  colon,
+  day,
+  dayInText,
+  daysFrom,
+  dotted,
+  exactMoney,
+  money,
+} from "@/lib/format";
 import { LinkedText } from "@/components/linked-text";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { cn, ConfirmSubmit, Input, LinkButton, SubmitButton, Textarea } from "@/components/ui";
@@ -355,27 +365,35 @@ export default async function GuestPortalPage({
                   <p className="text-[13px] text-muted">{t("preCheckinHint")}</p>
                 )}
                 <form action={savePreCheckinAction} className="mt-1 flex flex-col gap-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      {t("arrivalTime")}
-                      <Input
-                        id="arrivalTime"
-                        name="arrivalTime"
-                        type="time"
-                        defaultValue={p.preCheckin.arrivalTime ?? ""}
-                        className="h-9"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      {t("preferences")}
-                      <Input
-                        id="preferences"
-                        name="preferences"
-                        defaultValue={p.preCheckin.preferences ?? ""}
-                        className="h-9"
-                      />
-                    </label>
-                  </div>
+                  <label className="flex flex-col gap-1 text-xs font-semibold">
+                    {t("arrivalTime")}
+                    <Input
+                      id="arrivalTime"
+                      name="arrivalTime"
+                      type="time"
+                      defaultValue={p.preCheckin.arrivalTime ?? ""}
+                      className="h-9"
+                    />
+                  </label>
+                  {p.preCheckin.askedBefore.length > 0 ? (
+                    <p className="text-[13px] wrap-anywhere text-muted" data-testid="asked-before">
+                      {t("askedWhenBooking", {
+                        list: asWritten(locale, ...p.preCheckin.askedBefore),
+                      })}
+                    </p>
+                  ) : null}
+                  <label className="flex flex-col gap-1 text-xs font-semibold">
+                    {t("preferences")}
+                    <Textarea
+                      id="preferences"
+                      name="preferences"
+                      rows={2}
+                      maxLength={2000}
+                      className="font-normal"
+                      placeholder={t("preferencesHint")}
+                      defaultValue={p.preCheckin.preferences ?? ""}
+                    />
+                  </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold">
                     {t("guests")}
                     <Textarea
@@ -415,7 +433,7 @@ export default async function GuestPortalPage({
                   <p className="text-[13px]">{t("checkOutWhen", leaving)}</p>
                 ) : null}
                 {section.body ? (
-                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
+                  <p className="as-written text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
                     <LinkedText>{section.body}</LinkedText>
                   </p>
                 ) : null}
@@ -423,7 +441,7 @@ export default async function GuestPortalPage({
             ))}
             {p.property.houseManual ? (
               <Tile title={t("houseManual")}>
-                <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
+                <p className="as-written text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
                   <LinkedText>{p.property.houseManual}</LinkedText>
                 </p>
               </Tile>
@@ -556,7 +574,7 @@ export default async function GuestPortalPage({
                         : "self-start bg-default",
                     )}
                   >
-                    <p className="wrap-break-word whitespace-pre-wrap">
+                    <p className="as-written wrap-break-word whitespace-pre-wrap">
                       <LinkedText>{m.body}</LinkedText>
                     </p>
                     <span className="mt-0.5 block text-[11px] text-muted">

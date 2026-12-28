@@ -46,12 +46,23 @@ export {
 } from "./front-office.js";
 export {
   asKeptToday,
-  channelCodes,
   withGuest,
   withoutCard,
   withoutGuest,
   type StoredRevision,
 } from "./at-rest.js";
+export {
+  bookingTerms,
+  cancellingSteps,
+  roomTerms,
+  timeOfDay,
+  toldWhenBooking,
+  whereFrom,
+  wishLines,
+  type BookingTerms,
+  type CancellingStep,
+  type Told,
+} from "./told.js";
 export { rankPlaces, type FreePlace, type StayNeeds } from "./places.js";
 export { stayMovedMessage, type StayMoved } from "./moved-message.js";
 export { keptMinor, priceMakeup, type NamedAmount, type PriceMakeup } from "./price-makeup.js";

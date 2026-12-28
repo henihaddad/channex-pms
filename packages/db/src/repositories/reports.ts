@@ -7,6 +7,7 @@ import { countsForSql } from "./booking-money.js";
 import { channelCodeSql } from "./channel-sql.js";
 import { WHOLES } from "./inventory.js";
 import { FIRST_REPLIES } from "./messaging.js";
+import { ARRIVAL_HOUR, openWishes, SEALED_WISHES, type SealedWishes } from "./told.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -31,7 +32,10 @@ export interface StayLine extends BookingLine {
   arrival: string;
   departure: string;
   nights: number;
+  /** When they said they come, "HH:MM". */
   arrivalTime: string | null;
+  /** What they asked for; null like the name, and for a stay that is not about to begin. */
+  wishes: string | null;
   state: string;
 }
 
@@ -148,7 +152,9 @@ export class DrizzleReportRepository {
       leaving: sql`br.checkout_date >= ${f.from} and br.checkout_date < ${f.to}`,
       staying: sql`br.checkin_date < ${f.to} and br.checkout_date > ${f.from}`,
     }[which];
-    const order = which === "leaving" ? sql`br.checkout_date` : sql`br.checkin_date`;
+    const order =
+      which === "leaving" ? sql`br.checkout_date` : sql`br.checkin_date, arrival_time nulls last`;
+    const asked = which === "arriving" && this.names ? SEALED_WISHES : sql`null::jsonb`;
     const rows = await rawRows<{
       id: string;
       property: string;
@@ -161,6 +167,7 @@ export class DrizzleReportRepository {
       departure: string;
       nights: number;
       arrival_time: string | null;
+      wishes: SealedWishes | null;
       channel: string;
       code: string | null;
       state: string;
@@ -168,19 +175,19 @@ export class DrizzleReportRepository {
       this.tx,
       sql`select b.id, p.title as property, coalesce(u.name, rt.title) as unit, br.guest_names, g.name_enc, g.surname_enc,
                  ${PEOPLE.adults} + ${PEOPLE.children} as guests, br.checkin_date::text as arrival, br.checkout_date::text as departure,
-                 br.checkout_date - br.checkin_date as nights, pc.arrival_time, ${channelCodeSql("b.ota_name")} as channel, b.ota_reservation_code as code,
+                 br.checkout_date - br.checkin_date as nights, ${ARRIVAL_HOUR} as arrival_time, ${asked} as wishes, ${channelCodeSql("b.ota_name")} as channel, b.ota_reservation_code as code,
                  coalesce(ss.state, 'expected') as state
           from booking b join booking_room br on br.booking_id = b.id join property p on p.id = b.property_id
           left join room_type rt on rt.id = br.room_type_id left join unit u on u.id = br.assigned_unit_id
           left join stay_state ss on ss.booking_room_id = br.id
           -- looked up one by one: joined, the database reads everybody's guests for every stay
-          left join lateral (select x.arrival_time from pre_checkin x where x.booking_id = b.id offset 0) pc on true
           left join lateral (select x.name_enc, x.surname_enc from guest x where x.id = b.guest_id offset 0) g on true
           where b.org_id = ${this.orgId} and b.status <> 'cancelled' and ${when} ${this.of("b", f)}
           order by ${order}, p.title, unit, b.id, br.id`,
     );
     const out: StayLine[] = [];
-    for (const r of rows)
+    for (const r of rows) {
+      const { booking, form } = await openWishes(this.crypto, r.wishes);
       out.push({
         bookingId: r.id,
         propertyTitle: r.property,
@@ -191,10 +198,12 @@ export class DrizzleReportRepository {
         departure: r.departure,
         nights: num(r.nights),
         arrivalTime: r.arrival_time,
+        wishes: [...booking, ...form].join("; ") || null,
         channel: r.channel,
         reference: r.code ?? bookingReference(r.id),
         state: r.state,
       });
+    }
     return out;
   }
 

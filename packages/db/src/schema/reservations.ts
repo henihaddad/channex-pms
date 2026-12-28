@@ -95,6 +95,12 @@ export const booking = pgTable(
     paymentCollect: text("payment_collect"),
     paymentType: text("payment_type"),
     guestId: uuid("guest_id").references(() => guest.id),
+    /** When they are expected, "HH:MM": said last by the channel, by the guest or by staff (BK-12). */
+    arrivalHour: text("arrival_hour"),
+    /** What the guest asked for when booking: sealed JSON, a wish per line. */
+    wishesEnc: text("wishes_enc"),
+    /** Where they live and the company they travel for: sealed JSON. Every stay has its own invoice. */
+    addressEnc: text("address_enc"),
     mappingState: text("mapping_state").notNull().default("mapped"), // mapped|unmapped_room|unmapped_rate
     opsState: text("ops_state").notNull().default("expected"),
     lastRevisionId: uuid("last_revision_id"),
@@ -140,7 +146,7 @@ export const bookingRevision = pgTable(
     index("booking_revision_booking_idx").on(t.bookingId, t.insertedAt),
     index("booking_revision_unacked_idx").on(t.orgId, t.ackedAt),
     index("booking_revision_open_idx")
-      .on(t.orgId)
+      .on(t.orgId, t.id)
       .where(sql`${t.rawPayload} is not null`),
   ],
 );

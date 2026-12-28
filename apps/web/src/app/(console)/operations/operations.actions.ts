@@ -2,7 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { dueEscalations, Id, suggestRoute, type TaskState } from "@pms/core";
+import {
+  crewPeople,
+  dueEscalations,
+  Id,
+  suggestRoute,
+  whereabouts,
+  type TaskState,
+} from "@pms/core";
 import {
   DrizzleOperationsRepository,
   DrizzleReservationRepository,
@@ -76,8 +83,8 @@ export interface WeekBoard {
   /** Tasks for the seven days from `from`; the board shows the first four, the tiles count all seven. */
   tasks: TaskRow[];
   issues: RecentIssue[];
-  cleaners: string[];
-  members: Array<{ userId: string; name: string; crewName: string }>;
+  /** Everybody in the crews, once: one person may clean for several. */
+  cleaners: Array<{ userId: string; name: string; crews: string[] }>;
   escalations: Board["escalations"];
 }
 
@@ -94,15 +101,10 @@ export const loadWeekBoard = withPermission<[string], WeekBoard>(
   async (ctx, from) => {
     const c = await container();
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const [tasks, issues, crews, open] = await Promise.all([
-      ops.tasksBetween(from, plusDays(from, 6)),
-      ops.recentIssues(),
-      ops.listCrews(),
-      ops.openSameDayTasks(from),
-    ]);
-    const members = crews.flatMap((cr) =>
-      cr.members.map((m) => ({ userId: m.userId, name: m.name, crewName: cr.name })),
-    );
+    const tasks = await ops.tasksBetween(from, plusDays(from, 6));
+    const issues = await ops.recentIssues();
+    const people = crewPeople(await ops.listCrews());
+    const open = await ops.openSameDayTasks(from);
     const escalations = dueEscalations(open, c.clock.now().toString()).map((e) => ({
       taskId: e.task.id,
       level: e.level,
@@ -112,8 +114,7 @@ export const loadWeekBoard = withPermission<[string], WeekBoard>(
       from,
       tasks,
       issues,
-      cleaners: [...new Set(members.map((m) => m.name))],
-      members,
+      cleaners: people.map((p) => ({ ...p, crews: p.crews.map((crew) => crew.name) })),
       escalations,
     };
   },
@@ -148,24 +149,23 @@ export const suggestRouteAction = withPermission<[FormData], void>(
     const tasks = (await ops.tasksOn(date)).filter(
       (t) => t.state === "planned" || t.state === "assigned",
     );
-    const crews = await ops.listCrews();
-    const workers = crews.flatMap((cr) =>
-      cr.members.map((m) => ({
-        id: m.userId,
-        lat: Number(cr.lat ?? 38.72),
-        lng: Number(cr.lng ?? -9.14),
+    const people = crewPeople(await ops.listCrews());
+    const workers = people.map((p) => {
+      const places = p.crews.map((crew) => whereabouts(crew.lat, crew.lng));
+      return {
+        id: p.userId,
+        ...(places.find((at) => at.lat !== null) ?? whereabouts(null, null)),
         startsAt: `${date}T08:00:00Z`,
         capacityMinutes: 480,
-      })),
-    );
+      };
+    });
     if (workers.length === 0) {
       const t = await getTranslations("operations.errors");
       throw new HttpProblem(422, "no_crews", t("noCrews"), t("noCrews"));
     }
     const points = tasks.map((t) => ({
       id: t.id,
-      lat: Number(t.lat ?? 38.72),
-      lng: Number(t.lng ?? -9.14),
+      ...whereabouts(t.lat, t.lng),
       deadline: `${t.date}T${t.windowTo}:00Z`,
       durationMinutes: t.type === "changeover" ? 120 : 90,
     }));
@@ -175,7 +175,7 @@ export const suggestRouteAction = withPermission<[FormData], void>(
         await ops.assign(
           s.taskId,
           p.workerId,
-          crews.find((cr) => cr.members.some((m) => m.userId === p.workerId))?.id ?? null,
+          people.find((x) => x.userId === p.workerId)?.crews[0]?.id ?? null,
           s.sequence,
           s.travelMinutesEstimate,
         );

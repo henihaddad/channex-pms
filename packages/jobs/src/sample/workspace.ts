@@ -41,6 +41,7 @@ import { sampleGuestMoney } from "./guest-money.js";
 const SAMPLE_WIFI = "sardinha-2026";
 import { NEGLECTED, NOT_ON_BOOKING, sampleOversights } from "./oversights.js";
 import { samplePriceRules } from "./price-rules.js";
+import { sampleForms, sampleTold } from "./told.js";
 import {
   SAMPLE_CHECKLIST,
   SAMPLE_CONVERSATIONS,
@@ -589,24 +590,24 @@ export async function createSampleWorkspace(
     stays.push(changedTheirMind(made[3]!, today));
     const bookings = await insertStays(tx, deps, orgId, stays, today, nowMs, rand);
     await sampleGuestMoney(tx, orgId, bookings, { today, nowMs, rand });
-    // two in three of the guests who arrive this week filled in the online check-in already
-    await tx.execute(sql`insert into pre_checkin (booking_id, org_id, arrival_time, guests, completed_at)
-      select b.id, b.org_id, (array['15:00', '16:30', '18:00', '19:15', '21:00'])[1 + abs(hashtext(b.id::text)) % 5], r.guest_names, ${hoursAgo(20)}
-      from booking b join booking_room r on r.booking_id = b.id
-      where b.org_id = ${orgId} and b.status <> 'cancelled' and abs(hashtext(b.id::text)) % 3 < 2
-        and b.arrival_date between ${today.toString()} and ${today.plusDays(7).toString()}`);
+    await sampleForms(tx, deps, orgId, { userId: input.userId, today, filledIn: hoursAgo(20) });
 
-    // availability = rooms minus booked nights, computed once over the whole horizon
+    // availability = rooms minus booked nights. Counted here, not by the database: it would look
+    // through the nights of every account for each of ours.
+    const sold = new Map<string, { room: string; night: string; n: number }>();
+    for (const { roomTypeId: room, nightly, cancelled } of stays)
+      for (const night of cancelled ? [] : Object.keys(nightly)) {
+        const seen = sold.get(`${room}|${night}`) ?? { room, night, n: 0 };
+        sold.set(`${room}|${night}`, { ...seen, n: seen.n + 1 });
+      }
     await tx.execute(sql`
-      update availability_day a set
-        available = greatest(0, rt.count_of_rooms - coalesce(b.n, 0)),
-        synced_available = greatest(0, rt.count_of_rooms - coalesce(b.n, 0)),
+      update availability_day a set available = rt.count_of_rooms, synced_available = rt.count_of_rooms,
         sync_state = 'synced', updated_by = 'sample'
-      from room_type rt
-      left join lateral (select 1) x on true
-      , (select a2.room_type_id, a2.date, (select count(*)::int from booking_room_day d where d.room_type_id = a2.room_type_id and d.date = a2.date and d.status = 'confirmed') as n
-         from availability_day a2 where a2.org_id = ${orgId}) b
-      where a.org_id = ${orgId} and rt.id = a.room_type_id and b.room_type_id = a.room_type_id and b.date = a.date`);
+      from room_type rt where a.org_id = ${orgId} and rt.id = a.room_type_id`);
+    await tx.execute(sql`
+      update availability_day a set available = greatest(0, a.available - x.n), synced_available = greatest(0, a.available - x.n)
+      from jsonb_to_recordset(${JSON.stringify([...sold.values()])}::jsonb) as x(room uuid, night date, n int)
+      where a.room_type_id = x.room and a.date = x.night`);
 
     // a house that is sold whole and by the room counts both ways at once
     for (const m of made)
@@ -952,6 +953,14 @@ async function insertStays(
       .replace(/[̀-ͯ]/g, "")
       .toLowerCase()
       .replace(/[^a-z0-9.]+/g, "");
+    const told = sampleTold(
+      {
+        ...{ channel: s.channel, bookedOn: s.bookedOn, arrival: s.arrival, totalMinor: total },
+        ...{ language: s.guest.language, country: s.guest.country, children: s.children },
+        guesthouse: s.listing.kind === "multi_unit",
+      },
+      i,
+    );
     const rev: BookingRevisionPayload = {
       revisionId: Id.next(),
       bookingId: channexBookingId,
@@ -979,6 +988,7 @@ async function insertStays(
           days: s.nightly,
           occupancy: { adults: s.adults, children: s.children, infants: 0 },
           guests: [{ name: s.guest.name, surname: s.guest.surname }],
+          ...(told.terms ? { meta: told.terms } : {}),
         },
       ],
       customer: {
@@ -988,7 +998,10 @@ async function insertStays(
         phone: `+${String(300 + (i % 90))} 555 01${String(i % 100).padStart(2, "0")}`,
         country: s.guest.country,
         language: s.guest.language,
+        ...told.home,
       },
+      ...(told.arrivalHour ? { arrivalHour: told.arrivalHour } : {}),
+      ...(told.wishes ? { wishes: told.wishes } : {}),
       services: [
         {
           name: "Cleaning fee",
@@ -1005,6 +1018,7 @@ async function insertStays(
       paymentType: s.channel.collect === "ota" ? "bank_transfer" : "credit_card",
       raw: null,
     };
+    const { address, company } = rev.customer;
     const p = projectRevision(rev, id);
     guests.push({
       id: guestId,
@@ -1035,6 +1049,9 @@ async function insertStays(
       paymentCollect: p.paymentCollect,
       paymentType: p.paymentType,
       guestId,
+      arrivalHour: p.arrivalHour ?? null,
+      wishesEnc: p.wishes?.length ? await seal(JSON.stringify(p.wishes)) : null,
+      addressEnc: address || company ? await seal(JSON.stringify({ address, company })) : null,
       mappingState: "mapped",
       lastRevisionId: rev.revisionId,
       lastRevisionInsertedAt: insertedAt,

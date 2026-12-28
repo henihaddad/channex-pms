@@ -14,11 +14,13 @@ import {
   type RevisionDiff,
   type StoredRevision,
   type StoredRevisionRef,
+  type Told,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { noteHereSince } from "./moves.js";
 import { enqueueOutbox } from "./outbox.js";
+import { ARRIVAL_HOUR, HOUR_ON_OLD_FORM, type GuestHome } from "./told.js";
 
 /** The transaction that last wrote the row: enough to see that somebody else did since. */
 const ROW_VERSION = sql<string>`${s.booking}.xmin::text`;
@@ -98,6 +100,13 @@ export class DrizzleBookingRepository implements BookingRepository {
     const guestRow = b.guestId
       ? (await this.tx.select().from(s.guest).where(eq(s.guest.id, b.guestId)).limit(1))[0]
       : undefined;
+    const [hour] = await rawRows<{ expected: string | null; channel: string | null }>(
+      this.tx,
+      sql`select ${ARRIVAL_HOUR} as expected,
+            (select r.normalised->>'arrivalHour' from booking_revision r where r.booking_id = b.id and r.normalised ? 'arrivalHour'
+              order by r.inserted_at desc, r.system_id desc limit 1) as channel
+          from booking b where b.id = ${b.id}`,
+    );
     return {
       bookingId: b.id,
       channexBookingId: b.channexBookingId,
@@ -134,6 +143,11 @@ export class DrizzleBookingRepository implements BookingRepository {
             surname: await this.crypto.open(guestRow.surnameEnc),
           }
         : { name: "", surname: "" },
+      ...(hour?.expected ? { arrivalHour: hour.expected } : {}),
+      ...(hour?.channel ? { channelArrivalHour: hour.channel } : {}),
+      ...(b.wishesEnc
+        ? { wishes: JSON.parse(await this.crypto.open(b.wishesEnc)) as string[] }
+        : {}),
       lastInsertedAt: b.lastRevisionInsertedAt ?? "",
       lastSystemId: b.lastSystemId ?? "",
       lastRevisionId: b.lastRevisionId ?? "",
@@ -173,6 +187,9 @@ export class DrizzleBookingRepository implements BookingRepository {
         paymentCollect: p.paymentCollect,
         paymentType: p.paymentType,
         guestId,
+        arrivalHour: p.arrivalHour ?? null,
+        // what a revision leaves out is not taken back: it stays as it was
+        ...(await this.toldSealed(rev, rev.customer)),
         mappingState: p.mappingState,
         lastRevisionId: rev.revisionId,
         lastRevisionInsertedAt: p.lastInsertedAt,
@@ -228,6 +245,18 @@ export class DrizzleBookingRepository implements BookingRepository {
     return { revisionId };
   }
 
+  /** What the guest wrote when booking and where they live, for the columns that hold it. */
+  private async toldSealed(
+    { wishes }: Told,
+    { address, company }: GuestHome,
+  ): Promise<{ wishesEnc?: string; addressEnc?: string }> {
+    const seal = (v: unknown) => this.crypto.seal(JSON.stringify(v));
+    return {
+      ...(wishes ? { wishesEnc: await seal(wishes) } : {}),
+      ...(address || company ? { addressEnc: await seal({ address, company }) } : {}),
+    };
+  }
+
   private async sealed(message: unknown): Promise<string | null> {
     return message === null ? null : this.crypto.seal(JSON.stringify(message));
   }
@@ -274,22 +303,47 @@ export class DrizzleBookingRepository implements BookingRepository {
     };
   }
 
-  /** Rows from before 0040 made like the ones written today: at most `limit`, and how many they were. */
+  /**
+   * Rows from before 0040 made like the ones written today: at most `limit`, and how many they were.
+   * What the guest had said stood only in there; the newest word on each booking moves to it.
+   */
   async sealOldRevisions(limit: number): Promise<number> {
-    const old = await rawRows<{ id: string; raw: unknown; normalised: StoredRevision }>(
+    const old = await rawRows<{
+      id: string;
+      booking: string;
+      raw: unknown;
+      normalised: StoredRevision;
+    }>(
       this.tx,
-      sql`select id, raw_payload as raw, normalised from booking_revision where raw_payload is not null limit ${limit} for update skip locked`,
+      sql`select id, booking_id as booking, raw_payload as raw, normalised from booking_revision where raw_payload is not null
+          order by id desc limit ${limit} for update skip locked`,
     );
     if (old.length === 0) return 0;
     const rows = [];
+    const bookings = new Map<string, { hour?: string; wishes?: string; address?: string }>();
     for (const r of old) {
-      const { normalised, message } = asKeptToday(r.normalised, r.raw);
+      const { normalised, message, told, home } = asKeptToday(r.normalised, r.raw);
       rows.push({ id: r.id, normalised, message: await this.sealed(message) });
+      const { wishesEnc, addressEnc } = await this.toldSealed(told, home);
+      const said = {
+        ...(told.arrivalHour ? { hour: told.arrivalHour } : {}),
+        ...(wishesEnc ? { wishes: wishesEnc } : {}),
+        ...(addressEnc ? { address: addressEnc } : {}),
+      };
+      // the newest came first
+      if (Object.keys(said).length > 0)
+        bookings.set(r.booking, { ...said, ...bookings.get(r.booking) });
     }
     await this.tx.execute(sql`
       update booking_revision r set raw_payload = null, raw_sealed = x.message, normalised = x.normalised
       from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as x(id uuid, message text, normalised jsonb)
       where r.id = x.id`);
+    if (bookings.size > 0)
+      await this.tx.execute(sql`
+        update booking b set arrival_hour = coalesce(b.arrival_hour, ${HOUR_ON_OLD_FORM}, x.hour),
+          wishes_enc = coalesce(b.wishes_enc, x.wishes), address_enc = coalesce(b.address_enc, x.address)
+        from jsonb_to_recordset(${JSON.stringify([...bookings].map(([id, said]) => ({ id, ...said })))}::jsonb) as x(id uuid, hour text, wishes text, address text)
+        where b.id = x.id`);
     return old.length;
   }
 

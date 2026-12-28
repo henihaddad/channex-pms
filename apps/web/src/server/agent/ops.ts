@@ -2,6 +2,7 @@ import { z } from "zod";
 import { nightEdits, nightRange, splitFullName, type InboxView } from "@pms/core";
 import {
   DrizzleChannelRepository,
+  DrizzleOperationsRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   DrizzleSyncHealthRepository,
@@ -9,6 +10,7 @@ import {
   loadAllSharing,
   loadGrid,
   rawRows,
+  saveArrivalHour,
   sql,
   SHIPPED_VIEWS,
 } from "@pms/db";
@@ -19,7 +21,7 @@ import { applyCellEdits, undoOperation } from "../ari";
 import { channelName } from "@/lib/channels";
 import { whole } from "@/api/whole";
 import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
-import { whereabouts } from "../moves";
+import { assertInProperty, whereabouts } from "../moves";
 import { askedToStayOn } from "../opportunities";
 import { portfolioToday } from "../portfolio-day";
 import { outside } from "../outside";
@@ -46,6 +48,7 @@ import {
 // ---- shared bits -------------------------------------------------------------------------
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+const timeText = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM, 24 hours");
 const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
 const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
@@ -368,7 +371,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, its money (what is paid, what is due now and later, the damage deposit), whether it was moved away from the place the channel sold, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, its money (what is paid, what is due now and later, the damage deposit), whether it was moved away from the place the channel sold, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -388,10 +391,21 @@ export const getReservation = op({
       status: d.status,
       arrival: d.arrivalDate,
       departure: d.departureDate,
+      // said last by the channel, by the guest or by the team
+      expectedAt: d.arrivalHour,
+      checkInFrom: d.checkInTime,
+      askedFor: [...d.wishes.booking, ...d.wishes.form],
       currency: d.currency,
       totalMinor: d.totalAmountMinor,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
+      // on which terms the channel sold it, in the channel's own words
+      soldWith: {
+        meals: d.terms.meals,
+        promotions: d.terms.promotions,
+        cancelling: d.terms.cancelling,
+        aboutPayment: d.terms.paymentInstructions,
+      },
       money: await moneyFor(ctx, d.id),
       // the channel sold another place than the one the guest is in
       moved: moved && {
@@ -432,7 +446,7 @@ export const createReservation = op({
   write: true,
   resolveScope: byProperty,
   subject: () => ({ kind: "booking", id: "new" }),
-  redact: ["guestName", "email", "phone", "note"],
+  redact: ["guestName", "email", "phone", "askedFor", "note"],
   schema: z.object({
     propertyId: id,
     roomTypeId: id,
@@ -448,6 +462,12 @@ export const createReservation = op({
     totalMinor: whole(z.number().int().min(0))
       .optional()
       .describe("Total for the stay in minor units, overriding the rate plan's price"),
+    expectedAt: timeText.optional().describe("When the guest arrives, HH:MM, if they said so"),
+    askedFor: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe("What the guest asked for (a cot, a quiet room), one wish per line"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
     payment: z
       .enum(["plan", "later"])
@@ -468,6 +488,72 @@ export const createReservation = op({
     });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
     return { reservationId: r.bookingId, status: "new" };
+  },
+});
+
+const oneReservation = {
+  propertyId: id.describe("The property the reservation is in"),
+  reservationId: id,
+};
+const reservationSubject = (i: { reservationId: string }) => ({
+  kind: "booking" as const,
+  id: i.reservationId,
+});
+
+export const setArrivalTime = op({
+  name: "set_arrival_time",
+  title: "Note when a guest arrives",
+  description:
+    "Note the time a guest is expected on the day of arrival, as they told the host. The check-in board, the arrivals report and the cleaners show it. A later word from the guest or the channel replaces it. Send null when nobody knows any more.",
+  permission: "note:create",
+  scope: "property",
+  resolveScope: byProperty,
+  write: true,
+  subject: reservationSubject,
+  schema: z.object({
+    ...oneReservation,
+    expectedAt: timeText.nullable().describe("HH:MM on the property's clock, or null"),
+  }),
+  rest: {
+    method: "PUT",
+    path: "/api/v1/reservations/{id}/arrival-time",
+    idKey: "reservationId",
+  },
+  run: async (ctx, i) => {
+    await assertInProperty(ctx, i.reservationId, i.propertyId);
+    await saveArrivalHour(ctx.tx, i.reservationId, i.expectedAt);
+    return { reservationId: i.reservationId, expectedAt: i.expectedAt };
+  },
+});
+
+export const tellCleaners = op({
+  name: "tell_cleaners",
+  title: "Tell the cleaners something about a stay",
+  description:
+    "Leave a note the cleaners see on their task before these guests arrive and after they leave, for example that a cot is needed. Write only what the cleaner has to know, never a phone number or an e-mail address. The guest does not see it.",
+  permission: "note:create",
+  scope: "property",
+  resolveScope: byProperty,
+  write: true,
+  subject: reservationSubject,
+  redact: ["text"],
+  schema: z.object({ ...oneReservation, text: z.string().trim().min(1).max(2000) }),
+  rest: {
+    method: "POST",
+    path: "/api/v1/reservations/{id}/cleaner-notes",
+    idKey: "reservationId",
+    status: 201,
+  },
+  run: async (ctx, i) => {
+    await assertInProperty(ctx, i.reservationId, i.propertyId);
+    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
+      subjectType: "booking",
+      subjectId: i.reservationId,
+      body: i.text,
+      authorId: ctx.userId,
+      readers: "cleaners",
+    });
+    return { reservationId: i.reservationId, status: "told" };
   },
 });
 
@@ -894,6 +980,8 @@ export const OPS: readonly Op[] = [
   listReservations,
   getReservation,
   createReservation,
+  setArrivalTime,
+  tellCleaners,
   cancelReservation,
   listMoneyDue,
   askGuestToPay,

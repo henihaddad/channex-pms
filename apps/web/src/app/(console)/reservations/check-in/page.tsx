@@ -16,7 +16,7 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { arrow, day, dayMonth, dotted } from "@/lib/format";
+import { arrow, asWritten, day, dayMonth, dotted } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { BalanceChip } from "../words";
 import { loadCheckinBoard, sendCheckinRemindersAction } from "./check-in.actions";
@@ -121,12 +121,17 @@ export default async function CheckInPage() {
             {b.rows.map((r) => {
               const form = states.get(r.id)!;
               const phase = stayPhase(b.today, r.arrivalDate, r.departureDate);
+              const on =
+                phase.kind === "arrives" && phase.inDays === 0
+                  ? tr("when.today")
+                  : day(r.arrivalDate, locale);
               const when =
-                phase.kind === "arrives"
-                  ? phase.inDays === 0
-                    ? `${tr("when.today")}${r.arrivalTime ? `, ${r.arrivalTime}` : ""}`
-                    : day(r.arrivalDate, locale)
-                  : tr("phase.inHouse");
+                phase.kind !== "arrives"
+                  ? tr("phase.inHouse")
+                  : r.arrivalTime
+                    ? t("expectedOn", { day: on, time: r.arrivalTime })
+                    : on;
+              const wishes = [...r.wishes.booking, ...r.wishes.form];
               const balance = bookingBalance({
                 status: r.status,
                 paymentCollect: r.paymentCollect,
@@ -152,6 +157,14 @@ export default async function CheckInPage() {
                     <span className="block text-xs text-muted">
                       {dotted(locale, r.propertyTitle, when)}
                     </span>
+                    {wishes.length > 0 ? (
+                      <span
+                        className="line-clamp-2 max-w-md text-xs wrap-anywhere"
+                        data-testid="asks-for"
+                      >
+                        {t("asksFor", { list: asWritten(locale, ...wishes) })}
+                      </span>
+                    ) : null}
                   </Td>
                   <Td>
                     {form.kind === "done" ? (

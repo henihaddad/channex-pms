@@ -144,6 +144,7 @@ export const ar: ReportWords = {
     answers: "الردود",
     arrival: "الوصول",
     arrival_time: "الوقت المتوقع",
+    asked_for: "الطلبات",
     average_score: "متوسط الدرجة",
     budget: "الميزانية",
     cancellation_rate: "معدل الإلغاء",

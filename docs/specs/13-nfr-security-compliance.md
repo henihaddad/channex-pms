@@ -73,17 +73,20 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   | Name, e-mail, phone | `guest` | Encrypted. A returning guest is found by a hash. |
   | What the channel sent about a booking | `booking_revision.raw_sealed` | Encrypted, without the card. What we read in it (`normalised`) holds rooms, nights and money and no guest. |
   | Messages and who wrote them, requests, who wrote a review | `message.body_enc`, `guest_name_enc` | Encrypted. |
+  | What a guest asks for, where they live, their company | `booking.wishes_enc`, `booking.address_enc`, `pre_checkin.preferences_enc` | Encrypted. A card number typed among the words is masked before that (`maskCardNumbers`), in messages too. |
   | What somebody typed who began to book | `booking_hold.guest_enc` | Encrypted, emptied 30 days after the hold ended. |
   | Notices from the channel | `inbound_webhook` | Only which record they are about ([05 HOOK-1](./05-channex-integration.md#552-handling-contract)). |
   | The account export | `data_export.bundle` | Encrypted, deleted after 30 days. |
   | A search for returning guests | `audit_log` | That somebody searched, not for whom. Entries from before that change may hold the e-mail address or phone number that was searched for: the chain cannot be rewritten, and they leave with it. |
-  | **Readable:** names of the people who stay | `booking_room.guest_names`, `pre_checkin` | The calendar, the search and the owner's page work with them. Names and what a guest writes about their arrival, no e-mail address, phone number or document. |
+  | **Readable:** names of the people who stay | `booking_room.guest_names`, `pre_checkin` | The calendar, the search and the owner's page work with them. Names only, no e-mail address, phone number or document. |
+  | **Readable:** when somebody comes | `booking.arrival_hour` | An hour of a day; the boards sort by it. |
+  | **Readable:** what the team writes about a stay | `note.body` | Our own words. The arrival form and the wishes are encrypted; what somebody copies into a note for the cleaners is not. |
   | **Readable:** the text of a review | `review.body` | It is public on the channel. |
 
   A test follows a booking from its first notice to its cancellation, then looks for the guest in every
   column of every table (`at-rest.int.test.ts`, `retention.int.test.ts`); three more do the same after
-  a stay on the booking site, its payments and a conversation. What was stored before migration
-  `0040_guests_at_rest` is converted by the night job, 50,000 rows a night.
+  a stay on the booking site, its payments and a conversation. What was stored before the migrations
+  `0040_guests_at_rest` and `0041_what_guests_ask` is converted by the night job, 50,000 rows a night.
 - **PRIV-2** PII never appears in logs, traces, error reports, or analytics
   payloads. A CI check greps log/telemetry calls for known-sensitive field names.
   An error of the database would carry them there by itself: the query builder writes the values
@@ -188,6 +191,8 @@ managed Postgres).
   numbers and currencies, RTL layout support, and per-user locale independent of
   property locale. An interface language is offered only once its catalogue is complete:
   today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
+  What somebody typed (a message, a note, the guide, a review) keeps the direction it was
+  written in, whatever the language of the page around it.
   Single-key shortcuts can be switched off per device (WCAG 2.1.4).
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.

@@ -14,9 +14,11 @@ import {
   type TaskState,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import type { NoteReaders } from "../schema/operations.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { loadSharing } from "./inventory.js";
 import { SPENT_ELSEWHERE } from "./moves.js";
+import { ARRIVAL_HOUR } from "./told.js";
 
 /** An issue as the operations board lists it: open ones first, then those closed this week. */
 export interface RecentIssue {
@@ -51,6 +53,12 @@ export interface TaskRow {
   departingBookingId: string | null;
   arrivingBookingId: string | null;
   arrivalTime: string | null;
+  /** When the guests who come next said they arrive, "HH:MM". */
+  expectedAt: string | null;
+  /** After a departure: the day the next guests come, so everybody sees how long this clean can wait. */
+  nextArrival: string | null;
+  /** What the team told the cleaners about the two stays it is between (OPS-9). */
+  told: Array<{ id: string; body: string; about: "next" | "last" }>;
   escalatedLevel: string | null;
   lastChange: string | null;
   progress: Array<{ key: string; done: boolean; photoRef?: string }>;
@@ -61,6 +69,22 @@ export interface TaskRow {
   lat: string | null;
   lng: string | null;
 }
+
+/**
+ * The day somebody sleeps in the unit again after the guests of a departure clean, for a task `t` of
+ * a unit `u`. The same rooms sold through another listing count as well (spec 06 §6.2a). Nothing is
+ * said about a room of a hotel that no arriving guest was given yet.
+ */
+const NEXT_ARRIVAL = sql`(select least(
+    (select b.arrival_date from booking b join booking_room br on br.booking_id = b.id
+      where b.property_id = t.property_id and b.arrival_date >= t.date and b.status <> 'cancelled' and b.id is distinct from t.departing_booking_id
+        and coalesce(br.assigned_unit_id, case when u.is_system_managed then u.id end) = t.unit_id
+      order by b.arrival_date limit 1),
+    (select min(b.arrival_date) from room_type_part x
+      join room_type r on r.id = case when x.whole_id = u.room_type_id then x.part_id else x.whole_id end
+      join booking b on b.property_id = r.property_id and b.arrival_date >= t.date and b.status <> 'cancelled' and b.id is distinct from t.departing_booking_id
+      join booking_room br on br.booking_id = b.id and br.room_type_id = r.id
+      where u.room_type_id in (x.whole_id, x.part_id)))::text where t.type = 'departure')`;
 
 /** Turnover, crews, blocks, maintenance, notes and access credentials (spec 08 §8.4, §8.6–8.8). */
 export class DrizzleOperationsRepository {
@@ -216,8 +240,13 @@ export class DrizzleOperationsRepository {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
       t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
       (select coalesce(pol.check_in_time, '15:00') from policy pol where pol.property_id = t.property_id limit 1) as "arrivalTime",
-      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
-      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id`;
+      (select ${ARRIVAL_HOUR} from booking b where b.id = t.arriving_booking_id) as "expectedAt",
+      coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'about', case when n.subject_id = t.arriving_booking_id then 'next' else 'last' end) order by n.created_at)
+        from note n where n.subject_type = 'booking' and n.visibility = 'cleaners' and n.subject_id in (t.arriving_booking_id, t.departing_booking_id)), '[]') as told,
+      ${NEXT_ARRIVAL} as "nextArrival",
+      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, place.lat, place.lng
+      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id
+        left join booking_engine_settings place on place.property_id = t.property_id`;
   }
   async tasksOn(
     date: string,
@@ -633,6 +662,8 @@ export class DrizzleOperationsRepository {
     body: string;
     authorId: string;
     pinned?: boolean;
+    /** Who reads it; the team only unless it says otherwise. */
+    readers?: NoteReaders;
   }): Promise<void> {
     await this.tx.insert(s.note).values({
       id: Id.next(),
@@ -642,13 +673,35 @@ export class DrizzleOperationsRepository {
       body: n.body,
       authorId: n.authorId,
       pinned: n.pinned ?? false,
+      visibility: n.readers ?? "staff",
     });
+  }
+  /** Takes a note away; false when there is none. The activity log keeps that somebody did. */
+  async removeNote(subjectType: string, subjectId: string, id: string): Promise<boolean> {
+    const gone = await this.tx
+      .delete(s.note)
+      .where(
+        and(
+          eq(s.note.id, id),
+          eq(s.note.subjectType, subjectType),
+          eq(s.note.subjectId, subjectId),
+        ),
+      )
+      .returning({ id: s.note.id });
+    return gone.length > 0;
   }
   async notesFor(
     subjectType: string,
     subjectId: string,
   ): Promise<
-    Array<{ id: string; body: string; pinned: boolean; authorId: string | null; createdAt: string }>
+    Array<{
+      id: string;
+      body: string;
+      pinned: boolean;
+      readers: NoteReaders;
+      authorId: string | null;
+      createdAt: string;
+    }>
   > {
     const rows = await this.tx
       .select()
@@ -659,6 +712,7 @@ export class DrizzleOperationsRepository {
       id: r.id,
       body: r.body,
       pinned: r.pinned,
+      readers: r.visibility,
       authorId: r.authorId,
       createdAt: r.createdAt,
     }));

@@ -513,6 +513,30 @@ export function StaffBookingForm({
                 </option>
               ))}
             </Select>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="field-expectedAt">{tr("expectedAt")}</Label>
+              <Input
+                id="field-expectedAt"
+                name="expectedAt"
+                type="time"
+                className="tabular-nums"
+                aria-invalid={fieldError("expectedAt") ? true : undefined}
+                aria-describedby={fieldError("expectedAt") ? "field-expectedAt-err" : undefined}
+              />
+              {fieldError("expectedAt") ? (
+                <FieldError id="field-expectedAt-err">{fieldError("expectedAt")}</FieldError>
+              ) : null}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="field-askedFor">{tr("askedFor")}</Label>
+              <Textarea
+                id="field-askedFor"
+                name="askedFor"
+                rows={2}
+                maxLength={2000}
+                placeholder={tr("askedForHint")}
+              />
+            </div>
           </div>
         </Card>
 

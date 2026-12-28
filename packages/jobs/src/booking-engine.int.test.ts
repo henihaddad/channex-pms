@@ -17,6 +17,7 @@ import {
   DrizzleChannelRepository,
   DrizzleGuideRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   rawRows,
   schema,
   sql,
@@ -308,6 +309,12 @@ describe("confirm (BE-6, BE-7)", () => {
     expect(asked?.messages.map((m) => [m.direction, m.body])).toEqual([
       ["inbound", "A cot for the baby, please"],
     ]);
+    // and it stands on the reservation, where whoever prepares the place looks (BK-12)
+    expect(asked?.preCheckin.askedBefore).toEqual(["A cot for the baby, please"]);
+    const detail = await run((tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId),
+    );
+    expect(detail?.wishes).toEqual({ booking: ["A cot for the baby, please"], form: [] });
     const mail = mails.find((m) => m.template === "booking_confirmation");
     expect(mail?.to).toBe("ana@example.com");
     expect(mail?.files?.map((f) => f.name)).toEqual(["stay.ics"]);
@@ -599,7 +606,7 @@ describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
 
 describe("who the guests are, at rest (spec 13 PRIV-1)", () => {
   it("is readable nowhere but where a room says who sleeps in it", async () => {
-    const names = ["Silva", "ana@example.com"];
+    const names = ["Silva", "ana@example.com", "cot for the baby"];
     expect(await columnsWith(handle.db, names)).toEqual(["booking_room.guest_names"]);
   });
 });

@@ -28,6 +28,13 @@ import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { BOOKED_AT_ISO } from "./booked-at.js";
 import { balanceSql } from "./booking-money.js";
+import {
+  ARRIVAL_HOUR,
+  openWishes,
+  SEALED_WISHES,
+  type GuestWishes,
+  type SealedWishes,
+} from "./told.js";
 
 export interface ThreadRow {
   id: string;
@@ -92,6 +99,9 @@ export interface ThreadDetail extends ThreadRow {
     roomType: string | null;
     unit: string | null;
     previousStays: number;
+    /** When they said they come, "HH:MM". */
+    arrivalHour: string | null;
+    wishes: GuestWishes;
   } | null;
 }
 
@@ -621,13 +631,16 @@ export class DrizzleMessagingRepository {
         room_type: string | null;
         unit: string | null;
         previous_stays: number;
+        arrival_hour: string | null;
+        wishes: SealedWishes;
       }>(
         this.tx,
         sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.currency, b.total_amount_minor,
               ${balanceSql()}::bigint as balance_minor,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
-              (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays
+              (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays,
+              ${ARRIVAL_HOUR} as arrival_hour, ${SEALED_WISHES} as wishes
             from booking b where b.id = ${row.bookingId}`,
       );
       if (b)
@@ -643,6 +656,8 @@ export class DrizzleMessagingRepository {
           roomType: b.room_type,
           unit: b.unit,
           previousStays: b.previous_stays,
+          arrivalHour: b.arrival_hour,
+          wishes: await openWishes(this.crypto, b.wishes),
         };
     }
     return { ...row, messages, booking };

@@ -75,39 +75,41 @@ links to Automation. **Export** includes contact details and so needs `booking:r
 | Section | Contents |
 |---|---|
 | **Header** | Guest, channel logo, OTA reference, status, dates, nights, total, balance, flags, actions bar. |
-| **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. |
+| **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. When the guests are expected, next to the hour check-in opens (in amber when they come before it), what they asked for when booking and on the arrival form, and the meals that are included ([05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | **Access** | Issued credentials: type, validity window, delivery state, rotate/revoke actions. Gated by `access_credential:read`; values masked by default. |
-| **Guest** | Contact, language, country, stay history, notes, preferences. Gated by `booking:read_pii`. |
-| **Money** | What the stay costs and is made of: nights, each service and tax by the name the channel gives it, **taxes the OTA withheld out of the price separately**, whatever the channel's figures do not explain, and in words which taxes are inside the price, left to us to collect or paid to the channel on top (05 BK-8); OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), every payment that came in, went back or is still to come with its day, what happens next and by whom, the damage deposit (§8.9b), **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never follows a payment plan (spec 10 §10.4c). |
+| **Guest** | Contact, address and company, language, country, stay history. Gated by `booking:read_pii`. |
+| **Money** | What the stay costs and is made of: nights, each service and tax by the name the channel gives it, **taxes the OTA withheld out of the price separately**, whatever the channel's figures do not explain, and in words which taxes are inside the price, left to us to collect or paid to the channel on top (05 BK-8); OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), the promotions behind a lower price, what the channel says about getting the money, and what cancelling on the channel costs the guest from which day on, every payment that came in, went back or is still to come with its day, what happens next and by whom, the damage deposit (§8.9b), **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never follows a payment plan (spec 10 §10.4c). |
 | **Payment** | Metadata of the card the channel sent (masked card / VCC balance and window). Step-up gated, audited per view. The card a guest let us keep is not one of these: it is named on the Money card and can only be charged or forgotten. |
 | **Operations** | The linked turnover tasks: previous departure clean, pre-arrival inspection, states and photos. |
 | **Revisions** | The timeline (§8.3). |
 | **Messages** | The linked thread inline, sendable without leaving. |
 | **Audit** | Every local action, with actor and surface. |
 
-On screen (design canvas, November 2026) the detail is two columns under the crumb
-"Reservations / guest / reference". The wide column holds a header card (property, stay, party,
-status chips: status, channel and reference, "Updated by Airbnb today", "Check-in form done",
-and the acknowledge button while a change is unacknowledged) with four tiles (**Check-in** with
-the policy time, **Check-out**, **Room**, **Door code**: masked until revealed, issued from the
-tile when there is none); **Money** (nights × price, extras, taxes, commission, what was added, the
-bill; the payments as a list with their days; one box that says what happens next; the buttons, the
-first of which is the one that moves this stay on; the damage deposit; a "Dates changed" callout after
-a date revision; and **Charges and invoices** folded away, §8.9); **Conversation** (the last messages of the
-booking's thread, read under `message:read` without marking it read, a reply box and "Open in
-inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show, issued
-credentials) and **Notes**. The narrow column holds **Guest** (stays count, country, language,
-contact sealed behind an audited "Show", **Open as the guest**, which mints a one-hour portal
-session for this booking under `booking:read_pii` because the mailed link is stored only as a
-hash, and the check-in form state), **Actions** (Check in / Check out, Move to another room,
-Change dates, Cancel reservation, with the OTA note when the change belongs to the channel),
-a readable **Timeline** (revisions and local events in words with dot bullets, never ISO
-timestamps or staff ids) and **Turnover**. Single keys work when focus is not in a field:
-**C** check in (or out), **D** change dates, **M** move the stay, **$** record a payment, **O** open
-the portal; each presses the button that shows it. On a phone the stay comes first, then the money,
-the actions, the guest and the conversation. Direct bookings change dates here: the nights the booking holds
-count as free for itself, new nights are priced from the rate plan, kept nights keep their price
-(`booking:modify`, one booking path); dates that cannot be sold come back on the form with the
+On screen (design canvas, November 2026) the detail is two columns under the crumb "Reservations /
+guest / reference". The wide column holds a header card (property, stay, party, status chips:
+status, channel and reference, "Updated by Airbnb today", "Check-in form done", and the acknowledge
+button while a change is unacknowledged) with four tiles (**Check-in** with the policy time and the
+hour the guests are expected, which one press changes, **Check-out**, **Room**, **Door code**:
+masked until revealed, issued from the tile when there is none) and what the guests asked for, with
+**Tell the cleaners** beside it (OPS-9); **Money** (nights × price, extras, taxes, commission, what
+was added, the bill; the payments as a list with their days; one box that says what happens next;
+the buttons, the first of which is the one that moves this stay on; the damage deposit; a "Dates
+changed" callout after a date revision; and **Charges and invoices** folded away, §8.9);
+**Conversation** (the last messages of the booking's thread, read under `message:read` without
+marking it read, a reply box and "Open in inbox"); **Stay and rooms** (rate plan, nightly prices,
+unit assignment, no-show, issued credentials) and **Notes** (who wrote each and when; one the
+cleaners read too says so, and every note can be taken back). The narrow column holds **Guest**
+(stays count, country, language, contact sealed behind an audited "Show", **Open as the guest**,
+which mints a one-hour portal session for this booking under `booking:read_pii` because the mailed
+link is stored only as a hash, and the check-in form state), **Actions** (Check in / Check out, Move
+to another room, Change dates, Cancel reservation, with the OTA note when the change belongs to the
+channel), a readable **Timeline** (revisions and local events in words with dot bullets, never ISO
+timestamps or staff ids) and **Turnover**. Single keys work when focus is not in a field: **C**
+check in (or out), **D** change dates, **M** move the stay, **$** record a payment, **O** open the
+portal; each presses the button that shows it. On a phone the stay comes first, then the guest, the
+money, the actions and the conversation. Direct bookings change dates here: the nights the booking
+holds count as free for itself, new nights are priced from the rate plan, kept nights keep their
+price (`booking:modify`, one booking path); dates that cannot be sold come back on the form with the
 reasons in words, not as an error page. Cancel reservation, a no-show and revoking a door code each
 ask first in a dialog that names the consequence, with the fee and what goes back (§8.4); giving
 money back and settling a deposit are pages of their own (§8.9); an action that is off says why
@@ -121,6 +123,7 @@ under it, not only in a hover title.
 - An unacknowledged-change indicator until a human confirms they saw it.
 - **RES-4** A date or unit change automatically regenerates turnover tasks and
   revokes/reissues access credentials (INV-14), and says so in the timeline.
+- A new arrival time and a new wish from the channel are lines of the timeline too.
 
 ## 8.4 Actions
 
@@ -229,7 +232,10 @@ reservation lists (Arrivals, Departures) rather than on this board.
   the flat that is left at 11 for the party that has the villa from 15:00 is a changeover.
 - **OPS-2** Assignment: manual drag, or **suggested routing** that orders each
   cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
-  no route-optimisation research project).
+  no route-optimisation research project). A listing stands where the settings of its booking page
+  put it, a crew where it was said to start. Where one of the two is not known, the way counts
+  20 minutes: guessed as somewhere far away it would leave the clean without anybody. A person has
+  one working day, whatever the number of crews they belong to, and stands once in the list.
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
   notifies the assignee** of exactly what changed. Leaving and leaving in a hurry are one clean of
   one unit: when another guest books or gives up the same night, the clean keeps its cleaner, its
@@ -240,6 +246,20 @@ reservation lists (Arrivals, Departures) rather than on this board.
   coordinator, then to the property manager.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own
   grants; their members see only their own assignments (`turnover:read_own`).
+- **OPS-9 A wish reaches whoever has to do something about it.** What a guest asked for
+  ([05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) stands
+  on the reservation, on the check-in board, on Today, beside the conversation and in the arrivals
+  report. Somebody with `note:create` presses **Tell the cleaners** and sends it on, as it is or in
+  other words: a note of the reservation that says "Cleaners see this" (`note.visibility =
+  'cleaners'`). It then stands on the clean before the guests come, on the board and in the cleaner
+  app, and on the clean after they leave, each under its own heading ("For the next guests", "About
+  the guests who leave"). Nothing is passed on by itself: a wish may hold what a cleaner has no
+  business reading. Whoever answers the telephone may write down when the guests come (the same
+  permission); the hour is on the board and in the cleaner app, on the clean of the day they arrive.
+- A clean says how much of a hurry it is in: "next guests about 18:30", or "next check-in from
+  15:00" when nobody knows the hour. When nobody comes that day it names the day somebody does
+  ("next guests Thu 31 Dec"), through another listing of the same rooms too; for a hotel room that
+  no arriving guest was given yet it says nothing.
 
 ## 8.7 The cleaner app
 
@@ -247,10 +267,11 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 
 - **My day**: an ordered route of tasks with addresses, access instructions, and
   time windows. One tap to navigate.
-- Per task: a header with the place, the window and the next arrival, the manager's note,
-  big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
-  `restock:<item>`, the item in the words the cleaner saw, and shown on the coordinator's card),
-  and a "Mark clean · n left" button. Every control is at least 44px tall; going offline,
+- Per task: a header with the place, the window and when the next guests come (§8.6), what the
+  office passes on about the guests who come and those who leave (OPS-9), big checklist rows,
+  one-tap "supplies to restock" chips (saved with the task's progress as `restock:<item>`, the item
+  in the words the cleaner saw, and shown on the coordinator's card), and a "Mark clean · n left"
+  button. Every control is at least 44px tall; going offline,
   coming back and the queue emptying are announced to screen readers. Checklist item keys are
   made from the label in any script, and fall back to the item's position when two would clash.
 - Per task: checklist (photo-required items enforced), supplies notes, "report

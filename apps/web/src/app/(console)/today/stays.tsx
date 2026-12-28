@@ -1,10 +1,10 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { bookingBalance, stayStatus } from "@pms/core";
-import type { ReservationRow, TodayStay } from "@pms/db";
+import type { GuestWishes, ReservationRow, TodayStay } from "@pms/db";
 import Link from "@/components/link";
 import { Card, Chip, EmptyState } from "@/components/ui";
 import { channelName } from "@/lib/channels";
-import { dotted, money } from "@/lib/format";
+import { asWritten, dotted, money } from "@/lib/format";
 import { partyWords } from "../reservations/words";
 
 type Stays = { rows: readonly ReservationRow[]; stays: ReadonlyMap<string, TodayStay> };
@@ -13,8 +13,13 @@ type Total = { total: number };
 /** From here on an arrival is late enough to say so. */
 const LATE = "20:00";
 
-/** Who comes today and what is still open for them (spec 11 §11.2). */
-export async function Arriving({ rows, stays, total }: Stays & Total) {
+/** Who comes today, what they asked for and what is still open for them (spec 11 §11.2). */
+export async function Arriving({
+  rows,
+  stays,
+  wishes,
+  total,
+}: Stays & Total & { wishes: ReadonlyMap<string, GuestWishes> }) {
   const [t, tt, tr, locale] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("dashboard.t"),
@@ -34,8 +39,15 @@ export async function Arriving({ rows, stays, total }: Stays & Total) {
           const time = x?.arrivalTime?.slice(0, 5);
           const here = stayStatus(r) === "checked_in";
           const balance = bookingBalance({ ...r, totalMinor: r.totalAmountMinor });
+          const { booking = [], form = [] } = wishes.get(r.id) ?? {};
+          const asked = [...booking, ...form];
           return (
-            <Stay key={r.id} r={r} party={partyWords(r.adults, r.children, tr)}>
+            <Stay
+              key={r.id}
+              r={r}
+              party={partyWords(r.adults, r.children, tr)}
+              asks={asked.length > 0 ? tt("asksFor", { list: asWritten(locale, ...asked) }) : null}
+            >
               {here ? (
                 <Chip color="success" size="sm">
                   {tr("stayStatus.checked_in")}
@@ -137,10 +149,12 @@ async function Cleaning({ c }: { c: NonNullable<TodayStay["cleaning"]> }) {
 async function Stay({
   r,
   party,
+  asks,
   children,
 }: {
   r: ReservationRow;
   party?: string;
+  asks?: string | null;
   children: React.ReactNode;
 }) {
   const [tt, locale] = await Promise.all([getTranslations("dashboard.t"), getLocale()]);
@@ -163,6 +177,11 @@ async function Stay({
             party,
           )}
         </span>
+        {asks ? (
+          <span className="line-clamp-2 text-xs wrap-anywhere" data-testid="asks-for">
+            {asks}
+          </span>
+        ) : null}
       </span>
       <span className="flex shrink-0 flex-wrap items-center gap-1.5 empty:hidden sm:justify-end">
         {children}

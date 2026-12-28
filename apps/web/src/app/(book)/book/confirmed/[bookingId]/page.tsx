@@ -102,7 +102,7 @@ export default async function ConfirmedPage({
               {!m.online && m.howToPay && m.balance.kind === "due" ? (
                 <div className="rounded-xl bg-default p-3 text-sm" data-testid="how-to-pay">
                   <strong className="block text-[13px]">{t("howToPay")}</strong>
-                  <p className="mt-1 whitespace-pre-line">{m.howToPay}</p>
+                  <p className="as-written mt-1 whitespace-pre-line">{m.howToPay}</p>
                 </div>
               ) : null}
             </>

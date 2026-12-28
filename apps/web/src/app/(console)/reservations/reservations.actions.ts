@@ -12,6 +12,7 @@ import {
   parseAmount,
   splitFullName,
   spreadTotal,
+  timeOfDay,
   type StayChoices,
   type StayEnding,
 } from "@pms/core";
@@ -24,12 +25,14 @@ import {
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   type FolioView,
+  type GuestHome,
   type ListPill,
   lockInventory,
   rawRows,
   type ReservationDetail,
   type ReservationFilters,
   type ReservationRow,
+  saveArrivalHour,
   sql,
   type TaskRow,
   unitChoices,
@@ -62,6 +65,7 @@ import { container, opsDeps } from "@/server/container";
 import { whereabouts, type Whereabouts } from "@/server/moves";
 import { portfolioToday } from "@/server/portfolio-day";
 import { HttpProblem } from "@/server/errors";
+import { textOf } from "@/server/fields";
 import { dayMonth, exactMoney } from "@/lib/format";
 import { groupSellReasons } from "./sell-reasons";
 
@@ -182,6 +186,8 @@ export interface ReservationView {
     charge: boolean;
     invoice: boolean;
     split: boolean;
+    /** Write a note, or down when they come. */
+    note: boolean;
   };
 }
 
@@ -226,6 +232,7 @@ export const loadReservation = withPermission<[string], ReservationView>(
         charge: may("charge:create"),
         invoice: may("invoice:issue"),
         split: may("folio:update"),
+        note: may("note:create"),
       },
     };
   },
@@ -253,15 +260,21 @@ async function unitsOf(
 }
 
 /** Guest PII: permission-checked and audited per view (spec 08 §8.2). */
+export type GuestContactDetails = NonNullable<
+  Awaited<ReturnType<DrizzleReservationRepository["guestPii"]>>
+> &
+  GuestHome;
+
 export const revealGuestPii = withPermission<
   [{ bookingId: string; guestId: string }],
-  { name: string; surname: string; email: string | null; phone: string | null } | null
+  GuestContactDetails | null
 >(
   "booking:read_pii",
   { scope: "organization", subject: (i) => ({ kind: "guest", id: i.guestId }) },
-  async (ctx, { guestId }) => {
-    const c = await container();
-    return reservations(ctx, c).guestPii(guestId);
+  async (ctx, { bookingId, guestId }) => {
+    const repo = reservations(ctx, await container());
+    const guest = await repo.guestPii(guestId);
+    return guest && { ...guest, ...(await repo.guestHome(bookingId)) };
   },
 );
 
@@ -361,21 +374,64 @@ export const acknowledgeAction = withPermission<[FormData], void>(
   },
 );
 
+/**
+ * What anybody who works with bookings may note down on one, whoever may change it: a guest says to
+ * whoever answers the phone when they come. The words stay out of the log, which is never erased.
+ */
+const aboutBooking = {
+  ...bookingScope,
+  subject: (fd: FormData) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+  redact: ["body"],
+};
+
 export const addNoteAction = withPermission<[FormData], void>(
   "note:create",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
-  },
+  aboutBooking,
   async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
-      subjectType: "booking",
-      subjectId: String(fd.get("bookingId")),
-      body: String(fd.get("body")),
-      authorId: ctx.userId,
-      pinned: fd.get("pinned") === "on",
-    });
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const body = textOf(fd, "body");
+    if (body)
+      await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
+        subjectType: "booking",
+        subjectId: bookingId,
+        body,
+        authorId: ctx.userId,
+        pinned: fd.get("pinned") === "on",
+        readers: fd.get("cleaners") === "on" ? "cleaners" : "staff",
+      });
+    revalidatePath(`/reservations/${bookingId}`);
+  },
+);
+
+export const removeNoteAction = withPermission<[FormData], void>(
+  "note:create",
+  aboutBooking,
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).removeNote(
+      "booking",
+      bookingId,
+      String(fd.get("noteId")),
+    );
+    revalidatePath(`/reservations/${bookingId}`);
+  },
+);
+
+/** When the guest is expected, as somebody here was told (spec 05 BK-12); empty when nobody knows. */
+export const setArrivalHourAction = withPermission<[FormData], { error?: string }>(
+  "note:create",
+  aboutBooking,
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const typed = String(fd.get("arrivalHour") ?? "").trim();
+    const hour = timeOfDay(typed);
+    if (typed && !hour) {
+      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.arrival" });
+      return { error: t("unreadable") };
+    }
+    await saveArrivalHour(ctx.tx, bookingId, hour);
+    revalidatePath(`/reservations/${bookingId}`);
+    return {};
   },
 );
 
@@ -779,6 +835,11 @@ const staffSchema = z.object({
   payment: z.enum(["plan", "later", "card", "cash", "bank_transfer"]).default("later"),
   /** What was received, in major units, when it is not the whole price. */
   received: z.string().optional(),
+  expectedAt: z
+    .string()
+    .refine((v) => v.trim() === "" || timeOfDay(v) !== null)
+    .optional(),
+  askedFor: z.string().optional(),
   note: z.string().optional(),
   source: z.enum(["staff", "phone", "walk_in", "direct"]).default("staff"),
 });
@@ -854,7 +915,7 @@ export const createStaffBookingAction = withPermission<
     scope: "property",
     resolveScope: (_p, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
     subject: () => ({ kind: "booking", id: "new" }),
-    redact: ["email", "phone", "fullName", "name", "surname", "note"],
+    redact: ["email", "phone", "fullName", "name", "surname", "askedFor", "note"],
   },
   async (ctx, _prev, fd) => {
     const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });

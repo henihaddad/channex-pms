@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 import Link from "@/components/link";
 import { LinkedText } from "@/components/linked-text";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -15,7 +15,6 @@ import {
 import {
   Button,
   Card,
-  Checkbox,
   Chip,
   ConfirmSubmit,
   Description,
@@ -27,8 +26,10 @@ import {
   buttonClasses,
 } from "@/components/ui";
 import {
+  asWritten,
   clock,
   day,
+  dayInText,
   dayMonth,
   dayThere,
   dotted,
@@ -45,7 +46,6 @@ import { guard } from "@/server/guard";
 import { sendReplyAction, writeToGuestAction } from "../../inbox/inbox.actions";
 import {
   acknowledgeAction,
-  addNoteAction,
   autoAssignAction,
   cancelDirectBookingAction,
   loadBookingConversation,
@@ -56,10 +56,14 @@ import {
   type BookingConversation,
 } from "../reservations.actions";
 import { StatusChip, partyWords } from "../words";
+import { ExpectedArrival } from "./arrival";
 import { EndStayForm, type EndingWords } from "./end-stay";
 import { FolioOperations } from "./folio";
 import { MoneyCard } from "./money-card";
+import { Notes } from "./notes";
 import { PriceLines } from "./price-lines";
+import { cancellingWords } from "./terms";
+import { Wishes } from "./wishes";
 import { ClashNote, MovedNoteCard } from "./move/notes";
 import { placeName } from "@/lib/place-name";
 import {
@@ -198,6 +202,12 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           ev.fromMinor !== null && t("tl.was", { value: cur(ev.fromMinor) }),
         ),
       ];
+    if (ev.kind === "arrival_changed")
+      return [
+        t("tl.arrivalChanged", { time: ev.to }),
+        dotted(locale, by, when(at), ev.from && t("tl.was", { value: ev.from })),
+      ];
+    if (ev.kind === "wishes_changed") return [t("tl.wishesChanged"), dotted(locale, by, when(at))];
     return [t("tl.updated"), dotted(locale, by, when(at))];
   };
   const eventBy = (e: (typeof d.events)[number]) => {
@@ -291,7 +301,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   });
   const disabledBtn = buttonClasses("secondary", "md", "cursor-not-allowed opacity-50", true);
   const open = v.open;
-  const tile = (label: string, value: string, sub: string) => (
+  // what they said stays open to change until they are here
+  const awaited = d.status !== "cancelled" && Boolean(expectedRoom) && d.departureDate >= v.today;
+  const cancelsThere = cancellingWords(d.terms.cancelling, v.today, {
+    say: (key, values) => t(`terms.${key}`, values),
+    cash: (minor) => exactMoney(minor, d.currency, locale),
+    on: (iso) => dayInText(iso, locale),
+  });
+  const tile = (label: string, value: string, sub: string, more?: ReactNode) => (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-4">
       <span className="text-xs font-semibold text-muted">{label}</span>
       <strong
@@ -305,6 +322,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         {value}
       </strong>
       <span className="text-xs text-muted">{sub}</span>
+      {more}
     </div>
   );
 
@@ -403,6 +421,28 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     t("tiles.checkIn"),
                     day(d.arrivalDate, locale).split(" ").slice(0, 2).join(" "),
                     t("tiles.from", { time: d.checkInTime }),
+                    d.arrivalHour || (awaited && v.can.note) ? (
+                      <ExpectedArrival
+                        bookingId={d.id}
+                        propertyId={d.propertyId}
+                        hour={d.arrivalHour}
+                        can={awaited && v.can.note}
+                        words={{
+                          expected: t("arrival.expected", { time: d.arrivalHour ?? "" }),
+                          early:
+                            awaited && d.arrivalHour && d.arrivalHour < d.checkInTime
+                              ? t("arrival.early")
+                              : null,
+                          ask: t("arrival.ask"),
+                          change: t("arrival.change"),
+                          label: t("arrival.label"),
+                          save: t("arrival.save"),
+                          saving: t("arrival.saving"),
+                          cancel: t("arrival.cancel"),
+                          saved: t("arrival.saved"),
+                        }}
+                      />
+                    ) : null,
                   )}
                   {tile(
                     t("tiles.checkOut"),
@@ -451,6 +491,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   />
                 </div>
               </div>
+              <Wishes
+                wishes={d.wishes}
+                name={firstName}
+                bookingId={d.id}
+                propertyId={d.propertyId}
+                told={v.notes.some((n) => n.readers === "cleaners")}
+                canTell={v.can.note && d.status !== "cancelled" && d.departureDate >= v.today}
+                t={t}
+              />
             </div>
           </Card>
 
@@ -562,7 +611,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                           : "self-end bg-accent text-accent-foreground",
                       )}
                     >
-                      <p className="wrap-break-word whitespace-pre-wrap">
+                      <p className="as-written wrap-break-word whitespace-pre-wrap">
                         <LinkedText>{m.body}</LinkedText>
                       </p>
                       <p
@@ -708,6 +757,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 </div>
               ))}
             </div>
+            {d.terms.meals.length > 0 ? (
+              <p className="mt-2 text-xs text-muted" data-testid="meals">
+                {t("terms.meals", { channel, text: asWritten(locale, d.terms.meals.join(" ")) })}
+              </p>
+            ) : null}
             {v.credentials.length > 0 ? (
               <div className="mt-2 border-t border-border pt-3 text-sm">
                 <p className="mb-1 font-semibold">{t("access")}</p>
@@ -745,35 +799,17 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             ) : null}
           </Card>
 
-          <Card title={t("notes")} className="max-lg:order-8">
-            {v.notes.length > 0 ? (
-              <ul className="mb-3 flex flex-col gap-2 text-sm">
-                {v.notes.map((n) => (
-                  <li key={n.id} className="flex items-start gap-2">
-                    {n.pinned ? (
-                      <Chip size="sm" color="warning">
-                        {t("pinned")}
-                      </Chip>
-                    ) : null}
-                    <span className="flex-1">{n.body}</span>
-                    <span className="text-xs text-muted">{when(n.createdAt)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <form action={addNoteAction} className="flex flex-wrap items-center gap-2">
-              {hidden()}
-              <Input
-                name="body"
-                required
-                placeholder={t("addNote")}
-                aria-label={t("addNote")}
-                className="min-w-48 flex-1"
-              />
-              <Checkbox name="pinned">{t("pin")}</Checkbox>
-              <SubmitButton variant="secondary">{t("saveNote")}</SubmitButton>
-            </form>
-          </Card>
+          {v.notes.length > 0 || v.can.note ? (
+            <Notes
+              notes={v.notes}
+              bookingId={d.id}
+              propertyId={d.propertyId}
+              can={v.can.note}
+              when={when}
+              t={t}
+              className="max-lg:order-8"
+            />
+          ) : null}
         </div>
 
         {/* ------------------------------------------------ side column */}
@@ -811,11 +847,16 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 <GuestContact
                   bookingId={d.id}
                   guestId={d.guest.id}
-                  hasEmail={d.guest.hasEmail}
-                  hasPhone={d.guest.hasPhone}
+                  has={{
+                    email: d.guest.hasEmail,
+                    phone: d.guest.hasPhone,
+                    address: d.guest.hasAddress,
+                  }}
                   labels={{
                     email: t("guestCard.email"),
                     phone: t("guestCard.phone"),
+                    address: t("guestCard.address"),
+                    company: t("guestCard.company"),
                     onFile: t("guestCard.onFile"),
                     none: "—",
                     reveal: t("guestCard.show"),
@@ -831,9 +872,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               <dd>
                 {form.kind === "done" ? (
                   <Chip color="success" size="sm">
-                    {d.preCheckin?.arrivalTime
-                      ? t("guestCard.formDoneAt", { time: d.preCheckin.arrivalTime })
-                      : t("guestCard.formDone")}
+                    {t("guestCard.formDone")}
                   </Chip>
                 ) : form.kind === "missing_guests" ? (
                   <Chip color="warning" size="sm">
@@ -972,6 +1011,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               {open.cancel ? (
                 <Description id="cancel-effects">
                   {direct ? t("cancelSideEffects") : t("actions.otaCancel", { channel })}
+                  {!direct && cancelsThere ? (
+                    <span className="mt-1 block" data-testid="cancelling-there">
+                      {cancelsThere}
+                    </span>
+                  ) : null}
                 </Description>
               ) : null}
             </div>

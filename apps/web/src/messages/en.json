@@ -423,7 +423,8 @@
         "done": "Clean"
       },
       "sameAsLastWeek": "Same as last {weekday}",
-      "direct": "Direct"
+      "direct": "Direct",
+      "asksFor": "Asks for: {list}"
     },
     "urgent": "Urgent:"
   },
@@ -2045,8 +2046,9 @@
       "openPortal": "Open as the guest",
       "form": "Online check-in",
       "formDone": "Done",
-      "formDoneAt": "Done · arrives {time}",
-      "formNotStarted": "Not started"
+      "formNotStarted": "Not started",
+      "address": "Address",
+      "company": "Company"
     },
     "instrument": {
       "expires": "expires {expiry}",
@@ -2097,7 +2099,9 @@
       "deposit_left": "Deposit of {amount} left",
       "deposit_kept": "{amount} of the deposit kept",
       "deposit_back": "Deposit of {amount} given back",
-      "card_refused": "{amount} refused by the bank"
+      "card_refused": "{amount} refused by the bank",
+      "arrivalChanged": "Expected at {time}",
+      "wishesChanged": "Asks for something else"
     },
     "turnover": {
       "title": "Turnover",
@@ -2190,7 +2194,10 @@
       "onArrival": "On arrival",
       "deposit": "Damage deposit",
       "paid": "Already paid",
-      "stillOpen": "Still to pay"
+      "stillOpen": "Still to pay",
+      "expectedAt": "Arrives about",
+      "askedFor": "Asks for",
+      "askedForHint": "A cot, a quiet room… one per line"
     },
     "checkin": {
       "title": "Online check-in",
@@ -2256,7 +2263,9 @@
         "export": "Registration export",
         "exportValue": "A CSV of the named guests for the next seven days; filing with SEF or Alloggiati is not connected."
       },
-      "reminderBody": "Hi {name}, before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}"
+      "reminderBody": "Hi {name}, before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}",
+      "expectedOn": "{day}, about {time}",
+      "asksFor": "Asks for: {list}"
     },
     "errors": {
       "checkFields": "Check the fields marked below.",
@@ -2279,7 +2288,8 @@
         "email": "Check the email address.",
         "payment": "Pick how the guest paid.",
         "source": "Pick where the reservation came from.",
-        "other": "Check this field."
+        "other": "Check this field.",
+        "expectedAt": "Write a time, such as 21:30, or leave it empty."
       },
       "fee": "Enter an amount from 0 to {most}.",
       "stayOver": "This stay is over, so its dates stay as they are."
@@ -2446,7 +2456,50 @@
       "marked": "Marked as a no-show.",
       "marking": "Saving…"
     },
-    "direct": "Direct"
+    "direct": "Direct",
+    "arrival": {
+      "expected": "Arrives about {time}",
+      "early": "before check-in opens",
+      "ask": "When do they arrive?",
+      "change": "Change",
+      "label": "Expected arrival time",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saved": "Arrival time saved.",
+      "unreadable": "Write a time, such as 21:30."
+    },
+    "wishes": {
+      "title": "What {name} asked for",
+      "whenBooking": "When booking",
+      "onForm": "On the arrival form",
+      "tell": "Tell the cleaners",
+      "what": "What the cleaners need to know",
+      "whatHint": "It stands on their task before {name} arrives and after the stay. Leave out phone numbers and anything private.",
+      "send": "Put it on their task",
+      "told": "The cleaners see a note about this stay on their task.",
+      "toNotes": "See the notes"
+    },
+    "noteCard": {
+      "cleanersSee": "Cleaners see this",
+      "forCleaners": "Show it to the cleaners",
+      "remove": "Remove",
+      "removeNamed": "Remove the note “{note}”",
+      "removeTitle": "Remove this note?",
+      "removeConfirm": "Remove note",
+      "removeKeep": "Keep it"
+    },
+    "terms": {
+      "meals": "Meals, in the words of {channel}: {text}",
+      "promotions": "Booked on {channel} with {list}, which can make it cheaper than your calendar.",
+      "aboutPayment": "{channel} about the payment: {text}",
+      "cancelling": "What cancelling costs the guest there: {steps}.",
+      "freeUntil": "nothing until {date}",
+      "costsUntil": "{amount} until {date}",
+      "free": "nothing",
+      "costs": "{amount}",
+      "then": "{first}, then {next}"
+    }
   },
   "operations": {
     "title": "Turnover board",
@@ -2647,7 +2700,10 @@
       },
       "tabIssues": "Issues",
       "tabTeam": "Crews & checklists",
-      "restock": "Restock: {items}"
+      "restock": "Restock: {items}",
+      "expected": "next guests about {time}",
+      "told": "For the cleaner: {note}",
+      "nextOn": "next guests {day}"
     },
     "errors": {
       "unit": "Choose a unit from the list, then try again.",
@@ -2672,7 +2728,7 @@
     "noTasks": "Nothing assigned to you this day.",
     "progress": "{done} of {total} done",
     "sameDay": "same day",
-    "nextArrives": "next guest arrives {time}",
+    "nextArrives": "next check-in from {time}",
     "navigate": "Directions",
     "note": "Note",
     "accept": "Accept",
@@ -2721,7 +2777,11 @@
       "taskGone": "This task was removed by the office.",
       "notYours": "This task is assigned to someone else now.",
       "checklist": "Still to do: {items}."
-    }
+    },
+    "nextExpected": "next guests about {time}",
+    "tellsNext": "For the next guests",
+    "tellsLast": "About the guests who leave",
+    "nextOn": "next guests {day}"
   },
   "inbox": {
     "title": "Inbox",
@@ -3072,7 +3132,9 @@
       "daysAgo": "{n} days ago"
     },
     "automationPayments": "Payments",
-    "direct": "Direct"
+    "direct": "Direct",
+    "arrivesAbout": "arrives about {time}",
+    "asksFor": "Asks for: {list}"
   },
   "owners": {
     "title": "Owners",
@@ -3772,7 +3834,7 @@
     "houseManual": "Arrival instructions and house manual",
     "preCheckin": "Online check-in",
     "arrivalTime": "Arrival time",
-    "preferences": "Preferences",
+    "preferences": "Anything we should prepare?",
     "guests": "Guests travelling",
     "savePreCheckin": "Save details",
     "saving": "Saving…",
@@ -3913,7 +3975,9 @@
     "addAnother": "Add another",
     "addAnotherNamed": "Add another {extra}",
     "checkOutWhen": "{date}, by {time}.",
-    "cancelThere": "You booked this stay on {channel}. To cancel it, go to {channel}: we hear of it from there."
+    "cancelThere": "You booked this stay on {channel}. To cancel it, go to {channel}: we hear of it from there.",
+    "preferencesHint": "A cot, an extra bed, an allergy…",
+    "askedWhenBooking": "We know what you asked for when booking: {list}"
   },
   "engine": {
     "title": "Booking site",

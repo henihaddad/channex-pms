@@ -233,7 +233,7 @@ export default async function GuestPayPage({
 
         {options.length > 0 && m.howToPay ? (
           <Panel title={tb("howToPay")} data-testid="how-to-pay">
-            <p className="text-sm whitespace-pre-line">{m.howToPay}</p>
+            <p className="as-written text-sm whitespace-pre-line">{m.howToPay}</p>
           </Panel>
         ) : null}
 

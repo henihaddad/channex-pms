@@ -1,4 +1,6 @@
 import type { BookingRevisionPayload } from "../connectivity/port.js";
+import { maskCardNumbers } from "../shared/card-number.js";
+import { roomTerms, toldWhenBooking, whereFrom, type Told } from "./told.js";
 
 type Room = BookingRevisionPayload["rooms"][number];
 
@@ -8,15 +10,16 @@ type Room = BookingRevisionPayload["rooms"][number];
  */
 export type StoredRevision = Omit<
   BookingRevisionPayload,
-  "customer" | "guarantee" | "raw" | "rooms"
+  "customer" | "wishes" | "guarantee" | "raw" | "rooms"
 > & { rooms: Array<Omit<Room, "guests">> };
 
 /**
- * What of a revision is kept in the open. The guest stands, sealed, on `guest`; the card on
- * `payment_instrument`, which is emptied a month after the stay (PCI-4).
+ * What of a revision is kept in the open. The guest stands, sealed, on `guest`; what they asked for
+ * and where they live on `booking`, sealed too; the card on `payment_instrument`, which is emptied a
+ * month after the stay (PCI-4).
  */
 export function withoutGuest(rev: StoredRevision | BookingRevisionPayload): StoredRevision {
-  const { customer, guarantee, raw, rooms, ...stay } = rev as BookingRevisionPayload;
+  const { customer, wishes, guarantee, raw, rooms, ...stay } = rev as BookingRevisionPayload;
   return { ...stay, rooms: rooms.map(({ guests, ...room }) => room) };
 }
 
@@ -40,45 +43,72 @@ const object = (v: unknown): Record<string, unknown> =>
 
 /**
  * The channel's message as it is sealed and kept for a dispute: all of it but the card, which has to
- * be forgotten sooner. A booking made here came with no message.
+ * be forgotten sooner, also where somebody typed it into a wish. A booking made here came with no
+ * message.
  */
 export function withoutCard(raw: unknown): unknown {
   const message = object(raw);
+  if (!("attributes" in message)) return null;
   const { guarantee, ...attributes } = object(message.attributes);
-  return "attributes" in message ? { ...message, attributes } : null;
+  const { notes, rooms } = attributes;
+  return {
+    ...message,
+    attributes: {
+      ...attributes,
+      ...(typeof notes === "string" ? { notes: maskCardNumbers(notes) } : {}),
+      ...(Array.isArray(rooms) ? { rooms: rooms.map(withoutTypedCard) } : {}),
+    },
+  };
+}
+
+function withoutTypedCard(room: unknown): unknown {
+  const r = object(room);
+  const { free_text: text, room_remarks: remarks } = object(r.meta);
+  const typed = {
+    ...(typeof text === "string" ? { free_text: maskCardNumbers(text) } : {}),
+    ...(Array.isArray(remarks)
+      ? {
+          room_remarks: remarks.map((x: unknown) =>
+            typeof x === "string" ? maskCardNumbers(x) : x,
+          ),
+        }
+      : {}),
+  };
+  return Object.keys(typed).length > 0 ? { ...r, meta: { ...object(r.meta), ...typed } } : room;
 }
 
 /**
- * A row from before the history was kept without names, made like one written today. The channel's
- * own codes of its rooms and rates were only in its message then; they say what an unmapped
- * booking is about, so they stay readable.
+ * A row from before the history was kept without names, made like one written today. On which terms
+ * the channel sold its rooms was only in its message then; it names nobody and says what an unmapped
+ * booking is about, so it stays readable. What the guest said and where they live stood nowhere
+ * else either: it comes along for the booking.
  */
 export function asKeptToday(
   normalised: StoredRevision | BookingRevisionPayload,
   raw: unknown,
-): { normalised: StoredRevision; message: unknown } {
+): {
+  normalised: StoredRevision;
+  message: unknown;
+  told: Told;
+  home: ReturnType<typeof whereFrom>;
+} {
   const kept = withoutGuest(normalised);
-  const rooms = object(object(raw).attributes).rooms;
-  const codes = Array.isArray(rooms) ? rooms.map((r) => channelCodes(object(r).meta)) : [];
+  const attributes = object(object(raw).attributes);
+  const told = toldWhenBooking(attributes);
+  const terms = Array.isArray(attributes.rooms)
+    ? attributes.rooms.map((r) => roomTerms(object(r).meta, kept.currency))
+    : [];
   return {
     normalised: {
+      ...(told.arrivalHour ? { arrivalHour: told.arrivalHour } : {}),
       ...kept,
       rooms: kept.rooms.map((room, i) => {
-        const meta = { ...codes[i], ...room.meta };
+        const meta = { ...terms[i], ...room.meta };
         return Object.keys(meta).length > 0 ? { ...room, meta } : room;
       }),
     },
     message: withoutCard(raw),
-  };
-}
-
-/** What the channel calls the room and the rate it sold (docs: Bookings Collection › Booking Room). */
-export function channelCodes(meta: unknown): { roomTypeCode?: string; ratePlanCode?: string } {
-  const { room_type_code: room, rate_plan_code: rate } = object(meta);
-  const said = (v: unknown): v is string | number =>
-    typeof v === "number" || (typeof v === "string" && v !== "");
-  return {
-    ...(said(room) ? { roomTypeCode: String(room) } : {}),
-    ...(said(rate) ? { ratePlanCode: String(rate) } : {}),
+    told,
+    home: whereFrom(object(attributes.customer)),
   };
 }

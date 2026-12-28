@@ -228,7 +228,7 @@ export default async function PropertyBookingPage({
               {facts ? <p className="mt-2 text-[15px] text-muted">{facts}</p> : null}
             </div>
             {p.settings.description ? (
-              <p className="max-w-[640px] text-base leading-relaxed whitespace-pre-line">
+              <p className="as-written max-w-[640px] text-base leading-relaxed whitespace-pre-line">
                 {p.settings.description}
               </p>
             ) : null}

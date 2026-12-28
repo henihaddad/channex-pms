@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { timeOfDay } from "@pms/core";
 import { DrizzleBookingEngineRepository } from "@pms/db";
 import { addGuestExtra, guestCancel, guestMessage } from "@pms/jobs";
 import { engineDeps } from "@/server/booking-engine";
@@ -21,12 +22,16 @@ export const savePreCheckinAction = withGuestSession<[FormData], void>(async (ct
       const [name = "", ...rest] = l.split(" ");
       return { name, surname: rest.join(" ") };
     });
+  const time = str(fd, "arrivalTime");
+  const arrivalTime = timeOfDay(time);
   await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).savePreCheckin(
     ctx.bookingId,
     {
-      arrivalTime: str(fd, "arrivalTime") || null,
+      arrivalTime,
       idDocumentRef: null,
-      preferences: str(fd, "preferences") || null,
+      // an old browser lets them write "after midnight": no time, and still something they said
+      preferences:
+        [arrivalTime ? "" : time, str(fd, "preferences")].filter(Boolean).join("\n") || null,
       guests,
     },
   );

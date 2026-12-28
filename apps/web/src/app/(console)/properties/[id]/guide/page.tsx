@@ -316,7 +316,7 @@ export default async function GuidePage({
                     </dl>
                   ) : null}
                   {section?.body ? (
-                    <p className="mt-3 text-sm leading-relaxed whitespace-pre-line">
+                    <p className="as-written mt-3 text-sm leading-relaxed whitespace-pre-line">
                       {section.body}
                     </p>
                   ) : null}

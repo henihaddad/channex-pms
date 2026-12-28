@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { doubleBookings, type RoomTypePart, type SharedType, byText } from "@pms/core";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 import { BOOKED_AT_ISO } from "./booked-at.js";
@@ -425,6 +425,17 @@ export const ROOMS_IN = sql`rooms_in as materialized (select coalesce(jsonb_obje
 export const roomsIn = (roomTypeId: string) =>
   sql`coalesce(((select n from rooms_in)->>(${sql.raw(roomTypeId)}::text))::int, 1)`;
 
+/**
+ * A number per listing and day (`property_id`, `date`, `n`) as one value, to look a day up with
+ * `onDay`. Joined instead, the database adds all of them up again for every day of every listing:
+ * under row level security it expects one row where there are thousands.
+ */
+export const byDay = (name: string, rows: SQL) =>
+  sql`${sql.raw(name)} as materialized (select jsonb_object_agg(x.property_id || ' ' || x.date, x.n) as by_day from (${rows}) x)`;
+/** What `byDay` holds for the listing and day of this row; 0 when it holds nothing. */
+export const onDay = (name: string, row: string) =>
+  sql`coalesce(((select by_day from ${sql.raw(name)})->>(${sql.raw(row)}.property_id || ' ' || ${sql.raw(row)}.date))::bigint, 0)`;
+
 /** Reasons a closed unit is not a room to sell; an owner in their own flat is (spec 11 §11.1). */
 const REPAIRS = sql`('maintenance', 'renovation')`;
 
@@ -452,14 +463,20 @@ export const roomsPerNight = (o: {
     from unit_block b left join whole w on w.id = b.room_type_id
       cross join lateral generate_series(greatest(b.date_from, ${o.from}::date), least(b.date_to - 1, ${o.to}::date), interval '1 day') g
     where b.property_id in (select id from asked) and b.reduces_availability and b.cancelled_at is null and b.date_from <= ${o.to} and b.date_to > ${o.from}),
-  closed as (select property_id, date, count(distinct unit) as n from blocked where rooms is null ${o.closed === "all" ? sql`` : sql`and repair`} group by 1, 2),
-  taken as (select a.property_id, a.date, sum(a.taken) as n from availability_day a
-    where a.taken > 0 and a.property_id in (select id from asked) and a.date between ${o.from} and ${o.to} and a.room_type_id not in (select id from whole) group by 1, 2),
-  own as (select property_id, date, sum(rooms) as n from (
+  ${byDay("closed", sql`select property_id, date, count(distinct unit) as n from blocked where rooms is null ${o.closed === "all" ? sql`` : sql`and repair`} group by 1, 2`)},
+  ${byDay(
+    "taken",
+    sql`select a.property_id, a.date, sum(a.taken) as n from availability_day a
+    where a.taken > 0 and a.property_id in (select id from asked) and a.date between ${o.from} and ${o.to} and a.room_type_id not in (select id from whole) group by 1, 2`,
+  )},
+  ${byDay(
+    "own",
+    sql`select property_id, date, sum(rooms) as n from (
       select d.property_id, d.date, w.rooms from booking_room_day d join whole w on w.id = d.room_type_id
         where d.property_id in (select id from asked) and d.status = 'confirmed' and d.date between ${o.from} and ${o.to}
       ${o.closed === "all" ? sql`` : sql`union all select property_id, date, rooms from blocked where rooms is not null and not repair`}
-    ) x group by 1, 2),
+    ) y group by 1, 2`,
+  )},
   rooms as (select t.property_id, t.date,
-      greatest(0, t.n - coalesce(c.n, 0) - greatest(0, coalesce(k.n, 0) - coalesce(o.n, 0)))::int as available
-    from there t left join closed c using (property_id, date) left join taken k using (property_id, date) left join own o using (property_id, date))`;
+      greatest(0, t.n - ${onDay("closed", "t")} - greatest(0, ${onDay("taken", "t")} - ${onDay("own", "t")}))::int as available
+    from there t)`;

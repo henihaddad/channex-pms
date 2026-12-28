@@ -281,6 +281,8 @@ beforeAll(async () => {
   const coming = await book("2026-12-04T09:00:00Z", guesthouse, "2026-12-31", [16_000, 16_000], {
     guest: GUESTS[1]!,
     otaName: "Booking.com",
+    // whoever may not read names does not read them in a wish either
+    told: { wishes: ["High chair for little Ricci", "late arrival"] },
   });
   clock.set("2026-12-10T09:00:00Z");
 
@@ -579,6 +581,7 @@ describe("the report catalogue", () => {
         2,
         "2027-01-02",
         "18:30",
+        "High chair for little Ricci; late arrival",
         "booking_com",
         expect.stringMatching(/^OTA-/) as unknown as string,
         "expected",

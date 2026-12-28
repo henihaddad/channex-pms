@@ -468,6 +468,26 @@ flowchart TD
   "Verify now" (CX-8). What was found raises `bookings_taken_elsewhere`, which counts further ones
   and closes itself after seven days without another. Personas: the owner-operator and the
   reservations agent ([02](./02-personas-and-rbac.md)).
+- **BK-12 What the guest said is not lost.** A booking carries more than rooms and prices, and all of
+  it is kept with the reservation. Personas: the reservations agent, the operations coordinator and
+  the owner-operator who answers at the door.
+  - *When they come* (`arrival_hour`) and *what they ask for* (`notes`; Booking.com's `room_remarks`
+    and Expedia's `bed_preferences`, `smoking_preferences` and `free_text` on the room), a wish per
+    line, once each. A field that only holds "." is empty. Airbnb writes its own accounts into
+    `notes` ("Listing Base Price: 300.00"); those lines are figures, not wishes. A card number typed
+    into a wish, a message or the arrival form is masked before it is stored.
+  - *Where they live and for which company they travel* (`customer.address`, `zip`, `city`,
+    `company` with its number).
+  - *What they bought* (on each room's `meta`): the meals (`meal_plan`), the promotions that made it
+    cheaper than the calendar (`promotion`, `days_breakdown`), what cancelling costs them from which
+    day on (`cancel_penalties`; nothing is shown when one of the rooms does not say), and what the
+    channel tells the property about its money (`payment_instruction`).
+
+  A revision that does not say it again takes nothing away, and one that only repeats its old arrival
+  time does not undo what the guest or somebody here has said since; a new time or new wishes are a
+  change like any other and stand in the timeline. The time is `booking.arrival_hour`; wishes and
+  address are sealed (`wishes_enc`, `address_enc`). A booking made here or on the booking site fills
+  the same places. Where it is shown: [08 OPS-9](./08-operations-and-turnover.md#86-the-turnover-board).
 
 ## 5.7 Unmapped bookings
 

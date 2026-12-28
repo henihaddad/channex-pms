@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ThrottleError, TransientError } from "@pms/core";
+import {
+  roomTerms,
+  ThrottleError,
+  toldWhenBooking,
+  TransientError,
+  whereFrom,
+  type BookingRevisionPayload,
+} from "@pms/core";
 import { FakeProvider } from "./fake-provider.js";
 
 const meta = { dedupeKey: "k", requestId: "r" };
@@ -52,6 +59,40 @@ describe("FakeProvider", () => {
       revs.slice(1).map((r) => r.bookingId),
     );
     expect(rest.nextCursor).toBeUndefined();
+  });
+
+  it("writes a booking as Channex does: read again, it says the same (BK-12)", () => {
+    const fake = new FakeProvider();
+    const guest = {
+      ...{ name: "Ines", surname: "Marques", email: "ines@example.com" },
+      address: { line: "Rua do Sol 5", postcode: "4000-123", city: "Porto" },
+      company: { name: "Marques Lda", number: "PT501", numberKind: "VAT" },
+    };
+    const terms: BookingRevisionPayload["rooms"][number]["meta"] = {
+      ...{ mealPlan: "Breakfast included", promotions: ["genius rate", "Early booker"] },
+      ...{ paymentInstruction: "Hotel Collects Payment", roomTypeCode: "77", ratePlanCode: "9" },
+      cancelling: [
+        { from: "2026-09-01", amountMinor: 0 },
+        { from: "2026-09-28", amountMinor: 12_345 },
+      ],
+    };
+    const told = { arrivalHour: "22:00", wishes: ["A quiet room", "A cot"] };
+    const rev = fake.emitBooking({
+      ...{ propertyId: "p", roomTypeId: "rt", ratePlanId: "rp", currency: "KWD" },
+      ...{ arrivalDate: "2026-10-01", departureDate: "2026-10-02", days: { "2026-10-01": 12_345 } },
+      ...{ guest, told, terms },
+    });
+    const { attributes } = rev.raw as {
+      attributes: { customer: Record<string, unknown>; rooms: Array<{ meta: unknown }> };
+    };
+    expect(toldWhenBooking(attributes)).toEqual(told);
+    expect(whereFrom(attributes.customer)).toEqual({
+      ...{ address: guest.address, company: guest.company },
+    });
+    expect(roomTerms(attributes.rooms[0]!.meta, "KWD")).toEqual(terms);
+    // a change says it all again, unless the channel leaves it out this time
+    expect(fake.modifyBooking(rev.bookingId, {})).toMatchObject(told);
+    expect(fake.modifyBooking(rev.bookingId, { told: {} })).not.toHaveProperty("wishes");
   });
 
   it("makes another property for another request, unless the answer to it was lost", async () => {

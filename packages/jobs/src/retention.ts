@@ -4,6 +4,7 @@ import {
   DrizzleBookingRepository,
   DrizzleMessagingRepository,
   rawRows,
+  sealOldForms,
   sql,
   trimOldWebhooks,
   withoutTenant,
@@ -37,7 +38,7 @@ export interface Purged {
   events: number;
   exports: number;
   holds: number;
-  /** Rows from before 0040 that named somebody in the open and no longer do. */
+  /** Rows from before 0041 with a guest's name or words in the open, which are sealed now. */
   sealed: number;
 }
 
@@ -130,7 +131,7 @@ async function inParts(
   }
 }
 
-/** What named a guest in the open before 0040, and how a part of it is made like what is written now. */
+/** What a guest said or who they are, in the open before 0041, and how a part of it is made like today's. */
 const WRITTEN_BEFORE: ReadonlyArray<{
   /** The organizations that have any. */
   whose: ReturnType<typeof sql>;
@@ -149,6 +150,10 @@ const WRITTEN_BEFORE: ReadonlyArray<{
     whose: sql`select distinct org_id from booking_request where details ? 'guestName'`,
     seal: (tx, orgId, crypto, limit) =>
       new DrizzleMessagingRepository(tx, orgId, crypto).sealOldRequests(limit),
+  },
+  {
+    whose: sql`select distinct org_id from pre_checkin where preferences is not null or arrival_time is not null`,
+    seal: (tx, _orgId, crypto, limit) => sealOldForms(tx, crypto, limit),
   },
 ];
 /** Rows in one transaction, and in one night: a large installation is done in a few of them. */

@@ -270,7 +270,13 @@ export interface DirectReservationInput {
   language?: string;
   /** Overrides the rate plan's price, minor units. */
   totalMinor?: number;
+  /** When the guest arrives, "HH:MM" on the property's clock. */
+  expectedAt?: string;
+  /** What the guest asked for, a wish per line. */
+  askedFor?: string;
   note?: string;
+  /** `plan`: the property's payment plan applies and the guest gets a link to pay what is due. */
+  payment?: "plan" | "later";
 }
 export interface ConversationSummary {
   id: string;
@@ -670,6 +676,20 @@ export function createClient(opts: ClientOptions) {
       get: (id: string) => call<Record<string, unknown>>("GET", `/api/v1/reservations/${id}`),
       create: (input: DirectReservationInput) =>
         call<{ reservationId: string; status: string }>("POST", "/api/v1/reservations", input),
+      /** Note when the guest arrives, "HH:MM"; null when nobody knows any more. */
+      expectAt: (id: string, propertyId: string, expectedAt: string | null) =>
+        call<{ reservationId: string; expectedAt: string | null }>(
+          "PUT",
+          `/api/v1/reservations/${id}/arrival-time`,
+          { propertyId, expectedAt },
+        ),
+      /** Leave a note the cleaners see on their task before and after this stay. */
+      tellCleaners: (id: string, propertyId: string, text: string) =>
+        call<{ reservationId: string; status: string }>(
+          "POST",
+          `/api/v1/reservations/${id}/cleaner-notes`,
+          { propertyId, text },
+        ),
       /** The fee is the cancellation policy's, unless `feeMinor` says another one (0: none). */
       cancel: (id: string, propertyId: string, terms: { feeMinor?: number } = {}) =>
         call<{ reservationId: string; status: string; cancellationFeeMinor: number }>(

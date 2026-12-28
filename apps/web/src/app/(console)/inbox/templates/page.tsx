@@ -46,7 +46,7 @@ export default async function TemplatesPage() {
                   </span>
                 ) : null}
               </p>
-              <p className="whitespace-pre-wrap text-xs text-muted">{tpl.body}</p>
+              <p className="as-written whitespace-pre-wrap text-xs text-muted">{tpl.body}</p>
               {tpl.warnings.length ? (
                 <p className="text-xs text-warning-soft-foreground" data-testid="promo-warning">
                   ⚠ {tpl.warnings.join("; ")}

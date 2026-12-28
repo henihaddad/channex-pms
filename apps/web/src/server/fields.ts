@@ -6,7 +6,11 @@ import { HttpProblem } from "./errors";
  * never taken for empty: "8o" in "lowest price" must not mean "no lowest price".
  */
 
-export const textOf = (fd: FormData, name: string): string => String(fd.get(name) ?? "").trim();
+/** What was typed. A form sends every line break as two characters; one is kept. */
+export const textOf = (fd: FormData, name: string): string =>
+  String(fd.get(name) ?? "")
+    .replaceAll("\r\n", "\n")
+    .trim();
 
 const refused = (code: string, field: string, title: string) =>
   new HttpProblem(422, code, title, undefined, { field });

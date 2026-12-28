@@ -423,7 +423,8 @@
         "done": "Propre"
       },
       "sameAsLastWeek": "Comme {weekday} dernier",
-      "direct": "Direct"
+      "direct": "Direct",
+      "asksFor": "Demande : {list}"
     },
     "urgent": "Urgent :"
   },
@@ -2045,8 +2046,9 @@
       "openPortal": "Ouvrir comme le voyageur",
       "form": "Enregistrement en ligne",
       "formDone": "Rempli",
-      "formDoneAt": "Rempli · arrive à {time}",
-      "formNotStarted": "Pas commencé"
+      "formNotStarted": "Pas commencé",
+      "address": "Adresse",
+      "company": "Société"
     },
     "instrument": {
       "expires": "expire {expiry}",
@@ -2097,7 +2099,9 @@
       "deposit_left": "Caution de {amount} déposée",
       "deposit_kept": "{amount} de la caution gardés",
       "deposit_back": "Caution de {amount} rendue",
-      "card_refused": "{amount} refusés par la banque"
+      "card_refused": "{amount} refusés par la banque",
+      "arrivalChanged": "Arrivée prévue à {time}",
+      "wishesChanged": "Demandes modifiées"
     },
     "turnover": {
       "title": "Ménage",
@@ -2190,7 +2194,10 @@
       "onArrival": "À l’arrivée",
       "deposit": "Caution",
       "paid": "Déjà payé",
-      "stillOpen": "Reste à payer"
+      "stillOpen": "Reste à payer",
+      "expectedAt": "Arrivée vers",
+      "askedFor": "Demandes",
+      "askedForHint": "Un lit bébé, une chambre calme… une par ligne"
     },
     "checkin": {
       "title": "Enregistrement en ligne",
@@ -2256,7 +2263,9 @@
         "export": "Export des déclarations",
         "exportValue": "Un CSV des voyageurs nommés pour les sept prochains jours ; la déclaration SEF ou Alloggiati n’est pas connectée."
       },
-      "reminderBody": "Bonjour {name}, avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}"
+      "reminderBody": "Bonjour {name}, avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}",
+      "expectedOn": "{day}, vers {time}",
+      "asksFor": "Demande : {list}"
     },
     "errors": {
       "checkFields": "Vérifiez les champs signalés ci-dessous.",
@@ -2279,7 +2288,8 @@
         "email": "Vérifiez l’adresse e-mail.",
         "payment": "Choisissez le mode de paiement.",
         "source": "Choisissez l’origine de la réservation.",
-        "other": "Vérifiez ce champ."
+        "other": "Vérifiez ce champ.",
+        "expectedAt": "Écrivez une heure, par exemple 21:30, ou laissez vide."
       },
       "fee": "Saisissez un montant entre 0 et {most}.",
       "stayOver": "Ce séjour est terminé : ses dates ne changent plus."
@@ -2446,7 +2456,50 @@
       "marked": "Non-présentation enregistrée.",
       "marking": "Enregistrement…"
     },
-    "direct": "Direct"
+    "direct": "Direct",
+    "arrival": {
+      "expected": "Arrivée vers {time}",
+      "early": "avant l’heure d’arrivée",
+      "ask": "À quelle heure ?",
+      "change": "Modifier",
+      "label": "Heure d’arrivée prévue",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "cancel": "Annuler",
+      "saved": "Heure d’arrivée enregistrée.",
+      "unreadable": "Écrivez une heure, par exemple 21:30."
+    },
+    "wishes": {
+      "title": "Demandes de {name}",
+      "whenBooking": "Lors de la réservation",
+      "onForm": "Sur la fiche d’arrivée",
+      "tell": "Transmettre à l’équipe de ménage",
+      "what": "Ce que l’équipe de ménage doit savoir",
+      "whatHint": "Visible sur leur tâche avant l’arrivée de {name} et après le séjour. Ne mettez ni numéro de téléphone ni détail privé.",
+      "send": "Ajouter à leur tâche",
+      "told": "L’équipe de ménage voit une note sur ce séjour dans sa tâche.",
+      "toNotes": "Voir les notes"
+    },
+    "noteCard": {
+      "cleanersSee": "Visible pour le ménage",
+      "forCleaners": "Montrer à l’équipe de ménage",
+      "remove": "Supprimer",
+      "removeNamed": "Supprimer la note « {note} »",
+      "removeTitle": "Supprimer cette note ?",
+      "removeConfirm": "Supprimer la note",
+      "removeKeep": "La garder"
+    },
+    "terms": {
+      "meals": "Repas, selon {channel} : {text}",
+      "promotions": "Réservé sur {channel} avec {list} : le prix peut être inférieur à celui de votre calendrier.",
+      "aboutPayment": "{channel} à propos du paiement : {text}",
+      "cancelling": "Ce que coûte une annulation au voyageur là-bas : {steps}.",
+      "freeUntil": "rien jusqu’au {date}",
+      "costsUntil": "{amount} jusqu’au {date}",
+      "free": "rien",
+      "costs": "{amount}",
+      "then": "{first}, puis {next}"
+    }
   },
   "operations": {
     "title": "Tableau des rotations",
@@ -2647,7 +2700,10 @@
       },
       "tabIssues": "Incidents",
       "tabTeam": "Équipes et listes",
-      "restock": "À réapprovisionner : {items}"
+      "restock": "À réapprovisionner : {items}",
+      "expected": "prochains voyageurs vers {time}",
+      "told": "Pour le ménage : {note}",
+      "nextOn": "prochains voyageurs {day}"
     },
     "errors": {
       "unit": "Choisissez un logement dans la liste, puis réessayez.",
@@ -2672,7 +2728,7 @@
     "noTasks": "Rien ne vous est attribué ce jour-là.",
     "progress": "{done} sur {total} faits",
     "sameDay": "le jour même",
-    "nextArrives": "prochain voyageur à {time}",
+    "nextArrives": "prochaine arrivée dès {time}",
     "navigate": "Itinéraire",
     "note": "Note",
     "accept": "Accepter",
@@ -2721,7 +2777,11 @@
       "taskGone": "Le bureau a supprimé cette tâche.",
       "notYours": "Cette tâche est maintenant attribuée à quelqu’un d’autre.",
       "checklist": "Reste à faire : {items}."
-    }
+    },
+    "nextExpected": "prochains voyageurs vers {time}",
+    "tellsNext": "Pour les prochains voyageurs",
+    "tellsLast": "À propos des voyageurs qui partent",
+    "nextOn": "prochains voyageurs {day}"
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -3072,7 +3132,9 @@
     },
     "guestReplied": "Le voyageur a répondu {ago} · objectif {target} min",
     "automationPayments": "Paiements",
-    "direct": "Direct"
+    "direct": "Direct",
+    "arrivesAbout": "arrivée vers {time}",
+    "asksFor": "Demande : {list}"
   },
   "owners": {
     "title": "Propriétaires",
@@ -3772,7 +3834,7 @@
     "houseManual": "Instructions d’arrivée et livret d’accueil",
     "preCheckin": "Enregistrement en ligne",
     "arrivalTime": "Heure d’arrivée",
-    "preferences": "Préférences",
+    "preferences": "Que pouvons-nous préparer ?",
     "guests": "Voyageurs",
     "savePreCheckin": "Enregistrer les informations",
     "saving": "Enregistrement…",
@@ -3913,7 +3975,9 @@
     "addAnother": "Ajouter encore",
     "addAnotherNamed": "Ajouter encore : {extra}",
     "checkOutWhen": "{date}, avant {time}.",
-    "cancelThere": "Vous avez réservé ce séjour sur {channel}. Pour l’annuler, allez sur {channel} : nous en serons informés."
+    "cancelThere": "Vous avez réservé ce séjour sur {channel}. Pour l’annuler, allez sur {channel} : nous en serons informés.",
+    "preferencesHint": "Un lit bébé, un lit d’appoint, une allergie…",
+    "askedWhenBooking": "Nous avons noté vos demandes lors de la réservation : {list}"
   },
   "engine": {
     "title": "Site de réservation",

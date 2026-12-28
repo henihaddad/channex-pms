@@ -69,18 +69,19 @@ export interface ChecklistProgress {
   photoRef?: string;
 }
 
-export interface RoutePoint {
+/** Where something is. `null` when nobody entered it: most listings and crews have no coordinates. */
+export interface Whereabouts {
+  lat: number | null;
+  lng: number | null;
+}
+export interface RoutePoint extends Whereabouts {
   id: string;
-  lat: number;
-  lng: number;
   /** ISO instant by which the task must be done. */
   deadline: string;
   durationMinutes: number;
 }
-export interface RouteWorker {
+export interface RouteWorker extends Whereabouts {
   id: string;
-  lat: number;
-  lng: number;
   /** ISO instant the worker can start. */
   startsAt: string;
   capacityMinutes: number;

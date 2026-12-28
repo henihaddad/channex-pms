@@ -150,7 +150,7 @@ on the 1st.
 | Invoices (`invoice_register`) | Every invoice and credit note with VAT and city tax | `report:read_financial` |
 | Owner statements (`owner_statement_register`) | Every statement, checked against the revenue in these reports | `report:read_financial` |
 | **Stays and channels** | | |
-| Arrivals, Departures, Guests in house (`arrivals`, `departures`, `in_house`) | The lists of a day or a week | `report:read` |
+| Arrivals, Departures, Guests in house (`arrivals`, `departures`, `in_house`) | The lists of a day or a week; the arrivals with the hour they come and what they asked for (left out with the names for a reader without `booking:read_pii`: a wish may name somebody) | `report:read` |
 | Trouble with channels (`sync_health_history`) | What the channels refused or warned about | `report:read` |
 | Reservations that needed a room (`unmapped_history`) | What came without a matching room or rate, and whether it is solved | `report:read` |
 | **Guests** | | |
@@ -355,11 +355,11 @@ expense and payout that needs them, every guest who still owes, and every guest 
   per month and currency; `stoodOn` takes the nightly count where there is one and works it out from
   `fact_booking` where there is none. An integration test builds the books of two years, counts some
   nights and not others, and checks both ways against a count by hand.
-- **Speed.** Measured on 201 properties with 20,000 stays: every read of the reports takes 30 to
-  250 ms, a rebuild of 445 days 4 s. The planner knows nothing about how much one organization owns
-  behind row-level security, so the heavy reads look rows up by key (`cross join lateral`) and keep
-  small lookups in one value instead of joining sets; compiling a query (JIT) is off in a tenant
-  transaction, because it took longer than the queries.
+- **Speed.** Measured on 201 properties with 20,000 stays: every read of the reports takes 30 to 250
+  ms, a rebuild of 445 days 5 to 7 s, on a freshly loaded database too. The planner knows nothing
+  about how much one organization owns behind row-level security, so the heavy reads look rows up by
+  key (`cross join lateral`) and keep small lookups in one value instead of joining sets; compiling
+  a query (JIT) is off in a tenant transaction, because it took longer than the queries.
 - **Realtime today.** Arrivals, departures, in-house, tonight's occupancy and the last 24 h of
   bookings come straight off operational tables; every KPI card shows the rollup's freshness.
 - **Dashboards.** One layout per persona chosen from the user's highest role in the org; widgets

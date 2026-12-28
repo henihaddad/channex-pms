@@ -5,6 +5,7 @@ import {
   colon,
   day,
   dayThere,
+  asWritten,
   dotted,
   elapsed,
   exactMoney,
@@ -128,6 +129,14 @@ describe("instant", () => {
 describe("Arabic among Latin names", () => {
   const isolated = (s: string) => `\u2068${s}\u2069`;
 
+  it("keeps what somebody typed in its own direction inside a sentence of ours", () => {
+    expect(asWritten("en", "Quiet room.", "Late arrival")).toBe("Quiet room. · Late arrival");
+    // one piece, so two English wishes on an Arabic page read on from left to right
+    expect(asWritten("ar", "Quiet room.", "Late arrival")).toBe(
+      "\u2068Quiet room. · Late arrival\u2069",
+    );
+    expect(asWritten("fr", "غرفة هادئة")).toBe("\u2068غرفة هادئة\u2069");
+  });
   it("keeps each fact of a line in its own direction", () => {
     expect(dotted("en", "Direct", null, "20 Oct", false, "OB-30FF3A")).toBe(
       "Direct · 20 Oct · OB-30FF3A",

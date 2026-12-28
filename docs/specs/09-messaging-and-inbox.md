@@ -66,10 +66,11 @@ OTA references.
 
 - Chronological messages with clear authorship: **guest**, **staff** (named),
   **system** (OTA notices), **automation** (rule name shown).
-- A **booking context sidebar**: dates, room, rate plan, total, balance, arrival
-  status, special requests, previous stays, and quick actions (assign room, add
-  note, view booking). Answering "can I check in early" should not require opening
-  another tab.
+- A **booking context sidebar**: dates, room, rate plan, total, balance, when they
+  arrive and what they asked for ([05
+  BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)),
+  previous stays, and quick actions (assign room, add note, view booking). Answering
+  "can I check in early" should not require opening another tab.
 - **Airbnb request cards**: an inquiry, reservation request or alteration request rendered as a
   structured card (requested dates, guests, payout, the OTA's deadline) with the answers Airbnb
   accepts for that kind: pre-approve or send a special offer, accept or decline with a reason,

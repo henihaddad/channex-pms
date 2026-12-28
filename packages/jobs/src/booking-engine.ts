@@ -39,6 +39,7 @@ import {
   type SearchQuery,
   guestGuide,
   type GuestGuideSection,
+  wishLines,
 } from "@pms/core";
 import {
   asSystem,
@@ -763,6 +764,7 @@ async function finalize(
     sql`select p.title, p.currency, p.timezone, p.address, pol.check_in_time as check_in, pol.check_out_time as check_out
         from property p left join policy pol on pol.property_id = p.id where p.id = ${hold.propertyId} limit 1`,
   );
+  const wishes = wishLines(guest.requests);
   const rev = directBookingRevision(
     {
       bookingId: Id.next(),
@@ -785,6 +787,7 @@ async function finalize(
         ...(guest.phone ? { phone: guest.phone } : {}),
         language: guest.language,
       },
+      ...(wishes.length > 0 ? { told: { wishes } } : {}),
       source: "direct",
       nowIso,
     },
@@ -1104,6 +1107,8 @@ export interface GuestPortal {
     preferences: string | null;
     guests: Array<{ name: string; surname: string }>;
     completedAt: string | null;
+    /** What they asked for when booking, so that nobody has to say it twice. */
+    askedBefore: string[];
   };
   /** `totalMinor`: what it comes to for this party and these nights. */
   extras: Array<{ id: string; name: string; priceMinor: number; per: string; totalMinor: number }>;
@@ -1274,6 +1279,7 @@ export async function guestPortal(
       preferences: pre?.preferences ?? null,
       guests: pre?.guests ?? [],
       completedAt: pre?.completedAt ?? null,
+      askedBefore: detail.wishes.booking,
     },
     extras: (await repo.extras(detail.propertyId))
       .filter((e) => e.active)

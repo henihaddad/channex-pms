@@ -150,6 +150,7 @@ export const en: ReportWords = {
     answers: "Answers",
     arrival: "Arrival",
     arrival_time: "Expected at",
+    asked_for: "Asked for",
     average_score: "Average score",
     budget: "Budget",
     cancellation_rate: "Cancellation rate",

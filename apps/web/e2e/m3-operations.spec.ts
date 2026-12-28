@@ -65,9 +65,9 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   const d1 = iso(today);
   const d2 = iso(new Date(today.getTime() + 86_400_000));
   const d3 = iso(new Date(today.getTime() + 3 * 86_400_000));
-  for (const [arr, dep, name] of [
-    [d1, d2, "Ana"],
-    [d2, d3, "Bo"],
+  for (const [arr, dep, name, hour, wish] of [
+    [d1, d2, "Ana", "", ""],
+    [d2, d3, "Bo", "18:30", "Two single beds, please"],
   ] as const) {
     // typed before the page's scripts have arrived, as on a slow phone: nothing of it is lost
     let wake = (): void => undefined;
@@ -82,12 +82,22 @@ test("staff booking → turnover task → cleaner completes offline → folio in
     await fillDate(page, "departureDate", dep);
     await page.getByLabel("Full name").fill(`${name} Silva`);
     await page.getByLabel("Email").fill(`${name.toLowerCase()}-${stamp}@example.com`);
+    await page.getByLabel("Arrives about").fill(hour);
+    await page.getByLabel("Asks for").fill(wish);
     wake();
     await expect(page.getByTestId("availability")).toHaveAttribute("data-state", "available");
     await page.unrouteAll({ behavior: "wait" });
     await page.getByTestId("create-booking").click();
     await expect(page.getByTestId("reservation-detail")).toBeVisible();
   }
+  // what Bo said stands on the reservation, and goes on to whoever cleans before they come (OPS-9)
+  await expect(page.getByTestId("expected-arrival")).toContainText("18:30");
+  await expect(page.getByTestId("wishes")).toContainText("Two single beds, please");
+  await page.getByTestId("tell-cleaners").click();
+  await expect(page.locator("#tell-cleaners")).toHaveValue("Two single beds, please");
+  await page.getByTestId("tell-cleaners-send").click();
+  await expect(page.getByTestId("cleaners-told")).toBeVisible();
+  await expect(page.getByTestId("notes")).toContainText("Cleaners see this");
   await request.post("/api/v1/test/drain", { data: { orgId } });
 
   // the board shows the same-day changeover; assign it to me
@@ -95,6 +105,8 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   const lane = page.locator(`[data-lane="${d2}"]`);
   await expect(lane.locator("[data-task]")).toHaveCount(1);
   await expect(lane).toContainText("Same-day turnover");
+  await expect(lane).toContainText("next guests about 18:30");
+  await expect(lane.getByTestId("told")).toContainText("Two single beds, please");
   await lane.getByTestId("assignee").selectOption({ label: "Me" });
   await lane.getByRole("button", { name: "Assign", exact: true }).click();
   await expect(lane.locator('[data-state="assigned"]')).toHaveCount(1);
@@ -103,6 +115,8 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.goto("/cleaner");
   await page.locator('input[type="date"]').fill(d2);
   await expect(page.getByTestId("cleaner-task")).toHaveCount(1);
+  await expect(page.getByTestId("cleaner-task")).toContainText("next guests about 18:30");
+  await expect(page.getByTestId("told-next")).toContainText("Two single beds, please");
   await page.getByTestId("accept").click();
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "accepted");
   await page.getByTestId("on-site").click();

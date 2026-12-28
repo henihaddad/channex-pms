@@ -303,8 +303,10 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
   | `POST /api/v1/ari/bulk/{id}/undo` (`propertyId` in the query or the body) | `ari:bulk_execute` | `undo_change` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
-  | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
-  | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
+  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for and on which terms they booked, [05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) | `booking:read` | `get_reservation` |
+  | `POST /api/v1/reservations` (direct booking; `expectedAt`, `askedFor`) | `booking:create` | `create_reservation` |
+  | `PUT /api/v1/reservations/{id}/arrival-time` (`expectedAt` "HH:MM", or null) | `note:create` | `set_arrival_time` |
+  | `POST /api/v1/reservations/{id}/cleaner-notes` ([08 OPS-9](./08-operations-and-turnover.md#86-the-turnover-board)) | `note:create` | `tell_cleaners` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only; 409 `stay_over` once its nights are over) | `booking:cancel` | `cancel_reservation` |
   | `GET /api/v1/money-due?propertyId&limit` ([11 §11.5b](./11-dashboards-and-analytics.md#115b-the-financials-page) FIN-7) | `folio:read` | `list_money_due` |
   | `POST /api/v1/reservations/{id}/ask-to-pay` ([10 §10.4d](./10-booking-engine.md#104d-collecting)) | `message:send` | `ask_guest_to_pay` |

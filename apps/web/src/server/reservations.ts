@@ -9,6 +9,7 @@ import {
   quotePayment,
   spreadTotal,
   stayChoices,
+  toldWhenBooking,
   type BookingRevisionPayload,
   type StayChoices,
   type StayEnding,
@@ -171,6 +172,9 @@ export interface StaffBookingInput {
   payment: "plan" | "later" | "card" | "cash" | "bank_transfer";
   /** What was received already, when it is not the whole price. */
   receivedMinor?: number | null;
+  /** When they come, "HH:MM", and what they ask for, a wish per line. */
+  expectedAt?: string | undefined;
+  askedFor?: string | undefined;
   note?: string | undefined;
   source: "staff" | "phone" | "walk_in" | "direct";
 }
@@ -212,6 +216,7 @@ export async function createStaffBooking(
         ...(input.phone ? { phone: input.phone } : {}),
         ...(input.language ? { language: input.language } : {}),
       },
+      told: toldWhenBooking({ arrival_hour: input.expectedAt, notes: input.askedFor }),
       source: input.source,
       nowIso: c.clock.now().toString(),
     },

@@ -53,6 +53,7 @@ import {
   type WebhookSpec,
   type ImportedProperty,
   type RemoteBookingPage,
+  type Told,
   type UnreadableRevision,
 } from "@pms/core";
 import {
@@ -178,21 +179,40 @@ export interface BookingSpec {
   /** What the channel lists beside the nights, in minor units like them. */
   services?: BookingServiceLine[];
   taxes?: BookingTaxLine[];
+  /** What the guest wrote when booking; their address and company are part of `guest`. */
+  told?: Told;
+  /** On which terms the channel sold the room: meals, promotions, what cancelling costs. */
+  terms?: BookingRevisionPayload["rooms"][number]["meta"];
 }
 
 /** The message a revision comes in, guest and card and all (docs: bookings-collection). */
 function asChannexWrites(rev: BookingRevisionPayload) {
-  const { customer, rooms, guarantee } = rev;
-  const { email, ...who } = customer;
+  const { customer, rooms, guarantee, currency } = rev;
+  const { email, address, company, ...who } = customer;
   return {
     ...{ type: "booking_revision", id: rev.revisionId },
     attributes: {
       ...{ booking_id: rev.bookingId, status: rev.status, ota_name: rev.otaName },
-      ...{ arrival_date: rev.arrivalDate, departure_date: rev.departureDate },
-      customer: { ...who, mail: email },
+      ...{ arrival_date: rev.arrivalDate, departure_date: rev.departureDate, currency },
+      ...{ arrival_hour: rev.arrivalHour ?? null, notes: rev.wishes?.join("\n") ?? null },
+      customer: {
+        ...{ ...who, mail: email },
+        ...{ address: address?.line, zip: address?.postcode, city: address?.city },
+        company: company && {
+          ...{ title: company.name, number: company.number, number_type: company.numberKind },
+        },
+      },
       rooms: rooms.map(({ guests, occupancy, meta }) => ({
         ...{ guests, occupancy },
-        meta: { room_type_code: meta?.roomTypeCode, rate_plan_code: meta?.ratePlanCode },
+        meta: {
+          ...{ room_type_code: meta?.roomTypeCode, rate_plan_code: meta?.ratePlanCode },
+          ...{ meal_plan: meta?.mealPlan, payment_instruction: meta?.paymentInstruction },
+          promotion: meta?.promotions?.map((from_name) => ({ from_name })),
+          cancel_penalties: meta?.cancelling?.map(({ from, amountMinor }) => ({
+            ...{ from: `${from}T00:00:00`, currency },
+            amount: Money.of(amountMinor, currency).toDecimalString(),
+          })),
+        },
       })),
       ...(guarantee ? { guarantee: { card_number: guarantee.maskedNumber } } : {}),
     },
@@ -886,8 +906,10 @@ export class FakeProvider implements ConnectivityProvider {
             days: spec.days,
             occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
             guests: [{ name: guest.name, surname: guest.surname }],
+            ...(spec.terms ? { meta: spec.terms } : {}),
           },
         ],
+        ...spec.told,
         customer: { email: `guest-${bookingId.slice(-6)}@example.com`, ...guest },
         ...(spec.guarantee ? { guarantee: spec.guarantee } : {}),
         services: spec.services ?? [],
@@ -900,15 +922,19 @@ export class FakeProvider implements ConnectivityProvider {
 
   modifyBooking(
     bookingId: string,
-    change: { departureDate?: string; days?: Record<string, number> },
+    /** `told` is all the channel says this time, so `{}` leaves out what it said before. */
+    change: { departureDate?: string; days?: Record<string, number>; told?: Told },
   ): BookingRevisionPayload {
-    const prev = this.bookings.get(bookingId);
-    if (!prev) throw new ContractError("unknown booking", { bookingId });
+    const before = this.bookings.get(bookingId);
+    if (!before) throw new ContractError("unknown booking", { bookingId });
+    const { arrivalHour, wishes, ...prev } = before;
+    const again = { ...(arrivalHour ? { arrivalHour } : {}), ...(wishes ? { wishes } : {}) };
     const room = prev.rooms[0]!;
     const days = change.days ?? room.days;
     return this.emitRevision(
       {
         ...prev,
+        ...(change.told ?? again),
         revisionId: Id.next(),
         systemId: String(this.systemSeq++),
         status: "modified",

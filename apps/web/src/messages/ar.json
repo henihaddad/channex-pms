@@ -423,7 +423,8 @@
         "done": "نظيف"
       },
       "sameAsLastWeek": "مثل {weekday} الماضي",
-      "direct": "مباشر"
+      "direct": "مباشر",
+      "asksFor": "الطلبات: {list}"
     },
     "urgent": "عاجل:"
   },
@@ -2045,8 +2046,9 @@
       "openPortal": "فتح كضيف",
       "form": "تسجيل الوصول عبر الإنترنت",
       "formDone": "مكتمل",
-      "formDoneAt": "مكتمل · يصل {time}",
-      "formNotStarted": "لم يبدأ"
+      "formNotStarted": "لم يبدأ",
+      "address": "العنوان",
+      "company": "الشركة"
     },
     "instrument": {
       "expires": "تنتهي {expiry}",
@@ -2097,7 +2099,9 @@
       "deposit_left": "أُودع تأمين بمبلغ {amount}",
       "deposit_kept": "احتُفظ بمبلغ {amount} من التأمين",
       "deposit_back": "أُعيد التأمين بمبلغ {amount}",
-      "card_refused": "رفض المصرف خصم {amount}"
+      "card_refused": "رفض المصرف خصم {amount}",
+      "arrivalChanged": "الوصول المتوقع في {time}",
+      "wishesChanged": "تغيّرت الطلبات"
     },
     "turnover": {
       "title": "التنظيف",
@@ -2190,7 +2194,10 @@
       "onArrival": "عند الوصول",
       "deposit": "تأمين الأضرار",
       "paid": "مدفوع",
-      "stillOpen": "المتبقي"
+      "stillOpen": "المتبقي",
+      "expectedAt": "الوصول حوالي",
+      "askedFor": "الطلبات",
+      "askedForHint": "سرير أطفال، غرفة هادئة… طلب في كل سطر"
     },
     "checkin": {
       "title": "تسجيل الوصول عبر الإنترنت",
@@ -2256,7 +2263,9 @@
         "export": "تصدير التسجيلات",
         "exportValue": "ملف CSV بالضيوف المسمّين للأيام السبعة القادمة؛ التقديم إلى SEF أو Alloggiati غير موصول."
       },
-      "reminderBody": "مرحبًا {name}، قبل وصولك إلى {property} يُرجى إكمال تسجيل الوصول عبر الإنترنت. يستغرق دقيقتين تقريبًا: {url}"
+      "reminderBody": "مرحبًا {name}، قبل وصولك إلى {property} يُرجى إكمال تسجيل الوصول عبر الإنترنت. يستغرق دقيقتين تقريبًا: {url}",
+      "expectedOn": "{day}، حوالي {time}",
+      "asksFor": "الطلبات: {list}"
     },
     "errors": {
       "checkFields": "تحقق من الحقول المشار إليها أدناه.",
@@ -2279,7 +2288,8 @@
         "email": "تحقق من البريد الإلكتروني.",
         "payment": "اختر طريقة الدفع.",
         "source": "اختر مصدر الحجز.",
-        "other": "تحقق من هذا الحقل."
+        "other": "تحقق من هذا الحقل.",
+        "expectedAt": "اكتب وقتًا، مثل 21:30، أو اتركه فارغًا."
       },
       "fee": "أدخل مبلغًا بين 0 و{most}.",
       "stayOver": "انتهت هذه الإقامة، فلا تتغير تواريخها."
@@ -2446,7 +2456,50 @@
       "marked": "سُجّل عدم الحضور.",
       "marking": "جارٍ الحفظ…"
     },
-    "direct": "مباشر"
+    "direct": "مباشر",
+    "arrival": {
+      "expected": "الوصول حوالي {time}",
+      "early": "قبل بدء تسجيل الوصول",
+      "ask": "متى الوصول؟",
+      "change": "تغيير",
+      "label": "وقت الوصول المتوقع",
+      "save": "حفظ",
+      "saving": "جارٍ الحفظ…",
+      "cancel": "إلغاء",
+      "saved": "تم حفظ وقت الوصول.",
+      "unreadable": "اكتب وقتًا، مثل 21:30."
+    },
+    "wishes": {
+      "title": "طلبات {name}",
+      "whenBooking": "عند الحجز",
+      "onForm": "في استمارة الوصول",
+      "tell": "إبلاغ فريق التنظيف",
+      "what": "ما يحتاج فريق التنظيف إلى معرفته",
+      "whatHint": "يظهر في مهمتهم قبل وصول {name} وبعد الإقامة. لا تكتب أرقام هواتف ولا أي أمر خاص.",
+      "send": "إضافة إلى مهمتهم",
+      "told": "يرى فريق التنظيف ملاحظة عن هذه الإقامة في مهمته.",
+      "toNotes": "عرض الملاحظات"
+    },
+    "noteCard": {
+      "cleanersSee": "يراها فريق التنظيف",
+      "forCleaners": "إظهارها لفريق التنظيف",
+      "remove": "حذف",
+      "removeNamed": "حذف الملاحظة «{note}»",
+      "removeTitle": "حذف هذه الملاحظة؟",
+      "removeConfirm": "حذف الملاحظة",
+      "removeKeep": "الإبقاء عليها"
+    },
+    "terms": {
+      "meals": "الوجبات بحسب {channel}: {text}",
+      "promotions": "حُجز عبر {channel} مع {list}، وقد يجعل ذلك السعر أقل من سعر تقويمك.",
+      "aboutPayment": "ما تقوله {channel} عن الدفع: {text}",
+      "cancelling": "ما يكلّفه الإلغاء للضيف هناك: {steps}.",
+      "freeUntil": "لا شيء حتى {date}",
+      "costsUntil": "{amount} حتى {date}",
+      "free": "لا شيء",
+      "costs": "{amount}",
+      "then": "{first}، ثم {next}"
+    }
   },
   "operations": {
     "title": "لوحة التنظيف",
@@ -2647,7 +2700,10 @@
       },
       "tabIssues": "الأعطال",
       "tabTeam": "الطواقم وقوائم المهام",
-      "restock": "يلزم تعويض: {items}"
+      "restock": "يلزم تعويض: {items}",
+      "expected": "الضيوف القادمون حوالي {time}",
+      "told": "لعامل التنظيف: {note}",
+      "nextOn": "الضيوف القادمون {day}"
     },
     "errors": {
       "unit": "اختر وحدة من القائمة ثم حاول مجددًا.",
@@ -2672,7 +2728,7 @@
     "noTasks": "لا مهام مسندة إليك في هذا اليوم.",
     "progress": "{done} من {total} مُنجزة",
     "sameDay": "في اليوم نفسه",
-    "nextArrives": "الضيف التالي يصل {time}",
+    "nextArrives": "الوصول التالي من {time}",
     "navigate": "الاتجاهات",
     "note": "ملاحظة",
     "accept": "قبول",
@@ -2721,7 +2777,11 @@
       "taskGone": "أزال المكتب هذه المهمة.",
       "notYours": "هذه المهمة مسندة الآن لشخص آخر.",
       "checklist": "المتبقي: {items}."
-    }
+    },
+    "nextExpected": "الضيوف القادمون حوالي {time}",
+    "tellsNext": "للضيوف القادمين",
+    "tellsLast": "عن الضيوف المغادرين",
+    "nextOn": "الضيوف القادمون {day}"
   },
   "inbox": {
     "title": "صندوق الوارد",
@@ -3072,7 +3132,9 @@
     },
     "guestReplied": "ردّ الضيف {ago} · الهدف {target} دقيقة",
     "automationPayments": "المدفوعات",
-    "direct": "مباشر"
+    "direct": "مباشر",
+    "arrivesAbout": "الوصول حوالي {time}",
+    "asksFor": "الطلبات: {list}"
   },
   "owners": {
     "title": "المالكون",
@@ -3772,7 +3834,7 @@
     "houseManual": "تعليمات الوصول ودليل المنزل",
     "preCheckin": "تسجيل الوصول عبر الإنترنت",
     "arrivalTime": "وقت الوصول",
-    "preferences": "التفضيلات",
+    "preferences": "هل نجهّز لك شيئًا؟",
     "guests": "المسافرون",
     "savePreCheckin": "حفظ التفاصيل",
     "saving": "جارٍ الحفظ…",
@@ -3913,7 +3975,9 @@
     "addAnother": "إضافة أخرى",
     "addAnotherNamed": "إضافة {extra} مرة أخرى",
     "checkOutWhen": "{date}، قبل {time}.",
-    "cancelThere": "حجزتم هذه الإقامة عبر {channel}. لإلغائها انتقلوا إلى {channel} وسيصلنا ذلك من هناك."
+    "cancelThere": "حجزتم هذه الإقامة عبر {channel}. لإلغائها انتقلوا إلى {channel} وسيصلنا ذلك من هناك.",
+    "preferencesHint": "سرير أطفال، سرير إضافي، حساسية…",
+    "askedWhenBooking": "وصلتنا طلباتك عند الحجز: {list}"
   },
   "engine": {
     "title": "موقع الحجز",

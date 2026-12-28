@@ -1,7 +1,7 @@
 import { chargesThatCount, type Charge, type NamedAmount } from "@pms/core";
 import type { FolioView, ReservationDetail } from "@pms/db";
 import { cn } from "@/components/ui";
-import { exactMoney } from "@/lib/format";
+import { asWritten, exactMoney } from "@/lib/format";
 import { listWords } from "@/lib/nights";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
@@ -125,6 +125,19 @@ export function PriceLines({
           }
         />
       )}
+      {d.terms.promotions.length > 0 && !gone ? (
+        <p className="mt-1 text-xs text-muted" data-testid="promotions">
+          {t("terms.promotions", { channel, list: listWords(d.terms.promotions, locale) })}
+        </p>
+      ) : null}
+      {d.terms.paymentInstructions.length > 0 && !gone ? (
+        <p className="mt-1 text-xs text-muted" data-testid="about-payment">
+          {t("terms.aboutPayment", {
+            channel,
+            text: asWritten(locale, d.terms.paymentInstructions.join(" ")),
+          })}
+        </p>
+      ) : null}
       {!collected && !gone && f.otaCommissionMinor > 0 ? (
         <p className="mt-1 text-xs text-muted" data-testid="commission">
           {t("money.commissionNote", {

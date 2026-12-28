@@ -1,4 +1,5 @@
-import type { ExistingTask, RoutePlan, RoutePoint, RouteWorker } from "./types.js";
+import { byText } from "../shared/sort.js";
+import type { ExistingTask, RoutePlan, RoutePoint, RouteWorker, Whereabouts } from "./types.js";
 
 const R = 6371;
 export function haversineKm(
@@ -14,11 +15,44 @@ export function haversineKm(
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** Between two places when one of them has no coordinates: across town, not across the country. */
+export const UNKNOWN_TRAVEL_MINUTES = 20;
+
+const placed = (w: Whereabouts): w is { lat: number; lng: number } =>
+  w.lat !== null && w.lng !== null;
+
 /** City travel estimate: 20 km/h door to door plus 5 minutes of parking and stairs. */
-export const travelMinutes = (
-  a: { lat: number; lng: number },
-  b: { lat: number; lng: number },
-): number => Math.round((haversineKm(a, b) / 20) * 60) + 5;
+export const travelMinutes = (a: Whereabouts, b: Whereabouts): number =>
+  placed(a) && placed(b) ? Math.round((haversineKm(a, b) / 20) * 60) + 5 : UNKNOWN_TRAVEL_MINUTES;
+
+/** Coordinates as somebody typed them; anything that is no place on earth is "not known". */
+export function whereabouts(lat: string | null, lng: string | null): Whereabouts {
+  const read = (v: string | null, most: number): number | null => {
+    const n = v === null || v.trim() === "" ? Number.NaN : Number(v.replace(",", "."));
+    return Math.abs(n) <= most ? n : null;
+  };
+  const at = { lat: read(lat, 90), lng: read(lng, 180) };
+  return placed(at) ? at : { lat: null, lng: null };
+}
+
+/**
+ * Everybody in the crews, once, by name, with the crews they work for. Somebody who cleans for two
+ * crews is one person with one working day, in a list to choose from as well as in the routing.
+ */
+export function crewPeople<C extends { members: ReadonlyArray<{ userId: string; name: string }> }>(
+  crews: readonly C[],
+): Array<{ userId: string; name: string; crews: C[] }> {
+  const people = new Map<string, { userId: string; name: string; crews: C[] }>();
+  for (const crew of crews)
+    for (const m of crew.members) {
+      const known = people.get(m.userId);
+      if (!known) people.set(m.userId, { userId: m.userId, name: m.name, crews: [crew] });
+      else if (!known.crews.includes(crew)) known.crews.push(crew);
+    }
+  return [...people.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || byText(a.userId, b.userId),
+  );
+}
 
 const addMin = (iso: string, m: number): string =>
   new Date(new Date(iso).getTime() + m * 60_000).toISOString();

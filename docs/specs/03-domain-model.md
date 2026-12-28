@@ -241,7 +241,7 @@ erDiagram
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at`, `ops_state` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. |
+| `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at`, `ops_state`, `arrival_hour?`, `wishes_enc?`, `address_enc?` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. The last three are when the guests come, what they asked for and where they live, the words and the address encrypted ([05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). They belong to the booking, not to the guest: the next stay may be for another company. |
 | `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_sealed`, `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only, held by a trigger. `system_id` is Channex's idempotency key. `raw_sealed` is what the channel sent, encrypted and without the card, kept for disputes; `normalised` is what we read in it (rooms, nights, prices, taxes) without the guest. |
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?`, `placement?`, `here_since?` | Nullable inventory refs — Channex sends `null` when unmapped. `placement` is what the channel sold when a person put the guest somewhere else; `here_since` the first night there for a guest who was moved mid-stay ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `BookingRoomDay` | `booking_room_id`, `date`, `property_id`, `room_type_id`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. Each night names where it was slept, which need not be where the guest is now. |
@@ -280,7 +280,7 @@ review and a refund.
 | `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`), `reduces_availability` | Owner stays are a defining STR case and feed the statement. |
 | `Checklist` | `org_id`, `name`, `items[]`, `requires_photo[]` | Per property type; completion is evidence for owners and for disputes. |
 | `SupplyItem` / `SupplyCount` | `unit_id`, `item`, `par_level`, `counted` | Linen and consumables. v2. |
-| `Note` | `subject_type/id`, `body`, `pinned`, `visibility` | Attachable to booking, guest, unit, property or owner. |
+| `Note` | `subject_type/id`, `body`, `pinned`, `visibility` (`staff`\|`cleaners`), `author_id` | Attachable to booking, guest, unit, property or owner; today to a booking. `cleaners` is read by those who clean before the stay and after it as well ([08 OPS-9](./08-operations-and-turnover.md#86-the-turnover-board)). |
 
 ## 3.7 Messaging
 

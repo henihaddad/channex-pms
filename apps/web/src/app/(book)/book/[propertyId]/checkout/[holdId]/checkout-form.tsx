@@ -215,7 +215,7 @@ export function CheckoutForm({
             {howToPay ? (
               <div className="rounded-xl bg-default p-3 text-sm" data-testid="how-to-pay">
                 <strong className="block text-[13px]">{labels.howToPay}</strong>
-                <p className="mt-1 whitespace-pre-line">{howToPay}</p>
+                <p className="as-written mt-1 whitespace-pre-line">{howToPay}</p>
               </div>
             ) : null}
             {takesCard && paymentMode === "redirect" ? (

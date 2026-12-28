@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
-import { day } from "@/lib/format";
+import { day, dotted } from "@/lib/format";
 
 type Progress = { key: string; done: boolean; photoRef?: string };
 interface Task {
@@ -17,7 +17,14 @@ interface Task {
   isSameDay: boolean;
   state: string;
   address: Record<string, string>;
+  arrivingBookingId: string | null;
   arrivalTime: string | null;
+  /** When the guests who come next said they arrive; not in a day cached before this existed. */
+  expectedAt?: string | null;
+  /** After a departure: the day the next guests come. */
+  nextArrival?: string | null;
+  /** What the office wrote for the cleaners about the stays before and after. */
+  told?: Array<{ id: string; body: string; about: "next" | "last" }>;
   notes: string | null;
   progress: Progress[];
   photos: Array<{ ref: string; takenAt: string }>;
@@ -350,9 +357,18 @@ export function CleanerApp({ today }: { today: string }) {
                   : task.propertyTitle}
               </h2>
               <p className="mt-1 text-xs text-background/75">
-                {typeLabel(task.type)}
-                {task.isSameDay && task.type !== "changeover" ? ` · ${t("sameDay")}` : ""}
-                {task.arrivalTime ? ` · ${t("nextArrives", { time: task.arrivalTime })}` : ""}
+                {dotted(
+                  locale,
+                  typeLabel(task.type),
+                  task.isSameDay && task.type !== "changeover" && t("sameDay"),
+                  task.arrivingBookingId &&
+                    task.arrivalTime &&
+                    t("nextArrives", { time: task.arrivalTime }),
+                  task.arrivingBookingId &&
+                    task.expectedAt &&
+                    t("nextExpected", { time: task.expectedAt }),
+                  task.nextArrival && t("nextOn", { day: day(task.nextArrival, locale) }),
+                )}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
@@ -372,6 +388,25 @@ export function CleanerApp({ today }: { today: string }) {
               </div>
             </div>
             <div className="flex flex-col gap-3 p-3">
+              {(["next", "last"] as const).map((about) => {
+                const told = task.told?.filter((n) => n.about === about) ?? [];
+                return told.length === 0 ? null : (
+                  <div
+                    key={about}
+                    className="rounded-card border border-info/30 bg-info-soft p-3 text-sm text-info-soft-foreground"
+                    data-testid={`told-${about}`}
+                  >
+                    <p className="text-xs font-semibold">
+                      {t(about === "next" ? "tellsNext" : "tellsLast")}
+                    </p>
+                    {told.map((n) => (
+                      <p key={n.id} className="as-written mt-1 whitespace-pre-wrap wrap-anywhere">
+                        {n.body}
+                      </p>
+                    ))}
+                  </div>
+                );
+              })}
               {task.notes ? (
                 <div className="rounded-card border border-warning/40 bg-warning-soft p-3 text-xs text-warning-soft-foreground">
                   <p className="font-semibold">{t("note")}</p>

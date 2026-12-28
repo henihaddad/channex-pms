@@ -10,8 +10,11 @@ export {
 export {
   suggestRoute,
   dueEscalations,
+  crewPeople,
   haversineKm,
   travelMinutes,
+  whereabouts,
+  UNKNOWN_TRAVEL_MINUTES,
   localToInstant,
   type EscalationLevel,
 } from "./routing.js";

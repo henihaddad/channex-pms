@@ -259,9 +259,13 @@ export const preCheckin = pgTable("pre_checkin", {
   orgId: uuid("org_id")
     .notNull()
     .references(() => organization.id),
+  /** Only rows from before 0041: the booking says when they are expected (`arrival_hour`). */
   arrivalTime: text("arrival_time"),
   idDocumentRef: text("id_document_ref"),
+  /** Only rows from before 0041, until the night job has sealed them. */
   preferences: text("preferences"),
+  /** What the guest wrote on the form, sealed. */
+  preferencesEnc: text("preferences_enc"),
   guests: jsonb("guests").notNull().default([]).$type<Array<{ name: string; surname: string }>>(),
   completedAt: ts("completed_at"),
   updatedAt: ts("updated_at").notNull().default(now()),

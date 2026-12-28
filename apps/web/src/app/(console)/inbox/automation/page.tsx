@@ -452,7 +452,7 @@ export default async function AutomationPage({
                 <p className="font-semibold">
                   {t("testPreview")} {preview.sentTo ? `· ${t("sentTo")} ${preview.sentTo}` : ""}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap">{preview.text}</p>
+                <p className="as-written mt-1 whitespace-pre-wrap">{preview.text}</p>
                 {preview.missing.length ? (
                   <p className="text-danger">
                     {t("missing")}: {preview.missing.join(", ")}

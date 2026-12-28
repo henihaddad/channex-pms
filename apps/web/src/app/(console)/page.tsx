@@ -137,7 +137,12 @@ async function Day({ d }: { d: TodayView }) {
           <NeedsYou needs={needs} />
           {stays ? (
             <>
-              <Arriving rows={stays.arriving} stays={d.details.stays} total={d.board.arrivals} />
+              <Arriving
+                rows={stays.arriving}
+                stays={d.details.stays}
+                wishes={stays.wishes}
+                total={d.board.arrivals}
+              />
               <Leaving rows={stays.leaving} stays={d.details.stays} total={d.board.departures} />
             </>
           ) : null}
