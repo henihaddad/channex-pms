@@ -146,6 +146,7 @@ export {
   computeAlertsForAll,
   reconcileStatements,
   REPORT_CATALOGUE,
+  reportRights,
   runReport,
   toCsv,
   toPdf,

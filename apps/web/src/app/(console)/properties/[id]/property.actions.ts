@@ -85,6 +85,8 @@ export interface PropertyOverview {
   attention: PropertyAttention;
   inventory: PortfolioInventory;
   extras: PropertyOverviewExtras;
+  /** Who arrives, whose it is and who cleans take a right of their own; without it the part is empty. */
+  shows: { bookings: boolean; owner: boolean; cleaning: boolean };
   pricing: RateImportSettings;
   /** Where smart pricing is set up for this home, and what it does there. */
   smart: ReturnType<typeof smartAt>;
@@ -116,6 +118,12 @@ export const loadPropertyOverview = withPermission<[string], PropertyOverview>(
       .sort(
         (a, b) => Number(b.published) - Number(a.published) || b.done.written - a.done.written,
       )[0];
+    const extras = await repo.overviewExtras(id, today);
+    const shows = {
+      bookings: ctx.may("booking:read"),
+      owner: ctx.may("owner:read"),
+      cleaning: ctx.may("turnover:read"),
+    };
     return {
       today,
       vitals,
@@ -128,7 +136,13 @@ export const loadPropertyOverview = withPermission<[string], PropertyOverview>(
         provisioningError: p.error,
       }),
       inventory: await repo.inventory(today, id),
-      extras: await repo.overviewExtras(id, today),
+      extras: {
+        ...extras,
+        nextArrival: shows.bookings ? extras.nextArrival : null,
+        owner: shows.owner ? extras.owner : null,
+        cleaner: shows.cleaning ? extras.cleaner : null,
+      },
+      shows,
       pricing: await new DrizzleRateImportRepository(ctx.tx, ctx.orgId).get(id),
       smart: smartAt(
         await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).plans({ propertyId: id }),

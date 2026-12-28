@@ -9,29 +9,29 @@ import { paletteRows, type PaletteResults } from "@/server/palette";
 export type { PaletteHit, PaletteResults } from "@/server/palette";
 
 /**
- * What ⌘K searches: guests and reservations by name, reference or property,
- * and properties by title. A read of a few rows, never audited, so typing in
+ * What ⌘K searches: guests and reservations by name, reference or property (for whoever may
+ * read bookings), and properties by title. A read of a few rows, never audited, so typing in
  * the palette does not fill the audit log.
  */
 export const paletteSearch = withPermission<[{ q: string }], PaletteResults>(
-  "booking:read",
+  "property:read",
   { scope: "organization", audit: false },
   async (ctx, { q }) => {
     const query = q.trim();
     if (query.length < 2) return { reservations: [], properties: [] };
     const c = await container();
     const today = c.clock.today("UTC").toString();
-    const [list, properties] = await Promise.all([
-      new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
-        { q: query, limit: 6 },
-        today,
-      ),
-      new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list(),
-    ]);
+    const found = ctx.may("booking:read")
+      ? await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
+          { q: query, limit: 6 },
+          today,
+        )
+      : { rows: [] };
+    const properties = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list();
     const [t, locale] = await Promise.all([getTranslations("nav.palette.rows"), getLocale()]);
     return paletteRows(
       query,
-      list.rows,
+      found.rows,
       properties,
       today,
       {

@@ -62,17 +62,14 @@ export async function nightHistory(ctx: ActorCtx, i: NightRef): Promise<NightHis
   const list = await repo.ofNight(i.ratePlanId, i.night, SHOWN + 1);
   const today = (await container()).clock.today(plan.timezone).toString();
   const open = plan.follows === null && i.night >= today;
-  // an owner who may look at their own home sees what changed, not who of the staff did it
-  const who = <T extends { by: NightNow["by"] }>(x: T): T =>
-    ctx.rowFilter ? { ...x, by: null } : x;
   return {
     propertyId: i.propertyId,
     ratePlanId: i.ratePlanId,
     night: i.night,
     ...plan,
-    now: now && who(now),
+    now,
     changes: list.slice(0, SHOWN).map((c) => ({
-      ...who(c),
+      ...c,
       canPutBack:
         open && now !== null && c.change.rate?.[0] !== null && !alreadyBack(c.change, now.values),
     })),

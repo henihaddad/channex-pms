@@ -27,12 +27,9 @@ import {
   type CleanView,
   type Person,
 } from "@/server/cleaning";
-import { myDay, updateTask, type MyDay, type TaskUpdate } from "@/server/ops";
 import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
 
-export interface Board {
-  date: string;
-  tasks: TaskRow[];
+interface Board {
   departures: Array<{
     bookingId: string;
     propertyTitle: string;
@@ -49,38 +46,7 @@ export interface Board {
     credentials: number;
     unitStatus: string | null;
   }>;
-  escalations: Array<{ taskId: string; level: string; minutesLeft: number }>;
-  crews: Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
 }
-
-/** The turnover board (spec 08 §8.6): departures, turnovers with countdowns, arrivals, one day at a time. */
-export const loadBoard = withPermission<[string], Board>(
-  "turnover:read",
-  { scope: "organization", audit: false },
-  async (ctx, date) => {
-    const c = await container();
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const tasks = await ops.tasksOn(date);
-    const departures = await rawRows<Board["departures"][number]>(
-      ctx.tx,
-      sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce((select check_out_time from policy where property_id = p.id limit 1), '10:00') as "checkOutTime"
-    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.departure_date = ${date} and b.status <> 'cancelled' order by p.title`,
-    );
-    const arrivals = await rawRows<Board["arrivals"][number]>(
-      ctx.tx,
-      sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce((select check_in_time from policy where property_id = p.id limit 1), '15:00') as "checkInTime",
-    (select count(*)::int from access_credential ac where ac.booking_id = b.id and ac.revoked_at is null) as credentials, coalesce(u.status, su.status) as "unitStatus"
-    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id left join lateral (select status from unit where property_id = p.id and is_system_managed limit 1) su on true where b.arrival_date = ${date} and b.status <> 'cancelled' order by p.title`,
-    );
-    const open = await ops.openSameDayTasks();
-    const escalations = dueEscalations(open, c.clock.now().toString()).map((e) => ({
-      taskId: e.task.id,
-      level: e.level,
-      minutesLeft: e.minutesLeft,
-    }));
-    return { date, tasks, departures, arrivals, escalations, crews: await ops.listCrews() };
-  },
-);
 
 export interface WeekBoard {
   from: string;
@@ -89,7 +55,7 @@ export interface WeekBoard {
   issues: RecentIssue[];
   /** Everybody a clean can be given to: the crews, whoever looks, and cleaners with a link. */
   people: Person[];
-  escalations: Board["escalations"];
+  escalations: Array<{ taskId: string; level: string; minutesLeft: number }>;
 }
 
 const plusDays = (iso: string, n: number): string => {
@@ -539,18 +505,6 @@ export const updateIssueAction = withPermission<[FormData], void>(
 );
 
 // ---- cleaner (spec 08 §8.7) ---------------------------------------------------------------
-
-export const loadMyDay = withPermission<[string], MyDay>(
-  "turnover:read_own",
-  { scope: "organization", audit: false },
-  (ctx, date) => myDay(ctx, date),
-);
-
-export const completeTaskAction = withPermission<[TaskUpdate], { state: TaskState }>(
-  "turnover:complete",
-  { scope: "organization", subject: (i) => ({ kind: "turnover_task", id: i.taskId }) },
-  (ctx, input) => updateTask(ctx, input),
-);
 
 export const reportIssueFromTaskAction = withPermission<
   [{ taskId: string; description: string; severity?: string; photos?: string[] }],

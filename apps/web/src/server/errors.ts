@@ -1,5 +1,10 @@
+import { REFUSED } from "../lib/refused";
+
 /** RFC 9457 problem details. Every denial carries a stable code and, for 403s, the missing permission (RBAC-7). */
 export class HttpProblem extends Error {
+  /** Read by the error page (`ErrorView`). */
+  digest?: string;
+
   constructor(
     readonly status: number,
     readonly code: string,
@@ -9,6 +14,7 @@ export class HttpProblem extends Error {
   ) {
     super(detail ?? title);
     this.name = "HttpProblem";
+    if (status === 403 && code === "forbidden") this.digest = REFUSED;
   }
 
   toResponse(requestId?: string): Response {

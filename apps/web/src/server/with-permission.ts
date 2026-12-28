@@ -29,30 +29,7 @@ import { consoleAccess, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
-
-/** Permissions that reveal guest PII or message bodies: never available to an impersonating operator (OPCON-1). */
-const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
-  "booking:read_pii",
-  "booking:read_payment_instrument",
-  "message:read",
-  "message:send",
-  "access_credential:read",
-  "channel:read_credentials",
-  "api_key:create",
-  "impersonation:execute",
-  "org:transfer_ownership",
-  "org:delete",
-]);
-const isReadPermission = (p: string): boolean =>
-  /:(read|read_own|read_financial|read_aggregate)$/.test(p);
-/** What a suspended or expired tenant can still do: reach billing, read the org, sign out (§12.3). */
-const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
-  "billing:read",
-  "billing:manage",
-  "org:read",
-  "member:read",
-  "export:execute",
-]);
+import { closedToOperator, OPEN_WITHOUT_PLAN } from "./access-limits";
 
 /** What a permission-wrapped handler receives. Everything it needs; nothing it could misuse. */
 export interface ActorCtx {
@@ -67,6 +44,8 @@ export interface ActorCtx {
   requestId: string;
   locale: string;
   log: Logger;
+  /** Whether they may do this too, to all of it: for the parts of an answer that take another right. */
+  may: (right: Permission) => boolean;
   /** Where the browser goes once the change is saved: a redirect thrown earlier would undo it. */
   goTo: (path: string) => void;
 }
@@ -78,10 +57,17 @@ export interface PermissionOptions<A extends unknown[]> {
   /** Audit subject; defaults to the scope. */
   subject?: (...args: A) => { kind: string; id: string };
   /**
-   * A second right that it takes: a file is no way around a page. `export:execute` lets somebody
-   * take lists out of the house, not lists they may not look at in it.
+   * What else it takes: a file is no way around a page. `export:execute` lets somebody take lists
+   * out of the house, not lists they may not look at in it.
    */
-  also?: (...args: A) => Permission;
+  also?: (...args: A) => Permission | readonly Permission[];
+  /**
+   * The kinds of "own rows only" (`⊙` in spec 02 §2.4) that this handler narrows to by itself:
+   * by `ctx.rowFilter`, or because it never reads anything but the caller's own. Whoever has a
+   * right to their own rows only is refused by every other handler: a filter that nobody applies
+   * would open all of them (RBAC-10).
+   */
+  narrows?: readonly RowFilter[];
   /** Validates the first argument. */
   schema?: ZodType<A[0]>;
   /** What to record as the audit `after` payload; defaults to the first argument. */
@@ -169,10 +155,8 @@ export function withPermission<A extends unknown[], O>(
         ? { type: "user", id: subjectId, impersonatedBy: subjectId }
         : { type: "user", id: subjectId };
     if (imp) {
-      if (IMPERSONATION_BLOCKED.has(permission))
-        throw forbidden(permission, "redacted during impersonation (OPCON-1)");
-      if (!imp.writeApproved && !isReadPermission(permission))
-        throw forbidden(permission, "impersonation session is read-only");
+      const closed = closedToOperator(permission, imp.writeApproved);
+      if (closed) throw forbidden(permission, closed);
       await withoutTenant(c.db.db, (tx) =>
         new DrizzleOperatorRepository(tx).transcribe(
           imp.id,
@@ -196,7 +180,7 @@ export function withPermission<A extends unknown[], O>(
           orgRow &&
           consoleAccess(orgRow.state, { hosted: c.hosted, leftFrom: orgRow.leftFrom }) ===
             "billing_only" &&
-          !BILLING_ONLY_ALLOWED.has(permission)
+          !OPEN_WITHOUT_PLAN.has(permission)
         )
           throw new HttpProblem(
             403,
@@ -254,12 +238,21 @@ export function withPermission<A extends unknown[], O>(
             expiresAt: g.expiresAt,
           })),
         };
-        const decision = evaluate({ permission, ...asked });
-        if (!decision.allow) throw forbidden(decision.missing, decision.reason);
-        if (opts.also) {
-          const second = evaluate({ permission: opts.also(...args), ...asked });
-          if (!second.allow) throw forbidden(second.missing, second.reason);
-        }
+        const decide = (right: Permission) => {
+          const closed = imp ? closedToOperator(right, imp.writeApproved) : null;
+          return closed
+            ? { allow: false as const, missing: right, reason: closed }
+            : evaluate({ permission: right, ...asked });
+        };
+        const held = (right: Permission) => {
+          const d = decide(right);
+          if (!d.allow) throw forbidden(d.missing, d.reason);
+          if (d.rowFilter && !opts.narrows?.includes(d.rowFilter))
+            throw forbidden(right, "own_rows_only");
+          return d;
+        };
+        const decision = held(permission);
+        for (const right of [opts.also?.(...args) ?? []].flat()) held(right);
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
         if (session && (decision.stepUp || opts.stepUp) && c.config.PMS_STEP_UP !== "off") {
@@ -292,6 +285,10 @@ export function withPermission<A extends unknown[], O>(
           requestId: rid,
           locale,
           log: c.log.child({ requestId: rid, orgId }),
+          may: (right) => {
+            const d = decide(right);
+            return d.allow && d.rowFilter === undefined;
+          },
           goTo: (path) => {
             next = path;
           },
@@ -396,4 +393,9 @@ function redact(input: unknown, keys: readonly string[] = []): unknown {
 
 export function isWrapped(fn: unknown): boolean {
   return typeof fn === "function" && WRAPPED in fn;
+}
+
+/** The right that a wrapped action or route asks for. */
+export function rightOf(fn: unknown): Permission | undefined {
+  return typeof fn === "function" && WRAPPED in fn ? (fn[WRAPPED] as Permission) : undefined;
 }

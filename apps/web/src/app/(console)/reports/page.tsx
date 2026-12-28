@@ -27,8 +27,7 @@ import {
   deleteScheduleAction,
   listReports,
   loadReportsOverview,
-  runFinancialReport,
-  runOperationalReport,
+  runCatalogueReport,
   saveBudgetAction,
   saveScheduleAction,
 } from "./reports.actions";
@@ -78,7 +77,7 @@ export default async function ReportsPage({
   const def = sp.key ? v.catalogue.find((r) => r.key === sp.key) : null;
   const result = def
     ? await guard(() =>
-        (def.permission === "report:read_financial" ? runFinancialReport : runOperationalReport)({
+        runCatalogueReport({
           key: def.key,
           from,
           to,

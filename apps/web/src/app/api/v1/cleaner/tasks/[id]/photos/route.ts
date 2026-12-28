@@ -13,6 +13,7 @@ export const POST = withPermission.route<Upload>(
   "turnover:complete",
   {
     scope: "organization",
+    narrows: ["own"],
     input: async (req, params) => ({
       taskId: String(params.id),
       itemKey: photoItem(req),

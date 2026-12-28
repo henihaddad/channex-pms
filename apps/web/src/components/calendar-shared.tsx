@@ -80,7 +80,9 @@ export const blockWords = (b: Block, L: CalendarLabels): string =>
     ? fmt(b.reason === "combined" ? L.takenWith : L.takenOn, { site: b.site })
     : b.quoteId && b.guest
       ? fmt(L.quoteFor, { guest: b.guest })
-      : (L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked);
+      : b.reason === "booked"
+        ? L.booked
+        : (L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked);
 
 type Translate = (key: string, vars: Record<string, string | number>) => string;
 const translators = new Map<string, Translate>();

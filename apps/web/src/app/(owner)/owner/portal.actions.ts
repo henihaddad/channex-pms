@@ -87,6 +87,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
   {
     scope: "property",
     resolveScope: (_prev, fd) => ({ kind: "property", id: homeIn(fd)[0] }),
+    narrows: ["own_stays"],
     subject: () => ({ kind: "unit_block", id: "owner_stay" }),
   },
   async (ctx, _prev, fd) => {
@@ -114,6 +115,7 @@ export const giveStayBackAction = withPermission<[FormData], void>(
   {
     scope: "property",
     resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    narrows: ["own_stays"],
     subject: (fd) => ({ kind: "unit_block", id: String(fd.get("id")) }),
   },
   async (ctx, fd) => {
@@ -218,6 +220,7 @@ export const raiseIssueAction = withPermission<[FormData], void>(
   {
     scope: "property",
     resolveScope: (fd) => ({ kind: "property", id: homeIn(fd)[0] }),
+    narrows: ["own"],
     subject: () => ({ kind: "maintenance_issue", id: "owner" }),
   },
   async (ctx, fd) => {

@@ -6,6 +6,7 @@ export const GET = withPermission.route<{ date: string }>(
   "turnover:read_own",
   {
     scope: "organization",
+    narrows: ["own"],
     audit: false,
     input: (req) => ({
       date: req.nextUrl.searchParams.get("date") ?? new Date().toISOString().slice(0, 10),

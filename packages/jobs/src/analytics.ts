@@ -288,6 +288,8 @@ export interface ReportDefinition {
   group: "commercial" | "operational" | "financial" | "guest";
   /** Which permission gates it in the console. */
   permission: "report:read" | "report:read_financial";
+  /** A report that lists bookings or statements one by one is for whoever may read those. */
+  lists?: "booking:read" | "statement:read";
   description: string;
 }
 
@@ -332,6 +334,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Arrivals manifest",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Who arrives on a date, with unit and channel.",
   },
   {
@@ -339,6 +342,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Departures manifest",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Who leaves on a date.",
   },
   {
@@ -346,6 +350,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "In-house manifest",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Who is staying on a date.",
   },
   {
@@ -360,6 +365,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Unmapped booking history",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Bookings that arrived without a mapping.",
   },
   {
@@ -374,6 +380,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Commission reconciliation",
     group: "financial",
     permission: "report:read_financial",
+    lists: "booking:read",
     description: "Reported vs estimated commission per booking.",
   },
   {
@@ -388,6 +395,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Owner statement register",
     group: "financial",
     permission: "report:read_financial",
+    lists: "statement:read",
     description: "Every statement with its reconciliation to the revenue report.",
   },
   {
@@ -412,6 +420,14 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     description: "First-response medians per property and channel.",
   },
 ];
+
+/** Every right a report takes: on the screen, as a file and in a schedule. */
+export function reportRights(
+  key: string,
+): Array<ReportDefinition["permission"] | NonNullable<ReportDefinition["lists"]>> {
+  const def = REPORT_CATALOGUE.find((r) => r.key === key);
+  return def ? [def.permission, ...(def.lists ? [def.lists] : [])] : ["report:read"];
+}
 
 export interface ReportResult {
   key: string;

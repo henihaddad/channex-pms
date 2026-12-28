@@ -71,6 +71,16 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+- A right to one's own rows opens only what narrows to them (personas: the cleaner, the maintenance
+  technician, the viewer and the property owner, spec 02 §2.4, RBAC-10). Handlers that never applied that
+  filter answered it like a full right; they refuse it now, and those made for it (the cleaner's day, the
+  calendar, the portal) say so where they declare their permission. A report that lists bookings or
+  statements takes the right to read those, a schedule the right to export, and closing an alert for everybody
+  more than looking at the numbers (spec 11 §11.3, §11.4).
+
+- A budget was saved with two decimals whatever the currency of the listing, so a budget in Tunisian dinars
+  was ten times too small and one in yen a hundred times too large (persona: the portfolio manager, spec 02
+  and 11 §11.2).
 
 - A self-hosted installation closed its own console fourteen days after sign-up (persona: whoever runs
   OTAbridge themselves, spec 02 and 12 "Parity guarantee"): "Your trial has ended. Choose a plan to

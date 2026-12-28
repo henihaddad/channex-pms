@@ -13,7 +13,8 @@ import {
 import { withPermission } from "@/server/with-permission";
 
 /** The phone of somebody who cleans and signs in (spec 09 §9.13; persona: the cleaner). */
-const own = { scope: "organization" as const, subject: () => ({ kind: "phone", id: "own" }) };
+const mineOnly = { scope: "organization" as const, narrows: ["own"] as const };
+const own = { ...mineOnly, subject: () => ({ kind: "phone", id: "own" }) };
 
 export const myPhoneOnAction = withPermission<[BrowserSubscription, string], SwitchedOn>(
   "turnover:read_own",
@@ -24,7 +25,7 @@ export const myPhoneOnAction = withPermission<[BrowserSubscription, string], Swi
 
 export const keepMyPhoneAction = withPermission<[BrowserSubscription], boolean>(
   "turnover:read_own",
-  { scope: "organization", audit: false },
+  { ...mineOnly, audit: false },
   (ctx, raw) => keepOn(ctx.tx, ctx.orgId, mine(ctx), subscriptionShape.parse(raw)),
 );
 

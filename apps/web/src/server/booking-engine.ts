@@ -84,11 +84,3 @@ export async function orgBrand(orgId: string): Promise<{ id: string; name: strin
   );
   return { id: orgId, name: r?.name ?? "" };
 }
-
-export function money(minor: number, currency: string, locale = "en"): string {
-  try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency }).format(minor / 100);
-  } catch {
-    return `${(minor / 100).toFixed(2)} ${currency}`;
-  }
-}

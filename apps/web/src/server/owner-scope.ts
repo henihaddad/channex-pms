@@ -14,5 +14,6 @@ async function ownerGroupScope(): Promise<{ kind: "group"; id: string }> {
 export const ownScope = {
   scope: "group" as const,
   resolveScope: ownerGroupScope,
+  narrows: ["own", "limited"] as const,
   audit: false,
 };

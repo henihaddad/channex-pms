@@ -173,13 +173,17 @@ message response performance · review scores and trends · NPS (if collected).
 
 Whoever exports a report needs the right to read it as well as the right to export: a financial report
 needs `report:read_financial` in the file and at `/api/v1/reports/<key>` just as on the screen, and the
-transactions file needs `statement:read`.
+transactions file needs `statement:read`. A report that lists bookings one by one (arrivals, departures,
+in-house, unmapped bookings, commission) takes `booking:read` as well, and the statement register
+`statement:read`. A schedule sends a file out of the house, so it takes `export:execute` and whatever its
+report takes. Everybody finds the reports they may run, and no others.
 
 ## 11.4 Alerts and anomalies
 
 Threshold and anomaly alerts, delivered per user preference (in-app, email, push,
 Slack/webhook), each with a link to the drill-down. On the Alerts page the way to the fix ("Open") is
-the main button of a row, beside "Mark as seen" and "Dealt with", and a word says how bad it is:
+the main button of a row, beside "Mark as seen" and "Dealt with", and a word says how bad it is. Closing an
+alert closes it for everybody, so it takes `booking:read`; a `viewer` reads them. What raises one:
 
 - occupancy for a near date below a threshold ("next weekend at 40%, 6 days out");
 - pickup significantly below the same point last year;

@@ -152,6 +152,12 @@ variants: the subject sees only rows they are the assignee or the owner of. They
 enforced in the query, never by post-filtering, and they are what make the `cleaner`
 and `owner` roles safe.
 
+The same holds for every `⊙` and every qualified cell of the matrix below (`today`, `limited`, `aggregate`,
+`name only`, `own stays`): it is a right to some rows, and only what narrows to those rows answers to it.
+Such a handler says so where it declares its permission (`narrows` in `withPermission`): the cleaner's day,
+the technician's repairs, the calendar without its bookings, the owner portal. All others refuse. A filter
+that a page forgot is then a closed door, not everybody's rows (RBAC-10).
+
 ## 2.4 Role → permission matrix
 
 `✓` full · `R` read only · `·` none · `!` granted but requires step-up auth ·
@@ -347,3 +353,5 @@ operators to authorise.
 - **RBAC-9** A dedicated test suite MUST prove that an `owner` subject cannot read
   any row belonging to another owner, through any endpoint, action, export or
   report. This is the isolation guarantee the commercial relationship rests on.
+- **RBAC-10** A right to one's own rows only (`⊙` and the qualified cells of §2.4) MUST open only handlers
+  that declare that they narrow to them; every other handler MUST refuse it as if there were no right.

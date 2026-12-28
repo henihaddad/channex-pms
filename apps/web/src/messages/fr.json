@@ -4726,7 +4726,10 @@
     "forbiddenTitle": "Vous n'avez pas accès à cette page",
     "forbiddenBody": "Votre rôle ne comprend pas ce dont cette page a besoin. Demandez l'accès à un administrateur de votre organisation.",
     "loading": "Chargement…",
-    "notFoundGuest": "L'adresse a peut-être été coupée en chemin. Rouvrez le lien de votre message, ou demandez-le à votre hôte."
+    "notFoundGuest": "L'adresse a peut-être été coupée en chemin. Rouvrez le lien de votre message, ou demandez-le à votre hôte.",
+    "refusedTitle": "Votre rôle ne permet pas cela",
+    "refusedBody": "Rien n'a été modifié. Un administrateur de votre organisation peut vous donner un autre rôle.",
+    "backToPage": "Revenir à la page"
   },
   "smartPricing": {
     "title": "Prix intelligents",

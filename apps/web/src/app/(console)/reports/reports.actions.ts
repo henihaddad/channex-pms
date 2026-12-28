@@ -7,6 +7,7 @@ import { DrizzleMessagingRepository, type AlertRow, type PropertyLeagueRow } fro
 import {
   dashboardKpis,
   REPORT_CATALOGUE,
+  reportRights,
   reportsOverview,
   rollup,
   runReport,
@@ -15,10 +16,12 @@ import {
   type ReportResult,
   type ReportsOverview,
 } from "@pms/jobs";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { analytics, dashboardRole, monthWindow, type DashboardRole } from "@/server/analytics";
+import { parseAmount } from "@/server/money";
+import { propertyCurrency } from "@/server/owners";
 
 const org = { scope: "organization" as const, audit: false };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -125,6 +128,7 @@ export const refreshRollupsAction = withPermission<[FormData], void>(
   },
 );
 
+/** The reports that the reader may run, and the listings to run them for. */
 export const listReports = withPermission<
   [],
   {
@@ -136,8 +140,8 @@ export const listReports = withPermission<
   const repo = analytics(ctx);
   const league = await repo.league(today(), today());
   return {
-    catalogue: REPORT_CATALOGUE,
-    schedules: await repo.schedules(),
+    catalogue: REPORT_CATALOGUE.filter((r) => reportRights(r.key).every(ctx.may)),
+    schedules: ctx.may("export:execute") ? await repo.schedules() : [],
     properties: league.map((p) => ({ id: p.propertyId, title: p.title })),
   };
 });
@@ -149,20 +153,14 @@ const filtersSchema = z.object({
   propertyId: z.string().nullable().optional(),
   date: z.string().nullable().optional(),
 });
-async function gatedReport(ctx: ActorCtx, key: string): Promise<ReportDefinition> {
-  const def = REPORT_CATALOGUE.find((r) => r.key === key);
-  if (!def) throw new HttpProblem(404, "not_found", "Unknown report");
-  return def;
-}
 
-/** Operational reports; financial ones go through `runFinancialReport` so the matrix's `report:read_financial` gates them. */
-export const runOperationalReport = withPermission<[z.infer<typeof filtersSchema>], ReportResult>(
+/** Any report of the catalogue, for whoever has the rights it takes. */
+export const runCatalogueReport = withPermission<[z.infer<typeof filtersSchema>], ReportResult>(
   "report:read",
-  { ...org, schema: filtersSchema },
+  { ...org, schema: filtersSchema, also: (f) => reportRights(f.key) },
   async (ctx, f) => {
-    const def = await gatedReport(ctx, f.key);
-    if (def.permission !== "report:read")
-      throw new HttpProblem(403, "financial", "This is a financial report");
+    if (!REPORT_CATALOGUE.some((r) => r.key === f.key))
+      throw new HttpProblem(404, "not_found", "Unknown report");
     const c = await container();
     return runReport(ctx.tx, ctx.orgId, c.crypto, f.key, {
       from: f.from,
@@ -173,25 +171,12 @@ export const runOperationalReport = withPermission<[z.infer<typeof filtersSchema
   },
 );
 
-export const runFinancialReport = withPermission<[z.infer<typeof filtersSchema>], ReportResult>(
-  "report:read_financial",
-  { ...org, schema: filtersSchema },
-  async (ctx, f) => {
-    await gatedReport(ctx, f.key);
-    const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c.crypto, f.key, {
-      from: f.from,
-      to: f.to,
-      propertyId: f.propertyId ?? null,
-      date: f.date ?? null,
-    });
-  },
-);
-
+/** A report by e-mail is a file that leaves the product: the right to export, and the report's own. */
 export const saveScheduleAction = withPermission<[FormData], void>(
-  "report:read",
+  "export:execute",
   {
     scope: "organization",
+    also: (fd) => reportRights(String(fd.get("reportKey"))),
     subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("reportKey")) }),
   },
   async (ctx, fd) => {
@@ -216,7 +201,7 @@ export const saveScheduleAction = withPermission<[FormData], void>(
 );
 
 export const deleteScheduleAction = withPermission<[FormData], void>(
-  "report:read",
+  "export:execute",
   {
     scope: "organization",
     subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("id")) }),
@@ -236,10 +221,16 @@ export const saveBudgetAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const month = String(fd.get("month") ?? "");
     if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpProblem(422, "month", "Pick a month");
+    const propertyId = String(fd.get("propertyId"));
+    const roomRevenueMinor = parseAmount(
+      String(fd.get("roomRevenue") ?? ""),
+      await propertyCurrency(ctx, propertyId),
+    );
+    if (roomRevenueMinor === null) throw new HttpProblem(422, "amount", "Enter an amount");
     await analytics(ctx).upsertBudget({
-      propertyId: String(fd.get("propertyId")),
+      propertyId,
       month: `${month}-01`,
-      roomRevenueMinor: Math.round(Number(fd.get("roomRevenue") ?? 0) * 100),
+      roomRevenueMinor,
       occupancyBps: fd.get("occupancy") ? Math.round(Number(fd.get("occupancy")) * 100) : null,
       createdBy: ctx.userId,
     });
@@ -255,9 +246,14 @@ export const listAlerts = withPermission<
   return { rows: await repo.alerts(f.state ?? null, 200), stats: await repo.alertStats() };
 });
 
+/** An alert is closed for everybody, so it takes more than looking at the numbers (`viewer`). */
 export const alertStateAction = withPermission<[FormData], void>(
   "report:read",
-  { scope: "organization", subject: (fd) => ({ kind: "alert", id: String(fd.get("id")) }) },
+  {
+    scope: "organization",
+    also: () => "booking:read",
+    subject: (fd) => ({ kind: "alert", id: String(fd.get("id")) }),
+  },
   async (ctx, fd) => {
     const state = String(fd.get("state"));
     if (state !== "acknowledged" && state !== "actioned" && state !== "resolved")
