@@ -6852,7 +6852,8 @@
       "accepted": "Réservé",
       "ended": "Délai passé",
       "gone": "Dates prises",
-      "withdrawn": "Retiré"
+      "withdrawn": "Retiré",
+      "unsent": "Pas encore envoyé"
     },
     "line": {
       "sent": "Envoyé il y a {ago}, pas encore ouvert",

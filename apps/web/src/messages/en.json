@@ -6852,7 +6852,8 @@
       "accepted": "Booked",
       "ended": "Time is up",
       "gone": "Dates taken",
-      "withdrawn": "Taken back"
+      "withdrawn": "Taken back",
+      "unsent": "Not sent yet"
     },
     "line": {
       "sent": "Sent {ago} ago, not opened yet",
