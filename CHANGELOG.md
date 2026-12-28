@@ -358,6 +358,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`/book` shows the places of the manager its address names** (spec 10 §10.3; persona: the guest, spec
+  02), by the short name or the id. Without one it opens only on an installation with a single booking site,
+  and answers "not found" elsewhere. "Booked" is no longer said of a booking that does not exist.
 - **Every way in asks for the second factor** of whoever has switched one on, an owner's link as well, and
   leads to where they were going (spec 02 §2.6, RBAC-12; personas: the property owner who also works for a
   manager, everybody of the team).

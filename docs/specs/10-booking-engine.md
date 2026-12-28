@@ -115,7 +115,10 @@ there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rat
   can land directly on results.
 - **Portfolio storefront is the default**: multi-listing search by dates, guests,
   town and amenities — an STR manager sells a portfolio, not a property.
-  Single-property pages exist per listing beneath it.
+  Single-property pages exist per listing beneath it. The address names the manager, by the short
+  name they chose (`/book?org=<name>`) or by the id. **An address without a manager shows nobody's
+  places**: it answers "not found", except where somebody runs OTAbridge for themselves and has the
+  only booking site on it (`storefrontOrg`).
 - **The site wears the manager's brand**: the organization's name and initial in the
   header, and the colour chosen for it on every button, link and selected night, in the
   letters (09 §9.5a) and in the embed. Text on that colour turns black or white by contrast,

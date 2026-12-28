@@ -1,31 +1,30 @@
 import { getTranslations } from "next-intl/server";
-import { Logo, LogoMark } from "@/components/logo";
+import { LogoMark } from "@/components/logo";
 import { Brand, HostColour, SiteFooter, SiteHeader, SiteLink } from "@/components/site";
 import type { HostBrand } from "@/server/booking-engine";
 
 /**
- * The booking site's header and footer. With one organization the site wears its
- * name and colour; the cross-tenant storefront wears the product's. Embedded in a manager's own
- * site (`embed=1`) neither is drawn: the host page has its own.
+ * The booking site's header and footer, in the manager's name and colour. Embedded in a manager's
+ * own site (`embed=1`) neither is drawn: the host page has its own.
  */
 export async function BookHeader({
   org,
   embed,
   secure,
 }: {
-  org: HostBrand | null;
+  org: HostBrand;
   embed?: boolean;
   /** Checkout: a padlock line instead of the site navigation. */
   secure?: boolean;
 }) {
-  const paint = <HostColour colour={org?.colour} />;
+  const paint = <HostColour colour={org.colour} />;
   if (embed) return paint;
   const t = await getTranslations("book");
-  const home = org ? `/book?org=${org.id}` : "/book";
+  const home = `/book?org=${org.id}`;
   return (
     <>
       {paint}
-      <SiteHeader brand={org ? <Brand name={org.name} href={home} /> : <Logo size={30} />}>
+      <SiteHeader brand={<Brand name={org.name} href={home} />}>
         {secure ? (
           <span className="inline-flex items-center gap-1.5 text-muted">
             <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true" fill="none">
@@ -65,7 +64,7 @@ export async function BookFooter({
   org,
   embed,
 }: {
-  org: { id: string; name: string } | null;
+  org: { id: string; name: string };
   embed?: boolean;
 }) {
   const t = await getTranslations("book");
@@ -80,7 +79,7 @@ export async function BookFooter({
       left={
         <>
           <LogoMark size={18} />
-          {org ? <span>© {org.name} · </span> : null}
+          <span>© {org.name} · </span>
           <span>
             {t("engineBy")} <strong className="text-foreground">OTAbridge</strong>
           </span>

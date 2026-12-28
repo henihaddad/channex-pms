@@ -23,6 +23,7 @@ import {
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { MARKUPS_IN_FORCE, markupsInForce } from "./channel-markup.js";
+import { placeColour } from "./letterhead.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 const texts = (v: unknown): string[] =>
@@ -128,6 +129,32 @@ const DEFAULT_SETTINGS = (propertyId: string): EngineSettings => ({
   abandonmentEmails: false,
   houseManual: null,
 });
+
+/** A host as their guests see them. */
+export interface HostBrand {
+  id: string;
+  name: string;
+  /** As it was typed in the booking site's settings; null keeps the product's own. */
+  colour: string | null;
+}
+
+/**
+ * The organization whose places `/book` shows (spec 10 §10.3): the one the address names, by its id
+ * or by the short name it chose, if it has a booking site. An address that names nobody opens the
+ * only booking site there is, and nothing where there are several. Runs without a tenant.
+ */
+export async function storefrontOrg(tx: Tx, named: string | null): Promise<HostBrand | null> {
+  const asked =
+    named === null ? sql`` : Id.is(named) ? sql`and o.id = ${named}` : sql`and o.slug = ${named}`;
+  const found = await rawRows<HostBrand>(
+    tx,
+    sql`select o.id, o.name, ${placeColour(sql`null::uuid`, sql`o.id`)} as colour from organization o
+        where exists (select 1 from booking_engine_settings s join property p on p.id = s.property_id
+                      where s.org_id = o.id and s.enabled and p.archived_at is null) ${asked}
+        limit 2`,
+  );
+  return found.length === 1 ? found[0]! : null;
+}
 
 /** The direct channel's storage: settings, storefront reads, holds, promo codes, extras, guest sessions, pre-check-in (spec 10). */
 export class DrizzleBookingEngineRepository {

@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -11,8 +12,9 @@ import {
   tellingAmenities,
   type ChannelKey,
 } from "@pms/core";
-import { asSystem, placeColour, rawRows, sql, withoutTenant } from "@pms/db";
+import { asSystem } from "@pms/db";
 import { searchPortfolio, type StorefrontResult } from "@pms/jobs";
+import { storefrontAt } from "@/server/booking-engine";
 import { container } from "@/server/container";
 import { cn } from "@/components/ui";
 import { amenityName } from "@/lib/amenities";
@@ -34,7 +36,8 @@ export async function generateMetadata() {
  * and came to book direct). The manager's brand, the hero, the search pill, one card per
  * enabled property with its nightly price for the dates (and what it costs on the OTA it
  * is listed on), then why booking direct pays. Server-rendered for SEO; nothing loads
- * from a third party.
+ * from a third party. The address names the manager: a page with the homes of all of them
+ * would be nobody's.
  */
 export default async function StorefrontPage({
   searchParams,
@@ -42,27 +45,20 @@ export default async function StorefrontPage({
   searchParams: Promise<SearchParams & { org?: string }>;
 }) {
   const sp = await searchParams;
-  const [t, words, ta, locale] = await Promise.all([
+  const [t, words, ta, locale, c, org] = await Promise.all([
     getTranslations("book"),
     getTranslations("stayPrice"),
     getTranslations("amenities"),
     getLocale(),
+    container(),
+    storefrontAt(sp.org),
   ]);
-  const c = await container();
-  const orgs = await withoutTenant(c.db.db, (tx) =>
-    rawRows<{ org_id: string; name: string; colour: string | null }>(
-      tx,
-      sql`select distinct s.org_id, o.name, ${placeColour(sql`null::uuid`, sql`o.id`)} as colour from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and s.org_id = ${sp.org}` : sql``} order by o.name`,
-    ),
-  );
+  if (!org) notFound();
   // the places may lie in several time zones: a day is over here once it is over everywhere
   const { q, adults, children, problem } = askedStay(sp, c.clock.today("Etc/GMT+12").toString());
-  // one search per organization, side by side: the page waits for the slowest, not the sum
-  const answers: StorefrontResult[] = (
-    await Promise.all(
-      orgs.map((o) => asSystem(c.db.db, o.org_id, (tx) => searchPortfolio(c, tx, o.org_id, q))),
-    )
-  ).flat();
+  const answers: StorefrontResult[] = await asSystem(c.db.db, org.id, (tx) =>
+    searchPortfolio(c, tx, org.id, q),
+  );
   // other dates are for when nobody has a place on the ones asked for
   const free = answers.filter((r) => r.instead === null);
   const found = free.length > 0 ? free : answers;
@@ -108,9 +104,6 @@ export default async function StorefrontPage({
     channel: ChannelKey | null;
     places: number;
   }).channel;
-  const [only] = orgs;
-  const org =
-    only && orgs.length === 1 ? { id: only.org_id, name: only.name, colour: only.colour } : null;
   const embed = Boolean(sp.embed);
   const nights = q ? nightsBetween(q.arrivalDate, q.departureDate) : 0;
   const party = [

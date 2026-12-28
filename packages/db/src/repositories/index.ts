@@ -202,6 +202,8 @@ export {
 export {
   DrizzleBookingEngineRepository,
   DrizzlePaymentRuleRepository,
+  storefrontOrg,
+  type HostBrand,
   type EngineSettings,
   type StorefrontProperty,
   type HoldRow,

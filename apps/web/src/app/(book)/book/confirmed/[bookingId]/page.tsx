@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { addressLine, icsFor } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
@@ -39,9 +40,11 @@ export default async function ConfirmedPage({
     container(),
     readerLanguages(),
   ]);
+  // "booked" is said of bookings that exist
+  if (!orgId) notFound();
   const theirs = guest?.bookingId === bookingId ? guest : null;
   const [org, stay] = await Promise.all([
-    orgId ? orgBrand(orgId, { bookingId }) : null,
+    orgBrand(orgId, { bookingId }),
     theirs
       ? asSystem(c.db.db, theirs.orgId, async (tx) => {
           const p = await guestPortal(c, tx, theirs.orgId, bookingId, reads);

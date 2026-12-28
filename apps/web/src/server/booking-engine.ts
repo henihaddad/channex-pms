@@ -1,7 +1,10 @@
 import { cache } from "react";
-import { placeColour, rawRows, sql, withoutTenant } from "@pms/db";
+import { placeColour, rawRows, sql, storefrontOrg, withoutTenant, type HostBrand } from "@pms/db";
 import type { EngineDeps } from "@pms/jobs";
+import { isHosted } from "@pms/runtime";
 import { container } from "./container";
+
+export type { HostBrand };
 
 /** The engine's job dependencies from the web container (fake payments unless configured). */
 export async function engineDeps(): Promise<EngineDeps> {
@@ -17,6 +20,20 @@ export async function engineDeps(): Promise<EngineDeps> {
   };
 }
 
+/**
+ * Whose places `/book` shows (spec 10 §10.3). Without a name in the address it opens where somebody
+ * runs OTAbridge for themselves and has the only booking site on it. Where several do, one page with
+ * everybody's homes would belong to nobody.
+ */
+export async function storefrontAt(
+  named: string | string[] | undefined,
+): Promise<HostBrand | null> {
+  const c = await container();
+  const org = [named].flat()[0] || null;
+  if (!org && isHosted(c.config)) return null;
+  return withoutTenant(c.db.db, (tx) => storefrontOrg(tx, org));
+}
+
 /** Public pages know a property id, not a tenant: the storefront resolves the organization first. */
 export async function orgForProperty(propertyId: string): Promise<string | null> {
   const c = await container();
@@ -28,14 +45,6 @@ export async function orgForProperty(propertyId: string): Promise<string | null>
     ),
   );
   return r?.org_id ?? null;
-}
-
-/** A host as their guests see them. */
-export interface HostBrand {
-  id: string;
-  name: string;
-  /** As it was typed in the booking site's settings; null keeps the product's own. */
-  colour: string | null;
 }
 
 /**
