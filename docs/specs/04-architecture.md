@@ -266,7 +266,10 @@ report jobs, never sync jobs.
 Defence in depth, because a cross-tenant leak is the one bug that ends the project:
 
 1. **Postgres row-level security** on every tenant table, keyed on `org_id` from a
-   session variable set per transaction.
+   session variable set per transaction. The connection takes on the role `pms_app` for that,
+   which owns nothing and passes no policy. As itself it signs people in and looks for
+   organizations with something to do; on a server whose owner is a role like any other,
+   `packages/db/rights.sql` lets it, and changes nothing for `pms_app`.
 2. **A repository layer** that refuses to build a query without a tenant context.
 3. **A CI test** that enumerates routes and asserts each rejects a foreign-tenant
    ID with `403`/`404`.

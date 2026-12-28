@@ -358,6 +358,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **OTAbridge runs on the Postgres of a hosting provider** whose database role is not a superuser, such
+  as RDS or Cloud SQL (persona: whoever runs OTAbridge themselves, spec 02 and docs/install.md). Nobody
+  could sign up there: the role was not allowed to take on `pms_app`, and the policies that keep
+  organizations apart held it back as well. The migrate step gives it the rights it needs.
 - **A restored backup is a database that the app can work with** (persona: whoever runs OTAbridge
   themselves, spec 02 and 12 §12.8, NFR-6). A backup carries no rights, so on a new server every page
   ended at a role that did not exist. `scripts/restore.sh` gives the rights back, takes archives read by

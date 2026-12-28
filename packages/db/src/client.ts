@@ -14,11 +14,26 @@ export async function migrationsFolder(): Promise<string> {
   return path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), "../migrations");
 }
 
+async function migrateWith(
+  db: Db,
+  migrate: (config: { migrationsFolder: string }) => Promise<void>,
+): Promise<boolean> {
+  const { giveRights } = await import("./rights.js");
+  // a database out of a backup has lost them, and a new migration may have some of its own to give
+  const before = await giveRights(db);
+  await migrate({ migrationsFolder: await migrationsFolder() });
+  // a managed server gives its owner fewer than a superuser has, also to a table that is new
+  return (await giveRights(db)) || before;
+}
+
 export interface DbHandle {
   db: Db;
   driver: "pg" | "pglite";
-  /** Run pending migrations. Only ever called by the explicit migrate job or the test harness. */
-  migrate(): Promise<void>;
+  /**
+   * Run pending migrations. Only ever called by the explicit migrate job or the test harness.
+   * True when it had to give the app rights that the server or a backup had left out.
+   */
+  migrate(): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -231,7 +246,7 @@ export function connectPg(connectionString: string, opts: ConnectPgOptions = {})
   return {
     db,
     driver: "pg",
-    migrate: async () => migratePg(db, { migrationsFolder: await migrationsFolder() }),
+    migrate: () => migrateWith(db, (config) => migratePg(db, config)),
     close: () => pool.end(),
   };
 }
@@ -250,7 +265,7 @@ export async function connectPglite(dataDir?: string): Promise<DbHandle> {
   return {
     db,
     driver: "pglite",
-    migrate: async () => migrate(db, { migrationsFolder: await migrationsFolder() }),
+    migrate: () => migrateWith(db, (config) => migrate(db, config)),
     close: () => client.close(),
   };
 }

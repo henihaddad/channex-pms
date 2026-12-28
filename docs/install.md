@@ -85,6 +85,11 @@ console tracks the five steps to the first pushed rate.
 | `PMS_MODE`                       | `hosted` (web and worker) turns on plans, trials, quotas and billing; unset: everything is included |
 | `PMS_SELLER_COUNTRY`             | Hosted mode: the operator's VAT country                                                             |
 
+The Postgres of a hosting provider (RDS, Cloud SQL, Neon and the like) works as well as the one of
+Compose. Give the app a database that its role owns, version 16 or later, and let the role make other
+roles (`CREATEROLE`), because the first migration makes `pms_app`, which every request takes on. It need
+not be a superuser: `db:migrate` gives it what else it has to be able to do and says so.
+
 ## Notifications
 
 Everybody on the team chooses in Settings → Notifications what reaches their phone, their computer
