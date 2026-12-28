@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
-import { dueEscalations, Id, suggestRoute, type TaskState } from "@pms/core";
+import { dueEscalations, Id, type TaskState } from "@pms/core";
 import {
   DrizzleOperationsRepository,
   DrizzleReservationRepository,
@@ -21,6 +21,7 @@ import {
   cleanView,
   finishClean,
   peopleWhoClean,
+  planDay,
   reportProblem,
   saveCleanNote,
   type CleanView,
@@ -167,7 +168,7 @@ export const assignTaskAction = withPermission<[FormData], void>(
   },
 );
 
-/** OPS-2: greedy routing for the day's open tasks over the crews' members; applied as sequences with travel estimates. */
+/** OPS-2: an order for the day's cleans, with the way between them. */
 export const suggestRouteAction = withPermission<[FormData], void>(
   "turnover:assign",
   {
@@ -175,42 +176,10 @@ export const suggestRouteAction = withPermission<[FormData], void>(
     subject: (fd) => ({ kind: "turnover_board", id: String(fd.get("date")) }),
   },
   async (ctx, fd) => {
-    const date = String(fd.get("date"));
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const tasks = (await ops.tasksOn(date)).filter(
-      (t) => t.state === "planned" || t.state === "assigned",
-    );
-    const crews = await ops.listCrews();
-    const workers = crews.flatMap((cr) =>
-      cr.members.map((m) => ({
-        id: m.userId,
-        lat: Number(cr.lat ?? 38.72),
-        lng: Number(cr.lng ?? -9.14),
-        startsAt: `${date}T08:00:00Z`,
-        capacityMinutes: 480,
-      })),
-    );
-    if (workers.length === 0) {
+    if (!(await planDay(ctx, String(fd.get("date"))))) {
       const t = await getTranslations("operations.errors");
       throw new HttpProblem(422, "no_crews", t("noCrews"), t("noCrews"));
     }
-    const points = tasks.map((t) => ({
-      id: t.id,
-      lat: Number(t.lat ?? 38.72),
-      lng: Number(t.lng ?? -9.14),
-      deadline: `${t.date}T${t.windowTo}:00Z`,
-      durationMinutes: t.type === "changeover" ? 120 : 90,
-    }));
-    const plan = suggestRoute(points, workers);
-    for (const p of plan.plans)
-      for (const s of p.stops)
-        await assignClean(ctx, {
-          taskId: s.taskId,
-          assigneeId: p.workerId,
-          crewId: crews.find((cr) => cr.members.some((m) => m.userId === p.workerId))?.id ?? null,
-          sequence: s.sequence,
-          travelMinutes: s.travelMinutesEstimate,
-        });
     revalidatePath("/operations");
   },
 );
@@ -234,12 +203,14 @@ export const createCrewAction = withPermission<[FormData], void>(
   "turnover:assign",
   { scope: "organization", subject: (fd) => ({ kind: "crew", id: String(fd.get("name")) }) },
   async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).insertCrew({
+    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
+    const base = (await ops.homesOnMap()).find((h) => h.id === String(fd.get("startsAt") ?? ""));
+    await ops.insertCrew({
       id: Id.next(),
       name: String(fd.get("name")),
       serviceArea: String(fd.get("serviceArea") || "") || undefined,
-      lat: String(fd.get("lat") || "") || undefined,
-      lng: String(fd.get("lng") || "") || undefined,
+      lat: base?.lat ?? undefined,
+      lng: base?.lng ?? undefined,
     });
     revalidatePath("/operations/crews");
   },
@@ -290,10 +261,15 @@ export const loadCrewsAndChecklists = withPermission<
   {
     crews: Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
     checklists: Awaited<ReturnType<DrizzleOperationsRepository["listChecklists"]>>;
+    homes: Awaited<ReturnType<DrizzleOperationsRepository["homesOnMap"]>>;
   }
 >("turnover:read", { scope: "organization", audit: false }, async (ctx) => {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-  return { crews: await ops.listCrews(), checklists: await ops.listChecklists() };
+  return {
+    crews: await ops.listCrews(),
+    checklists: await ops.listChecklists(),
+    homes: await ops.homesOnMap(),
+  };
 });
 
 // ---- blocks, owner stays, OOO/OOS (spec 08 §8.11, spec 03 §3.6) ---------------------------

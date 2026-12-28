@@ -87,6 +87,12 @@ All notable changes to this project are documented here. The format follows
 
 - When approved statements go out by themselves at night, one refused mail no longer holds back every
   statement after it (persona: finance, spec 02 and 17 STMT-5).
+- "Suggest routing" placed every home and every crew in the middle of Lisbon, whatever their address, and gave
+  cleans that were somebody's to somebody else (persona: the operations coordinator, spec 02 and 08 OPS-2). It
+  goes by each home's place on the map now, plans with cleaners who have only a link, asks nobody again
+  for a clean they declined, and shows the order on the board and to the cleaner. Migration
+  `0052_crew_start` takes the prefilled Lisbon coordinates off the crews.
+
 
 - Opening *Payouts* or the Airbnb import asked for the password and then led somewhere else instead of to the
   page (persona: finance, spec 02 §2.6). Channels and Sync health no longer say that every night matches

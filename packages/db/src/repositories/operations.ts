@@ -284,9 +284,10 @@ export class DrizzleOperationsRepository {
       (select to_char(max(coalesce(ss.checked_out_at, ss.guest_left_at)) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
         from booking_room br join stay_state ss on ss.booking_room_id = br.id
         where br.booking_id = t.departing_booking_id and (br.assigned_unit_id = t.unit_id or (br.assigned_unit_id is null and u.is_system_managed))) as "guestsLeftAt",
-      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, (select count(*)::int from clean_photo ph where ph.task_id = t.id) as "photoCount", t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
-      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id left join cleaner cl on cl.id = t.assignee_id`;
+      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, (select count(*)::int from clean_photo ph where ph.task_id = t.id) as "photoCount", t.notes, t.checklist_id as "checklistId", p.address, map.lat, map.lng
+      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join booking_engine_settings map on map.property_id = t.property_id left join "user" usr on usr.id = t.assignee_id left join cleaner cl on cl.id = t.assignee_id`;
   }
+  /** A day by urgency; the day of one person in the order they were given it, if there is one. */
   async tasksOn(
     date: string,
     opts: { propertyId?: string; assigneeId?: string; includeCancelled?: boolean } = {},
@@ -294,7 +295,7 @@ export class DrizzleOperationsRepository {
     return rawRows<TaskRow>(
       this.tx,
       sql`${this.taskSelect()} where t.date = ${date} ${opts.propertyId ? sql`and t.property_id = ${opts.propertyId}` : sql``} ${opts.assigneeId ? sql`and t.assignee_id = ${opts.assigneeId}` : sql``} ${opts.includeCancelled ? sql`` : sql`and t.state <> 'cancelled'`}
-        order by t.is_same_day desc, t.window_to, t.sequence nulls last, t.id`,
+        order by ${opts.assigneeId ? sql`t.sequence nulls last,` : sql``} t.is_same_day desc, t.window_to, t.sequence nulls last, t.id`,
     );
   }
   /** Tasks from `from` to `to` inclusive, by day then deadline: the multi-day turnover board. */
@@ -501,6 +502,24 @@ export class DrizzleOperationsRepository {
         .filter((m) => m.crew_id === c.id)
         .map((m) => ({ userId: m.user_id, name: m.name, role: m.role })),
     }));
+  }
+  /** The listings, where they are (when somebody has put them on the map), and who cleans there as a rule. */
+  async homesOnMap(): Promise<
+    Array<{
+      id: string;
+      title: string;
+      lat: string | null;
+      lng: string | null;
+      cleanerId: string | null;
+    }>
+  > {
+    return rawRows(
+      this.tx,
+      sql`select p.id, p.title, map.lat, map.lng, h.assignee_id as "cleanerId" from property p
+          left join booking_engine_settings map on map.property_id = p.id
+          left join home_cleaning h on h.property_id = p.id
+          where p.archived_at is null order by p.title, p.id`,
+    );
   }
   async insertChecklist(c: {
     id: string;

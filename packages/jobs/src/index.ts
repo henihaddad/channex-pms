@@ -60,6 +60,7 @@ export {
   declineClean,
   forgetCleanPhotos,
   giveClean,
+  planCleans,
   homeName,
   MAX_PHOTO_BYTES,
   MAX_PHOTOS,

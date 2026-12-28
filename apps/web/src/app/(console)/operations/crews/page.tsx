@@ -28,7 +28,10 @@ const CHECKLIST_TYPES = ["changeover", "departure", "mid_stay", "deep"] as const
 export default async function CrewsPage() {
   const t = await getTranslations("operations");
   const tb = await getTranslations("operations.board");
-  const { crews, checklists } = await guard(() => loadCrewsAndChecklists());
+  const { crews, checklists, homes } = await guard(() => loadCrewsAndChecklists());
+  const onMap = homes.filter((h) => h.lat && h.lng);
+  const startOf = (c: { lat: string | null; lng: string | null }) =>
+    c.lat ? onMap.find((h) => h.lat === c.lat && h.lng === c.lng) : undefined;
   const type = (k: string) => (tb.has(`type.${k}`) ? tb(`type.${k}`) : k);
   const crewRole = (k: string) => (t.has(`crewRole.${k}`) ? t(`crewRole.${k}`) : k);
   return (
@@ -37,26 +40,26 @@ export default async function CrewsPage() {
       <Card title={t("addCrew")}>
         <form
           action={createCrewAction}
-          className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-5"
+          className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          data-testid="crew-form"
         >
           <Field label={t("crewName")} name="name" />
           <Field label={t("serviceArea")} name="serviceArea" required={false} />
-          <Field
-            label={t("baseLat")}
-            name="lat"
-            required={false}
-            defaultValue="38.72"
-            inputMode="decimal"
-          />
-          <Field
-            label={t("baseLng")}
-            name="lng"
-            required={false}
-            defaultValue="-9.14"
-            inputMode="decimal"
-          />
+          <Select label={t("crewStart")} name="startsAt">
+            <option value="">{t("crewStartNone")}</option>
+            {onMap.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.title}
+              </option>
+            ))}
+          </Select>
           <SubmitButton pendingLabel={t("adding")}>{t("addCrew")}</SubmitButton>
-          <p className="text-xs text-muted sm:col-span-2 lg:col-span-5">{t("baseHint")}</p>
+          <p className="text-xs text-muted sm:col-span-2 lg:col-span-4">
+            {t("crewStartHint")}
+            {onMap.length < homes.length
+              ? ` ${t("crewStartMissing", { n: homes.length - onMap.length })}`
+              : ""}
+          </p>
         </form>
       </Card>
       {crews.length === 0 ? (
@@ -65,7 +68,18 @@ export default async function CrewsPage() {
         </Card>
       ) : null}
       {crews.map((c) => (
-        <Card key={c.id} title={c.name} description={c.serviceArea ?? undefined}>
+        <Card
+          key={c.id}
+          title={c.name}
+          description={
+            [
+              c.serviceArea,
+              startOf(c) && t("crewStartsAt", { home: `\u2068${startOf(c)!.title}\u2069` }),
+            ]
+              .filter(Boolean)
+              .join(" · ") || undefined
+          }
+        >
           {c.members.length === 0 ? (
             <p className="text-sm text-muted">{t("noMembers")}</p>
           ) : (
@@ -77,7 +91,7 @@ export default async function CrewsPage() {
               ))}
             </ul>
           )}
-          <form action={addCrewMemberAction} className="flex flex-wrap items-end gap-3">
+          <form action={addCrewMemberAction} className="flex flex-wrap items-start gap-3">
             <input type="hidden" name="crewId" value={c.id} />
             <Field
               id={`email-${c.id}`}
@@ -89,11 +103,11 @@ export default async function CrewsPage() {
               description={t("memberEmailHint")}
               className="min-w-64 flex-1"
             />
-            <Select id={`role-${c.id}`} name="role" label={t("crewRoleLabel")} className="w-40">
+            <Select id={`role-${c.id}`} name="role" label={t("crewRoleLabel")} className="w-52">
               <option value="cleaner">{crewRole("cleaner")}</option>
               <option value="lead">{crewRole("lead")}</option>
             </Select>
-            <SubmitButton variant="secondary" pendingLabel={t("adding")}>
+            <SubmitButton variant="secondary" className="sm:mt-6.5" pendingLabel={t("adding")}>
               {t("addMember")}
             </SubmitButton>
           </form>

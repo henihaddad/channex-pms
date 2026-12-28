@@ -6,6 +6,8 @@ import {
   DomainError,
   Id,
   LocalDate,
+  localToInstant,
+  suggestRoute,
   wayIn,
   type ChecklistItem,
   type Clock,
@@ -169,6 +171,81 @@ export async function giveClean(
       ref: { taskId: i.taskId },
       dedupeKey: `${i.taskId}:${t.assignee_id}:${now}`,
     });
+}
+
+/** Minutes a clean takes, and those one person cleans in a day. */
+const CLEAN_MINUTES = { changeover: 120, other: 90 };
+const DAY_MINUTES = 480;
+const coordinate = (text: string | null | undefined): number | null =>
+  text && Number.isFinite(Number(text)) ? Number(text) : null;
+
+/**
+ * OPS-2: an order for the day's cleans. What is somebody's already stays theirs and finds its
+ * place in their day; what is nobody's goes to whoever can be there soonest. False when nobody
+ * cleans here yet.
+ */
+export async function planCleans(
+  deps: CleaningDeps,
+  tx: Tx,
+  orgId: string,
+  i: { date: string; by: string | null },
+): Promise<boolean> {
+  const ops = new DrizzleOperationsRepository(tx, orgId);
+  const tasks = (await ops.tasksOn(i.date)).filter(
+    (t) => t.state === "planned" || t.state === "assigned",
+  );
+  const crews = await ops.listCrews();
+  const crewOf = (id: string) => crews.find((c) => c.members.some((m) => m.userId === id));
+  const onMap = (await ops.homesOnMap()).filter((home) => home.lat && home.lng);
+  // where the crew starts, or else a home they look after anyway
+  const spotOf = (id: string) => {
+    const crew = crewOf(id);
+    const spot = crew?.lat && crew.lng ? crew : onMap.find((home) => home.cleanerId === id);
+    return { lat: coordinate(spot?.lat), lng: coordinate(spot?.lng) };
+  };
+  const byLink = await rawRows<{ id: string }>(
+    tx,
+    sql`select id from cleaner where archived_at is null order by id`,
+  );
+  const people = new Set([
+    ...crews.flatMap((c) => c.members.map((m) => m.userId)),
+    ...byLink.map((c) => c.id),
+    ...tasks.flatMap((t) => (t.assigneeId ? [t.assigneeId] : [])),
+  ]);
+  if (people.size === 0) return false;
+  const at = (t: TaskRow, time: string) =>
+    new Date(localToInstant(t.date, time, t.timezone)).toISOString();
+  // the day begins when the first guests have left
+  const starts = tasks.map((t) => at(t, t.windowFrom)).sort()[0] ?? `${i.date}T09:00:00.000Z`;
+  const { plans } = suggestRoute(
+    tasks.map((t) => ({
+      id: t.id,
+      lat: coordinate(t.lat),
+      lng: coordinate(t.lng),
+      place: t.propertyId,
+      deadline: at(t, t.windowTo),
+      durationMinutes: t.type === "changeover" ? CLEAN_MINUTES.changeover : CLEAN_MINUTES.other,
+      workerId: t.assigneeId,
+      declinedBy: t.declined.map((d) => d.by),
+    })),
+    [...people].map((id) => ({
+      id,
+      ...spotOf(id),
+      startsAt: starts,
+      capacityMinutes: DAY_MINUTES,
+    })),
+  );
+  for (const p of plans)
+    for (const s of p.stops)
+      await giveClean(deps, tx, orgId, {
+        taskId: s.taskId,
+        assigneeId: p.workerId,
+        by: i.by,
+        crewId: crewOf(p.workerId)?.id ?? null,
+        sequence: s.sequence,
+        travelMinutes: s.travelMinutesEstimate,
+      });
+  return true;
 }
 
 /** A member of the team, or a cleaner whose link still works. */

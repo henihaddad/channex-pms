@@ -188,6 +188,16 @@ reservation lists (Arrivals, Departures) rather than on this board.
 - **OPS-2** Assignment: manual drag, or **suggested routing** that orders each
   cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
   no route-optimisation research project).
+  - Where a home is comes from its place on the map (*Booking site* tab of the listing), and
+    where a day starts from the crew's starting place, picked as one of the listings. Two flats of
+    one listing are five minutes apart, and a home that is not on the map counts as twenty minutes
+    from anywhere.
+  - Everybody who cleans is planned with: the members of the crews, cleaners who have only a link
+    (§8.7a), and whoever has a clean that day already. Hours are read on the clock of each home.
+  - A clean that has somebody stays theirs and only gets its place in the order; what nobody has
+    goes to whoever is nearest with time left; nobody is asked again for one they declined. The
+    board shows "stop 3" on each clean, and the person finds the same order in the cleaner app or
+    behind their link.
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
   notifies the assignee** of exactly what changed, by mail in their language, for jobs from
   today on ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)). When somebody books

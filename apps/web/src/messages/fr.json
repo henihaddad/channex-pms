@@ -1982,7 +1982,7 @@
     "suggestRouting": "Suggérer un itinéraire",
     "escalation": "Rotation le jour même non attribuée, escaladée au {level} : {minutes} minutes restantes",
     "escalationLevel": {
-      "property_manager": "gestionnaire du bien",
+      "property_manager": "gestionnaire du logement",
       "coordinator": "coordinateur des opérations"
     },
     "departures": "Départs",
@@ -2041,9 +2041,6 @@
     "addCrew": "Ajouter une équipe",
     "crewName": "Nom de l'équipe",
     "serviceArea": "Secteur couvert",
-    "baseLat": "Latitude de la base",
-    "baseLng": "Longitude de la base",
-    "baseHint": "Là où l'équipe commence sa journée. « Suggérer un itinéraire » s'en sert pour ordonner les ménages du jour.",
     "adding": "Ajout…",
     "noCrews": "Aucune équipe pour l'instant",
     "noCrewsHint": "Ajoutez une équipe ci-dessus, puis le personnel invité dans Équipe et rôles.",
@@ -2080,7 +2077,7 @@
     "description": "Quel est le problème ?",
     "sending": "Envoi…",
     "noIssuesHint": "Signalez-en un ci-dessus, ou le personnel le fait depuis son téléphone.",
-    "wholeProperty": "tout le bien",
+    "wholeProperty": "tout le logement",
     "blocksAvailability": "hors vente",
     "costIs": "coût {amount}",
     "vendor": "Prestataire",
@@ -2088,7 +2085,7 @@
     "costIn": "Coût en {currency}",
     "rebillOwner": "Refacturer au propriétaire",
     "frontDesk": "Réception",
-    "property": "Bien",
+    "property": "Logement",
     "day": "Jour",
     "showDay": "Afficher le jour",
     "needsRoom": "Chambre à attribuer",
@@ -2101,7 +2098,7 @@
     "rackLegend": "Bleu : arrivée · Vert : sur place · Vert clair : départ · Gris : bloqué · Ambre : à nettoyer",
     "emptyTitle": "Rotations, équipes de ménage et maintenance",
     "empty": "Les réservations créent les tâches de ménage et d'inspection ; vos équipes travaillent depuis un téléphone, hors ligne si nécessaire.",
-    "emptyAction": "Ajouter un bien",
+    "emptyAction": "Ajouter un logement",
     "noTurnovers": "Aucun ménage ce jour-là.",
     "board": {
       "title": "Opérations",
@@ -2174,17 +2171,24 @@
       "restock": "À réapprovisionner : {items}",
       "guestsLeft": "Voyageurs partis à {time}",
       "photos": "{n, plural, one {# photo} other {# photos}}",
-      "cannot": "{name} ne peut pas"
+      "cannot": "{name} ne peut pas",
+      "latestIssue": "Le dernier : {home}",
+      "stop": "étape {n}"
     },
     "errors": {
       "unit": "Choisissez un logement dans la liste, puis réessayez.",
       "lastNight": "La dernière nuit doit être identique ou postérieure à la première.",
-      "noCrews": "Ajoutez une équipe avec au moins un agent dans Équipes et listes avant de suggérer un itinéraire.",
+      "noCrews": "Personne ne fait encore le ménage ici. Ajoutez quelqu'un sous Personnel de ménage, ou une équipe sous Équipes et listes, puis demandez l'itinéraire.",
       "notMember": "Invitez d'abord cette personne dans Équipe et rôles, puis ajoutez-la à l'équipe.",
       "taskGone": "Cette tâche n'existe plus. Rechargez la page."
     },
     "fromCalendars": "{n, plural, one {Une autre fermeture vient} other {# autres fermetures viennent}} des calendriers d’autres sites.",
-    "seeCalendars": "Voir les calendriers"
+    "seeCalendars": "Voir les calendriers",
+    "crewStart": "Commence la journée à",
+    "crewStartNone": "Pas de lieu fixe",
+    "crewStartHint": "« Suggérer un itinéraire » donne chaque ménage à la personne qui peut y être le plus tôt. Il se fonde sur la position du logement sur la carte, indiquée sous Site de réservation sur la page du logement.",
+    "crewStartMissing": "{n, plural, one {# logement n'est pas encore sur la carte : le trajet y est estimé à 20 minutes.} other {# logements ne sont pas encore sur la carte : le trajet y est estimé à 20 minutes.}}",
+    "crewStartsAt": "Commence à {home}"
   },
   "cleaner": {
     "title": "Ma journée",

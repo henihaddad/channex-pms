@@ -8,7 +8,7 @@ import {
   transitionTask,
   turnoverClashes,
 } from "./turnover.js";
-import { dueEscalations, localToInstant, suggestRoute } from "./routing.js";
+import { dueEscalations, localToInstant, suggestRoute, travelMinutes } from "./routing.js";
 import {
   credentialActionForDiff,
   credentialWindow,
@@ -230,6 +230,41 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
       ).toBeLessThanOrEqual(300);
     }
     expect(r.plans.flatMap((p) => p.stops).every((s) => !s.late)).toBe(true);
+  });
+  it("leaves a clean with whoever has it, and asks nobody twice", () => {
+    const at = { lat: 48.85, lng: 2.35, deadline: "2026-10-04T15:00:00Z", durationMinutes: 120 };
+    const day = { lat: null, lng: null, startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 300 };
+    const r = suggestRoute(
+      [
+        { ...at, id: "hers", workerId: "ivone" },
+        { ...at, id: "hers-too", workerId: "ivone", deadline: "2026-10-04T18:00:00Z" },
+        { ...at, id: "open", deadline: "2026-10-04T12:00:00Z", declinedBy: ["dulce"] },
+      ],
+      [
+        { ...day, id: "dulce" },
+        { ...day, id: "ivone" },
+      ],
+    );
+    // her own two fill her day, and Dulce has said no: the third stays open
+    expect(r.unassigned).toEqual(["open"]);
+    expect(r.plans.map((p) => p.stops.map((s) => s.taskId))).toEqual([[], ["hers", "hers-too"]]);
+  });
+  it("knows what is next door, and guesses a leg to a home that is not on the map", () => {
+    const paris = { lat: 48.85, lng: 2.35 };
+    const nowhere = { lat: null, lng: null };
+    expect(travelMinutes({ ...nowhere, place: "a" }, { ...nowhere, place: "a" })).toBe(5);
+    expect(travelMinutes(paris, nowhere)).toBe(20);
+    expect(travelMinutes(paris, { lat: 48.87, lng: 2.35 })).toBe(12);
+    // whoever lives around the corner goes before somebody we know nothing about
+    const day = { startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 480 };
+    const { plans } = suggestRoute(
+      [{ ...paris, id: "t", deadline: "2026-10-04T15:00:00Z", durationMinutes: 60 }],
+      [
+        { ...nowhere, ...day, id: "a" },
+        { lat: 48.86, lng: 2.35, ...day, id: "b" },
+      ],
+    );
+    expect(plans.map((p) => p.stops.length)).toEqual([0, 1]);
   });
   it("escalates unassigned same-day changeovers by time left", () => {
     const base: ExistingTask & { timezone: string } = {

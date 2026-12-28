@@ -83,7 +83,7 @@ export default async function OperationsPage({
       ? `${x.propertyTitle} · ${x.unitName}`
       : x.propertyTitle;
   const what = (x: TaskRow) =>
-    `${tb(`type.${x.type}`)} · ${x.isSameDay ? fromTo(x.windowFrom, x.windowTo, locale) : x.windowFrom}${
+    `${tb(`type.${x.type}`)} · ${x.isSameDay ? fromTo(x.windowFrom, x.windowTo, locale).replaceAll(" ", "\u00a0") : x.windowFrom}${
       x.type === "inspection" && x.arrivalTime ? ` ${tb("arrival", { time: x.arrivalTime })}` : ""
     }`;
   // the home is free: the clean can start before its window does
@@ -172,6 +172,9 @@ export default async function OperationsPage({
         ) : null}
         <p className="mt-1 text-sm">
           <bdi>{x.assigneeName ?? t("unassigned")}</bdi>
+          {x.assigneeId && x.sequence ? (
+            <span className="text-muted"> · {tb("stop", { n: x.sequence })}</span>
+          ) : null}
           {x.photoCount > 0 ? (
             <span className="text-muted"> · {tb("photos", { n: x.photoCount })}</span>
           ) : null}
@@ -238,7 +241,7 @@ export default async function OperationsPage({
           value={String(openIssues.length)}
           hint={
             openIssues[0]
-              ? `${openIssues[0].category} · ${openIssues[0].propertyTitle}`
+              ? tb("latestIssue", { home: `\u2068${openIssues[0].propertyTitle}\u2069` })
               : tb("noIssues")
           }
         />

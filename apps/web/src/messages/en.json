@@ -2041,9 +2041,6 @@
     "addCrew": "Add crew",
     "crewName": "Crew name",
     "serviceArea": "Area they cover",
-    "baseLat": "Base latitude",
-    "baseLng": "Base longitude",
-    "baseHint": "Where the crew starts its day. Suggest routing uses it to order the day's cleans.",
     "adding": "Adding…",
     "noCrews": "No crews yet",
     "noCrewsHint": "Add a crew above, then add the cleaners you invited under Team & roles.",
@@ -2174,17 +2171,24 @@
       "restock": "Restock: {items}",
       "guestsLeft": "Guests left {time}",
       "photos": "{n, plural, one {# photo} other {# photos}}",
-      "cannot": "{name} can’t do it"
+      "cannot": "{name} can’t do it",
+      "latestIssue": "The latest: {home}",
+      "stop": "stop {n}"
     },
     "errors": {
       "unit": "Choose a unit from the list, then try again.",
       "lastNight": "The last night must be on or after the first night.",
-      "noCrews": "Add a crew with at least one cleaner under Crews & checklists before suggesting routes.",
+      "noCrews": "Nobody cleans here yet. Add a cleaner under Cleaners, or a crew under Crews & checklists, then suggest the routes.",
       "notMember": "Invite this person under Team & roles first, then add them to the crew.",
       "taskGone": "This task no longer exists. Reload the page."
     },
     "fromCalendars": "{n, plural, one {One more closing comes} other {# more closings come}} from the calendars of other sites.",
-    "seeCalendars": "See the calendars"
+    "seeCalendars": "See the calendars",
+    "crewStart": "Starts the day at",
+    "crewStartNone": "No fixed place",
+    "crewStartHint": "Suggest routing gives each clean to whoever can be there soonest. It goes by the place of a home on the map, set under Booking site on the home's page.",
+    "crewStartMissing": "{n, plural, one {# home is not on the map yet: the way there is guessed at 20 minutes.} other {# homes are not on the map yet: the way there is guessed at 20 minutes.}}",
+    "crewStartsAt": "Starts at {home}"
   },
   "cleaner": {
     "title": "My day",

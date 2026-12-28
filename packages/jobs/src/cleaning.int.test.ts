@@ -15,6 +15,7 @@ import {
   cleanerUrl,
   declineClean,
   giveClean,
+  planCleans,
   reportFromClean,
   setHomeCleaning,
   stepClean,
@@ -84,6 +85,71 @@ beforeEach(async () => {
   await h.work();
 });
 afterAll(() => h.close());
+
+describe("an order for the day (OPS-2)", () => {
+  const onTheMap = (lat: string, lng: string) =>
+    h.run((tx) =>
+      tx.execute(
+        sql`insert into booking_engine_settings (property_id, org_id, lat, lng) values (${h.at.propertyId}, ${h.ORG}, ${lat}, ${lng})`,
+      ),
+    );
+  const plan = (date: string) =>
+    h.run((tx) => planCleans(h.deps(), tx, h.ORG, { date, by: h.MANAGER }));
+  const day = (date: string) =>
+    h.query<{ home: string; who: string | null; stop: number | null; way: number | null }>(
+      sql`select property_id as home, assignee_id as who, sequence as stop, travel_minutes_estimate as way
+          from turnover_task where date = ${date} and state <> 'cancelled' order by assignee_id, sequence`,
+    );
+
+  it("gives what is nobody's to whoever is near, and takes nothing away from anybody", async () => {
+    const paris = await h.newListing({ timezone: "Europe/Paris" });
+    h.use(paris);
+    await onTheMap("48.8500", "2.3500");
+    const nearParis = await hire("Anne", "fr");
+    await theirs(nearParis);
+    await h.direct("2026-10-09", "2026-10-12");
+    // two streets further on, nobody's yet
+    const nextStreet = await h.newListing({ timezone: "Europe/Paris" });
+    h.use(nextStreet);
+    await onTheMap("48.8520", "2.3500");
+    await h.direct("2026-10-09", "2026-10-12");
+    // and one in Lisbon, with somebody there who has no clean today
+    const lisbon = await h.newListing();
+    h.use(lisbon);
+    await onTheMap("38.7120", "-9.1290");
+    const nearLisbon = await hire("Marta", "pt");
+    await theirs(nearLisbon);
+    await h.work();
+
+    expect(await plan("2026-10-12")).toBe(true);
+    const rows = await day("2026-10-12");
+    expect(rows).toEqual([
+      { home: expect.any(String), who: nearParis, stop: 1, way: 5 },
+      { home: expect.any(String), who: nearParis, stop: 2, way: 6 },
+    ]);
+    expect(new Set(rows.map((r) => r.home))).toEqual(
+      new Set([paris.propertyId, nextStreet.propertyId]),
+    );
+    // the same again changes nothing
+    await plan("2026-10-12");
+    expect(await day("2026-10-12")).toEqual(rows);
+    // and whoever does them finds them in that order, whichever way round it is
+    const theirDay = async () =>
+      (
+        await h.run((tx) =>
+          new DrizzleOperationsRepository(tx, h.ORG).tasksOn("2026-10-12", {
+            assigneeId: nearParis,
+          }),
+        )
+      ).map((t) => t.propertyId);
+    const inOrder = rows.map((r) => r.home);
+    expect(await theirDay()).toEqual(inOrder);
+    await h.run((tx) =>
+      tx.execute(sql`update turnover_task set sequence = 3 - sequence where date = '2026-10-12'`),
+    );
+    expect(await theirDay()).toEqual([...inOrder].reverse());
+  });
+});
 
 describe("a cleaner without an account", () => {
   it("gets the cleans of their homes by themselves, and hears about the ones that are near", async () => {

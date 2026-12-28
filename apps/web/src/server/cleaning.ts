@@ -21,6 +21,7 @@ import {
   homeName,
   notifyTeam,
   photoPath,
+  planCleans,
   reportFromClean,
   setHomeCleaning,
 } from "@pms/jobs";
@@ -78,6 +79,10 @@ export const peopleWhoClean = (ctx: ActorCtx): Promise<Person[]> =>
         select id, name, true, true from cleaner where archived_at is null
         order by 3 desc, 2, 1`,
   );
+
+/** OPS-2: an order for the day's cleans; false when nobody cleans here yet. */
+export const planDay = async (ctx: ActorCtx, date: string): Promise<boolean> =>
+  planCleans(await depsOf(), ctx.tx, ctx.orgId, { date, by: ctx.userId });
 
 export async function cleanersDesk(ctx: ActorCtx): Promise<CleanersDesk> {
   const deps = await depsOf();

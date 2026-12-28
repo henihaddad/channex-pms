@@ -1,4 +1,4 @@
-import type { ExistingTask, RoutePlan, RoutePoint, RouteWorker } from "./types.js";
+import type { ExistingTask, RoutePlan, RoutePoint, RouteWorker, Spot } from "./types.js";
 
 const R = 6371;
 export function haversineKm(
@@ -14,11 +14,18 @@ export function haversineKm(
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** Parking and stairs, or the next door of the same house. */
+const DOORS = 5;
+/** A way of which one end is not on the map. */
+const UNKNOWN_LEG = 20;
+
 /** City travel estimate: 20 km/h door to door plus 5 minutes of parking and stairs. */
-export const travelMinutes = (
-  a: { lat: number; lng: number },
-  b: { lat: number; lng: number },
-): number => Math.round((haversineKm(a, b) / 20) * 60) + 5;
+export function travelMinutes(a: Spot & { place?: string }, b: Spot & { place?: string }): number {
+  if (a.place !== undefined && a.place === b.place) return DOORS;
+  if (a.lat === null || a.lng === null || b.lat === null || b.lng === null) return UNKNOWN_LEG;
+  const km = haversineKm({ lat: a.lat, lng: a.lng }, { lat: b.lat, lng: b.lng });
+  return Math.round((km / 20) * 60) + DOORS;
+}
 
 const addMin = (iso: string, m: number): string =>
   new Date(new Date(iso).getTime() + m * 60_000).toISOString();
@@ -27,19 +34,21 @@ const addMin = (iso: string, m: number): string =>
  * OPS-2: suggested routing. Greedy, in the spec's words "no route-optimisation
  * research project": tasks sorted by deadline, each given to the worker who can
  * reach it soonest without breaking their capacity; each worker's day is then the
- * order of their pickups. Deterministic for equal inputs.
+ * order of their pickups. A task that is somebody's already is never taken away from them,
+ * and nobody is asked again for one they said no to. Deterministic for equal inputs.
  */
 export function suggestRoute(
   tasks: readonly RoutePoint[],
   workers: readonly RouteWorker[],
 ): { plans: RoutePlan[]; unassigned: string[] } {
-  const state = workers.map((w) => ({
-    w,
-    at: { lat: w.lat, lng: w.lng },
-    time: w.startsAt,
-    used: 0,
-    stops: [] as RoutePlan["stops"],
-  }));
+  const state = workers.map((w) => {
+    const at: Spot & { place?: string } = w;
+    // what is theirs already takes its share of the day before anything new does
+    const used = tasks
+      .filter((t) => t.workerId === w.id)
+      .reduce((minutes, t) => minutes + t.durationMinutes, 0);
+    return { w, at, time: w.startsAt, used, stops: [] as RoutePlan["stops"] };
+  });
   const unassigned: string[] = [];
   const ordered = [...tasks].sort(
     (a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id),
@@ -49,8 +58,9 @@ export function suggestRoute(
     let bestArrival = "";
     let bestTravel = 0;
     for (const s of state) {
+      if (t.workerId ? t.workerId !== s.w.id : t.declinedBy?.includes(s.w.id)) continue;
       const travel = travelMinutes(s.at, t);
-      if (s.used + travel + t.durationMinutes > s.w.capacityMinutes) continue;
+      if (!t.workerId && s.used + travel + t.durationMinutes > s.w.capacityMinutes) continue;
       const arrival = addMin(s.time, travel);
       if (!best || arrival < bestArrival || (arrival === bestArrival && s.w.id < best.w.id)) {
         best = s;
@@ -71,9 +81,9 @@ export function suggestRoute(
       etaEnd: end,
       late: end > t.deadline,
     });
-    best.at = { lat: t.lat, lng: t.lng };
+    best.at = t;
     best.time = end;
-    best.used += bestTravel + t.durationMinutes;
+    best.used += bestTravel + (t.workerId ? 0 : t.durationMinutes);
   }
   return { plans: state.map((s) => ({ workerId: s.w.id, stops: s.stops })), unassigned };
 }
