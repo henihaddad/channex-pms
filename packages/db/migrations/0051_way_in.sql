@@ -62,7 +62,8 @@ UPDATE "access_credential" c SET
     WHEN c.revoke_reason = 'did not come' THEN 'no_show'
     WHEN c.revoke_reason = 'room changed' THEN 'room_changed'
     WHEN c.revoke_reason IN ('dates changed', 'times changed') THEN 'dates_changed'
-    ELSE 'by_hand' END;--> statement-breakpoint
+    ELSE 'by_hand' END
+WHERE c.removed_at IS NULL;--> statement-breakpoint
 ALTER TABLE "unit" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "access_credential" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "access_credential" ADD CONSTRAINT "access_credential_opens" CHECK (opens in ('door', 'key_box'));--> statement-breakpoint

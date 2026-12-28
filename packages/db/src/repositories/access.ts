@@ -849,10 +849,11 @@ export async function doorCodes(
       opens: r.opens,
       room: r.room,
     });
-  if (rows.length === 0) return {};
+  const [first, ...others] = rows;
+  if (!first) return {};
   return {
     codes,
-    valid_from: rows.map((r) => r.validFrom).reduce((a, x) => (x < a ? x : a)),
-    valid_to: rows.map((r) => r.validTo).reduce((a, x) => (x > a ? x : a)),
+    valid_from: others.reduce((a, r) => (r.validFrom < a ? r.validFrom : a), first.validFrom),
+    valid_to: others.reduce((a, r) => (r.validTo > a ? r.validTo : a), first.validTo),
   };
 }

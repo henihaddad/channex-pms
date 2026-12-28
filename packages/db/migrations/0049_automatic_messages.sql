@@ -32,7 +32,8 @@ UPDATE "automation_rule" SET
     WHEN 'mid_stay' THEN coalesce("at_local_time", '10:00')
     WHEN 'checkout_day' THEN coalesce("at_local_time", '08:00') END,
   -- a longer look back than before must not send what the old one had given up on
-  "since" = CASE WHEN "enabled" THEN now() - interval '24 hours' END;--> statement-breakpoint
+  "since" = CASE WHEN "enabled" THEN now() - interval '24 hours' END
+WHERE "since" IS NULL;--> statement-breakpoint
 UPDATE "automation_rule" SET "conditions" = jsonb_set("conditions", '{providers}',
   (SELECT jsonb_agg(lower(p)) FROM jsonb_array_elements_text("conditions" -> 'providers') p))
 WHERE jsonb_typeof("conditions" -> 'providers') = 'array' AND jsonb_array_length("conditions" -> 'providers') > 0;--> statement-breakpoint

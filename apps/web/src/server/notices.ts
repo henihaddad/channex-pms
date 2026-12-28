@@ -170,7 +170,7 @@ export interface Bell {
 }
 /** What somebody with a right for the office can be told of. */
 const OFFICE_RIGHTS = [
-  ...new Set((Object.keys(NOTICE_KINDS) as NoticeKind[]).map(rightFor)),
+  ...new Set((Object.keys(NOTICE_KINDS) as NoticeKind[]).map((kind) => rightFor(kind))),
 ].filter((right) => right !== null) as Permission[];
 
 /** For every page with a bell: whom it is for. Null when nobody is told anything here. */
@@ -189,7 +189,7 @@ export async function bellOf(): Promise<Bell | null> {
   return {
     me: { user: session.userId, session: c.sha256Hex(session.sessionId).slice(0, 16) },
     unseen,
-    own: !OFFICE_RIGHTS.some(rights.may),
+    own: !OFFICE_RIGHTS.some((right) => rights.may(right)),
   };
 }
 
