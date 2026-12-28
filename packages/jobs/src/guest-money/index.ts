@@ -40,9 +40,16 @@ export {
   finishCancellation,
   followStayMoney,
   writeCancellation,
+  writeExpectedAgain,
   writeNoShow,
 } from "./agreement.js";
-export { cancellationToday, noShowToday, parsePolicy } from "./ending.js";
+export {
+  cancellationToday,
+  expectedAgainToday,
+  noShowToday,
+  parsePolicy,
+  type ExpectedAgain,
+} from "./ending.js";
 export { askForDeposit, askToPay, mayAskForMoney } from "./write.js";
 export { chargeByHand, collectPayments, sweepGuestMoney, type CollectResult } from "./collect.js";
 export { guestsOwing, outlook, type GuestOwing, type Outlook } from "./owing.js";

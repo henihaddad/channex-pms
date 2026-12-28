@@ -16,6 +16,7 @@ import {
   type SyncState,
 } from "@pms/core";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { comesSql } from "./absent.js";
 import { loadFamilies } from "./inventory.js";
 import { SPENT_ELSEWHERE } from "./moves.js";
 
@@ -293,6 +294,8 @@ interface Nights {
   dateTo: string;
 }
 
+// who has the nights is looked up stay by stay: joined, Postgres counts them all again for every
+// booking of the organization as soon as its statistics are not of today (spec 13 §13.7)
 const staysIn = (tx: Tx, q: Nights, where: SQL): Promise<GridStay[]> =>
   rawRows<GridStay>(
     tx,
@@ -304,9 +307,10 @@ const staysIn = (tx: Tx, q: Nights, where: SQL): Promise<GridStay[]> =>
             from booking_room r join booking o on o.id = r.booking_id
           -- a guest who was moved slept here before
           union all select e.booking_room_id, e.property_id, e.room_type_id, e."from", e."to" from ${SPENT_ELSEWHERE} e) x
-        where ${where} and "to" > ${q.dateFrom} and "from" <= ${q.dateTo}) at
-        join booking_room br on br.id = at.id join booking b on b.id = br.booking_id
-      where b.status <> 'cancelled'
+        where ${where} and "to" > ${q.dateFrom} and "from" <= ${q.dateTo} offset 0) at
+        cross join lateral (select r.id, r.booking_id, r.guest_names from booking_room r where r.id = at.id offset 0) br
+        cross join lateral (select o.id, o.status, o.ota_name from booking o where o.id = br.booking_id offset 0) b
+      where b.status <> 'cancelled' and ${comesSql()}
       order by at."from", b.id`,
   );
 

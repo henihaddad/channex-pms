@@ -15,7 +15,7 @@ Two rules keep this module honest:
 | KPI | Definition | Notes |
 |---|---|---|
 | **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. Room types that are archived, and houses made only of rooms that are counted already ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), are not counted. A property counts from the day it was added, or from its first stay when that was earlier: the months before it are missing, not empty. |
-| **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`, each night where it was slept. Two rooms on one booking are two; a house of seven rooms is seven. |
+| **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`, each night where it was slept. Two rooms on one booking are two; a house of seven rooms is seven. Where nobody came for one of two rooms, the other one counts. |
 | **Occupancy %** | rooms sold ÷ rooms available | The single most-quoted number; must never disagree between screens. |
 | **ADR** | room revenue ÷ rooms sold | Room revenue only — no extras, no taxes. |
 | **RevPAR** | room revenue ÷ rooms available | = occupancy × ADR. |
@@ -26,7 +26,7 @@ Two rules keep this module honest:
 | **Pickup** | room-nights gained for a target period over the last N days | The pace metric revenue managers actually use. A property that joined within those days is left out: it gained nothing, it arrived. |
 | **Pace / OTB vs STLY** | on-the-books vs the same time last year | From the nightly count of the same day last year, or worked out from the reservations where there is none (see §11.5). |
 | **Cancellation rate** | cancelled bookings ÷ total bookings | Split by channel; correlates strongly with non-refundable mix. |
-| **No-show rate** | no-shows ÷ arrivals | |
+| **No-show rate** | no-shows ÷ arrivals | A booking is one when nobody came for any of its rooms ([08 §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came)), also after the channel has cancelled it. |
 | **Channel mix** | share of room-nights and revenue per channel | Direct is included as a channel. |
 | **Commission cost** | Σ OTA commission | Booking.com and Airbnb report it; others are estimated at the channel's usual rate and **labelled as estimated**: 15 % for Booking.com, 15.5 % for Airbnb ([its single host fee](https://www.airbnb.com/resources/hosting-homes/a/simplifying-airbnb-service-fees-746)), 18 % for Expedia, 12 % for Vrbo and 5 % for a Vrbo booking made before 29 October 2026 ([what changed](https://www.rentalscaleup.com/platform-fees-2027/)). A channel we know nothing about has no estimate. |
 | **Direct share** | direct room-nights ÷ total | The headline metric for the whole product. |
@@ -340,7 +340,9 @@ expense and payout that needs them, every guest who still owes, and every guest 
   tables per org and date range (`rollups.nightly` at 02:45, last 45 days plus 400 ahead, on the 1st
   of a month the last 400 as well; "Count again" on Reports). One organization that fails does not
   keep the others from theirs. Because the range is recomputed, a cancellation restates its
-  original stay dates and a no-show stops counting as a sold night. Commission per night is
+  original stay dates and a no-show stops counting as a sold night, room by room: a night of
+  `fact_room_night` holds the rooms somebody has, and one that nobody has keeps what it would have
+  been under `no_show` or `cancelled`. Commission per night is
   allocated by amount; channels without a reported commission carry an estimate at the channel's
   usual rate (`USUAL_COMMISSION` in core, with the day a rate changed), flagged
   `commission_estimated` and labelled on every report. The day's sums are in the property's

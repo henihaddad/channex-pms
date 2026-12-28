@@ -258,7 +258,11 @@ export const bookingRoomDay = pgTable(
     roomTypeId: uuid("room_type_id"),
     date: date("date", { mode: "string" }).notNull(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
-    status: text("status").notNull().default("confirmed"), // confirmed|cancelled
+    /**
+     * confirmed|cancelled|no_show. Only a confirmed night takes a room, is charged and counts: a
+     * night of a room whose `stay_state` is a no-show says so here as well (spec 08 §8.10).
+     */
+    status: text("status").notNull().default("confirmed"),
   },
   (t) => [
     primaryKey({ columns: [t.bookingRoomId, t.date] }),

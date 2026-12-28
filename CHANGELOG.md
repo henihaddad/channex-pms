@@ -182,6 +182,27 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- When nobody came, the nights stayed closed on every channel although the screen said they go back
+  on sale. Marking a no-show now opens the nights that are left, cancels the cleaning after them,
+  stops the door code and the automated messages, frees the unit and takes the nights off the bill,
+  where the fee goes on. In a booking of several rooms the others count as sold and are paid out to
+  the owner; the whole booking used to be left out. When the guest is at the door after all, one
+  press puts everything back and says first what is in the way (personas: the reservations agent,
+  the property manager, the owner; spec 08 §8.4c). The nights of earlier no-shows are opened by the
+  first night job after the upgrade.
+- A guest who had cancelled could still read how to get in on their own page during the days they
+  had booked: the key safe and the Wi-Fi in the guide, the house manual. Neither they nor a guest
+  who never came see it any more (personas: the guest, the property manager; spec 10 GUIDE-3).
+- The fee of a no-show is for a person to collect, like the one of a cancellation: the instalments
+  that were agreed for the stay would have been charged to the kept card on their days (persona:
+  finance; spec 08 §8.4c).
+- Right after a large import the calendar needed more than a minute to say who stays where with 200
+  listings and 20,000 reservations. It takes a twentieth of a second now, also before the database
+  has counted its tables (persona: the property manager; spec 13 §13.7).
+- VAT, city tax and the fee of a cancellation or a no-show stand on the bill in the language of
+  whoever reads it (personas: the reservations agent, the guest; spec 08 FOL-5).
+- A door code or a clean that begins on the day the clocks change begins at the right hour (persona:
+  the operations coordinator; spec 08 §8.6).
 - The self-hosted worker followed almost no event (personas: the self-hosting operator, the
   owner-operator; spec 04 §4.5). Its job queue refuses names with a colon, so a booking on one
   channel did not close its nights on the others, no cleaning was planned for it and no webhook was

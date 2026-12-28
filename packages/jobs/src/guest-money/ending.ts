@@ -42,6 +42,7 @@ async function load(
 
 type Room = ReservationDetail["rooms"][number];
 const nightsOf = (r: Room): number[] => r.days.map((d) => Number(d.amountMinor));
+const total = (amounts: readonly number[]): number => amounts.reduce((n, a) => n + a, 0);
 
 /**
  * What cancelling a direct stay today leaves its guest to pay (spec 10 §10.6), by the property's own
@@ -81,20 +82,21 @@ export async function noShowToday(
   tx: Tx,
   orgId: string,
   input: { bookingId: string; bookingRoomId: string },
-): Promise<(StayEnding & { roomMinor: number; currency: string }) | null> {
+): Promise<(StayEnding & { currency: string }) | null> {
   const r = await load(deps, tx, orgId, input.bookingId);
   const room = r?.detail.rooms.find((x) => x.id === input.bookingRoomId);
   if (!r || !room || r.stay.paymentCollect === "ota") return null;
   const { stay, detail, policy } = r;
+  const billing = new DrizzleBillingRepository(tx, orgId);
   const nights = nightsOf(room);
-  const roomMinor =
-    detail.rooms.length === 1 ? stay.totalMinor : nights.reduce((n, night) => n + night, 0);
   const last = detail.rooms.every((x) => x.id === room.id || x.stayState === "no_show");
+  // the last room takes what the price holds beside the nights with it
+  const roomMinor = last ? stay.totalMinor - stay.unusedMinor : total(nights);
+  const posted = await billing.postedNights(stay.bookingId, room.id);
   const unused = last
-    ? await new DrizzleBillingRepository(tx, orgId).unused(input.bookingId, stay.today)
+    ? await billing.unused(stay.bookingId, stay.today)
     : { minor: 0, adjustmentsMinor: 0 };
   return {
-    roomMinor,
     currency: stay.currency,
     ...stayEnding({
       policy,
@@ -103,7 +105,50 @@ export async function noShowToday(
       priceMinor: roomMinor + unused.adjustmentsMinor,
       firstNightMinor: nights[0] ?? 0,
       spentMinor: 0,
-      restMinor: stayBill(stay) - roomMinor - unused.minor,
+      restMinor:
+        stayBill({
+          ...stay,
+          unusedMinor: stay.unusedMinor + roomMinor,
+          roomChargesMinor: stay.roomChargesMinor - total(posted.map((n) => n.amountMinor)),
+        }) - unused.minor,
     }),
   };
+}
+
+/** What a stay costs once somebody who was given up on comes after all. */
+export interface ExpectedAgain {
+  currency: string;
+  billMinor: number;
+  /** Still to pay of it; negative when they paid more. */
+  owedMinor: number;
+  /** The fee that comes off. */
+  feeMinor: number;
+}
+
+/**
+ * The bill after a no-show is taken back, for the dialog that asks (spec 08 §8.10). Null where a
+ * channel collects the price: nothing was charged here, and nothing changes.
+ */
+export async function expectedAgainToday(
+  deps: Deps,
+  tx: Tx,
+  orgId: string,
+  input: { bookingId: string; bookingRoomId: string },
+): Promise<ExpectedAgain | null> {
+  const r = await load(deps, tx, orgId, input.bookingId);
+  const room = r?.detail.rooms.find((x) => x.id === input.bookingRoomId);
+  if (!r || !room || r.stay.paymentCollect === "ota") return null;
+  const { stay, detail } = r;
+  const billing = new DrizzleBillingRepository(tx, orgId);
+  const others = detail.rooms.filter((x) => x.id !== room.id && x.stayState === "no_show");
+  const feeMinor = await billing.sumUnder(stay.bookingId, `no_show_fee:${room.id}`);
+  const extrasOff = await billing.sumUnder(stay.bookingId, "cancelled:");
+  const closed = await billing.closedNights(room.id);
+  const billMinor = stayBill({
+    ...stay,
+    unusedMinor: total(others.flatMap(nightsOf)),
+    roomChargesMinor: stay.roomChargesMinor + total(closed.map((n) => n.amountMinor)),
+    otherChargesMinor: stay.otherChargesMinor - feeMinor - extrasOff,
+  });
+  return { currency: stay.currency, billMinor, owedMinor: billMinor - stay.paidMinor, feeMinor };
 }

@@ -6,11 +6,11 @@ import {
   bookingReference,
   cardRefusal,
   checkinFormState,
+  nobodyCame,
   ownBooking,
   revisionEvent,
   stayStatus,
   type RevisionEvent,
-  type StayEnding,
 } from "@pms/core";
 import {
   Button,
@@ -22,8 +22,9 @@ import {
   LinkButton,
   PageHeader,
   SubmitButton,
-  cn,
   buttonClasses,
+  cn,
+  longLabel,
 } from "@/components/ui";
 import {
   asWritten,
@@ -50,14 +51,15 @@ import {
   cancelDirectBookingAction,
   loadBookingConversation,
   loadReservation,
-  noShowAction,
   revokeCredentialAction,
   stayStateAction,
   type BookingConversation,
 } from "../reservations.actions";
 import { StatusChip, partyWords } from "../words";
+import { Absence } from "./absence";
 import { ExpectedArrival } from "./arrival";
-import { EndStayForm, type EndingWords } from "./end-stay";
+import { EndStayForm } from "./end-stay";
+import { endingWords } from "./ending-words";
 import { FolioOperations } from "./folio";
 import { MoneyCard } from "./money-card";
 import { Notes } from "./notes";
@@ -130,7 +132,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   const status = stayStatus({
     status: d.status,
     mappingState: d.mappingState,
-    unassignedRooms: isSingle ? 0 : d.rooms.filter((r) => !r.assignedUnitId).length,
+    unassignedRooms: isSingle
+      ? 0
+      : d.rooms.filter((r) => !r.assignedUnitId && r.stayState !== "no_show").length,
     unacknowledged: d.unacknowledged,
     stayStates: d.rooms.map((r) => r.stayState),
   });
@@ -211,11 +215,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     return [t("tl.updated"), dotted(locale, by, when(at))];
   };
   const eventBy = (e: (typeof d.events)[number]) => {
+    // said by a change of the booking, when nobody here said so
+    if (e.kind === "expected_again" && !e.byStaff) return by;
     if (e.kind === "paid" || e.kind === "gave_back") return t(`money.list.method.${e.detail}`);
     if (e.kind === "card_refused") return t(`money.refusal.${cardRefusal(e.detail ?? "")}`);
     if (e.kind === "form_done" || (e.kind === "deposit_left" && !e.byStaff)) return t("tl.guest");
     return t(e.byStaff ? "tl.staff" : "tl.automation");
   };
+  // these are about one room, and name it when the booking has several
+  const ofRoom = new Set(["no_show", "expected_again"]);
   const timeline = [
     ...revEvents.map(({ at, ev }) => {
       const [title, sub] = revText(ev, at);
@@ -231,8 +239,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           : t(`tl.${e.kind}`, {
               amount: e.amountMinor === null ? "" : exactMoney(e.amountMinor, d.currency, locale),
             }),
-      sub: dotted(locale, eventBy(e), when(e.at)),
-      accent: false,
+      sub: dotted(locale, ofRoom.has(e.kind) && e.detail, eventBy(e), when(e.at)),
+      accent: ofRoom.has(e.kind),
       first: false,
     })),
     ...moves.map((m) => ({
@@ -260,11 +268,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       ? { ev: latest.ev, at: latest.at, from: chrono[chrono.length - 2]!.amountMinor }
       : null;
   const firstRoom = d.rooms[0];
+  // rooms alike are counted, not repeated
+  const places = new Map<string, number>();
+  for (const r of d.rooms) {
+    const place = r.unitName ?? r.roomTypeTitle;
+    if (place) places.set(place, (places.get(place) ?? 0) + 1);
+  }
   const unitLabel =
-    d.rooms
-      .map((r) => r.unitName ?? r.roomTypeTitle)
-      .filter(Boolean)
-      .join(", ") || t("stayStatus.needs_room_short");
+    [...places].map(([place, n]) => (n > 1 ? `${n} × ${place}` : place)).join(", ") ||
+    t("stayStatus.needs_room_short");
   const cred = v.credentials[0];
   const expectedRoom = d.rooms.find((r) => r.stayState === "expected");
   const inHouseRoom = d.rooms.find((r) => r.stayState === "checked_in");
@@ -282,27 +294,37 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     paidMinor: v.money.paidMinor,
     cardMinor: v.money.back.cardMinor,
   };
-  const endingWords = (
-    ending: StayEnding | null,
-    own: Pick<EndingWords, "title" | "body" | "trigger" | "confirm" | "pending" | "done" | "fee">,
-  ): EndingWords => ({
-    ...own,
-    keep: t("keepReservation"),
-    policy: t("ending.policy", { amount: "{amount}" }),
-    free: t("ending.free"),
-    bad: t("errors.fee", {
-      most: exactMoney(ending?.mostMinor ?? 0, d.currency, locale),
-    }),
-    toCard: t("ending.toCard", { amount: "{amount}" }),
-    byHand: t("ending.byHand", { amount: "{amount}" }),
-    open: t("ending.open", { amount: "{amount}" }),
-    even: t("ending.even"),
-    none: t("ending.ota", { channel }),
-  });
   const disabledBtn = buttonClasses("secondary", "md", "cursor-not-allowed opacity-50", true);
   const open = v.open;
+  const missed = nobodyCame(d.rooms.map((r) => r.stayState));
+  // nobody comes any more, for whichever reason
+  const off = d.status === "cancelled" || missed;
   // what they said stays open to change until they are here
-  const awaited = d.status !== "cancelled" && Boolean(expectedRoom) && d.departureDate >= v.today;
+  const awaited = !off && Boolean(expectedRoom) && d.departureDate >= v.today;
+  type Room = (typeof d.rooms)[number];
+  // two rooms alike are told apart by their place in the booking until each has a unit
+  const roomName = (r: Room): string | null => {
+    const alike = d.rooms.filter((x) => !x.unitName && x.roomTypeTitle === r.roomTypeTitle);
+    return r.roomTypeTitle && !r.unitName && alike.length > 1
+      ? t("rooms.nth", { room: r.roomTypeTitle, n: alike.indexOf(r) + 1, of: alike.length })
+      : r.roomTypeTitle;
+  };
+  const absence = (r: Room, size: "sm" | "md") => {
+    const own = r.guestNames[0];
+    return (
+      <Absence
+        view={v}
+        room={r}
+        money={endingMoney}
+        name={own ? `${own.name} ${own.surname}`.trim() : guestName}
+        place={d.rooms.length > 1 ? (r.unitName ?? roomName(r) ?? t("tiles.room")) : null}
+        channel={channel}
+        size={size}
+        t={t}
+        locale={locale}
+      />
+    );
+  };
   const cancelsThere = cancellingWords(d.terms.cancelling, v.today, {
     say: (key, values) => t(`terms.${key}`, values),
     cash: (minor) => exactMoney(minor, d.currency, locale),
@@ -348,7 +370,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           locale={locale}
         />
       ) : null}
-      {moved && d.status !== "cancelled" ? (
+      {moved && !off ? (
         <MovedNoteCard
           moved={moved}
           bookingId={d.id}
@@ -476,7 +498,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       title: t("tiles.doorCode"),
                       issue: t("issueCode"),
                       reveal: t("reveal"),
-                      notIssued: t("tiles.notIssued"),
+                      notIssued: t(off ? "tiles.noCode" : "tiles.notIssued"),
                       validity: t("tiles.validity", { from: "{from}", to: "{to}" }),
                       kind: t("tiles.accessKind"),
                       kinds: {
@@ -497,7 +519,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 bookingId={d.id}
                 propertyId={d.propertyId}
                 told={v.notes.some((n) => n.readers === "cleaners")}
-                canTell={v.can.note && d.status !== "cancelled" && d.departureDate >= v.today}
+                canTell={v.can.note && !off && d.departureDate >= v.today}
                 t={t}
               />
             </div>
@@ -520,6 +542,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   channel={channel}
                   lines={lines}
                   billMinor={v.money.billMinor}
+                  unusedMinor={v.money.unusedMinor}
                   t={t}
                   locale={locale}
                 />
@@ -635,7 +658,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 <form action={writeToGuestAction} className="mt-3">
                   <input type="hidden" name="bookingId" value={d.id} />
                   <input type="hidden" name="propertyId" value={d.propertyId} />
-                  <SubmitButton variant="secondary" testId="write-to-guest">
+                  <SubmitButton variant="secondary" testId="write-to-guest" className={longLabel}>
                     {t("conversation.start", { name: firstName })}
                   </SubmitButton>
                 </form>
@@ -682,7 +705,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   data-testid="stay-room"
                 >
                   <p className="font-semibold">
-                    {r.roomTypeTitle ?? (
+                    {roomName(r) ?? (
                       <span className="text-warning">{t("stayStatus.needs_room_short")}</span>
                     )}
                     {r.ratePlanTitle ? (
@@ -707,7 +730,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       ...r.days.map((x) => `${day(x.date, locale)} ${cur(Number(x.amountMinor))}`),
                     )}
                   </p>
-                  {!isSingle && !open.move ? (
+                  {!isSingle && (!open.move || r.stayState === "no_show") ? (
                     <p className="text-xs text-muted">{r.unitName ?? t("rooms.noUnit")}</p>
                   ) : !isSingle ? (
                     <AssignUnit
@@ -730,29 +753,13 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     <p className="text-xs text-muted">{t("singleUnitNoAssign")}</p>
                   ) : null}
                   <div className="flex flex-wrap items-center gap-2 text-xs empty:hidden">
-                    {d.status === "cancelled" ? null : (
-                      <Chip size="sm">{t(`rooms.state.${r.stayState}`)}</Chip>
+                    {d.status === "cancelled" && r.stayState !== "no_show" ? null : (
+                      <Chip size="sm" color={r.stayState === "no_show" ? "danger" : "default"}>
+                        {t(`rooms.state.${r.stayState}`)}
+                      </Chip>
                     )}
-                    {v.noShow.has(r.id) && v.can.checkIn ? (
-                      <EndStayForm
-                        action={noShowAction}
-                        hidden={{ bookingId: d.id, propertyId: d.propertyId, bookingRoomId: r.id }}
-                        ending={v.noShow.get(r.id) ?? null}
-                        money={endingMoney}
-                        words={endingWords(v.noShow.get(r.id) ?? null, {
-                          title: t("noShowTitle", { name: guestName }),
-                          body: t("noShowBody"),
-                          trigger: t("noShow"),
-                          confirm: t("noShowConfirm"),
-                          pending: t("ending.marking"),
-                          done: t("ending.marked"),
-                          fee: t("ending.noShowFee", { currency: d.currency }),
-                        })}
-                        locale={locale}
-                        variant="ghost"
-                        testId={`no-show-${r.id}`}
-                      />
-                    ) : null}
+                    {/* one room: it stands with the other actions */}
+                    {d.rooms.length > 1 ? absence(r, "sm") : null}
                   </div>
                 </div>
               ))}
@@ -966,6 +973,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   <Description id="dates-why">{t("actions.otaNote", { channel })}</Description>
                 </div>
               )}
+              {firstRoom && d.rooms.length === 1 ? absence(firstRoom, "md") : null}
               {!open.cancel ? (
                 // on its last day a channel's stay has its own note above: longer is agreed there
                 open.dates && !direct ? null : (
@@ -973,9 +981,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     {t(
                       d.status === "cancelled"
                         ? "actions.cancelledNote"
-                        : open.dates
-                          ? "actions.nightsOver"
-                          : "actions.overNote",
+                        : missed
+                          ? "actions.nobodyCame"
+                          : open.dates
+                            ? "actions.nightsOver"
+                            : "actions.overNote",
                     )}
                   </p>
                 )
@@ -985,9 +995,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   hidden={{ bookingId: d.id, propertyId: d.propertyId }}
                   ending={v.cancelling}
                   money={endingMoney}
-                  words={endingWords(v.cancelling, {
+                  words={endingWords({ t, currency: d.currency, channel, locale }, v.cancelling, {
                     title: t("cancelConfirmTitle"),
-                    body: t("cancelConfirmBody"),
+                    effects: [t("cancelConfirmBody")],
                     trigger: t("actions.cancel"),
                     confirm: t("actions.cancel"),
                     pending: t("cancelling"),
@@ -1043,7 +1053,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
 
           <Card title={t("turnover.title")} className="max-lg:order-7">
             {v.tasks.length === 0 ? (
-              <p className="text-sm text-muted">{t("turnover.none")}</p>
+              <p className="text-sm text-muted">{t(off ? "turnover.off" : "turnover.none")}</p>
             ) : (
               <ul className="flex flex-col gap-2 text-sm">
                 {v.tasks.map((x) => (

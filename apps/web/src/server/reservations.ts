@@ -34,10 +34,8 @@ import {
   directTerms,
   finishCancellation,
   freeNights,
-  sendRefund,
   staffMoneyView,
   writeCancellation,
-  writeNoShow,
   type MoneyActor,
 } from "@pms/jobs";
 import { engineDeps } from "./booking-engine";
@@ -329,18 +327,4 @@ export async function cancelTerms(
 ): Promise<StayEnding | null> {
   if (!choicesOf(d, today).cancel || !ownBooking(d.otaName)) return null;
   return cancellationToday(await engineDeps(), ctx.tx, ctx.orgId, d.id);
-}
-
-/** Charge a no-show, and give back what was paid beyond the fee once this is committed. */
-export async function chargeNoShow(
-  ctx: ActorCtx,
-  i: { bookingId: string; bookingRoomId: string; roomMinor: number; feeMinor: number },
-): Promise<Outside<void>> {
-  const deps = await engineDeps();
-  const by = moneyActor(ctx);
-  const { written, over } = await writeNoShow(deps, ctx.tx, ctx.orgId, { ...i, by });
-  return outside(async (run) => {
-    if (over) await finishCancellation(deps, ctx.orgId, written, by, run);
-    else await sendRefund(deps, ctx.orgId, written, run);
-  });
 }

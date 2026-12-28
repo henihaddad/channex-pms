@@ -24,10 +24,23 @@ export const otherChargesSql = (b = "b") =>
 export const paidSql = (b = "b") =>
   sql`coalesce((select sum(${countsForSql("pm")}) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = ${sql.raw(b)}.id), 0)`;
 
+/**
+ * What of the price is for rooms whose guests never came (spec 08 §8.10): their nights, or all of it
+ * when nobody came.
+ */
+export const unusedSql = (b = "b") => {
+  const at = sql.raw(b);
+  return sql`(case when exists (select 1 from stay_state ns where ns.booking_id = ${at}.id and ns.state = 'no_show')
+    then coalesce((select case when bool_and(d.status = 'no_show') then ${at}.total_amount_minor
+          else sum(d.amount_minor) filter (where d.status = 'no_show') end
+        from booking_room br join booking_room_day d on d.booking_room_id = br.id where br.booking_id = ${at}.id), 0)
+    else 0 end)`;
+};
+
 /** Everything the guest is charged for here: the room from the moment of booking, unless a channel collects it. */
 export const billSql = (b = "b") => {
   const at = sql.raw(b);
-  return sql`((case when ${at}.payment_collect = 'ota' then 0 when ${at}.status = 'cancelled' then ${roomChargesSql(b)} else greatest(${at}.total_amount_minor, ${roomChargesSql(b)}) end) + ${otherChargesSql(b)})`;
+  return sql`((case when ${at}.payment_collect = 'ota' then 0 when ${at}.status = 'cancelled' then ${roomChargesSql(b)} else greatest(${at}.total_amount_minor - ${unusedSql(b)}, ${roomChargesSql(b)}) end) + ${otherChargesSql(b)})`;
 };
 
 /** What the guest of booking `b` owes the host; negative when the host owes them. */

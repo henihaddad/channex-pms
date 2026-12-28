@@ -418,18 +418,25 @@ export const bookingAcknowledgement = pgTable(
 );
 
 /** Front desk (hotel kind): check-in/out state per booking room. */
-export const stayState = pgTable("stay_state", {
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  bookingRoomId: uuid("booking_room_id")
-    .primaryKey()
-    .references(() => bookingRoom.id, { onDelete: "cascade" }),
-  bookingId: uuid("booking_id").notNull(),
-  state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
-  checkedInAt: ts("checked_in_at"),
-  checkedOutAt: ts("checked_out_at"),
-  noShowReason: text("no_show_reason"),
-  updatedBy: text("updated_by"),
-  updatedAt: ts("updated_at").notNull().default(now()),
-});
+export const stayState = pgTable(
+  "stay_state",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingRoomId: uuid("booking_room_id")
+      .primaryKey()
+      .references(() => bookingRoom.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id").notNull(),
+    state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
+    checkedInAt: ts("checked_in_at"),
+    checkedOutAt: ts("checked_out_at"),
+    noShowReason: text("no_show_reason"),
+    /** When somebody said that they were not coming, and when they came or were expected after all. */
+    noShowAt: ts("no_show_at"),
+    expectedAgainAt: ts("expected_again_at"),
+    updatedBy: text("updated_by"),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [index("stay_state_booking_idx").on(t.bookingId)],
+);

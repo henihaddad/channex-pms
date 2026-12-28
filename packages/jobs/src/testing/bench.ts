@@ -158,8 +158,8 @@ export class Bench {
     await this.work();
   }
 
-  /** A home with one room and one rate plan, provisioned on Channex and live. */
-  async listing(title: string): Promise<Listing> {
+  /** A home with one rate plan, provisioned on Channex and live: one place, or a room type of several. */
+  async listing(title: string, rooms = 1): Promise<Listing> {
     const created = await withTenant(
       this.db,
       { orgId: this.orgId, actor: { type: "system", id: "t" } },
@@ -173,7 +173,18 @@ export class Bench {
               secretSealed: await this.crypto.seal("secret"),
             }),
           },
-          { title, kind: "single_unit", currency: "EUR", timezone: "Europe/Lisbon" },
+          {
+            ...{ title, currency: "EUR", timezone: "Europe/Lisbon" },
+            ...(rooms === 1
+              ? { kind: "single_unit" }
+              : {
+                  kind: "multi_unit",
+                  roomTypes: [
+                    { title: "Double", countOfRooms: rooms, occAdults: 2, occChildren: 0 },
+                  ],
+                  ratePlans: [{ title: "Standard", baseRateMinor: 10_000 }],
+                }),
+          },
         ),
     );
     if (!created.ok) throw created.error;

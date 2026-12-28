@@ -20,6 +20,8 @@ export type MoveProblem =
   /** No such booking, or not here any more. */
   | "unknown_stay"
   | "cancelled"
+  /** Nobody came for it: a no-show. */
+  | "absent"
   /** The guest has left. */
   | "over"
   /** The channel booked something we have no room type for: that has to be settled first. */
@@ -61,6 +63,7 @@ function nightsLeft(clock: Clock, stay: MovableStay): NightsLeft | null {
 function whyNot(clock: Clock, stay: MovableStay | null): MoveProblem | null {
   if (!stay) return "unknown_stay";
   if (stay.status === "cancelled") return "cancelled";
+  if (stay.absent) return "absent";
   if (stay.roomTypeId === null) return "unmapped";
   return nightsLeft(clock, stay) ? null : "over";
 }

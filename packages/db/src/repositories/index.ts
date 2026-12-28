@@ -40,10 +40,11 @@ export {
 export {
   freeUnit,
   movesOf,
-  toldSince,
   placesOver,
   stayToMove,
+  toldSince,
   unitChoices,
+  unitTakenSql,
   writeMove,
   type MovableStay,
   type NewPlace,
@@ -160,7 +161,9 @@ export {
   type TodayDetails,
   type TodayStay,
 } from "./analytics.js";
-export { countsForSql, billSql, balanceSql, paidSql } from "./booking-money.js";
+export { comesSql, nobodyCameSql } from "./absent.js";
+export { absentRooms, stayRoom, writeAbsence, type StayRoom } from "./no-shows.js";
+export { countsForSql, billSql, balanceSql, paidSql, unusedSql } from "./booking-money.js";
 export { DrizzlePaymentPlanRepository } from "./payment-plans.js";
 export {
   DrizzleGuestMoneyRepository,

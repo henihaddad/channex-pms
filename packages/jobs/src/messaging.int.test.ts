@@ -25,6 +25,7 @@ import {
   sql,
   withoutTenant,
   withTenant,
+  writeAbsence,
   type DbHandle,
 } from "@pms/db";
 import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
@@ -198,10 +199,17 @@ describe("thread sync (CXMSG-2/3)", () => {
       repo((r) => r.list({ view, userId: STAFF, nowIso, today: nowIso.slice(0, 10) })).then((x) =>
         x.map((row) => row.id),
       );
-    const mark = (state: "expected" | "checked_in" | "checked_out" | "no_show") =>
+    const mark = (state: "checked_in" | "checked_out" | "no_show" | "came_after_all") =>
       asSystem(handle.db, ORG, async (tx) => {
         const r = new DrizzleReservationRepository(tx, ORG, crypto);
-        await r.setStayState((await r.detail(bookingId))!.rooms[0]!.id, state, STAFF);
+        const bookingRoomId = (await r.detail(bookingId))!.rooms[0]!.id;
+        if (state === "checked_in" || state === "checked_out")
+          await r.setStayState(bookingRoomId, state, STAFF);
+        else
+          await writeAbsence(tx, ORG, {
+            ...{ bookingId, bookingRoomId, by: STAFF, at: clock.now().toString() },
+            absent: state === "no_show",
+          });
       });
     // Mon 5 to Thu 8 October
     expect(await found("in_house", "2026-10-04T12:00:00Z")).toEqual([]);
@@ -215,7 +223,8 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect(await found("in_house", "2026-10-07T12:00:00Z")).toEqual([]);
     await mark("no_show");
     expect(await found("in_house", "2026-10-06T12:00:00Z")).toEqual([]);
-    await mark("expected");
+    await mark("came_after_all");
+    expect(await found("in_house", "2026-10-06T12:00:00Z")).toEqual([threadId]);
     expect(await found("in_house", "2026-10-08T12:00:00Z")).toEqual([]);
   });
 

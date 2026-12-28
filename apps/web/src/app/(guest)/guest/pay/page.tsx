@@ -54,7 +54,7 @@ function optionsOf(m: GuestMoneyView, t: PayT, cash: (n: number) => string, what
 /** Where the money stands, in one sentence above the form. */
 function standing(m: GuestMoneyView, t: PayT, cash: (n: number) => string, locale: string) {
   if (m.balance.kind === "ota") return t("elsewhere");
-  if (m.balance.kind !== "due") return m.stay.cancelled ? null : t("allPaid");
+  if (m.balance.kind !== "due") return m.stay.off ? null : t("allPaid");
   if (m.owed.nowMinor > 0) return null;
   if (m.askedEarly)
     return t("askedOn", {
@@ -157,7 +157,7 @@ export default async function GuestPayPage({
   const refused = await refusedWords(m, t, locale);
   const d = m.deposit;
   const aboutDeposit =
-    d && !(m.stay.cancelled && d.state === "asked") ? depositWords(d, t, cash, locale) : null;
+    d && !(m.stay.off && d.state === "asked") ? depositWords(d, t, cash, locale) : null;
   const canLeave = d?.state === "asked" && d.willBe !== null && d.open;
   const back = sp.attempt && sp.for === "deposit" ? "deposit" : sp.attempt ? "stay" : null;
   const form = {

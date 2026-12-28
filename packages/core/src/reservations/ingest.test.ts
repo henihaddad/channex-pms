@@ -8,6 +8,8 @@ import type {
   UnreadableRevision,
 } from "../connectivity/port.js";
 import { ValidationError } from "../connectivity/errors.js";
+import { DateRange } from "../shared/date-range.js";
+import { LocalDate } from "../shared/local-date.js";
 import { ACK_SETTLES_MS, ackSweep, ingestProperty, takeInMissing } from "./ingest.js";
 import { MemoryBookingRepository } from "./memory-repo.js";
 import type { BookingRepository } from "./ports.js";
@@ -624,6 +626,137 @@ describe("what people decided about a stay (BK-9)", () => {
     expect(projectRevision(later({ systemId: "1003" }), "b", next)).toMatchObject({
       propertyId: "p2",
       rooms: [{ id: "room-0", roomTypeId: "studio" }],
+    });
+  });
+
+  describe("a room nobody came for (spec 08 §8.10)", () => {
+    const booked = (over: Partial<BookingRevisionPayload> = {}) => ({
+      ...rev(over),
+      rooms: over.rooms ?? [room()],
+    });
+    const nights = ["2026-10-01", "2026-10-02"].map((date) => ({ roomTypeId: "rt", date }));
+
+    it("holds no nights, whatever else the channel says about the same stay", () => {
+      const absent = stored(booked(), [{ absent: true }]);
+      for (const said of [
+        later({}),
+        later({ amount: 10_000, rooms: [room({ days: { "2026-10-01": 1, "2026-10-02": 1 } })] }),
+        later({ wishes: ["a cot"] }),
+        later({ status: "cancelled" }),
+      ]) {
+        const next = projectRevision(said, "b", absent);
+        expect(next.rooms[0]).toMatchObject({ id: "room-0", absent: true });
+        const diff = diffProjection(absent, next);
+        expect(diff).toMatchObject({ nightsAdded: [], nightsRemoved: [] });
+        expect(diff.expectedAgain).toBeUndefined();
+      }
+    });
+
+    it("is waited for again after other dates, another room or a cancellation taken back", () => {
+      const absent = stored(booked(), [{ absent: true }]);
+      const moved = { checkinDate: "2026-10-02", checkoutDate: "2026-10-03" };
+      const shorter = later({ rooms: [room({ ...moved, days: { "2026-10-02": 1 } })] });
+      const again = projectRevision(shorter, "b", absent);
+      expect(again.rooms[0]).not.toHaveProperty("absent");
+      // the night it keeps is one that was free, so it closes like the new ones
+      expect(diffProjection(absent, again)).toMatchObject({
+        expectedAgain: ["room-0"],
+        nightsAdded: [nights[1]],
+        nightsRemoved: [],
+      });
+      const suite = later({ rooms: [room({ roomTypeId: "suite" })] });
+      expect(diffProjection(absent, projectRevision(suite, "b", absent))).toMatchObject({
+        expectedAgain: ["room-0"],
+        nightsAdded: nights.map((n) => ({ ...n, roomTypeId: "suite" })),
+      });
+      const cancelled = projectRevision(later({ status: "cancelled" }), "b", absent);
+      const on = projectRevision(later({ systemId: "1003" }), "b", cancelled);
+      expect(diffProjection(cancelled, on)).toMatchObject({
+        expectedAgain: ["room-0"],
+        nightsAdded: nights,
+      });
+    });
+
+    it("is the one that goes when the channel takes a room off", () => {
+      for (const [who, stays] of [
+        [0, "room-1"],
+        [1, "room-0"],
+      ] as const) {
+        const two = stored(booked({ rooms: [room(), room()] }), []);
+        const before = {
+          ...two,
+          rooms: two.rooms.map((r, i) => (i === who ? { ...r, absent: true } : r)),
+        };
+        const next = projectRevision(later({}), "b", before);
+        expect(next.rooms.map((r) => [r.id, r.absent ?? false])).toEqual([[stays, false]]);
+        expect(diffProjection(before, next)).toMatchObject({ nightsAdded: [], nightsRemoved: [] });
+      }
+    });
+
+    it("whatever the channel says next, only rooms somebody comes to hold nights", () => {
+      const from = LocalDate.parse("2026-10-01");
+      const stayOf = (start: number, length: number, type: string) => {
+        const [a, b] = [from.plusDays(start), from.plusDays(start + length)];
+        return room({
+          roomTypeId: type,
+          checkinDate: a.toString(),
+          checkoutDate: b.toString(),
+          days: Object.fromEntries([...DateRange.of(a, b).dates()].map((n) => [n.toString(), 100])),
+        });
+      };
+      const anyRoom = fc
+        .tuple(
+          fc.integer({ min: 0, max: 1 }),
+          fc.integer({ min: 1, max: 2 }),
+          fc.constantFrom("rt", "rt", "suite"),
+        )
+        .map(([start, length, type]) => stayOf(start, length, type));
+      const seen = { again: 0, still: 0, gone: 0 };
+      fc.assert(
+        fc.property(
+          fc.array(fc.tuple(anyRoom, fc.boolean()), { minLength: 1, maxLength: 3 }),
+          fc.constantFrom("modified", "modified", "cancelled" as const),
+          fc.constantFrom("same", "fewer", "other" as const),
+          fc.array(anyRoom, { minLength: 1, maxLength: 3 }),
+          (rooms, status, change, others) => {
+            const first = stored(booked({ rooms: rooms.map(([r]) => r) }), []);
+            const before: BookingProjection = {
+              ...first,
+              rooms: first.rooms.map((r, i) => (rooms[i]![1] ? { ...r, absent: true } : r)),
+            };
+            const said =
+              change === "other"
+                ? others
+                : rooms.map(([r]) => r).slice(0, change === "fewer" ? -1 : undefined);
+            fc.pre(said.length > 0);
+            const next = projectRevision(later({ status, rooms: said }), "b", before);
+            const diff = diffProjection(before, next);
+            const held = (p: BookingProjection) =>
+              p.status === "cancelled"
+                ? []
+                : p.rooms.filter((r) => !r.absent).flatMap((r) => Object.keys(r.days));
+            expect(held(before).length + diff.nightsAdded.length).toBe(
+              held(next).length + diff.nightsRemoved.length,
+            );
+            const wasAbsent = before.rooms.filter((r) => r.absent).map((r) => r.id!);
+            const left = new Map(next.rooms.map((r) => [r.id, r]));
+            const again = wasAbsent.filter((id) => left.has(id) && !left.get(id)!.absent);
+            expect(diff.expectedAgain ?? []).toEqual(
+              next.rooms.flatMap((r) => (again.includes(r.id!) ? [r.id] : [])),
+            );
+            // nobody is given up on by the channel, only by somebody here
+            for (const r of next.rooms) if (r.absent) expect(wasAbsent).toContain(r.id);
+            if (change === "same" || status === "cancelled") expect(again).toEqual([]);
+            seen.again += again.length;
+            seen.still += next.rooms.filter((r) => r.absent).length;
+            seen.gone += wasAbsent.filter((id) => !left.has(id)).length;
+          },
+        ),
+        { numRuns: 600 },
+      );
+      expect(seen.again).toBeGreaterThan(35);
+      expect(seen.still).toBeGreaterThan(200);
+      expect(seen.gone).toBeGreaterThan(60);
     });
   });
 

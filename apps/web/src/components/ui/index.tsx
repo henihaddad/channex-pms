@@ -2,7 +2,7 @@ import type { ChangeEvent, ComponentProps, ReactNode } from "react";
 import { Children, isValidElement, useId } from "react";
 import NextLink from "@/components/link";
 import { cn } from "./cn";
-import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
+import { buttonClasses, longLabel, type ButtonSize, type ButtonVariant } from "./button";
 import { controlClasses, controlHeight } from "./controls";
 
 export { pillClasses } from "./controls";
@@ -18,7 +18,7 @@ import { DateInput as DateInputField } from "./date-input";
  */
 
 export { cn };
-export { buttonClasses };
+export { buttonClasses, longLabel };
 export { DateInput } from "./date-input";
 export { Segments } from "./segments";
 

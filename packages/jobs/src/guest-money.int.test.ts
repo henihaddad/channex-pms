@@ -72,10 +72,10 @@ import {
   sweepGuestMoney,
   takeDepositInCash,
   writeCancellation,
-  writeNoShow,
   type MoneyActor,
   type PayRequest,
 } from "./guest-money/index.js";
+import { markNoShow, takeBackNoShow, wayBackOf } from "./no-show.js";
 
 /**
  * Guest money end to end (spec 08 §8.9, §8.9b; spec 10 §10.4c, §10.4d) against a card processor
@@ -317,6 +317,7 @@ async function clean(): Promise<void> {
       "payment_plan",
       "payment",
       "folio_line",
+      "daily_close",
     ])
       await tx.execute(sql.raw(`delete from ${t}`));
     await tx.execute(sql`update booking set status = 'cancelled', total_amount_minor = 0`);
@@ -1025,13 +1026,42 @@ describe("money goes back (spec 08 §8.9)", () => {
         rawRows<{ id: string }>(tx, sql`select id from booking_room where booking_id = ${id}`),
       )
     )[0]!.id;
-  const markRoom = async (id: string, state: "checked_in" | "no_show") => {
+  const checkIn = async (id: string) => {
     const room = await roomOf(id);
     await run((tx) =>
-      new DrizzleReservationRepository(tx, ORG, crypto).setStayState(room, state, STAFF.id),
+      new DrizzleReservationRepository(tx, ORG, crypto).setStayState(room, "checked_in", STAFF.id),
     );
-    return room;
   };
+  /** Somebody says that nobody came for a room; whether that was the last one. */
+  const nobodyCame = async (bookingId: string, bookingRoomId: string, feeMinor: number) => {
+    const marked = await run((tx) =>
+      markNoShow(deps, tx, ORG, { bookingId, bookingRoomId, feeMinor, by: STAFF }),
+    );
+    if (!marked.ok) throw new Error(marked.problem);
+    await marked.finish(run);
+    return marked.over;
+  };
+  const cameAfterAll = async (bookingId: string, bookingRoomId: string) => {
+    const which = { bookingId, bookingRoomId };
+    const said = (await run((tx) => wayBackOf(deps, tx, ORG, which))).money;
+    expect(await run((tx) => takeBackNoShow(deps, tx, ORG, { ...which, by: STAFF }))).toMatchObject(
+      { ok: true },
+    );
+    // what the dialog said before is what the bill says now
+    if (said) expect((await view(bookingId)).billMinor).toBe(said.billMinor);
+    return said;
+  };
+  /** Every line of the bill, in the order it was written. */
+  const billOf = (bookingId: string) =>
+    run((tx) =>
+      rawRows<{ kind: string; minor: number }>(
+        tx,
+        sql`select l.kind, l.amount_minor as minor from folio_line l join folio f on f.id = l.folio_id
+            where f.booking_id = ${bookingId} order by l.id`,
+      ),
+    ).then((rows) => rows.map((r) => [r.kind, r.minor]));
+  const closeDay = (date: string) =>
+    run((tx) => new DrizzleBillingRepository(tx, ORG).closeDay(propertyId, date));
 
   it("what the dialog says a cancellation leaves is what it leaves, extras and discount included", async () => {
     const id = await paid();
@@ -1052,10 +1082,10 @@ describe("money goes back (spec 08 §8.9)", () => {
 
   it("a guest who leaves early pays for the nights and the breakfasts they had", async () => {
     const id = await paid();
-    await markRoom(id, "checked_in");
+    await checkIn(id);
     await extra(id, "2026-04-10", 1_200);
     await extra(id, "2026-04-12", 1_200);
-    await run((tx) => new DrizzleBillingRepository(tx, ORG).closeDay(propertyId, "2026-04-10"));
+    await closeDay("2026-04-10");
     at("2026-04-11T10:00:00Z");
     expect(await ending(id)).toMatchObject({
       feeMinor: 20_000,
@@ -1069,35 +1099,166 @@ describe("money goes back (spec 08 §8.9)", () => {
     expect(payments.netMinor).toBe(11_200);
   });
 
-  it("a guest who never came owes the fee and nothing else", async () => {
+  it("a guest who never came owes the fee and nothing else, however often somebody says so", async () => {
     const id = await paid();
-    await extra(id, "2026-04-11", 1_200);
-    at("2026-04-11T10:00:00Z");
     const room = await roomOf(id);
-    const terms = (await run((tx) =>
+    await extra(id, "2026-04-11", 1_200);
+    // the first night is on the bill before anybody wonders where they are
+    await closeDay("2026-04-10");
+    at("2026-04-11T10:00:00Z");
+    const terms = await run((tx) =>
       noShowToday(deps, tx, ORG, { bookingId: id, bookingRoomId: room }),
-    ))!;
-    expect(terms).toMatchObject({ roomMinor: 30_000, feeMinor: 30_000, restMinor: 0 });
-    await markRoom(id, "no_show");
-    const { written, over } = await run((tx) =>
-      writeNoShow(deps, tx, ORG, {
-        bookingId: id,
-        bookingRoomId: room,
-        roomMinor: terms.roomMinor,
-        feeMinor: 10_000,
-        by: STAFF,
-      }),
     );
-    expect(over).toBe(true);
-    await finishCancellation(deps, ORG, written, STAFF, run);
+    expect(terms).toMatchObject({ feeMinor: 30_000, mostMinor: 30_000, restMinor: 0 });
+    expect(await nobodyCame(id, room, 10_000)).toBe(true);
     const v = await view(id);
     expect(v.billMinor).toBe(10_000);
     expect(v.balance).toEqual({ kind: "paid" });
     expect(payments.netMinor).toBe(10_000);
+    // what was charged stays where it stood, and what corrects it stands under it
+    expect(await billOf(id)).toEqual([
+      ["extra", 1_200],
+      ["room", 10_000],
+      ["room", -10_000],
+      ["extra", -1_200],
+      ["no_show_fee", 10_000],
+    ]);
+    // the close of the next days has nothing to add for somebody who is not there
+    await closeDay("2026-04-11");
+    // said again with another fee: only the fee changes, and the difference goes back
+    expect(await nobodyCame(id, room, 4_000)).toBe(true);
+    expect((await view(id)).billMinor).toBe(4_000);
+    expect(payments.netMinor).toBe(4_000);
+    expect((await billOf(id)).slice(5)).toEqual([["no_show_fee", -6_000]]);
   });
 
-  it("one of two rooms that never came does not end the stay of the other", async () => {
+  it("they came after all: the bill is what it was, and what went back is owed again", async () => {
     const id = await paid();
+    const room = await roomOf(id);
+    await extra(id, "2026-04-11", 1_200);
+    await closeDay("2026-04-10");
+    at("2026-04-11T10:00:00Z");
+    await nobodyCame(id, room, 10_000);
+    await closeDay("2026-04-11");
+    at("2026-04-12T07:00:00Z");
+    expect(await cameAfterAll(id, room)).toEqual({
+      currency: "EUR",
+      billMinor: 31_200,
+      owedMinor: 21_200,
+      feeMinor: 10_000,
+    });
+    expect((await view(id)).balance).toEqual({ kind: "due", dueMinor: 21_200 });
+    // both nights the close went past are charged, and the last one when it comes
+    const nights = async () =>
+      (await billOf(id))
+        .filter(([kind]) => kind === "room")
+        .reduce((n, [, minor]) => n + Number(minor), 0);
+    expect(await nights()).toBe(20_000);
+    await closeDay("2026-04-12");
+    expect(await nights()).toBe(30_000);
+    expect((await view(id)).billMinor).toBe(31_200);
+    // and once more, there and back: nothing is counted twice, the extra included
+    await nobodyCame(id, room, 0);
+    expect((await view(id)).billMinor).toBe(0);
+    await cameAfterAll(id, room);
+    expect((await view(id)).billMinor).toBe(31_200);
+    expect(await nights()).toBe(30_000);
+  });
+
+  it("the fee of a no-show is a person's to collect; what was agreed goes on when they come after all", async () => {
+    await usePlan({});
+    const id = await book("2026-04-10");
+    const room = await roomOf(id);
+    // the second part has been due for a month when nobody comes
+    at("2026-04-11T10:00:00Z");
+    await nobodyCame(id, room, 20_000);
+    expect(await view(id)).toMatchObject({
+      billMinor: 20_000,
+      balance: { kind: "due", dueMinor: 11_000 },
+      owed: { nowMinor: 11_000, since: null, lines: [] },
+      next: null,
+      card: { label: "Visa •••• 4242" },
+    });
+    expect(await collectPayments(deps)).toEqual(only({}));
+    expect(payments.keptCharges).toEqual([]);
+    await chargeKeptCard(deps, ORG, { bookingId: id, by: STAFF }, run);
+    expect(payments.keptCharges.map((c) => c.amountMinor)).toEqual([11_000]);
+    expect((await view(id)).balance).toEqual({ kind: "paid" });
+
+    await cameAfterAll(id, room);
+    expect(await lines(id)).toEqual([
+      ["2026-01-10", 9_000, "paid"],
+      ["2026-03-11", 21_000, "late"],
+    ]);
+    expect((await view(id)).owed).toMatchObject({ nowMinor: 10_000, since: "2026-03-11" });
+    expect(await collectPayments(deps)).toEqual(only({ charged: 1 }));
+    expect((await view(id)).balance).toEqual({ kind: "paid" });
+  });
+
+  it("the channel cancels a no-show afterwards: the fee is still all there is to pay", async () => {
+    await usePlan({ parts: READY_PLANS.on_arrival });
+    const b = await bookOn("Booking.com", "2026-04-10", "property");
+    const room = await roomOf(b.id);
+    await closeDay("2026-04-10");
+    at("2026-04-11T10:00:00Z");
+    await nobodyCame(b.id, room, 10_000);
+    expect(await view(b.id)).toMatchObject({
+      billMinor: 10_000,
+      balance: { kind: "due", dueMinor: 10_000 },
+    });
+    channel.cancelBooking(b.ref);
+    await follow();
+    expect(await view(b.id)).toMatchObject({
+      billMinor: 10_000,
+      balance: { kind: "due", dueMinor: 10_000 },
+    });
+    // it cannot be taken back from here any more
+    expect(
+      await run((tx) =>
+        takeBackNoShow(deps, tx, ORG, { bookingId: b.id, bookingRoomId: room, by: STAFF }),
+      ),
+    ).toEqual({ ok: false, problem: "cancelled" });
+  });
+
+  it("a cancellation the channel takes back puts the guest's extras on the bill again", async () => {
+    await usePlan({ parts: READY_PLANS.on_arrival });
+    const b = await bookOn("Booking.com", "2026-04-10", "property");
+    await extra(b.id, "2026-04-11", 1_200);
+    const { ref } = b;
+    for (const [change, billMinor] of [
+      [() => channel.cancelBooking(ref), 0],
+      [() => channel.modifyBooking(ref, {}), 31_200],
+      [() => channel.cancelBooking(ref), 0],
+      [() => channel.modifyBooking(ref, {}), 31_200],
+    ] as const) {
+      change();
+      await follow();
+      expect((await view(b.id)).billMinor).toBe(billMinor);
+    }
+  });
+
+  it("the guest of a no-show changes their dates with the channel: they are expected, and pay for what they booked", async () => {
+    await usePlan({ parts: READY_PLANS.on_arrival });
+    const b = await bookOn("Booking.com", "2026-04-10", "property");
+    await closeDay("2026-04-10");
+    at("2026-04-11T10:00:00Z");
+    await nobodyCame(b.id, await roomOf(b.id), 10_000);
+    channel.modifyBooking(b.ref, {
+      arrivalDate: "2026-04-12",
+      departureDate: "2026-04-14",
+      days: { "2026-04-12": 11_000, "2026-04-13": 11_000 },
+    });
+    await follow();
+    expect(await view(b.id)).toMatchObject({
+      billMinor: 22_000,
+      balance: { kind: "due", dueMinor: 22_000 },
+    });
+    // the night they did not come for is not theirs any more, and nothing is left of the fee
+    expect((await billOf(b.id)).reduce((n, [, minor]) => n + Number(minor), 0)).toBe(0);
+  });
+
+  /** A second room like the first on a stay that was paid for one. */
+  const withSecondRoom = async (id: string) => {
     const first = await roomOf(id);
     const second = Id.next();
     await run(async (tx) => {
@@ -1108,58 +1269,77 @@ describe("money goes back (spec 08 §8.9)", () => {
         sql`insert into booking_room_day select (jsonb_populate_record(d, jsonb_build_object('booking_room_id', ${second}::text))).* from booking_room_day d where d.booking_room_id = ${first}`,
       );
       await tx.execute(sql`update booking set total_amount_minor = 60000 where id = ${id}`);
-      await askDeposit(deps, tx, ORG, {
+    });
+    return [first, second] as const;
+  };
+
+  it("one of two rooms that never came does not end the stay of the other", async () => {
+    const id = await paid();
+    const [first, second] = await withSecondRoom(id);
+    await run((tx) =>
+      askDeposit(deps, tx, ORG, {
         bookingId: id,
         by: STAFF,
         terms: { amountMinor: 20_000, opensDaysBefore: 2, returnDaysAfter: 1 },
-      });
-    });
+      }),
+    );
     at("2026-04-11T10:00:00Z");
-    const never = async (bookingRoomId: string) => {
-      await run((tx) =>
-        new DrizzleReservationRepository(tx, ORG, crypto).setStayState(
-          bookingRoomId,
-          "no_show",
-          STAFF.id,
-        ),
-      );
-      const terms = (await run((tx) =>
-        noShowToday(deps, tx, ORG, { bookingId: id, bookingRoomId }),
-      ))!;
-      return run((tx) =>
-        writeNoShow(deps, tx, ORG, {
-          bookingId: id,
-          bookingRoomId,
-          roomMinor: terms.roomMinor,
-          feeMinor: 10_000,
-          by: STAFF,
-        }),
-      );
-    };
-    expect(await never(second)).toMatchObject({ over: false });
+    expect(await nobodyCame(id, second, 10_000)).toBe(false);
     // the other room is still paid for in full, and its deposit still asked for
     expect(await view(id)).toMatchObject({ billMinor: 40_000, deposit: { state: "asked" } });
-    expect(await never(first)).toMatchObject({ over: true });
+    expect(await nobodyCame(id, first, 10_000)).toBe(true);
     expect(await view(id)).toMatchObject({ billMinor: 20_000, deposit: { state: "waived" } });
+    // one of them comes after all: its nights and no fee, and the other one's fee
+    expect(await cameAfterAll(id, first)).toMatchObject({ billMinor: 40_000, feeMinor: 10_000 });
+  });
+
+  it("a room that never came pays the nights of its own that were posted, not the other one's", async () => {
+    const id = await paid();
+    const [first, second] = await withSecondRoom(id);
+    await closeDay("2026-04-10");
+    at("2026-04-11T10:00:00Z");
+    await nobodyCame(id, second, 0);
+    expect((await view(id)).billMinor).toBe(30_000);
+    await closeDay("2026-04-11");
+    await closeDay("2026-04-12");
+    // every night of the first room is posted by now, and none of the second is left
+    expect((await billOf(id)).reduce((n, [, minor]) => n + Number(minor), 0)).toBe(30_000);
+    expect((await view(id)).billMinor).toBe(30_000);
+    expect(await cameAfterAll(id, second)).toMatchObject({ billMinor: 60_000 });
+    expect(first).not.toBe(second);
   });
 
   it("a no-show the channel collects for is between the channel and its guest", async () => {
     const b = await bookOn("Booking.com", "2026-04-10", "ota");
-    const room = await markRoom(b.id, "no_show");
+    const room = await roomOf(b.id);
+    at("2026-04-11T10:00:00Z");
     expect(
       await run((tx) => noShowToday(deps, tx, ORG, { bookingId: b.id, bookingRoomId: room })),
     ).toBeNull();
-    const r = await run((tx) =>
-      writeNoShow(deps, tx, ORG, {
-        bookingId: b.id,
-        bookingRoomId: room,
-        roomMinor: 30_000,
-        feeMinor: 10_000,
-        by: STAFF,
-      }),
-    );
-    expect(r.written).toMatchObject({ cards: [], byHandMinor: 0 });
+    expect(await nobodyCame(b.id, room, 10_000)).toBe(true);
     expect((await view(b.id)).balance).toEqual({ kind: "ota" });
+    expect(await billOf(b.id)).toEqual([]);
+    expect(await cameAfterAll(b.id, room)).toBeNull();
+  });
+
+  it("nobody is a no-show before their day, after they came, or once it is cancelled", async () => {
+    const id = await paid();
+    const which = { bookingId: id, bookingRoomId: await roomOf(id), feeMinor: 0, by: STAFF };
+    const mark = () => run((tx) => markNoShow(deps, tx, ORG, which));
+    at("2026-04-09T12:00:00Z");
+    expect(await mark()).toEqual({ ok: false, problem: "early" });
+    at("2026-04-10T20:00:00Z");
+    await checkIn(id);
+    expect(await mark()).toEqual({ ok: false, problem: "arrived" });
+    expect(await run((tx) => markNoShow(deps, tx, ORG, { ...which, bookingRoomId: id }))).toEqual({
+      ok: false,
+      problem: "unknown_stay",
+    });
+    await cancel(id, 0);
+    expect(await mark()).toEqual({ ok: false, problem: "cancelled" });
+    // nothing to take back, and saying so twice does no harm
+    const back = () => run((tx) => takeBackNoShow(deps, tx, ORG, which));
+    expect(await back()).toEqual({ ok: true, taken: [] });
   });
 });
 

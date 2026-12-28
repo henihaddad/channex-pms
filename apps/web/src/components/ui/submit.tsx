@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { useFormStatus } from "react-dom";
-import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
+import { buttonClasses, longLabel, type ButtonSize, type ButtonVariant } from "./button";
 import { cn } from "./cn";
 import { PasswordField, useIdentity, usePasswordCheck } from "./identity";
 
@@ -325,7 +325,7 @@ export function ConfirmDialog({
           type="button"
           autoFocus
           onClick={() => ref.current?.close()}
-          className={buttonClasses("secondary", "md")}
+          className={buttonClasses("secondary", "md", longLabel)}
         >
           {cancelLabel}
         </button>
@@ -345,7 +345,11 @@ export function ConfirmDialog({
           className={buttonClasses(
             variant === "danger" ? "primary" : variant,
             "md",
-            cn(variant === "danger" && "bg-danger hover:bg-danger/90", checking && "opacity-60"),
+            cn(
+              longLabel,
+              variant === "danger" && "bg-danger hover:bg-danger/90",
+              checking && "opacity-60",
+            ),
           )}
         >
           {checking ? words.checking : confirmLabel}

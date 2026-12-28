@@ -24,14 +24,16 @@ export function mappingStateOf(rev: {
  * What a revision makes of a booking. What people decided about the stay outlives it (BK-9): a room
  * mapped by hand stays mapped, a room moved to another unit type or listing stays there, and its
  * `id` carries the assigned unit and the check-in. That holds for as long as the channel books the
- * same thing; when the channel itself changes the room, the channel wins.
+ * same thing; when the channel itself changes the room, the channel wins. The same goes for a guest
+ * who never came: other dates, another room or a cancellation taken back mean that they are expected
+ * after all.
  */
 export function projectRevision(
   rev: BookingRevisionPayload,
   bookingId: string,
   prev: BookingProjection | null = null,
 ): BookingProjection {
-  const { rooms, moved } = carryRooms(prev, rev.rooms);
+  const { rooms, moved } = carryRooms(prev, rev);
   return {
     bookingId,
     channexBookingId: rev.bookingId,
@@ -85,9 +87,14 @@ const booked = (r: Room): string | null =>
 
 function carryRooms(
   prev: BookingProjection | null,
-  incoming: BookingRevisionPayload["rooms"],
+  { rooms: incoming, status }: Pick<BookingRevisionPayload, "rooms" | "status">,
 ): { rooms: Room[]; moved: boolean } {
-  const left = [...(prev?.rooms ?? [])];
+  const before = prev?.rooms ?? [];
+  // a channel that takes a room off after a no-show means that one, not the one somebody sleeps in
+  const left =
+    incoming.length < before.length
+      ? [...before.filter((r) => !r.absent), ...before.filter((r) => r.absent)]
+      : [...before];
   const found = new Map<number, Room>();
   const pair = (same: (old: Room, r: BookingRevisionPayload["rooms"][number]) => boolean): void =>
     incoming.forEach((r, i) => {
@@ -110,6 +117,13 @@ function carryRooms(
     const stays = old !== undefined && booked(old) === r.roomTypeId && old.roomTypeId !== null;
     const elsewhere = stays && old.roomTypeId !== r.roomTypeId;
     if (elsewhere) moved = true;
+    // a booking that was cancelled and is on again is one whose guest comes
+    const asBefore =
+      old !== undefined &&
+      prev?.status !== "cancelled" &&
+      booked(old) === r.roomTypeId &&
+      old.checkinDate === r.checkinDate &&
+      old.checkoutDate === r.checkoutDate;
     return {
       ...(old?.id ? { id: old.id } : {}),
       roomTypeId: stays ? old.roomTypeId : r.roomTypeId,
@@ -120,19 +134,21 @@ function carryRooms(
       days: r.days,
       occupancy: r.occupancy,
       guests: r.guests,
+      ...(old?.absent && (asBefore || status === "cancelled") ? { absent: true } : {}),
     };
   });
   return { rooms, moved };
 }
 
-/** Booked room-nights of a projection: cancelled bookings hold none. */
+/** Booked room-nights of a projection: a cancelled booking holds none, nor does a room nobody came for. */
 export function bookedNights(
   p: BookingProjection | null,
 ): Array<{ roomTypeId: string | null; date: string }> {
   if (!p || p.status === "cancelled") return [];
   const out: Array<{ roomTypeId: string | null; date: string }> = [];
   for (const r of p.rooms)
-    for (const date of Object.keys(r.days)) out.push({ roomTypeId: r.roomTypeId, date });
+    if (!r.absent)
+      for (const date of Object.keys(r.days)) out.push({ roomTypeId: r.roomTypeId, date });
   return out;
 }
 
@@ -142,6 +158,10 @@ export function diffProjection(
 ): RevisionDiff {
   const before = bookedNights(prev);
   const after = bookedNights(next);
+  const absent = new Set(prev?.rooms.flatMap((r) => (r.id && r.absent ? [r.id] : [])));
+  const expectedAgain = next.rooms.flatMap((r) =>
+    r.id && absent.has(r.id) && !r.absent ? [r.id] : [],
+  );
   return {
     first: prev === null,
     statusChanged:
@@ -160,6 +180,7 @@ export function diffProjection(
     ...(prev && next.wishes && next.wishes.join("\n") !== prev.wishes?.join("\n")
       ? { wishesChanged: true as const }
       : {}),
+    ...(expectedAgain.length > 0 ? { expectedAgain } : {}),
     nightsAdded: beyond(after, before),
     nightsRemoved: beyond(before, after),
     mappingState: next.mappingState,

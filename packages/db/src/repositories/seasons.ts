@@ -87,7 +87,7 @@ export async function loadYearNights(
     sql`with ${roomsPerNight({ where: sql`p.id = ${propertyId}`, from, to, closed: "all" })},
       bk as (select brd.date, sum(coalesce(w.rooms, 1))::int as n, coalesce(sum(brd.amount_minor), 0)::bigint as amount
         from booking_room_day brd join booking_room br on br.id = brd.booking_room_id join booking b on b.id = br.booking_id left join whole w on w.id = brd.room_type_id
-        where brd.property_id = ${propertyId} and b.status <> 'cancelled' and brd.date between ${from} and ${to} group by brd.date),
+        where brd.property_id = ${propertyId} and b.status <> 'cancelled' and brd.status = 'confirmed' and brd.date between ${from} and ${to} group by brd.date),
       rd as (select date, (values->>'rate')::bigint as rate, (values->>'minStay')::int as min_stay, coalesce((values->>'stopSell')::boolean, false) as closed
         from rate_day where rate_plan_id = ${plan?.id ?? null} and date between ${from} and ${to})
       select r.date::text as date, r.available as sellable, coalesce(bk.n, 0) as booked, coalesce(bk.amount, 0) as amount,

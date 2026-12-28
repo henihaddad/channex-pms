@@ -36,6 +36,7 @@ import {
   withTenant,
   type DbHandle,
   type Tx,
+  writeAbsence,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import { dashboardKpis, rollup } from "./analytics.js";
@@ -295,11 +296,9 @@ beforeAll(async () => {
         )
       ).map((r) => [r.booking_id, r.id]),
     );
-    await tx.insert(schema.stayState).values({
-      orgId: ORG,
-      bookingRoomId: rooms.get(absent.id)!,
-      bookingId: absent.id,
-      state: "no_show",
+    await writeAbsence(tx, ORG, {
+      ...{ bookingId: absent.id, bookingRoomId: rooms.get(absent.id)! },
+      ...{ absent: true, by: null, at: clock.now().toString() },
     });
     await tx.execute(
       sql`update booking_room set occupancy = '{"adults": 2, "children": 1, "infants": 1}'::jsonb where booking_id = ${ana.id}`,

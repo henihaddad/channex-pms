@@ -1,3 +1,4 @@
+import { ourCharge } from "@pms/core";
 import type { FolioView } from "@pms/db";
 import {
   Checkbox,
@@ -10,8 +11,9 @@ import {
   Td,
   Tr,
 } from "@/components/ui";
-import { day, exactMoney } from "@/lib/format";
+import { day, dotted, exactMoney } from "@/lib/format";
 import { addChargeAction, issueInvoiceAction, splitFolioAction } from "../reservations.actions";
+import { chargeWords } from "./charge-words";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 
@@ -65,10 +67,13 @@ export function FolioOperations({
                     <Tr key={l.id}>
                       <Td className="whitespace-nowrap text-muted">{day(l.date, locale)}</Td>
                       <Td>
-                        {l.description}
+                        {chargeWords(l, t)}
                         <span className="block text-xs text-muted">
-                          {t(`folio.kinds.${l.kind}`)}
-                          {l.invoiceId ? ` · ${t("folio.invoiced")}` : ""}
+                          {dotted(
+                            locale,
+                            ourCharge(l) ? null : t(`folio.kinds.${l.kind}`),
+                            l.invoiceId ? t("folio.invoiced") : null,
+                          )}
                         </span>
                       </Td>
                       <Td className="text-end tabular-nums">{cash(l.amountMinor)}</Td>
@@ -153,7 +158,7 @@ export function FolioOperations({
                   <div className="flex flex-col gap-1.5">
                     {open.map((l) => (
                       <Checkbox key={l.id} name="lineId" value={l.id}>
-                        {l.description} · {cash(l.amountMinor)}
+                        {dotted(locale, chargeWords(l, t), cash(l.amountMinor))}
                       </Checkbox>
                     ))}
                   </div>

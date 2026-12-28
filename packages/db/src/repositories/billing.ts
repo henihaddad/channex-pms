@@ -1,8 +1,9 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import {
   folioBalance,
   Id,
   invoiceNumber,
+  nightCharge,
   planDailyClose,
   type FolioLine,
   type FolioLineKind,
@@ -31,6 +32,15 @@ export interface FolioView {
   }>;
   balance: ReturnType<typeof folioBalance>;
 }
+
+/** A line that is posted by rule: whatever else is ever posted under its key corrects it. */
+type KeyedLine = Omit<FolioLine, "id"> & { postingKey: string };
+
+/** Folio line `alias` was posted under `key`, or corrects what was. */
+const under = (key: SQL, alias = "l") => {
+  const at = sql.raw(alias);
+  return sql`(${at}.posting_key = ${key} or starts_with(${at}.posting_key, ${key} || '#'))`;
+};
 
 /** Folios, charges, payments, deposits, gapless invoices and the daily close (spec 08 §8.9). */
 export class DrizzleBillingRepository {
@@ -161,6 +171,95 @@ export class DrizzleBillingRepository {
       .onConflictDoNothing();
     return id;
   }
+  /**
+   * Makes everything posted under the line's key add up to its amount: with that line the first
+   * time, afterwards with one for the difference, dated today, because what stands on a bill is
+   * never changed. Nothing is written when it adds up already. The caller holds the booking.
+   */
+  async chargeExactly(
+    bookingId: string,
+    line: KeyedLine,
+    o: { today: string; by: string; /** Where the first line goes. */ folioId?: string },
+  ): Promise<void> {
+    const key = line.postingKey;
+    const posted = await rawRows<{ folioId: string; amountMinor: number }>(
+      this.tx,
+      sql`select l.folio_id as "folioId", l.amount_minor as "amountMinor" from folio_line l join folio f on f.id = l.folio_id
+          where f.booking_id = ${bookingId} and ${under(sql`${key}::text`)} order by l.id`,
+    );
+    const missing = line.amountMinor - posted.reduce((n, p) => n + p.amountMinor, 0);
+    if (missing === 0) return;
+    const last = posted.at(-1);
+    await this.addLine(
+      last?.folioId ?? o.folioId ?? (await this.ensureFolio(bookingId)),
+      last
+        ? {
+            ...line,
+            amountMinor: missing,
+            date: o.today,
+            postingKey: `${key}#${String(posted.length + 1)}`,
+          }
+        : line,
+      o.by,
+    );
+  }
+
+  /** The nights of a room that the daily close has posted, each with what is still charged for it. */
+  async postedNights(bookingId: string, bookingRoomId: string): Promise<KeyedLine[]> {
+    const rows = await rawRows<Omit<KeyedLine, "kind">>(
+      this.tx,
+      sql`select split_part(l.posting_key, '#', 1) as "postingKey", min(l.date)::text as date, min(l.description) as description,
+            sum(l.amount_minor)::float8 as "amountMinor"
+          from folio_line l join folio f on f.id = l.folio_id
+          where f.booking_id = ${bookingId} and starts_with(l.posting_key, ${`room:${bookingRoomId}:`})
+          group by 1 order by 1`,
+    );
+    return rows.map((r) => ({ ...r, kind: "room" }));
+  }
+
+  /** Nobody slept there: the nights of the room that are on the bill come off again. */
+  async takeOffNights(
+    bookingId: string,
+    bookingRoomId: string,
+    o: { today: string; by: string },
+  ): Promise<void> {
+    for (const night of await this.postedNights(bookingId, bookingRoomId))
+      await this.chargeExactly(bookingId, { ...night, amountMinor: 0 }, o);
+  }
+
+  /** The nights of a room that the daily close has gone past, as it posts them. */
+  async closedNights(bookingRoomId: string): Promise<KeyedLine[]> {
+    const nights = await rawRows<{ date: string; amountMinor: number; description: string }>(
+      this.tx,
+      sql`select d.date::text, d.amount_minor as "amountMinor", coalesce(rt.title, 'Room') as description
+          from booking_room_day d left join room_type rt on rt.id = d.room_type_id
+          where d.booking_room_id = ${bookingRoomId}
+            and d.date <= (select max(c.business_date) from daily_close c where c.property_id = d.property_id)
+          order by d.date`,
+    );
+    return nights.map((n) => nightCharge({ ...n, bookingRoomId }));
+  }
+
+  /** The guest is there after all: the nights so far are on the bill, each at its price. */
+  async putOnNights(
+    bookingId: string,
+    bookingRoomId: string,
+    o: { today: string; by: string },
+  ): Promise<void> {
+    for (const night of await this.closedNights(bookingRoomId))
+      await this.chargeExactly(bookingId, night, o);
+  }
+
+  /** What is on the bill under every key that starts like this. */
+  async sumUnder(bookingId: string, start: string): Promise<number> {
+    const [r] = await rawRows<{ minor: number }>(
+      this.tx,
+      sql`select coalesce(sum(l.amount_minor), 0)::float8 as minor from folio_line l join folio f on f.id = l.folio_id
+          where f.booking_id = ${bookingId} and starts_with(l.posting_key, ${start})`,
+    );
+    return r!.minor;
+  }
+
   async transferLine(lineId: string, toFolioId: string): Promise<void> {
     await this.tx.update(s.folioLine).set({ folioId: toFolioId }).where(eq(s.folioLine.id, lineId));
   }
@@ -217,11 +316,13 @@ export class DrizzleBillingRepository {
           from folio_line l join folio f on f.id = l.folio_id
           where f.booking_id = ${bookingId}
             and l.kind in ('extra', 'tax', 'tourist_tax', 'cleaning_fee', 'adjustment')
-            and l.posting_key is null
+            and l.posting_key is null and l.amount_minor <> 0
             and (l.date >= ${today}::date or not exists (
               select 1 from stay_state ss
               where ss.booking_id = f.booking_id and ss.state in ('checked_in', 'checked_out')))
-            and not exists (select 1 from folio_line r where r.posting_key = 'cancelled:' || l.id::text)`,
+            -- taken off once, and not put back since
+            and coalesce((select sum(r.amount_minor) from folio_line r join folio rf on rf.id = r.folio_id
+              where rf.booking_id = f.booking_id and ${under(sql`'cancelled:' || l.id::text`, "r")}), 0) = 0`,
     );
   }
 
@@ -249,8 +350,8 @@ export class DrizzleBillingRepository {
   async reverseUnused(bookingId: string, today: string): Promise<number> {
     const rows = await this.unusedLines(bookingId, today);
     for (const l of rows)
-      await this.addLine(
-        l.folio_id,
+      await this.chargeExactly(
+        bookingId,
         {
           kind: l.kind,
           description: l.description,
@@ -258,9 +359,21 @@ export class DrizzleBillingRepository {
           amountMinor: -Number(l.amount_minor),
           postingKey: `cancelled:${l.id}`,
         },
-        "cancellation",
+        { today, by: "cancellation", folioId: l.folio_id },
       );
     return rows.length;
+  }
+
+  /** The guest comes after all: what `reverseUnused` took off the bill is on it again. */
+  async bringBackUnused(bookingId: string, o: { today: string; by: string }): Promise<void> {
+    const off = await rawRows<Omit<KeyedLine, "amountMinor">>(
+      this.tx,
+      sql`select split_part(l.posting_key, '#', 1) as "postingKey", min(l.kind) as kind, min(l.description) as description, min(l.date)::text as date
+          from folio_line l join folio f on f.id = l.folio_id
+          where f.booking_id = ${bookingId} and starts_with(l.posting_key, 'cancelled:')
+          group by 1 having sum(l.amount_minor) <> 0 order by 1`,
+    );
+    for (const line of off) await this.chargeExactly(bookingId, { ...line, amountMinor: 0 }, o);
   }
 
   /** Gapless numbering: lock the sequence row for the property and year, then stamp the lines (spec 08 §8.9). */

@@ -40,6 +40,28 @@ const addBooking = async (
   );
   return id;
 };
+/** A room of a stay, night by night from the day of arrival; for an absent one nobody came. */
+const addRoom = async (
+  tx: Tx,
+  bookingId: string,
+  r: { absent: boolean; nights: readonly number[] },
+): Promise<void> => {
+  const id = Id.next();
+  await tx.execute(
+    sql`insert into booking_room (id, org_id, booking_id, checkin_date, checkout_date, occupancy, guest_names, amount_minor)
+        values (${id}, ${ORG}, ${bookingId}, '2026-10-04', '2026-10-07', '{"adults": 2, "children": 0, "infants": 0}', '[]',
+          ${r.nights.reduce((a, b) => a + b, 0)})`,
+  );
+  if (r.absent)
+    await tx.execute(
+      sql`insert into stay_state (org_id, booking_room_id, booking_id, state) values (${ORG}, ${id}, ${bookingId}, 'no_show')`,
+    );
+  for (const [i, minor] of r.nights.entries())
+    await tx.execute(
+      sql`insert into booking_room_day (org_id, booking_room_id, property_id, date, amount_minor, status)
+          values (${ORG}, ${id}, ${propertyId}, ${`2026-10-0${String(4 + i)}`}, ${minor}, ${r.absent ? "no_show" : "confirmed"})`,
+    );
+};
 const addFolio = async (tx: Tx, bookingId: string): Promise<string> => {
   const id = Id.next();
   await tx.execute(
@@ -73,12 +95,19 @@ beforeAll(async () => {
 afterAll(() => handle.close());
 
 describe("one definition of what a guest owes (spec 08 §8.9)", () => {
-  it("the SQL a list is built from says what core says, for any mix of charges, payments and refunds", async () => {
+  it("the SQL a list is built from says what core says, for any mix of charges, payments, refunds and no-shows", async () => {
     const amount = fc.integer({ min: -30_000, max: 60_000 });
     const stay = fc.record({
       status: fc.constantFrom("new", "modified", "cancelled"),
       collect: fc.constantFrom(null, "property", "ota"),
       totalMinor: fc.integer({ min: 0, max: 200_000 }),
+      rooms: fc.array(
+        fc.record({
+          absent: fc.boolean(),
+          nights: fc.array(fc.integer({ min: 0, max: 40_000 }), { minLength: 1, maxLength: 3 }),
+        }),
+        { maxLength: 2 },
+      ),
       // up to two folios: a company pays the room, the guest the bar
       folios: fc.array(
         fc.record({
@@ -114,6 +143,7 @@ describe("one definition of what a guest owes (spec 08 §8.9)", () => {
       for (const b of stays) {
         const id = await addBooking(tx, b);
         ids.push(id);
+        for (const r of b.rooms) await addRoom(tx, id, r);
         for (const f of b.folios) {
           const folio = await addFolio(tx, id);
           for (const l of f.lines)
@@ -134,6 +164,8 @@ describe("one definition of what a guest owes (spec 08 §8.9)", () => {
           sql`select ${billSql()}::float8 as bill, ${paidSql()}::float8 as paid, ${balanceSql()}::float8 as balance from booking b where b.id = ${id}`,
         );
         expect(row!.bill).toBe(stayBill(facts));
+        if (facts.unusedMinor > 0)
+          seen.set("absent", (seen.get("absent") ?? 0) + Number(facts.status !== "cancelled"));
         expect(row!.paid).toBe(facts.paidMinor);
         const b = bookingBalance(facts);
         seen.set(b.kind, (seen.get(b.kind) ?? 0) + 1);
@@ -154,7 +186,30 @@ describe("one definition of what a guest owes (spec 08 §8.9)", () => {
       expect(all!.paid).toBe(sum!.paid);
     });
     // every answer there is came up often enough to mean something
-    for (const kind of ["due", "back", "ota"]) expect(seen.get(kind) ?? 0).toBeGreaterThan(8);
+    for (const kind of ["due", "back", "ota", "absent"])
+      expect([kind, (seen.get(kind) ?? 0) > 8]).toEqual([kind, true]);
+  });
+
+  it("nobody pays for the room of a guest who never came, and all of the price goes when nobody came", async () => {
+    const bill = (rooms: Array<{ absent: boolean; nights: readonly number[] }>, collect?: string) =>
+      run(async (tx) => {
+        // 5,000 of the price are for something beside the nights
+        const id = await addBooking(tx, { totalMinor: 65_000, collect: collect ?? null });
+        for (const r of rooms) await addRoom(tx, id, r);
+        const facts = (await new DrizzleGuestMoneyRepository(tx, ORG).facts(
+          id,
+          clock.now().toString(),
+        ))!;
+        return stayBill(facts);
+      });
+    const [here, away] = [false, true].map((absent) => ({
+      absent,
+      nights: [10_000, 10_000, 10_000],
+    })) as [{ absent: boolean; nights: number[] }, { absent: boolean; nights: number[] }];
+    expect(await bill([here, here])).toBe(65_000);
+    expect(await bill([here, away])).toBe(35_000);
+    expect(await bill([away, away])).toBe(0);
+    expect(await bill([here, away], "ota")).toBe(0);
   });
 
   it("owedBack leaves out what is on its way already", async () => {

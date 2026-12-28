@@ -35,10 +35,17 @@ export {
   stayEnding,
   type StayEnding,
   invoiceNumber,
+  nightCharge,
   planDailyClose,
   type CancellationPolicy,
 } from "./billing.js";
-export { chargesThatCount, type Charge } from "./charges.js";
+export {
+  chargesThatCount,
+  OUR_CHARGES,
+  ourCharge,
+  type Charge,
+  type OurCharge,
+} from "./charges.js";
 export {
   refundable,
   planRefund,

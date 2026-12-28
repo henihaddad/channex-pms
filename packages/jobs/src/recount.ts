@@ -3,6 +3,7 @@ import { asSystem, typesAhead, withoutTenant, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { orgsWithProperties } from "./ari-events.js";
 import { recountAhead } from "./availability.js";
+import { openOldNoShows } from "./no-show.js";
 
 /**
  * Every place counted again, once a night (spec 06 §6.2a). The calendar follows each change as it
@@ -14,11 +15,12 @@ export async function recountAvailability(deps: {
   db: Db;
   clock: Clock;
   log: Logger;
-}): Promise<{ places: number; corrected: number }> {
-  const out = { places: 0, corrected: 0 };
+}): Promise<{ places: number; corrected: number; noShows: number }> {
+  const out = { places: 0, corrected: 0, noShows: 0 };
   for (const orgId of await withoutTenant(deps.db, (tx) =>
     orgsWithProperties(tx, ["syncing", "live"]),
   )) {
+    out.noShows += await openOldNoShows(deps, orgId);
     const today = deps.clock.today("UTC").toString();
     const seen = new Set<string>();
     for (const id of await asSystem(deps.db, orgId, (tx) => typesAhead(tx, today))) {

@@ -180,6 +180,16 @@ Load reference: 200 properties, 40 room types each, 3 years of history, 500
 bookings/day, 2k messages/day on commodity hardware (4 vCPU API, 4 vCPU worker,
 managed Postgres).
 
+- **PERF-1 A read does not depend on the database having counted its tables.** Behind
+  row-level security Postgres expects a handful of rows for an organization, however
+  much it owns, and right after an import it knows nothing at all. A query that joins
+  two sets then reads one of them again for every row of the other. So a read picks the
+  rows it is about first and looks up the rest for each of them by its key (`cross join
+  lateral (… offset 0)`). Measured on 201 listings with 20,000 reservations: who stays
+  where on the calendar in 30 days, 50 ms with fresh statistics and without; joined,
+  more than a minute without. The lists of reservations and of guests do not follow this
+  yet.
+
 ## 13.8 Accessibility, i18n and usability
 
 - **WCAG 2.2 AA** across the staff console, booking engine and guest portal; audited

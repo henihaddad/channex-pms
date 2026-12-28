@@ -127,7 +127,8 @@
         "cancelled": "cancelled",
         "due": "{amount} due",
         "direct": "Direct",
-        "live": "Live"
+        "live": "Live",
+        "noShow": "no-show"
       },
       "keys": "move · open · close",
       "replyTo": "Reply to {name}",
@@ -1594,7 +1595,6 @@
     "checkOut": "Check out",
     "noShow": "No-show",
     "noShowTitle": "Mark {name} as a no-show?",
-    "noShowBody": "The remaining nights go back on sale.",
     "noShowConfirm": "Mark as no-show",
     "autoAssign": "Auto-assign units",
     "access": "Access",
@@ -1640,7 +1640,8 @@
       "payment_action_needed": "Payments to follow up",
       "arriving_this_week": "Arriving this week",
       "balance_due": "Not fully paid",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "no_shows": "No-shows"
     },
     "dateType": "Date",
     "dateTypes": {
@@ -1729,7 +1730,8 @@
       "units": "{units, plural, one {# unit} other {# units}}",
       "validity": "valid {from} → {to}",
       "notIssued": "Not issued",
-      "accessKind": "Kind of access"
+      "accessKind": "Kind of access",
+      "noCode": "None"
     },
     "money": {
       "title": "Money",
@@ -1781,7 +1783,9 @@
         "payout": {
           "bank_transfer": "It pays you by bank transfer.",
           "credit_card": "It pays you with a virtual card; its details are on the booking."
-        }
+        },
+        "fee": "Nobody asks {name} for this by itself. Send a link to pay, or record the money when it comes in.",
+        "feeCard": "Nothing is charged by itself. Charge {card}, send {name} a link to pay, or record the money when it comes in."
       },
       "refusal": {
         "funds": "not enough money, or the limit is reached",
@@ -1965,7 +1969,8 @@
       "unexplained": "Not explained by {channel}",
       "within": "The price includes {list}.",
       "beside": "Not in this price: {list}. {channel} leaves it to you to collect.",
-      "paidThere": "The guest also paid {list} to {channel}, which passes it on itself."
+      "paidThere": "The guest also paid {list} to {channel}, which passes it on itself.",
+      "unused": "Nights not used"
     },
     "folio": {
       "title": "Bill for {label}",
@@ -1993,7 +1998,8 @@
       "nightsLater": "Each night goes on the bill the morning after, so an invoice at check-out has them all.",
       "splitTitle": "Split the bill",
       "splitHint": "Tick what somebody else pays. It goes on a bill of its own.",
-      "splitExample": "Company"
+      "splitExample": "Company",
+      "vat": "VAT"
     },
     "conversation": {
       "title": "Conversation",
@@ -2032,7 +2038,8 @@
       },
       "endsTonight": "the old one, works until {time}",
       "unitTaken": "This unit is not free on these nights. Pick another one.",
-      "taken": "taken"
+      "taken": "taken",
+      "nth": "{room} ({n} of {of})"
     },
     "guestCard": {
       "nthStay": "{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} stay",
@@ -2068,7 +2075,8 @@
       "cancelledNote": "This reservation is cancelled.",
       "otaCancel": "Cancel it on {channel}; the reservation here follows.",
       "overNote": "This stay is over, and its nights and price are in the accounts. You can still record a payment, give money back or write to the guest.",
-      "nightsOver": "The last night is over, so there is nothing left to move or cancel. If the guest stays longer, change the dates."
+      "nightsOver": "The last night is over, so there is nothing left to move or cancel. If the guest stays longer, change the dates.",
+      "nobodyCame": "Nobody came, so there is nothing left to move or cancel. You can still record a payment, give money back or write to the guest."
     },
     "tl": {
       "booked": "Booked",
@@ -2101,7 +2109,9 @@
       "deposit_back": "Deposit of {amount} given back",
       "card_refused": "{amount} refused by the bank",
       "arrivalChanged": "Expected at {time}",
-      "wishesChanged": "Asks for something else"
+      "wishesChanged": "Asks for something else",
+      "no_show": "Marked as a no-show",
+      "expected_again": "Expected after all"
     },
     "turnover": {
       "title": "Turnover",
@@ -2125,7 +2135,8 @@
         "done": "Done",
         "inspected": "Inspected",
         "cancelled": "Cancelled"
-      }
+      },
+      "off": "Nothing to clean after this stay."
     },
     "new": {
       "crumb": "New",
@@ -2427,7 +2438,8 @@
         "unknown_place": "You cannot put a guest there. Pick another place.",
         "same_place": "The guest is there already.",
         "other_rooms": "This booking has several rooms. They cannot be split between properties.",
-        "not_free": "Somebody else has it by now on {nights}. Pick another place."
+        "not_free": "Somebody else has it by now on {nights}. Pick another place.",
+        "absent": "Nobody came for this stay. Say first that they came after all."
       },
       "moved": {
         "title": "Moved here from {from}",
@@ -2499,6 +2511,44 @@
       "free": "nothing",
       "costs": "{amount}",
       "then": "{first}, then {next}"
+    },
+    "noShowNamed": "No-show: {room}",
+    "onlyThisRoom": "This is about {room} only. The other rooms of the booking stay as they are.",
+    "noShowDoes": {
+      "nights": "The nights from today on go back on sale on every channel.",
+      "past": "The nights are over and no longer count as sold in your reports.",
+      "code": "Their door code stops working.",
+      "cleaning": "The cleaning after them is called off.",
+      "messages": "They get no more automated messages.",
+      "nightsBut": "The nights from today on go back on sale, except those another guest has."
+    },
+    "cameAfterAll": {
+      "button": "They came after all",
+      "named": "They came after all: {room}",
+      "title": "Has {name} come after all?",
+      "nights": "The nights from today on close again on every channel.",
+      "past": "The nights count as sold again in your reports.",
+      "cleaning": "The cleaning after them is planned again.",
+      "code": "Their old door code stays off. They get a new one, which you give them.",
+      "taken": "No longer free: {nights}. This page then shows what is in the way and what you can do about it.",
+      "fee": "The no-show fee of {amount} comes off.",
+      "owed": "{amount} is then still to be paid.",
+      "over": "They have then paid {amount} more than the stay costs.",
+      "even": "Nothing is left to pay.",
+      "ota": "{channel} collected the price, so no money changes here.",
+      "confirm": "Expect them again",
+      "keep": "Still a no-show",
+      "doing": "Saving…",
+      "done": "The guest is expected again.",
+      "unit": "Another guest has their unit by now. Give them another one on this page."
+    },
+    "absence": {
+      "problem": {
+        "unknown_stay": "This stay has changed in the meantime. Load the page again.",
+        "cancelled": "This reservation has been cancelled in the meantime.",
+        "early": "Their day has not come yet: a guest can be marked as a no-show from the arrival day on.",
+        "arrived": "They have checked in by now."
+      }
     }
   },
   "operations": {
@@ -3525,7 +3575,8 @@
     "nightsCount": "{count, plural, one {# night} other {# nights}}",
     "direct": "Direct",
     "questions": "Questions?",
-    "questionsBody": "Write to {manager} by replying to any statement email, or open a dispute from the statement itself."
+    "questionsBody": "Write to {manager} by replying to any statement email, or open a dispute from the statement itself.",
+    "noShow": "did not come"
   },
   "alertsPage": {
     "title": "Alerts",
@@ -3890,7 +3941,6 @@
     "extraTotal": "{total} for your stay",
     "tax": "VAT",
     "touristTax": "Tourist tax",
-    "cleaning": "Cleaning",
     "cancellationFee": "Cancellation fee",
     "discount": "Discount",
     "pay": {
@@ -3977,7 +4027,11 @@
     "checkOutWhen": "{date}, by {time}.",
     "cancelThere": "You booked this stay on {channel}. To cancel it, go to {channel}: we hear of it from there.",
     "preferencesHint": "A cot, an extra bed, an allergy…",
-    "askedWhenBooking": "We know what you asked for when booking: {list}"
+    "askedWhenBooking": "We know what you asked for when booking: {list}",
+    "greetMissed": "{name}, we missed you.",
+    "missed": "Your host did not see you arrive, so your nights are on sale again. If you are still on your way, write to them right away.",
+    "missedOver": "Your host did not see you arrive for this stay. If that is not right, write to them.",
+    "notUsed": "Nights not used"
   },
   "engine": {
     "title": "Booking site",

@@ -39,7 +39,11 @@ export default async function OwnerCalendar() {
           <p key={b.id} className="border-t border-border py-1 text-xs" data-testid="owner-booking">
             {range(b.arrivalDate, b.departureDate)} · {b.guestFirstName} ·{" "}
             {channelName(b.channel, t("direct"))} · {b.propertyTitle} {b.unit ? `· ${b.unit}` : ""}
-            {b.status === "cancelled" ? ` · ${t("cancelled")}` : ""}
+            {b.status === "cancelled"
+              ? ` · ${t("cancelled")}`
+              : b.status === "no_show"
+                ? ` · ${t("noShow")}`
+                : ""}
           </p>
         ))}
         <p className="mt-2 font-medium">{t("blocks")}</p>

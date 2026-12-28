@@ -16,6 +16,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { comesSql } from "./absent.js";
 import { BOOKED_AT } from "./booked-at.js";
 
 export interface OwnerRow {
@@ -652,8 +653,7 @@ export class DrizzleOwnerRepository {
           left join booking_revision r on r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text
           where b.id in (select r2.booking_id from booking_room_day x join booking_room r2 on r2.id = x.booking_room_id
               where x.property_id = ${terms.propertyId} and x.date >= ${period.from} and x.date < ${period.to})
-            and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
-            and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') ${unitFilter}
+            and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed' ${unitFilter}
           group by b.id, d.date, r.normalised
           order by b.id, d.date`,
     );
@@ -816,7 +816,8 @@ export class DrizzleOwnerRepository {
 
   /**
    * What the bookings say now for nights billed for this property: the confirmed amount per
-   * booking-date, or cancelled, which is also a night the guest spends somewhere else by now.
+   * booking-date, or cancelled, which is also a night the guest spends somewhere else by now, or one
+   * they never came for.
    */
   async currentNightStates(
     bookingIds: string[],
@@ -1321,7 +1322,7 @@ export class DrizzleOwnerRepository {
       status: string;
     }>(
       this.tx,
-      sql`select b.id, b.property_id, p.title as property_title, u.name as unit, coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, b.departure_date::text, b.ota_name, b.status
+      sql`select b.id, b.property_id, p.title as property_title, u.name as unit, coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, b.departure_date::text, b.ota_name, case when ${comesSql()} then b.status else 'no_show' end as status
           from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id
           where b.property_id = any(${uuids(ids)}) and b.departure_date > ${from} and b.arrival_date < ${to} ${unitFilter} order by b.arrival_date`,
     );
@@ -1484,7 +1485,7 @@ export class DrizzleOwnerRepository {
     const next = await rawRows<{ first: string; arrival_date: string; property_title: string }>(
       this.tx,
       sql`select coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, p.title as property_title from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id
-          where b.property_id = any(${uuids(ids)}) and b.status <> 'cancelled' and b.arrival_date >= current_date order by b.arrival_date limit 5`,
+          where b.property_id = any(${uuids(ids)}) and b.status <> 'cancelled' and ${comesSql()} and b.arrival_date >= current_date order by b.arrival_date limit 5`,
     );
     return {
       nightsSold: agg?.nights ?? 0,

@@ -18,6 +18,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { comesSql, nobodyCameSql } from "./absent.js";
 import { ARRIVAL_HOUR } from "./told.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { channelCodeSql, usualCommissionSql } from "./channel-sql.js";
@@ -234,9 +235,8 @@ export class DrizzleAnalyticsRepository {
         select x.*, (x.commission is null and x.usual > 0 and x.total > 0) as estimated,
                coalesce(x.commission, round(x.total * x.usual / 10000.0)) as takes
         from (select b.id, b.org_id, b.property_id, b.arrival_date, b.departure_date, b.currency, b.total_amount_minor as total, b.last_revision_id,
-                     case when b.status = 'cancelled' then 'cancelled'
-                          when exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') then 'no_show'
-                          else 'confirmed' end as status,
+                     -- a channel that hears of a no-show cancels the booking: it stays a no-show here
+                     case when ${nobodyCameSql()} then 'no_show' when b.status = 'cancelled' then 'cancelled' else 'confirmed' end as status,
                      -- a channel that says nothing sends a zero
                      nullif(b.ota_commission_minor, 0) as commission,
                      c.channel, c.booked_on, ${usualCommissionSql(sql`c.channel`, sql`c.booked_on`)} as usual,
@@ -251,15 +251,19 @@ export class DrizzleAnalyticsRepository {
       insert into fact_room_night (org_id, property_id, booking_id, date, room_type_id, rooms, channel, status, room_revenue_minor, commission_minor, commission_estimated, withheld_tax_minor, lead_days, is_direct, currency)
       with ${WHOLES}, ${ROOMS_IN}, ${stays},
       nights as (
-        -- the property the night was slept in: a guest may have been moved since
-        select s.id, d.date, min(d.property_id::text)::uuid as property_id, min(d.room_type_id::text)::uuid as room_type_id,
-               sum(${roomsIn("d.room_type_id")}) as rooms, sum(d.amount_minor) as revenue, bool_and(d.status = 'cancelled') as cancelled,
-               s.org_id, s.status, s.channel, s.total, s.takes, s.estimated, s.arrival_date - s.booked_on as lead, s.currency, s.last_revision_id
-        from stays s join booking_room br on br.booking_id = s.id
-        join booking_room_day d on d.booking_room_id = br.id and d.date >= ${from} and d.date <= ${to}
-        group by s.id, d.date, s.org_id, s.status, s.channel, s.total, s.takes, s.estimated, lead, s.currency, s.last_revision_id)
-      select n.org_id, n.property_id, n.id, n.date, n.room_type_id, n.rooms, n.channel,
-             case when n.cancelled then 'cancelled' else n.status end, n.revenue,
+        -- the property the night was slept in: a guest may have been moved since. What counts are the
+        -- rooms somebody has; a night nobody has keeps what it would have been
+        select x.id, x.date, min(x.property_id::text)::uuid as property_id, min(x.room_type_id::text)::uuid as room_type_id,
+               coalesce(sum(x.rooms) filter (where x.status = 'confirmed'), sum(x.rooms) filter (where x.status = 'no_show'), sum(x.rooms)) as rooms,
+               coalesce(sum(x.amount) filter (where x.status = 'confirmed'), sum(x.amount) filter (where x.status = 'no_show'), sum(x.amount)) as revenue,
+               case when bool_or(x.status = 'confirmed') then 'confirmed' when bool_or(x.status = 'no_show') then 'no_show' else 'cancelled' end as status,
+               x.org_id, x.channel, x.total, x.takes, x.estimated, x.lead, x.currency, x.last_revision_id
+        from (select s.id, d.date, d.property_id, d.room_type_id, ${roomsIn("d.room_type_id")} as rooms, d.amount_minor as amount, d.status,
+                     s.org_id, s.channel, s.total, s.takes, s.estimated, s.arrival_date - s.booked_on as lead, s.currency, s.last_revision_id
+              from stays s join booking_room br on br.booking_id = s.id
+              join booking_room_day d on d.booking_room_id = br.id and d.date >= ${from} and d.date <= ${to} offset 0) x
+        group by x.id, x.date, x.org_id, x.channel, x.total, x.takes, x.estimated, x.lead, x.currency, x.last_revision_id)
+      select n.org_id, n.property_id, n.id, n.date, n.room_type_id, n.rooms, n.channel, n.status, n.revenue,
              case when n.total > 0 then round(n.revenue * n.takes / n.total) else 0 end, n.estimated,
              case when n.total > 0 then round(n.revenue * coalesce((
                select sum(round((t->>'amount')::numeric)) from booking_revision r cross join lateral jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t
@@ -534,8 +538,7 @@ export class DrizzleAnalyticsRepository {
           sold as (select d.date, sum(coalesce(w.rooms, 1)) as rooms, sum(d.amount_minor) filter (where b.currency = p.currency) as revenue
             from booking_room_day d join booking_room br on br.id = d.booking_room_id join booking b on b.id = br.booking_id
             join property p on p.id = d.property_id left join whole w on w.id = d.room_type_id
-            where d.property_id = ${propertyId} and b.status <> 'cancelled' and b.mapping_state = 'mapped' and d.status = 'confirmed' and d.date >= ${from.toString()} and d.date < ${to}
-              and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') group by 1)
+            where d.property_id = ${propertyId} and b.status <> 'cancelled' and b.mapping_state = 'mapped' and d.status = 'confirmed' and d.date >= ${from.toString()} and d.date < ${to} group by 1)
           select r.date::text as date, r.available, coalesce(s.rooms, 0)::int as sold, coalesce(s.revenue, 0) as revenue,
              (select currency from property where id = ${propertyId}) as currency
           from rooms r left join sold s using (date) order by r.date`,
@@ -703,7 +706,7 @@ export class DrizzleAnalyticsRepository {
       sql`select count(*) filter (where b.arrival_date = ${today})::int as arrivals,
                  count(*) filter (where b.departure_date = ${today})::int as departures,
                  count(*) filter (where b.arrival_date <= ${today} and b.departure_date > ${today})::int as in_house
-          from booking b where b.org_id = ${this.orgId} and b.status <> 'cancelled' ${scope}`,
+          from booking b where b.org_id = ${this.orgId} and b.status <> 'cancelled' and not ${nobodyCameSql()} ${scope}`,
     );
     const nights = await rawRows<{
       currency: string;
@@ -767,7 +770,7 @@ export class DrizzleAnalyticsRepository {
     }>(
       this.tx,
       sql`select
-        (select count(*) from booking b join pre_checkin pc on pc.booking_id = b.id where b.org_id = ${this.orgId} and b.status <> 'cancelled' and b.arrival_date = ${today} and pc.completed_at is not null ${pscope("b.property_id")})::int as forms_done,
+        (select count(*) from booking b join pre_checkin pc on pc.booking_id = b.id where b.org_id = ${this.orgId} and b.status <> 'cancelled' and not ${nobodyCameSql()} and b.arrival_date = ${today} and pc.completed_at is not null ${pscope("b.property_id")})::int as forms_done,
         (select count(*) from turnover_task t where t.org_id = ${this.orgId} and t.date = ${today} and t.is_same_day and t.cancelled_at is null ${pscope("t.property_id")})::int as changeovers,
         exists (select 1 from channel_connection where org_id = ${this.orgId} and archived_at is null and adapter_code <> 'direct') as any_channel,
         greatest((select max(synced_at) from rate_day where org_id = ${this.orgId}), (select max(synced_at) from availability_day where org_id = ${this.orgId}))::text as last_sync,
@@ -800,7 +803,7 @@ export class DrizzleAnalyticsRepository {
     }>(
       sql`select b.id, p.title as property_title, b.ota_name, b.arrival_date::text, (b.departure_date - b.arrival_date)::int as nights
           from booking b join booking_room br on br.booking_id = b.id join property p on p.id = b.property_id
-          where b.org_id = ${this.orgId} and b.status <> 'cancelled' and p.kind <> 'single_unit' and br.assigned_unit_id is null
+          where b.org_id = ${this.orgId} and b.status <> 'cancelled' and p.kind <> 'single_unit' and br.assigned_unit_id is null and ${comesSql()}
             and b.arrival_date >= ${today} and b.arrival_date < ${today}::date + 7 ${pscope("b.property_id")}
           order by b.arrival_date limit 1`,
     );
@@ -854,7 +857,7 @@ export class DrizzleAnalyticsRepository {
               where tt.org_id = b.org_id and tt.departing_booking_id = b.id and tt.date = ${today} and tt.cancelled_at is null
               order by tt.is_same_day desc, tt.window_to limit 1) t on true
             left join "user" u on u.id = t.assignee_id left join crew cr on cr.id = t.crew_id
-          where b.org_id = ${this.orgId} and b.status <> 'cancelled' and (b.arrival_date = ${today} or b.departure_date = ${today}) ${pscope("b.property_id")}`,
+          where b.org_id = ${this.orgId} and b.status <> 'cancelled' and not ${nobodyCameSql()} and (b.arrival_date = ${today} or b.departure_date = ${today}) ${pscope("b.property_id")}`,
     );
     const [city] = await rawRows<{ city: string | null; n: number }>(
       this.tx,
@@ -961,7 +964,7 @@ export class DrizzleAnalyticsRepository {
         (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'failed')::int + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'failed')::int as failed_cells,
         (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'conflicted')::int + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'conflicted')::int as conflicted_cells,
         (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'pending')::int + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'pending')::int as pending_cells,
-        (select count(*) from booking b join booking_room br on br.booking_id = b.id join property p on p.id = b.property_id where b.org_id = ${this.orgId} and b.status <> 'cancelled' and p.kind <> 'single_unit' and br.assigned_unit_id is null and b.arrival_date >= ${today} and b.arrival_date < ${today}::date + 7)::int as unassigned_arrivals,
+        (select count(*) from booking b join booking_room br on br.booking_id = b.id join property p on p.id = b.property_id where b.org_id = ${this.orgId} and b.status <> 'cancelled' and p.kind <> 'single_unit' and br.assigned_unit_id is null and ${comesSql()} and b.arrival_date >= ${today} and b.arrival_date < ${today}::date + 7)::int as unassigned_arrivals,
         (select count(*) from message_thread where org_id = ${this.orgId} and state = 'open' and first_response_due_at < now() and (last_outbound_at is null or last_outbound_at < last_inbound_at))::int as breaching_messages,
         (select count(*) from booking_revision where org_id = ${this.orgId} and acked_at is null and received_at < now() - interval '15 minutes')::int as unacked_revisions,
         (select count(*) from alert where org_id = ${this.orgId} and state = 'open')::int as open_alerts,

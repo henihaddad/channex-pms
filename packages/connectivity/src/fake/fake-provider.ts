@@ -168,6 +168,8 @@ export interface BookingSpec {
   departureDate: string;
   /** date → minor units */
   days: Record<string, number>;
+  /** How many rooms alike; `days` is the price of each. */
+  rooms?: number;
   currency?: string;
   adults?: number;
   /** Everybody gets an e-mail address of their own unless it says otherwise. */
@@ -881,6 +883,16 @@ export class FakeProvider implements ConnectivityProvider {
     const unmapped = this.pick("booking.emit") === "unmapped_booking";
     const bookingId = Id.next();
     const guest = spec.guest ?? { name: "Guest", surname: bookingId.slice(-4) };
+    const rooms = Array.from({ length: spec.rooms ?? 1 }, () => ({
+      roomTypeId: unmapped ? null : spec.roomTypeId,
+      ratePlanId: unmapped ? null : spec.ratePlanId,
+      checkinDate: spec.arrivalDate,
+      checkoutDate: spec.departureDate,
+      days: spec.days,
+      occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
+      guests: [{ name: guest.name, surname: guest.surname }],
+      ...(spec.terms ? { meta: spec.terms } : {}),
+    }));
     return this.emitRevision(
       {
         revisionId: Id.next(),
@@ -891,24 +903,13 @@ export class FakeProvider implements ConnectivityProvider {
         arrivalDate: spec.arrivalDate,
         departureDate: spec.departureDate,
         currency: spec.currency ?? "EUR",
-        amount: Object.values(spec.days).reduce((a, b) => a + b, 0),
+        amount: rooms.length * Object.values(spec.days).reduce((a, b) => a + b, 0),
         otaName: spec.otaName ?? "Booking.com",
         ...(spec.paymentCollect ? { paymentCollect: spec.paymentCollect } : {}),
         ...(spec.paymentType ? { paymentType: spec.paymentType } : {}),
         otaReservationCode: `OTA-${bookingId.slice(-8)}`,
         insertedAt: this.now(),
-        rooms: [
-          {
-            roomTypeId: unmapped ? null : spec.roomTypeId,
-            ratePlanId: unmapped ? null : spec.ratePlanId,
-            checkinDate: spec.arrivalDate,
-            checkoutDate: spec.departureDate,
-            days: spec.days,
-            occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
-            guests: [{ name: guest.name, surname: guest.surname }],
-            ...(spec.terms ? { meta: spec.terms } : {}),
-          },
-        ],
+        rooms,
         ...spec.told,
         customer: { email: `guest-${bookingId.slice(-6)}@example.com`, ...guest },
         ...(spec.guarantee ? { guarantee: spec.guarantee } : {}),
@@ -922,15 +923,30 @@ export class FakeProvider implements ConnectivityProvider {
 
   modifyBooking(
     bookingId: string,
-    /** `told` is all the channel says this time, so `{}` leaves out what it said before. */
-    change: { departureDate?: string; days?: Record<string, number>; told?: Told },
+    change: {
+      arrivalDate?: string;
+      departureDate?: string;
+      /** The new price of each room, night by night. */
+      days?: Record<string, number>;
+      /** How many rooms it is for now. */
+      rooms?: number;
+      /** All the channel says this time, so `{}` leaves out what it said before. */
+      told?: Told;
+    },
   ): BookingRevisionPayload {
     const before = this.bookings.get(bookingId);
     if (!before) throw new ContractError("unknown booking", { bookingId });
     const { arrivalHour, wishes, ...prev } = before;
     const again = { ...(arrivalHour ? { arrivalHour } : {}), ...(wishes ? { wishes } : {}) };
-    const room = prev.rooms[0]!;
-    const days = change.days ?? room.days;
+    const rooms = Array.from({ length: change.rooms ?? prev.rooms.length }, (_, i) => {
+      const room = prev.rooms[i] ?? prev.rooms[0]!;
+      return {
+        ...room,
+        checkinDate: change.arrivalDate ?? room.checkinDate,
+        checkoutDate: change.departureDate ?? room.checkoutDate,
+        days: change.days ?? room.days,
+      };
+    });
     return this.emitRevision(
       {
         ...prev,
@@ -939,9 +955,10 @@ export class FakeProvider implements ConnectivityProvider {
         systemId: String(this.systemSeq++),
         status: "modified",
         insertedAt: this.now(),
+        arrivalDate: change.arrivalDate ?? prev.arrivalDate,
         departureDate: change.departureDate ?? prev.departureDate,
-        amount: Object.values(days).reduce((a, b) => a + b, 0),
-        rooms: [{ ...room, checkoutDate: change.departureDate ?? room.checkoutDate, days }],
+        amount: rooms.flatMap((r) => Object.values(r.days)).reduce((a, b) => a + b, 0),
+        rooms,
       },
       "booking_modification",
     );

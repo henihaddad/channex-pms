@@ -1,6 +1,7 @@
 import { BOOKING_WINDOWS, bookingReference, type Crypto } from "@pms/core";
 import { sql, type SQL } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
+import { comesSql, nobodyCameSql } from "./absent.js";
 import { ofListings, type FactScope } from "./analytics.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { countsForSql } from "./booking-money.js";
@@ -94,7 +95,6 @@ export interface BookingWindowLine {
   medianDays: number | null;
 }
 
-const NOT_A_NO_SHOW = sql`not exists (select 1 from stay_state ns where ns.booking_room_id = br.id and ns.state = 'no_show')`;
 const PEOPLE = {
   adults: sql.raw(`coalesce((br.occupancy->>'adults')::int, 1)`),
   children: sql.raw(
@@ -230,7 +230,7 @@ export class DrizzleReportRepository {
       sql`with ${WHOLES},
           slept as materialized (
             select d.property_id, d.room_type_id, k.currency, count(*) as nights, sum(d.amount_minor) as revenue
-            from fact_room_night k join booking_room br on br.booking_id = k.booking_id join booking_room_day d on d.booking_room_id = br.id and d.date = k.date
+            from fact_room_night k join booking_room br on br.booking_id = k.booking_id join booking_room_day d on d.booking_room_id = br.id and d.date = k.date and d.status = 'confirmed'
             where k.org_id = ${this.orgId} and k.status = 'confirmed' and k.date >= ${f.from} and k.date < ${f.to} ${this.of("d", f)} group by 1, 2, 3)
           select p.id as property_id, p.title as property, rt.title as room_type, s.currency, (s.nights * coalesce(w.rooms, 1))::bigint as nights, s.revenue::bigint as revenue
           from slept s join property p on p.id = s.property_id join room_type rt on rt.id = s.room_type_id left join whole w on w.id = s.room_type_id
@@ -309,7 +309,10 @@ export class DrizzleReportRepository {
     }));
   }
 
-  /** Every standing reservation of a channel by arrival, with what the channel said it takes. */
+  /**
+   * Every standing reservation of a channel by arrival, with what the channel said it takes. A guest
+   * who never came is in it for as long as the channel has not been told: it wants its money.
+   */
   async commissions(f: ReportSpan): Promise<CommissionLine[]> {
     const rows = await rawRows<{
       id: string;
@@ -326,7 +329,7 @@ export class DrizzleReportRepository {
       sql`select k.booking_id as id, p.title as property, k.channel, b.ota_reservation_code as code, k.arrival_date::text as arrival, k.booked_date::text as booked,
                  k.total_minor as total, nullif(b.ota_commission_minor, 0) as reported, k.currency
           from fact_booking k join booking b on b.id = k.booking_id join property p on p.id = k.property_id
-          where k.org_id = ${this.orgId} and k.status <> 'cancelled' and k.channel <> 'direct' and k.arrival_date >= ${f.from} and k.arrival_date < ${f.to} ${this.of("k", f)}
+          where k.org_id = ${this.orgId} and b.status <> 'cancelled' and k.channel <> 'direct' and k.arrival_date >= ${f.from} and k.arrival_date < ${f.to} ${this.of("k", f)}
           order by k.arrival_date, p.title, k.booking_id`,
     );
     return rows.map((r) => ({
@@ -399,7 +402,7 @@ export class DrizzleReportRepository {
                    sum(${PEOPLE.adults}) as adults, sum(${PEOPLE.children}) as children,
                    sum(${PEOPLE.adults} * (br.checkout_date - br.checkin_date)) as adult_nights, sum(${PEOPLE.children} * (br.checkout_date - br.checkin_date)) as child_nights
             from booking b join booking_room br on br.booking_id = b.id
-            where b.org_id = ${this.orgId} and b.status <> 'cancelled' and br.checkout_date >= ${f.from} and br.checkout_date < ${f.to} and ${NOT_A_NO_SHOW} ${this.of("b", f)}
+            where b.org_id = ${this.orgId} and b.status <> 'cancelled' and br.checkout_date >= ${f.from} and br.checkout_date < ${f.to} and ${comesSql()} ${this.of("b", f)}
             group by b.id),
           said as (
             select s.id, sum(round((t->>'amount')::numeric)) filter (where not coalesce((t->>'withheldByOta')::boolean, false)) as here,
@@ -609,7 +612,7 @@ export class DrizzleReportRepository {
       sql`with every as materialized (
             select b.guest_id, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last
             from booking b where b.org_id = ${this.orgId} and b.status <> 'cancelled' and b.guest_id is not null
-              and not exists (select 1 from stay_state ns where ns.booking_id = b.id and ns.state = 'no_show')
+              and not ${nobodyCameSql()}
             group by b.guest_id having bool_or(b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${this.of("b", f)})),
           known as materialized (
             select e.*, g.name_enc, g.surname_enc from every e
@@ -647,7 +650,7 @@ export class DrizzleReportRepository {
       sql`with came as materialized (
             select b.id, b.guest_id, sum(${PEOPLE.adults} + ${PEOPLE.children}) as guests, sum((${PEOPLE.adults} + ${PEOPLE.children}) * (br.checkout_date - br.checkin_date)) as guest_nights
             from booking b join booking_room br on br.booking_id = b.id
-            where b.org_id = ${this.orgId} and b.status <> 'cancelled' and br.checkin_date >= ${f.from} and br.checkin_date < ${f.to} and ${NOT_A_NO_SHOW} ${this.of("b", f)}
+            where b.org_id = ${this.orgId} and b.status <> 'cancelled' and br.checkin_date >= ${f.from} and br.checkin_date < ${f.to} and ${comesSql()} ${this.of("b", f)}
             group by b.id)
           select (select nullif(upper(btrim(g.country)), '') from guest g where g.id = c.guest_id) as country, count(*)::int as reservations,
                  sum(c.guests)::int as guests, sum(c.guest_nights)::int as guest_nights

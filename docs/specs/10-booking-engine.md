@@ -153,10 +153,13 @@ whenever the stay changes.
 - **PAY-2 An agreement, not a rule.** `planPayments` turns the plan into the days and amounts of
   this stay when it is booked: what is already past is due on the day of booking, no part takes more
   than is left, and what the parts leave open is paid on arrival. The booking keeps those terms
-  (`payment_schedule`), so a plan that changes later changes nothing for guests who have booked. When
-  the stay itself changes (dates, an extra, a discount), `stayMoney` works the same terms through
-  again: what was paid counts first, the rest follows the plan. A part due on the day they arrive is
-  paid at the door and is never charged or asked for by itself.
+  (`payment_schedule`), so a plan that changes later changes nothing for guests who have booked.
+  When the stay itself changes (dates, an extra, a discount), `stayMoney` works the same terms
+  through again: what was paid counts first, the rest follows the plan. A part due on the day they
+  arrive is paid at the door and is never charged or asked for by itself. A stay that is cancelled,
+  or that nobody came for ([08 §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came)),
+  owes its fee and what was used, at once; collecting that is for a person, and the agreement rests
+  as it stands in case the guest comes after all.
 - **PAY-3 A card is kept only with a yes.** Where the plan has later parts and the card processor can
   keep a card, the sentence above the pay button names each later day and amount, and that sentence
   is what the guest agrees to (`paymentSentences`). With nothing to pay today the card is only
@@ -300,6 +303,12 @@ PMS can do about repetitive guest messages, and it needs no AI: the guide *is* t
   (§10.6). A stay with no access credential uses the stay's own window instead, opening
   `access_reveal_hours` before arrival and closing at departure, so the guest is never
   left without the network.
+- **GUIDE-3 — a guest who does not come reads nothing about getting in.** Once a stay is cancelled,
+  or marked as one nobody came for ([08
+  §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came)), the page shows no guide, no
+  house manual and no door code, whatever the hour: by then the key safe and the Wi-Fi they describe
+  belong to the next guests. The page says instead what happened, what is still open and how to
+  write to the host. If they come after all, everything is back.
 - **The guide is template variables.** Every section is readable from any message template
   as `{{guide.<section>}}`, and every field as `{{guide.<section>_<field>}}`, so the
   pre-arrival message answers the question before it is asked. Unwritten sections are

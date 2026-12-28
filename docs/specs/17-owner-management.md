@@ -61,8 +61,11 @@ gross booking revenue (nights in period, per BookingRoomDay)
   draft for the same period is byte-identical (OWN-1).
 - **STMT-3** Revenue attribution follows **nights in the period**, not booking
   totals: a stay spanning the month boundary splits by night. Cancellation
-  restatement follows the same rule as reporting
-  ([11 §11.5](./11-dashboards-and-analytics.md#115-data-architecture)).
+  restatement follows the same rule as reporting ([11
+  §11.5](./11-dashboards-and-analytics.md#115-data-architecture)). A night nobody
+  came for is not one; the other rooms of the same booking are paid out as usual,
+  and a night that was already on a sent statement comes back as an adjustment
+  (STMT-4).
 - **STMT-4** A revision arriving after `sent` (late cancellation, OTA correction)
   creates an adjustment line on the **next** statement linking back to the origin —
   a sent statement is never edited (INV-13).

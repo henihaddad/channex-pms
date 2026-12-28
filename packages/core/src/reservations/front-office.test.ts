@@ -17,6 +17,7 @@ const base = {
   status: "new",
   paymentCollect: null,
   totalMinor: 24_000,
+  unusedMinor: 0,
   roomChargesMinor: 0,
   otherChargesMinor: 0,
   paidMinor: 0,
@@ -59,6 +60,23 @@ describe("bookingBalance", () => {
       dueMinor: 8_000,
     });
   });
+  it("charges nobody for a room whose guests never came, only the fee that was agreed", () => {
+    const fee = { otherChargesMinor: 8_000 };
+    // one of two rooms: the other one is still paid for
+    expect(bookingBalance({ ...base, unusedMinor: 12_000, ...fee })).toEqual({
+      kind: "due",
+      dueMinor: 20_000,
+    });
+    const gone = { ...base, unusedMinor: 24_000, ...fee };
+    expect(bookingBalance(gone)).toEqual({ kind: "due", dueMinor: 8_000 });
+    // the channel cancels it a day later: the same bill
+    expect(bookingBalance({ ...gone, status: "cancelled" })).toEqual(bookingBalance(gone));
+    // or takes the room off the booking, and lowers the price by it
+    expect(bookingBalance({ ...base, totalMinor: 12_000, ...fee })).toEqual({
+      kind: "due",
+      dueMinor: 20_000,
+    });
+  });
   it("says what the host has to give back, but never of what the channel paid", () => {
     expect(bookingBalance({ ...base, paidMinor: 30_000 })).toEqual({
       kind: "back",
@@ -78,14 +96,24 @@ describe("bookingBalance", () => {
         fc.constantFrom("new", "modified", "cancelled"),
         fc.constantFrom(null, "ota", "property"),
         fc.nat(1_000_000),
+        fc.double({ min: 0, max: 1, noNaN: true }),
         fc.nat(1_000_000),
         fc.integer({ min: -50_000, max: 200_000 }),
         fc.nat(2_000_000),
-        (status, paymentCollect, totalMinor, roomChargesMinor, otherChargesMinor, paidMinor) => {
+        (
+          status,
+          paymentCollect,
+          totalMinor,
+          gone,
+          roomChargesMinor,
+          otherChargesMinor,
+          paidMinor,
+        ) => {
           const b = bookingBalance({
             status,
             paymentCollect,
             totalMinor,
+            unusedMinor: Math.round(totalMinor * gone),
             roomChargesMinor,
             otherChargesMinor,
             paidMinor,
@@ -110,6 +138,7 @@ describe("balanceMinor", () => {
       status: "new",
       paymentCollect: "property",
       totalMinor: 30_000,
+      unusedMinor: 0,
       roomChargesMinor: 0,
       otherChargesMinor: 2_500,
       paidMinor: 0,
@@ -138,11 +167,20 @@ describe("stayStatus", () => {
     expect(stayStatus(s)).toBe("confirmed");
     expect(stayStatus({ ...s, stayStates: ["checked_in"] })).toBe("checked_in");
     expect(stayStatus({ ...s, stayStates: ["checked_out", "checked_out"] })).toBe("checked_out");
-    expect(stayStatus({ ...s, stayStates: ["no_show"] })).toBe("no_show");
     expect(stayStatus({ ...s, unacknowledged: true, stayStates: ["checked_in"] })).toBe("changed");
     expect(stayStatus({ ...s, unassignedRooms: 1, unacknowledged: true })).toBe("needs_room");
     expect(stayStatus({ ...s, mappingState: "unmapped_room" })).toBe("needs_room");
     expect(stayStatus({ ...s, status: "cancelled", unassignedRooms: 1 })).toBe("cancelled");
+  });
+  it("calls a guest who never came that, also when the channel cancels the stay for it", () => {
+    const gone = { ...s, stayStates: ["no_show"] };
+    expect(stayStatus(gone)).toBe("no_show");
+    expect(stayStatus({ ...gone, status: "cancelled" })).toBe("no_show");
+    expect(stayStatus({ ...gone, unassignedRooms: 1, unacknowledged: true })).toBe("no_show");
+    // one of two rooms: the others are what the day is about
+    const half = { ...s, stayStates: ["no_show", "checked_in"] };
+    expect(stayStatus(half)).toBe("checked_in");
+    expect(stayStatus({ ...half, status: "cancelled" })).toBe("cancelled");
   });
 });
 
@@ -167,6 +205,11 @@ describe("stayChoices", () => {
     expect(at("2026-11-18", ["checked_out"])).toEqual(none);
     expect(at("2026-11-18", ["no_show"])).toEqual(none);
     expect(at("2026-11-01", ["expected"], "cancelled")).toEqual(none);
+  });
+  it("has nothing left to do for guests who never came, with nights still ahead", () => {
+    expect(at("2026-11-15", ["no_show"])).toEqual(none);
+    expect(at("2026-11-15", ["no_show", "no_show"])).toEqual(none);
+    expect(at("2026-11-15", ["no_show", "expected"])).toEqual(all);
   });
   it("has no use for a door code once everybody has gone home early", () => {
     expect(at("2026-11-16", ["checked_out"])).toEqual({ ...all, code: false });

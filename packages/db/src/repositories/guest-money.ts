@@ -16,12 +16,14 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { nobodyCameSql } from "./absent.js";
 import {
   balanceSql,
   depositWaitsSql,
   otherChargesSql,
   paidSql,
   roomChargesSql,
+  unusedSql,
 } from "./booking-money.js";
 
 /** A stay's money as stored, with what a message or a list says next to it. */
@@ -107,9 +109,11 @@ interface FactsRow {
   departure: string;
   bookedOn: string;
   totalMinor: number;
+  unusedMinor: number;
   roomChargesMinor: number;
   otherChargesMinor: number;
   paidMinor: number;
+  nobodyCame: boolean;
   guestId: string | null;
 }
 
@@ -173,9 +177,10 @@ export class DrizzleGuestMoneyRepository {
             b.status, b.payment_collect as "paymentCollect", b.currency,
             b.arrival_date::text as arrival, b.departure_date::text as departure,
             (b.created_at at time zone p.timezone)::date::text as "bookedOn",
-            b.total_amount_minor::float8 as "totalMinor", ${roomChargesSql()}::float8 as "roomChargesMinor",
+            b.total_amount_minor::float8 as "totalMinor", ${unusedSql()}::float8 as "unusedMinor",
+            ${roomChargesSql()}::float8 as "roomChargesMinor",
             ${otherChargesSql()}::float8 as "otherChargesMinor", ${paidSql()}::float8 as "paidMinor",
-            b.guest_id as "guestId"
+            ${nobodyCameSql()} as "nobodyCame", b.guest_id as "guestId"
           from booking b join property p on p.id = b.property_id where ${where}`,
     );
     if (rows.length === 0) return [];
@@ -361,6 +366,8 @@ export class DrizzleGuestMoneyRepository {
         );
       return;
     }
+    // what was agreed waits as it stands: the guest can still turn up (spec 08 §8.10)
+    if (f.nobodyCame) return;
     const m = stayMoney(f, f.today);
     const before = new Map(f.agreed.map((i) => [i.id, i]));
     const lines = new Map(m.owed.lines.map((l) => [l.id, l]));

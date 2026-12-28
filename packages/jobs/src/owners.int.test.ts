@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  byText,
   createProperty,
   FakeClock,
   FakePaymentProvider,
@@ -25,6 +26,7 @@ import {
   withoutTenant,
   withTenant,
   type DbHandle,
+  writeAbsence,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import {
@@ -782,5 +784,105 @@ describe("a listing in Tunisian dinars", () => {
       );
     });
     expect(fact!.withheld).toBe(12_000);
+  });
+});
+
+/** Spec 17 §17.2: an owner is paid for the rooms that were slept in, whoever else booked with them. */
+describe("two rooms, and nobody came for one of them", () => {
+  it("the owner gets the other room, and what an earlier statement paid too much comes off the next", async () => {
+    const made = await withTenant(
+      handle.db,
+      { orgId: ORG, actor: { type: "system", id: "t" } },
+      (tx) =>
+        createProperty(
+          {
+            repo: new DrizzlePropertyRepository(tx, ORG),
+            clock,
+            orgId: ORG,
+            horizonDays: 60,
+            webhookCredentials: async () => ({ token: "tok-two", secretSealed: "s:x" }),
+          },
+          {
+            title: "Casa Dupla",
+            kind: "multi_unit",
+            currency: "EUR",
+            timezone: "Europe/Lisbon",
+            roomTypes: [{ title: "Double", countOfRooms: 2, occAdults: 2, occChildren: 0 }],
+            ratePlans: [{ title: "Standard", baseRateMinor: 10_000 }],
+          },
+        ),
+    );
+    if (!made.ok) throw made.error;
+    const place = made.value.property.id;
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`update property set state = 'live', channex_property_id = ${place} where id = ${place}`,
+      ),
+    );
+    const { agreementKey: key } = await repo((r) =>
+      r.saveAgreement(terms({ propertyId: place, commissionBasis: "gross" })),
+    );
+    const { bookingId: ref } = fake.emitBooking({
+      propertyId: place,
+      roomTypeId: made.value.roomTypes[0]!.id,
+      ratePlanId: made.value.ratePlans[0]!.id,
+      arrivalDate: "2026-04-29",
+      departureDate: "2026-05-02",
+      days: { "2026-04-29": 10_000, "2026-04-30": 10_000, "2026-05-01": 10_000 },
+      rooms: 2,
+    });
+    await ingestProperty(
+      {
+        provider: fake,
+        repo: new BookingRepositoryPerCall(handle.db, ORG, crypto),
+        clock,
+        orgId: ORG,
+        log,
+      },
+      place,
+      { dedupeKey: "t:two", requestId: "t" },
+    );
+    const april = await generateStatement({ db: handle.db, ...deps }, ORG, key, APRIL);
+    expect((await repo((r) => r.statement(april!.id)))!.totals.grossRevenue).toBe(40_000);
+    await repo((r) => r.approve(april!.id, FINANCE));
+    await sendStatement({ db: handle.db, ...deps }, ORG, april!.id);
+
+    // only now somebody writes down that the second room stayed empty
+    await asSystem(handle.db, ORG, async (tx) => {
+      const [room] = await rawRows<{ bookingId: string; bookingRoomId: string }>(
+        tx,
+        sql`select b.id as "bookingId", br.id as "bookingRoomId" from booking b join booking_room br on br.booking_id = b.id
+            where b.channex_booking_id = ${ref} order by br.id desc limit 1`,
+      );
+      await writeAbsence(tx, ORG, {
+        ...{ ...room!, absent: true, by: FINANCE, at: clock.now().toString() },
+      });
+    });
+    const may = await generateStatement({ db: handle.db, ...deps }, ORG, key, MAY);
+    const st = (await repo((r) => r.statement(may!.id)))!;
+    const of = (kind: string) =>
+      st.lines.filter((l) => l.kind === kind).map((l) => [l.date, l.amountMinor]);
+    expect(of("booking_revenue")).toEqual([["2026-05-01", 10_000]]);
+    expect(of("adjustment").map(([, minor]) => minor)).toEqual([-10_000, -10_000]);
+
+    // the reports count the same nights, and a stay that took place
+    await asSystem(handle.db, ORG, async (tx) => {
+      await new DrizzleAnalyticsRepository(tx, ORG).rebuild(APRIL.from, MAY.to);
+      const [sum] = await rawRows<{ nights: number; minor: number; booked: string }>(
+        tx,
+        sql`select sum(rooms)::int as nights, sum(room_revenue_minor)::int as minor,
+              (select min(status) from fact_booking where property_id = ${place}) as booked
+            from fact_room_night where property_id = ${place} and status = 'confirmed'`,
+      );
+      expect(sum).toEqual({ nights: 3, minor: 30_000, booked: "confirmed" });
+    });
+    // the owner's own list shows the stay, and the room that stayed empty as what it is
+    const rows = await repo((r) => r.portalBookings(ownerId, "2026-04-29", "2026-05-03"));
+    expect(
+      rows
+        .filter((r) => r.propertyId === place)
+        .map((r) => r.status)
+        .sort(byText),
+    ).toEqual(["new", "no_show"]);
   });
 });

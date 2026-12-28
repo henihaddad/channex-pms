@@ -3,6 +3,7 @@ import {
   balanceMinor,
   bookingBalance,
   bookingTerms,
+  LocalDate,
   priceMakeup,
   shortName,
   type BookingRevisionPayload,
@@ -13,6 +14,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { comesSql, nobodyCameSql } from "./absent.js";
 import {
   balanceSql,
   depositWaitsSql,
@@ -20,6 +22,7 @@ import {
   otherChargesSql,
   paidSql,
   roomChargesSql,
+  unusedSql,
 } from "./booking-money.js";
 import {
   ARRIVAL_HOUR,
@@ -74,6 +77,7 @@ export interface ReservationRow {
   balanceMinor: number;
   /** For the balance in words (core `bookingBalance`). */
   paymentCollect: string | null;
+  unusedMinor: number;
   roomChargesMinor: number;
   otherChargesMinor: number;
   paidMinor: number;
@@ -99,6 +103,7 @@ export const SHIPPED_VIEWS: Record<string, (today: string) => Partial<Reservatio
   payment_action_needed: () => ({ view: "payment_action_needed" }),
   arriving_this_week: (t) => ({ dateType: "arrival", from: t, to: shift(t, 6), status: "active" }),
   balance_due: () => ({ view: "balance_due" }),
+  no_shows: () => ({ status: "no_show" }),
   cancelled: () => ({ status: "cancelled" }),
 };
 /** The four filters the list leads with (design canvas, November 2026), each with its count. */
@@ -116,11 +121,15 @@ function shift(iso: string, days: number): string {
 }
 
 // for the balance in words (core `bookingBalance`): the list's columns and its "Balance due" filter
+const UNUSED = unusedSql();
 const ROOM_CHARGES = roomChargesSql();
 const OTHER_CHARGES = otherChargesSql();
 const PAID = paidSql();
 /** What the guest of booking `b` owes the host. */
 export const BALANCE_DUE = balanceSql();
+
+/** Booking `b` still brings somebody here, or did. */
+const HAPPENING = sql`b.status <> 'cancelled' and not ${nobodyCameSql()}`;
 
 /**
  * A virtual card `pi` with money left that nobody can charge after this week. The channel pays the
@@ -176,7 +185,12 @@ export class DrizzleReservationRepository {
       );
     if (view.channel) where.push(sql`lower(b.ota_name) = lower(${view.channel})`);
     // "active": everything still happening, whatever its last revision type
-    if (view.status === "active") where.push(sql`b.status <> 'cancelled'`);
+    if (view.status === "active") where.push(HAPPENING);
+    // a room of it at least: the other one may be asleep upstairs
+    else if (view.status === "no_show")
+      where.push(
+        sql`exists (select 1 from stay_state ns where ns.booking_id = b.id and ns.state = 'no_show')`,
+      );
     else if (view.status) where.push(sql`b.status = ${view.status}`);
     if (view.mappingState === "unmapped") where.push(sql`b.mapping_state <> 'mapped'`);
     else if (view.mappingState) where.push(sql`b.mapping_state = ${view.mappingState}`);
@@ -189,11 +203,11 @@ export class DrizzleReservationRepository {
     }
     if (view.unassigned)
       where.push(
-        sql`exists (select 1 from booking_room br join property p on p.id = b.property_id where br.booking_id = b.id and br.assigned_unit_id is null and p.kind <> 'single_unit') and b.status <> 'cancelled'`,
+        sql`exists (select 1 from booking_room br join property p on p.id = b.property_id where br.booking_id = b.id and br.assigned_unit_id is null and p.kind <> 'single_unit' and ${comesSql()}) and b.status <> 'cancelled'`,
       );
     if (view.noAccessCode)
       where.push(
-        sql`not exists (select 1 from access_credential c where c.booking_id = b.id and c.revoked_at is null) and b.status <> 'cancelled'`,
+        sql`not exists (select 1 from access_credential c where c.booking_id = b.id and c.revoked_at is null) and ${HAPPENING}`,
       );
     if (view.view === "same_day_changeovers")
       where.push(
@@ -245,9 +259,9 @@ export class DrizzleReservationRepository {
         coalesce((select sum((br.occupancy->>'adults')::int) from booking_room br where br.booking_id = b.id), 0)::int as adults,
         coalesce((select sum((br.occupancy->>'children')::int) from booking_room br where br.booking_id = b.id), 0)::int as children,
         (select string_agg(u.name, ', ') from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id) as "unitNames",
-        (select count(*)::int from booking_room br where br.booking_id = b.id and br.assigned_unit_id is null and p.kind <> 'single_unit') as "unassignedRooms",
+        (select count(*)::int from booking_room br where br.booking_id = b.id and br.assigned_unit_id is null and p.kind <> 'single_unit' and ${comesSql()}) as "unassignedRooms",
         (select count(*)::int from access_credential c where c.booking_id = b.id and c.revoked_at is null) as credentials,
-        b.payment_collect as "paymentCollect", ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor", ${dueByNowSql(today)} as "dueNow",
+        b.payment_collect as "paymentCollect", ${UNUSED}::bigint as "unusedMinor", ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor", ${dueByNowSql(today)} as "dueNow",
         coalesce((select json_agg(coalesce(ss.state, 'expected')) from booking_room br left join stay_state ss on ss.booking_room_id = br.id where br.booking_id = b.id), '[]'::json) as "stayStates",
         (b.status = 'modified' and not exists (select 1 from booking_acknowledgement a where a.booking_id = b.id and a.revision_id = b.last_revision_id::text)) as unacknowledged,
         b.created_at as "createdAt", b.updated_at as "updatedAt"
@@ -259,6 +273,7 @@ export class DrizzleReservationRepository {
     for (const r of rows) {
       const { guestNameEnc, guestSurnameEnc, ...rest } = r;
       const charged = {
+        unusedMinor: Number(rest.unusedMinor),
         roomChargesMinor: Number(rest.roomChargesMinor),
         otherChargesMinor: Number(rest.otherChargesMinor),
         paidMinor: Number(rest.paidMinor),
@@ -352,9 +367,14 @@ export class DrizzleReservationRepository {
       sql`select * from (
           select 'form_done' as kind, pc.completed_at::text as at, null as detail, null::float8 as "amountMinor", false as "byStaff" from pre_checkin pc where pc.booking_id = ${id} and pc.completed_at is not null
           union all select 'code_issued', c.issued_at::text, c.type, null, coalesce(c.issued_by, '') !~ '^(booking_engine|system:|$)' from access_credential c where c.booking_id = ${id}
-          union all select 'code_revoked', c.revoked_at::text, c.type, null, coalesce(c.revoke_reason, '') !~ '^(booking cancelled|dates changed|stay moved|over)$' from access_credential c where c.booking_id = ${id} and c.revoked_at is not null
+          union all select 'code_revoked', c.revoked_at::text, c.type, null, coalesce(c.revoke_reason, '') !~ '^(booking cancelled|dates changed|stay moved|did not arrive|over)$' from access_credential c where c.booking_id = ${id} and c.revoked_at is not null
           union all select 'checked_in', ss.checked_in_at::text, null, null, true from stay_state ss where ss.booking_id = ${id} and ss.checked_in_at is not null
           union all select 'checked_out', ss.checked_out_at::text, null, null, true from stay_state ss where ss.booking_id = ${id} and ss.checked_out_at is not null
+          union all select said.kind, said.at::text, case when (select count(*) from booking_room x where x.booking_id = ${id}) > 1 then coalesce(u.name, rt.title) end, null,
+              said.kind = 'no_show' or ss.updated_by is not null
+            from stay_state ss join booking_room br on br.id = ss.booking_room_id left join unit u on u.id = br.assigned_unit_id left join room_type rt on rt.id = br.room_type_id
+              cross join lateral (values ('no_show', ss.no_show_at), ('expected_again', ss.expected_again_at)) said(kind, at)
+            where ss.booking_id = ${id} and said.at is not null
           union all select 'message_sent', ar.executed_at::text, coalesce(r.name, ''), null, false from automation_run ar left join automation_rule r on r.id = ar.rule_id where ar.booking_id = ${id} and ar.state = 'sent'
           union all select case q.kind when 'notice' then 'told_of_charge' when 'deposit' then 'asked_deposit' else 'asked_to_pay' end, q.created_at::text, null, q.amount_minor::float8, q.created_by is not null from payment_request q where q.booking_id = ${id}
           union all select case when pm.amount_minor > 0 then 'paid' else 'gave_back' end, pm.received_at::text, pm.method, abs(pm.amount_minor)::float8, pm.provider_ref is null
@@ -376,7 +396,7 @@ export class DrizzleReservationRepository {
       this.tx,
       sql`select (select check_in_time from policy where property_id = ${b.propertyId} limit 1) as "checkInTime",
           (select check_out_time from policy where property_id = ${b.propertyId} limit 1) as "checkOutTime",
-          (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
+          (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and not ${nobodyCameSql("b2")} and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
           (select json_build_object('completedAt', pc.completed_at, 'guests', jsonb_array_length(pc.guests), 'idOnFile', pc.id_document_ref is not null) from pre_checkin pc where pc.booking_id = ${id}) as "preCheckin",
           ${ARRIVAL_HOUR} as "arrivalHour", ${SEALED_WISHES} as wishes from booking b where b.id = ${id}`,
     );
@@ -517,12 +537,12 @@ export class DrizzleReservationRepository {
           coalesce((select sum((br.occupancy->>'adults')::int + (br.occupancy->>'children')::int) from booking_room br where br.booking_id = b.id), 0)::int as "guestsExpected",
           pc.completed_at::text as "formCompletedAt", coalesce(jsonb_array_length(pc.guests), 0)::int as "guestsListed", (pc.id_document_ref is not null) as "idOnFile", ${ARRIVAL_HOUR} as "arrivalTime", ${SEALED_WISHES} as wishes,
           cr.value_masked as "codeMasked", cr.valid_from::text as "codeValidFrom", cr.delivery_state as "codeDelivery",
-          ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor", ${dueByNowSql(today)} as "dueNow",
+          ${UNUSED}::bigint as "unusedMinor", ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor", ${dueByNowSql(today)} as "dueNow",
           exists (select 1 from message_thread t where t.booking_id = b.id) as "hasThread"
         from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
           left join pre_checkin pc on pc.booking_id = b.id
           left join lateral (select c.value_masked, c.valid_from, c.delivery_state from access_credential c where c.booking_id = b.id and c.revoked_at is null order by c.issued_at desc limit 1) cr on true
-        where b.status <> 'cancelled' and b.departure_date > ${today} and b.arrival_date <= ${until}
+        where ${HAPPENING} and b.departure_date > ${today} and b.arrival_date <= ${until}
         order by b.arrival_date, "arrivalTime" nulls last, b.id limit 300`,
     );
     const out: CheckinRow[] = [];
@@ -531,6 +551,7 @@ export class DrizzleReservationRepository {
       out.push({
         ...rest,
         totalAmountMinor: Number(rest.totalAmountMinor),
+        unusedMinor: Number(rest.unusedMinor),
         roomChargesMinor: Number(rest.roomChargesMinor),
         otherChargesMinor: Number(rest.otherChargesMinor),
         paidMinor: Number(rest.paidMinor),
@@ -682,11 +703,14 @@ export class DrizzleReservationRepository {
       .set({ assignedUnitId: unitId })
       .where(eq(s.bookingRoom.id, bookingRoomId));
   }
+  /**
+   * Checks a room in or out. One that is a no-show by now stays one: it is taken back first
+   * (`writeAbsence`), because its nights may be somebody else's.
+   */
   async setStayState(
     bookingRoomId: string,
-    state: "expected" | "checked_in" | "checked_out" | "no_show",
+    state: "expected" | "checked_in" | "checked_out",
     by: string,
-    reason?: string,
   ): Promise<void> {
     const [br] = await this.tx
       .select({ bookingId: s.bookingRoom.bookingId })
@@ -704,7 +728,6 @@ export class DrizzleReservationRepository {
         updatedBy: by,
         ...(state === "checked_in" ? { checkedInAt: sql`now()` } : {}),
         ...(state === "checked_out" ? { checkedOutAt: sql`now()` } : {}),
-        ...(reason ? { noShowReason: reason } : {}),
       })
       .onConflictDoUpdate({
         target: s.stayState.bookingRoomId,
@@ -714,8 +737,8 @@ export class DrizzleReservationRepository {
           updatedAt: sql`now()`,
           ...(state === "checked_in" ? { checkedInAt: sql`now()` } : {}),
           ...(state === "checked_out" ? { checkedOutAt: sql`now()` } : {}),
-          ...(reason ? { noShowReason: reason } : {}),
         },
+        setWhere: sql`${s.stayState.state} <> 'no_show'`,
       });
   }
   /** Mapping resolution queue (spec 08 §8.5): unmapped bookings with the OTA codes and ranked suggestions. */
@@ -854,7 +877,7 @@ export class DrizzleReservationRepository {
     }>(
       this.tx,
       sql`select br.assigned_unit_id as "unitId", b.id as "bookingId", br.checkin_date::text as "from", br.checkout_date::text as "to", coalesce(ss.state, 'expected') as state, coalesce(br.guest_names->0->>'surname', '') as guest
-      from booking_room br join booking b on b.id = br.booking_id left join stay_state ss on ss.booking_room_id = br.id where b.property_id = ${propertyId} and b.status <> 'cancelled' and br.assigned_unit_id is not null and br.checkout_date > ${from} and br.checkin_date <= ${to}`,
+      from booking_room br join booking b on b.id = br.booking_id left join stay_state ss on ss.booking_room_id = br.id where b.property_id = ${propertyId} and b.status <> 'cancelled' and ${comesSql()} and br.assigned_unit_id is not null and br.checkout_date > ${from} and br.checkin_date <= ${to}`,
     );
     const blocks = await rawRows<{
       unitId: string | null;
@@ -925,6 +948,7 @@ export interface CheckinRow {
   codeMasked: string | null;
   codeValidFrom: string | null;
   codeDelivery: string | null;
+  unusedMinor: number;
   roomChargesMinor: number;
   otherChargesMinor: number;
   paidMinor: number;
@@ -992,6 +1016,8 @@ export interface ReservationDetail {
       | "code_revoked"
       | "checked_in"
       | "checked_out"
+      | "no_show"
+      | "expected_again"
       | "message_sent"
       | "asked_to_pay"
       | "told_of_charge"
@@ -1057,7 +1083,9 @@ export function describeDiff(diff: RevisionDiff | null, type: string, currency: 
     const t = diff.datesChanged.to;
     if (f.arrival !== t.arrival) parts.push(`Arrival ${f.arrival} → ${t.arrival}`);
     if (f.departure !== t.departure) parts.push(`Departure ${f.departure} → ${t.departure}`);
-    const delta = diff.nightsAdded.length - diff.nightsRemoved.length;
+    const nights = (stay: { arrival: string; departure: string }) =>
+      LocalDate.parse(stay.arrival).daysUntil(LocalDate.parse(stay.departure));
+    const delta = nights(t) - nights(f);
     if (delta !== 0) parts.push(`${delta > 0 ? "+" : ""}${String(delta)} nights`);
   }
   if (diff.amountChanged) parts.push(`amount changed (${currency})`);

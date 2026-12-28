@@ -427,6 +427,16 @@ describe("confirm (BE-6, BE-7)", () => {
     expect(gone?.status).toBe("cancelled");
     expect(gone?.cancellation.allowed).toBe(false);
   });
+
+  it("no longer says how to get in on the days of a stay that was cancelled (GUIDE-3)", async () => {
+    clock.set("2026-05-10T15:00:00Z");
+    await run((tx) => new DrizzleGuideRepository(tx, ORG).setPublished(propertyId, "en", true));
+    const gone = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
+    expect(gone?.off).toBe("cancelled");
+    expect(gone?.guide).toEqual([]);
+    expect(gone?.property.houseManual).toBeNull();
+    await run((tx) => new DrizzleGuideRepository(tx, ORG).setPublished(propertyId, "en", false));
+  });
 });
 
 describe("storefront card (spec 10 §10.3)", () => {

@@ -3,6 +3,7 @@ import type { FreePlace } from "@pms/core";
 import * as s from "../schema/index.js";
 import type { StayPlacement } from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { comesSql } from "./absent.js";
 
 /**
  * Nights a guest spent somewhere else before they were moved (spec 08 §8.4b), as one row per
@@ -31,6 +32,8 @@ export interface MovableStay {
   channexBookingId: string;
   lastRevisionId: string | null;
   status: string;
+  /** Nobody came for this room. */
+  absent: boolean;
   /** How many rooms the booking has: only a booking of one can change property. */
   rooms: number;
   propertyId: string;
@@ -62,7 +65,7 @@ export async function stayToMove(
     await tx.execute(sql`select id from booking where id = ${bookingId} for update`);
   const rows = await rawRows<MovableStay>(
     tx,
-    sql`select b.id as "bookingId", br.id as "bookingRoomId", b.channex_booking_id as "channexBookingId", b.last_revision_id as "lastRevisionId", b.status,
+    sql`select b.id as "bookingId", br.id as "bookingRoomId", b.channex_booking_id as "channexBookingId", b.last_revision_id as "lastRevisionId", b.status, not ${comesSql()} as absent,
         (count(*) over ())::int as rooms, p.id as "propertyId", p.title as "propertyTitle", p.kind as "propertyKind", nullif(p.address ->> 'city', '') as city, p.timezone,
         br.room_type_id as "roomTypeId", coalesce(rt.title, '') as "roomTypeTitle", br.rate_plan_id as "ratePlanId", br.assigned_unit_id as "unitId",
         br.checkin_date::text as "arrivalDate", br.checkout_date::text as "departureDate",
@@ -124,13 +127,31 @@ export async function freeUnit(
     tx,
     sql`select u.id from unit u where u.room_type_id = ${roomTypeId} and u.archived_at is null and u.status <> 'out_of_order'
         and not exists (select 1 from booking_room br join booking b on b.id = br.booking_id
-          where br.assigned_unit_id = u.id and b.status <> 'cancelled' and br.checkin_date < ${nights.to} and br.checkout_date > ${nights.from}
+          where br.assigned_unit_id = u.id and b.status <> 'cancelled' and ${comesSql()} and br.checkin_date < ${nights.to} and br.checkout_date > ${nights.from}
             ${o.bookingRoomId ? sql`and br.id <> ${o.bookingRoomId}` : sql``})
         and not exists (select 1 from unit_block k where k.unit_id = u.id and k.cancelled_at is null and k.reduces_availability
           and k.date_from < ${nights.to} and k.date_to > ${nights.from})
       order by (u.id = ${o.prefer ?? null}::uuid) desc nulls last, u.name, u.id limit 1`,
   );
   return u?.id ?? null;
+}
+
+/** Somebody else has the unit of room `r` on some of its nights. */
+export const unitTakenSql = (r: string) => {
+  const room = sql.raw(r);
+  return sql`exists (select 1 from booking_room o join booking ob on ob.id = o.booking_id
+    where o.assigned_unit_id = ${room}.assigned_unit_id and o.booking_id <> ${room}.booking_id and ob.status <> 'cancelled' and ${comesSql("o")}
+      and o.checkin_date < ${room}.checkout_date and o.checkout_date > ${room}.checkin_date)`;
+};
+
+/**
+ * A room of this booking whose unit is taken is up for assignment again: its dates ran into somebody
+ * else's, or the unit was given away while nobody was expected.
+ */
+export async function leaveTakenUnits(tx: Tx, bookingId: string): Promise<void> {
+  await tx.execute(sql`
+    update booking_room r set assigned_unit_id = null
+    where r.booking_id = ${bookingId} and r.assigned_unit_id is not null and ${comesSql("r")} and ${unitTakenSql("r")}`);
 }
 
 /** A unit somebody could be put in, and what stands in the way. */
@@ -149,7 +170,7 @@ export async function unitChoices(tx: Tx, bookingId: string): Promise<Map<string
     tx,
     sql`select br.id as "bookingRoomId", u.id, u.name,
         (select o.booking_id from booking_room o join booking b on b.id = o.booking_id
-          where o.assigned_unit_id = u.id and o.id <> br.id and b.status <> 'cancelled' and o.checkin_date < br.checkout_date and o.checkout_date > br.checkin_date
+          where o.assigned_unit_id = u.id and o.id <> br.id and b.status <> 'cancelled' and ${comesSql("o")} and o.checkin_date < br.checkout_date and o.checkout_date > br.checkin_date
           order by o.checkin_date, o.id limit 1) as "bookingId",
         (u.status = 'out_of_order' or exists (select 1 from unit_block k where k.unit_id = u.id and k.cancelled_at is null and k.reduces_availability
           and k.date_from < br.checkout_date and k.date_to > br.checkin_date)) as closed

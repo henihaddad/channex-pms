@@ -10,7 +10,8 @@ export interface Stay {
   unitId: string;
   arrivalDate: string;
   departureDate: string;
-  status: "new" | "modified" | "cancelled";
+  /** `no_show`: nobody came, so the unit is as clean as it was. */
+  status: "new" | "modified" | "cancelled" | "no_show";
   /**
    * For places sold in more than one way (spec 06 §6.2a), as room type ids: everything the stay
    * sleeps in (`uses`), and what of that it takes every unit of (`fills`).

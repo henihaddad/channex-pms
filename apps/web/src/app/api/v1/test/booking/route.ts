@@ -22,6 +22,10 @@ export const POST = publicRoute("test_hook", async (req) => {
     departure: string;
     channel?: string;
     guest?: { name: string; surname: string };
+    /** How many rooms alike, one by default. */
+    rooms?: number;
+    /** Whether the channel or the host takes the money; the host by default. */
+    collects?: "property" | "ota";
   };
   const [p] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string; room_type_id: string; rate_plan_id: string }>(
@@ -48,6 +52,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     departureDate: body.departure,
     days,
     otaName: body.channel ?? "Booking.com",
+    ...(body.rooms ? { rooms: body.rooms } : {}),
+    ...(body.collects ? { paymentCollect: body.collects } : {}),
     ...(body.guest ? { guest: body.guest } : {}),
   });
   await ingestProperty(

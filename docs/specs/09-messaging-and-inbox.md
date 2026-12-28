@@ -199,6 +199,10 @@ Requirements:
   the reservation; direct-marketing consent lives with the guest's own contact
   details and email channel, never inside a Booking.com thread. The template
   editor warns on obvious promotional patterns.
+- **AUTO-8** Nobody is asked how a stay was that never took place: once every room of a
+  booking is a no-show ([08 §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came))
+  only the message that a booking is cancelled still goes out. Rules start again when the
+  guest comes after all.
 
 ## 9.6 Beyond OTA channels (v2)
 

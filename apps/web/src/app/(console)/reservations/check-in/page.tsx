@@ -136,6 +136,7 @@ export default async function CheckInPage() {
                 status: r.status,
                 paymentCollect: r.paymentCollect,
                 totalMinor: r.totalAmountMinor,
+                unusedMinor: r.unusedMinor,
                 roomChargesMinor: r.roomChargesMinor,
                 otherChargesMinor: r.otherChargesMinor,
                 paidMinor: r.paidMinor,

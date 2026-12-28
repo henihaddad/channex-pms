@@ -121,7 +121,8 @@ export default async function ReservationsPage({
               className={pillClasses(true)}
               aria-label={t("removeFilter", { name: t(`views.${sp.view}`) })}
             >
-              {t(`views.${sp.view}`)} <span aria-hidden="true">✕</span>
+              {t(`views.${sp.view}`)}
+              <span aria-hidden="true">&nbsp;✕</span>
             </Link>
           ) : null}
           {sp.q ? (
@@ -130,7 +131,7 @@ export default async function ReservationsPage({
               className={pillClasses(true)}
               aria-label={t("removeFilter", { name: `“${sp.q}”` })}
             >
-              “{sp.q}” <span aria-hidden="true">✕</span>
+              “{sp.q}”<span aria-hidden="true">&nbsp;✕</span>
             </Link>
           ) : null}
           <span className="flex-1" />
@@ -286,6 +287,7 @@ export default async function ReservationsPage({
             status: r.status,
             paymentCollect: r.paymentCollect,
             totalMinor: Number(r.totalAmountMinor),
+            unusedMinor: r.unusedMinor,
             roomChargesMinor: r.roomChargesMinor,
             otherChargesMinor: r.otherChargesMinor,
             paidMinor: r.paidMinor,
@@ -376,6 +378,7 @@ export default async function ReservationsPage({
                 status: r.status,
                 paymentCollect: r.paymentCollect,
                 totalMinor: Number(r.totalAmountMinor),
+                unusedMinor: r.unusedMinor,
                 roomChargesMinor: r.roomChargesMinor,
                 otherChargesMinor: r.otherChargesMinor,
                 paidMinor: r.paidMinor,
@@ -425,7 +428,7 @@ export default async function ReservationsPage({
                     {stay(r.arrivalDate, r.departureDate, locale)}
                     <span className="block text-xs text-muted">
                       {t("nights", { n: nights })}
-                      {status === "cancelled"
+                      {status === "cancelled" || status === "no_show"
                         ? ""
                         : status === "checked_in"
                           ? ` · ${t("phase.inHouse")}`

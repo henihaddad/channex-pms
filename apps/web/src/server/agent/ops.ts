@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nightEdits, nightRange, splitFullName, type InboxView } from "@pms/core";
+import { nightEdits, nightRange, nobodyCame, splitFullName, type InboxView } from "@pms/core";
 import {
   DrizzleChannelRepository,
   DrizzleOperationsRepository,
@@ -306,7 +306,7 @@ export const listReservations = op({
   name: "list_reservations",
   title: "List or search reservations",
   description:
-    "List reservations: today's stays and the coming ones first, by arrival, then the past ones, latest first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, cancelled; payment_action_needed: money that should have come in by now, that goes back, or a channel's card about to run out; balance_due: every stay not fully paid, also when its day is still to come), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
+    "List reservations: today's stays and the coming ones first, by arrival, then the past ones, latest first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, cancelled, no_shows; payment_action_needed: money that should have come in by now, that goes back, or a channel's card about to run out; balance_due: every stay not fully paid, also when its day is still to come), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -320,7 +320,12 @@ export const listReservations = op({
       .describe("What from/to apply to (default arrival)"),
     from: day.optional(),
     to: day.optional(),
-    status: z.enum(["new", "modified", "cancelled", "active"]).optional(),
+    status: z
+      .enum(["new", "modified", "cancelled", "active", "no_show"])
+      .optional()
+      .describe(
+        "active: neither cancelled nor a no-show; no_show: guests of a room at least never came",
+      ),
     q: z.string().max(100).optional().describe("Guest name or booking code"),
     limit: limit(100, 25),
     offset: z.coerce.number().int().min(0).default(0),
@@ -352,6 +357,7 @@ export const listReservations = op({
         property: r.propertyTitle,
         channel: r.otaName,
         status: r.status,
+        nobodyCame: nobodyCame(r.stayStates),
         arrival: r.arrivalDate,
         departure: r.departureDate,
         nights: r.nights,
@@ -389,6 +395,7 @@ export const getReservation = op({
       property: d.propertyTitle,
       channel: d.otaName,
       status: d.status,
+      nobodyCame: nobodyCame(d.rooms.map((r) => r.stayState)),
       arrival: d.arrivalDate,
       departure: d.departureDate,
       // said last by the channel, by the guest or by the team

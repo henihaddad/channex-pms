@@ -166,6 +166,55 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(folio).toContainText("Late check-out");
   await folio.getByTestId("issue-invoice").click();
   await expect(page.getByTestId("folio").first()).toContainText("INV-");
+
+  // nobody comes for the room: what that means is said before, and the night can be sold again (§8.10)
+  const forSale = async (state: "available" | "unavailable") => {
+    const desk = await context.newPage();
+    await desk.goto("/reservations/new");
+    await fillDate(desk, "arrivalDate", d1);
+    await fillDate(desk, "departureDate", d2);
+    await expect(desk.getByTestId("availability")).toHaveAttribute("data-state", state);
+    await desk.close();
+  };
+  await forSale("unavailable");
+  const absence = (what: string) => page.locator(`[data-testid^="${what}"]`).first();
+  await absence("no-show-").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("go back on sale");
+  await expect(dialog).toContainText("Their door code stops working");
+  await dialog.locator('[data-testid$="-fee"]').fill("40");
+  // neither the night nor the late check-out is charged to somebody who was never there, only the fee
+  await expect(dialog.locator('[data-testid$="-effect"]')).toContainText("€40.00");
+  await dialog.locator('[data-testid$="-confirm"]').click();
+  await expect(page.getByTestId("stay-closed")).toBeVisible();
+  await expect(page.getByTestId("money-state")).toContainText("€40.00");
+  await expect(page.getByTestId("check-in")).toHaveCount(0);
+  await forSale("available");
+  // their own page says so too, and no longer how to get in
+  const [entry] = await Promise.all([
+    context.waitForEvent("request", (r) => r.url().includes("/guest/enter")),
+    page.getByTestId("open-portal").click(),
+  ]);
+  const theirs = await context.newPage();
+  const link = new URL(entry.url());
+  await theirs.goto(link.pathname + link.search);
+  await expect(theirs.getByTestId("guest-missed")).toBeVisible();
+  await expect(theirs.getByTestId("guest-access")).toHaveCount(0);
+  await page.goto("/reservations?view=no_shows");
+  await page.locator("[data-booking] a").first().click();
+
+  // and then they are at the door after all
+  await absence("came-after-all-").click();
+  await expect(dialog).toContainText("They get a new one");
+  await dialog.locator('[data-testid$="-confirm"]').click();
+  await expect(page.getByTestId("check-in")).toBeVisible();
+  await expect(page.getByTestId("money-state")).toContainText("€130.00");
+  await expect(page.getByTestId("timeline")).toContainText("Marked as a no-show");
+  await expect(page.getByTestId("timeline")).toContainText("Expected after all");
+  await forSale("unavailable");
+  await theirs.reload();
+  await expect(theirs.getByTestId("guest-access")).toBeVisible();
+
   await page.goto("/settings/audit");
   await expect(page.locator("code", { hasText: "booking:read_pii" }).first()).toBeVisible();
   await expect(page.locator("code", { hasText: "access_credential:issue" }).first()).toBeVisible();

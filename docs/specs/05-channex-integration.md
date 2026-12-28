@@ -445,8 +445,12 @@ flowchart TD
   `booking_room.placement` remembers the room type the channel sold; a revision that still names it
   is applied where the guest is now, and one that names another room type wins, because then the
   guest changed it. Nights already slept stay in the listing they were slept in
-  (`booking_room.here_since`). The projection is written only over the state it was computed from:
-  if somebody edited the booking meanwhile, it is read and computed again.
+  (`booking_room.here_since`). A room nobody came for ([08
+  §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came)) stays a no-show for as long as
+  the channel repeats what it said or cancels; other dates, another room type or a booking that is
+  on again mean that the guest is expected after all. When the channel takes a room off, it is the
+  one nobody came for. The projection is written only over the state it was computed from: if
+  somebody edited the booking meanwhile, it is read and computed again.
 - **BK-10 One reservation never holds up another.** Every revision is taken in on its own. One that
   does not read as a revision, or that the database refuses, stays in the feed unacknowledged, is
   tried once more after the others and again with every poll. What can be repaired is: an amount

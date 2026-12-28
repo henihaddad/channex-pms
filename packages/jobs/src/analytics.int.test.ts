@@ -31,6 +31,7 @@ import {
   withoutTenant,
   withTenant,
   type DbHandle,
+  writeAbsence,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import {
@@ -182,11 +183,9 @@ beforeAll(async () => {
     ),
   );
   await asSystem(handle.db, ORG, (tx) =>
-    tx.insert(schema.stayState).values({
-      orgId: ORG,
-      bookingRoomId: third!.booking_room_id,
-      bookingId: third!.id,
-      state: "no_show",
+    writeAbsence(tx, ORG, {
+      ...{ bookingId: third!.id, bookingRoomId: third!.booking_room_id },
+      ...{ absent: true, by: null, at: clock.now().toString() },
     }),
   );
 });

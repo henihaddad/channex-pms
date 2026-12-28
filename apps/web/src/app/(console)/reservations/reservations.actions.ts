@@ -17,6 +17,7 @@ import {
   type StayEnding,
 } from "@pms/core";
 import {
+  comesSql,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
   DrizzleBookingRepository,
@@ -42,10 +43,14 @@ import {
   followStay,
   freeNights,
   issueCredential,
+  markNoShow,
   noShowToday,
   recomputeAvailability,
   replanAround,
+  takeBackNoShow,
+  type NoShowProblem,
   type StaffMoneyView,
+  type WhichRoom,
 } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { moneyOf } from "@/server/guest-money";
@@ -53,14 +58,16 @@ import {
   applyDirect,
   cancelDirectBooking,
   cancelTerms,
-  chargeNoShow,
   choicesOf,
   createStaffBooking,
+  moneyActor,
   staffCheck,
   staffPlan,
   type StaffPlan,
 } from "@/server/reservations";
+import { absencesOf, type Absences } from "@/server/no-shows";
 import { outside } from "@/server/outside";
+import { engineDeps } from "@/server/booking-engine";
 import { container, opsDeps } from "@/server/container";
 import { whereabouts, type Whereabouts } from "@/server/moves";
 import { portfolioToday } from "@/server/portfolio-day";
@@ -174,8 +181,8 @@ export interface ReservationView {
   open: StayChoices;
   /** What cancelling it today comes to; null when that is done at the channel, or no longer is. */
   cancelling: StayEnding | null;
-  /** The same for each room whose guests are expected; null where the channel collects. */
-  noShow: Map<string, StayEnding | null>;
+  /** What can be said about guests who have not come, for somebody who may say it. */
+  absences: Absences;
   can: {
     move: boolean;
     cancel: boolean;
@@ -201,13 +208,6 @@ export const loadReservation = withPermission<[string], ReservationView>(
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
     const today = c.clock.today(detail.timezone).toString();
     const money = (await moneyOf(ctx, id))!;
-    const noShow: ReservationView["noShow"] = new Map();
-    if (detail.status !== "cancelled" && detail.arrivalDate <= today)
-      for (const r of detail.rooms.filter((x) => x.stayState === "expected"))
-        noShow.set(
-          r.id,
-          await noShowToday(c, ctx.tx, ctx.orgId, { bookingId: id, bookingRoomId: r.id }),
-        );
     const may = (permission: Parameters<ActorCtx["can"]>[0]) =>
       ctx.can(permission, { kind: "property", id: detail.propertyId });
     return {
@@ -222,7 +222,7 @@ export const loadReservation = withPermission<[string], ReservationView>(
       money,
       open: choicesOf(detail, today),
       cancelling: await cancelTerms(ctx, detail, today),
-      noShow,
+      absences: await absencesOf(ctx, detail, today),
       can: {
         move: may("booking:modify"),
         cancel: may("booking:cancel"),
@@ -513,12 +513,12 @@ export const autoAssignAction = withPermission<[FormData], void>(
     // guests who have a unit already, and units that are closed
     const busy = await rawRows<{ unit_id: string; from: string; to: string; booking_id: string }>(
       ctx.tx,
-      sql`select br.assigned_unit_id as unit_id, br.checkin_date::text as "from", br.checkout_date::text as "to", br.booking_id::text from booking_room br join booking b on b.id = br.booking_id where b.property_id = ${d.propertyId} and b.status <> 'cancelled' and br.assigned_unit_id is not null
+      sql`select br.assigned_unit_id as unit_id, br.checkin_date::text as "from", br.checkout_date::text as "to", br.booking_id::text from booking_room br join booking b on b.id = br.booking_id where b.property_id = ${d.propertyId} and b.status <> 'cancelled' and ${comesSql()} and br.assigned_unit_id is not null
         union all select k.unit_id, k.date_from::text, k.date_to::text, '' from unit_block k where k.property_id = ${d.propertyId} and k.unit_id is not null and k.cancelled_at is null and k.reduces_availability`,
     );
     const suggestions = autoAssign(
       d.rooms
-        .filter((r) => r.roomTypeId)
+        .filter((r) => r.roomTypeId && r.stayState !== "no_show")
         .map((r) => ({
           bookingId,
           bookingRoomId: r.id,
@@ -634,19 +634,25 @@ export const stayStateAction = withPermission<[FormData], void>(
     subject: (fd) => ({ kind: "booking_room", id: String(fd.get("bookingRoomId")) }),
   },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const c = await container();
+    const { bookingId, bookingRoomId } = await roomNamed(ctx, fd);
+    const repo = reservations(ctx, await container());
     const state = fd.get("state") === "checked_out" ? "checked_out" : "checked_in";
-    const bookingId = String(fd.get("bookingId"));
-    const bookingRoomId = String(fd.get("bookingRoomId"));
-    await reservations(ctx, c).setStayState(bookingRoomId, state, ctx.userId);
-    const d = (await reservations(ctx, c).detail(bookingId))!;
-    const unitId = d.rooms.find((r) => r.id === bookingRoomId)?.assignedUnitId;
-    if (state === "checked_out" && unitId)
-      await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(unitId, "dirty");
+    await repo.setStayState(bookingRoomId, state, ctx.userId);
+    const room = (await repo.detail(bookingId))!.rooms.find((r) => r.id === bookingRoomId);
+    if (room?.stayState === "checked_out" && room.assignedUnitId)
+      await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(
+        room.assignedUnitId,
+        "dirty",
+      );
     revalidatePath(`/reservations/${bookingId}`);
   },
 );
+
+/** The room a form is about, of a booking in the property the permission was checked for. */
+const roomNamed = async (ctx: ActorCtx, fd: FormData): Promise<WhichRoom> => ({
+  bookingId: await assertBookingInProperty(ctx, fd),
+  bookingRoomId: String(fd.get("bookingRoomId")),
+});
 
 /** What a form says after it was sent: a sentence, good or bad. */
 export interface StayAnswer {
@@ -654,54 +660,65 @@ export interface StayAnswer {
   error?: string;
 }
 
+const aboutRoom = {
+  scope: "property" as const,
+  resolveScope: (_p: StayAnswer, fd: FormData) => bookingScope.resolveScope(fd),
+  subject: (_p: StayAnswer, fd: FormData) => ({
+    kind: "booking_room",
+    id: String(fd.get("bookingRoomId")),
+  }),
+};
+
 /**
  * The guest never came (spec 08 §8.10): the nights go back on sale, and they are charged the fee the
  * form shows, which starts from the property's policy.
  */
 export const noShowAction = withPermission<[StayAnswer, FormData], StayAnswer>(
   "booking:check_in_out",
-  {
-    scope: "property",
-    resolveScope: (_p, fd) => bookingScope.resolveScope(fd),
-    subject: (_p, fd) => ({ kind: "booking_room", id: String(fd.get("bookingRoomId")) }),
-    auditInput: (_p, fd) => ({ state: "no_show", fee: fd.get("fee") }),
-  },
+  { ...aboutRoom, auditInput: (_p, fd) => ({ state: "no_show", fee: fd.get("fee") }) },
   async (ctx, _prev, fd) => {
-    const bookingId = await assertBookingInProperty(ctx, fd);
-    const c = await container();
-    const bookingRoomId = String(fd.get("bookingRoomId"));
-    const d = (await reservations(ctx, c).detail(bookingId))!;
-    const room = d.rooms.find((r) => r.id === bookingRoomId);
+    const which = await roomNamed(ctx, fd);
+    const deps = await engineDeps();
     // null where the channel collects the price: the nights are free again, nothing is charged
-    const terms = await noShowToday(c, ctx.tx, ctx.orgId, { bookingId, bookingRoomId });
-    const fee = feeFrom(fd, d.currency, terms);
-    if (!room || fee === null)
-      return { error: await feeProblem(ctx, d.currency, terms?.mostMinor ?? 0) };
-    await reservations(ctx, c).setStayState(bookingRoomId, "no_show", ctx.userId, "did not arrive");
-    if (room.roomTypeId)
-      await recomputeAvailability(
-        ctx.tx,
-        ctx.orgId,
-        room.roomTypeId,
-        room.checkinDate,
-        room.checkoutDate,
-        Date.now(),
-        "no_show",
-      );
-    const charge = {
-      bookingId,
-      bookingRoomId,
-      roomMinor: terms?.roomMinor ?? 0,
-      feeMinor: fee,
-    };
-    const charged = await chargeNoShow(ctx, charge);
+    const terms = await noShowToday(deps, ctx.tx, ctx.orgId, which);
+    const currency = await bookingCurrency(ctx, which.bookingId);
+    const feeMinor = feeFrom(fd, currency, terms);
+    if (feeMinor === null)
+      return {
+        error: terms
+          ? await feeProblem(ctx, currency, terms.mostMinor)
+          : await absenceProblem(ctx, "unknown_stay"),
+      };
+    const by = moneyActor(ctx);
+    const done = await markNoShow(deps, ctx.tx, ctx.orgId, { ...which, feeMinor, by });
+    if (!done.ok) return { error: await absenceProblem(ctx, done.problem) };
     return outside(async (run) => {
-      await charged.finish(run);
-      revalidatePath(`/reservations/${bookingId}`);
+      await done.finish(run);
+      revalidatePath(`/reservations/${which.bookingId}`);
       return { ok: true };
     });
   },
 );
+
+/** They came after all (spec 08 §8.10): the room is expected again, with all that hangs on it. */
+export const cameAfterAllAction = withPermission<[StayAnswer, FormData], StayAnswer>(
+  "booking:check_in_out",
+  { ...aboutRoom, auditInput: () => ({ state: "expected" }) },
+  async (ctx, _prev, fd) => {
+    const which = await roomNamed(ctx, fd);
+    const by = moneyActor(ctx);
+    const done = await takeBackNoShow(await engineDeps(), ctx.tx, ctx.orgId, { ...which, by });
+    if (!done.ok) return { error: await absenceProblem(ctx, done.problem) };
+    revalidatePath(`/reservations/${which.bookingId}`);
+    return { ok: true };
+  },
+);
+
+/** Somebody else was faster, or the page is an old one: what stands against it now, in words. */
+const absenceProblem = async (ctx: ActorCtx, problem: NoShowProblem): Promise<string> =>
+  (await getTranslations({ locale: ctx.locale, namespace: "reservations.absence" }))(
+    `problem.${problem}`,
+  );
 
 /** The fee as typed, the policy's when the box was not shown, null when it cannot be one. */
 function feeFrom(fd: FormData, currency: string, terms: StayEnding | null): number | null {

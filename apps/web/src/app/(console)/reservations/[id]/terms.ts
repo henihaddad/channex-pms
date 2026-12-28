@@ -18,12 +18,13 @@ export function cancellingWords(
     next.from > today && next.amountMinor > 0
       ? [{ amountMinor: 0, until: LocalDate.parse(next.from).minusDays(1).toString() }]
       : [];
-  const words = [...free, next, ...later].map(({ amountMinor, until }) => {
+  const wordsOf = ({ amountMinor, until }: { amountMinor: number; until: string | null }) => {
     if (amountMinor === 0) return until ? say("freeUntil", { date: on(until) }) : say("free");
     const amount = cash(amountMinor);
     return until ? say("costsUntil", { amount, date: on(until) }) : say("costs", { amount });
-  });
+  };
+  const [first, ...rest] = [...free, next, ...later].map((step) => wordsOf(step));
   return say("cancelling", {
-    steps: words.reduce((first, nextOne) => say("then", { first, next: nextOne })),
+    steps: rest.reduce((before, after) => say("then", { first: before, next: after }), first!),
   });
 }

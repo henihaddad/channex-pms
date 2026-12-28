@@ -231,6 +231,8 @@ export interface ReservationSummary {
   property: string;
   channel: string | null;
   status: string;
+  /** Every room of it is a no-show. */
+  nobodyCame: boolean;
   arrival: string;
   departure: string;
   nights: number;
@@ -248,7 +250,7 @@ export interface ReservationQuery {
   dateType?: "arrival" | "departure" | "stay" | "booked";
   from?: string;
   to?: string;
-  status?: "new" | "modified" | "cancelled" | "active";
+  status?: "new" | "modified" | "cancelled" | "active" | "no_show";
   q?: string;
   limit?: number;
   offset?: number;

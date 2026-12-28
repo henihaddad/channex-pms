@@ -16,6 +16,7 @@ import {
 import * as s from "../schema/index.js";
 import type { NoteReaders } from "../schema/operations.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { comesSql } from "./absent.js";
 import { loadSharing } from "./inventory.js";
 import { SPENT_ELSEWHERE } from "./moves.js";
 import { ARRIVAL_HOUR } from "./told.js";
@@ -77,14 +78,17 @@ export interface TaskRow {
  */
 const NEXT_ARRIVAL = sql`(select least(
     (select b.arrival_date from booking b join booking_room br on br.booking_id = b.id
-      where b.property_id = t.property_id and b.arrival_date >= t.date and b.status <> 'cancelled' and b.id is distinct from t.departing_booking_id
+      where b.property_id = t.property_id and b.arrival_date >= t.date and b.status <> 'cancelled' and ${comesSql()} and b.id is distinct from t.departing_booking_id
         and coalesce(br.assigned_unit_id, case when u.is_system_managed then u.id end) = t.unit_id
       order by b.arrival_date limit 1),
     (select min(b.arrival_date) from room_type_part x
       join room_type r on r.id = case when x.whole_id = u.room_type_id then x.part_id else x.whole_id end
       join booking b on b.property_id = r.property_id and b.arrival_date >= t.date and b.status <> 'cancelled' and b.id is distinct from t.departing_booking_id
-      join booking_room br on br.booking_id = b.id and br.room_type_id = r.id
+      join booking_room br on br.booking_id = b.id and br.room_type_id = r.id and ${comesSql()}
       where u.room_type_id in (x.whole_id, x.part_id)))::text where t.type = 'departure')`;
+
+/** Room `br` of booking `b` for the cleaning plan: nobody has to clean up after a guest who never came. */
+const STAY_STATUS = sql`case when ${comesSql()} then b.status else 'no_show' end`;
 
 /** Turnover, crews, blocks, maintenance, notes and access credentials (spec 08 §8.4, §8.6–8.8). */
 export class DrizzleOperationsRepository {
@@ -114,12 +118,12 @@ export class DrizzleOperationsRepository {
     >(
       this.tx,
       sql`with stay as (
-          select b.id, br.assigned_unit_id as unit_id, coalesce(br.here_since, br.checkin_date) as "from", br.checkout_date as "to", b.status, b.property_id, br.room_type_id
+          select b.id, br.assigned_unit_id as unit_id, coalesce(br.here_since, br.checkin_date) as "from", br.checkout_date as "to", ${STAY_STATUS} as status, b.property_id, br.room_type_id
             from booking b join booking_room br on br.booking_id = b.id
             where b.property_id in (${near}) and br.checkout_date >= ${from} and br.checkin_date <= ${to}
           union all
           -- a guest who was moved leaves here on the day of the move
-          select b.id, m.unit_id, e."from", e."to", b.status, e.property_id, e.room_type_id
+          select b.id, m.unit_id, e."from", e."to", ${STAY_STATUS}, e.property_id, e.room_type_id
             from ${SPENT_ELSEWHERE} e join booking_room br on br.id = e.booking_room_id join booking b on b.id = br.booking_id
               left join lateral (select x.from_unit_id as unit_id from stay_move x
                 where x.booking_room_id = br.id and x.from_room_type_id = e.room_type_id order by x.moved_at desc limit 1) m on true

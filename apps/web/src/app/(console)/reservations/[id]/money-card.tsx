@@ -12,6 +12,7 @@ import {
   Select,
   SubmitButton,
   cn,
+  longLabel,
 } from "@/components/ui";
 import { minorToDecimal } from "@/lib/amounts";
 import { dayInText, exactMoney } from "@/lib/format";
@@ -311,7 +312,7 @@ function Buttons({
   const asks = pays && m.canAsk;
   const card = pays ? m.card : null;
   const canGiveBack = rights.refund && m.back.cardMinor + m.back.handMinor > 0;
-  const over = m.stay.cancelled || m.stay.departure < m.today;
+  const over = m.stay.off || m.stay.departure < m.today;
   const mayHold =
     rights.collect &&
     !over &&
@@ -347,6 +348,7 @@ function Buttons({
               pendingLabel={say("charging")}
               password
               testId="charge-card"
+              className={longLabel}
             >
               {say("charge", { amount, card: card.label })}
             </ConfirmSubmit>
@@ -358,6 +360,7 @@ function Buttons({
               variant={first === "ask" ? "primary" : "secondary"}
               pendingLabel={say("asking")}
               testId="ask-to-pay"
+              className={longLabel}
             >
               {say("ask", { name, amount })}
             </SubmitButton>
@@ -381,9 +384,9 @@ function Buttons({
             </SubmitButton>
           </MoneyForm>
         ) : null}
-        {pays && m.plan ? (
+        {pays && m.plan && !m.stay.off ? (
           <MoneyForm action={usePlanAction} stay={stay}>
-            <SubmitButton variant="secondary" testId="use-plan">
+            <SubmitButton variant="secondary" testId="use-plan" className={longLabel}>
               {say("plan", { name: m.plan.name })}
             </SubmitButton>
           </MoneyForm>

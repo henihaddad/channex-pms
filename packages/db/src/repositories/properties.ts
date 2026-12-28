@@ -25,6 +25,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { nobodyCameSql } from "./absent.js";
 import { DrizzleAriStore } from "./ari.js";
 
 export interface PropertySummary {
@@ -425,7 +426,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
       this.tx,
       sql`select b.id, b.arrival_date::text, b.ota_name,
           (select br.guest_names from booking_room br where br.booking_id = b.id order by br.id limit 1) as names
-          from booking b where b.property_id = ${propertyId} and b.status <> 'cancelled' and b.arrival_date >= ${today}::date
+          from booking b where b.property_id = ${propertyId} and b.status <> 'cancelled' and not ${nobodyCameSql()} and b.arrival_date >= ${today}::date
           order by b.arrival_date, b.created_at limit 1`,
     );
     const [owner] = await rawRows<{

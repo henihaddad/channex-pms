@@ -1,3 +1,4 @@
+import { Temporal } from "temporal-polyfill";
 import { byText } from "../shared/sort.js";
 import type { ExistingTask, RoutePlan, RoutePoint, RouteWorker, Whereabouts } from "./types.js";
 
@@ -147,23 +148,10 @@ export function dueEscalations(
   return out;
 }
 
-/** Local wall time on a date in a zone → epoch ms, without a Temporal dependency in hot paths. */
+/**
+ * Local wall time on a date in a zone → epoch ms. On the day the clocks change too: a time that does
+ * not exist that night is the one an hour later, one that exists twice is the first of them.
+ */
 export function localToInstant(date: string, time: string, timeZone: string): number {
-  const guess = Date.parse(`${date}T${time}:00Z`);
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const parts = Object.fromEntries(
-    fmt.formatToParts(new Date(guess)).map((p) => [p.type, p.value]),
-  );
-  const asIfUtc = Date.parse(
-    `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:00Z`,
-  );
-  return guess - (asIfUtc - guess);
+  return Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(timeZone).epochMilliseconds;
 }

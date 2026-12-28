@@ -6,6 +6,7 @@ import {
   nextAskOn,
   nextChargeOn,
   NOTICE_DAYS,
+  OUR_CHARGES,
   planDeposit,
   planPayments,
   READY_PLANS,
@@ -261,7 +262,7 @@ export async function sampleGuestMoney(
       }
     }
     const tax = cityTaxMinor(s);
-    if (direct || here) line("tourist_tax", "City tax", s.arrival, tax);
+    if (direct || here) line("tourist_tax", OUR_CHARGES.tourist_tax, s.arrival, tax);
     // on the own site it is in the price; a channel's guest pays it at the door
     if (direct) billMinor += tax;
 

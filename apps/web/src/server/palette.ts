@@ -1,3 +1,4 @@
+import { nobodyCame } from "@pms/core";
 import type { ReservationRow } from "@pms/db";
 import { channelName } from "@/lib/channels";
 import { daysFrom, dayMonth, money } from "@/lib/format";
@@ -29,6 +30,7 @@ export interface PaletteRowLabels {
   checkedOut: string;
   confirmed: string;
   cancelled: string;
+  noShow: string;
   due: (amount: string) => string;
   direct: string;
   live: string;
@@ -48,8 +50,9 @@ export function paletteRows(
     reservations: reservations.map((r) => {
       const until = daysFrom(today, r.arrivalDate);
       const left = daysFrom(today, r.departureDate);
+      const missed = nobodyCame(r.stayStates);
       const when =
-        r.status === "cancelled"
+        r.status === "cancelled" || missed
           ? null
           : until > 0
             ? L.arrivesIn(until)
@@ -61,7 +64,7 @@ export function paletteRows(
       const bits = [
         channelName(r.otaName, L.direct),
         r.otaReservationCode,
-        r.status === "cancelled" ? L.cancelled : L.confirmed,
+        missed ? L.noShow : r.status === "cancelled" ? L.cancelled : L.confirmed,
         r.balanceMinor > 0 ? L.due(money(r.balanceMinor, r.currency, locale)) : when,
       ].filter(Boolean);
       return {

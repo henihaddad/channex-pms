@@ -27,6 +27,7 @@ const id = z.string().min(1).max(64);
 const WHY: Record<MoveProblem, string> = {
   unknown_stay: "No such reservation, or no such room in it",
   cancelled: "The reservation is cancelled",
+  absent: "Nobody came for this stay: the host says first that they came after all",
   over: "The guest has left",
   unmapped: "The channel sold something that is not linked to a room type here yet",
   unknown_place: "No such room type, or not one you may book",

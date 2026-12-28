@@ -14,12 +14,14 @@ import {
 import {
   asSystem,
   claimEvent,
+  comesSql,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
   enqueueOutbox,
   linkedProperties,
   rawRows,
   sql,
+  unitTakenSql,
   withoutTenant,
   type Db,
   type Tx,
@@ -43,6 +45,9 @@ export interface OpsDeps {
 }
 
 export const PLAN_WINDOW_DAYS = 400;
+
+/** Why the codes of a guest stopped who never came: the way back looks for it. */
+export const DID_NOT_ARRIVE = "did not arrive";
 
 async function notify(
   deps: OpsDeps,
@@ -94,6 +99,7 @@ export async function replanOperations(
           goesOn: action === "reissue",
           why: action === "revoke" ? "booking cancelled" : "dates changed",
         });
+      if (payload.diff.expectedAgain) await codesAgain(deps, tx, event.orgId, bookingId);
       credentials = action;
     }
     deps.log.info(
@@ -136,11 +142,20 @@ export async function followStay(
   deps: OpsDeps,
   tx: Tx,
   orgId: string,
-  i: { bookingId: string; moved: boolean; goesOn: boolean; why: string },
+  i: {
+    bookingId: string;
+    moved: boolean;
+    goesOn: boolean;
+    why: string;
+    /** Only the codes of this door, for one room of several. */
+    unitId?: string | null;
+  },
 ): Promise<void> {
   const ops = new DrizzleOperationsRepository(tx, orgId);
   // one that ends tonight anyway was replaced before
-  const active = (await ops.activeCredentials(i.bookingId)).filter((c) => c.revokeAfter === null);
+  const active = (await ops.activeCredentials(i.bookingId)).filter(
+    (c) => c.revokeAfter === null && (i.unitId === undefined || c.unitId === i.unitId),
+  );
   if (active.length === 0) return;
   const [b] = await rawRows<{
     property_id: string;
@@ -183,6 +198,54 @@ export async function followStay(
     });
 }
 
+interface StoppedCode {
+  propertyId: string;
+  unitId: string | null;
+  type: Parameters<typeof issueCredential>[3]["type"];
+  timezone: string;
+  arrivalDate: string;
+  departureDate: string;
+}
+
+/**
+ * The doors of a booking whose code stopped when nobody was expected, as far as they are still
+ * theirs. `again` is a room that is about to be waited for once more.
+ */
+export async function stoppedCodes(
+  deps: Pick<OpsDeps, "clock">,
+  tx: Tx,
+  bookingId: string,
+  again: string | null = null,
+): Promise<StoppedCode[]> {
+  return rawRows<StoppedCode>(
+    tx,
+    sql`select distinct b.property_id as "propertyId", c.unit_id as "unitId", c.type, p.timezone, b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate"
+        from access_credential c join booking b on b.id = c.booking_id join property p on p.id = b.property_id
+        where c.booking_id = ${bookingId} and c.revoke_reason = ${DID_NOT_ARRIVE} and b.status <> 'cancelled'
+          and b.departure_date >= (${deps.clock.now().toString()}::timestamptz at time zone p.timezone)::date
+          and (c.unit_id is null
+            or exists (select 1 from unit u where u.id = c.unit_id and u.property_id = b.property_id and u.is_system_managed)
+            or exists (select 1 from booking_room br where br.booking_id = b.id and br.assigned_unit_id = c.unit_id
+              and (br.id = ${again}::uuid or ${comesSql()}) and not ${unitTakenSql("br")}))
+          and not exists (select 1 from access_credential x where x.booking_id = b.id and x.revoked_at is null
+            and x.type = c.type and x.unit_id is not distinct from c.unit_id)`,
+  );
+}
+
+/**
+ * They come after all (spec 08 §8.10): a new code for every door whose code stopped. A room that has
+ * to be assigned again gets one with it.
+ */
+export async function codesAgain(
+  deps: OpsDeps,
+  tx: Tx,
+  orgId: string,
+  bookingId: string,
+): Promise<void> {
+  for (const code of await stoppedCodes(deps, tx, bookingId))
+    await issueCredential(deps, tx, orgId, { ...code, bookingId, issuedBy: "system:inv-14" });
+}
+
 /** Codes whose last day is over (INV-14), one transaction each: one stubborn lock holds up nobody else. */
 export async function revokeEndedCredentials(deps: OpsDeps): Promise<{ revoked: number }> {
   const now = deps.clock.now().toString();
@@ -206,7 +269,7 @@ export async function revokeEndedCredentials(deps: OpsDeps): Promise<{ revoked: 
   return { revoked };
 }
 
-async function tellAssignees(
+export async function tellAssignees(
   deps: OpsDeps,
   tx: Tx,
   orgId: string,

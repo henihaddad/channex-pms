@@ -151,7 +151,8 @@ export function whatNext(
         m.quiet
           ? quietWords(m, channel, say)
           : next === null
-            ? say("next.door", { name })
+            ? // nobody stands at the door of a stay that does not take place
+              say(m.stay.off ? (m.card ? "next.feeCard" : "next.fee") : "next.door", { name, card })
             : say("next.yourTurn", { name }),
       ],
       turn: "ours",

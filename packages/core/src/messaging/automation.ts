@@ -94,6 +94,8 @@ export interface BookingForAutomation {
   status: "new" | "modified" | "cancelled";
   timezone: string;
   checkedInAt?: string | null;
+  /** Nobody came: every room of it is a no-show. */
+  absent?: boolean;
 }
 
 /** When a rule fires for a booking: the local instant of its anchor, or null when the trigger is event-driven. */
@@ -132,6 +134,8 @@ export function scheduledAt(rule: AutomationRule, b: BookingForAutomation): stri
 }
 
 export function ruleApplies(rule: AutomationRule, b: BookingForAutomation): boolean {
+  // no "How was your stay?" to somebody who never came
+  if (b.absent && rule.trigger !== "booking_cancelled") return false;
   const c = rule.conditions ?? {};
   if (
     c.providers?.length &&

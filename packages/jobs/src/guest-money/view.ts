@@ -55,12 +55,15 @@ export interface GuestMoneyView {
     reference: string;
     arrival: string;
     departure: string;
-    cancelled: boolean;
+    /** Nobody comes any more: it was cancelled, or its guest never came. */
+    off: boolean;
   };
   currency: string;
   today: string;
   balance: BalanceState;
   billMinor: number;
+  /** What of the price is not charged here: the nights of guests who never came. */
+  unusedMinor: number;
   paidMinor: number;
   owed: Owed;
   /** Somebody asked for all of it before its day, and no money has come in since. */
@@ -187,12 +190,13 @@ async function read(
         reference: stay.reference,
         arrival: stay.arrival,
         departure: stay.departure,
-        cancelled: stay.status === "cancelled",
+        off: stay.status === "cancelled" || stay.nobodyCame,
       },
       currency: stay.currency,
       today: stay.today,
       balance: money.balance,
       billMinor: money.billMinor,
+      unusedMinor: stay.paymentCollect === "ota" ? 0 : stay.unusedMinor,
       paidMinor: stay.paidMinor,
       owed: money.owed,
       askedEarly:

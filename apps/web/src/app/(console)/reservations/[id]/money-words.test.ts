@@ -11,12 +11,13 @@ const view = (over: Partial<StaffMoneyView> = {}): StaffMoneyView => ({
     reference: "R1",
     arrival: "2026-06-10",
     departure: "2026-06-13",
-    cancelled: false,
+    off: false,
   },
   currency: "EUR",
   today: "2026-04-01",
   balance: { kind: "due", dueMinor: 21_000 },
   billMinor: 30_000,
+  unusedMinor: 0,
   paidMinor: 9_000,
   owed: {
     nowMinor: 0,
@@ -136,6 +137,33 @@ describe("a stay's money in one line and what happens next (spec 08 §8.9)", () 
     expect(words(view({ ...owes(30_000, "2026-06-10"), next: null })).text).toEqual([
       "This is paid at the door, so nobody asks Ana for it by themselves.",
     ]);
+  });
+
+  it("leaves the fee of a stay that does not take place to a person, in every language", () => {
+    const off = view({
+      ...owes(14_500, null),
+      stay: { ...view().stay, off: true },
+      unusedMinor: 30_000,
+      billMinor: 14_500,
+      next: null,
+    });
+    expect(chip(off)).toEqual({ state: "today", color: "warning", text: "€145.00 due now" });
+    expect(words(off)).toEqual({
+      text: [
+        "Nobody asks Ana for this by itself. Send a link to pay, or record the money when it comes in.",
+      ],
+      turn: "ours",
+    });
+    expect(words({ ...off, card: CARD }).text).toEqual([
+      "Nothing is charged by itself. Charge visa •••• 4242, send Ana a link to pay, or record the money when it comes in.",
+    ]);
+    for (const locale of LOCALES)
+      for (const card of [null, CARD]) {
+        const [line, ...more] = words({ ...off, card }, locale).text;
+        expect(more).toEqual([]);
+        expect(line).toContain("Ana");
+        expect(line!.includes("4242")).toBe(card !== null);
+      }
   });
 
   it("does not ask anybody to give back what is on its way already", () => {

@@ -21,13 +21,11 @@ export const paletteSearch = withPermission<[{ q: string }], PaletteResults>(
     if (query.length < 2) return { reservations: [], properties: [] };
     const c = await container();
     const today = c.clock.today("UTC").toString();
-    const [list, properties] = await Promise.all([
-      new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
-        { q: query, limit: 6 },
-        today,
-      ),
-      new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list(),
-    ]);
+    const list = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
+      { q: query, limit: 6 },
+      today,
+    );
+    const properties = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list();
     const [t, locale] = await Promise.all([getTranslations("nav.palette.rows"), getLocale()]);
     return paletteRows(
       query,
@@ -41,6 +39,7 @@ export const paletteSearch = withPermission<[{ q: string }], PaletteResults>(
         checkedOut: t("checkedOut"),
         confirmed: t("confirmed"),
         cancelled: t("cancelled"),
+        noShow: t("noShow"),
         due: (amount) => t("due", { amount }),
         direct: t("direct"),
         live: t("live"),

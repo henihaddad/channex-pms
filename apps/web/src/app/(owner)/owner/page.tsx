@@ -56,17 +56,16 @@ export default async function OwnerHome() {
   const cur = d.currency;
   const mon = monthName(v.monthFrom, "short", locale);
   const nextPayout = statements.find((s) => s.state === "sent");
+  // a guest who cancelled or never came leaves the nights free
+  const stays = cal.bookings.filter((b) => b.status !== "cancelled" && b.status !== "no_show");
   const booked = new Set<string>();
   const blocked = new Set<string>();
-  for (const b of cal.bookings)
-    if (b.status !== "cancelled")
-      for (const date of days.dates)
-        if (date >= b.arrivalDate && date < b.departureDate) booked.add(date);
+  for (const b of stays)
+    for (const date of days.dates)
+      if (date >= b.arrivalDate && date < b.departureDate) booked.add(date);
   for (const b of cal.blocks)
     for (const date of days.dates) if (date >= b.dateFrom && date < b.dateTo) blocked.add(date);
-  const upcoming = cal.bookings
-    .filter((b) => b.status !== "cancelled" && b.departureDate > days.from)
-    .slice(0, 5);
+  const upcoming = stays.filter((b) => b.departureDate > days.from).slice(0, 5);
   const titles = [...new Set(cal.properties.map((p) => p.title))];
   return (
     <div className="flex flex-col gap-5" data-testid="owner-dashboard">

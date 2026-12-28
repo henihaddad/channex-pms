@@ -102,7 +102,7 @@ describe("whatGuestOwes (spec 10 §10.4c)", () => {
       plan,
       today: "2027-01-10",
       arrival: "2027-06-01",
-      cancelled: false,
+      off: false,
       ...i,
     });
 
@@ -180,8 +180,8 @@ describe("whatGuestOwes (spec 10 §10.4c)", () => {
     expect(o(30_000, "2027-06-20")).toMatchObject({ nowMinor: 70_000, since: "2027-06-01" });
   });
 
-  it("a cancelled stay owes its fee now and nothing else", () => {
-    expect(owes({ cancelled: true, dueMinor: 25_000, paidMinor: 5_000 })).toEqual({
+  it("a stay that does not take place owes its fee now and nothing else", () => {
+    expect(owes({ off: true, dueMinor: 25_000, paidMinor: 5_000 })).toEqual({
       nowMinor: 25_000,
       since: null,
       laterMinor: 0,
@@ -262,7 +262,7 @@ describe("whatGuestOwes (spec 10 §10.4c)", () => {
         plan,
         today: day(today),
         arrival,
-        cancelled: s.cancelled,
+        off: s.cancelled,
       });
     return { agreed, plan, at };
   };
@@ -352,8 +352,10 @@ describe("nextSteps: what happens by itself, for the job and for the screen", ()
     stayMoney(
       {
         status: "new",
+        nobodyCame: false,
         paymentCollect: null,
         totalMinor: 100_000,
+        unusedMinor: 0,
         roomChargesMinor: 0,
         otherChargesMinor: 0,
         paidMinor,
@@ -445,8 +447,10 @@ describe("nextSteps: what happens by itself, for the job and for the screen", ()
     const door = stayMoney(
       {
         status: "new",
+        nobodyCame: false,
         paymentCollect: null,
         totalMinor: 100_000,
+        unusedMinor: 0,
         roomChargesMinor: 0,
         otherChargesMinor: 0,
         paidMinor: 0,
@@ -475,8 +479,10 @@ describe("nextSteps: what happens by itself, for the job and for the screen", ()
 describe("stayMoney: one answer for every screen, message and charge (spec 10 §10.4c)", () => {
   const facts = {
     status: "new",
+    nobodyCame: false,
     paymentCollect: null,
     totalMinor: 100_000,
+    unusedMinor: 0,
     roomChargesMinor: 0,
     otherChargesMinor: 4_000,
     paidMinor: 0,
@@ -506,7 +512,7 @@ describe("stayMoney: one answer for every screen, message and charge (spec 10 §
     });
   });
 
-  it("never collects by itself what is paid on arrival, nor a cancellation fee", () => {
+  it("never collects by itself what is paid on arrival, nor the fee of a stay that is off", () => {
     const atTheDoor = {
       ...rest,
       terms: { ...rest.terms!, offsetDays: 0 },
@@ -520,8 +526,15 @@ describe("stayMoney: one answer for every screen, message and charge (spec 10 §
       expect(arrived.instalmentsMinor).toBe(0);
     }
     const cancelled = stayMoney({ ...facts, status: "cancelled" }, "2027-02-01");
-    expect(cancelled.owed.nowMinor).toBe(4_000);
-    expect(cancelled.instalmentsMinor).toBe(0);
+    // nobody came: the price is not charged, and the last instalment is not asked for any more
+    const missed = stayMoney(
+      { ...facts, nobodyCame: true, unusedMinor: facts.totalMinor },
+      "2027-06-02",
+    );
+    for (const m of [cancelled, missed]) {
+      expect(m).toMatchObject({ billMinor: 4_000, plan: [], instalmentsMinor: 0 });
+      expect(m.owed).toMatchObject({ nowMinor: 4_000, since: null, lines: [] });
+    }
   });
 
   it("owes nothing when the host has to give money back", () => {

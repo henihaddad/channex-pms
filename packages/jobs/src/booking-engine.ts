@@ -16,6 +16,8 @@ import {
   Id,
   LocalDate,
   Money,
+  nobodyCame,
+  OUR_CHARGES,
   ownBooking,
   projectRevision,
   promoDiscount,
@@ -825,14 +827,14 @@ async function finalize(
   if (quoteNow.vatMinor > 0)
     await billing.addLine(folioId, {
       kind: "tax",
-      description: "VAT",
+      description: OUR_CHARGES.tax,
       date: hold.arrivalDate,
       amountMinor: quoteNow.vatMinor,
     });
   if (quoteNow.cityTaxMinor > 0)
     await billing.addLine(folioId, {
       kind: "tourist_tax",
-      description: "City tax",
+      description: OUR_CHARGES.tourist_tax,
       date: hold.arrivalDate,
       amountMinor: quoteNow.cityTaxMinor,
     });
@@ -1078,6 +1080,8 @@ export interface GuestPortal {
   bookingId: string;
   reference: string;
   status: string;
+  /** Why nobody is expected any more; null while somebody is, and after they have been. */
+  off: "cancelled" | "no_show" | null;
   property: {
     id: string;
     title: string;
@@ -1126,6 +1130,16 @@ export interface GuestPortal {
   };
 }
 
+const whyOff = (d: {
+  status: string;
+  rooms: ReadonlyArray<{ stayState: string }>;
+}): GuestPortal["off"] =>
+  d.status === "cancelled"
+    ? "cancelled"
+    : nobodyCame(d.rooms.map((r) => r.stayState))
+      ? "no_show"
+      : null;
+
 /** The nights and the people an extra is multiplied by, as the quote counts them. */
 const partyOf = (d: {
   arrivalDate: string;
@@ -1151,7 +1165,7 @@ export async function addGuestExtra(
   );
   if (!stay) throw new EngineError("not_found", "Booking not found");
   const today = deps.clock.today(stay.timezone).toString();
-  if (stay.status === "cancelled" || today >= stay.departureDate)
+  if (whyOff(stay) || today >= stay.departureDate)
     throw new EngineError("not_available", "This stay is over");
   const extra = (await repoFor(deps, tx, orgId).extras(stay.propertyId)).find(
     (e) => e.id === input.extraId && e.active,
@@ -1225,6 +1239,7 @@ export async function guestPortal(
     .map((m) => ({ direction: m.direction ?? "outbound", body: m.body, sentAt: m.sentAt }));
   const room = detail.rooms[0];
   const today = deps.clock.today(detail.timezone).toString();
+  const off = whyOff(detail);
   /**
    * GUIDE-2's window. A door code has its own: the guide follows it exactly. A stay with
    * no code still needs the Wi-Fi, so the guide falls back to the stay's own window,
@@ -1239,11 +1254,14 @@ export async function guestPortal(
           .minusDays(Math.ceil(settings.accessRevealHours / 24))
           .toString() &&
       today <= detail.departureDate);
-  const guide = guestGuide(
-    await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId),
-    detail.guest?.language,
-    { accessOpen: guideWindowOpen },
-  );
+  // GUIDE-3: how to get in is not for somebody who is not coming; another guest may be there by now
+  const guide = off
+    ? []
+    : guestGuide(
+        await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId),
+        detail.guest?.language,
+        { accessOpen: guideWindowOpen },
+      );
   const ending = (await cancellationToday(deps, tx, orgId, bookingId))!;
   const guestNames = room?.guestNames[0];
   const party = partyOf(detail);
@@ -1253,6 +1271,7 @@ export async function guestPortal(
     bookingId,
     reference: detail.otaReservationCode ?? bookingReference(bookingId),
     status: detail.status,
+    off,
     property: {
       id: detail.propertyId,
       title: detail.propertyTitle,
@@ -1260,7 +1279,7 @@ export async function guestPortal(
       timezone: detail.timezone,
       checkInTime: prop?.check_in ?? "15:00",
       checkOutTime: prop?.check_out ?? "11:00",
-      houseManual: settings.houseManual,
+      houseManual: off ? null : settings.houseManual,
     },
     arrivalDate: detail.arrivalDate,
     departureDate: detail.departureDate,
@@ -1296,7 +1315,7 @@ export async function guestPortal(
       policy: ending.policy,
       feeNowMinor: ending.feeMinor,
       backMinor: Math.max(0, moneyView.paidMinor - ending.feeMinor - ending.restMinor),
-      allowed: own && detail.status !== "cancelled" && today < detail.arrivalDate,
+      allowed: own && !off && today < detail.arrivalDate,
       channel: own ? null : channelName(detail.otaName),
     },
   };

@@ -1,8 +1,9 @@
-import { chargesThatCount, type Charge, type NamedAmount } from "@pms/core";
+import { chargesThatCount, nobodyCame, type Charge, type NamedAmount } from "@pms/core";
 import type { FolioView, ReservationDetail } from "@pms/db";
 import { cn } from "@/components/ui";
 import { asWritten, exactMoney } from "@/lib/format";
 import { listWords } from "@/lib/nights";
+import { chargeWords } from "./charge-words";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 type Line = FolioView["lines"][number];
@@ -17,6 +18,7 @@ export function PriceLines({
   channel,
   lines,
   billMinor,
+  unusedMinor,
   t,
   locale,
 }: {
@@ -26,6 +28,8 @@ export function PriceLines({
   lines: readonly Line[];
   /** What the guest is charged for here, all in all. */
   billMinor: number;
+  /** What of the price nobody pays: the nights of guests who never came. */
+  unusedMinor: number;
   t: T;
   locale: string;
 }) {
@@ -45,10 +49,17 @@ export function PriceLines({
       xs.map((x) => `${x.name} ${cash(x.amountMinor)}`),
       locale,
     );
-  const words = (c: Charge) => (c.times > 1 ? `${c.description} × ${c.times}` : c.description);
-  const gone = d.status === "cancelled";
+  const words = (c: Charge) => {
+    const what = chargeWords(c, t);
+    return c.times > 1 ? `${what} × ${c.times}` : what;
+  };
   // a channel that collects keeps its part first; otherwise the guest pays all of it here
   const collected = d.paymentCollect === "ota";
+  // nobody comes any more: the price is what it would have been. A channel that collected it for a
+  // guest who never came still pays it out, until it says otherwise.
+  const gone =
+    d.status === "cancelled" || (!collected && nobodyCame(d.rooms.map((r) => r.stayState)));
+  const unused = gone ? 0 : unusedMinor;
   const row = (
     key: string,
     label: string,
@@ -109,8 +120,9 @@ export function PriceLines({
           "sum",
           gone,
         )}
+        {unused > 0 ? row("unused", t("money.unused"), unused, "less") : null}
         {charges.map((c) => row(`${c.kind} ${c.description}`, words(c), c.amountMinor))}
-        {charges.length > 0 || gone
+        {charges.length > 0 || unused > 0 || gone
           ? row("bill", t(collected ? "money.chargedHere" : "money.bill"), billMinor, "bill")
           : null}
       </dl>

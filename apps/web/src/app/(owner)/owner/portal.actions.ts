@@ -6,6 +6,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Id, LocalDate } from "@pms/core";
 import {
   DrizzleOperationsRepository,
+  freeUnit,
   lockInventory,
   rawRows,
   sql,
@@ -150,20 +151,12 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
     const nowIso = (await container()).clock.now().toString();
     const free = await freeNights(ctx.tx, rt.id, from, to, nowIso);
     if ([...free.values()].some((n) => n < 1)) return { error: t("stayOccupied"), values };
-    // the first unit nobody sleeps in
-    const [unit] = await rawRows<{ id: string }>(
-      ctx.tx,
-      sql`select u.id from unit u where u.room_type_id = ${rt.id} and u.archived_at is null
-        and not exists (select 1 from booking_room br join booking b on b.id = br.booking_id
-          where br.assigned_unit_id = u.id and b.status <> 'cancelled' and br.checkin_date < ${to} and br.checkout_date > ${from})
-        order by u.name limit 1`,
-    );
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
     await ops.insertBlock({
       id: Id.next(),
       propertyId,
       roomTypeId: rt.id,
-      unitId: unit?.id ?? null,
+      unitId: await freeUnit(ctx.tx, rt.id, { from, to }),
       dateFrom: from,
       dateTo: to,
       reason: "owner_stay",

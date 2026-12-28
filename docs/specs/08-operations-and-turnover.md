@@ -22,7 +22,8 @@ access-credential state · flagged · free text (guest, email, OTA reference, ph
 
 Shipped views: **Arrivals today**, **Departures today**, **In stay**,
 **Same-day changeovers**, **Unassigned**, **Unmapped**, **No access code issued**,
-**Cancelled this week**, **Modified since yesterday**, **Not fully paid**, **Payments to follow up**.
+**Cancelled this week**, **Modified since yesterday**, **Not fully paid**, **Payments to follow up**,
+**No-shows** (§8.4c).
 
 The list leads with four filters and their counts: **Arriving this week**, **In house**,
 **Payments to follow up** and **Cancelled**; the other shipped views, the date and channel filters,
@@ -97,7 +98,7 @@ the buttons, the first of which is the one that moves this stay on; the damage d
 changed" callout after a date revision; and **Charges and invoices** folded away, §8.9);
 **Conversation** (the last messages of the booking's thread, read under `message:read` without
 marking it read, a reply box and "Open in inbox"); **Stay and rooms** (rate plan, nightly prices,
-unit assignment, no-show, issued credentials) and **Notes** (who wrote each and when; one the
+unit assignment, no-show and back, issued credentials) and **Notes** (who wrote each and when; one the
 cleaners read too says so, and every note can be taken back). The narrow column holds **Guest**
 (stays count, country, language, contact sealed behind an audited "Show", **Open as the guest**,
 which mints a one-hour portal session for this booking under `booking:read_pii` because the mailed
@@ -134,7 +135,7 @@ under it, not only in a hover title.
 | Auto-assign | For `multi_unit`/`hotel`: keeps stays contiguous, minimises moves; previewable. |
 | Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
-| No-show | From the day of arrival on, for each room whose guests have not come. Charges the fee of the policy, which staff can change or waive before confirming, releases the nights that are left, and gives back what was paid beyond it. |
+| No-show, and back | From the day of arrival on, for each room whose guests have not come: charges the fee of the policy, which staff can change or waive before confirming, puts the nights that are left back on sale, stops the door code and the cleaning, and gives back what was paid beyond the fee. **They came after all** takes it back. See §8.4c. |
 | Modify (direct bookings) | Dates, occupancy, rate plan, extras — reprices and recalculates availability. **OTA bookings are modified at the OTA**; we say so plainly. |
 | Cancel | Charges what the policy asks for on that day (staff can change or waive it), gives the rest back by the way it came, releases the nights, revokes access, cancels turnover tasks. Only for bookings made here: see RES-7. |
 | Add charge / payment, split folio, give money back | See §8.9. |
@@ -191,6 +192,63 @@ In most systems this is an hour of blocking, re-booking and explaining; here it 
 - **MOVE-8** Every move is a row in `stay_move` and an event like any change of a booking, so
   plugins, automation and the audit log see it. What the channel changes later is applied where the
   guest is now ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)).
+
+### 8.4c A guest who never came
+
+Personas: `reservations_agent` and `property_manager` at the desk; `ops_coordinator` and `finance`
+feel it afterwards. A booking nobody turns up for is a stay that does not take place, and every part
+of the product has to hear of it. Otherwise the room stays closed on every channel, somebody cleans
+a clean flat, and the guest is asked how they liked it.
+
+- **NS-1 Per room, from the day of arrival on.** Each room whose guests have not come can be marked
+  once their day has begun where the property is; a room somebody has checked in to cannot. The
+  dialog says before anybody confirms which nights go back on sale, that the door code stops and
+  that nobody cleans, what the policy asks for, and what goes back by which way (§8.4). Rooms that
+  are alike are told apart ("Double room (2 of 2)"). Permission `booking:check_in_out`; nobody else
+  sees the buttons.
+- **NS-2 The nights say so themselves.** `stay_state.state = 'no_show'` and the status `no_show` of
+  the room's nights are written together, by one function and nowhere else. Whatever counts nights
+  counts the `confirmed` ones, so a night nobody comes for is free on every channel and on every
+  listing that shares the rooms ([06
+  §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), and is no sold night
+  in a report or on an owner's statement. Where only some rooms of a booking are no-shows, the
+  others go on like any stay.
+- **NS-3 Nobody works for them.** The clean after them is planned again for who really comes and
+  goes, the unit is free for another guest, the door code is revoked, and no automated message goes
+  out any more, except the one that says a booking is cancelled. Today, the check-in board, the
+  front desk, the calendar, the guest-registration file and the reports of who comes leave them out.
+  The view **No-shows** in the list of reservations has them.
+- **NS-4 The bill.** Where we collect the price, the nights of the room come off and the fee goes
+  on, so nobody owes both. When it was the last room of the stay, extras, tax and cleaning that were
+  never used come off too. Nights that the daily close has posted already are taken off with a line
+  for the difference: a line that stands on a bill is never changed, so an invoice stays what it
+  was. Whoever marks the same room again corrects the fee; nothing is charged twice. What a channel
+  collected is between it and its guest.
+- **NS-5 The fee is for a person to collect.** Nothing is charged to a kept card and nobody is
+  written to by itself, as with a cancellation: a charge for a stay that did not happen is one a
+  guest disputes, so somebody decides about it. The box of FOL-1 says so and offers the card, the
+  link or writing down the money. The days and amounts that were agreed ([10
+  §10.4c](./10-booking-engine.md#104c-payment-plans)) rest as they are.
+- **NS-6 They came after all.** One press takes it back, for as long as the channel has not
+  cancelled the booking. The dialog first says what it found: nights that somebody else has booked
+  since, a unit that is somebody else's by now, what is then to be paid, that they need a new door
+  code. It goes ahead even when the nights are gone, because the guest is standing at the door: that
+  is a double booking, with everything that helps to solve one ([06
+  §6.2b](./06-inventory-and-rates.md#62b-double-bookings)). The nights close again on every channel,
+  the cleaning is planned, the fee comes off, what was agreed goes on, and a new code is made.
+- **NS-7 What the channel says afterwards.** A cancellation leaves a no-show a no-show, with its
+  fee. Other dates, another room type or a cancellation that is taken back mean that the guest comes
+  after all, and everything of NS-6 follows by itself. A channel that takes one room off the booking
+  takes the one nobody came for, not the one somebody sleeps in ([05
+  BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)).
+- **NS-8 The guest can read it.** Their page says that the host did not see them arrive and asks
+  them to write at once if they are still on their way, shows what is owed for it, and no longer how
+  to get in ([10 GUIDE-3](./10-booking-engine.md#106b-guest-guide)).
+
+Core `nobodyCame`, `stayStatus`, `stayMoney`; `markNoShow`, `takeBackNoShow` and `wayBackOf` in
+`packages/jobs/src/no-show.ts`; `writeAbsence`, `comesSql` and `nobodyCameSql` in `@pms/db`. A room
+that was marked before December 2026 kept its nights closed: the night job (`availability.recount`)
+opens what is left of them and takes them off the bill, once.
 
 ## 8.5 Mapping resolution queue
 
@@ -348,9 +406,17 @@ reservation.
 - **FOL-4 Nothing is lost on the way.** A refund is written down before the processor is asked and is
   finished by the sweep when the answer got lost, with the same key, once
   ([10 §10.4d](./10-booking-engine.md#104d-collecting), COL-3).
-- **FOL-5 Charges and invoices** are folded away under the money. A guest reads "Breakfast × 2" as one
-  line, however often it was pressed; a discount and its reason are lines too, so the bill explains
-  its own total. An invoice names what is on it before it is issued.
+- **FOL-5 Charges and invoices** are folded away under the money. A guest reads "Breakfast × 2" as
+  one line, however often it was pressed; a discount and its reason are lines too, so the bill
+  explains its own total. An invoice names what is on it before it is issued. What the product
+  charges by its own rules (VAT, city tax, the fee of a cancellation or a no-show; core
+  `OUR_CHARGES`) is written in the language of whoever reads it; what somebody typed stays in their
+  words.
+- **FOL-6 A line is never changed.** A charge that is posted by rule has a key, and whatever is
+  posted under the same key corrects it: a second line for the difference, dated the day it was
+  found out (`chargeExactly`, keys `…`, `…#2`, `…#3`). So a night, a fee or an extra that comes off,
+  goes on and comes off again adds up to what it should, an invoice that was issued stays as it is,
+  and the next one carries the difference.
 
 ### 8.9b Damage deposits
 
@@ -384,12 +450,8 @@ cancelled stay and a no-show need none any more. Core `operations/deposit.ts` ho
 
 ## 8.10 Front desk (hotel-kind properties)
 
-Everything above applies; additionally, `hotel` properties get the following. A guest who does not come
-is marked as a no-show per room, at a hotel as in a flat: where we collect the price, the nights of that
-room come off the bill and the fee of the policy goes on it, so nobody owes both, and what was paid
-beyond the fee goes back. When it was the last room of the stay, extras, tax and cleaning that were
-never used come off too, and the nights that are left are open again. What a channel collected is
-between it and its guest.
+Everything above applies, no-shows included (§8.4c); additionally, `hotel` properties get the
+following.
 
 - **Today board**: arrivals, departures, in-house, with one-click check-in/out.
 - **Room rack**: rooms × 14 days, occupied/arriving/departing/blocked/dirty, with

@@ -49,7 +49,7 @@ const arbStay = fc
     unitId: fc.constantFrom("u1", "u2", "u3"),
     start: fc.integer({ min: 1, max: 20 }),
     len: fc.integer({ min: 1, max: 6 }),
-    status: fc.constantFrom("new", "modified", "cancelled"),
+    status: fc.constantFrom("new", "modified", "cancelled", "no_show"),
   })
   .map((s) => ({
     bookingId: s.bookingId,
@@ -64,7 +64,10 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
     fc.assert(
       fc.property(fc.array(arbStay, { maxLength: 8 }), (stays) => {
         const tasks = planTurnovers(stays);
-        const active = stays.filter((s) => s.status !== "cancelled");
+        const active = stays.filter((s) => s.status !== "cancelled" && s.status !== "no_show");
+        const nobody = new Set(stays.map((s) => s.bookingId));
+        for (const s of active) nobody.delete(s.bookingId);
+        for (const t of tasks) expect(nobody).not.toContain(t.departingBookingId);
         for (const s of active) {
           const t = tasks.find(
             (x) =>
@@ -325,6 +328,53 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
       }),
     );
     expect(shared).toBeGreaterThan(50);
+  });
+  it("knows what the clock on the wall says, also on the day the clocks change", () => {
+    const at = (date: string, time: string, zone: string) =>
+      new Date(localToInstant(date, time, zone)).toISOString();
+    expect(at("2026-07-01", "15:00", "America/New_York")).toBe("2026-07-01T19:00:00.000Z");
+    // the night of 1 November: midnight is still summer time, three in the morning is not
+    expect(at("2026-11-01", "00:00", "America/New_York")).toBe("2026-11-01T04:00:00.000Z");
+    expect(at("2026-11-01", "03:00", "America/New_York")).toBe("2026-11-01T08:00:00.000Z");
+    expect(at("2026-04-05", "00:00", "Pacific/Auckland")).toBe("2026-04-04T11:00:00.000Z");
+    // 02:30 does not exist on 8 March, 01:30 exists twice on 25 October
+    expect(at("2026-03-08", "02:30", "America/New_York")).toBe("2026-03-08T07:30:00.000Z");
+    expect(at("2026-10-25", "01:30", "Europe/Lisbon")).toBe("2026-10-25T00:30:00.000Z");
+  });
+  it("gives back the time it was asked for, in every zone and on every day", () => {
+    const zones = [
+      "UTC",
+      "America/Los_Angeles",
+      "Australia/Lord_Howe",
+      "Asia/Kolkata",
+      "Africa/Cairo",
+    ];
+    // the days the clocks change in one of them: rare enough to be missed by chance
+    const changeDays = ["2026-03-08", "2026-04-05", "2026-04-24", "2026-10-04", "2026-11-01"];
+    const anyDay = fc.nat(730).map((n) => LocalDate.parse("2026-01-01").plusDays(n).toString());
+    let changes = 0;
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...zones),
+        fc.oneof(anyDay, fc.constantFrom(...changeDays)),
+        // Cairo's clocks change at midnight and everybody else's by three
+        fc.integer({ min: 4 * 60, max: 24 * 60 - 1 }),
+        (zone, date, minute) => {
+          const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+          const ms = localToInstant(date, time, zone);
+          const said = new Intl.DateTimeFormat("sv-SE", {
+            timeZone: zone,
+            dateStyle: "short",
+            timeStyle: "short",
+          }).format(new Date(ms));
+          expect(said).toBe(`${date} ${time}`);
+          const midnight = localToInstant(date, "00:00", zone);
+          if (ms - midnight !== minute * 60_000) changes++;
+        },
+      ),
+      { numRuns: 4_000 },
+    );
+    expect(changes).toBeGreaterThan(200);
   });
   it("escalates unassigned same-day changeovers by time left", () => {
     const base: ExistingTask & { timezone: string } = {

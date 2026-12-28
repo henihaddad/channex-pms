@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { chargesThatCount } from "./charges.js";
+import { chargesThatCount, OUR_CHARGES, ourCharge } from "./charges.js";
 
 const line = (kind: string, description: string, amountMinor: number) => ({
   kind,
@@ -37,6 +37,15 @@ describe("the charges a bill is explained with (spec 08 §8.9)", () => {
       { kind: "extra", description: "Breakfast", times: 2, amountMinor: 2_400 },
       { kind: "adjustment", description: "Goodwill", times: 1, amountMinor: -500 },
     ]);
+  });
+
+  it("knows the lines we write ourselves from those a host described", () => {
+    for (const [kind, description] of Object.entries(OUR_CHARGES))
+      expect(ourCharge({ kind, description })).toBe(kind);
+    // a host's own words stay as they are, also under a kind we use ourselves
+    expect(ourCharge({ kind: "tourist_tax", description: "Two adults, three nights" })).toBeNull();
+    expect(ourCharge({ kind: "extra", description: "City tax" })).toBeNull();
+    expect(ourCharge({ kind: "toString", description: "City tax" })).toBeNull();
   });
 
   it("adds up to what the lines add up to, whatever was reversed", () => {

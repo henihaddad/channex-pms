@@ -26,6 +26,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { nobodyCameSql } from "./absent.js";
 import { BOOKED_AT_ISO } from "./booked-at.js";
 import { balanceSql } from "./booking-money.js";
 import {
@@ -445,7 +446,7 @@ export class DrizzleMessagingRepository {
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.provider_thread_id, t.kind, t.state,
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
-            t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status,
+            t.booking_id, b.arrival_date::text, b.departure_date::text, case when ${nobodyCameSql()} then 'no_show' else b.status end as booking_status,
             exists (select 1 from booking_room br left join stay_state ss on ss.booking_room_id = br.id
               where br.booking_id = b.id and b.status <> 'cancelled' and (ss.state = 'checked_in'
                 or (coalesce(ss.state, 'expected') = 'expected'
@@ -520,7 +521,8 @@ export class DrizzleMessagingRepository {
           nowIso: f.nowIso,
           userId: f.userId,
           arrivalWindow: { from: f.today, to: tomorrow },
-          arrivalDate: r.bookingStatus === "cancelled" ? null : r.arrivalDate,
+          arrivalDate:
+            r.bookingStatus === "cancelled" || r.bookingStatus === "no_show" ? null : r.arrivalDate,
           inHouse: r.inHouse,
         })
       )
@@ -639,7 +641,7 @@ export class DrizzleMessagingRepository {
               ${balanceSql()}::bigint as balance_minor,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
-              (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays,
+              (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled' and not ${nobodyCameSql("b2")}) as previous_stays,
               ${ARRIVAL_HOUR} as arrival_hour, ${SEALED_WISHES} as wishes
             from booking b where b.id = ${row.bookingId}`,
       );
@@ -1109,14 +1111,16 @@ export class DrizzleMessagingRepository {
       created_at: string;
       updated_at: string;
       checked_in_at: string | null;
+      absent: boolean;
     }>(
       this.tx,
       sql`select b.id, b.channex_booking_id, b.property_id, p.title as property_title, p.timezone, b.ota_name, b.arrival_date::text, b.departure_date::text,
             b.status, b.guest_id,
             ${BOOKED_AT_ISO} as created_at,
-            coalesce(b.last_revision_inserted_at, b.updated_at::text) as updated_at, ss.checked_in_at::text
+            coalesce(b.last_revision_inserted_at, b.updated_at::text) as updated_at,
+            (select min(ss.checked_in_at)::text from stay_state ss where ss.booking_id = b.id) as checked_in_at,
+            ${nobodyCameSql()} as absent
           from booking b join property p on p.id = b.property_id
-          left join stay_state ss on ss.booking_id = b.id
           where b.mapping_state = 'mapped' and p.archived_at is null
             and b.departure_date >= (${today}::date - ${pastDays}::int) and b.arrival_date <= (${today}::date + ${futureDays}::int)`,
     );
@@ -1134,6 +1138,7 @@ export class DrizzleMessagingRepository {
       createdAt: r.created_at,
       updatedAt: r.updated_at,
       checkedInAt: r.checked_in_at,
+      absent: r.absent,
     }));
   }
 

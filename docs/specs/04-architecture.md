@@ -302,7 +302,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
   | `POST /api/v1/ari/bulk/{id}/undo` (`propertyId` in the query or the body) | `ari:bulk_execute` | `undo_change` |
-  | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
+  | `GET /api/v1/reservations` (views, filters, `q`; `nobodyCame` on each, `status=no_show` for those) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for and on which terms they booked, [05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking; `expectedAt`, `askedFor`) | `booking:create` | `create_reservation` |
   | `PUT /api/v1/reservations/{id}/arrival-time` (`expectedAt` "HH:MM", or null) | `note:create` | `set_arrival_time` |

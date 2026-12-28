@@ -127,6 +127,20 @@ export function stayEnding(i: {
 export const invoiceNumber = (prefix: string, year: number, seq: number): string =>
   `${prefix}-${String(year)}-${String(seq).padStart(6, "0")}`;
 
+/** A night as it stands on the bill: one line per room and night, whoever posts it. */
+export const nightCharge = (n: {
+  bookingRoomId: string;
+  date: string;
+  amountMinor: number;
+  description: string;
+}): Omit<FolioLine, "id"> & { postingKey: string } => ({
+  kind: "room",
+  description: `${n.description} ${n.date}`,
+  date: n.date,
+  amountMinor: n.amountMinor,
+  postingKey: `room:${n.bookingRoomId}:${n.date}`,
+});
+
 /** Daily close (spec 08 §8.9): what to post for a business date, idempotent through posting keys already present. */
 export function planDailyClose(input: {
   businessDate: string;
@@ -146,19 +160,9 @@ export function planDailyClose(input: {
   const postings: Array<{ bookingId: string; line: FolioLine }> = [];
   for (const n of input.nights) {
     if (n.date !== input.businessDate) continue;
-    const key = `room:${n.bookingRoomId}:${n.date}`;
-    if (input.existingPostingKeys.has(key)) continue;
-    postings.push({
-      bookingId: n.bookingId,
-      line: {
-        id: Id.next(),
-        kind: "room",
-        description: `${n.description} ${n.date}`,
-        date: n.date,
-        amountMinor: n.amountMinor,
-        postingKey: key,
-      },
-    });
+    const line = nightCharge(n);
+    if (input.existingPostingKeys.has(line.postingKey)) continue;
+    postings.push({ bookingId: n.bookingId, line: { id: Id.next(), ...line } });
   }
   return { postings, flags: input.departedUnbalanced.filter((d) => d.balanceMinor !== 0) };
 }

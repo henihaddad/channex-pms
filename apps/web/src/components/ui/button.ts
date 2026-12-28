@@ -31,6 +31,9 @@ const wide: Record<ButtonSize, string> = {
   lg: "h-auto min-h-11 w-full py-2 text-center whitespace-normal",
 };
 
+/** For a label with a name somebody typed: as wide as its words, and in two lines before it is wider than its place. */
+export const longLabel = "h-auto min-h-9.5 max-w-full py-1.5 text-center whitespace-normal";
+
 /** The one set of classes a button, a link that looks like one, and an anchor share. */
 export function buttonClasses(
   variant: ButtonVariant = "primary",

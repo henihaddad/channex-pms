@@ -1533,6 +1533,13 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "cameAfterAllAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "cancelDirectBookingAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1614,8 +1621,7 @@
     "export": "noShowAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "booking:check_in_out",
-    "scope": "property"
+    "permission": "booking:check_in_out"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",

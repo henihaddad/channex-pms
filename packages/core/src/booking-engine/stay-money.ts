@@ -98,8 +98,8 @@ export function whatGuestOwes(input: {
   /** A property-local date. */
   today: string;
   arrival: string;
-  /** A cancelled stay owes only its fee, and owes it now. */
-  cancelled: boolean;
+  /** Nobody comes any more, or ever came: only a fee is owed, and it is owed now. */
+  off: boolean;
 }): Owed {
   let left = Math.max(0, input.dueMinor);
   let paid = Math.max(0, input.paidMinor);
@@ -109,7 +109,7 @@ export function whatGuestOwes(input: {
   let nextOn: string | null = null;
   let onArrivalMinor = 0;
   const lines: PlanLine[] = [];
-  for (const i of input.cancelled ? [] : [...input.plan].sort(byDay)) {
+  for (const i of input.off ? [] : [...input.plan].sort(byDay)) {
     const openMinor = Math.min(left, Math.max(0, i.amountMinor - paid));
     paid = Math.max(0, paid - i.amountMinor);
     if (atTheDoor(i.terms)) {
@@ -144,10 +144,10 @@ export function whatGuestOwes(input: {
     });
   }
   onArrivalMinor += left;
-  if (onArrivalMinor > 0 && (input.cancelled || input.arrival <= input.today)) {
+  if (onArrivalMinor > 0 && (input.off || input.arrival <= input.today)) {
     nowMinor += onArrivalMinor;
     onArrivalMinor = 0;
-    if (!input.cancelled && (since === null || input.arrival < since)) since = input.arrival;
+    if (!input.off && (since === null || input.arrival < since)) since = input.arrival;
   } else if (onArrivalMinor > 0 && (nextOn === null || input.arrival < nextOn)) {
     nextOn = input.arrival;
   }
@@ -156,6 +156,8 @@ export function whatGuestOwes(input: {
 
 /** The money of one stay as it is stored. */
 export interface StayMoneyFacts extends BalanceInput {
+  /** No guest of any of its rooms came (spec 08 §8.10). */
+  nobodyCame: boolean;
   currency: string;
   arrival: string;
   /** The property-local day it was booked. */
@@ -178,11 +180,12 @@ export interface StayMoney {
 
 /** Everything a screen, a message, a charge or a report needs to know about what a stay owes. */
 export function stayMoney(i: StayMoneyFacts, today: string): StayMoney {
-  const cancelled = i.status === "cancelled";
+  // a fee is a person's to collect: what was agreed on is over with the stay
+  const off = i.status === "cancelled" || i.nobodyCame;
   const balance = bookingBalance(i);
   const billMinor = stayBill(i);
   const plan =
-    cancelled || i.paymentCollect === "ota"
+    off || i.paymentCollect === "ota"
       ? []
       : replan({
           agreed: i.agreed,
@@ -197,7 +200,7 @@ export function stayMoney(i: StayMoneyFacts, today: string): StayMoney {
     plan,
     today,
     arrival: i.arrival,
-    cancelled,
+    off,
   });
   return {
     balance,

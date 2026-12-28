@@ -26,12 +26,12 @@ export function maskCardNumbers(text: string): string {
   }));
   let out = "";
   let done = 0;
-  for (let i = 0; i < groups.length; i++) {
-    const card = cardFrom(text, groups, i);
+  for (const [i, group] of groups.entries()) {
+    // part of the card that was masked just now
+    const card = group.from < done ? null : cardFrom(text, groups, i);
     if (!card) continue;
-    out += `${text.slice(done, groups[i]!.from)}**** ${card.digits.slice(-4)}`;
+    out += `${text.slice(done, group.from)}**** ${card.digits.slice(-4)}`;
     done = groups[card.last]!.to;
-    i = card.last;
   }
   return out + text.slice(done);
 }

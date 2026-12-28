@@ -36,6 +36,16 @@ export {
   type NightsLeft,
   type WhereTo,
 } from "./moves.js";
+export {
+  markNoShow,
+  takeBackNoShow,
+  wayBackOf,
+  type MarkResult,
+  type NoShowDeps,
+  type NoShowProblem,
+  type WayBack,
+  type WhichRoom,
+} from "./no-show.js";
 export { watchDoubleBookings } from "./double-bookings.js";
 export { listingsToCompare, watchNotTaken, watchTakenElsewhere } from "./missing-bookings.js";
 export {

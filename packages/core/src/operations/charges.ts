@@ -1,5 +1,24 @@
 import type { FolioLine } from "./types.js";
 
+/**
+ * What we put on a bill ourselves, by kind and in the words it is stored in. A screen says these in
+ * its reader's language (`ourCharge`); every other line stays in the words of whoever charged it.
+ */
+export const OUR_CHARGES = {
+  tax: "VAT",
+  tourist_tax: "City tax",
+  cancellation_fee: "Cancellation fee",
+  no_show_fee: "No-show fee",
+} as const;
+
+export type OurCharge = keyof typeof OUR_CHARGES;
+
+/** Which of our own charges a line is, null when somebody described it themselves. */
+export function ourCharge(line: { kind: string; description: string }): OurCharge | null {
+  const kinds = Object.keys(OUR_CHARGES) as OurCharge[];
+  return kinds.find((k) => k === line.kind && OUR_CHARGES[k] === line.description) ?? null;
+}
+
 /** One line of a bill as somebody reads it: what it is for, how often, and what that comes to. */
 export interface Charge {
   kind: string;

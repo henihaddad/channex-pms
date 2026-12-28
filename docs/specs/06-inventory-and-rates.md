@@ -183,7 +183,9 @@ whole takes), in the same property or across listings. From then on:
   sold as long as it, and everything it is made of, exists often enough, whichever way those were
   sold. Rooms next to each other do not close each other.
 - **SHR-2 Nights know why they are gone.** `availability_day.taken` is how many more would be for
-  sale had nothing it shares rooms with been sold; the calendar names the stay behind it (CAL-2c).
+  sale had nothing it shares rooms with been sold; the calendar names the stay behind it (CAL-2c). A
+  night is gone while its reservation stands and its guests are expected: one that nobody came for
+  is for sale again ([08 §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came)).
 - **SHR-3 What cannot work is refused with the reason**: a unit that is part of itself, a circle, a
   part named twice, a whole that needs more of something than there is.
 - **SHR-4 You see it before you save it.** "Combined listings" (under Properties) shows, while you

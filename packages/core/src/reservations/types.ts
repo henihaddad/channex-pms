@@ -32,6 +32,8 @@ export interface BookingProjection {
     days: Record<string, number>;
     occupancy: { adults: number; children: number; infants: number; ages?: number[] };
     guests: Array<{ name: string; surname: string }>;
+    /** Somebody here said that nobody came for it: its nights are free again (spec 08 §8.10). */
+    absent?: boolean;
   }>;
   customer: BookingRevisionPayload["customer"];
   /** When they are expected, "HH:MM": said last by the channel, by the guest or by somebody here. */
@@ -60,6 +62,8 @@ export interface RevisionDiff {
   arrivalHourChanged?: { from: string | null; to: string };
   /** The guest asked for something else. What it is stands sealed on the booking, not here. */
   wishesChanged?: true;
+  /** Rooms nobody had come for, by id, whose guests are expected after all (spec 08 §8.10). */
+  expectedAgain?: string[];
   /** Room nights that became booked or freed, one entry per room. */
   nightsAdded: Array<{ roomTypeId: string | null; date: string }>;
   nightsRemoved: Array<{ roomTypeId: string | null; date: string }>;

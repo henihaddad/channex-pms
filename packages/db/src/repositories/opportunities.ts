@@ -9,6 +9,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { comesSql, nobodyCameSql } from "./absent.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { BALANCE_DUE } from "./reservations.js";
 
@@ -276,7 +277,7 @@ export class DrizzleOpportunityRepository {
       sql`select b.id as "bookingId", b.property_id as "propertyId", br.room_type_id as "roomTypeId", br.checkin_date::text as arrival, br.checkout_date::text as departure,
           (select t.id from message_thread t where t.booking_id = b.id order by t.last_message_at desc nulls last limit 1) as "threadId"
         from ${days(listings)} join booking b on b.property_id = l.id and b.status <> 'cancelled'
-          join booking_room br on br.booking_id = b.id and br.room_type_id is not null
+          join booking_room br on br.booking_id = b.id and br.room_type_id is not null and ${comesSql()}
         where b.arrival_date <= l.today + ${within}::int and b.departure_date >= l.today
           and br.checkout_date >= l.today and br.checkout_date <= l.today + ${within}::int
         order by br.checkout_date, b.id`,
@@ -306,7 +307,7 @@ export class DrizzleOpportunityRepository {
     }>(
       this.tx,
       sql`select * from (select b.id as "bookingId", b.property_id as "propertyId", b.arrival_date::text as arrival, b.currency, ${BALANCE_DUE}::bigint as due
-          from ${days(listings)} join booking b on b.property_id = l.id and b.status <> 'cancelled'
+          from ${days(listings)} join booking b on b.property_id = l.id and b.status <> 'cancelled' and not ${nobodyCameSql()}
           where b.arrival_date <= l.today + ${within}::int and b.departure_date >= l.today) owing
         where due > 0 order by arrival, "bookingId"`,
     );

@@ -25,6 +25,8 @@ export interface BalanceInput {
   /** Channex `payment_collect`: `ota` when the guest paid the channel. */
   paymentCollect: string | null;
   totalMinor: number;
+  /** What of it is for rooms whose guests never came: nobody pays for those nights (spec 08 §8.10). */
+  unusedMinor: number;
   /** Folio lines of kind `room` (posted at daily close). */
   roomChargesMinor: number;
   /** Every other folio line: extras, cleaning, tourist tax, fees, adjustments. */
@@ -36,7 +38,8 @@ export interface BalanceInput {
 /**
  * Everything the guest is charged for here. The room counts from the moment of booking, not from
  * the daily close that posts it. A channel-collected booking is charged only for what was added
- * here (a tourist tax taken at the door), a cancelled one only for its fees.
+ * here (a tourist tax taken at the door), a cancelled one only for its fees. A room nobody came to
+ * costs what the fee says, which is a line of its own.
  */
 export function stayBill(i: Omit<BalanceInput, "paidMinor">): number {
   const room =
@@ -44,7 +47,7 @@ export function stayBill(i: Omit<BalanceInput, "paidMinor">): number {
       ? 0
       : i.status === "cancelled"
         ? i.roomChargesMinor
-        : Math.max(i.totalMinor, i.roomChargesMinor);
+        : Math.max(i.totalMinor - i.unusedMinor, i.roomChargesMinor);
   return room + i.otherChargesMinor;
 }
 
@@ -67,8 +70,13 @@ export function balanceMinor(b: BalanceState): number {
 export type StayStatus =
   "cancelled" | "needs_room" | "changed" | "no_show" | "checked_out" | "checked_in" | "confirmed";
 
+/** Nobody came for any room of the booking. */
+export const nobodyCame = (stayStates: readonly string[]): boolean =>
+  stayStates.length > 0 && stayStates.every((s) => s === "no_show");
+
 /**
- * One word for the list. A booking that needs a room says so before anything else, and a
+ * One word for the list. A guest who never came is a no-show, also when the channel cancels the
+ * booking because of it. Otherwise a booking that needs a room says so before anything else, and a
  * change nobody acknowledged stays visible until someone does (RES-3).
  */
 export function stayStatus(i: {
@@ -79,11 +87,11 @@ export function stayStatus(i: {
   /** Per room: expected | checked_in | checked_out | no_show. */
   stayStates: readonly string[];
 }): StayStatus {
+  if (nobodyCame(i.stayStates)) return "no_show";
   if (i.status === "cancelled") return "cancelled";
   if (i.mappingState !== "mapped" || i.unassignedRooms > 0) return "needs_room";
   if (i.unacknowledged) return "changed";
   const s = i.stayStates;
-  if (s.length > 0 && s.every((x) => x === "no_show")) return "no_show";
   if (s.length > 0 && s.every((x) => x === "checked_out")) return "checked_out";
   if (s.some((x) => x === "checked_in")) return "checked_in";
   return "confirmed";
@@ -125,7 +133,7 @@ export function stayChoices(i: {
   departureDate: string;
   stayStates: readonly string[];
 }): StayChoices {
-  const live = i.status !== "cancelled";
+  const live = i.status !== "cancelled" && !nobodyCame(i.stayStates);
   const inHouse = i.stayStates.includes("checked_in");
   const here = i.today <= i.departureDate || inHouse;
   const gone =

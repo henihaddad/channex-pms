@@ -18,7 +18,8 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
-import { noteHereSince } from "./moves.js";
+import { leaveTakenUnits, noteHereSince } from "./moves.js";
+import { absentRooms, writeAbsence } from "./no-shows.js";
 import { enqueueOutbox } from "./outbox.js";
 import { ARRIVAL_HOUR, HOUR_ON_OLD_FORM, type GuestHome } from "./told.js";
 
@@ -97,6 +98,7 @@ export class DrizzleBookingRepository implements BookingRepository {
       this.tx,
       sql`select booking_room_id, date::text, amount_minor from booking_room_day where booking_room_id in (select id from booking_room where booking_id = ${b.id})`,
     );
+    const absent = await absentRooms(this.tx, b.id);
     const guestRow = b.guestId
       ? (await this.tx.select().from(s.guest).where(eq(s.guest.id, b.guestId)).limit(1))[0]
       : undefined;
@@ -136,6 +138,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         ),
         occupancy: r.occupancy,
         guests: r.guestNames,
+        ...(absent.has(r.id) ? { absent: true } : {}),
       })),
       customer: guestRow
         ? {
@@ -223,7 +226,7 @@ export class DrizzleBookingRepository implements BookingRepository {
               )
               .returning({ id: s.booking.id });
       if (written.length === 0) throw new ProjectionConflict(rev.bookingId);
-      await this.writeRooms(bookingId, p);
+      await this.writeRooms(bookingId, p, input.now);
       if (rev.guarantee) await this.saveCard(bookingId, rev.guarantee);
     }
     const revisionId = Id.next();
@@ -392,9 +395,10 @@ export class DrizzleBookingRepository implements BookingRepository {
   /**
    * Rooms and nights as the projection has them. A room that was there keeps its row, and with it
    * its unit, its check-in, where a person put it and where the guest slept before that (BK-9); a
-   * cancelled booking keeps its rows with status cancelled for reporting (BK-6).
+   * cancelled booking keeps its rows with status cancelled for reporting (BK-6), and those of a
+   * guest who never came say so.
    */
-  private async writeRooms(bookingId: string, p: BookingProjection): Promise<void> {
+  private async writeRooms(bookingId: string, p: BookingProjection, now: string): Promise<void> {
     const kept = p.rooms.flatMap((r) => (r.id ? [r.id] : []));
     const gone = kept.length
       ? sql`and id not in (${sql.join(
@@ -453,19 +457,22 @@ export class DrizzleBookingRepository implements BookingRepository {
             ...slept.get(`${roomId} ${date}`),
             date,
             amountMinor: amount,
-            status: p.status === "cancelled" ? "cancelled" : "confirmed",
+            status: room.absent ? "no_show" : p.status === "cancelled" ? "cancelled" : "confirmed",
           })),
         );
     }
+    // the channel gave a guest who never came another stay: they are expected after all
+    for (const id of await absentRooms(this.tx, bookingId))
+      if (!p.rooms.some((r) => r.id === id && r.absent))
+        await writeAbsence(this.tx, this.orgId, {
+          bookingId,
+          bookingRoomId: id,
+          absent: false,
+          by: null,
+          at: now,
+        });
     if (slept.size > 0) await noteHereSince(this.tx, bookingId);
-    // new dates may run into somebody else's in the same unit: then it is up for assignment again
-    if (kept.length > 0)
-      await this.tx.execute(sql`
-        update booking_room r set assigned_unit_id = null
-        where r.booking_id = ${bookingId} and r.assigned_unit_id is not null and exists (
-          select 1 from booking_room o join booking ob on ob.id = o.booking_id
-          where o.assigned_unit_id = r.assigned_unit_id and o.booking_id <> r.booking_id and ob.status <> 'cancelled'
-            and o.checkin_date < r.checkout_date and o.checkout_date > r.checkin_date)`);
+    if (kept.length > 0) await leaveTakenUnits(this.tx, bookingId);
   }
 
   async markAcked(channexRevisionIds: string[], at: string): Promise<void> {

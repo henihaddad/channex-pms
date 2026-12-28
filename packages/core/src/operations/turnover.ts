@@ -34,12 +34,14 @@ export const taskKey = (t: Pick<PlannedTask, "unitId" | "date" | "type">): strin
  * OPS-1: tasks from stays. A departure clean on every checkout date; a
  * changeover (same-day, hard window) when another stay arrives that day on the
  * same unit, or through another listing of the same rooms; a mid-stay clean per
- * cadence for long stays. Cancelled stays plan nothing. Deterministic and
- * idempotent: same stays, same tasks.
+ * cadence for long stays. Cancelled stays and guests who never came plan
+ * nothing. Deterministic and idempotent: same stays, same tasks.
  */
 export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}): PlannedTask[] {
   const o = { ...DEFAULTS, ...opts };
-  const active = stays.filter((s) => s.status !== "cancelled" && s.arrivalDate < s.departureDate);
+  const active = stays.filter(
+    (s) => s.status !== "cancelled" && s.status !== "no_show" && s.arrivalDate < s.departureDate,
+  );
   const byUnit = new Map<string, Stay[]>();
   for (const s of active)
     if (!s.elsewhere) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) ?? []), s]);
