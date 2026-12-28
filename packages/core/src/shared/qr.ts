@@ -30,7 +30,8 @@ function words(bytes: Uint8Array, version: number): number[] {
   const room = dataWords(version) * 8;
   push(0, Math.min(4, room - bits.length));
   push(0, (8 - (bits.length % 8)) % 8);
-  for (let pad = 0xec; bits.length < room; pad ^= 0xec ^ 0x11) push(pad, 8);
+  const empty = (room - bits.length) / 8;
+  for (let i = 0; i < empty; i++) push(i % 2 === 0 ? 0xec : 0x11, 8);
   return Array.from({ length: room / 8 }, (_, i) =>
     bits.slice(i * 8, i * 8 + 8).reduce((a, b) => (a << 1) | b, 0),
   );

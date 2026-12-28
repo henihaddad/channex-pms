@@ -93,7 +93,7 @@ async function portfolio(page: Page, request: APIRequestContext, name: string, t
       };
       const nights = properties[0]!.roomTypes[0]!.available;
       return Object.keys(nights)
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
         .map((d) => nights[d]!);
     },
     book: async (title: string, guestName: string, from: number, to: number): Promise<string> => {

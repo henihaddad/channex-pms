@@ -11,7 +11,7 @@ export interface HomeChoice {
   propertyId: string;
   title: string;
 }
-const valueOf = (h: HomeChoice): string => `${h.propertyId}~${h.id}`;
+const choiceOf = (h: HomeChoice): string => `${h.propertyId}~${h.id}`;
 
 export const useOwnerStay = () => useActionState<OwnerStayState, FormData>(ownerStayAction, {});
 
@@ -54,13 +54,13 @@ export function OwnerStayForm({
       data-testid="owner-stay-form"
     >
       {home || homes.length < 2 ? (
-        <input type="hidden" name="home" value={first ? valueOf(first) : ""} />
+        <input type="hidden" name="home" value={first ? choiceOf(first) : ""} />
       ) : (
         <Select
           label={t("property")}
           name="home"
           defaultValue={v.home}
-          options={homes.map((h) => ({ value: valueOf(h), label: h.title }))}
+          options={homes.map((h) => ({ value: choiceOf(h), label: h.title }))}
         />
       )}
       <div className="grid grid-cols-2 gap-2">

@@ -26,7 +26,7 @@ export interface FilledText {
   leftOut: string[];
 }
 
-function valueOf(ctx: TemplateContext, section: string, key: string): string | null {
+function filledIn(ctx: TemplateContext, section: string, key: string): string | null {
   const s = (ctx as unknown as Record<string, Record<string, unknown> | undefined>)[section];
   const v = s?.[key];
   if (v === undefined || v === null || v === "") return null;
@@ -46,7 +46,7 @@ function fillWords(words: string, ctx: TemplateContext): FilledPiece[] {
     const section = m[1] ?? m[3]!;
     const key = m[2] ?? m[4]!;
     const variable = `${section}.${key}`;
-    const value = valueOf(ctx, section, key);
+    const value = filledIn(ctx, section, key);
     out.push(value === null ? { text: m[0], variable, open: true } : { text: value, variable });
   }
   if (from < words.length) out.push({ text: words.slice(from) });

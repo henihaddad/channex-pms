@@ -36,7 +36,7 @@ const KIN: Readonly<Record<Kinship, readonly [adult: string, child: string]>> = 
   other: ["OT", "OT"],
 };
 
-const escape = (v: string): string =>
+const escaped = (v: string): string =>
   tidy(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 type Tag = readonly [name: string, value: string | null | readonly Tag[]];
@@ -47,7 +47,7 @@ function xml(tags: readonly Tag[], depth: number): string {
     .filter(([, v]) => v !== null && v !== "")
     .map(([tag, v]) =>
       typeof v === "string"
-        ? `${pad}<${tag}>${escape(v)}</${tag}>\n`
+        ? `${pad}<${tag}>${escaped(v)}</${tag}>\n`
         : `${pad}<${tag}>\n${xml(v ?? [], depth + 1)}${pad}</${tag}>\n`,
     )
     .join("");

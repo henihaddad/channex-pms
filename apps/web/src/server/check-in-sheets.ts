@@ -132,7 +132,7 @@ export async function staySheets(
     fieldsOf(state, stay).map((field) => ({
       label: words?.fields[field] ?? fieldLabel(field, state.person, own),
       english: words ? fieldLabel(field, state.person, en) : null,
-      value: valueOf(field, state.person, head ?? state.person, people, words, own, locale),
+      value: valueFor(field, state.person, head ?? state.person, people, words, own, locale),
     }));
   const named = (p: StayPerson): string => [p.firstName, p.surname].filter(Boolean).join(" ");
   const agreement = await checkInRepo(deps, ctx.tx, ctx.orgId).agreement(i.bookingId);
@@ -201,7 +201,7 @@ function fieldsOf(state: PersonState, stay: RegistrationStay): PersonField[] {
   return PERSON_FIELDS.filter((f) => all.has(f));
 }
 
-function valueOf(
+function valueFor(
   field: PersonField,
   p: StayPerson,
   head: StayPerson,

@@ -44,9 +44,11 @@ describe("the form of a mail address", () => {
 describe("the order of dates, ids and keys", () => {
   it("is the one a list has without a language", () => {
     fc.assert(
-      fc.property(fc.array(fc.string()), (list) => {
-        const plain = [...list];
-        expect([...list].sort(byCharacter)).toEqual(plain.sort(byCharacter));
+      fc.property(fc.array(fc.string({ unit: "binary" })), (list) => {
+        const sorted = [...list].sort(byCharacter);
+        sorted.slice(1).forEach((s, i) => expect(sorted[i]! <= s).toBe(true));
+        for (const s of list)
+          expect(sorted.filter((x) => x === s)).toEqual(list.filter((x) => x === s));
       }),
     );
     expect(["b", "ä", "a", "B"].sort(byCharacter)).toEqual(["B", "a", "b", "ä"]);
