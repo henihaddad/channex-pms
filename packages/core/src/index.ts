@@ -29,6 +29,7 @@ export * from "./channels/index.js";
 export * from "./operations/index.js";
 export * from "./messaging/index.js";
 export * from "./guides/index.js";
+export * from "./guests/index.js";
 export * from "./replies/index.js";
 export * from "./pricing/index.js";
 export * from "./opportunities/index.js";

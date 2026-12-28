@@ -55,8 +55,8 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 |---|---|
 | Lawful basis | Contract for reservation data; consent for marketing; documented per data category. |
 | Data minimisation | We store what the OTA sends and what operations require. ID documents are optional per property and off unless legally required. |
-| Right of access | One-click guest data export (bookings, messages, invoices) as JSON + PDF. |
-| Right to erasure | An erasure job pseudonymises the guest, deletes message bodies, attachments and ID documents, and retains only non-personal aggregates. Financial records are kept where law requires and the reason is recorded. |
+| Right of access | "Copy of their data" on the guest's page: a page in the guest's language to print or save as a PDF, and a file (JSON). It holds what Article 15 asks for beside the data: where it comes from, who else has it, until when it is kept ([08 GST-7](./08-operations-and-turnover.md#812-guests)). Making one is recorded. |
+| Right to erasure | "Erase their data" on the guest's page (`guest:erase`, step-up), and by itself when their time is over (§13.4). The page says before what goes, what stays and for which reason, and who else has it ([08 GST-6](./08-operations-and-turnover.md#812-guests)). Dates, prices, payments and invoices stay without a name; account exports that hold the guest are withdrawn. |
 | Retention | Enforced schedule (§13.4), automatic, auditable. |
 | Breach notification | Documented 72-hour process with templates and a decision tree (`runbooks/security-incident`). |
 | Data residency | Deployment-region configurable; EU-only deployment supported and documented. |
@@ -72,7 +72,8 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 
   | What | Where | How |
   |---|---|---|
-  | Name, e-mail, phone | `guest` | Encrypted. A returning guest is found by a hash. |
+  | Name, e-mail, phone | `guest` | Encrypted. A returning guest is found by keyed fingerprints of the address, the number and the name ([03 §3.5a](./03-domain-model.md#35a-who-a-guest-is)). |
+  | Why somebody is not wanted back | `guest.barred_why_enc` | Encrypted; read by whoever works with bookings, and part of the guest's own copy. |
   | What the channel sent about a booking | `booking_revision.raw_sealed` | Encrypted, without the card. What we read in it (`normalised`) holds rooms, nights and money and no guest. |
   | Messages and who wrote them, requests, who wrote a review | `message.body_enc`, `guest_name_enc` | Encrypted. |
   | What a guest asks for, where they live, their company | `booking.wishes_enc`, `booking.address_enc`, `pre_checkin.preferences_enc` | Encrypted. A card number typed among the words is masked before that (`maskCardNumbers`), in messages too. |
@@ -82,13 +83,16 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   | A search for returning guests | `audit_log` | That somebody searched, not for whom. Entries from before that change may hold the e-mail address or phone number that was searched for: the chain cannot be rewritten, and they leave with it. |
   | **Readable:** names of the people who stay | `booking_room.guest_names`, `pre_checkin` | The calendar, the search and the owner's page work with them. Names only, no e-mail address, phone number or document. |
   | **Readable:** when somebody comes | `booking.arrival_hour` | An hour of a day; the boards sort by it. |
-  | **Readable:** what the team writes about a stay | `note.body` | Our own words. The arrival form and the wishes are encrypted; what somebody copies into a note for the cleaners is not. |
+  | **Readable:** what the team writes about a stay or a guest | `note.body` | Our own words. The arrival form and the wishes are encrypted; what somebody copies into a note for the cleaners is not. |
   | **Readable:** the text of a review | `review.body` | It is public on the channel. |
 
   A test follows a booking from its first notice to its cancellation, then looks for the guest in every
   column of every table (`at-rest.int.test.ts`, `retention.int.test.ts`); three more do the same after
   a stay on the booking site, its payments and a conversation. What was stored before the migrations
   `0040_guests_at_rest` and `0041_what_guests_ask` is converted by the night job, 50,000 rows a night.
+  Another test fills every table with one guest, forgets them and looks for their words in every
+  column again (`guest-erasure.int.test.ts`): whoever adds a column that holds a guest hears of it
+  there.
 - **PRIV-2** PII never appears in logs, traces, error reports, or analytics
   payloads. A CI check greps log/telemetry calls for known-sensitive field names.
   An error of the database would carry them there by itself: the query builder writes the values
@@ -105,8 +109,8 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Data | Default retention | Notes |
 |---|---|---|
 | Booking + revisions (financial core) | 7 years | Usually a legal minimum for tax. |
-| Guest PII on bookings | 25 months after departure, then pseudonymised | Configurable per jurisdiction. |
-| Message bodies + attachments | 25 months after departure | Metadata retained for aggregates. |
+| Guest PII on bookings, notes about them, the words of their reviews | 25 months after the last departure or the last message, whichever is later | 13, 25, 37, 61 or 121 months, or "as long as nobody erases them", in Settings › Organization › Guest data. Counted for the person, so a regular guest stays. Not while a deposit of theirs is held. A guest who is not wanted back is kept until somebody says otherwise. |
+| Message bodies + attachments | With the guest; of somebody who asked and never booked, the same time after the last message | When a message was written, by which side and how fast it was answered stays for the numbers. |
 | ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
 | Payment instrument metadata | 30 days after departure | Per Channex/OTA window. When a guest agreed to a kept card stays on record. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
@@ -116,10 +120,17 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | What was typed into a booking that was not finished | 30 days after the hold ended | |
 | Account exports | 30 days | |
 | Provider call logs (redacted) | 30 days | |
-| Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task. |
+| Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task ([runbook](../runbooks/gdpr-erasure-request.md)). |
 
 One job does it, `retention.purge` (`purgeWhatIsOver`), every night at 04:40 UTC and from the
-operator's Jobs page; it deletes in parts, so that no table is held for long.
+operator's Jobs page; it deletes in parts, so that no table is held for long, and forgets at most
+5,000 guests of an organization in one night.
+
+**RET-1 Nobody loses their guests to an update.** New accounts start with 25 months. An account from
+before keeps every guest until its host has chosen, and the card in Settings says so, with how many
+guests each choice would forget tonight: whoever is responsible for the data decides, and sees what
+they decide. Every night that forgets somebody writes one entry to the activity log, how many and
+nothing about whom.
 
 A tenant's purge (spec 12 §12.3) also removes append-only history: the guards on booking revisions,
 invoiced folio lines and sent statements yield to that job for that one organization and to nothing
@@ -189,8 +200,8 @@ managed Postgres).
   rows it is about first and looks up the rest for each of them by its key (`cross join
   lateral (… offset 0)`). Measured on 201 listings with 20,000 reservations: who stays
   where on the calendar in 30 days, 50 ms with fresh statistics and without; joined,
-  more than a minute without. The lists of reservations and of guests do not follow this
-  yet.
+  more than a minute without. With 15,000 guests in it and no statistics, the guest list answers in
+  a third of a second and a search in a sixth. The list of reservations does not follow this yet.
 
 ## 13.8 Accessibility, i18n and usability
 

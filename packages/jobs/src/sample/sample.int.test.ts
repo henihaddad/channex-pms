@@ -16,6 +16,8 @@ import {
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
+  DrizzleAnalyticsRepository,
+  DrizzleGuestRepository,
   DrizzleIdentityRepository,
   DrizzleMessagingRepository,
   DrizzlePaymentPlanRepository,
@@ -52,6 +54,7 @@ const log = createLogger({ level: "silent", service: "test" });
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };
@@ -284,10 +287,10 @@ describe("sample portfolio", () => {
     const [waiting] = by((o) => o.ota === "Booking.com" && o.inDays > 0 && o.asks === 2);
     expect(waiting!.next?.askOn).not.toBeNull();
     // asked three times and in the house by now: nothing more happens by itself
-    const [unpaid] = by((o) => o.asks === 3 && !o.missed);
+    const [unpaid] = by((o) => o.asks === 3 && !o.missed && o !== refused);
     expect(unpaid).toMatchObject({ next: { askOn: null, chargeOn: null } });
     expect(unpaid!.inDays).toBeLessThan(0);
-    const [tax] = by((o) => o.late === 0);
+    const [tax] = by((o) => o.late === 0 && !o.missed);
     expect(tax!.inDays).toBeLessThan(0);
     expect(tax!.nowMinor).toBeLessThan(5_000);
     // who never came owes the fee, and only a person asks for that
@@ -330,6 +333,43 @@ describe("sample portfolio", () => {
       before.owing.map((o) => o.nowMinor),
     );
     expect(touched).toEqual([]);
+  });
+
+  it("guests come back, whichever way they book, and one is not welcome", async () => {
+    const today = clock.today("Europe/Lisbon").toString();
+    await inOrg(async (tx) => {
+      const guests = new DrizzleGuestRepository(tx, made.orgId, crypto);
+      const query = { today, pill: "returning", order: "stays", limit: 200 } as const;
+      const { rows, counts } = await guests.list(query);
+      // people, not bookings: about as many of each as a small portfolio has
+      expect(counts.all).toBeGreaterThan(100);
+      expect(counts.returning).toBeGreaterThan(10);
+      expect(counts.returning).toBeLessThan(counts.all / 4);
+      expect(counts.directAfterChannel).toBeGreaterThan(0);
+      expect(rows.some((r) => r.figures.channels.length > 1)).toBe(true);
+      expect(counts.news).toBeGreaterThan(5);
+      expect(counts.noted).toBeGreaterThan(0);
+      // nobody is in two places at once
+      const [twice] = await rawRows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from booking a join guest ga on ga.id = a.guest_id join guest gb on coalesce(gb.same_as, gb.id) = coalesce(ga.same_as, ga.id)
+            join booking b on b.guest_id = gb.id and b.id > a.id and b.arrival_date < a.departure_date and a.arrival_date < b.departure_date`,
+      );
+      expect(twice!.n).toBe(0);
+      const doubts = await guests.pile();
+      expect(doubts.length).toBeGreaterThan(0);
+      expect(doubts.length).toBeLessThan(6);
+      expect(new Set(doubts.map((d) => d.by))).toEqual(new Set(["name"]));
+
+      expect(counts.barred).toBe(1);
+      const [barred] = await guests.barred();
+      const alerts = await new DrizzleAnalyticsRepository(tx, made.orgId).alerts("open");
+      const mine = alerts.filter((a) => a.type === "barred_guest_booked");
+      expect(mine.map((a) => [a.severity, a.facts.by])).toEqual([["critical", "guest"]]);
+      const [row] = await guests.of([barred!.person], today);
+      expect(row).toMatchObject({ barred: true, bookingId: mine[0]!.key });
+      expect(row!.figures).toMatchObject({ stays: 2, toCome: 1 });
+    });
   });
 
   it("every address in it is reserved, so no mail can leave", async () => {

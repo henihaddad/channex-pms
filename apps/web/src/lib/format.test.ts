@@ -4,6 +4,8 @@ import {
   clock,
   colon,
   day,
+  dayMonthYear,
+  dayMonthYearInText,
   dayThere,
   asWritten,
   dotted,
@@ -64,6 +66,15 @@ describe("format", () => {
     expect(longDay("2026-12-27")).toBe("Sunday 27 December");
     expect(longDay("2026-12-27", "fr")).toBe("Dimanche 27 décembre");
   });
+  it("says the year only of another year, and ends no French sentence with two dots", () => {
+    const today = "2026-12-28";
+    expect(dayMonthYear("2026-09-11", today, "fr")).toBe("11 sept.");
+    expect(dayMonthYearInText("2026-09-11", today, "fr")).toBe("11 septembre");
+    expect(dayMonthYearInText("2024-09-11", today, "fr")).toBe("11 sept. 2024");
+    expect(dayMonthYearInText("2026-05-11", today, "fr")).toBe("11 mai");
+    expect(dayMonthYearInText("2024-09-11", today, "en")).toBe("11 Sept 2024");
+  });
+
   it("writes elapsed time", () => {
     const now = new Date("2026-11-08T12:00:00Z");
     expect(elapsed("2026-11-08T11:48:00Z", now)).toBe("12 mins");
@@ -143,6 +154,15 @@ describe("Arabic among Latin names", () => {
     );
     expect(dotted("ar", "Direct", undefined, "20 أكتوبر")).toBe(
       `${isolated("Direct")} · ${isolated("20 أكتوبر")}`,
+    );
+  });
+  it("runs a line inside a line from the right, or its facts change places", () => {
+    const from = dotted("ar", "سويسرا", "يتحدث الألمانية");
+    expect(dotted("ar", from, "Chiado Loft")).toBe(
+      `\u2067${from}\u2069 · ${isolated("Chiado Loft")}`,
+    );
+    expect(dotted("en", dotted("en", "Switzerland", "speaks German"), "Chiado Loft")).toBe(
+      "Switzerland · speaks German · Chiado Loft",
     );
   });
   it("points from the first day to the last the way the language is read", () => {

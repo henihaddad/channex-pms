@@ -1,5 +1,5 @@
 import { Money, type CsvCell } from "@pms/core";
-import type { GuestListRow, ReservationRow } from "@pms/db";
+import type { GuestContact, GuestListRow, ReservationRow } from "@pms/db";
 import type { TransactionRow } from "@pms/jobs";
 
 /**
@@ -61,18 +61,57 @@ export const reservationRows = (rows: readonly ReservationRow[]): Rows => [
   ]),
 ];
 
-export const guestRow = (
-  g: GuestListRow,
-  pii: { email: string | null; phone: string | null } | null,
-): readonly CsvCell[] => [
-  g.name,
-  pii?.email,
-  pii?.phone,
-  g.country,
-  g.language,
-  g.stays,
-  g.properties.join("; "),
-  g.value.map((v) => `${v.currency} ${amount(v.amountMinor, v.currency)}`).join("; "),
-  g.channels.join("; "),
-  g.consent ? "yes" : "no",
+const yes = (it: boolean): string => (it ? "yes" : "no");
+
+/**
+ * The guest list with how to reach them. Somebody writes to these people from another program: an
+ * address that a channel lent for a stay is named as one, because mail to it is lost afterwards.
+ */
+export const guestRows = (
+  guests: readonly GuestListRow[],
+  contacts: ReadonlyMap<string, GuestContact>,
+): Rows => [
+  [
+    "name",
+    "email",
+    "email lent by a channel",
+    "phone",
+    "country",
+    "language",
+    "stays",
+    "nights",
+    "to come",
+    "first arrival",
+    "latest arrival",
+    "next arrival",
+    "properties",
+    "worth",
+    "booked via",
+    "agreed to news",
+    "do not host again",
+    "note",
+  ],
+  ...guests.map(({ figures: f, ...g }) => {
+    const { email = null, phone = null } = contacts.get(g.id) ?? {};
+    return [
+      g.name,
+      email,
+      email && yes(!g.hasEmail),
+      phone,
+      g.country,
+      g.language,
+      f.stays,
+      f.nights,
+      f.toCome,
+      f.first,
+      f.last,
+      f.next,
+      g.properties.join("; "),
+      f.value.map((v) => `${v.currency} ${amount(v.amountMinor, v.currency)}`).join("; "),
+      f.channels.join("; "),
+      yes(g.news),
+      yes(g.barred),
+      g.note,
+    ];
+  }),
 ];

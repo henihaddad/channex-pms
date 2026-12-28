@@ -137,6 +137,10 @@ colleague (spec 02).
   Both can be taken to the end ([05
   BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)): the sample
   plays Booking.com's part, and the reservation comes back cancelled.
+- **Its guests come back** (`sample/guests.ts`): some have stayed several times, on other channels
+  than the first, a few now book direct, and notes say what they like. One of them is not wanted
+  back, and has just booked again on a channel ([08
+  §8.12](./08-operations-and-turnover.md#812-guests)).
 - **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
   A sample nobody deletes is purged after 60 days by `tenants.purge`.
 - The same builder seeds a local database: `pnpm --filter @pms/testkit seed:sample`.

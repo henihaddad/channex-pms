@@ -222,6 +222,10 @@ property tests: the parts always add up to the price, whatever was paid, changed
   posted to the folio as charges.
 - **Abandonment recovery** — an optional email to a guest who entered contact
   details and did not complete, subject to consent, throttled, and off by default.
+- **News.** The box "send me offers" is never ticked beforehand. A yes stands on the guest's page
+  with its day and counts for the person, whichever stay it was given with; the latest answer
+  counts, and the host can write down a no at any time ([08
+  GST-4](./08-operations-and-turnover.md#812-guests)).
 - **Best-rate messaging** — an honest comparison against the mapped OTA price for
   the same dates, using our own parity data rather than a scraped guess.
 
@@ -367,7 +371,10 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   hold and hands the guest a new attempt key. Everything the guest typed (names, email, phone,
   requests, the marketing opt-in) comes back filled in, and the reason shows next to the confirm
   button in the guest's language (an engine code never reaches the screen; an unknown one reads
-  "We couldn't complete your booking and you haven't been charged").
+  "We couldn't complete your booking and you haven't been charged"). A guest the host does not want
+  back, recognised by their address or number and not by a name alone, is not taken: before anything
+  is charged the nights are free again, and the page asks them to contact the host directly, without
+  a reason ([08 GST-5](./08-operations-and-turnover.md#812-guests)).
 - **Payments (§10.4).** `StripePaymentProvider` speaks the PaymentIntents REST API over the
   `HttpTransport` port and is unit-tested with a fake transport; `FakePaymentProvider` drives
   tests and the demo (`tok_decline`, `tok_3ds`). The checkout marks a `data-payment-mount`

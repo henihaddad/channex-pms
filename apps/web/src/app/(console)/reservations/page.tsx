@@ -23,6 +23,7 @@ import {
   pillClasses,
 } from "@/components/ui";
 import { money, nightsBetween, stay } from "@/lib/format";
+import { guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import { listReservations, saveViewAction } from "./reservations.actions";
 import { channelName } from "@/lib/channels";
@@ -56,6 +57,7 @@ export default async function ReservationsPage({
 }) {
   const sp = await searchParams;
   const t = await getTranslations("reservations");
+  const { named } = await guestNames();
   const locale = await getLocale();
   const limit = Math.min(Math.max(Number(sp.limit) || PAGE, PAGE), 1000);
   const filters: ReservationFilters = {
@@ -303,7 +305,9 @@ export default async function ReservationsPage({
               >
                 <span className="flex items-start justify-between gap-2">
                   <span className="min-w-0">
-                    <strong className="truncate-name block font-semibold">{r.guestFullName}</strong>
+                    <strong className="truncate-name block font-semibold">
+                      {named(r.guestFullName)}
+                    </strong>
                     <span className="block truncate text-xs text-muted">
                       {placeName({
                         propertyTitle: r.propertyTitle,
@@ -396,7 +400,7 @@ export default async function ReservationsPage({
                         href={`/reservations/${r.id}`}
                         className="font-semibold text-foreground hover:underline"
                       >
-                        {r.guestFullName}
+                        {named(r.guestFullName)}
                       </Link>
                     </span>
                     <span className="block text-xs text-muted">

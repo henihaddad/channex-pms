@@ -73,6 +73,7 @@ export const listMoneyDue = op({
 /** Why nobody can be asked, by what `staffMoneyView` found. */
 const CANNOT_ASK = {
   channel: "This guest pays through the channel, which does not allow asking for money directly",
+  forgotten: "This guest's data was erased, so there is nobody to write to",
   no_address: "There is no email address to write to",
   no_way_to_pay:
     "Guests have no way to pay yet: the host connects a card processor in Settings, or writes how to pay under Payment plans",

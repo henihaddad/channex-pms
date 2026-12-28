@@ -10,7 +10,9 @@ describe("a guest's short name", () => {
     ["Lucía", "Álvarez Pérez", "Lucía Á."],
     ["أميرة", "حداد", "أميرة ح."],
     ["Cher", "", "Cher"],
-    ["", "Lindqvist", "L."],
+    ["", "Lindqvist", "Lindqvist"],
+    [" ", "de  Vries", "de Vries"],
+    ["", "", ""],
   ])("%s %s", (first, last, short) => {
     expect(shortName(first, last)).toBe(short);
   });

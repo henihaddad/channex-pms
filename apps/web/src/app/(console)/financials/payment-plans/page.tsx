@@ -19,7 +19,8 @@ import { planWords, type SayPlan } from "@/lib/payment-words";
 import { guard } from "@/server/guard";
 import { HowToPayForm } from "./how-to-pay";
 import { deletePlanAction, setRemindersAction, switchPlanAction } from "./plans.actions";
-import { loadPlans, processorName } from "./view";
+import { processorName } from "@/server/processor-name";
+import { loadPlans } from "./view";
 
 export async function generateMetadata() {
   const t = await getTranslations("paymentPlans");

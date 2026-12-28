@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { cardRefusal, parseAmount } from "@pms/core";
-import { DrizzleReservationRepository, rawRows, sql } from "@pms/db";
+import { DrizzleReservationRepository, rawRows, sql, type GuestShortName } from "@pms/db";
 import {
   GuestMoneyError,
   staffMoneyView,
@@ -88,7 +88,7 @@ export interface MoneyPage {
   money: StaffMoneyView;
   propertyId: string;
   /** The guest's first name, and with an initial for the crumbs; null when nobody is named. */
-  guest: { first: string; short: string } | null;
+  guest: GuestShortName | null;
 }
 
 export async function moneyPage(ctx: ActorCtx, bookingId: string): Promise<MoneyPage> {

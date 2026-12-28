@@ -37,6 +37,8 @@ const FACTS: Record<Exclude<AlertType, "pickup_behind_stly">, AlertFacts> = {
     answer: "The reservation is overbooked",
   },
   card_not_replaced: SOLD,
+  barred_guest_booked: { ...SOLD, by: "guest" },
+  barred_guest_refused: { arrival: "2027-03-12", departure: "2027-03-15", on: "2027-03-01" },
 };
 const words = (type: string, locale: string, facts = FACTS[type as keyof typeof FACTS]) =>
   alertWords(
@@ -142,6 +144,20 @@ describe("an alert in words", () => {
       const silent = words("channel_not_told", locale, { ...refused, why: "late", answer: "" });
       expect(silent.detail).not.toMatch(/[“«]/);
     }
+  });
+
+  it("is sure of a guest nobody wants back, unless only the name is the same", () => {
+    expect(words("barred_guest_booked", "en").title).toBe(
+      "A guest you do not want back has booked: Fri 12 → Mon 15 Mar",
+    );
+    expect(
+      words("barred_guest_booked", "en", { ...FACTS.barred_guest_booked, by: "name" }),
+    ).toEqual({
+      title:
+        "Somebody with the name of a guest you do not want back has booked: Fri 12 → Mon 15 Mar",
+      detail: "It may be somebody else. Compare the two on the reservation.",
+    });
+    expect(words("barred_guest_refused", "fr").detail).toMatch(/, le lun\. 1 mars\. /);
   });
 
   it("falls back on what was stored: an old alert has no facts, a new kind no words yet", () => {

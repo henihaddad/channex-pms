@@ -1,6 +1,6 @@
 import type { BookingRevisionPayload } from "../connectivity/port.js";
 import { maskCardNumbers } from "../shared/card-number.js";
-import { roomTerms, toldWhenBooking, whereFrom, type Told } from "./told.js";
+import { roomTerms, toldWhenBooking, whereFrom, whoBooked, type Told } from "./told.js";
 
 type Room = BookingRevisionPayload["rooms"][number];
 
@@ -38,8 +38,19 @@ export function withGuest(
   };
 }
 
+/** A late word on a stay whose guest was forgotten: its dates and its money, and nobody in it (GST-6). */
+export const ofNobody = (rev: BookingRevisionPayload): BookingRevisionPayload =>
+  withGuest(rev, { name: "", surname: "" }, []);
+
 const object = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/** Who booked according to the channel's own message; null when it does not say. */
+export function customerIn(raw: unknown): BookingRevisionPayload["customer"] | null {
+  const { customer } = object(object(raw).attributes);
+  const who = whoBooked(object(customer));
+  return who.name || who.surname || who.email || who.phone ? who : null;
+}
 
 /**
  * The channel's message as it is sealed and kept for a dispute: all of it but the card, which has to

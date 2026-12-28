@@ -50,6 +50,7 @@ import {
   DrizzleBookingEngineRepository,
   DrizzleBookingRepository,
   DrizzleChannelRepository,
+  DrizzleGuestRepository,
   DrizzleGuideRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
@@ -68,6 +69,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
 import { freeNights, recomputeAvailability, recomputeNights } from "./availability.js";
+import { takesGuest } from "./barred-guests.js";
 import type { TxRunner } from "./channels.js";
 import { finishCancellation, writeCancellation } from "./guest-money/agreement.js";
 import { cancellationToday } from "./guest-money/ending.js";
@@ -382,19 +384,47 @@ export async function createHold(
   return { holdId, offer, quote, expiresAt, settings };
 }
 
-/** The guest-details step; the hold keeps the sealed details for the confirm step and, with consent, recovery. */
+/**
+ * The guest-details step; the hold keeps the sealed details for the confirm step and, with consent,
+ * recovery. A guest the host does not want back is not taken (GST-5): false, before anything is paid,
+ * and the nights are free again. It is no error: the host's alert has to be committed.
+ */
 export async function saveHoldGuest(
-  deps: { crypto: Crypto },
+  deps: { clock: Clock; crypto: Crypto },
   tx: Tx,
   orgId: string,
   holdId: string,
   guest: NonNullable<HoldRow["guest"]>,
   consentMarketing: boolean,
-): Promise<void> {
+): Promise<boolean> {
   const repo = repoFor(deps, tx, orgId);
   const hold = await repo.hold(holdId);
   if (!hold || hold.state !== "held") throw new EngineError("hold_gone", "Your hold has expired");
+  if (!(await takesGuest(tx, orgId, deps, guest, hold))) {
+    await releaseHold(deps, tx, orgId, hold);
+    return false;
+  }
   await repo.updateHold(holdId, { guest, consentMarketing });
+  return true;
+}
+
+/** The hold ends, and its nights are on sale again. */
+async function releaseHold(
+  deps: { clock: Clock; crypto: Crypto },
+  tx: Tx,
+  orgId: string,
+  hold: HoldRow,
+): Promise<void> {
+  await repoFor(deps, tx, orgId).releaseHold(hold.id);
+  await recomputeAvailability(
+    tx,
+    orgId,
+    hold.roomTypeId,
+    hold.arrivalDate,
+    lastNight(hold.departureDate),
+    deps.clock.now().epochMilliseconds,
+    "direct_hold_released",
+  );
 }
 
 /** How long a hold whose guest is on a hosted checkout outlives its expiry. */
@@ -690,18 +720,7 @@ async function payBack(
     );
     if (r.status !== "succeeded") return false;
     // ended here: the sweep must not find the payment again and make a booking nobody has paid
-    await run(async (tx) => {
-      await repoFor(deps, tx, orgId).releaseHold(hold.id);
-      await recomputeAvailability(
-        tx,
-        orgId,
-        hold.roomTypeId,
-        hold.arrivalDate,
-        lastNight(hold.departureDate),
-        deps.clock.now().epochMilliseconds,
-        "direct_hold_released",
-      );
-    });
+    await run((tx) => releaseHold(deps, tx, orgId, hold));
     return true;
   } catch {
     return false;
@@ -880,6 +899,8 @@ async function finalize(
     channexBookingId: rev.value.bookingId,
     guestId: b?.guest_id ?? null,
   });
+  if (hold.consentMarketing && b?.guest_id)
+    await new DrizzleGuestRepository(tx, orgId, deps.crypto).wantsNews(b.guest_id, nowIso);
   await issueCredential(
     { db: deps.db, clock: deps.clock, crypto: deps.crypto, lock: deps.lock, log: deps.log },
     tx,

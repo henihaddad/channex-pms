@@ -1,5 +1,4 @@
 import {
-  channelKey,
   checkDeposit,
   planDeposit,
   settleDeposit,
@@ -27,6 +26,7 @@ import {
   type GuestMoneyDeps,
   type MoneyActor,
 } from "./shared.js";
+import { assertMayAsk } from "./write.js";
 
 /**
  * Damage deposits (spec 08 §8.9b). The guest leaves one from their own page (`payByGuest`), it goes
@@ -61,8 +61,7 @@ export async function askDeposit(
   const stay = await repo.facts(input.bookingId, deps.clock.now().toString(), true);
   if (!stay) throw new GuestMoneyError("not_found", "booking not found");
   // "Most hosts are not allowed to charge a security deposit": it would cost the host the listing
-  if (channelKey(stay.otaName) === "airbnb")
-    throw new GuestMoneyError("not_allowed", "Airbnb does not allow a deposit outside Airbnb");
+  assertMayAsk(stay, "Airbnb does not allow a deposit outside Airbnb");
   if (stay.status === "cancelled" || stay.departure < stay.today)
     throw new GuestMoneyError("deposit_state", "the stay is over");
   const d = await repo.deposit(input.bookingId, true);

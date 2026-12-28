@@ -1,6 +1,6 @@
 import { cardRefusal } from "@pms/core";
 import type { StaffMoneyView } from "@pms/jobs";
-import { dayInText, dayMonth, exactMoney } from "@/lib/format";
+import { capital, dayInText, dayMonth, exactMoney } from "@/lib/format";
 
 /**
  * A stay's money in the words of the person at the desk (spec 08 §8.9; persona: front office): where
@@ -77,12 +77,24 @@ const quietWords = (m: StaffMoneyView, channel: string, say: SayMoney): string =
  * What happens next, in the order it matters: the last thing that went wrong, then what is done
  * about it and by whom.
  */
-export function whatNext(
-  m: StaffMoneyView,
-  who: { name: string; channel: string; payout?: string | null },
-  say: SayMoney,
-  locale: string,
-): { text: string[]; turn: "ours" | "itself" | "nobody" } {
+export function whatNext(m: StaffMoneyView, who: Who, say: SayMoney, locale: string): NextStep {
+  const { text, turn } = nextStep(m, who, say, locale);
+  // some begin with the guest, who is "this guest" when nobody is named
+  return { text: text.map((x) => capital(x, locale)), turn };
+}
+
+interface Who {
+  name: string;
+  channel: string;
+  payout?: string | null;
+}
+
+interface NextStep {
+  text: string[];
+  turn: "ours" | "itself" | "nobody";
+}
+
+function nextStep(m: StaffMoneyView, who: Who, say: SayMoney, locale: string): NextStep {
   const { balance, owed, next, history: h } = m;
   const { name, channel } = who;
   const cash = (minor: number) => exactMoney(minor, m.currency, locale);

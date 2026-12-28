@@ -10,7 +10,7 @@ import {
   toldWhenBooking,
   TransientError,
   ValidationError,
-  whereFrom,
+  whoBooked,
   type AdapterDescriptor,
   type AriQuery,
   type AriSnapshot,
@@ -1711,7 +1711,6 @@ export function parseRevision(
   const currency = String(a.currency ?? "EUR");
   const money = (v: unknown): number =>
     v === undefined || v === null || v === "" ? 0 : minorFromWire(v, currency);
-  const customer = obj(a.customer);
   const guarantee = a.guarantee ? obj(a.guarantee) : null;
   const status = String(a.status);
   if (status !== "new" && status !== "modified" && status !== "cancelled")
@@ -1800,15 +1799,7 @@ export function parseRevision(
     otaReservationCode: String(a.ota_reservation_code ?? a.unique_id ?? ""),
     insertedAt: String(a.inserted_at ?? ""),
     rooms,
-    customer: {
-      name: String(customer.name ?? ""),
-      surname: String(customer.surname ?? ""),
-      ...(customer.mail ? { email: String(customer.mail) } : {}),
-      ...(customer.phone ? { phone: String(customer.phone) } : {}),
-      ...(customer.country ? { country: String(customer.country) } : {}),
-      ...(customer.language ? { language: String(customer.language) } : {}),
-      ...whereFrom(customer),
-    },
+    customer: whoBooked(obj(a.customer)),
     ...toldWhenBooking(a),
     // booking-level lines first, then each room's (docs: services at both levels; taxes per room)
     services: [...arr(a.services).map(service), ...rooms.flatMap((r) => r.services ?? [])],

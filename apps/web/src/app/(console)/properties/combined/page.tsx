@@ -4,6 +4,7 @@ import { Alert, Card, LinkButton, PageHeader } from "@/components/ui";
 import { colon } from "@/lib/format";
 import { listWords } from "@/lib/nights";
 import { NIGHTS_AHEAD, type Combination, type CombinedPlace } from "@/server/combined";
+import { guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import { clashNights } from "../../reservations/[id]/move/clash-card";
 import { loadCombined } from "./combined.actions";
@@ -21,10 +22,10 @@ export async function generateMetadata() {
  * nobody has linked, and the double bookings that need a hand.
  */
 export default async function CombinedPage() {
-  const [t, tr, tp, locale] = await Promise.all([
+  const [t, tp, { named }, locale] = await Promise.all([
     getTranslations("properties.combined"),
-    getTranslations("reservations"),
     getTranslations("properties"),
+    guestNames(),
     getLocale(),
   ]);
   const v = await guard(() => loadCombined());
@@ -75,7 +76,7 @@ export default async function CombinedPage() {
                 <span>
                   {t("clash.row", {
                     names: listWords(
-                      [...new Set(c.stays.map((s) => s.guest?.short ?? tr("guest")))],
+                      [...new Set(c.stays.map((s) => named(s.guest?.short)))],
                       locale,
                     ),
                     nights: clashNights(c.nights, locale),

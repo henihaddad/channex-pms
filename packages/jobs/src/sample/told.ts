@@ -133,13 +133,13 @@ export async function sampleForms(
 ): Promise<void> {
   const until = at.today.plusDays(7).toString();
   const written = await Promise.all(ON_THE_FORM.map((text) => deps.crypto.seal(text)));
+  // counted in the order they arrive, so that every portfolio has some of each
   await tx.execute(sql`insert into pre_checkin (booking_id, org_id, guests, preferences_enc, completed_at)
-    select b.id, b.org_id, r.guest_names,
-      case when abs(hashtext(b.id::text)) % 4 = 0 then (${sql.param(written)}::text[])[1 + abs(hashtext(b.id::text)) % ${written.length}] end,
-      ${at.filledIn}
-    from booking b join booking_room r on r.booking_id = b.id
-    where b.org_id = ${orgId} and b.status <> 'cancelled' and abs(hashtext(b.id::text)) % 3 < 2
-      and b.arrival_date between ${at.today.toString()} and ${until}`);
+    select x.id, ${orgId}, x.guest_names, case when x.n % 4 = 0 then (${sql.param(written)}::text[])[1 + (x.n / 4) % ${written.length}] end, ${at.filledIn}
+    from (select b.id, r.guest_names, (row_number() over (order by b.arrival_date, b.id))::int - 1 as n
+      from booking b join booking_room r on r.booking_id = b.id
+      where b.org_id = ${orgId} and b.status <> 'cancelled' and b.arrival_date between ${at.today.toString()} and ${until}) x
+    where x.n % 3 < 2`);
   // whoever fills it in says when they come
   await tx.execute(sql`update booking b
     set arrival_hour = (array['15:00', '16:30', '18:00', '19:15', '21:00'])[1 + abs(hashtext(b.id::text)) % 5]

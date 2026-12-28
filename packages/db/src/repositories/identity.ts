@@ -1,13 +1,14 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import type {
-  GrantRecord,
-  IdentityRepository,
-  Invitation,
-  MagicLink,
-  Organization,
-  Session,
-  User,
-  Id,
+import {
+  USUAL_KEEP_MONTHS,
+  type GrantRecord,
+  type IdentityRepository,
+  type Invitation,
+  type MagicLink,
+  type Organization,
+  type Session,
+  type User,
+  type Id,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import type { Tx } from "../tenant.js";
@@ -78,6 +79,8 @@ export class DrizzleIdentityRepository implements IdentityRepository {
       defaultCurrency: o.defaultCurrency,
       locale: o.locale,
       state: o.state,
+      // a new account starts with the usual time (spec 13 §13.4); one from before decides itself
+      settings: { guests_kept_months: String(USUAL_KEEP_MONTHS) },
     });
   }
 

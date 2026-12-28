@@ -33,6 +33,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   sync_operation: "org",
   inbound_webhook: "org",
   guest: "org",
+  guest_apart: "org",
   booking: "org",
   booking_revision: "org",
   booking_room: "org",

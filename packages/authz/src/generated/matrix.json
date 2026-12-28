@@ -240,6 +240,21 @@
       "owner": "·",
       "viewer": "○"
     },
+    "Erase a guest's data": {
+      "org_owner": "!",
+      "org_admin": "!",
+      "portfolio_manager": "○",
+      "property_manager": "○",
+      "revenue_manager": "·",
+      "reservations_agent": "·",
+      "ops_coordinator": "·",
+      "cleaner": "·",
+      "maintenance_tech": "·",
+      "guest_relations": "·",
+      "finance": "·",
+      "owner": "·",
+      "viewer": "·"
+    },
     "Payment instrument": {
       "org_owner": "!",
       "org_admin": "!",

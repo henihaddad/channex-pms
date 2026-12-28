@@ -10,6 +10,7 @@ import {
   spreadTotal,
   stayChoices,
   toldWhenBooking,
+  turnedAway,
   type BookingRevisionPayload,
   type StayChoices,
   type StayEnding,
@@ -42,6 +43,7 @@ import { engineDeps } from "./booking-engine";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
+import { guestsOf } from "./guests";
 import { outside, type Outside } from "./outside";
 
 /** The sellability check and price the staff form shows before saving; the same check the create runs. */
@@ -158,6 +160,10 @@ export interface StaffBookingInput {
   adults: number;
   children: number;
   guest: { name: string; surname: string };
+  /** The guest on file whom somebody picked: the stay is theirs, whatever else is typed. */
+  guestId?: string | undefined;
+  /** The guest who is not wanted back, once somebody has read why and books anyway (GST-5). */
+  despite?: string | true | undefined;
   email?: string | undefined;
   phone?: string | undefined;
   language?: string | undefined;
@@ -177,6 +183,30 @@ export interface StaffBookingInput {
   source: "staff" | "phone" | "walk_in" | "direct";
 }
 
+/** Somebody the host does not want back: who, and what was written down about them. */
+export interface Unwanted {
+  person: string;
+  why: string;
+}
+
+/**
+ * Whether this is somebody whom the host does not want back: the one that was picked, or whoever has
+ * this address or number. A name alone is no reason to stop a booking; the reservation says it then.
+ */
+async function unwantedGuest(ctx: ActorCtx, input: StaffBookingInput): Promise<Unwanted | null> {
+  const guests = await guestsOf(ctx);
+  const picked = input.guestId ? (await guests.standing(input.guestId))?.unwanted : null;
+  if (picked && turnedAway(picked.by)) return { person: picked.person, why: picked.why };
+  const found = await guests.notWanted({
+    ...input.guest,
+    email: input.email ?? null,
+    phone: input.phone ?? null,
+  });
+  return found && turnedAway(found.by)
+    ? { person: found.guest.person, why: found.guest.why }
+    : null;
+}
+
 /**
  * A staff, phone, walk-in or API booking (spec 08 §8.11): checked against local availability
  * and restrictions, priced from the rate plan unless a total is given, applied through the
@@ -185,8 +215,14 @@ export interface StaffBookingInput {
 export async function createStaffBooking(
   ctx: ActorCtx,
   input: StaffBookingInput,
-): Promise<{ ok: true; bookingId: string } | { ok: false; error: string; reasons: string[] }> {
+): Promise<
+  | { ok: true; bookingId: string }
+  | { ok: false; error: string; reasons: string[]; unwanted?: Unwanted }
+> {
   const c = await container();
+  const unwanted = await unwantedGuest(ctx, input);
+  if (unwanted && input.despite !== true && input.despite !== unwanted.person)
+    return { ok: false, error: "The host does not want this guest back", reasons: [], unwanted };
   // the rooms are ours from the check until the booking is written: nobody else sells them meanwhile
   await lockInventory(ctx.tx, [input.roomTypeId]);
   const { check, currency } = await staffCheck(ctx, input);
@@ -222,6 +258,7 @@ export async function createStaffBooking(
   );
   if (!rev.ok) return { ok: false, error: rev.error.message, reasons: check.reasons };
   const id = await applyDirect(ctx, rev.value);
+  await theirs(ctx, id, input.guestId);
   if (input.payment === "plan") await followPlan(ctx, id);
   else if (input.payment !== "later") {
     const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
@@ -244,6 +281,18 @@ export async function createStaffBooking(
       authorId: ctx.userId,
     });
   return { ok: true, bookingId: id };
+}
+
+/** The stay goes to the guest who was picked for it, unless they were erased meanwhile. */
+async function theirs(
+  ctx: ActorCtx,
+  bookingId: string,
+  guestId: string | undefined,
+): Promise<void> {
+  if (!guestId) return;
+  const guests = await guestsOf(ctx);
+  const known = await guests.standing(guestId);
+  if (known && !known.erasedAt) await guests.bookedFor(bookingId, known.person);
 }
 
 export interface CancelledBooking {

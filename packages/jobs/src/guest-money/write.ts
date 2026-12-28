@@ -30,11 +30,27 @@ import {
 } from "./shared.js";
 
 /**
- * Whether we may ask this guest for money at all. Airbnb guests pay Airbnb: a link in a message or
- * a payment outside it can cost the host the listing, so nothing here ever writes to them.
+ * Why nothing here ever writes to this guest about money. Airbnb guests pay Airbnb: a link in a
+ * message or a payment outside it can cost the host the listing. And a guest who was forgotten
+ * (spec 08 GST-6) has no address and no name any more.
  */
-export const mayAskForMoney = (stay: Pick<StayFacts, "otaName">): boolean =>
-  channelKey(stay.otaName) !== "airbnb";
+export const neverAsked = (
+  stay: Pick<StayFacts, "otaName" | "forgotten">,
+): "channel" | "forgotten" | null =>
+  stay.forgotten ? "forgotten" : channelKey(stay.otaName) === "airbnb" ? "channel" : null;
+
+export const mayAskForMoney = (stay: Pick<StayFacts, "otaName" | "forgotten">): boolean =>
+  neverAsked(stay) === null;
+
+/** Refuses with the reason, `ofAirbnb` when it is the channel that forbids it. */
+export function assertMayAsk(
+  stay: Pick<StayFacts, "otaName" | "forgotten">,
+  ofAirbnb: string,
+): void {
+  const why = neverAsked(stay);
+  if (why === "forgotten") throw new GuestMoneyError("forgotten", "the guest's data was erased");
+  if (why) throw new GuestMoneyError("not_allowed", ofAirbnb);
+}
 
 /** The payment page has something to offer: a card, or the host's own words on how to pay. */
 export const guestsCanPay = async (
@@ -121,8 +137,7 @@ export async function askToPay(
   const repo = moneyRepo(tx, orgId);
   const stay = await repo.facts(input.bookingId, nowIso);
   if (!stay) throw new GuestMoneyError("not_found", "booking not found");
-  if (!mayAskForMoney(stay))
-    throw new GuestMoneyError("not_allowed", "Airbnb guests pay through Airbnb");
+  assertMayAsk(stay, "Airbnb guests pay through Airbnb");
   const { balance, owed } = stayMoney(stay, stay.today);
   const amountMinor = owed.nowMinor || (balance.kind === "due" ? balance.dueMinor : 0);
   if (amountMinor === 0) throw new GuestMoneyError("nothing_due", "nothing to pay");
@@ -200,8 +215,7 @@ export async function askForDeposit(
   const d = await repo.deposit(input.bookingId);
   if (!stay || d?.state !== "asked")
     throw new GuestMoneyError("deposit_state", "no deposit is asked for");
-  if (!mayAskForMoney(stay))
-    throw new GuestMoneyError("not_allowed", "Airbnb does not allow a deposit outside Airbnb");
+  assertMayAsk(stay, "Airbnb does not allow a deposit outside Airbnb");
   const provider = await paymentsFor(tx, orgId, deps.payments);
   if (provider.kind === "unconfigured")
     throw new GuestMoneyError("no_processor", "no card processor is connected");

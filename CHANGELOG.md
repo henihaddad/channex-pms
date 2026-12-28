@@ -115,6 +115,30 @@ All notable changes to this project are documented here. The format follows
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
+- Everybody who books has a page (personas: the property manager, the reservations agent; spec 08
+  §8.12). Somebody who came through Booking.com and books again through Expedia, or directly, is
+  recognised by their address or number when the name does not say otherwise, and all their stays,
+  wishes, reviews, conversations and your notes stand together. Where only the name is the same, the
+  list shows the two side by side and asks; every answer can be undone. An address or a number that
+  a channel lends for one stay is marked, and never offered for the next booking.
+- Do not host again (personas: the property manager, the reservations agent; spec 08 GST-5). With
+  the reason, for the whole team. A booking of theirs on any channel raises an alert at once, your
+  own booking page does not take them, a colleague who books for them is stopped once and told why,
+  and the page says how to keep them away on Airbnb and Booking.com, which sell a night without
+  asking you. The same name alone turns nobody away.
+- A copy of everything on file about a guest who asks for it, in their language, on paper, as a PDF
+  or as a file (persona: the property manager; spec 08 GST-7).
+- Erase a guest's data (personas: the owner and the admin of the organization; spec 08 GST-6). One
+  page says before what goes, what stays and why, and who else has it. The money, the dates and the
+  statements of owners stay as they are, without a name, and a channel that repeats itself does not
+  bring the name back.
+- Guests are forgotten by themselves some time after their last stay: 13, 25, 37, 61 or 121 months,
+  or never, in Settings › Organization, where each choice says how many guests it would forget
+  tonight (persona: the owner of the organization; spec 13 §13.4). New accounts start with 25
+  months. Accounts from before keep everybody until somebody chooses.
+- Five more tools for the API and AI assistants (spec 04 §4.7a): `find_guests`, `get_guest`,
+  `get_guest_contact`, `add_guest_note` and `set_do_not_host_again`. `get_reservation` says who the
+  guest is here, and `create_reservation` takes a `guestId`. The SDK has `client.guests`.
 
 ### Changed
 
@@ -191,9 +215,24 @@ All notable changes to this project are documented here. The format follows
   `pnpm --filter @pms/web build:cf` is the vinext build (4 MB Worker instead of 34 MB) and the
   Cloudflare deploy workflow ships it from `main`. `next dev` and `next build` are unchanged for
   local work and tests. React is 19.3.1.
+- The guest list is about people instead of bookings: who came back, who books direct now, who wants
+  news, whom you do not want back; by the latest booking, the most stays or the most nights. ⌘K
+  finds guests, and "Reply to …" opens the conversation (personas: the property manager, the
+  reservations agent; spec 08 GST-4).
+- A guest who is booked for again keeps the name and the address of each stay. One row held the
+  latest of everything before, and everybody with one surname and no address was one guest (spec 03
+  §3.5a). Migration `0044_guests`; the night job sorts the guests of before.
 
 ### Fixed
 
+- Searching reservations for a whole name found nothing: "Ana Silva" is found now, in any order, and
+  so are the names of who comes along and a part of the reservation code (persona: the reservations
+  agent; spec 08 §8.1).
+- The reminder to fill in the arrival form came in the language of whoever pressed the button
+  instead of the guest's (persona: the guest; spec 10 §10.6).
+- A guest with a surname only was written to as "Hi ," (persona: the guest).
+- The reply suggested for a good review no longer invites the guest to book elsewhere next time.
+  Airbnb does not allow that in a review (persona: guest relations; spec 09 §9.7).
 - A guest who booked with one name only, or who sent a photo without a word, no longer takes the
   page down that lists them: the reservations, the front desk and the conversation answered with an
   error page, because an empty text could be sealed but not opened again (personas: the reservations

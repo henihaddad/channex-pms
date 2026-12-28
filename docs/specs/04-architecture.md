@@ -303,11 +303,16 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
   | `POST /api/v1/ari/bulk/{id}/undo` (`propertyId` in the query or the body) | `ari:bulk_execute` | `undo_change` |
   | `GET /api/v1/reservations` (views, filters, `q`; `nobodyCame` on each, `status=no_show` for those) | `booking:read` | `list_reservations` |
-  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for, on which terms they booked, and what Booking.com knows about a no-show or their card, [05 BK-12, BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) | `booking:read` | `get_reservation` |
-  | `POST /api/v1/reservations` (direct booking; `expectedAt`, `askedFor`) | `booking:create` | `create_reservation` |
+  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for, on which terms they booked, and what Booking.com knows about a no-show or their card, [05 BK-12, BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop); `guest` with who they are here) | `booking:read` | `get_reservation` |
+  | `POST /api/v1/reservations` (direct booking; `expectedAt`, `askedFor`, `guestId` for a guest on file; 409 `guest_not_wanted` with the reason unless `evenIfNotWanted`) | `booking:create` | `create_reservation` |
   | `PUT /api/v1/reservations/{id}/arrival-time` (`expectedAt` "HH:MM", or null) | `note:create` | `set_arrival_time` |
   | `POST /api/v1/reservations/{id}/cleaner-notes` ([08 OPS-9](./08-operations-and-turnover.md#86-the-turnover-board)) | `note:create` | `tell_cleaners` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only; 409 `stay_over` once its nights are over) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/guests?q&show&sort&limit&offset` ([08 §8.12](./08-operations-and-turnover.md#812-guests)) | `booking:read` | `find_guests` |
+  | `GET /api/v1/guests/{id}` (stays, notes, reviews, whether they are wanted back; no address and no number) | `booking:read` | `get_guest` |
+  | `GET /api/v1/guests/{id}/contact` (audited) | `booking:read_pii` | `get_guest_contact` |
+  | `POST /api/v1/guests/{id}/notes` | `note:create` | `add_guest_note` |
+  | `PUT /api/v1/guests/{id}/do-not-host-again` (`doNotHostAgain`, `why`) | `booking:modify` | `set_do_not_host_again` |
   | `GET /api/v1/money-due?propertyId&limit` ([11 §11.5b](./11-dashboards-and-analytics.md#115b-the-financials-page) FIN-7) | `folio:read` | `list_money_due` |
   | `POST /api/v1/reservations/{id}/ask-to-pay` ([10 §10.4d](./10-booking-engine.md#104d-collecting)) | `message:send` | `ask_guest_to_pay` |
   | `GET /api/v1/double-bookings` ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)) | `booking:read` | `list_double_bookings` |
@@ -344,9 +349,9 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   needs `channel_account:manage`. `list_airbnb_listings` shows every listing on the account,
   which property links it and with what connection state, and the closest property by name.
   `import_airbnb_listing` is the console's match-or-create import (shared code,
-  `server/airbnb.ts`) for one listing, and the only write landing on the organization rather
-  than one property (`orgWide`); a new property is provisioned by the worker, so
-  `activate_channel` answers "still being set up, try again in a minute" until the property
+  `server/airbnb.ts`) for one listing. It lands on the organization rather than one property
+  (`orgWide`), as only what is said about a guest does besides; a new property is provisioned
+  by the worker, so `activate_channel` answers "still being set up, try again in a minute" until the property
   and its plans exist on the channel manager. The connection tools take `propertyId` with the
   connection id, and refuse a connection of another property, so a key scoped to one property
   cannot reach another.
@@ -360,6 +365,13 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   page where that is done. Telling Booking.com that a guest never came or that a card does not work
   has none either, because nobody can take it back: `channelKnows` says what it knows and until when it
   can be told.
+
+  A guest is a person, not a stay: `find_guests` finds them by a name, a whole address or number, or
+  a reservation code, and by a part of an address or number only for a key that may read them. Their
+  address and number have an operation of their own, so that an answer never carries them unasked and
+  each look is written down. Joining two guests, writing down that somebody wants no news, and erasing
+  somebody have no operation: they are said by a person, on the guest's page (`guest:erase` is one of
+  the permissions a key can never hold).
 
   Range edits take `firstNight` and `lastNight`, both included, because that is how a host
   says it; core `nightRange` turns them into the half-open `DateRange` (rule 5), refuses

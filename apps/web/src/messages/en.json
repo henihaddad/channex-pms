@@ -113,7 +113,7 @@
     "palette": {
       "placeholder": "Search guests, reservations, properties, or type a page…",
       "empty": "Nothing matches. Try a guest's name, a reservation code or a page.",
-      "reservations": "Guests and reservations",
+      "reservations": "Reservations",
       "properties": "Properties",
       "pages": "Go to",
       "actions": "Actions",
@@ -127,16 +127,13 @@
         "cancelled": "cancelled",
         "due": "{amount} due",
         "direct": "Direct",
-        "live": "Live",
         "noShow": "no-show"
       },
       "keys": "move · open · close",
       "replyTo": "Reply to {name}",
-      "replySub": "Inbox · their conversation",
+      "replySub": "Inbox · your last conversation",
       "newFor": "New reservation for {name}",
       "newForSub": "Pre-fill guest details",
-      "block": "Block nights…",
-      "blockSub": "Pick a property and dates",
       "calendarOf": "Calendar · {property}",
       "calendarOfSub": "Jump to the night",
       "try": "Try:",
@@ -149,7 +146,8 @@
       "example2": "price alfama",
       "example3": "> switch to french",
       "priceCmd": "Prices · {property}",
-      "priceCmdSub": "Pricing and availability for this property"
+      "priceCmdSub": "Pricing and availability for this property",
+      "guests": "Guests"
     },
     "importAirbnb": "Import from Airbnb",
     "blockNights": "Block nights…",
@@ -360,7 +358,9 @@
           "bookings_taken_elsewhere": "Another program gets the reservations of {n} listings first",
           "no_show_not_told": "{n} no-shows the channel does not know about",
           "channel_not_told": "{n} requests a channel did not take in",
-          "card_not_replaced": "{n} reservations without a card that works"
+          "card_not_replaced": "{n} reservations without a card that works",
+          "barred_guest_booked": "{n} guests you do not want back have booked",
+          "barred_guest_refused": "{n} guests you do not want back tried to book"
         },
         "giveBack": "Give {amount} back to a guest",
         "giveBackMore": "{n, plural, one {# guest gets} other {# guests get}} money back",
@@ -1781,7 +1781,8 @@
           "channel": "{channel} does not allow asking its guests for money elsewhere. Ask through {channel}.",
           "no_address": "There is no email address to write to, so nobody can be asked. Send the link yourself, or collect it here.",
           "no_way_to_pay": "Guests cannot pay from home yet: no card processor is connected, and nothing says how to pay another way.",
-          "off": "Reminders are switched off, so somebody here has to ask."
+          "off": "Reminders are switched off, so somebody here has to ask.",
+          "forgotten": "This guest’s data was erased, so there is nobody to write to. Collect it here."
         },
         "payout": {
           "bank_transfer": "It pays you by bank transfer.",
@@ -1809,7 +1810,8 @@
         "deposit_early": "The guest cannot leave the deposit yet.",
         "nothing_due": "There is nothing to pay.",
         "not_allowed": "Airbnb does not allow this: its guests pay through Airbnb only.",
-        "no_way_to_write": "There is no email address to write to. Copy the link and send it another way."
+        "no_way_to_write": "There is no email address to write to. Copy the link and send it another way.",
+        "forgotten": "This guest’s data was erased, so there is nobody to write to."
       },
       "list": {
         "title": "Payments",
@@ -2077,9 +2079,9 @@
       "otaNote": "{channel} sold this stay, so dates and price are changed there. OTAbridge follows as soon as the channel confirms.",
       "cancelledNote": "This reservation is cancelled.",
       "otaCancel": "Cancel it on {channel}; the reservation here follows.",
-      "overNote": "This stay is over, and its nights and price are in the accounts. You can still record a payment, give money back or write to the guest.",
+      "overNote": "This stay is over, and its nights and price are in the accounts. {reach, select, no {You can still record a payment or give money back.} other {You can still record a payment, give money back or write to the guest.}}",
       "nightsOver": "The last night is over, so there is nothing left to move or cancel. If the guest stays longer, change the dates.",
-      "nobodyCame": "Nobody came, so there is nothing left to move or cancel. You can still record a payment, give money back or write to the guest."
+      "nobodyCame": "Nobody came, so there is nothing left to move or cancel. {reach, select, no {You can still record a payment or give money back.} other {You can still record a payment, give money back or write to the guest.}}"
     },
     "tl": {
       "booked": "Booked",
@@ -2164,9 +2166,8 @@
       "guest": "2 · Guest",
       "fullName": "Full name",
       "fullNameHint": "Start typing to find a returning guest",
-      "returning": "Returning guest · {n} before",
+      "returning": "Returning guest",
       "returningList": "Returning guests",
-      "stays": "{n, plural, one {# stay} other {# stays}}",
       "email": "Email",
       "phone": "Phone",
       "language": "Language",
@@ -2215,7 +2216,9 @@
       "stillOpen": "Still to pay",
       "expectedAt": "Arrives about",
       "askedFor": "Asks for",
-      "askedForHint": "A cot, a quiet room… one per line"
+      "askedForHint": "A cot, a quiet room… one per line",
+      "unwanted": "Do not host again",
+      "createAnyway": "Create it anyway"
     },
     "checkin": {
       "title": "Online check-in",
@@ -2281,7 +2284,7 @@
         "export": "Registration export",
         "exportValue": "A CSV of the named guests for the next seven days; filing with SEF or Alloggiati is not connected."
       },
-      "reminderBody": "Hi {name}, before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}",
+      "reminderBody": "{named, select, no {Hello,} other {Hi {name},}} before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}",
       "expectedOn": "{day}, about {time}",
       "asksFor": "Asks for: {list}"
     },
@@ -2310,7 +2313,8 @@
         "expectedAt": "Write a time, such as 21:30, or leave it empty."
       },
       "fee": "Enter an amount from 0 to {most}.",
-      "stayOver": "This stay is over, so its dates stay as they are."
+      "stayOver": "This stay is over, so its dates stay as they are.",
+      "notWanted": "You did not want to host this guest again. Nothing is booked yet."
     },
     "sellReasons": {
       "departure_before_arrival": "Check-out must be after check-in.",
@@ -2322,54 +2326,6 @@
       "no_rate": "No price is set for {dates}.",
       "stop_sell": "Sales are stopped on {dates}.",
       "no_availability": "No room is free on {dates}."
-    },
-    "guestsPage": {
-      "title": "Guests",
-      "kpi": {
-        "guests": "Guests",
-        "guestsHint": "since you started",
-        "returning": "Returned at least once",
-        "directAfterOta": "Booked direct after a channel stay",
-        "directAfterOtaHint": "no commission on those stays",
-        "consent": "Marketing consent"
-      },
-      "pills": {
-        "all": "All",
-        "returning": "Returning",
-        "emailable": "Can be emailed",
-        "flagged": "Flagged"
-      },
-      "search": "Name or country",
-      "export": "Export",
-      "col": {
-        "guest": "Guest",
-        "stays": "Stays",
-        "properties": "Properties",
-        "value": "Lifetime value",
-        "status": "Now",
-        "via": "Booked via"
-      },
-      "contact": {
-        "both": "email and phone on file",
-        "email": "email on file",
-        "phone": "phone on file",
-        "none": "no contact on file"
-      },
-      "speaks": "speaks {language}",
-      "status": {
-        "inHouse": "In house",
-        "arrives": "Arrives {date}",
-        "note": "Note: {note}"
-      },
-      "empty": "No guests match.",
-      "showing": "Showing {shown, number} of {total, number}",
-      "loadMore": "Load more",
-      "winBack": {
-        "title": "Win them back direct",
-        "lead": "Guests who booked on Airbnb or Booking.com and said yes to news can get one email after check-out with a direct-booking offer. Set it up in Automation; this page only shows who it would reach.",
-        "open": "Open Automation",
-        "audience": "{n, plural, =0 {Nobody to reach yet} one {# guest it would reach} other {# guests it would reach}}"
-      }
     },
     "move": {
       "title": "Move {name}’s stay",
@@ -3143,7 +3099,7 @@
     "warnUnanswered": "Your guide does not answer this yet. Write it once and the question stops coming back.",
     "warnUnrecognised": "Could not tell what was asked, so this is only an opening.",
     "draftGuideLink": "Open the guide",
-    "draftGreeting": "Hi {name},",
+    "draftGreeting": "{named, select, no {Hello,} other {Hi {name},}}",
     "draftClosing": "Let me know if you need anything else.",
     "filters": "Filters",
     "threadTools": "Close, snooze, tag",
@@ -3244,8 +3200,8 @@
       "statusReplied": "Replied",
       "draftTitle": "Your reply · a starting point, edit before posting",
       "post": "Post reply on {channel}",
-      "draftGood": "Thank you {name}, it was a pleasure to host you at {property}. We hope to welcome you back, and booking directly on our site gets you the best price.",
-      "draftBad": "Thank you for your feedback, {name}. We're sorry part of your stay at {property} fell short, and we have looked into what you described so the next guest does not meet it.",
+      "draftGood": "{named, select, no {Thank you} other {Thank you {name}}}, it was a pleasure to host you at {property}. We hope to welcome you back.",
+      "draftBad": "{named, select, no {Thank you for your feedback.} other {Thank you for your feedback, {name}.}} We're sorry part of your stay at {property} fell short, and we have looked into what you described so the next guest does not meet it.",
       "requestsTitle": "Review requests",
       "requestsBody": "Sent after check-out through the channel the guest booked on, by your after-check-out rule.",
       "requestsRule": "{rule} · {when}",
@@ -3699,7 +3655,9 @@
       "bookings_taken_elsewhere": "Another program gets reservations first",
       "no_show_not_told": "No-show not told to the channel",
       "channel_not_told": "Channel did not take it in",
-      "card_not_replaced": "No other card from the guest"
+      "card_not_replaced": "No other card from the guest",
+      "barred_guest_booked": "Guest you do not want back has booked",
+      "barred_guest_refused": "Booking refused on your own page"
     },
     "actionedOf": "actioned",
     "text": {
@@ -3766,6 +3724,14 @@
       "card_not_replaced": {
         "title": "No other card came for a reservation: {stay}",
         "detail": "{channel} asked the guest for one, and the time is over. On the reservation you can cancel because of the card, or wait a little longer."
+      },
+      "barred_guest_booked": {
+        "title": "{by, select, name {Somebody with the name of a guest you do not want back has booked: {stay}} other {A guest you do not want back has booked: {stay}}}",
+        "detail": "{by, select, name {It may be somebody else. Compare the two on the reservation.} other {The reservation says why you did not want them back, and what you can do now.}}"
+      },
+      "barred_guest_refused": {
+        "title": "A guest you do not want back tried to book: {stay}",
+        "detail": "On your own booking page, on {on}. They were not taken and not charged, and may write to you now."
       }
     }
   },
@@ -3909,7 +3875,8 @@
       "guest_required": "Add who is staying (first name, last name and email), then confirm again.",
       "payment_required": "Enter your card to confirm this booking. Nothing has been taken.",
       "paid_back": "The room was taken while you were paying. Your money is on its way back to your card.",
-      "paid_waiting": "Your payment arrived, but we could not finish the booking yet. We confirm by e-mail in a few minutes; please do not pay again."
+      "paid_waiting": "Your payment arrived, but we could not finish the booking yet. We confirm by e-mail in a few minutes; please do not pay again.",
+      "not_taken": "We can’t take this booking online, and you haven’t been charged. Please contact us directly."
     },
     "whoIsStaying": "1 · Who is staying",
     "emailHint": "Confirmation and your stay portal go here",
@@ -5935,5 +5902,379 @@
       "addProperty": "Add a property"
     },
     "emptyColumns": "Nothing to show for these days: {columns}."
+  },
+  "guests": {
+    "title": "Guests",
+    "export": "Export",
+    "erased": "The guest’s data is erased. {n, plural, =0 {} one {Their reservation stays in your accounts, without a name.} other {Their # reservations stay in your accounts, without a name.}}",
+    "number": "{n, number}",
+    "tiles": {
+      "all": "Guests",
+      "since": "since you started",
+      "returning": "Came back at least once",
+      "share": "{share} of all guests",
+      "direct": "Booked direct after a channel stay",
+      "directHint": "no commission on those stays",
+      "news": "Want to hear from you",
+      "newsHint": "said yes, and you have their own address"
+    },
+    "pills": {
+      "all": "All",
+      "returning": "Came back",
+      "news": "Want news",
+      "noted": "With a note",
+      "barred": "Do not host again"
+    },
+    "search": "Name, email, phone or booking code",
+    "searchGo": "Search",
+    "sort": "Sort by",
+    "sorts": {
+      "latest": "Latest booking first",
+      "stays": "Most stays first",
+      "nights": "Most nights first"
+    },
+    "doubles": "{n, plural, one {One guest may be here twice.} other {# guests may be here twice.}}",
+    "doublesLook": "Compare them",
+    "nobody": {
+      "title": "No guests yet",
+      "hint": "Everybody who books appears here by themselves, whichever channel they use."
+    },
+    "none": {
+      "title": "No guest found",
+      "hint": "Try another name, part of an email address or phone number, or a booking code.",
+      "clear": "Show all guests"
+    },
+    "col": {
+      "guest": "Guest",
+      "stays": "Stays",
+      "when": "Last or next stay",
+      "worth": "Value of stays",
+      "via": "Booked via"
+    },
+    "showing": "Showing {shown, number} of {total, number}",
+    "more": "Show more",
+    "winBack": {
+      "title": "Win them back direct",
+      "lead": "Guests who booked on a channel and said yes to news can get one email after check-out with an offer to book direct. Set it up in Automation; this page only shows who it would reach.",
+      "open": "Open Automation",
+      "audience": "{n, plural, =0 {Nobody to reach yet} one {# guest it would reach} other {# guests it would reach}}"
+    },
+    "barred": "Do not host again",
+    "note": "Note: {note}",
+    "andMore": "{places} and {n, number} more",
+    "direct": "Direct",
+    "nights": "{n, plural, =0 {no nights} one {# night} other {# nights}}",
+    "stays": "{n, plural, =0 {no stays} one {# stay} other {# stays}}",
+    "nameless": "Guest without a name",
+    "when": {
+      "here": "Here now",
+      "arrives": "Arrives {date}",
+      "last": "Last here {date}",
+      "never": "No booking yet",
+      "cancelled": "Cancelled before coming",
+      "missed": "Did not come"
+    },
+    "speaks": "speaks {language}",
+    "one": {
+      "kind": "Guest",
+      "erased": "The data of this guest was erased on {date}. The stays remain in your accounts, without a name.",
+      "since": "first stay {date}",
+      "openTalk": "Open the conversation",
+      "book": "Book a stay",
+      "toCome": "{n, number} to come",
+      "cancelled": "{n, number} cancelled",
+      "noShows": "{n, plural, one {# no-show} other {# no-shows}}",
+      "each": "about {amount} per stay",
+      "until": "Here until",
+      "arrives": "Next arrival",
+      "last": "Last here",
+      "notYet": "None yet",
+      "directSince": "booked direct after a channel stay",
+      "rating": "Rating: {rating, number} out of 5",
+      "stays": "Stays",
+      "noStays": "No stays",
+      "noStaysHint": "This guest has only written to you so far.",
+      "bookedAs": "Booked as {name}",
+      "asked": "Asked for: {text}",
+      "room": "{n, plural, one {room {name}} other {rooms {name}}}",
+      "erasedTalk": "What was written before {date} was erased with this guest’s data."
+    },
+    "split": {
+      "done": "The stays you chose have a page of their own now.",
+      "see": "Open it",
+      "open": "Some of these stays were another person’s",
+      "hint": "Choose the stays of the other person. They get a page of their own, and the two are not taken for one person again.",
+      "go": "Separate them",
+      "going": "Separating…",
+      "notAll": "Leave at least one stay here.",
+      "chooseSome": "Choose some of the stays, but not all of them."
+    },
+    "bar": {
+      "title": "Do not host again",
+      "lead": "For a guest you never want back. You are warned as soon as they book again, and your own booking page does not take them.",
+      "open": "Do not host this guest again",
+      "why": "Why not?",
+      "whyHint": "Your team reads this before they decide. Stay with the facts: a guest may ask for everything you keep about them.",
+      "whyMissing": "Write the reason: in a year nobody will remember it.",
+      "go": "Do not host again",
+      "going": "Saving…",
+      "save": "Save the reason",
+      "saved": "Saved. You are warned if this guest books again.",
+      "change": "Change the reason",
+      "saidBy": "Decided by {name} on {date}",
+      "since": "Since {date}",
+      "coming": "{n, plural, one {One stay is still to come:} other {# stays are still to come:}}",
+      "comingHint": "If you do not want to host them, cancel where they booked. A channel may charge you for it, so read its rules first.",
+      "elsewhere": "How to keep them away",
+      "ownPage": "Your own booking page does not take them. It gives no reason, and you hear that they tried.",
+      "airbnb": "Airbnb: open their profile and block them. They can then neither book your listings nor write to you.",
+      "bookingNow": "Booking.com: open reservation {code} in the extranet, report guest misconduct and choose to block them. You can until {until}.",
+      "bookingLater": "Booking.com: from {from} to {until} you can report guest misconduct on reservation {code} in the extranet and block them there.",
+      "bookingOver": "Booking.com: a guest can be blocked until seven days after check-out. For reservation {code} that was {until}, so it has to wait for the next booking.",
+      "explained": "How {channel} explains it",
+      "welcome": "Host them again",
+      "welcomeTitle": "Host {name} again?",
+      "welcomeBody": "The reason is deleted, nobody is warned any more, and your own page takes their bookings again.",
+      "keep": "Leave it as it is"
+    },
+    "same": {
+      "maybe": "May be the same person",
+      "by": {
+        "email": "Same email address",
+        "phone": "Same phone number",
+        "name": "Same name"
+      },
+      "same": "Same person",
+      "different": "Two people",
+      "undo": "Undo",
+      "saying": "Saving…",
+      "find": "Some of their stays are missing here",
+      "findHint": "Look for the name they booked under. Once the two are joined, all stays, notes and messages stand on this page.",
+      "finding": "Searching…",
+      "gone": "One of the two is not here any more. Reload the page.",
+      "joined": "Joined. The stays of {name} are now on the same page.",
+      "apart": "Kept apart. We will not ask again.",
+      "undone": "Undone."
+    },
+    "reach": {
+      "title": "Contact",
+      "show": "Show (audited)",
+      "showing": "Opening…",
+      "none": "No email address and no phone number on file.",
+      "lent": "Lent by the channel for one stay; it stops working afterwards.",
+      "onFile": "On file. Your role does not show contact details.",
+      "nothing": "No email address and no phone number on file.",
+      "refused": "Wants no news from you since {date}.",
+      "agreed": "Said yes to news on {date}.",
+      "neverAsked": "Never said yes to news: write about their stays only.",
+      "noAddress": "But there is no address of their own to write to.",
+      "again": "Undo",
+      "stop": "They want no news"
+    },
+    "data": {
+      "title": "Their data",
+      "whileBarred": "Kept for as long as you do not want to host them again.",
+      "until": "Kept until {date}, then erased by itself.",
+      "tonight": "Erased by itself tonight.",
+      "byHand": "Kept until somebody erases it here.",
+      "undecided": "Kept, because nobody has decided yet for how long. Settings › Organization is the place for it.",
+      "copy": "Copy of their data",
+      "erase": "Erase their data",
+      "whoErases": "Only the organization’s owner or an admin can erase it."
+    },
+    "notes": {
+      "title": "Notes",
+      "add": "Write a note about this guest",
+      "save": "Add note",
+      "onStay": "about {place}, {date}",
+      "remove": "Remove",
+      "removeTitle": "Remove this note?",
+      "removeConfirm": "Remove note",
+      "removeNamed": "Remove the note: {note}",
+      "keep": "Keep it"
+    },
+    "reviews": {
+      "title": "Reviews",
+      "hidden": "Hidden on Airbnb until you review the guest.",
+      "noWords": "A rating without words.",
+      "answer": "Your answer",
+      "erased": "The words were erased with this guest’s data. The rating still counts."
+    },
+    "talks": {
+      "title": "Conversations",
+      "last": "last message {date}",
+      "empty": "no message yet",
+      "unread": "{n, number} unread"
+    },
+    "here": {
+      "guest": "You did not want to host {name} again",
+      "email": "Same email address as {name}, whom you did not want to host again",
+      "phone": "Same phone number as {name}, whom you did not want to host again",
+      "name": "This may be {name}, whom you did not want to host again",
+      "comesThere": "{channel} sold the stay, and it stands until somebody cancels it there. That may cost you a fee, so read {channel}’s rules first.",
+      "comesDirect": "The reservation stands until you cancel it.",
+      "see": "Open the guest’s page"
+    },
+    "pile": {
+      "title": "The same person twice?",
+      "lead": "These guests share an address, a phone number or their full name, but that is not enough to be sure. You decide, pair by pair, and can take it back.",
+      "crumb": "Here twice",
+      "empty": "Nobody is here twice",
+      "emptyHint": "Guests who may be the same person appear here.",
+      "back": "Back to the guests"
+    },
+    "erase": {
+      "crumb": "Erase",
+      "title": "Erase the data of {name}",
+      "lead": "For a guest who asks you to forget them. Nobody can bring it back afterwards, so read first what goes and what stays.",
+      "needed": {
+        "to_come": "They have a stay to come, or are here now. Erase their data after they have left, or cancel the stay first.",
+        "deposit": "You still hold a deposit of theirs. Give it back or settle it first.",
+        "owes": "They still owe you money. Once the data is erased, nobody can write to them about it.",
+        "owed": "You still owe them money. Give it back first: afterwards nobody knows how to reach them."
+      },
+      "neededNow": "Nothing was erased. The data is needed again since you opened this page; reload it to see why.",
+      "goesTitle": "What is erased",
+      "goes": {
+        "who": "Name, email address, phone number and language, on {n, plural, =0 {file} one {# reservation} other {# reservations}}",
+        "messages": "{n, plural, one {# message} other {# messages}}: what they wrote and what you answered",
+        "files": "{n, plural, one {# file} other {# files}} from the conversation",
+        "told": "What they asked for and where they live, on {n, plural, one {# reservation} other {# reservations}}",
+        "arrivalForms": "{n, plural, one {# arrival form} other {# arrival forms}}",
+        "reviews": "The words of {n, plural, one {# review} other {# reviews}} and your answers; the ratings stay",
+        "notes": "{n, plural, one {# note} other {# notes}} your team wrote",
+        "cards": "{n, plural, one {# card} other {# cards}}: the last digits and the expiry date"
+      },
+      "staysTitle": "What stays, and why",
+      "stays": {
+        "bookings": "{n, plural, =0 {Reservations} one {# reservation} other {# reservations}} without a name: dates, place, price, booking code and the guest’s country. Your accounts and your statistics need them",
+        "payments": "{n, plural, one {# payment} other {# payments}}: what was paid, when and how",
+        "invoices": "{n, plural, one {# invoice} other {# invoices}}: the law asks you to keep them for years",
+        "statements": "{n, plural, one {# owner statement} other {# owner statements}}, where the lines say “Guest” from now on. What you already mailed still has the first name"
+      },
+      "elsewhereTitle": "Who else has it",
+      "elsewhere": {
+        "channels": "A copy stays with {names}: the guest has to ask there",
+        "processors": "{names}: the payments and the card, kept under the processor’s own rules",
+        "sent": "Emails you sent, lists you downloaded and programs you connected: nothing here reaches them",
+        "words": "A name somebody typed elsewhere, such as on a repair or in a line of a bill: look there yourself"
+      },
+      "goTitle": "Erase for good",
+      "barred": "You did not want to host this guest again. Once the data is erased, nothing can warn you when they come back.",
+      "export": "An export of your whole account is waiting to be downloaded, and this guest is in it. It is withdrawn; you can ask for a new one.",
+      "copyFirst": "If the guest also wants a copy of their data, make it first: afterwards there is nothing left to copy.",
+      "go": "Erase for good",
+      "going": "Erasing…",
+      "sure": "Erase the data of {name} for good?",
+      "sureBody": "Nobody can bring it back.",
+      "keep": "Keep the data",
+      "back": "Back to the guest"
+    },
+    "copy": {
+      "crumb": "Copy of the data",
+      "title": "Everything on file about {name}",
+      "lead": "For a guest who asks what you keep about them. Print it or save it as a PDF; the file is for a program.",
+      "file": "Download the file",
+      "print": "Print or save as PDF",
+      "withNotes": "With our notes",
+      "withoutNotes": "Without our notes",
+      "language": "Language of the copy",
+      "read": "Read it before you send it. A message or a note may name somebody else, and that part is not the guest’s to read.",
+      "leftOut": "Your team’s notes, labels and the reason not to host them are left out. The guest may ask for these too, so leave them out only when they would give somebody else away."
+    },
+    "paper": {
+      "title": "What we keep about you",
+      "you": "You",
+      "email": "Email address",
+      "phone": "Phone number",
+      "country": "Country",
+      "language": "Language",
+      "newsYes": "You said yes to our news: {date}.",
+      "newsNo": "You asked for no more news: {date}.",
+      "notWelcome": "Since {date} we have decided not to host you again.",
+      "stays": "{n, plural, one {Your stay} other {Your # stays}}",
+      "from": "{arrival} to {departure}",
+      "reference": "Booking code",
+      "channel": "Booked via",
+      "direct": "Direct",
+      "state": "State",
+      "states": {
+        "cancelled": "cancelled",
+        "no_show": "you did not come"
+      },
+      "bookedAt": "Booked on",
+      "people": "People",
+      "infants": "{n, plural, one {# infant} other {# infants}}",
+      "names": "Names",
+      "expectedAt": "Expected arrival",
+      "askedFor": "You asked for",
+      "address": "Address",
+      "company": "Company",
+      "price": "Price",
+      "bill": "Bill",
+      "payments": "Payments",
+      "deposits": "Deposit",
+      "deposit": {
+        "returned": "given back",
+        "kept": "kept",
+        "part_kept": "kept in part",
+        "held": "held"
+      },
+      "keptOfIt": "{amount} kept",
+      "invoices": "Invoices",
+      "cards": "Cards",
+      "cardKept": "kept with your consent since {date}",
+      "cardOnce": "came with the reservation",
+      "messages": "Messages",
+      "by": {
+        "guest": "You",
+        "host": "We"
+      },
+      "files": "Files: {names}",
+      "requests": "Booking requests",
+      "reviews": "Reviews",
+      "rating": "{rating, number} out of 5",
+      "answer": "Our answer: {text}",
+      "aboutYou": "What we wrote about you: {text}",
+      "notes": "Our notes",
+      "labels": "Labels: {names}",
+      "aboutTitle": "Where it comes from and who has it",
+      "comesFromChannels": "It comes from {names} and from what you told us yourself.",
+      "comesFromYou": "It comes from what you told us.",
+      "usedFor": "We use it to take your reservation, to host you, to settle the bill and to keep our accounts.",
+      "givenTo": "Others who have part of it: {names}.",
+      "owners": "the owners of the places where you stayed",
+      "keptUntil": "We keep it until {date}. After that only what our accounts need remains, without your name.",
+      "keptOpen": "We keep it for as long as we need it for these purposes, or until you ask us to erase it.",
+      "rights": "You may ask {host} to correct it, to erase it, or to stop using it. You may also complain to the data protection authority where you live."
+    },
+    "keep": {
+      "title": "Guest data",
+      "lead": "How long names, contact details, messages and notes are kept after a guest’s last stay. The stays and the money remain in your accounts, without a name.",
+      "undecided": "Nobody has decided this yet, so every guest is kept. European data protection law asks you to keep them no longer than you need.",
+      "label": "Keep a guest for",
+      "months": "{n, plural, one {# month} other {# months}}",
+      "usual": "{months} (usual)",
+      "never": "As long as nobody erases them",
+      "tonight": "{n, plural, =0 {Nobody is due tonight.} one {One guest would be erased tonight.} other {# guests would be erased tonight.}}",
+      "held": "{n, plural, one {One more is kept, because you do not want to host them again or a deposit is open.} other {# more are kept, because you do not want to host them again or a deposit is open.}}",
+      "neverEffect": "Nobody is erased by themselves. When a guest asks for it, you can still erase them on their page.",
+      "sureTitle": "{n, plural, one {Erase one guest tonight?} other {Erase # guests tonight?}}",
+      "sureBody": "Nobody can bring them back. From now on every guest is erased {months} after their last departure.",
+      "sureNobody": "Keep guests for {months}?",
+      "sureLater": "From now on every guest is erased {months} after their last departure. Nobody can bring them back.",
+      "neverSure": "Keep every guest?",
+      "neverBody": "Nobody is erased by themselves any more. It is then up to you that no data is kept longer than you need it.",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Do not change it",
+      "saved": "Saved.",
+      "choose": "Choose one of the times in the list.",
+      "now": "Kept: {kept}.",
+      "whoChanges": "Only the organization’s owner or an admin can change it.",
+      "about": "{months} (about {years, plural, one {# year} other {# years}})"
+    },
+    "thisGuest": "this guest",
+    "anotherGuest": "another guest"
   }
 }

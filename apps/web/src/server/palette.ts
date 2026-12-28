@@ -1,100 +1,51 @@
-import { nobodyCame } from "@pms/core";
-import type { ReservationRow } from "@pms/db";
-import { channelName } from "@/lib/channels";
-import { daysFrom, dayMonth, money } from "@/lib/format";
+import {
+  DrizzlePropertyRepository,
+  DrizzleReservationRepository,
+  GuestStory,
+  type GuestListRow,
+  type ReservationRow,
+} from "@pms/db";
+import { container } from "./container";
+import { guestsOf } from "./guests";
+import { portfolioDay } from "./portfolio-day";
+import type { ActorCtx } from "./with-permission";
 
-export interface PaletteHit {
-  id: string;
-  title: string;
-  /** Text after the bold title on the same line ("Alfama Loft · 14–17 Nov"). */
-  inline?: string;
-  subtitle: string;
-  href: string;
-  /** Two letters for the avatar. */
-  initials?: string;
-  /** The guest's name, for the contextual actions ("Reply to Ana Silva"). */
-  guestName?: string;
-  /** The property id, for "Calendar · <property>". */
-  propertyId?: string;
+const GUESTS = 3;
+const RESERVATIONS = 6;
+const PROPERTIES = 5;
+
+/** What ⌘K finds for something typed. */
+export interface Found {
+  today: string;
+  guests: GuestListRow[];
+  reservations: ReservationRow[];
+  properties: Array<{ id: string; title: string; state: string }>;
+  /** The latest conversation with the first guest, for somebody who may read it. */
+  conversation: string | null;
+  mayBook: boolean;
 }
 
-export interface PaletteResults {
-  reservations: PaletteHit[];
-  properties: PaletteHit[];
-}
-
-export interface PaletteRowLabels {
-  arrivesIn: (n: number) => string;
-  arrivesToday: string;
-  inHouse: string;
-  checkedOut: string;
-  confirmed: string;
-  cancelled: string;
-  noShow: string;
-  due: (amount: string) => string;
-  direct: string;
-  live: string;
-}
-
-/** The palette's rows (design canvas ⌘K board): who, where and when, then channel, reference and what is open. */
-export function paletteRows(
-  query: string,
-  reservations: ReservationRow[],
-  properties: Array<{ id: string; title: string; state: string }>,
-  today: string,
-  L: PaletteRowLabels,
-  locale: string,
-): PaletteResults {
-  const needle = query.toLowerCase();
-  return {
-    reservations: reservations.map((r) => {
-      const until = daysFrom(today, r.arrivalDate);
-      const left = daysFrom(today, r.departureDate);
-      const missed = nobodyCame(r.stayStates);
-      const when =
-        r.status === "cancelled" || missed
-          ? null
-          : until > 0
-            ? L.arrivesIn(until)
-            : until === 0
-              ? L.arrivesToday
-              : left > 0
-                ? L.inHouse
-                : L.checkedOut;
-      const bits = [
-        channelName(r.otaName, L.direct),
-        r.otaReservationCode,
-        missed ? L.noShow : r.status === "cancelled" ? L.cancelled : L.confirmed,
-        r.balanceMinor > 0 ? L.due(money(r.balanceMinor, r.currency, locale)) : when,
-      ].filter(Boolean);
-      return {
-        id: r.id,
-        title: r.guestName,
-        inline: `${r.propertyTitle} · ${dayMonth(r.arrivalDate, locale)}–${dayMonth(r.departureDate, locale)}`,
-        subtitle: bits.join(" · "),
-        href: `/reservations/${r.id}`,
-        initials: r.guestName
-          .split(/\s+/)
-          .filter(Boolean)
-          .map((w) => w[0] ?? "")
-          .join("")
-          .slice(0, 2)
-          .toUpperCase(),
-        guestName: r.guestName,
-        propertyId: r.propertyId,
-      };
-    }),
-    properties: properties
-      .filter((p) =>
-        needle.split(/\s+/).some((w) => w.length >= 2 && p.title.toLowerCase().includes(w)),
-      )
-      .slice(0, 5)
-      .map((p) => ({
-        id: p.id,
-        title: p.title,
-        subtitle: p.state === "live" ? L.live : p.state,
-        href: `/properties/${p.id}`,
-        propertyId: p.id,
-      })),
-  };
+/** Guests by name, address, number or booking code, what they booked, and properties by title. */
+export async function findAnything(ctx: ActorCtx, typed: string): Promise<Found> {
+  const { today } = await portfolioDay(ctx);
+  const mayBook = ctx.can("booking:create");
+  const q = typed.trim().slice(0, 100);
+  if (q.length < 2)
+    return { today, guests: [], reservations: [], properties: [], conversation: null, mayBook };
+  const { crypto } = await container();
+  const repo = await guestsOf(ctx);
+  // every name is opened once, for the guests and for what they booked
+  const people = await repo.matching(q, ctx.can("booking:read_pii"));
+  const guests = await repo.latest(people, { today, limit: GUESTS });
+  const stays = new DrizzleReservationRepository(ctx.tx, ctx.orgId, crypto);
+  const { rows: reservations } = await stays.list({ q, people, limit: RESERVATIONS }, today);
+  const words = q.toLowerCase().split(/\s+/);
+  const properties = (await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list())
+    .filter((p) => words.some((w) => w.length > 1 && p.title.toLowerCase().includes(w)))
+    .slice(0, PROPERTIES);
+  const [first] = guests;
+  const talks =
+    first && ctx.can("message:read") ? await new GuestStory(ctx.tx, first.id).talks() : [];
+  const conversation = talks[0]?.threadId ?? null;
+  return { today, guests, reservations, properties, conversation, mayBook };
 }

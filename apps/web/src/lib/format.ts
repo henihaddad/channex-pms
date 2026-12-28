@@ -75,14 +75,17 @@ export function signedPercent(bps: number, locale: string): string {
 
 /**
  * Facts on one line with dots between them: "Direct · 20 Oct · OB-30FF3A". Read from right to left,
- * each keeps its own direction, or the day would join the Latin name before it.
+ * each keeps its own direction, or the day would join the Latin name before it. A fact that is such
+ * a line itself is ours and runs from the right: a browser finds no direction in it, because it
+ * looks past what is isolated, and would turn its facts around.
  */
 export function dotted(
   locale: string,
   ...parts: ReadonlyArray<string | null | undefined | false>
 ): string {
   const said = parts.filter((p): p is string => Boolean(p));
-  return (isRtl(locale) ? said.map((p) => `\u2068${p}\u2069`) : said).join(" · ");
+  const apart = (p: string) => `${p.includes("\u2068") ? "\u2067" : "\u2068"}${p}\u2069`;
+  return (isRtl(locale) ? said.map((p) => apart(p)) : said).join(" · ");
 }
 
 /** Any letter of a script that is read from right to left. */
@@ -158,6 +161,37 @@ export function dayMonth(iso: string, locale = "en"): string {
   }).format(parse(iso));
 }
 
+/** "14 Nov" this year, "14 Nov 2024" in another: a day somebody may look back on for long. */
+export function dayMonthYear(iso: string, today: string, locale = "en"): string {
+  if (iso.slice(0, 4) === today.slice(0, 4)) return dayMonth(iso, locale);
+  return new Intl.DateTimeFormat(textLocale(locale), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(parse(iso));
+}
+
+/** The same in a sentence, whose last word it may be: "11 septembre" where "11 sept." ends in a dot. */
+export function dayMonthYearInText(iso: string, today: string, locale = "en"): string {
+  const short = dayMonthYear(iso, today, locale);
+  if (!short.endsWith(".")) return short;
+  return new Intl.DateTimeFormat(textLocale(locale), {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(parse(iso));
+}
+
+/** "14 November 2024": a day on paper, which is read whenever. */
+export const fullDay = (iso: string, locale = "en"): string =>
+  new Intl.DateTimeFormat(textLocale(locale), {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(parse(iso));
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);
@@ -171,6 +205,13 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   return sameMonth
     ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
     : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
+}
+
+/** A stay of another year says which: "Fri 14 → Mon 17 Nov 2024". */
+export function stayYear(arrival: string, departure: string, today: string, locale = "en"): string {
+  const year = departure.slice(0, 4);
+  const here = year === today.slice(0, 4) && arrival.startsWith(year);
+  return here ? stay(arrival, departure, locale) : `${stay(arrival, departure, locale)} ${year}`;
 }
 
 /** Whole nights between two dates. */

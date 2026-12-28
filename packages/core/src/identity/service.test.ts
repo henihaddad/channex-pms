@@ -99,6 +99,7 @@ const totp: TotpVerifier = {
 const crypto: Crypto = {
   randomToken: (n = 32) => randomBytes(n).toString("hex"),
   sha256Hex: (s) => createHash("sha256").update(s).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `sealed:${p}`,
   open: async (s) => s.replace("sealed:", ""),
 };

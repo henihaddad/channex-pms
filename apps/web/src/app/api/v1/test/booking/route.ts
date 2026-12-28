@@ -1,4 +1,10 @@
-import { ingestProperty, LocalDate, type DomainEvent, type Id } from "@pms/core";
+import {
+  ingestProperty,
+  LocalDate,
+  type BookingRevisionPayload,
+  type DomainEvent,
+  type Id,
+} from "@pms/core";
 import {
   asSystem,
   BookingRepositoryPerCall,
@@ -21,7 +27,8 @@ interface Asked {
   arrival?: string;
   departure?: string;
   channel?: string;
-  guest?: { name: string; surname: string };
+  /** Who books, and how the channel says to reach them. */
+  guest?: BookingRevisionPayload["customer"];
   /** How many rooms alike, one by default. */
   rooms?: number;
   /** Whether the channel or the host takes the money; the host by default. */

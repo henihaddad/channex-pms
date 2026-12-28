@@ -13,6 +13,7 @@ import {
   type CombineInput,
 } from "@/server/combined";
 import { container } from "@/server/container";
+import { guestNames } from "@/server/guest-name";
 import { goTo, withPermission, type ActorCtx } from "@/server/with-permission";
 import { combineWords, type CombineWords } from "./words";
 
@@ -33,6 +34,7 @@ export const loadCombineForm = withPermission<[], CombineForm>(
 /** The result in sentences, with the names of guests who share a bed. */
 async function inWords(ctx: ActorCtx, r: CombineResult, i: CombineInput): Promise<CombineWords> {
   const t = await getTranslations({ locale: ctx.locale, namespace: "properties.combined" });
+  const { named } = await guestNames();
   const { places } = await combineForm(ctx);
   const ids = r.ok ? [...new Set(r.clashes.flatMap((c) => c.stays.map((s) => s.bookingId)))] : [];
   const guests = await new DrizzleReservationRepository(
@@ -44,7 +46,7 @@ async function inWords(ctx: ActorCtx, r: CombineResult, i: CombineInput): Promis
     r,
     i,
     new Map(places.map((p) => [p.id, p])),
-    new Map([...guests].map(([id, g]) => [id, g.short])),
+    new Map(ids.map((id) => [id, named(guests.get(id)?.short)])),
     t,
     ctx.locale,
   );

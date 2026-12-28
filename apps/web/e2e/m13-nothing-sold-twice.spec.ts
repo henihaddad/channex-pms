@@ -36,26 +36,47 @@ interface Listing {
   }[];
 }
 
+interface Stay {
+  id: string;
+  arrival: string;
+  departure: string;
+  guest: string;
+}
+
 const api = (page: Page) => {
   const get = async <T>(path: string): Promise<T> => {
     const r = await page.request.get(path);
     expect(r.status(), path).toBe(200);
     return (await r.json()) as T;
   };
+  /** Who arrives in `days` days or later, the first to come first. */
+  const coming = async (propertyId: string, days: number): Promise<Stay[]> => {
+    const from = plus(new Date().toISOString().slice(0, 10), days);
+    const q = new URLSearchParams({ propertyId, from, status: "active", limit: "100" });
+    const { reservations } = await get<{ reservations: Stay[] }>(
+      `/api/v1/reservations?${q.toString()}`,
+    );
+    return reservations.sort((a, b) => a.arrival.localeCompare(b.arrival));
+  };
+  const places = async (stay: string) =>
+    (
+      await get<{ places: { roomTypeId: string; city: string }[] }>(
+        `/api/v1/reservations/${stay}/places`,
+      )
+    ).places;
   return {
     get,
+    coming,
+    places,
+    /** The next of them for whose nights another flat in town is free, too. */
+    comingWithAWayOut: async (propertyId: string, days: number, city: string): Promise<Stay> => {
+      for (const stay of await coming(propertyId, days))
+        if ((await places(stay.id))[0]?.city === city) return stay;
+      throw new Error(`Every flat in ${city} is taken whenever somebody comes`);
+    },
     listing: async (title: string) => {
       const all = await get<{ properties: Listing[] } | Listing[]>("/api/v1/properties/inventory");
       return (Array.isArray(all) ? all : all.properties).find((p) => p.title === title)!;
-    },
-    /** Who arrives in `days` days or later, the first to come first. */
-    coming: async (propertyId: string, days: number) => {
-      const from = plus(new Date().toISOString().slice(0, 10), days);
-      const q = new URLSearchParams({ propertyId, from, status: "active", limit: "100" });
-      const { reservations } = await get<{
-        reservations: { id: string; arrival: string; departure: string; guest: string }[];
-      }>(`/api/v1/reservations?${q.toString()}`);
-      return reservations.sort((a, b) => a.arrival.localeCompare(b.arrival));
     },
     /** How many of a room type are left, night by night. */
     left: async (propertyId: string, roomTypeId: string, firstNight: string, lastNight: string) => {
@@ -74,12 +95,12 @@ const api = (page: Page) => {
 test("two channels sell the same nights: seen, moved, told, and moved back", async ({ page }) => {
   test.setTimeout(180_000);
   await openSample(page, "nora");
-  const { get, coming, listing, doubles } = api(page);
+  const { get, coming, comingWithAWayOut, places, listing, doubles } = api(page);
   expect(await doubles()).toEqual([]);
 
   // a guest who comes in a while, and a second one who books the same nights somewhere else
   const alfama = await listing("Alfama Terrace");
-  const first = (await coming(alfama.id, 7))[0]!;
+  const first = await comingWithAWayOut(alfama.id, 7, "Lisbon");
   const crossed = await page.request.post("/api/v1/test/booking", {
     data: {
       propertyId: alfama.id,
@@ -139,17 +160,18 @@ test("two channels sell the same nights: seen, moved, told, and moved back", asy
   // the way back is not offered: the other guest has the old place now
   await expect(page.getByTestId("move-back")).toHaveCount(0);
   await page.goto(onCalendar);
-  await expect(bar).toBeVisible();
+  await expect(page.getByTestId("booking-bar").first()).toBeVisible();
   await expect(crossedBars).toHaveCount(0);
+  // the calendar draws the rows on the screen, and the new place may be further down
+  const { propertyId } = await get<{ propertyId: string }>(`/api/v1/reservations/${bookingId}`);
+  await page.goto(`${onCalendar}&propertyId=${propertyId}`);
+  await expect(bar).toBeVisible();
 
   // a stay moved while its old place stays free goes back with one press
   const chiado = await listing("Chiado Loft");
   const other = (await coming(chiado.id, 7))[0]!;
-  const { places } = await get<{ places: { roomTypeId: string }[] }>(
-    `/api/v1/reservations/${other.id}/places`,
-  );
   const moved = await page.request.post(`/api/v1/reservations/${other.id}/move`, {
-    data: { propertyId: chiado.id, roomTypeId: places[0]!.roomTypeId },
+    data: { propertyId: chiado.id, roomTypeId: (await places(other.id))[0]!.roomTypeId },
   });
   expect(moved.status(), await moved.text()).toBe(200);
   await page.goto(`/reservations/${other.id}`);

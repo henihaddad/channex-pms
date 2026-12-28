@@ -29,7 +29,9 @@ type Guest = {
 };
 
 /** After these there is nothing left to confirm: the hold has ended, one way or the other. */
-const ENDED = new Set(["hold_gone", "not_available", "paid_back", "paid_waiting"]);
+const ENDED = new Set(["hold_gone", "not_available", "paid_back", "paid_waiting", "not_taken"]);
+/** Where another try leads nowhere: it would be another payment, or be refused again. */
+const NO_OTHER_TRY = new Set(["paid_waiting", "not_taken"]);
 
 /**
  * One form, one idempotency key (BE-6): a double click sends the same key twice and
@@ -98,8 +100,7 @@ export function CheckoutForm({
     return (
       <Section>
         {problemAlert}
-        {/* paid, and only the booking is missing: another try would be another payment */}
-        {state.errorCode === "paid_waiting" ? null : (
+        {NO_OTHER_TRY.has(state.errorCode) ? null : (
           <LinkButton href={propertyHref} className="self-start" data-testid="search-again">
             {labels.searchAgain}
           </LinkButton>

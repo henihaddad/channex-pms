@@ -1,6 +1,7 @@
 import { Alert, LinkButton, SubmitButton } from "@/components/ui";
 import { channelName } from "@/lib/channels";
 import { listWords } from "@/lib/nights";
+import type { GuestNames } from "@/server/guest-name";
 import type { Clash, MovedNote } from "@/server/moves";
 import { writeToGuestAction } from "../../../inbox/inbox.actions";
 import { clashNights } from "./clash-card";
@@ -13,14 +14,14 @@ type Say = (key: string, values?: Record<string, string | number>) => string;
 export function ClashNote({
   clash,
   bookingId,
-  guestFallback,
+  names,
   open,
   t,
   locale,
 }: {
   clash: Clash;
   bookingId: string;
-  guestFallback: string;
+  names: GuestNames;
   /** The stay can still go somewhere else. */
   open: boolean;
   t: Say;
@@ -32,7 +33,7 @@ export function ClashNote({
   const words = {
     place: placeName(here),
     nights: clashNights(clash.nights, locale),
-    names: listWords([...new Set(others.map((s) => s.guest?.short ?? guestFallback))], locale),
+    names: listWords([...new Set(others.map((s) => names.other(s.guest?.short)))], locale),
   };
   return (
     <Alert

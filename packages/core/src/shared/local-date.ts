@@ -52,6 +52,11 @@ export class LocalDate {
     return this.plusDays(-n);
   }
 
+  /** The same day so many months later, or the last one of a month that is shorter. */
+  plusMonths(n: number): LocalDate {
+    return new LocalDate(this.plain.add({ months: n }));
+  }
+
   /** The same day a year earlier; 29 February becomes the 28th. */
   yearBefore(): LocalDate {
     return new LocalDate(this.plain.subtract({ years: 1 }));

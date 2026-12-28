@@ -15,7 +15,7 @@ import {
   longLabel,
 } from "@/components/ui";
 import { minorToDecimal } from "@/lib/amounts";
-import { dayInText, exactMoney } from "@/lib/format";
+import { capital, dayInText, exactMoney } from "@/lib/format";
 import { headline, leftToGiveBack, whatNext, type SayMoney } from "./money-words";
 import { MoneyDesk, MoneyForm, Panel, PanelButton } from "./money-forms";
 import {
@@ -313,11 +313,9 @@ function Buttons({
   const card = pays ? m.card : null;
   const canGiveBack = rights.refund && m.back.cardMinor + m.back.handMinor > 0;
   const over = m.stay.off || m.stay.departure < m.today;
+  const reachable = m.quiet !== "channel" && m.quiet !== "forgotten";
   const mayHold =
-    rights.collect &&
-    !over &&
-    m.quiet !== "channel" &&
-    (!m.deposit || m.deposit.state === "waived");
+    rights.collect && !over && reachable && (!m.deposit || m.deposit.state === "waived");
   if (!pays && !canGiveBack && !mayHold) return null;
   // money of theirs comes before money of ours; with a kept card, charging it beats asking
   const first =
@@ -342,7 +340,7 @@ function Buttons({
               variant={first === "charge" ? "primary" : "secondary"}
               confirmVariant="primary"
               title={say("chargeTitle", { amount, card: card.label })}
-              body={say("chargeBody", { name })}
+              body={capital(say("chargeBody", { name }), locale)}
               confirmLabel={say("charge", { amount, card: card.label })}
               cancelLabel={say("notNow")}
               pendingLabel={say("charging")}
@@ -377,7 +375,7 @@ function Buttons({
             <Kbd>$</Kbd>
           </PanelButton>
         ) : null}
-        {pays && m.quiet !== "channel" && m.quiet !== "no_way_to_pay" ? (
+        {pays && reachable && m.quiet !== "no_way_to_pay" ? (
           <MoneyForm action={payLinkAction} stay={stay}>
             <SubmitButton variant="secondary" testId="get-pay-link">
               {say("link")}
@@ -534,8 +532,8 @@ function depositSentences(
       return d.willBe
         ? [
             d.open
-              ? say("deposit.say.canNow", { name })
-              : say("deposit.say.canFrom", { name, date: on(d.opensOn) }),
+              ? capital(say("deposit.say.canNow", { name }), locale)
+              : capital(say("deposit.say.canFrom", { name, date: on(d.opensOn) }), locale),
             say(d.willBe === "hold" ? "deposit.say.willHold" : "deposit.say.willCharge"),
           ]
         : [say("deposit.say.noCard")];

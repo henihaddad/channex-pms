@@ -121,7 +121,7 @@ Permissions are `resource:action`. Actions: `read`, `create`, `update`, `delete`
 | ARI | `ari:read`, `ari:update_availability`, `ari:update_rate`, `ari:update_restriction`, `ari:bulk_execute`, `ari:force_resync` |
 | Yielding | `yield_rule:read|create|update|delete`, `yield_rule:execute` |
 | Channels | `channel:read`, `channel:create`, `channel:update_settings`, `channel:update_mapping`, `channel:activate`, `channel:deactivate`, `channel:delete`, `channel:read_credentials`, `channel_account:manage` |
-| Reservations | `booking:read`, `booking:read_pii`, `booking:read_payment_instrument`, `booking:create`, `booking:modify`, `booking:cancel`, `booking:assign_unit`, `booking:check_in_out`, `booking:resolve_unmapped` |
+| Reservations | `booking:read`, `booking:read_pii`, `booking:read_payment_instrument`, `booking:create`, `booking:modify`, `booking:cancel`, `booking:assign_unit`, `booking:check_in_out`, `booking:resolve_unmapped`, `guest:erase` |
 | Access | `access_credential:read`, `access_credential:issue`, `access_credential:revoke` |
 | Operations | `turnover:read`, `turnover:read_own`, `turnover:update`, `turnover:assign`, `turnover:complete`, `unit:update_status`, `maintenance:read`, `maintenance:create`, `maintenance:update`, `maintenance:assign`, `block:manage`, `checklist:manage`, `note:create` |
 | Finance | `folio:read|update`, `charge:create`, `payment:capture`, `payment:refund`, `invoice:issue`, `tax:manage` |
@@ -142,6 +142,8 @@ Never included in any system role; granted deliberately only:
   the org enables it.
 - `impersonation:execute` — see §2.7.
 - `org:delete` / `property:delete` — irreversible, step-up auth.
+- `guest:erase` — takes everything about a person out of the records
+  ([08 §8.12](./08-operations-and-turnover.md#812-guests), GST-6): irreversible, step-up auth.
 
 ### `*_own` permissions
 
@@ -173,6 +175,7 @@ and `owner` roles safe.
 | Channel accounts / credentials | ! | ! | ○ | ○ | · | · | · | · | · | · | · | · | · |
 | Bookings (read) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ⊙ today | ⊙ | ✓ | ✓ | R⊙ limited | R aggregate |
 | Guest PII | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | ○ name only | · | · | ✓ | ✓ | · | ○ |
+| Erase a guest's data | ! | ! | ○ | ○ | · | · | · | · | · | · | · | · | · |
 | Payment instrument | ! | ! | ○ | ! | · | ! | · | · | · | · | ! | · | · |
 | Create / modify / cancel booking | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | · | · | · | · | · | · | · |
 | Assign unit, check in/out | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | · | · | · | · | · | · |
@@ -256,7 +259,8 @@ access).
 - **Step-up (`!`): the password again, for what cannot be taken back.** Three kinds of thing ask for
   it: what moves money (charging a kept card, giving money back, settling a deposit, **paying an
   owner**, changing the bank details guests pay to), what shows a secret (card details, channel
-  credentials) and what ends something (closing the organization or handing it over). They are always
+  credentials) and what ends something (closing the organization, handing it over, erasing what is on
+  file about a guest). They are always
   audited with actor, reason and IP. Asking a guest to pay, writing down cash and saving a payment
   plan need the permission to take money but not the password: nothing leaves, and all of it can be
   corrected. An operation can say so against its row (`withPermission({ stepUp })`), in both
@@ -319,7 +323,7 @@ operators to authorise.
   `org:transfer_ownership`, `billing:manage`, `impersonation:execute`,
   `channel:read_credentials`, `channel_account:manage`, `channel:delete`,
   `booking:read_payment_instrument`, `payment:capture`, `payment:refund`, `payout:execute`,
-  `property:delete`, `plugin:install`, `plugin:configure`, `access_credential:*`,
+  `property:delete`, `guest:erase`, `plugin:install`, `plugin:configure`, `access_credential:*`,
   `audit:read`.
 - **Step-up never applies to a key.** A key cannot re-enter a password, so `withPermission`
   skips the step-up check for it; what needs step-up for a person (payouts, refunds, card

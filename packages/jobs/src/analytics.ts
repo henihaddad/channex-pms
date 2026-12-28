@@ -29,6 +29,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { watchBarredGuests } from "./barred-guests.js";
 import { watchChannelReports } from "./channel-reports.js";
 import { watchDoubleBookings } from "./double-bookings.js";
 
@@ -288,6 +289,9 @@ export async function computeAlerts(
     const reports = await watchChannelReports(tx, orgId, deps.clock);
     raised += reports.raised;
     resolved += reports.resolved;
+    const unwanted = await watchBarredGuests(tx, orgId, deps);
+    raised += unwanted.raised;
+    resolved += unwanted.resolved;
     if (raised > 0) deps.log.info({ orgId, raised, resolved }, "alerts.computed");
     return { raised, resolved };
   });

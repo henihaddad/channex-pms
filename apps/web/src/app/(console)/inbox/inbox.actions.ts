@@ -33,6 +33,8 @@ import {
 import { goTo, withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem, notFound } from "@/server/errors";
+import { guestHere, type GuestHere } from "@/server/guests";
+import { firstOf } from "@/server/guest-name";
 import { draftAboutMove } from "@/server/moves";
 import { askedToStayOn, draftToStayOn } from "@/server/opportunities";
 import { isWritten, type Written } from "./written";
@@ -130,6 +132,8 @@ export interface ThreadView {
   inquiry: ReturnType<typeof parseInquiry> | null;
   /** The Airbnb request this conversation is about, with its decision buttons (spec 09 §9.8). */
   request: BookingRequestRow | null;
+  /** What is known about whoever writes, once they have booked (spec 08 §8.12). */
+  guest: GuestHere | null;
   /** The property's time zone: deadlines and snooze times read in it. */
   timeZone: string;
 }
@@ -158,6 +162,8 @@ export const loadThread = withPermission<[{ threadId: string; peek?: boolean }],
       templates: await repo.listTemplates(),
       users: await repo.users(),
       request: await repo.requestForThread(threadId),
+      guest:
+        detail.guestId && ctx.can("booking:read") ? await guestHere(ctx, detail.guestId) : null,
       inquiry:
         detail.kind === "inquiry" && system ? parseInquiry(system.body, system.sentAt) : null,
     };
@@ -723,6 +729,6 @@ export const interpolatePreview = withPermission<
   [{ body: string; guestName: string; propertyTitle: string }],
   { text: string; missing: string[] }
 >("template:read", { scope: "organization", audit: false }, async (_ctx, i) => {
-  const first = i.guestName.split(" ")[0] ?? "there";
+  const first = firstOf(i.guestName) || "there";
   return interpolate(i.body, { guest: { first_name: first }, property: { name: i.propertyTitle } });
 });

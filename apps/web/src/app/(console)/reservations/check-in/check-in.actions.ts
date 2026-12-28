@@ -13,6 +13,7 @@ import {
 } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { firstOf } from "@/server/guest-name";
 import { portfolioToday } from "@/server/portfolio-day";
 import { queueDelivery } from "@/server/inbox";
 
@@ -95,11 +96,13 @@ export const sendCheckinRemindersAction = withPermission<[FormData], void>(
         namespace: "reservations.checkin",
       });
       const threadId = await messaging.ensureThreadForBooking(b);
+      const name = firstOf(r.guestName);
       const messageId = await messaging.queueGuestMessage(threadId, {
         authorType: "staff",
         authorId: ctx.userId,
         body: t("reminderBody", {
-          name: r.guestName.split(" ")[0] ?? "",
+          name,
+          named: name ? "yes" : "no",
           property: r.propertyTitle,
           url: `${c.config.NEXT_PUBLIC_APP_URL ?? ""}/guest?token=${token}`,
         }),

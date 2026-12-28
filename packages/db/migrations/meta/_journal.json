@@ -309,6 +309,13 @@
       "when": 1798454759266,
       "tag": "0043_channel_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798465668686,
+      "tag": "0044_guests",
+      "breakpoints": true
     }
   ]
 }

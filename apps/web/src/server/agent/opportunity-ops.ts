@@ -117,7 +117,7 @@ function factsOf(o: Opportunity, guests: Map<string, GuestShortName>): Record<st
           conversationId: threadId ?? null,
           suggestedMessage: guest
             ? stayOnMessage({
-                firstName: guest.first,
+                firstName: guest.first ?? "",
                 language: guest.language,
                 nights: o.nights.length,
                 until: LocalDate.parse(o.nights.at(-1)!).plusDays(1).toString(),

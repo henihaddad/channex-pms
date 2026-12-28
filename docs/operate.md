@@ -30,7 +30,8 @@ What to watch, what runs when, and where to look when something is off.
 | `yield.evaluate`                                               | 5 min         | Price rules on the listings where something changed                                |
 | `rollups.changed`                                              | hourly, :35   | Refresh the days touched by bookings since the last hour                           |
 | `alerts.compute`                                               | hourly, :40   | Raise and close alerts from the fresh numbers                                      |
-| `statements.sweep`, `statements.autosend`, `retention.purge`   | 04:00–04:40   | Owner statements, retention                                                        |
+| `statements.sweep`, `statements.autosend`                      | 04:00, 04:30  | Owner statements                                                                   |
+| `retention.purge`                                              | 04:40         | What was kept long enough goes; guests who came in twice become one                |
 | `statements.reconcile`                                         | 04:50         | Check sent statements against their bookings                                       |
 | `reports.scheduled`                                            | hourly        | Reports by email, at six in the morning where the property is                      |
 | `payments.collect`                                             | hourly, :15   | Payments due today, reminders, deposits (9 to 20 h local)                          |

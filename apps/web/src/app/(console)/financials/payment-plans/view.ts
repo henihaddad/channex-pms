@@ -1,8 +1,8 @@
-import { getTranslations } from "next-intl/server";
 import type { PaymentPlansView } from "@pms/jobs";
 import { container } from "@/server/container";
 import { guard } from "@/server/guard";
 import { plansView } from "@/server/payment-plans";
+import { processorName } from "@/server/processor-name";
 import { withPermission } from "@/server/with-permission";
 import type { EditorView } from "./plan-editor";
 
@@ -12,14 +12,6 @@ export const loadPlans = withPermission<[], PaymentPlansView>(
   { scope: "organization", audit: false },
   (ctx) => plansView(ctx),
 );
-
-/** The card processor as people know it. */
-export async function processorName(kind: string): Promise<string> {
-  const t = await getTranslations("paymentPlans.itself");
-  if (kind === "stripe") return "Stripe";
-  if (kind === "whop") return "Whop";
-  return t(kind === "sample" ? "sample" : "test");
-}
 
 /** What the editor needs, and the plans to find the one it opens. */
 export async function editorView(): Promise<EditorView & Pick<PaymentPlansView, "plans">> {

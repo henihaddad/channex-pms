@@ -38,6 +38,8 @@ export interface StayFacts extends StayMoneyFacts {
   otaName: string | null;
   departure: string;
   guestId: string | null;
+  /** The guest was forgotten: nobody can write to them any more (GST-6). */
+  forgotten: boolean;
 }
 
 export interface PaymentRow extends Payment {
@@ -115,6 +117,7 @@ interface FactsRow {
   paidMinor: number;
   nobodyCame: boolean;
   guestId: string | null;
+  forgotten: boolean;
 }
 
 const toAttempt = (r: typeof s.paymentAttempt.$inferSelect): AttemptRow => ({
@@ -180,7 +183,8 @@ export class DrizzleGuestMoneyRepository {
             b.total_amount_minor::float8 as "totalMinor", ${unusedSql()}::float8 as "unusedMinor",
             ${roomChargesSql()}::float8 as "roomChargesMinor",
             ${otherChargesSql()}::float8 as "otherChargesMinor", ${paidSql()}::float8 as "paidMinor",
-            ${nobodyCameSql()} as "nobodyCame", b.guest_id as "guestId"
+            ${nobodyCameSql()} as "nobodyCame", b.guest_id as "guestId",
+            exists (select 1 from guest g where g.id = b.guest_id and g.erased_at is not null) as forgotten
           from booking b join property p on p.id = b.property_id where ${where}`,
     );
     if (rows.length === 0) return [];

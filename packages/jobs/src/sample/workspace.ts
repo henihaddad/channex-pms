@@ -37,6 +37,16 @@ import { samplePayouts } from "./sandbox.js";
 import { samplePhotos } from "./cover.js";
 import { BOOKING_COM, neverCame, sampleCards, sampleNoShow } from "./booking-com.js";
 import { sampleGuestMoney } from "./guest-money.js";
+import {
+  CHANGED_MIND,
+  comesAgain,
+  contacts,
+  PARTY_HOST,
+  sampleGuestRow,
+  sampleRegulars,
+  whoStays,
+  type SampleGuest,
+} from "./guests.js";
 import { NEGLECTED, NOT_ON_BOOKING, sampleOversights } from "./oversights.js";
 import { samplePriceRules } from "./price-rules.js";
 import { sampleForms, sampleTold } from "./told.js";
@@ -44,7 +54,6 @@ import {
   SAMPLE_CHECKLIST,
   SAMPLE_CONVERSATIONS,
   SAMPLE_EXPENSES,
-  SAMPLE_GUESTS,
   SAMPLE_ISSUES,
   SAMPLE_LISTINGS,
   SAMPLE_OWNERS,
@@ -145,7 +154,7 @@ interface Stay {
   departure: LocalDate;
   nightly: Record<string, number>;
   channel: (typeof CHANNELS)[number];
-  guest: (typeof SAMPLE_GUESTS)[number];
+  guest: SampleGuest;
   bookedOn: LocalDate;
   cancelled: boolean;
   /** Was to come yesterday, and never did. */
@@ -153,6 +162,9 @@ interface Stay {
   adults: number;
   children: number;
 }
+
+/** A stay before it is anybody's: only a few are somebody's from the start. */
+type Drawn = Omit<Stay, "guest"> & { guest?: SampleGuest };
 
 /** One listing with the rooms that were made for it. */
 interface Made {
@@ -170,6 +182,7 @@ interface Made {
 
 export interface SeededBooking {
   id: string;
+  guestId: string;
   roomId: string;
   channexBookingId: string;
   stay: Stay;
@@ -212,7 +225,7 @@ export async function createSampleWorkspace(
       state: "active",
     });
     await tx.execute(
-      sql`update organization set settings = jsonb_build_object('sample', true, 'payout_four_eyes_minor', 100000000) where id = ${orgId}`,
+      sql`update organization set settings = settings || jsonb_build_object('sample', true, 'payout_four_eyes_minor', 100000000) where id = ${orgId}`,
     );
     await identity.createGrant({
       id: Id.next(),
@@ -470,14 +483,14 @@ export async function createSampleWorkspace(
     }
 
     // ---- stays ---------------------------------------------------------------------------------
-    const stays: Stay[] = [];
+    const drawn: Drawn[] = [];
     // a party has the whole guesthouse for a weekend: nobody else is there
     const party = partyWeekend(today);
     for (const m of made) {
       const luck = 0.9 + rand() * 0.25;
       const whole = m.rooms.find((r) => r.whole);
       if (whole)
-        stays.push({
+        drawn.push({
           ...party,
           propertyId: m.propertyId,
           listing: m.listing,
@@ -491,7 +504,7 @@ export async function createSampleWorkspace(
             }),
           ),
           channel: CHANNELS.at(-1)!,
-          guest: SAMPLE_GUESTS.find((g) => g.surname === "Almeida")!,
+          guest: PARTY_HOST,
           bookedOn: today.minusDays(9),
           cancelled: false,
           adults: 12,
@@ -537,7 +550,7 @@ export async function createSampleWorkspace(
               nightly[n.toString()] = Math.round(
                 (soldMinor(r.baseMinor, n, rand) * (10_000 + channel.markupBps)) / 10_000,
               );
-            stays.push({
+            drawn.push({
               propertyId: m.propertyId,
               listing: m.listing,
               roomTypeId: r.roomTypeId,
@@ -547,7 +560,6 @@ export async function createSampleWorkspace(
               departure,
               nightly,
               channel,
-              guest: pick(SAMPLE_GUESTS, rand()),
               bookedOn: today.isBefore(bookedOn) ? today : bookedOn,
               cancelled: false,
               adults: Math.min(r.sleeps, 1 + Math.floor(rand() * r.sleeps)),
@@ -573,7 +585,7 @@ export async function createSampleWorkspace(
             arrival.plusDays(n),
             rand,
           );
-        stays.push({
+        drawn.push({
           propertyId: m.propertyId,
           listing: m.listing,
           roomTypeId: r.roomTypeId,
@@ -583,7 +595,6 @@ export async function createSampleWorkspace(
           departure: arrival.plusDays(nights),
           nightly,
           channel: CHANNELS[m.listing.title === NOT_ON_BOOKING ? 0 : k]!,
-          guest: pick(SAMPLE_GUESTS, rand()),
           bookedOn: arrival.minusDays(30),
           cancelled: true,
           adults: 2,
@@ -591,18 +602,24 @@ export async function createSampleWorkspace(
         });
       }
     }
-    stays.push(changedTheirMind(made[3]!, today));
-    const absent = neverCame(stays, today, (s) => s.listing.title !== NOT_ON_BOOKING);
+    drawn.push(changedTheirMind(made[3]!, today));
+    const absent = neverCame(drawn, today, (s) => s.listing.title !== NOT_ON_BOOKING);
     if (absent)
       Object.assign(absent, {
         never: true,
         channel: CHANNELS.find((c) => c.name === BOOKING_COM)!,
       } satisfies Partial<Stay>);
+    const stays: Stay[] = whoStays(drawn, seed + 1);
+    const unwanted = comesAgain(stays, today);
+    if (unwanted) unwanted.again.guest = unwanted.before.guest;
     const bookings = await insertStays(tx, deps, orgId, stays, today, nowMs, rand);
     missed = bookings.find((b) => b.stay.never);
     await sampleGuestMoney(tx, orgId, bookings, { today, nowMs, rand });
     await sampleCards(tx, orgId, bookings, { today, nowMs, by: input.userId });
     await sampleForms(tx, deps, orgId, { userId: input.userId, today, filledIn: hoursAgo(20) });
+    await sampleRegulars(tx, deps.crypto, orgId, bookings, {
+      ...{ by: input.userId, today, barred: unwanted?.before.guest ?? null },
+    });
 
     // availability = rooms minus booked nights. Counted here, not by the database: it would look
     // through the nights of every account for each of ours.
@@ -919,7 +936,7 @@ function changedTheirMind(m: Made, today: LocalDate): Stay {
       [0, 1, 2, 3].map((n) => [arrival.plusDays(n).toString(), r.baseMinor]),
     ),
     channel: CHANNELS.at(-1)!,
-    guest: SAMPLE_GUESTS.find((g) => g.surname === "Larsen")!,
+    guest: CHANGED_MIND,
     bookedOn: today.minusDays(20),
     cancelled: true,
     adults: 2,
@@ -945,12 +962,13 @@ async function insertStays(
   const visits: Array<typeof schema.stayState.$inferInsert> = [];
   const out: SeededBooking[] = [];
   const sealed = new Map<string, Promise<string>>();
-  /** The same forty guests come back: seal each name once. */
+  /** Many share a first name or a surname: seal each once. */
   const seal = (v: string): Promise<string> => {
     const hit = sealed.get(v) ?? deps.crypto.seal(v);
     sealed.set(v, hit);
     return hit;
   };
+  const reach = contacts();
   for (const [i, s] of stays.entries()) {
     const id = Id.next();
     const guestId = Id.next();
@@ -961,11 +979,7 @@ async function insertStays(
     let insertedMs = Date.parse(`${s.bookedOn.toString()}T00:00:00Z`) + minute * 60_000;
     if (insertedMs > nowMs) insertedMs = nowMs - Math.floor(rand() * 5 * 3_600_000);
     const insertedAt = new Date(insertedMs).toISOString();
-    const email = `${s.guest.name}.${s.guest.surname}.${String(i)}`
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9.]+/g, "");
+    const { lent, ...contact } = reach(s.guest, s.channel.name, i);
     const told = sampleTold(
       {
         ...{ channel: s.channel, bookedOn: s.bookedOn, arrival: s.arrival, totalMinor: total },
@@ -1007,8 +1021,7 @@ async function insertStays(
       customer: {
         name: s.guest.name,
         surname: s.guest.surname,
-        email: `${email}@guests.example`,
-        phone: `+${String(300 + (i % 90))} 555 01${String(i % 100).padStart(2, "0")}`,
+        ...contact,
         country: s.guest.country,
         language: s.guest.language,
         ...told.home,
@@ -1037,13 +1050,9 @@ async function insertStays(
       id: guestId,
       orgId,
       propertyId: s.propertyId,
-      nameEnc: await seal(s.guest.name),
-      surnameEnc: await seal(s.guest.surname),
-      emailEnc: await deps.crypto.seal(rev.customer.email!),
-      phoneEnc: await deps.crypto.seal(rev.customer.phone!),
-      country: s.guest.country,
-      language: s.guest.language,
-      dedupeHash: deps.crypto.sha256Hex(`${email}|sample`),
+      ...(await sampleGuestRow({ orgId, crypto: deps.crypto }, rev.customer, {
+        ...{ channel: s.channel.name, lent },
+      })),
       createdAt: insertedAt,
     });
     bookings.push({
@@ -1128,7 +1137,10 @@ async function insertStays(
         ...(left ? { checkedOutAt: at(s.departure, "09:10", 110) } : {}),
       });
     }
-    out.push({ id, roomId, channexBookingId, stay: s, totalMinor: total, bookedAt: insertedAt });
+    out.push({
+      ...{ id, guestId, roomId, channexBookingId },
+      ...{ stay: s, totalMinor: total, bookedAt: insertedAt },
+    });
   }
   await chunked(guests, 200, (x) => tx.insert(schema.guest).values(x));
   await chunked(bookings, 200, (x) => tx.insert(schema.booking).values(x));

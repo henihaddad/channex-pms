@@ -3,8 +3,9 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { ownBooking } from "@pms/core";
 import { Alert, Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { channelName } from "@/lib/channels";
-import { dotted, money, nightsBetween, stay as stayDates } from "@/lib/format";
+import { capital, dotted, money, nightsBetween, stay as stayDates } from "@/lib/format";
 import { listWords } from "@/lib/nights";
+import { guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import type { MoveView } from "@/server/moves";
 import { ClashCard, clashNights } from "./clash-card";
@@ -26,13 +27,14 @@ export async function generateMetadata({
   params: Params;
   searchParams: Search;
 }) {
-  const [{ id }, { room }, t] = await Promise.all([
+  const [{ id }, { room }, t, { called }] = await Promise.all([
     params,
     searchParams,
-    getTranslations("reservations"),
+    getTranslations("reservations.move"),
+    guestNames(),
   ]);
   const v = await move(id, room);
-  return { title: t("move.title", { name: v.guest?.first ?? t("guest") }) };
+  return { title: t("title", { name: called(v.guest?.first) }) };
 }
 
 /**
@@ -47,16 +49,17 @@ export default async function MovePage({
   params: Params;
   searchParams: Search;
 }) {
-  const [{ id }, { room, to }, tr, t, locale] = await Promise.all([
+  const [{ id }, { room, to }, tr, t, names, locale] = await Promise.all([
     params,
     searchParams,
     getTranslations("reservations"),
     getTranslations("reservations.move"),
+    guestNames(),
     getLocale(),
   ]);
   const v = await move(id, room);
   const { stay, nights } = v;
-  const name = v.guest?.first ?? tr("guest");
+  const name = names.called(v.guest?.first);
   const from = placeName(stay);
   const back = `/reservations/${stay.bookingId}`;
   const total = nightsBetween(stay.arrivalDate, stay.departureDate);
@@ -68,7 +71,7 @@ export default async function MovePage({
         tabs={false}
         crumb={[
           { href: "/reservations", label: tr("title") },
-          { href: back, label: v.guest?.short ?? tr("reservation") },
+          { href: back, label: names.named(v.guest?.short) },
           { label: tr("actions.move") },
         ]}
         description={
@@ -106,7 +109,7 @@ export default async function MovePage({
           clash={v.clash}
           bookingRoomId={stay.bookingRoomId}
           timezone={stay.timezone}
-          guestFallback={tr("guest")}
+          names={names}
           canMove={v.canMove}
           t={t}
           locale={locale}
@@ -135,7 +138,7 @@ export default async function MovePage({
         <>
           {left < total ? (
             <Alert tone="info" live={false} data-testid="move-staying">
-              {t("staying", { name, slept: total - left, left })}
+              {capital(t("staying", { name, slept: total - left, left }), locale)}
             </Alert>
           ) : null}
           {v.places.length === 0 ? (
@@ -176,9 +179,9 @@ async function Choice({
   from: string;
   name: string;
 }) {
-  const [t, tr, locale] = await Promise.all([
+  const [t, { other }, locale] = await Promise.all([
     getTranslations("reservations.move"),
-    getTranslations("reservations"),
+    guestNames(),
     getLocale(),
   ]);
   const { stay, clash } = v;
@@ -232,19 +235,16 @@ async function Choice({
             : others.length > 0
               ? t("effects.other", {
                   from,
-                  names: listWords(
-                    [...new Set(others.map((s) => s.guest?.first ?? tr("guest")))],
-                    locale,
-                  ),
+                  names: listWords([...new Set(others.map((s) => other(s.guest?.first)))], locale),
                 })
               : t("effects.free", { from }),
       }}
       always={[
-        t("effects.pays", { name, amount: pays }),
+        capital(t("effects.pays", { name, amount: pays }), locale),
         t("effects.follows"),
         ...(nights.from > stay.arrivalDate ? [t("effects.oldKey")] : []),
         ownBooking(stay.otaName)
-          ? t("effects.tell", { name })
+          ? capital(t("effects.tell", { name }), locale)
           : t("effects.tellOta", { name, channel, from }),
       ]}
       labels={{

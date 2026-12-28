@@ -75,6 +75,7 @@ export const NEVER_ON_A_KEY: ReadonlySet<string> = new Set([
   "payment:refund",
   "payout:execute",
   "property:delete",
+  "guest:erase",
   "plugin:install",
   "plugin:configure",
   "access_credential:read",

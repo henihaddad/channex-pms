@@ -267,56 +267,6 @@ export const SAMPLE_LISTINGS: readonly SampleListing[] = [
   },
 ];
 
-export interface SampleGuest {
-  name: string;
-  surname: string;
-  country: string;
-  language: string;
-}
-
-export const SAMPLE_GUESTS: readonly SampleGuest[] = [
-  { name: "Emma", surname: "Whitfield", country: "GB", language: "en" },
-  { name: "Lukas", surname: "Brandt", country: "DE", language: "de" },
-  { name: "Camille", surname: "Moreau", country: "FR", language: "fr" },
-  { name: "Lucía", surname: "Navarro", country: "ES", language: "es" },
-  { name: "Matteo", surname: "Ricci", country: "IT", language: "it" },
-  { name: "Sanne", surname: "de Vries", country: "NL", language: "en" },
-  { name: "Olivia", surname: "Bennett", country: "US", language: "en" },
-  { name: "Rafael", surname: "Almeida", country: "BR", language: "pt" },
-  { name: "Ingrid", surname: "Larsen", country: "NO", language: "en" },
-  { name: "Youssef", surname: "Ben Salah", country: "TN", language: "fr" },
-  { name: "Hannah", surname: "Keller", country: "CH", language: "de" },
-  { name: "Tomasz", surname: "Wójcik", country: "PL", language: "en" },
-  { name: "Aoife", surname: "Brennan", country: "IE", language: "en" },
-  { name: "Noah", surname: "Lindqvist", country: "SE", language: "en" },
-  { name: "Chloé", surname: "Lambert", country: "BE", language: "fr" },
-  { name: "Daniel", surname: "Okafor", country: "GB", language: "en" },
-  { name: "Sofía", surname: "Herrera", country: "ES", language: "es" },
-  { name: "Giulia", surname: "Conti", country: "IT", language: "it" },
-  { name: "Marcus", surname: "Hall", country: "US", language: "en" },
-  { name: "Léa", surname: "Fontaine", country: "FR", language: "fr" },
-  { name: "Jonas", surname: "Weber", country: "DE", language: "de" },
-  { name: "Inês", surname: "Carvalho", country: "PT", language: "pt" },
-  { name: "Amira", surname: "Haddad", country: "MA", language: "ar" },
-  { name: "Pieter", surname: "Janssen", country: "NL", language: "en" },
-  { name: "Charlotte", surname: "Dubois", country: "FR", language: "fr" },
-  { name: "Ethan", surname: "Clarke", country: "CA", language: "en" },
-  { name: "Katarzyna", surname: "Nowak", country: "PL", language: "en" },
-  { name: "Oliver", surname: "Hughes", country: "GB", language: "en" },
-  { name: "Freya", surname: "Nielsen", country: "DK", language: "en" },
-  { name: "Antoine", surname: "Girard", country: "FR", language: "fr" },
-  { name: "Mia", surname: "Schneider", country: "DE", language: "de" },
-  { name: "Carlos", surname: "Ortega", country: "ES", language: "es" },
-  { name: "Grace", surname: "Murphy", country: "IE", language: "en" },
-  { name: "Leonardo", surname: "Greco", country: "IT", language: "it" },
-  { name: "Beatriz", surname: "Souza", country: "BR", language: "pt" },
-  { name: "Samuel", surname: "Reid", country: "GB", language: "en" },
-  { name: "Elin", surname: "Bergström", country: "SE", language: "en" },
-  { name: "Karim", surname: "Mansour", country: "TN", language: "ar" },
-  { name: "Anna", surname: "Fischer", country: "AT", language: "de" },
-  { name: "Jack", surname: "Turner", country: "AU", language: "en" },
-];
-
 /** A conversation: who speaks, how long ago (hours before now), and what they say. */
 export interface SampleTurn {
   from: "guest" | "host";

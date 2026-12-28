@@ -17,7 +17,7 @@ import { DrizzlePaymentPlanRepository, type PaymentRow, type StayFacts, type Tx 
 import { paymentsFor } from "../sample/sandbox.js";
 import { outlook, type Outlook } from "./owing.js";
 import { guestContact, moneyRepo, type GuestMoneyDeps } from "./shared.js";
-import { mayAskForMoney } from "./write.js";
+import { neverAsked } from "./write.js";
 
 /** Money that came in from the guest, or went back to them. */
 export interface MoneyMove {
@@ -99,10 +99,11 @@ export interface StaffMoneyView extends GuestMoneyView {
   /** A message with a link to pay can go out: allowed, somebody to write to, a page that takes it. */
   canAsk: boolean;
   /**
-   * Why nobody is asked by itself: a channel that forbids it, no address, no card processor and no
-   * words on how to pay, or a host who switched the reminders off. Null when they are asked.
+   * Why nobody is asked by itself: a guest who was forgotten, a channel that forbids it, no address,
+   * no card processor and no words on how to pay, or a host who switched the reminders off. Null
+   * when they are asked.
    */
-  quiet: "channel" | "no_address" | "no_way_to_pay" | "off" | null;
+  quiet: "forgotten" | "channel" | "no_address" | "no_way_to_pay" | "off" | null;
   /** A payment is under way: its answer has not come yet. */
   underWay: boolean;
 }
@@ -245,14 +246,14 @@ export async function staffMoneyView(
   if (!r) return null;
   const { stay, payments, plans, ahead, view } = r;
   const repo = moneyRepo(tx, orgId);
-  const mayAsk = mayAskForMoney(stay);
+  const never = neverAsked(stay);
   const payable = view.online !== null || view.howToPay !== null;
   const reachable =
     providerCode(stay.otaName) !== "direct" ||
     (await guestContact(deps, tx, stay.guestId)).email !== null;
   const left = refundable(payments);
   const agreed = stay.agreed.some((i) => i.state !== "cancelled");
-  const plan = agreed || !mayAsk ? null : await plans.for({ ...stay, channel: stay.otaName });
+  const plan = agreed || never ? null : await plans.for({ ...stay, channel: stay.otaName });
   return {
     ...view,
     bookingId,
@@ -268,16 +269,10 @@ export async function staffMoneyView(
     },
     agreed,
     plan: plan && { id: plan.id, name: plan.name },
-    canAsk: mayAsk && payable && reachable,
-    quiet: !mayAsk
-      ? "channel"
-      : !payable
-        ? "no_way_to_pay"
-        : !reachable
-          ? "no_address"
-          : ahead.write
-            ? null
-            : "off",
+    canAsk: !never && payable && reachable,
+    quiet:
+      never ??
+      (!payable ? "no_way_to_pay" : !reachable ? "no_address" : ahead.write ? null : "off"),
     underWay: (await repo.openAttempts({ bookingId })).length > 0,
   };
 }

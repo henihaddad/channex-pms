@@ -105,7 +105,7 @@
     "palette": {
       "placeholder": "Rechercher un voyageur, une réservation, un logement, ou taper une page…",
       "empty": "Aucun résultat. Essayez le nom d’un voyageur, un code de réservation ou une page.",
-      "reservations": "Voyageurs et réservations",
+      "reservations": "Réservations",
       "properties": "Logements",
       "pages": "Aller à",
       "actions": "Actions",
@@ -119,16 +119,13 @@
         "cancelled": "annulée",
         "due": "{amount} dû",
         "direct": "Direct",
-        "live": "En ligne",
         "noShow": "non présenté"
       },
       "keys": "déplacer · ouvrir · fermer",
       "replyTo": "Répondre à {name}",
-      "replySub": "Boîte · sa conversation",
+      "replySub": "Boîte · votre dernière conversation",
       "newFor": "Nouvelle réservation pour {name}",
       "newForSub": "Préremplir le voyageur",
-      "block": "Bloquer des nuits…",
-      "blockSub": "Choisir un logement et des dates",
       "calendarOf": "Calendrier · {property}",
       "calendarOfSub": "Aller à la nuit",
       "try": "Essayez :",
@@ -141,7 +138,8 @@
       "example2": "price alfama",
       "example3": "> switch to french",
       "priceCmd": "Prix · {property}",
-      "priceCmdSub": "Prix et disponibilité de ce logement"
+      "priceCmdSub": "Prix et disponibilité de ce logement",
+      "guests": "Voyageurs"
     },
     "importAirbnb": "Importer depuis Airbnb",
     "blockNights": "Bloquer des nuits…",
@@ -360,7 +358,9 @@
           "bookings_taken_elsewhere": "Un autre logiciel reçoit avant nous les réservations de {n} logements",
           "no_show_not_told": "{n} non-présentations inconnues du canal",
           "channel_not_told": "{n} demandes non prises en compte par un canal",
-          "card_not_replaced": "{n} réservations sans carte valable"
+          "card_not_replaced": "{n} réservations sans carte valable",
+          "barred_guest_booked": "{n} voyageurs à ne plus accueillir ont réservé",
+          "barred_guest_refused": "{n} voyageurs à ne plus accueillir ont voulu réserver"
         },
         "giveBack": "Rendre {amount} à un voyageur",
         "giveBackMore": "{n, plural, one {# voyageur attend} other {# voyageurs attendent}} un remboursement",
@@ -1781,7 +1781,8 @@
           "channel": "{channel} interdit de demander de l’argent à ses voyageurs en dehors de sa plateforme. Passez par {channel}.",
           "no_address": "Aucune adresse e-mail : impossible d’écrire. Envoyez le lien vous-même ou encaissez sur place.",
           "no_way_to_pay": "Les voyageurs ne peuvent pas encore payer à distance : aucun prestataire de paiement n’est connecté et rien n’explique comment payer autrement.",
-          "off": "Les rappels sont désactivés : c’est à vous de demander."
+          "off": "Les rappels sont désactivés : c’est à vous de demander.",
+          "forgotten": "Les données de ce voyageur ont été effacées : il n’y a plus personne à qui écrire. Encaissez le montant ici."
         },
         "payout": {
           "bank_transfer": "Le versement arrive par virement bancaire.",
@@ -1809,7 +1810,8 @@
         "deposit_early": "Le voyageur ne peut pas encore laisser la caution.",
         "nothing_due": "Il n’y a rien à payer.",
         "not_allowed": "Airbnb ne le permet pas : ses voyageurs ne paient que par Airbnb.",
-        "no_way_to_write": "Aucune adresse e-mail. Copiez le lien et envoyez-le autrement."
+        "no_way_to_write": "Aucune adresse e-mail. Copiez le lien et envoyez-le autrement.",
+        "forgotten": "Les données de ce voyageur ont été effacées : il n’y a plus personne à qui écrire."
       },
       "list": {
         "title": "Paiements",
@@ -2077,9 +2079,9 @@
       "otaNote": "{channel} a vendu ce séjour : les dates et le prix se changent là-bas. OTAbridge suit dès que le canal confirme.",
       "cancelledNote": "Cette réservation est annulée.",
       "otaCancel": "Annulez-la sur {channel} ; la réservation suit ici.",
-      "overNote": "Ce séjour est terminé : ses nuits et son prix sont dans les comptes. Vous pouvez encore enregistrer un paiement, rembourser ou écrire au voyageur.",
+      "overNote": "Ce séjour est terminé : ses nuits et son prix sont dans les comptes. {reach, select, no {Vous pouvez encore enregistrer un paiement ou rembourser.} other {Vous pouvez encore enregistrer un paiement, rembourser ou écrire au voyageur.}}",
       "nightsOver": "La dernière nuit est passée : il n’y a plus rien à déplacer ni à annuler. Si le voyageur reste plus longtemps, modifiez les dates.",
-      "nobodyCame": "Personne n’est venu : il n’y a plus rien à déplacer ni à annuler. Vous pouvez encore enregistrer un paiement, rembourser ou écrire au voyageur."
+      "nobodyCame": "Personne n’est venu : il n’y a plus rien à déplacer ni à annuler. {reach, select, no {Vous pouvez encore enregistrer un paiement ou rembourser.} other {Vous pouvez encore enregistrer un paiement, rembourser ou écrire au voyageur.}}"
     },
     "tl": {
       "booked": "Réservée",
@@ -2164,9 +2166,8 @@
       "guest": "2 · Voyageur",
       "fullName": "Nom complet",
       "fullNameHint": "Tapez pour retrouver un voyageur déjà venu",
-      "returning": "Voyageur fidèle · {n} avant",
+      "returning": "Voyageur déjà connu",
       "returningList": "Voyageurs déjà venus",
-      "stays": "{n, plural, one {# séjour} other {# séjours}}",
       "email": "E-mail",
       "phone": "Téléphone",
       "language": "Langue",
@@ -2215,7 +2216,9 @@
       "stillOpen": "Reste à payer",
       "expectedAt": "Arrivée vers",
       "askedFor": "Demandes",
-      "askedForHint": "Un lit bébé, une chambre calme… une par ligne"
+      "askedForHint": "Un lit bébé, une chambre calme… une par ligne",
+      "unwanted": "À ne plus accueillir",
+      "createAnyway": "Créer quand même"
     },
     "checkin": {
       "title": "Enregistrement en ligne",
@@ -2281,7 +2284,7 @@
         "export": "Export des déclarations",
         "exportValue": "Un CSV des voyageurs nommés pour les sept prochains jours ; la déclaration SEF ou Alloggiati n’est pas connectée."
       },
-      "reminderBody": "Bonjour {name}, avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}",
+      "reminderBody": "{named, select, no {Bonjour,} other {Bonjour {name},}} avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}",
       "expectedOn": "{day}, vers {time}",
       "asksFor": "Demande : {list}"
     },
@@ -2310,7 +2313,8 @@
         "expectedAt": "Écrivez une heure, par exemple 21:30, ou laissez vide."
       },
       "fee": "Saisissez un montant entre 0 et {most}.",
-      "stayOver": "Ce séjour est terminé : ses dates ne changent plus."
+      "stayOver": "Ce séjour est terminé : ses dates ne changent plus.",
+      "notWanted": "Vous ne vouliez plus accueillir ce voyageur. Rien n’est encore réservé."
     },
     "sellReasons": {
       "departure_before_arrival": "Le départ doit être après l’arrivée.",
@@ -2322,54 +2326,6 @@
       "no_rate": "Aucun prix n’est défini pour le {dates}.",
       "stop_sell": "Les ventes sont arrêtées le {dates}.",
       "no_availability": "Aucune chambre n’est libre le {dates}."
-    },
-    "guestsPage": {
-      "title": "Voyageurs",
-      "kpi": {
-        "guests": "Voyageurs",
-        "guestsHint": "depuis vos débuts",
-        "returning": "Revenus au moins une fois",
-        "directAfterOta": "Réservé en direct après un séjour via un canal",
-        "directAfterOtaHint": "aucune commission sur ces séjours",
-        "consent": "Consentement marketing"
-      },
-      "pills": {
-        "all": "Tous",
-        "returning": "Fidèles",
-        "emailable": "Joignables par e-mail",
-        "flagged": "Signalés"
-      },
-      "search": "Nom ou pays",
-      "export": "Exporter",
-      "col": {
-        "guest": "Voyageur",
-        "stays": "Séjours",
-        "properties": "Hébergements",
-        "value": "Valeur cumulée",
-        "status": "Maintenant",
-        "via": "Réservé via"
-      },
-      "contact": {
-        "both": "e-mail et téléphone enregistrés",
-        "email": "e-mail enregistré",
-        "phone": "téléphone enregistré",
-        "none": "aucun contact"
-      },
-      "speaks": "parle {language}",
-      "status": {
-        "inHouse": "Sur place",
-        "arrives": "Arrive le {date}",
-        "note": "Note : {note}"
-      },
-      "empty": "Aucun voyageur ne correspond.",
-      "showing": "{shown, number} sur {total, number}",
-      "loadMore": "Afficher plus",
-      "winBack": {
-        "title": "Les faire revenir en direct",
-        "lead": "Les voyageurs venus par Airbnb ou Booking.com qui ont accepté les nouvelles peuvent recevoir un e-mail après leur départ avec une offre de réservation directe. À configurer dans Automatisation ; cette page montre seulement qui serait concerné.",
-        "open": "Ouvrir Automatisation",
-        "audience": "{n, plural, =0 {Personne à joindre pour l’instant} one {# voyageur concerné} other {# voyageurs concernés}}"
-      }
     },
     "move": {
       "title": "Déplacer le séjour de {name}",
@@ -3143,7 +3099,7 @@
     "warnUnanswered": "Votre livret ne répond pas encore à ceci. Écrivez-le une fois et la question ne revient plus.",
     "warnUnrecognised": "Impossible de déterminer la question : ceci n’est qu’un début.",
     "draftGuideLink": "Ouvrir le livret",
-    "draftGreeting": "Bonjour {name},",
+    "draftGreeting": "{named, select, no {Bonjour,} other {Bonjour {name},}}",
     "draftClosing": "Dites-moi si vous avez besoin d’autre chose.",
     "filters": "Filtres",
     "threadTools": "Clore, reporter, étiqueter",
@@ -3243,8 +3199,8 @@
       "statusReplied": "Répondu",
       "draftTitle": "Votre réponse · un point de départ, à relire avant publication",
       "post": "Publier sur {channel}",
-      "draftGood": "Merci {name}, ce fut un plaisir de vous accueillir à {property}. Au plaisir de vous revoir ; en réservant sur notre site, vous avez le meilleur prix.",
-      "draftBad": "Merci pour votre retour, {name}. Nous sommes désolés qu’une partie de votre séjour à {property} n’ait pas été à la hauteur ; nous avons regardé ce que vous décrivez pour que le prochain client ne le rencontre pas.",
+      "draftGood": "{named, select, no {Merci} other {Merci {name}}}, ce fut un plaisir de vous accueillir à {property}. Au plaisir de vous revoir.",
+      "draftBad": "{named, select, no {Merci pour votre retour.} other {Merci pour votre retour, {name}.}} Nous sommes désolés qu’une partie de votre séjour à {property} n’ait pas été à la hauteur ; nous avons regardé ce que vous décrivez pour que le prochain voyageur ne le rencontre pas.",
       "requestsTitle": "Demandes d’avis",
       "requestsBody": "Envoyées après le départ par le canal de réservation du voyageur, par votre règle après départ.",
       "requestsRule": "{rule} · {when}",
@@ -3699,7 +3655,9 @@
       "bookings_taken_elsewhere": "Un autre logiciel reçoit les réservations avant nous",
       "no_show_not_told": "Non-présentation non signalée au canal",
       "channel_not_told": "Non pris en compte par le canal",
-      "card_not_replaced": "Pas d’autre carte du voyageur"
+      "card_not_replaced": "Pas d’autre carte du voyageur",
+      "barred_guest_booked": "Réservation d’un voyageur à ne plus accueillir",
+      "barred_guest_refused": "Réservation refusée sur votre page"
     },
     "actionedOf": "traitées",
     "text": {
@@ -3766,6 +3724,14 @@
       "card_not_replaced": {
         "title": "Aucune autre carte reçue pour une réservation : {stay}",
         "detail": "{channel} en a demandé une au voyageur et le délai est passé. Sur la réservation, vous pouvez annuler à cause de la carte ou patienter encore."
+      },
+      "barred_guest_booked": {
+        "title": "{by, select, name {Réservation au nom d’un voyageur à ne plus accueillir : {stay}} other {Un voyageur à ne plus accueillir a réservé : {stay}}}",
+        "detail": "{by, select, name {C’est peut-être quelqu’un d’autre. Comparez les deux sur la réservation.} other {La réservation rappelle la raison et ce que vous pouvez faire.}}"
+      },
+      "barred_guest_refused": {
+        "title": "Un voyageur à ne plus accueillir a voulu réserver : {stay}",
+        "detail": "Sur votre propre page de réservation, le {on}. La réservation a été refusée et rien n’a été débité ; ce voyageur vous écrira peut-être."
       }
     }
   },
@@ -3909,7 +3875,8 @@
       "guest_required": "Indiquez qui séjourne (prénom, nom et e-mail), puis confirmez à nouveau.",
       "payment_required": "Saisissez votre carte pour confirmer la réservation. Rien n’a été débité.",
       "paid_back": "Le logement a été pris pendant votre paiement. Votre argent est en route vers votre carte.",
-      "paid_waiting": "Votre paiement est arrivé, mais nous n’avons pas encore pu terminer la réservation. Nous confirmons par e-mail dans quelques minutes ; ne payez pas une seconde fois."
+      "paid_waiting": "Votre paiement est arrivé, mais nous n’avons pas encore pu terminer la réservation. Nous confirmons par e-mail dans quelques minutes ; ne payez pas une seconde fois.",
+      "not_taken": "Nous ne pouvons pas prendre cette réservation en ligne et rien ne vous a été débité. Contactez-nous directement."
     },
     "whoIsStaying": "1 · Qui séjourne",
     "emailHint": "La confirmation et votre espace séjour arrivent ici",
@@ -5935,5 +5902,379 @@
       "addProperty": "Ajouter un hébergement"
     },
     "emptyColumns": "Rien à montrer pour ces jours : {columns}."
+  },
+  "guests": {
+    "title": "Voyageurs",
+    "export": "Exporter",
+    "erased": "Les données du voyageur sont effacées. {n, plural, =0 {} one {Sa réservation reste dans vos comptes, sans nom.} other {Ses # réservations restent dans vos comptes, sans nom.}}",
+    "number": "{n, number}",
+    "tiles": {
+      "all": "Voyageurs",
+      "since": "depuis vos débuts",
+      "returning": "Revenus au moins une fois",
+      "share": "{share} de tous les voyageurs",
+      "direct": "En direct après un séjour via un canal",
+      "directHint": "aucune commission sur ces séjours",
+      "news": "Veulent de vos nouvelles",
+      "newsHint": "ont dit oui, et vous avez leur propre adresse"
+    },
+    "pills": {
+      "all": "Tous",
+      "returning": "Fidèles",
+      "news": "Veulent des nouvelles",
+      "noted": "Avec une note",
+      "barred": "À ne plus accueillir"
+    },
+    "search": "Nom, e-mail, téléphone ou code de réservation",
+    "searchGo": "Rechercher",
+    "sort": "Trier par",
+    "sorts": {
+      "latest": "Réservation la plus récente d’abord",
+      "stays": "Le plus de séjours d’abord",
+      "nights": "Le plus de nuits d’abord"
+    },
+    "doubles": "{n, plural, one {Un voyageur figure peut-être deux fois ici.} other {# voyageurs figurent peut-être deux fois ici.}}",
+    "doublesLook": "Comparer",
+    "nobody": {
+      "title": "Aucun voyageur pour l’instant",
+      "hint": "Toute personne qui réserve apparaît ici d’elle-même, quel que soit le canal."
+    },
+    "none": {
+      "title": "Aucun voyageur trouvé",
+      "hint": "Essayez un autre nom, une partie de l’adresse e-mail ou du numéro, ou un code de réservation.",
+      "clear": "Afficher tous les voyageurs"
+    },
+    "col": {
+      "guest": "Voyageur",
+      "stays": "Séjours",
+      "when": "Dernier ou prochain séjour",
+      "worth": "Valeur des séjours",
+      "via": "Réservé via"
+    },
+    "showing": "{shown, number} sur {total, number}",
+    "more": "Afficher plus",
+    "winBack": {
+      "title": "Les faire revenir en direct",
+      "lead": "Les voyageurs venus par un canal qui ont accepté vos nouvelles peuvent recevoir un e-mail après leur départ avec une offre de réservation directe. À configurer dans Automatisation ; cette page montre seulement qui serait concerné.",
+      "open": "Ouvrir Automatisation",
+      "audience": "{n, plural, =0 {Personne à joindre pour l’instant} one {# voyageur concerné} other {# voyageurs concernés}}"
+    },
+    "barred": "À ne plus accueillir",
+    "note": "Note : {note}",
+    "andMore": "{places} et {n, plural, one {# autre} other {# autres}}",
+    "direct": "Direct",
+    "nights": "{n, plural, =0 {aucune nuit} one {# nuit} other {# nuits}}",
+    "stays": "{n, plural, =0 {aucun séjour} one {# séjour} other {# séjours}}",
+    "nameless": "Voyageur sans nom",
+    "when": {
+      "here": "Sur place",
+      "arrives": "Arrive le {date}",
+      "last": "Dernier départ le {date}",
+      "never": "Pas encore de réservation",
+      "cancelled": "Annulé avant la venue",
+      "missed": "Non-présentation"
+    },
+    "speaks": "parle {language}",
+    "one": {
+      "kind": "Voyageur",
+      "erased": "Les données de ce voyageur ont été effacées le {date}. Les séjours restent dans vos comptes, sans nom.",
+      "since": "premier séjour le {date}",
+      "openTalk": "Ouvrir la conversation",
+      "book": "Réserver un séjour",
+      "toCome": "{n, number} à venir",
+      "cancelled": "{n, plural, one {# annulé} other {# annulés}}",
+      "noShows": "{n, plural, one {# non-présentation} other {# non-présentations}}",
+      "each": "environ {amount} par séjour",
+      "until": "Sur place jusqu’au",
+      "arrives": "Prochaine arrivée",
+      "last": "Dernier départ",
+      "notYet": "Aucun",
+      "directSince": "a réservé en direct après un canal",
+      "rating": "Note : {rating, number} sur 5",
+      "stays": "Séjours",
+      "noStays": "Aucun séjour",
+      "noStaysHint": "Ce voyageur vous a seulement écrit jusqu’ici.",
+      "bookedAs": "Réservé au nom de {name}",
+      "asked": "Demandé : {text}",
+      "room": "{n, plural, one {chambre {name}} other {chambres {name}}}",
+      "erasedTalk": "Ce qui a été écrit avant le {date} a été effacé avec les données de ce voyageur."
+    },
+    "split": {
+      "done": "Les séjours choisis ont maintenant leur propre fiche.",
+      "see": "L’ouvrir",
+      "open": "Certains séjours sont ceux d’une autre personne",
+      "hint": "Choisissez les séjours de l’autre personne. Ils auront leur propre fiche, et les deux ne seront plus confondues.",
+      "go": "Séparer",
+      "going": "Séparation…",
+      "notAll": "Laissez au moins un séjour ici.",
+      "chooseSome": "Choisissez une partie des séjours, mais pas tous."
+    },
+    "bar": {
+      "title": "Ne plus accueillir",
+      "lead": "Pour un voyageur dont vous ne voulez plus. Une alerte vous prévient dès qu’il réserve de nouveau, et votre propre page de réservation ne l’accepte pas.",
+      "open": "Ne plus accueillir ce voyageur",
+      "why": "Pour quelle raison ?",
+      "whyHint": "Votre équipe le lira avant de décider. Tenez-vous aux faits : un voyageur peut demander tout ce que vous conservez à son sujet.",
+      "whyMissing": "Indiquez la raison : dans un an, personne ne s’en souviendra.",
+      "go": "Ne plus accueillir",
+      "going": "Enregistrement…",
+      "save": "Enregistrer la raison",
+      "saved": "Enregistré. Une alerte vous préviendra si ce voyageur réserve de nouveau.",
+      "change": "Modifier la raison",
+      "saidBy": "Décision de {name}, le {date}",
+      "since": "Depuis le {date}",
+      "coming": "{n, plural, one {Un séjour est encore à venir :} other {# séjours sont encore à venir :}}",
+      "comingHint": "Si vous ne voulez pas l’accueillir, annulez là où la réservation a été faite. Un canal peut vous facturer l’annulation : lisez d’abord ses règles.",
+      "elsewhere": "Comment éviter son retour",
+      "ownPage": "Votre propre page de réservation ne l’accepte pas. Elle ne donne pas de raison, et une alerte vous signale la tentative.",
+      "airbnb": "Airbnb : ouvrez son profil et bloquez-le. Il ne pourra plus ni réserver vos annonces ni vous écrire.",
+      "bookingNow": "Booking.com : dans l’extranet, ouvrez la réservation {code}, signalez un mauvais comportement et choisissez de bloquer le voyageur. C’est possible jusqu’au {until}.",
+      "bookingLater": "Booking.com : du {from} au {until}, vous pourrez signaler un mauvais comportement sur la réservation {code} dans l’extranet et y bloquer le voyageur.",
+      "bookingOver": "Booking.com : un voyageur peut être bloqué jusqu’à sept jours après le départ. Pour la réservation {code}, c’était le {until} ; il faut donc attendre une prochaine réservation.",
+      "explained": "L’explication de {channel}",
+      "welcome": "L’accueillir de nouveau",
+      "welcomeTitle": "Accueillir de nouveau {name} ?",
+      "welcomeBody": "La raison est supprimée, il n’y a plus d’alerte et votre propre page accepte de nouveau ses réservations.",
+      "keep": "Ne rien changer"
+    },
+    "same": {
+      "maybe": "Peut-être la même personne",
+      "by": {
+        "email": "Même adresse e-mail",
+        "phone": "Même numéro de téléphone",
+        "name": "Même nom"
+      },
+      "same": "Même personne",
+      "different": "Deux personnes",
+      "undo": "Annuler",
+      "saying": "Enregistrement…",
+      "find": "Certains de ses séjours manquent ici",
+      "findHint": "Cherchez le nom utilisé pour réserver. Une fois les deux fiches réunies, tous les séjours, notes et messages figurent sur cette page.",
+      "finding": "Recherche…",
+      "gone": "L’une des deux fiches n’existe plus. Rechargez la page.",
+      "joined": "Fiches réunies. Les séjours de {name} sont maintenant au même endroit.",
+      "apart": "Fiches laissées séparées. Nous ne poserons plus la question.",
+      "undone": "C’est annulé."
+    },
+    "reach": {
+      "title": "Contact",
+      "show": "Afficher (journalisé)",
+      "showing": "Ouverture…",
+      "none": "Ni adresse e-mail ni numéro de téléphone.",
+      "lent": "Prêté par le canal pour un séjour ; ne fonctionne plus ensuite.",
+      "onFile": "Enregistré. Votre rôle ne montre pas les coordonnées.",
+      "nothing": "Ni adresse e-mail ni numéro de téléphone.",
+      "refused": "Ne veut plus de vos nouvelles depuis le {date}.",
+      "agreed": "A accepté vos nouvelles le {date}.",
+      "neverAsked": "N’a jamais accepté de nouvelles : écrivez seulement au sujet de ses séjours.",
+      "noAddress": "Mais aucune adresse personnelle n’est enregistrée.",
+      "again": "Annuler",
+      "stop": "Ne veut plus de nouvelles"
+    },
+    "data": {
+      "title": "Ses données",
+      "whileBarred": "Conservées tant que vous ne voulez plus l’accueillir.",
+      "until": "Conservées jusqu’au {date}, puis effacées automatiquement.",
+      "tonight": "Effacées automatiquement cette nuit.",
+      "byHand": "Conservées jusqu’à ce que quelqu’un les efface ici.",
+      "undecided": "Conservées : personne n’a encore décidé pour combien de temps. Cela se règle dans Paramètres › Organisation.",
+      "copy": "Copie de ses données",
+      "erase": "Effacer ses données",
+      "whoErases": "Seul le propriétaire de l’organisation ou un administrateur peut les effacer."
+    },
+    "notes": {
+      "title": "Notes",
+      "add": "Écrire une note sur ce voyageur",
+      "save": "Ajouter la note",
+      "onStay": "sur {place}, {date}",
+      "remove": "Supprimer",
+      "removeTitle": "Supprimer cette note ?",
+      "removeConfirm": "Supprimer la note",
+      "removeNamed": "Supprimer la note : {note}",
+      "keep": "La garder"
+    },
+    "reviews": {
+      "title": "Avis",
+      "hidden": "Masqué sur Airbnb tant que vous n’avez pas évalué le voyageur.",
+      "noWords": "Une note sans commentaire.",
+      "answer": "Votre réponse",
+      "erased": "Le texte a été effacé avec les données de ce voyageur. La note compte toujours."
+    },
+    "talks": {
+      "title": "Conversations",
+      "last": "dernier message le {date}",
+      "empty": "aucun message",
+      "unread": "{n, plural, one {# non lu} other {# non lus}}"
+    },
+    "here": {
+      "guest": "Vous ne vouliez plus accueillir {name}",
+      "email": "Même adresse e-mail que {name}, que vous ne vouliez plus accueillir",
+      "phone": "Même numéro que {name}, que vous ne vouliez plus accueillir",
+      "name": "C’est peut-être {name}, que vous ne vouliez plus accueillir",
+      "comesThere": "{channel} a vendu ce séjour, qui reste valable tant que personne ne l’annule là-bas. L’annulation peut vous être facturée : lisez d’abord les règles de {channel}.",
+      "comesDirect": "La réservation reste valable tant que vous ne l’annulez pas.",
+      "see": "Ouvrir la fiche du voyageur"
+    },
+    "pile": {
+      "title": "Deux fois la même personne ?",
+      "lead": "Ces voyageurs ont en commun une adresse, un numéro ou leur nom complet, mais cela ne suffit pas pour en être sûr. À vous de trancher, paire par paire ; vous pourrez revenir en arrière.",
+      "crumb": "En double",
+      "empty": "Aucun doublon",
+      "emptyHint": "Les voyageurs qui sont peut-être la même personne apparaissent ici.",
+      "back": "Retour aux voyageurs"
+    },
+    "erase": {
+      "crumb": "Effacer",
+      "title": "Effacer les données de {name}",
+      "lead": "Pour un voyageur qui demande à être oublié. Rien ne pourra être rétabli : lisez d’abord ce qui disparaît et ce qui reste.",
+      "needed": {
+        "to_come": "Un séjour est à venir ou en cours. Effacez les données après le départ, ou annulez d’abord le séjour.",
+        "deposit": "Vous détenez encore sa caution. Rendez-la ou soldez-la d’abord.",
+        "owes": "Ce voyageur vous doit encore de l’argent. Une fois ses données effacées, personne ne pourra plus le lui réclamer.",
+        "owed": "Vous lui devez encore de l’argent. Rendez-le d’abord : ensuite, personne ne saura comment le joindre."
+      },
+      "neededNow": "Rien n’a été effacé. Ces données sont de nouveau nécessaires depuis l’ouverture de la page ; rechargez-la pour voir pourquoi.",
+      "goesTitle": "Ce qui est effacé",
+      "goes": {
+        "who": "Nom, adresse e-mail, téléphone et langue, {n, plural, =0 {tels qu’enregistrés} one {sur # réservation} other {sur # réservations}}",
+        "messages": "{n, plural, one {# message} other {# messages}} : ce que le voyageur a écrit et vos réponses",
+        "files": "{n, plural, one {# fichier} other {# fichiers}} de la conversation",
+        "told": "Ses demandes et son adresse, sur {n, plural, one {# réservation} other {# réservations}}",
+        "arrivalForms": "{n, plural, one {# fiche d’arrivée} other {# fiches d’arrivée}}",
+        "reviews": "Le texte {n, plural, one {d’un avis} other {de # avis}} et vos réponses ; les notes chiffrées restent",
+        "notes": "{n, plural, one {# note} other {# notes}} de votre équipe",
+        "cards": "{n, plural, one {# carte} other {# cartes}} : les derniers chiffres et la date d’expiration"
+      },
+      "staysTitle": "Ce qui reste, et pourquoi",
+      "stays": {
+        "bookings": "{n, plural, =0 {Les réservations} one {# réservation} other {# réservations}} sans nom : dates, lieu, prix, code de réservation et pays du voyageur. Votre comptabilité et vos statistiques en ont besoin",
+        "payments": "{n, plural, one {# paiement} other {# paiements}} : montant, date et moyen",
+        "invoices": "{n, plural, one {# facture} other {# factures}} : la loi vous demande de les conserver des années",
+        "statements": "{n, plural, one {# relevé de propriétaire} other {# relevés de propriétaire}}, dont les lignes diront désormais « Voyageur ». Ce qui est déjà envoyé garde le prénom"
+      },
+      "elsewhereTitle": "Qui d’autre détient ces données",
+      "elsewhere": {
+        "channels": "Une copie reste chez {names} : le voyageur doit s’y adresser",
+        "processors": "{names} : les paiements et la carte, conservés selon ses propres règles",
+        "sent": "Les e-mails envoyés, les listes téléchargées et les logiciels connectés : rien ici ne peut y toucher",
+        "words": "Un nom saisi ailleurs, par exemple sur une réparation ou une ligne de facture : vérifiez vous-même"
+      },
+      "goTitle": "Effacer définitivement",
+      "barred": "Vous ne vouliez plus accueillir ce voyageur. Une fois ses données effacées, rien ne pourra vous prévenir de son retour.",
+      "export": "Un export de tout votre compte attend d’être téléchargé et contient ce voyageur. Il est retiré ; vous pourrez en demander un autre.",
+      "copyFirst": "Si le voyageur veut aussi une copie de ses données, faites-la d’abord : ensuite, il n’y aura plus rien à copier.",
+      "go": "Effacer définitivement",
+      "going": "Effacement…",
+      "sure": "Effacer définitivement les données de {name} ?",
+      "sureBody": "Personne ne pourra les rétablir.",
+      "keep": "Garder les données",
+      "back": "Retour au voyageur"
+    },
+    "copy": {
+      "crumb": "Copie des données",
+      "title": "Tout ce qui est enregistré sur {name}",
+      "lead": "Pour un voyageur qui demande ce que vous conservez. Imprimez la page ou enregistrez-la en PDF ; le fichier est destiné à un logiciel.",
+      "file": "Télécharger le fichier",
+      "print": "Imprimer ou enregistrer en PDF",
+      "withNotes": "Avec nos notes",
+      "withoutNotes": "Sans nos notes",
+      "language": "Langue de la copie",
+      "read": "Relisez avant d’envoyer. Un message ou une note peut nommer quelqu’un d’autre, et ce passage ne regarde pas le voyageur.",
+      "leftOut": "Les notes de l’équipe, les étiquettes et la raison de ne plus l’accueillir sont retirées. Le voyageur peut aussi les demander : ne les retirez que si elles révèlent quelque chose sur quelqu’un d’autre."
+    },
+    "paper": {
+      "title": "Ce que nous conservons à votre sujet",
+      "you": "Vous",
+      "email": "Adresse e-mail",
+      "phone": "Téléphone",
+      "country": "Pays",
+      "language": "Langue",
+      "newsYes": "Vous avez accepté nos nouvelles : {date}.",
+      "newsNo": "Vous avez demandé à ne plus recevoir de nouvelles : {date}.",
+      "notWelcome": "Depuis le {date}, nous avons décidé de ne plus vous accueillir.",
+      "stays": "{n, plural, one {Votre séjour} other {Vos # séjours}}",
+      "from": "du {arrival} au {departure}",
+      "reference": "Code de réservation",
+      "channel": "Réservé via",
+      "direct": "Direct",
+      "state": "État",
+      "states": {
+        "cancelled": "annulé",
+        "no_show": "non-présentation"
+      },
+      "bookedAt": "Réservé le",
+      "people": "Personnes",
+      "infants": "{n, plural, one {# bébé} other {# bébés}}",
+      "names": "Noms",
+      "expectedAt": "Arrivée prévue",
+      "askedFor": "Vos demandes",
+      "address": "Adresse",
+      "company": "Société",
+      "price": "Prix",
+      "bill": "Facturation",
+      "payments": "Paiements",
+      "deposits": "Caution",
+      "deposit": {
+        "returned": "rendue",
+        "kept": "conservée",
+        "part_kept": "conservée en partie",
+        "held": "détenue"
+      },
+      "keptOfIt": "{amount} conservés",
+      "invoices": "Factures",
+      "cards": "Cartes",
+      "cardKept": "conservée avec votre accord depuis le {date}",
+      "cardOnce": "transmise avec la réservation",
+      "messages": "Messages",
+      "by": {
+        "guest": "Vous",
+        "host": "Nous"
+      },
+      "files": "Fichiers : {names}",
+      "requests": "Demandes de réservation",
+      "reviews": "Avis",
+      "rating": "{rating, number} sur 5",
+      "answer": "Notre réponse : {text}",
+      "aboutYou": "Ce que nous avons écrit à votre sujet : {text}",
+      "notes": "Nos notes",
+      "labels": "Étiquettes : {names}",
+      "aboutTitle": "D’où viennent ces données et qui les détient",
+      "comesFromChannels": "Elles viennent de {names} et de ce que vous nous avez dit.",
+      "comesFromYou": "Elles viennent de ce que vous nous avez dit.",
+      "usedFor": "Nous les utilisons pour prendre votre réservation, vous accueillir, régler la facture et tenir notre comptabilité.",
+      "givenTo": "Autres destinataires d’une partie de ces données : {names}.",
+      "owners": "les propriétaires des lieux où vous avez séjourné",
+      "keptUntil": "Nous les conservons jusqu’au {date}. Ensuite, seul ce que notre comptabilité exige reste, sans votre nom.",
+      "keptOpen": "Nous les conservons tant que ces usages l’exigent, ou jusqu’à ce que vous demandiez leur effacement.",
+      "rights": "Vous pouvez demander à {host} de les corriger, de les effacer ou de ne plus les utiliser. Vous pouvez aussi saisir l’autorité de protection des données de votre pays."
+    },
+    "keep": {
+      "title": "Données des voyageurs",
+      "lead": "Combien de temps garder les noms, coordonnées, messages et notes après le dernier séjour d’un voyageur. Les séjours et les montants restent dans vos comptes, sans nom.",
+      "undecided": "Personne ne l’a encore décidé : tous les voyageurs sont donc conservés. Le droit européen vous demande de ne pas les garder plus longtemps que nécessaire.",
+      "label": "Conserver un voyageur pendant",
+      "months": "{n, plural, one {# mois} other {# mois}}",
+      "usual": "{months} (habituel)",
+      "never": "Tant que personne ne les efface",
+      "tonight": "{n, plural, =0 {Personne n’est concerné cette nuit.} one {Un voyageur serait effacé cette nuit.} other {# voyageurs seraient effacés cette nuit.}}",
+      "held": "{n, plural, one {Un autre est conservé, parce que vous ne voulez plus l’accueillir ou qu’une caution est ouverte.} other {# autres sont conservés, parce que vous ne voulez plus les accueillir ou qu’une caution est ouverte.}}",
+      "neverEffect": "Personne n’est effacé automatiquement. Si un voyageur le demande, vous pouvez toujours l’effacer sur sa fiche.",
+      "sureTitle": "{n, plural, one {Effacer un voyageur cette nuit ?} other {Effacer # voyageurs cette nuit ?}}",
+      "sureBody": "Personne ne pourra les rétablir. Désormais, chaque voyageur est effacé {months} après son dernier départ.",
+      "sureNobody": "Conserver les voyageurs pendant {months} ?",
+      "sureLater": "Désormais, chaque voyageur est effacé {months} après son dernier départ. Personne ne pourra le rétablir.",
+      "neverSure": "Conserver tous les voyageurs ?",
+      "neverBody": "Plus personne n’est effacé automatiquement. À vous alors de veiller à ne rien conserver plus longtemps que nécessaire.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "cancel": "Ne rien changer",
+      "saved": "Enregistré.",
+      "choose": "Choisissez une durée dans la liste.",
+      "now": "Conservation : {kept}.",
+      "whoChanges": "Seul le propriétaire de l’organisation ou un administrateur peut la modifier.",
+      "about": "{months} (environ {years, plural, one {# an} other {# ans}})"
+    },
+    "thisGuest": "ce voyageur",
+    "anotherGuest": "un autre voyageur"
   }
 }

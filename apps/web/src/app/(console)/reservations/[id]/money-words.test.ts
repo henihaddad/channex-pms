@@ -129,7 +129,7 @@ describe("a stay's money in one line and what happens next (spec 08 §8.9)", () 
     });
     expect(words(over).turn).toBe("ours");
     expect(words(over).text.join(" ")).toMatch(/^Asked 3 times, last on Mon 18 May\. .*your turn/);
-    for (const quiet of ["channel", "no_address", "no_way_to_pay", "off"] as const) {
+    for (const quiet of ["forgotten", "channel", "no_address", "no_way_to_pay", "off"] as const) {
       const v = view({ ...owes(21_000, "2026-05-11"), today: "2026-05-30", quiet, next: null });
       expect(words(v)).toMatchObject({ turn: "ours" });
       expect(words(v).text.join(" ")).not.toMatch(/gets a message|We ask|We charge/);
@@ -193,6 +193,18 @@ describe("a stay's money in one line and what happens next (spec 08 §8.9)", () 
     expect(leftToGiveBack(all)).toBe(0);
     expect(chip(all)).toMatchObject({ state: "paid", text: "€30.00 on its way back" });
     expect(words(all).turn).toBe("itself");
+  });
+
+  it("begins every sentence like one, also about a guest nobody named", () => {
+    const back = view({ balance: { kind: "back", backMinor: 5_000 } });
+    for (const locale of LOCALES) {
+      const guest = { ...who, name: say("guests", locale)("thisGuest") };
+      for (const v of [view(), back]) {
+        const { text } = whatNext(v, guest, say("reservations.money", locale), locale);
+        expect(text.join(" ").toLowerCase()).toContain(guest.name);
+        for (const s of text) expect(s.charAt(0)).toBe(s.charAt(0).toLocaleUpperCase(locale));
+      }
+    }
   });
 
   it("speaks French and Arabic, with every sentence there", () => {

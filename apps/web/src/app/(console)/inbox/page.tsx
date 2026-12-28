@@ -22,12 +22,16 @@ import {
   clock,
   colon,
   dayMonth,
+  dayMonthYearInText,
+  dayThere,
   dotted,
   elapsed,
+  instant,
   nightsBetween,
 } from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
 import { presetDate, SNOOZE_TIME } from "./snooze";
+import { firstOf, guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import { channelName } from "@/lib/channels";
 import { RequestCard } from "../reservations/requests/request-card";
@@ -80,6 +84,8 @@ export default async function InboxPage({
   const sp = await searchParams;
   const t = await getTranslations("inbox");
   const tg = await getTranslations("guides");
+  const who = await getTranslations("guests");
+  const { named, called } = await guestNames();
   const locale = await getLocale();
   // three independent reads, three transactions: run them together, not one after the other
   const [listing, chosen, gaps] = await Promise.all([
@@ -109,7 +115,7 @@ export default async function InboxPage({
             write,
             bookingId: open.detail.bookingId!,
             propertyId: open.detail.propertyId,
-            firstName: open.detail.guestName.split(" ")[0] ?? "",
+            firstName: firstOf(open.detail.guestName),
             language: open.detail.guestLanguage,
           }),
         )
@@ -147,6 +153,12 @@ export default async function InboxPage({
   };
   const openRow = open ? listing.rows.find((r) => r.id === open.detail.id) : undefined;
   const booking = open?.detail.booking ?? null;
+  const firstName = open ? firstOf(open.detail.guestName) : "";
+  // what the team wrote about whoever this is, whichever stay it was
+  const known = open?.guest?.notes.map((n) => n.text) ?? [];
+  const unwanted = open?.guest?.unwanted?.by === "guest" ? open.guest.unwanted : null;
+  // erased with the guest's data, and nobody has written since: there is nothing left to do here
+  const gone = open?.detail.erasedAt ? open.detail.messages.length === 0 : false;
   const asked = booking ? [...booking.wishes.booking, ...booking.wishes.form] : [];
   const lastInbound = open
     ? [...open.detail.messages]
@@ -385,7 +397,7 @@ export default async function InboxPage({
                             r.unreadCount > 0 ? "font-bold" : "font-medium",
                           )}
                         >
-                          {r.guestName}
+                          {named(r.guestName)}
                         </strong>
                         {r.unreadCount > 0 ? (
                           <>
@@ -460,7 +472,7 @@ export default async function InboxPage({
               peek ? "hidden lg:flex" : "flex",
             )}
             data-testid="conversation"
-            aria-label={t("threadRegion", { name: open.detail.guestName })}
+            aria-label={t("threadRegion", { name: called(open.detail.guestName) })}
             tabIndex={-1}
             data-inbox-region
           >
@@ -472,7 +484,29 @@ export default async function InboxPage({
                 >
                   ← {t("title")}
                 </Link>
-                <h2 className="text-base font-bold">{open.detail.guestName}</h2>
+                <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-bold">
+                  {open.guest ? (
+                    <Link
+                      href={`/reservations/guests/${open.guest.person}`}
+                      className="hover:underline"
+                      data-testid="guest-page"
+                    >
+                      <bdi>{named(open.detail.guestName)}</bdi>
+                    </Link>
+                  ) : (
+                    named(open.detail.guestName)
+                  )}
+                  {unwanted ? (
+                    <Chip size="sm" color="danger" data-testid="unwanted-guest">
+                      {who("barred")}
+                    </Chip>
+                  ) : null}
+                </h2>
+                {unwanted ? (
+                  <p className="mt-0.5 line-clamp-2 text-[13px] text-danger-soft-foreground wrap-anywhere">
+                    {asWritten(locale, unwanted.why)}
+                  </p>
+                ) : null}
                 <p
                   className="mt-0.5 text-[13px] text-muted"
                   data-testid="booking-sidebar"
@@ -501,6 +535,14 @@ export default async function InboxPage({
                     {t("asksFor", { list: asWritten(locale, ...asked) })}
                   </p>
                 ) : null}
+                {known.length > 0 ? (
+                  <p
+                    className="mt-0.5 line-clamp-2 text-[13px] wrap-anywhere"
+                    data-testid="about-guest"
+                  >
+                    {who("note", { note: asWritten(locale, ...known) })}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {booking ? (
@@ -508,136 +550,144 @@ export default async function InboxPage({
                     {t("reservation")}
                   </LinkButton>
                 ) : null}
-                <details className="relative" data-assign>
-                  <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-border-control px-3 text-[13px] font-semibold [&::-webkit-details-marker]:hidden">
-                    {open.detail.assigneeId
-                      ? (open.users.find((u) => u.id === open.detail.assigneeId)?.name ??
-                        t("assign"))
-                      : t("assign")}
-                  </summary>
-                  <form
-                    action={assignThreadAction}
-                    className="absolute end-0 top-full z-20 mt-1 flex w-64 flex-col gap-2 rounded-xl border border-border bg-surface p-3 shadow-float"
-                  >
-                    {hidden(open.detail.id, open.detail.propertyId)}
-                    <Select
-                      name="assigneeId"
-                      label={t("assignee")}
-                      defaultValue={open.detail.assigneeId ?? ""}
-                      testId="assignee"
-                      size="sm"
-                    >
-                      <option value="">{t("unassigned")}</option>
-                      <option value="me">{t("me")}</option>
-                      {open.users.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </Select>
-                    <SubmitButton size="sm" variant="primary">
-                      {t("assign")}
-                    </SubmitButton>
-                  </form>
-                </details>
-                <details className="relative">
-                  <summary
-                    className="inline-flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full border border-border-control text-sm [&::-webkit-details-marker]:hidden"
-                    aria-label={t("threadTools")}
-                    title={t("threadTools")}
-                  >
-                    <span aria-hidden="true">⋯</span>
-                  </summary>
-                  <div className="absolute end-0 top-full z-20 mt-1 flex w-72 flex-col gap-2 rounded-xl border border-border bg-surface p-3 shadow-float">
-                    {open.detail.state === "open" ? (
-                      <div className="flex flex-wrap gap-2">
-                        <form action={setThreadStateAction} data-close-thread>
-                          {hidden(open.detail.id, open.detail.propertyId)}
-                          <input type="hidden" name="state" value="closed" />
-                          <input type="hidden" name="reason" value="resolved" />
-                          <SubmitButton variant="secondary" size="sm" testId="close-thread">
-                            {t("close")}
-                          </SubmitButton>
-                        </form>
-                        {open.capabilities.noReplyNeeded ? (
-                          <form action={setThreadStateAction}>
-                            {hidden(open.detail.id, open.detail.propertyId)}
-                            <input type="hidden" name="state" value="no_reply_needed" />
-                            <SubmitButton variant="secondary" size="sm" testId="no-reply-needed">
-                              {t("noReplyNeeded")}
-                            </SubmitButton>
-                          </form>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <form action={setThreadStateAction}>
+                {gone ? null : (
+                  <>
+                    <details className="relative" data-assign>
+                      <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-border-control px-3 text-[13px] font-semibold [&::-webkit-details-marker]:hidden">
+                        {open.detail.assigneeId
+                          ? (open.users.find((u) => u.id === open.detail.assigneeId)?.name ??
+                            t("assign"))
+                          : t("assign")}
+                      </summary>
+                      <form
+                        action={assignThreadAction}
+                        className="absolute end-0 top-full z-20 mt-1 flex w-64 flex-col gap-2 rounded-xl border border-border bg-surface p-3 shadow-float"
+                      >
                         {hidden(open.detail.id, open.detail.propertyId)}
-                        <input type="hidden" name="state" value="open" />
-                        <SubmitButton variant="secondary" size="sm" testId="reopen-thread">
-                          {t("reopen")}
+                        <Select
+                          name="assigneeId"
+                          label={t("assignee")}
+                          defaultValue={open.detail.assigneeId ?? ""}
+                          testId="assignee"
+                          size="sm"
+                        >
+                          <option value="">{t("unassigned")}</option>
+                          <option value="me">{t("me")}</option>
+                          {open.users.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.name}
+                            </option>
+                          ))}
+                        </Select>
+                        <SubmitButton size="sm" variant="primary">
+                          {t("assign")}
                         </SubmitButton>
                       </form>
-                    )}
-                    <form action={snoozeThreadAction} className="flex flex-col gap-2">
-                      {hidden(open.detail.id, open.detail.propertyId)}
-                      <p className="text-xs font-semibold">
-                        {t("snooze")}{" "}
-                        <span className="font-normal text-muted">
-                          · {t("snoozeZone", { zone: open.timeZone })}
-                        </span>
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {(["tomorrow", "next_week"] as const).map((preset) => {
-                          const date = presetDate(preset, new Date(), open.timeZone);
-                          return (
-                            <SubmitButton
-                              key={preset}
-                              name="preset"
-                              value={preset}
-                              variant="secondary"
-                              size="sm"
-                              testId={`snooze-${preset}`}
-                            >
-                              {t(`snoozePresets.${preset}`, {
-                                day: weekdayOf(date),
-                                time: SNOOZE_TIME,
-                              })}
+                    </details>
+                    <details className="relative">
+                      <summary
+                        className="inline-flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full border border-border-control text-sm [&::-webkit-details-marker]:hidden"
+                        aria-label={t("threadTools")}
+                        title={t("threadTools")}
+                      >
+                        <span aria-hidden="true">⋯</span>
+                      </summary>
+                      <div className="absolute end-0 top-full z-20 mt-1 flex w-72 flex-col gap-2 rounded-xl border border-border bg-surface p-3 shadow-float">
+                        {open.detail.state === "open" ? (
+                          <div className="flex flex-wrap gap-2">
+                            <form action={setThreadStateAction} data-close-thread>
+                              {hidden(open.detail.id, open.detail.propertyId)}
+                              <input type="hidden" name="state" value="closed" />
+                              <input type="hidden" name="reason" value="resolved" />
+                              <SubmitButton variant="secondary" size="sm" testId="close-thread">
+                                {t("close")}
+                              </SubmitButton>
+                            </form>
+                            {open.capabilities.noReplyNeeded ? (
+                              <form action={setThreadStateAction}>
+                                {hidden(open.detail.id, open.detail.propertyId)}
+                                <input type="hidden" name="state" value="no_reply_needed" />
+                                <SubmitButton
+                                  variant="secondary"
+                                  size="sm"
+                                  testId="no-reply-needed"
+                                >
+                                  {t("noReplyNeeded")}
+                                </SubmitButton>
+                              </form>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <form action={setThreadStateAction}>
+                            {hidden(open.detail.id, open.detail.propertyId)}
+                            <input type="hidden" name="state" value="open" />
+                            <SubmitButton variant="secondary" size="sm" testId="reopen-thread">
+                              {t("reopen")}
                             </SubmitButton>
-                          );
-                        })}
+                          </form>
+                        )}
+                        <form action={snoozeThreadAction} className="flex flex-col gap-2">
+                          {hidden(open.detail.id, open.detail.propertyId)}
+                          <p className="text-xs font-semibold">
+                            {t("snooze")}{" "}
+                            <span className="font-normal text-muted">
+                              · {t("snoozeZone", { zone: open.timeZone })}
+                            </span>
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {(["tomorrow", "next_week"] as const).map((preset) => {
+                              const date = presetDate(preset, new Date(), open.timeZone);
+                              return (
+                                <SubmitButton
+                                  key={preset}
+                                  name="preset"
+                                  value={preset}
+                                  variant="secondary"
+                                  size="sm"
+                                  testId={`snooze-${preset}`}
+                                >
+                                  {t(`snoozePresets.${preset}`, {
+                                    day: weekdayOf(date),
+                                    time: SNOOZE_TIME,
+                                  })}
+                                </SubmitButton>
+                              );
+                            })}
+                          </div>
+                          <div className="flex items-end gap-2">
+                            <Input
+                              type="datetime-local"
+                              name="until"
+                              aria-label={t("snoozeCustom", { zone: open.timeZone })}
+                              className="h-8 min-w-0 flex-1 text-xs"
+                              variant="secondary"
+                            />
+                            <SubmitButton variant="secondary" size="sm">
+                              {t("snooze")}
+                            </SubmitButton>
+                          </div>
+                        </form>
+                        <form action={tagThreadAction} className="flex items-end gap-2">
+                          {hidden(open.detail.id, open.detail.propertyId)}
+                          <Input
+                            name="tags"
+                            defaultValue={open.detail.tags.join(", ")}
+                            placeholder={t("tags")}
+                            aria-label={t("tag")}
+                            className="min-w-0 flex-1"
+                            variant="secondary"
+                          />
+                          <SubmitButton variant="secondary" size="sm">
+                            {t("tag")}
+                          </SubmitButton>
+                        </form>
                       </div>
-                      <div className="flex items-end gap-2">
-                        <Input
-                          type="datetime-local"
-                          name="until"
-                          aria-label={t("snoozeCustom", { zone: open.timeZone })}
-                          className="h-8 min-w-0 flex-1 text-xs"
-                          variant="secondary"
-                        />
-                        <SubmitButton variant="secondary" size="sm">
-                          {t("snooze")}
-                        </SubmitButton>
-                      </div>
-                    </form>
-                    <form action={tagThreadAction} className="flex items-end gap-2">
-                      {hidden(open.detail.id, open.detail.propertyId)}
-                      <Input
-                        name="tags"
-                        defaultValue={open.detail.tags.join(", ")}
-                        placeholder={t("tags")}
-                        aria-label={t("tag")}
-                        className="min-w-0 flex-1"
-                        variant="secondary"
-                      />
-                      <SubmitButton variant="secondary" size="sm">
-                        {t("tag")}
-                      </SubmitButton>
-                    </form>
-                  </div>
-                </details>
+                    </details>
+                  </>
+                )}
               </div>
             </header>
-            {open.detail.state !== "open" ? (
+            {open.detail.state !== "open" && !gone ? (
               // closing (E) is one click to undo, right where it happened
               <div
                 className="flex flex-wrap items-center justify-between gap-2 border-b border-default bg-surface-secondary px-5 py-2.5 text-[13px]"
@@ -656,6 +706,20 @@ export default async function InboxPage({
             {/* turned over, so that it opens at the latest message without a script */}
             <div className="scrollbar relative flex min-h-24 flex-1 flex-col-reverse overflow-y-auto">
               <div className="flex flex-col gap-3.5 p-4 lg:p-5" data-testid="messages">
+                {open.detail.erasedAt ? (
+                  <p
+                    className="self-center rounded-xl bg-default px-2.5 py-1 text-center text-xs text-muted"
+                    data-testid="talk-erased"
+                  >
+                    {who("one.erasedTalk", {
+                      date: dayMonthYearInText(
+                        dayThere(instant(open.detail.erasedAt), open.timeZone),
+                        today,
+                        locale,
+                      ),
+                    })}
+                  </p>
+                ) : null}
                 {open.request ? (
                   <RequestCard r={open.request} compact timeZone={open.timeZone} />
                 ) : open.inquiry ? (
@@ -701,7 +765,7 @@ export default async function InboxPage({
                       : m.authorType === "system"
                         ? t("system")
                         : m.authorType === "guest"
-                          ? (open.detail.guestName.split(" ")[0] ?? open.detail.guestName)
+                          ? firstName || who("one.kind")
                           : (m.authorName ?? t("row.you"));
                   return (
                     <div
@@ -780,63 +844,65 @@ export default async function InboxPage({
                 ) : null}
               </div>
             </div>
-            <div className="scrollbar relative max-h-[70%] shrink-0 overflow-y-auto border-t border-default px-4 pt-3.5 pb-4 lg:px-5">
-              <Composer
-                key={`${open.detail.id}:${written ? write : ""}`}
-                written={written}
-                asksToStayOn={written !== null && write === "stay-on"}
-                threadId={open.detail.id}
-                propertyId={open.detail.propertyId}
-                bookingId={open.detail.bookingId}
-                guestFirstName={open.detail.guestName.split(" ")[0] ?? "guest"}
-                guestLanguage={open.detail.guestLanguage}
-                providerLabel={channelName(open.detail.provider, t("direct"))}
-                provider={open.detail.provider}
-                templates={open.templates}
-                canSend={open.capabilities.messaging && open.detail.state !== "closed"}
-                canSuggest={open.detail.messages.some(
-                  (m) => m.kind === "guest_message" && m.direction === "inbound",
-                )}
-                replyPhrases={{
-                  greeting: t("draftGreeting", {
-                    name: open.detail.guestName.split(" ")[0] ?? "",
-                  }),
-                  closing: t("draftClosing"),
-                  fieldLabels: {
-                    wifi_name: tg("fields.wifi_name"),
-                    wifi_password: tg("fields.wifi_password"),
-                    emergency_phone: tg("fields.emergency_phone"),
-                  },
-                }}
-                labels={{
-                  replyMode: t("replyMode"),
-                  noteMode: t("noteMode"),
-                  sendButton: t("sendToVia", {
-                    name: open.detail.guestName.split(" ")[0] ?? "",
-                    channel: channelName(open.detail.provider, t("direct")),
-                  }),
-                  sending: t("sending"),
-                  placeholder: t("writeTo", { name: open.detail.guestName.split(" ")[0] ?? "" }),
-                  saveNote: t("saveNote"),
-                  savingNote: t("savingNote"),
-                  template: t("template"),
-                  preview: t("previewing"),
-                  noteHint: t("noteHint"),
-                  missing: t("missing"),
-                  switchConfirm: t("switchConfirm"),
-                  suggest: t("suggest"),
-                  suggesting: t("suggesting"),
-                  draftedFromGuide: t("draftedFromGuide"),
-                  draftedByModel: t("draftedByModel"),
-                  draftReady: t("draftReady"),
-                  warnSensitive: t("warnSensitive"),
-                  warnUnanswered: t("warnUnanswered"),
-                  warnUnrecognised: t("warnUnrecognised"),
-                  guideLink: t("draftGuideLink"),
-                  draftNote: t("draftNote"),
-                }}
-              />
-            </div>
+            {gone ? null : (
+              <div className="scrollbar relative max-h-[70%] shrink-0 overflow-y-auto border-t border-default px-4 pt-3.5 pb-4 lg:px-5">
+                <Composer
+                  key={`${open.detail.id}:${written ? write : ""}`}
+                  written={written}
+                  asksToStayOn={written !== null && write === "stay-on"}
+                  threadId={open.detail.id}
+                  propertyId={open.detail.propertyId}
+                  bookingId={open.detail.bookingId}
+                  guestLanguage={open.detail.guestLanguage}
+                  providerLabel={channelName(open.detail.provider, t("direct"))}
+                  provider={open.detail.provider}
+                  templates={open.templates}
+                  canSend={open.capabilities.messaging && open.detail.state !== "closed"}
+                  canSuggest={open.detail.messages.some(
+                    (m) => m.kind === "guest_message" && m.direction === "inbound",
+                  )}
+                  replyPhrases={{
+                    greeting: t("draftGreeting", {
+                      name: firstName,
+                      named: firstName ? "yes" : "no",
+                    }),
+                    closing: t("draftClosing"),
+                    fieldLabels: {
+                      wifi_name: tg("fields.wifi_name"),
+                      wifi_password: tg("fields.wifi_password"),
+                      emergency_phone: tg("fields.emergency_phone"),
+                    },
+                  }}
+                  labels={{
+                    replyMode: t("replyMode"),
+                    noteMode: t("noteMode"),
+                    sendButton: t("sendToVia", {
+                      name: called(firstName),
+                      channel: channelName(open.detail.provider, t("direct")),
+                    }),
+                    sending: t("sending"),
+                    placeholder: t("writeTo", { name: called(firstName) }),
+                    saveNote: t("saveNote"),
+                    savingNote: t("savingNote"),
+                    template: t("template"),
+                    preview: t("previewing"),
+                    noteHint: t("noteHint"),
+                    missing: t("missing"),
+                    switchConfirm: t("switchConfirm"),
+                    suggest: t("suggest"),
+                    suggesting: t("suggesting"),
+                    draftedFromGuide: t("draftedFromGuide"),
+                    draftedByModel: t("draftedByModel"),
+                    draftReady: t("draftReady"),
+                    warnSensitive: t("warnSensitive"),
+                    warnUnanswered: t("warnUnanswered"),
+                    warnUnrecognised: t("warnUnrecognised"),
+                    guideLink: t("draftGuideLink"),
+                    draftNote: t("draftNote"),
+                  }}
+                />
+              </div>
+            )}
           </section>
         ) : (
           <section className="hidden rounded-card border border-border bg-surface lg:block">

@@ -236,7 +236,10 @@ export interface ReservationSummary {
   arrival: string;
   departure: string;
   nights: number;
+  /** Empty when no name is on file. */
   guest: string;
+  /** For `guests.get`: the same person whichever channel each of their stays came through. */
+  guestId: string | null;
   adults: number;
   children: number;
   currency: string;
@@ -275,6 +278,21 @@ export interface Reservation {
   arrival: string;
   /** Check-out day. */
   departure: string;
+  /** Who it is; more in `guests.get`. */
+  guest: {
+    id: string;
+    /** What the team wrote about them, at whichever stay. */
+    notes: string[];
+    /** Set when the host does not want them back, or when they look like somebody who is not. */
+    doNotHostAgain: {
+      why: string;
+      since: string;
+      /** The guest who is not wanted back. */
+      guestId: string;
+      /** `guest`: it is them. Anything else: only that is alike. */
+      sameBy: SameBy;
+    } | null;
+  } | null;
   /** "HH:MM" on the property's clock, as the guest, the channel or the team said it last. */
   expectedAt: string | null;
   checkInFrom: string;
@@ -341,6 +359,119 @@ export interface ReservationQuery {
   limit?: number;
   offset?: number;
 }
+/** What two guests have in common. */
+export type SameBy = "guest" | "email" | "phone" | "name";
+export interface GuestQuery {
+  /** A name or the start of one, an address, a number or a booking code. */
+  q?: string;
+  /**
+   * `returning`: came back at least once. `news`: agreed to offers by e-mail. `noted`: the team
+   * wrote something about them. `barred`: the host does not want to host them again.
+   */
+  show?: "all" | "returning" | "news" | "noted" | "barred";
+  sort?: "latest" | "stays" | "nights";
+  limit?: number;
+  offset?: number;
+}
+/** One person, whichever channel each of their stays came through. */
+export interface GuestSummary {
+  id: string;
+  /** Empty when no name is on file, or when their data was erased. */
+  name: string;
+  /** ISO 3166-1 alpha-2. */
+  country: string | null;
+  language: string | null;
+  /** Without cancelled ones and no-shows; stays to come are in it. */
+  stays: number;
+  staysToCome: number;
+  nights: number;
+  cancelled: number;
+  noShows: number;
+  /** One amount per currency: two are never added up. */
+  worth: Array<{ currency: string; amountMinor: number }>;
+  bookedVia: string[];
+  firstArrival: string | null;
+  lastLeft: string | null;
+  nextArrival: string | null;
+  hereNow: boolean;
+  properties: string[];
+  latestReservationId: string | null;
+  /** Out of ten. */
+  latestRating: number | null;
+  /** The latest one; `guests.get` has them all. */
+  note: string | null;
+  doNotHostAgain: boolean;
+  wantsNews: boolean;
+}
+export interface GuestStay {
+  reservationId: string;
+  code: string | null;
+  propertyId: string;
+  property: string;
+  channel: string | null;
+  status: string;
+  arrival: string;
+  departure: string;
+  currency: string;
+  totalMinor: number;
+  askedFor: string[];
+}
+/** Why somebody is not wanted back, and how the channels keep them away: a person asks there. */
+export interface NotWantedBack {
+  since: string;
+  by: string | null;
+  why: string;
+  canBeBlockedOn: Array<{
+    reservationId: string;
+    code: string;
+    channel: string;
+    how: string;
+    /** Booking.com takes it from the check-in day to a week after check-out. */
+    firstDay?: string;
+    lastDay?: string;
+    possibleNow?: boolean;
+  }>;
+}
+export interface Guest extends Omit<GuestSummary, "doNotHostAgain"> {
+  today: string;
+  /** Their data was erased then: only the stays are left. */
+  erasedAt: string | null;
+  doNotHostAgain: NotWantedBack | null;
+  notes: Array<{ at: string; by: string | null; text: string; reservationId: string | null }>;
+  allStays: GuestStay[];
+  /** Missing for a key that may not read reviews. */
+  reviews?: Array<{
+    at: string;
+    channel: string;
+    /** Out of ten. */
+    rating: number;
+    text: string;
+    answer: string | null;
+    reservationId: string | null;
+  }>;
+  /** Missing for a key that may not read messages. */
+  conversations?: Array<{
+    conversationId: string;
+    channel: string;
+    property: string;
+    lastMessageAt: string | null;
+    open: boolean;
+    unread: number;
+  }>;
+  agreedToNewsOn: string | null;
+  refusedNewsOn: string | null;
+  /** Others on file who may be the same person; somebody confirms it on the page at `link`. */
+  mayBeTheSameAs: Array<{ id: string; name: string; sameBy: SameBy }>;
+  /** The day the host's own rule forgets them, when there is one. */
+  keptUntil: string | null;
+  link: string;
+}
+export interface GuestContact {
+  guestId: string;
+  /** Their own first. One that a channel lent for a stay stops working after it. */
+  emails: Array<{ value: string; lentByChannel: boolean }>;
+  phones: Array<{ value: string; lentByChannel: boolean }>;
+}
 export interface DirectReservationInput {
   propertyId: string;
   roomTypeId: string;
@@ -355,6 +486,10 @@ export interface DirectReservationInput {
   guestName: string;
   email?: string;
   phone?: string;
+  /** The guest on file who books again. */
+  guestId?: string;
+  /** They are marked as not wanted back, and the host wants this booking anyway. */
+  evenIfNotWanted?: boolean;
   language?: string;
   /** Overrides the rate plan's price, minor units. */
   totalMinor?: number;
@@ -762,8 +897,16 @@ export function createClient(opts: ClientOptions) {
           ),
         ),
       get: (id: string) => call<Reservation>("GET", `/api/v1/reservations/${id}`),
+      /**
+       * A 409 body (`code: "guest_not_wanted"`) says why the host does not want this guest back:
+       * send it again with `evenIfNotWanted` once they read it and still want the booking.
+       */
       create: (input: DirectReservationInput) =>
-        call<{ reservationId: string; status: string }>("POST", "/api/v1/reservations", input),
+        call<{ reservationId: string; status: string } | (Problem & { reservationId?: undefined })>(
+          "POST",
+          "/api/v1/reservations",
+          input,
+        ),
       /** Note when the guest arrives, "HH:MM"; null when nobody knows any more. */
       expectAt: (id: string, propertyId: string, expectedAt: string | null) =>
         call<{ reservationId: string; expectedAt: string | null }>(
@@ -807,6 +950,37 @@ export function createClient(opts: ClientOptions) {
           `/api/v1/reservations/${id}/move`,
           input,
         ),
+    },
+    guests: {
+      /** Whoever booked last first. */
+      find: (q: GuestQuery = {}) =>
+        call<{ today: string; total: number; guests: GuestSummary[] }>(
+          "GET",
+          "/api/v1/guests",
+          undefined,
+          Object.fromEntries(
+            Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+          ),
+        ),
+      get: (id: string) => call<Guest>("GET", `/api/v1/guests/${id}`),
+      /** Recorded in the host's activity log at every call. */
+      contact: (id: string) => call<GuestContact>("GET", `/api/v1/guests/${id}/contact`),
+      /** What the team should know at every later stay. The guest does not see it. */
+      note: (id: string, text: string) =>
+        call<{ guestId: string; status: string } | (Problem & { guestId?: undefined })>(
+          "POST",
+          `/api/v1/guests/${id}/notes`,
+          { text },
+        ),
+      /** Mark a guest the host does not want back, with the reason; null takes it back. */
+      doNotHostAgain: (id: string, why: string | null) =>
+        call<
+          | { guestId: string; doNotHostAgain: NotWantedBack | null; staysToCome: GuestStay[] }
+          | (Problem & { guestId?: undefined })
+        >("PUT", `/api/v1/guests/${id}/do-not-host-again`, {
+          doNotHostAgain: why !== null,
+          ...(why === null ? {} : { why }),
+        }),
     },
     conversations: {
       /** The conversation of a reservation, opened when the guest has not written yet. */

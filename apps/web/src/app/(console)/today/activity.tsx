@@ -6,6 +6,7 @@ import { Card } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { channelName } from "@/lib/channels";
 import { clock, dayMonth, dotted, money } from "@/lib/format";
+import { guestNames } from "@/server/guest-name";
 
 const SHOWN = 6;
 
@@ -19,9 +20,10 @@ export async function Activity({
   today: string;
   timezone: string;
 }) {
-  const [t, tt, locale] = await Promise.all([
+  const [t, tt, { named }, locale] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("dashboard.t"),
+    guestNames(),
     getLocale(),
   ]);
   const yesterday = LocalDate.parse(today).plusDays(-1).toString();
@@ -37,19 +39,20 @@ export async function Activity({
   };
   const line = (r: ReservationRow) => {
     const range = `${dayMonth(r.arrivalDate, locale)}–${dayMonth(r.departureDate, locale)}`;
+    const who = named(r.guestName);
     if (r.status === "cancelled")
       return {
         dot: "bg-danger",
         lead: tt("act.cancelled"),
-        text: `${r.guestName}, ${range}`,
+        text: `${who}, ${range}`,
         note: tt("act.reopened"),
       };
     const isNew = dayOf(r.createdAt) >= yesterday;
     return {
       dot: isNew ? "bg-badge" : "bg-accent",
-      lead: isNew ? tt("act.newBooking") : r.guestName,
+      lead: isNew ? tt("act.newBooking") : who,
       text: isNew
-        ? `${r.guestName}, ${range}, ${money(r.totalAmountMinor, r.currency, locale)}`
+        ? `${who}, ${range}, ${money(r.totalAmountMinor, r.currency, locale)}`
         : tt("act.changed"),
       note: r.mappingState !== "mapped" || r.unassignedRooms > 0 ? tt("act.needsRoom") : null,
     };

@@ -73,6 +73,7 @@ export const PERMISSIONS = [
   "booking:assign_unit",
   "booking:check_in_out",
   "booking:resolve_unmapped",
+  "guest:erase",
   // Access
   "access_credential:read",
   "access_credential:issue",
@@ -164,6 +165,7 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission
   "impersonation:execute",
   "org:delete",
   "property:delete",
+  "guest:erase",
 ]);
 
 /** Row-filtered variants (spec 02 §2.3): enforced in the query, never by post-filtering. */

@@ -645,7 +645,7 @@ export class DrizzleOwnerRepository {
       sql`select b.id as booking_id, min((${unit})::text)::uuid as unit_id, min(d.property_id::text) as property_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
             b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text,
             (${BOOKED_AT} at time zone (select p.timezone from property p where p.id = b.property_id))::date::text as booked_on,
-            coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
+            coalesce(nullif(min(br.guest_names->0->>'name'), ''), 'Guest') || coalesce(' ' || nullif(left(min(br.guest_names->0->>'surname'), 1), '') || '.', '') as guest_label,
             r.normalised
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id

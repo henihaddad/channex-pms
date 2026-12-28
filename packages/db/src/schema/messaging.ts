@@ -50,6 +50,8 @@ export const messageThread = pgTable(
     /** AUTO-3: a guest replied after the last automated message; cleared when a human answers or closes. */
     automationHandover: boolean("automation_handover").notNull().default(false),
     providerUpdatedAt: ts("provider_updated_at"),
+    /** The guest was forgotten: what the channel repeats of it is not taken in again. */
+    erasedAt: ts("erased_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
   },
@@ -57,6 +59,7 @@ export const messageThread = pgTable(
     uniqueIndex("message_thread_provider_idx").on(t.propertyId, t.providerThreadId),
     index("message_thread_inbox_idx").on(t.orgId, t.state, t.lastInboundAt),
     index("message_thread_booking_idx").on(t.bookingId),
+    index("message_thread_guest_idx").on(t.guestId),
   ],
 );
 
@@ -235,6 +238,8 @@ export const review = pgTable(
     guestReview: jsonb("guest_review"),
     guestReviewState: text("guest_review_state"), // null|queued|sent|failed
     guestReviewedAt: ts("guest_reviewed_at"),
+    /** The guest was forgotten: the rating stays, and what the channel repeats is not taken in. */
+    erasedAt: ts("erased_at"),
     createdAt: ts("created_at").notNull().default(now()),
   },
   (t) => [

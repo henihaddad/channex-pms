@@ -58,6 +58,20 @@ describe("sdk client", () => {
     );
     expect(calls[2]!.url).toBe("https://pms.example/api/v1/conversations/t1/messages");
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", text: "Hello" });
+
+    calls.length = 0;
+    await c.guests.find({ q: "ana silva", show: "returning" });
+    await c.guests.doNotHostAgain("g1", "Smoked in the room");
+    await c.guests.doNotHostAgain("g1", null);
+    expect(calls.map((x) => [x.init.method, x.url.replace("https://pms.example", "")])).toEqual([
+      ["GET", "/api/v1/guests?q=ana+silva&show=returning"],
+      ["PUT", "/api/v1/guests/g1/do-not-host-again"],
+      ["PUT", "/api/v1/guests/g1/do-not-host-again"],
+    ]);
+    expect(calls.slice(1).map((x) => JSON.parse(x.init.body as string) as unknown)).toEqual([
+      { doNotHostAgain: true, why: "Smoked in the room" },
+      { doNotHostAgain: false },
+    ]);
     await c.opportunities.list({ kind: "gap", limit: 3 });
     expect(calls[3]!.url).toBe("https://pms.example/api/v1/opportunities?kind=gap&limit=3");
     await c.opportunities.take("p", "gap:rt:2027-01-01@2.20000.2.0.4");

@@ -229,11 +229,18 @@ reputation feed [11](./11-dashboards-and-analytics.md).
 
 - Message bodies and attachments are **guest PII**: encrypted at rest, gated by
   `message:read`, excluded from logs, and never sent to analytics.
-- Configurable retention (default: 25 months after departure) with automatic
-  purge; a GDPR erasure request removes bodies while retaining the non-personal
-  metadata needed for aggregate reporting.
+- Words go with their guest: when the guest is erased, or their time is over (25 months after
+  the last stay or message unless the host chose otherwise, [13
+  §13.4](./13-nfr-security-compliance.md#134-retention-schedule)). When a message was written
+  and how fast it was answered stays for the numbers. A conversation that was emptied says so,
+  and takes back nothing the channel still shows from before; a guest who writes again is
+  there again, with what they write from then on.
+- Above a conversation stands who it is with: which of their stays this is, what the team
+  noted about them, and whether they are not wanted back, with the reason ([08
+  §8.12](./08-operations-and-turnover.md#812-guests)).
 - Attachment scanning for malware before staff download.
-- An exportable per-guest conversation transcript for data-subject access requests.
+- A guest's copy of their data holds every message in both directions ([08
+  GST-7](./08-operations-and-turnover.md#812-guests)).
 
 ## 9.9 Acceptance criteria
 

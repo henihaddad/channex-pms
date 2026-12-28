@@ -65,7 +65,15 @@ import {
   staffCheck,
   staffPlan,
   type StaffPlan,
+  type Unwanted,
 } from "@/server/reservations";
+import {
+  guestHere,
+  guestToBook,
+  returningGuests,
+  type GuestHere,
+  type ReturningGuest,
+} from "@/server/guests";
 import { channelTeller, feeWaived } from "@/server/channel-reports";
 import { absencesOf, type Absences } from "@/server/no-shows";
 import { outside } from "@/server/outside";
@@ -76,6 +84,7 @@ import { portfolioToday } from "@/server/portfolio-day";
 import { HttpProblem } from "@/server/errors";
 import { textOf } from "@/server/fields";
 import { dayMonth, exactMoney } from "@/lib/format";
+import { guestLines } from "./guests/words";
 import { groupSellReasons } from "./sell-reasons";
 
 /** Property scope comes from the form (no database round trip before the transaction); the handler verifies the booking belongs to it. */
@@ -187,6 +196,8 @@ export interface ReservationView {
   absences: Absences;
   /** What the channel that sold it knows and can be told; null for one that does not listen. */
   talk: Awaited<ReturnType<typeof talkAbout>>;
+  /** Who the guest is here, whether they are welcome, and what was written about them (GST-5). */
+  guest: GuestHere | null;
   can: {
     move: boolean;
     cancel: boolean;
@@ -228,6 +239,7 @@ export const loadReservation = withPermission<[string], ReservationView>(
       cancelling: await cancelTerms(ctx, detail, today),
       absences: await absencesOf(ctx, detail, today),
       talk: await talkAbout(c, ctx.tx, ctx.orgId, id),
+      guest: detail.guest && (await guestHere(ctx, detail.guest.id)),
       can: {
         move: may("booking:modify"),
         cancel: may("booking:cancel"),
@@ -287,6 +299,8 @@ export interface BookingConversation {
   threadId: string;
   propertyId: string;
   channel: string;
+  /** When what was said until then was erased (spec 08 GST-6). */
+  erasedAt: string | null;
   messages: Array<{
     id: string;
     direction: "inbound" | "outbound";
@@ -311,6 +325,7 @@ export const loadBookingConversation = withPermission<[string], BookingConversat
       threadId: d.id,
       propertyId: d.propertyId,
       channel: d.provider,
+      erasedAt: d.erasedAt,
       messages: d.messages
         .filter((m) => m.kind === "guest_message" && m.authorType !== "system")
         .slice(-4)
@@ -866,6 +881,8 @@ const staffSchema = z.object({
   fullName: z.string().optional(),
   name: z.string().optional(),
   surname: z.string().optional(),
+  guestId: z.string().optional(),
+  despite: z.string().optional(),
   email: z.string().optional(),
   phone: z.string().optional(),
   language: z.string().optional(),
@@ -888,6 +905,8 @@ export interface StaffBookingState {
   error?: string;
   bookingId?: string;
   reasons?: string[];
+  /** A guest who is not wanted back, and why: the form asks once more (GST-5). */
+  unwanted?: Unwanted;
   /** Per field, in the host's language, for the field's own error line. */
   fieldErrors?: Partial<Record<string, string>>;
 }
@@ -996,6 +1015,7 @@ export const createStaffBookingAction = withPermission<
       totalMinor: totalMinor ?? null,
       receivedMinor: receivedMinor ?? null,
     });
+    if (!r.ok && r.unwanted) return { error: t("notWanted"), unwanted: r.unwanted };
     if (!r.ok)
       return r.reasons.length > 0
         ? { error: t("notAvailable"), reasons: await sellReasonWords(ctx, r.reasons) }
@@ -1005,17 +1025,6 @@ export const createStaffBookingAction = withPermission<
     return { bookingId: id };
   },
 );
-
-export interface ReturningGuest {
-  guestId: string;
-  name: string;
-  surname: string;
-  email: string | null;
-  phone: string | null;
-  language: string | null;
-  country: string | null;
-  stays: number;
-}
 
 /**
  * "Start typing to find a returning guest": opens sealed names, so `booking:read_pii`, audited. The
@@ -1028,10 +1037,14 @@ export const findReturningGuestsAction = withPermission<[{ q: string }], Returni
     subject: () => ({ kind: "guest", id: "search" }),
     auditInput: () => null,
   },
-  async (ctx, { q }) => {
-    const c = await container();
-    return new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).findGuests(q, 6);
-  },
+  async (ctx, { q }) => returningGuests(ctx, q, await guestLines(ctx.locale)),
+);
+
+/** The guest whose page somebody came from, to book for again (spec 08 §8.12). */
+export const loadGuestToBook = withPermission<[string], ReturningGuest | null>(
+  "booking:create",
+  { scope: "organization", subject: (id) => ({ kind: "guest", id }), auditInput: () => null },
+  async (ctx, id) => guestToBook(ctx, id, await guestLines(ctx.locale)),
 );
 
 /**

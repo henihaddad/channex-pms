@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { byText, Id, type BookingRevisionPayload } from "@pms/core";
+import { byText, forgetOn, Id, LocalDate, type BookingRevisionPayload } from "@pms/core";
 import {
   DrizzleBookingEngineRepository,
   DrizzleBookingRepository,
   DrizzlePlatformRepository,
   DrizzleReservationRepository,
+  keepGuests,
   rawRows,
   schema,
   sql,
@@ -30,7 +31,10 @@ const ago = (days: number) =>
     .subtract({ hours: 24 * days })
     .toString();
 const purge = () => purgeWhatIsOver({ db: b.db, clock: b.clock, crypto: b.crypto, log: b.log });
-const NOTHING = { cards: 0, webhooks: 0, events: 0, exports: 0, holds: 0, sealed: 0 };
+const NOTHING = {
+  ...{ cards: 0, webhooks: 0, events: 0, exports: 0, holds: 0, sealed: 0 },
+  ...{ forgotten: 0, words: 0 },
+};
 
 /** Somebody whose name no other text has in it. */
 const ZEPH = {
@@ -124,7 +128,7 @@ describe("who a guest is, from the first notice to the cancellation (PRIV-1)", (
         )
         .sort(byText),
     );
-    expect(await purge()).toEqual({ ...NOTHING, sealed: 5 });
+    expect(await purge()).toEqual({ ...NOTHING, sealed: 6 });
     expect(await columnsWith(b.db, old)).toEqual(["booking_room.guest_names"]);
     expect(await purge()).toEqual(NOTHING);
 
@@ -138,6 +142,14 @@ describe("who a guest is, from the first notice to the cancellation (PRIV-1)", (
       return { ...last, stay: await reservations(tx).detail(row!.id) };
     });
     expect(last).toMatchObject({ count: 2, revision: { customer: { surname: "Oldfeather" } } });
+    const marks = await b.inOrg((tx) =>
+      rawRows(
+        tx,
+        sql`select dedupe_hash, email_key is not null as email, phone_key is not null as phone, name_key is not null as name
+            from guest where id = (select guest_id from booking where channex_booking_id = ${said.bookingId})`,
+      ),
+    );
+    expect(marks).toEqual([{ dedupe_hash: null, email: true, phone: true, name: true }]);
     // what they wrote on the arrival form is still there for the team
     expect(last.stay).toMatchObject({
       arrivalHour: "19:30",
@@ -147,8 +159,8 @@ describe("who a guest is, from the first notice to the cancellation (PRIV-1)", (
 });
 
 /**
- * What a booking left behind before 0040 and 0041: a revision and a notice as they came, a request,
- * a card, an arrival form.
+ * What a booking left behind before 0040, 0041 and 0044: a revision and a notice as they came, a
+ * request, a card, an arrival form, and a guest without the marks that find them again.
  */
 async function asBefore({ raw, ...normalised }: BookingRevisionPayload): Promise<void> {
   const mine = { orgId: b.orgId, propertyId: at.propertyId, id: Id.next() };
@@ -181,6 +193,10 @@ async function asBefore({ raw, ...normalised }: BookingRevisionPayload): Promise
       ...{ orgId: b.orgId, bookingId, arrivalTime: "19:30" },
       preferences: "Oldfeather comes with two dogs",
     });
+    await tx.execute(
+      sql`update guest set keys_version = 0, email_key = null, phone_key = null, name_key = null, dedupe_hash = 'x'
+          where id = (select guest_id from booking where id = ${bookingId})`,
+    );
   });
 }
 
@@ -286,5 +302,69 @@ describe("what is over its time (spec 13 §13.4)", () => {
     expect(await has()).toEqual({ state: "expired", there: false });
     expect((await typedBy(hold.left))?.guest).toBeNull();
     expect(await purge()).toMatchObject({ exports: 0, holds: 0 });
+  });
+
+  it("guests go as long after they were last here as their host said, and nobody goes unasked", async () => {
+    // they leave after everybody of the tests before
+    const said = b.fake.emitBooking({ ...stay(7), guest: ZEPH, told: { wishes: ["lame leg"] } });
+    await arrive();
+    const talk = { propertyId: at.remote.property, guestName: "Zephyrine Quillfeather" };
+    const { threadId } = b.fake.emitGuestMessage({
+      ...{ ...talk, bookingId: said.bookingId, body: "It is 911 222 333" },
+    });
+    b.fake.emitGuestMessage({ ...talk, body: "Zephyrine asks, and never books" });
+    await arrive();
+    const keep = (kept: number | "never") =>
+      b.inOrg((tx) => keepGuests({ tx, orgId: b.orgId }, kept));
+    const org = (state: string) =>
+      outside((tx) =>
+        tx.execute(sql`update organization set state = ${state} where id = ${b.orgId}`),
+      );
+    const names = [...WHO, "Oldfeather"];
+    const day = forgetOn(b.night(9), 13);
+    const { bookingId } = said;
+    const left = () =>
+      b.inOrg((tx) =>
+        rawRows(
+          tx,
+          sql`select b.departure_date::text as "to", b.total_amount_minor as total, g.erased_at is not null as erased, g.country
+              from booking b join guest g on g.id = b.guest_id where b.channex_booking_id = ${bookingId}`,
+        ),
+      );
+    const stood = { to: b.night(9), total: 20_000, country: "PT" };
+    b.clock.set(`${LocalDate.parse(day).minusDays(1).toString()}T04:40:00Z`);
+    // the day before, only who asked and never came is long enough ago
+    await keep(13);
+    expect((await purge()).words).toBeGreaterThan(0);
+    expect(await columnsWith(b.db, ["asks, and never books"])).toEqual([]);
+    expect(await left()).toEqual([{ ...stood, erased: false }]);
+    b.clock.set(`${day}T04:40:00Z`);
+    await keep("never");
+    expect(await purge()).toMatchObject({ forgotten: 0, words: 0 });
+    // the export of an account that is closing has to be whole
+    await keep(13);
+    await org("offboarding");
+    expect(await purge()).toMatchObject({ forgotten: 0, words: 0 });
+    await org("active");
+    expect(await columnsWith(b.db, names)).not.toEqual([]);
+
+    const done = await purge();
+    expect(done.forgotten).toBeGreaterThan(0);
+    expect(await columnsWith(b.db, names)).toEqual([]);
+    expect(await left()).toEqual([{ ...stood, erased: true }]);
+    // that it was done is on record, and not who it was
+    const [entry] = await b.inOrg((tx) =>
+      rawRows<{ action: string; after: Record<string, number> }>(
+        tx,
+        sql`select action, after from audit_log where action = 'guest.forget' order by occurred_at desc limit 1`,
+      ),
+    );
+    expect(entry?.after).toMatchObject({ months: 13, guests: done.forgotten });
+    expect(await purge()).toEqual(NOTHING);
+    // and when the channel reads the same conversation to us again, nothing comes back
+    b.fake.emitHostReply({ threadId, body: "Answered on the channel itself" });
+    await arrive();
+    expect(await columnsWith(b.db, ["Answered on"])).toEqual([]);
+    expect(await columnsWith(b.db, names)).toEqual([]);
   });
 });

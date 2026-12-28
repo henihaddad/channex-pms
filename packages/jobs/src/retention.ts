@@ -1,9 +1,10 @@
-import type { Clock, Crypto } from "@pms/core";
+import { GUEST_KEYS_VERSION, type Clock, type Crypto } from "@pms/core";
 import {
   asSystem,
   DrizzleBookingRepository,
   DrizzleMessagingRepository,
   rawRows,
+  renewGuests,
   sealOldForms,
   sql,
   trimOldWebhooks,
@@ -12,6 +13,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { forgetOldGuests, tidyGuests } from "./guest-care.js";
 
 export interface RetentionDeps {
   db: Db;
@@ -38,8 +40,12 @@ export interface Purged {
   events: number;
   exports: number;
   holds: number;
-  /** Rows from before 0041 with a guest's name or words in the open, which are sealed now. */
+  /** Rows from before 0044 with a guest in the open, or without the marks that find them again. */
   sealed: number;
+  /** Guests who were last heard of longer ago than their host keeps them (GST-6). */
+  forgotten: number;
+  /** Conversations, reviews and requests of people who never became a guest, just as old. */
+  words: number;
 }
 
 /**
@@ -81,6 +87,7 @@ export async function purgeWhatIsOver(deps: RetentionDeps): Promise<Purged> {
       (limit) =>
         sql`update payment_instrument set cardholder = null where id in (select id from payment_instrument where cardholder is not null limit ${limit}) returning 1`,
     ),
+    ...{ forgotten: 0, words: 0 },
   };
   // who has seen which event is only of use as long as the event can come again
   await inParts(
@@ -90,6 +97,9 @@ export async function purgeWhatIsOver(deps: RetentionDeps): Promise<Purged> {
             select consumer, dedupe_key from processed_event where processed_at < ${before(KEPT_DAYS.events)}::timestamptz limit ${limit}) returning 1`,
   );
   purged.sealed += await sealWhatWasOpen(deps);
+  // who is one person has to be known before it is time to forget them
+  await tidyGuests(deps);
+  Object.assign(purged, await forgetOldGuests(deps));
   deps.log.info(purged, "retention.purge");
   return purged;
 }
@@ -131,7 +141,7 @@ async function inParts(
   }
 }
 
-/** What a guest said or who they are, in the open before 0041, and how a part of it is made like today's. */
+/** What was written of a guest before 0044, and how a part of it is made like today's. */
 const WRITTEN_BEFORE: ReadonlyArray<{
   /** The organizations that have any. */
   whose: ReturnType<typeof sql>;
@@ -154,6 +164,10 @@ const WRITTEN_BEFORE: ReadonlyArray<{
   {
     whose: sql`select distinct org_id from pre_checkin where preferences is not null or arrival_time is not null`,
     seal: (tx, _orgId, crypto, limit) => sealOldForms(tx, crypto, limit),
+  },
+  {
+    whose: sql`select distinct org_id from guest where keys_version < ${GUEST_KEYS_VERSION}`,
+    seal: (tx, orgId, crypto, limit) => renewGuests({ tx, orgId, crypto }, limit),
   },
 ];
 /** Rows in one transaction, and in one night: a large installation is done in a few of them. */

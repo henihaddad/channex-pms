@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { sql, rawRows } from "@pms/db";
+import { textOf } from "@/server/fields";
+import { retention, setRetention, type RetentionView } from "@/server/guests";
 import { withPermission } from "@/server/with-permission";
 import { LOCALES } from "@/i18n/request";
 
@@ -27,6 +29,35 @@ export const loadOrganization = withPermission<[], OrgSettings>(
     );
     if (!row) throw new Error("organization missing");
     return row;
+  },
+);
+
+/** For how long guests are kept (spec 13 §13.4), for the card on this page. */
+export const loadRetention = withPermission<[], RetentionView>(
+  "org:read",
+  { scope: "organization", audit: false },
+  retention,
+);
+
+export interface RetentionState {
+  saved?: string;
+  error?: string;
+}
+
+/** It erases people from tonight on: the password is asked for, as for erasing one of them. */
+export const keepGuestsAction = withPermission<[RetentionState, FormData], RetentionState>(
+  "guest:erase",
+  {
+    scope: "organization",
+    stepUp: true,
+    subject: () => ({ kind: "organization", id: "guests" }),
+    auditInput: (_prev, fd) => ({ kept: fd.get("kept") }),
+  },
+  async (ctx, _prev, fd) => {
+    const t = await getTranslations({ locale: ctx.locale, namespace: "guests.keep" });
+    if (!(await setRetention(ctx, textOf(fd, "kept")))) return { error: t("choose") };
+    revalidatePath("/settings/organization");
+    return { saved: t("saved") };
   },
 );
 

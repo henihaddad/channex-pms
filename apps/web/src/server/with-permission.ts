@@ -52,6 +52,7 @@ const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
   "impersonation:execute",
   "org:transfer_ownership",
   "org:delete",
+  "guest:erase",
 ]);
 const isReadPermission = (p: string): boolean =>
   /:(read|read_own|read_financial|read_aggregate)$/.test(p);

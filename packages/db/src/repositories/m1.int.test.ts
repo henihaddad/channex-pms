@@ -27,6 +27,7 @@ const actor = { type: "system" as const, id: "t" };
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `sealed:${p}`,
   open: async (p) => p.replace("sealed:", ""),
 };

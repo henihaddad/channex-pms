@@ -5,6 +5,7 @@ import Link from "@/components/link";
 import { Card, Chip, EmptyState } from "@/components/ui";
 import { channelName } from "@/lib/channels";
 import { asWritten, dotted, money } from "@/lib/format";
+import { guestNames } from "@/server/guest-name";
 import { partyWords } from "../reservations/words";
 
 type Stays = { rows: readonly ReservationRow[]; stays: ReadonlyMap<string, TodayStay> };
@@ -157,7 +158,11 @@ async function Stay({
   asks?: string | null;
   children: React.ReactNode;
 }) {
-  const [tt, locale] = await Promise.all([getTranslations("dashboard.t"), getLocale()]);
+  const [tt, { named }, locale] = await Promise.all([
+    getTranslations("dashboard.t"),
+    guestNames(),
+    getLocale(),
+  ]);
   return (
     <li
       data-testid="today-stay"
@@ -165,7 +170,7 @@ async function Stay({
     >
       <span className="min-w-0 max-sm:w-full">
         <Link href={`/reservations/${r.id}`} className="font-semibold hover:underline">
-          <bdi>{r.guestName}</bdi>
+          <bdi>{named(r.guestName)}</bdi>
         </Link>
         <span className="block truncate text-xs text-muted">
           {dotted(

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { parseAmount, type DepositHow } from "@pms/core";
 import { Field, LinkButton, SubmitButton } from "@/components/ui";
-import { exactMoney } from "@/lib/format";
+import { capital, exactMoney } from "@/lib/format";
 import { settleDepositAction } from "../money.actions";
 import { Effects, MoneyOutForm, Way } from "../money-out";
 
@@ -76,7 +76,7 @@ export function SettleForm({
             label={t("settle.what")}
             name="reason"
             maxLength={200}
-            description={t("give.reasonHint", { name })}
+            description={capital(t("give.reasonHint", { name }), locale)}
             testId="deposit-reason"
           />
         </Way>

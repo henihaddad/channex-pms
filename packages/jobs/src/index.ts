@@ -47,6 +47,7 @@ export {
   type WhichRoom,
 } from "./no-show.js";
 export { watchDoubleBookings } from "./double-bookings.js";
+export { takesGuest, watchBarredGuests, type BarredGuestDeps } from "./barred-guests.js";
 export {
   askChannel,
   sendChannelReports,

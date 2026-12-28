@@ -15,7 +15,6 @@ interface Props {
   threadId: string;
   propertyId: string;
   bookingId: string | null;
-  guestFirstName: string;
   providerLabel: string;
   guestLanguage: string | null;
   templates: Array<MessageTemplate & { warnings: string[] }>;

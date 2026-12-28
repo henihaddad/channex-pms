@@ -215,6 +215,11 @@ Slack/webhook), each with a link to the drill-down:
   (`channel_not_told`), and a guest whose time to give another card is over (`card_not_replaced`).
   Each leads to the reservation, where one press settles it, and goes away by itself once it is
   settled;
+- a guest who is not wanted back has booked again ([08
+  GST-5](./08-operations-and-turnover.md#812-guests)): critical when their address or number says
+  so, a warning when only the name does (`barred_guest_booked`), raised with the booking; and for two
+  weeks, that our own booking page turned one away (`barred_guest_refused`). The alert names the
+  listing and the night and never the guest;
 - the same rooms sold twice, or a night booked while it was closed
   ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)): critical, raised with the booking
   that causes it, not by the hourly run;

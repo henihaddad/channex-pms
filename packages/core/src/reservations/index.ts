@@ -47,6 +47,8 @@ export {
 } from "./front-office.js";
 export {
   asKeptToday,
+  customerIn,
+  ofNobody,
   withGuest,
   withoutCard,
   withoutGuest,
@@ -59,6 +61,7 @@ export {
   timeOfDay,
   toldWhenBooking,
   whereFrom,
+  whoBooked,
   wishLines,
   type BookingTerms,
   type CancellingStep,

@@ -18,7 +18,10 @@ default with property/group filters.
 
 Filters: date type (arrival / departure / stay / booked) · date range · property /
 group · channel · status · mapping state · payment state · unit · unassigned ·
-access-credential state · flagged · free text (guest, email, OTA reference, phone).
+access-credential state · flagged · free text (who booked, by the start of any word of their name,
+in any order, or by their whole email address or phone number; who comes along; a part of the
+reservation code). Part of an address or a number finds nobody here: somebody who may not read them
+could spell one out, letter by letter.
 
 Shipped views: **Arrivals today**, **Departures today**, **In stay**,
 **Same-day changeovers**, **Unassigned**, **Unmapped**, **No access code issued**,
@@ -54,17 +57,7 @@ The Reservations section's tabs are **All · Check-in · Guests · Requests · n
 n** (the counts are open Airbnb requests and unmapped bookings). The hotel front desk (§8.10)
 is reached from Check-in.
 
-**Guests** (Reservations › Guests; persona `property_manager`, `reservations_agent`) lists
-every guest once (guests are deduplicated per org): tiles for guests, returned at least once,
-booked direct after an OTA stay (a direct booking created on or after the departure of a
-channel stay) and marketing consent (said yes on a direct checkout); pills **All**,
-**Returning**, **Can be emailed** (consent and an email), **Flagged** (a pinned note on one of
-their bookings); search by name or country; a table of the guest with which contact details are
-on file (never the values), stays, properties, lifetime value per currency, what is happening
-now (in house, arrives, the pinned note, the last review score) and the channels they booked
-through; and "Win them back direct", which counts who a post-stay direct offer would reach and
-links to Automation. **Export** includes contact details and so needs `booking:read_pii`
-(audited).
+**Guests** (Reservations › Guests) lists the people behind the reservations, each once: §8.12.
 
 - **RES-1** Bulk actions where safe: assign units, issue access codes, export, tag.
 - **RES-2** Every list exportable (CSV/XLSX) under `export:execute`.
@@ -78,7 +71,7 @@ links to Automation. **Export** includes contact details and so needs `booking:r
 | **Header** | Guest, channel logo, OTA reference, status, dates, nights, total, balance, flags, actions bar. |
 | **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. When the guests are expected, next to the hour check-in opens (in amber when they come before it), what they asked for when booking and on the arrival form, and the meals that are included ([05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | **Access** | Issued credentials: type, validity window, delivery state, rotate/revoke actions. Gated by `access_credential:read`; values masked by default. |
-| **Guest** | Contact, address and company, language, country, stay history. Gated by `booking:read_pii`. |
+| **Guest** | Who it is here: how often they came, what the team noted about them, and whether they are not wanted back or look like somebody who is not (§8.12), with the way to their page. Contact, address and company are gated by `booking:read_pii`. |
 | **Money** | What the stay costs and is made of: nights, each service and tax by the name the channel gives it, **taxes the OTA withheld out of the price separately**, whatever the channel's figures do not explain, and in words which taxes are inside the price, left to us to collect or paid to the channel on top (05 BK-8); OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), the promotions behind a lower price, what the channel says about getting the money, and what cancelling on the channel costs the guest from which day on, every payment that came in, went back or is still to come with its day, what happens next and by whom, the damage deposit (§8.9b), **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never follows a payment plan (spec 10 §10.4c). |
 | **Payment** | Metadata of the cards the channel sent, the newest first (masked card / VCC balance and window); one that was reported to it says so (§8.9 FOL-7). Step-up gated, audited per view. The card a guest let us keep is not one of these: it is named on the Money card and can only be charged or forgotten. |
 | **Operations** | The linked turnover tasks: previous departure clean, pre-arrival inspection, states and photos. |
@@ -100,7 +93,8 @@ changed" callout after a date revision; and **Charges and invoices** folded away
 marking it read, a reply box and "Open in inbox"); **Stay and rooms** (rate plan, nightly prices,
 unit assignment, no-show and back, issued credentials) and **Notes** (who wrote each and when; one the
 cleaners read too says so, and every note can be taken back). The narrow column holds **Guest**
-(stays count, country, language, contact sealed behind an audited "Show", **Open as the guest**,
+(which of their stays this is, country, language, what the team noted about them, contact sealed
+behind an audited "Show", the way to their page, **Open as the guest**,
 which mints a one-hour portal session for this booking under `booking:read_pii` because the mailed
 link is stored only as a hash, and the check-in form state), **Actions** (Check in / Check out, Move
 to another room, Change dates, Cancel reservation, with the OTA note when the change belongs to the
@@ -507,18 +501,108 @@ internal note), with a summary that
 stays in view: nightly lines, total, what the plan asks for now, **Create
 reservation** and **Cancel**. The availability check under section 1 is the same check the
 create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). Typing a
-name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one
+name looks up returning guests (sealed names, so `booking:read_pii`, audited: that somebody looked,
+not for whom), each with how often they came and what the team noted about them, and picking one
 fills the contact and language (an ARIA combobox: Up/Down, Enter, Esc). Create is off while
 the check says the stay cannot be sold; a failed create says why next to the button, field by
 field, in the host's language. The form is prefilled from `propertyId`, `arrivalDate`,
-`departureDate` and `guest` in the URL (the calendar and the command palette), and a `guest`
-that matches exactly one returning guest selects them. Persona: `reservations_agent`.
+`departureDate` and `guestId` (or `guest`, a name) in the URL, which is how the calendar, the
+command palette and a guest's page open it. A stay booked for a guest who was picked is theirs,
+whatever is typed about them this time. The form offers no address that a channel lent for another
+stay. For a guest nobody wants back it says so, with the reason, and is sent again only as **Create
+it anyway** (GST-5). Persona: `reservations_agent`.
 
 **Owner stays** are created as `UnitBlock`s of reason `owner_stay` (by staff or by
 the owner from their portal, subject to agreement terms), reduce availability, and
 appear on the statement per the agreement (free, at cost, or at a configured rate).
 
-## 8.12 Acceptance criteria
+## 8.12 Guests
+
+Everybody who books gets a page by themselves: **Reservations › Guests**. Persona:
+`property_manager` (who are my regulars, whom do I not want back), `reservations_agent`
+(who is this on the phone); what is on file is erased by the `org_owner` or an
+`org_admin`.
+
+- **GST-1 Recognised when they come back.** A booking writes down who booked it exactly
+  as the channel said, in a row of its own ([03
+  §3.5a](./03-domain-model.md#35a-who-a-guest-is)); the rows of one person are joined.
+  It is the same person when the e-mail address is the same, however it is written, or
+  the last eight digits of the telephone number are, **and the name says nothing against
+  it**: every word of the shorter name stands in the longer one, as itself or as an
+  initial, whatever the accents, titles and small words between. A name alone joins
+  nobody, and one address with another name is another person. What a channel lends for
+  one stay is marked: an address at `guest.booking.com` or `guest.airbnb.com` and the
+  number Airbnb shows stop working afterwards, so they are never offered for the next
+  booking or for news. When the channel gives a booking to somebody else, it gets
+  another guest and its conversation goes along; a cancellation that names nobody
+  changes nothing.
+- **GST-2 Who is whom is for people to say.** Where the rules cannot know, the list says
+  how many guests may be here twice and shows them side by side, with what they booked:
+  the same full name and no other country, or one address or number with a related name.
+  **Same person** joins them; **Two people** keeps them apart, and nobody asks again.
+  Both can be undone there and then. On a guest's page **Some of their stays are missing
+  here** finds the others, and **Some of these stays were another person's** takes stays
+  out again, also those the rules had joined. Joining destroys nothing: every stay keeps
+  the name and the address it was booked with, and the page says when it was another
+  one. What a person said wins over the rules, at night too.
+- **GST-3 What is known about them.** The page shows every stay on every channel, with
+  what they asked for each time, how many nights, what the stays are worth in each
+  currency, whether they came, cancelled or did not turn up, when they were last here or
+  come next, what the team wrote about them and about their stays, their reviews with
+  the answers, their conversations, and whether they want news. An **address and
+  number** are shown on request to whoever may read them, and each look is written down.
+  What the team noted about a guest stands where it is needed: on every reservation of
+  theirs, in the inbox above their conversation and in the command palette.
+- **GST-4 The list.** Tiles for everybody, came back at least once, booked direct after
+  a channel stay, and wants news; pills **All**, **Came back**, **Want news** (said yes,
+  did not take it back, and has an address of their own), **With a note** and **Do not
+  host again**; by the latest booking, the most stays or the most nights. A search finds
+  the start of any word of a name in any order, a whole address, number or reservation
+  code, and a part of an address or number for whoever may read them. **Export** holds
+  contact details, so it needs `booking:read_pii` and `export:execute`, and is the list
+  as it is filtered. "Win them back direct" counts who one letter after a channel stay
+  would reach. Until a guest was asked, nothing says that they want news; the latest
+  answer counts, and a host can write down a no but never a yes.
+- **GST-5 Not wanted back.** **Do not host again** asks for the reason, because in a
+  year nobody remembers it; the reason is encrypted, read by everybody who works with
+  bookings, and part of what a guest may ask to see. From then on: a booking of theirs
+  on any channel raises an alert at once (`barred_guest_booked`, [11
+  §11.4](./11-dashboards-and-analytics.md#114-alerts-and-anomalies)) that stays until the arrival day
+  is over, the stay is cancelled, or somebody says that it is another person; the
+  reservation, the inbox and the palette say so with the reason; our own booking page
+  does not take them, with neutral words, and the host hears that they tried; a
+  colleague who books for them is stopped once and told why. By an address or a number
+  they are recognised with certainty enough to be turned away. **The same name alone
+  turns nobody away**: it is shown as "this may be". A channel sells a night without
+  asking anybody, so the page also says how to keep them away there, for the stay it can
+  still be done for: blocking their profile on Airbnb, reporting misconduct on
+  Booking.com between check-in and seven days after check-out. **Host them again**
+  deletes the reason.
+- **GST-6 Forgotten.** On request, and by themselves some time after the last stay or
+  the last message ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)).
+  Before somebody erases a guest, one page says what goes, what stays and why, and who
+  else has it. **What goes:** name, address, number and language on every reservation of
+  theirs, the names of those who came along, messages and files, wishes and home
+  address, arrival forms, notes about them, the words of reviews and answers, the digits
+  of cards, the reason not to host them, the message the channel sent. **What stays:**
+  the stays with their dates, prices, codes and the country, payments and invoices, the
+  ratings, and owner statements, whose lines say "Guest". A stay to come and a deposit
+  that is still held stand against it; open money is pointed out. What a channel repeats
+  afterwards about an old stay is not taken in again, and somebody who books or writes
+  anew starts anew. Everywhere a name would stand it says "Guest without a name". It
+  asks for the password and is written down without the name.
+- **GST-7 A copy for the guest.** Everything on file about a person, in the language
+  they speak, on a page to print or save as a PDF, and as a file (JSON) for another
+  program: stays with what they paid, messages, requests, reviews and what was written
+  about them, where it comes from, who else has it and until when it is kept. Our own
+  notes can be left out, and the page then says to the host that they are.
+
+The same goes for programs and assistants that work for the host ([04
+§4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)): they find guests, read
+and write notes, and mark somebody as not wanted back. Joining two guests and erasing
+one are left to a person.
+
+## 8.13 Acceptance criteria
 
 - An OTA booking is visible within 30 seconds, with turnover tasks generated and
   availability decremented, no manual step.
@@ -528,3 +612,7 @@ appear on the statement per the agreement (free, at cost, or at a configured rat
 - A date modification regenerates tasks and rotates the door code without human
   intervention, and the timeline shows it did.
 - A hotel-kind property can run a real front desk; an STR portfolio never sees one.
+- Somebody who stayed through Booking.com and books again through Expedia with the same telephone
+  number has one page with both stays, without anybody doing anything.
+- After a guest was erased no column of any table holds a word of them, and every total is what it
+  was.

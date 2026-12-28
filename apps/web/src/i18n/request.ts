@@ -38,8 +38,12 @@ function merge(base: Messages, over: Messages): Messages {
 /** The merged catalogue per locale, built once per server instance instead of on every request. */
 const merged = new Map<Locale, Messages>();
 
-export default getRequestConfig(async () => {
-  const locale = await resolveLocale();
+/**
+ * The reader's language, unless a page asks for another one by name (`getTranslations({locale})`):
+ * what is written to a guest is in the guest's language, whoever prints it.
+ */
+export default getRequestConfig(async ({ locale: asked }) => {
+  const locale = LOCALES.find((l) => l === asked) ?? (await resolveLocale());
   let messages = merged.get(locale);
   if (!messages) {
     const en = (await import("../messages/en.json")).default as Messages;

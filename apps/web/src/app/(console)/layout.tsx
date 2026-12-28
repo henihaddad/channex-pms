@@ -505,6 +505,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const paletteLabels = {
     placeholder: word("placeholder"),
     empty: word("empty"),
+    guests: word("guests"),
     reservations: word("reservations"),
     properties: word("properties"),
     pages: word("pages"),
@@ -515,8 +516,6 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     replySub: word("replySub"),
     newFor: word("newFor"),
     newForSub: word("newForSub"),
-    block: word("block"),
-    blockSub: word("blockSub"),
     calendarOf: word("calendarOf"),
     calendarOfSub: word("calendarOfSub"),
     try: word("try"),

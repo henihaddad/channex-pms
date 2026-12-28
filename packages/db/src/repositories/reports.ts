@@ -6,6 +6,7 @@ import { ofListings, type FactScope } from "./analytics.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { countsForSql } from "./booking-money.js";
 import { channelCodeSql } from "./channel-sql.js";
+import { PERSON } from "./guest-writing.js";
 import { WHOLES } from "./inventory.js";
 import { FIRST_REPLIES } from "./messaging.js";
 import { ARRIVAL_HOUR, openWishes, SEALED_WISHES, type SealedWishes } from "./told.js";
@@ -610,16 +611,16 @@ export class DrizzleReportRepository {
     }>(
       this.tx,
       sql`with every as materialized (
-            select b.guest_id, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last
-            from booking b where b.org_id = ${this.orgId} and b.status <> 'cancelled' and b.guest_id is not null
-              and not ${nobodyCameSql()}
-            group by b.guest_id having bool_or(b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${this.of("b", f)})),
+            select p.person, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last
+            from booking b cross join lateral (select ${PERSON} as person from guest g where g.id = b.guest_id and g.erased_at is null offset 0) p
+            where b.org_id = ${this.orgId} and b.status <> 'cancelled' and not ${nobodyCameSql()}
+            group by p.person having bool_or(b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${this.of("b", f)})),
           known as materialized (
             select e.*, g.name_enc, g.surname_enc from every e
-            cross join lateral (select x.name_enc, x.surname_enc from guest x where x.id = e.guest_id and x.erased_at is null offset 0) g)
+            cross join lateral (select x.name_enc, x.surname_enc from guest x where x.id = e.person offset 0) g)
           select n.guests, null as guest_names, k.name_enc, k.surname_enc, k.stays, k.nights, k.first, k.last
           from (select count(*)::int as guests from known) n left join known k on k.stays > 1
-          order by k.stays desc, k.nights desc, k.last desc, k.guest_id`,
+          order by k.stays desc, k.nights desc, k.last desc, k.person`,
     );
     const out = [];
     for (const r of rows)

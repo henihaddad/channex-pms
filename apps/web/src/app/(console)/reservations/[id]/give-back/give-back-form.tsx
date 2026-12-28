@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { discountIn, parseAmount } from "@pms/core";
 import { priceInput } from "@/components/calendar-price";
 import { Button, Field, LinkButton, Segments, SubmitButton } from "@/components/ui";
-import { exactMoney } from "@/lib/format";
+import { capital, exactMoney } from "@/lib/format";
 import { giveBackAction } from "../money.actions";
 import { Effects, MoneyOutForm, Way } from "../money-out";
 
@@ -96,7 +96,9 @@ export function GiveBackForm({
         name="reason"
         maxLength={200}
         required={!theirs}
-        description={t(theirs ? "give.reasonFree" : "give.reasonHint", { name })}
+        description={
+          theirs ? t("give.reasonFree") : capital(t("give.reasonHint", { name }), locale)
+        }
         testId="give-back-reason"
       />
       {discount > 0 ? (

@@ -37,6 +37,8 @@ export type MoneyProblem =
   | "nothing_due"
   /** A channel that forbids asking its guests for money outside it. */
   | "not_allowed"
+  /** The guest's data was erased: there is nobody to write to. */
+  | "forgotten"
   /** The guest has no address we could write to. */
   | "no_way_to_write";
 

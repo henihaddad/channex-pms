@@ -1,7 +1,7 @@
 import { ownBooking } from "@pms/core";
 import type { ReservationDetail } from "@pms/db";
 import type { WayBack } from "@pms/jobs";
-import { exactMoney } from "@/lib/format";
+import { capital, exactMoney } from "@/lib/format";
 import { listWords, nightsWords, stretches } from "@/lib/nights";
 import { noShowFee } from "@/server/no-shows";
 import { cameAfterAllAction, noShowAction, type ReservationView } from "../reservations.actions";
@@ -87,7 +87,7 @@ export function Absence({
       action={cameAfterAllAction}
       hidden={hidden}
       words={{
-        title: t("cameAfterAll.title", { name }),
+        title: capital(t("cameAfterAll.title", { name }), locale),
         trigger: t("cameAfterAll.button"),
         warning: back.taken.length > 0 ? takenWords(back.taken, t, locale) : null,
         effects: said(

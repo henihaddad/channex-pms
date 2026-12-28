@@ -17,6 +17,7 @@ import {
   cn,
 } from "@/components/ui";
 import { arrow, asWritten, day, dayMonth, dotted } from "@/lib/format";
+import { guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import { BalanceChip } from "../words";
 import { loadCheckinBoard, sendCheckinRemindersAction } from "./check-in.actions";
@@ -35,6 +36,7 @@ export async function generateMetadata() {
 export default async function CheckInPage() {
   const t = await getTranslations("reservations.checkin");
   const tr = await getTranslations("reservations");
+  const { named } = await guestNames();
   const locale = await getLocale();
   const b = await guard(() => loadCheckinBoard());
   const arrivals = b.rows.filter((r) => r.arrivalDate >= b.today);
@@ -153,7 +155,7 @@ export default async function CheckInPage() {
                       href={`/reservations/${r.id}`}
                       className="font-semibold text-foreground hover:underline"
                     >
-                      {r.guestName}
+                      {named(r.guestName)}
                     </Link>
                     <span className="block text-xs text-muted">
                       {dotted(locale, r.propertyTitle, when)}

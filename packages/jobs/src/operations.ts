@@ -28,6 +28,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { orgsWithProperties } from "./ari-events.js";
+import { watchBarredGuests } from "./barred-guests.js";
 import { settleChannelAlerts } from "./channel-reports.js";
 import { FOLLOWERS } from "./followers.js";
 
@@ -105,6 +106,7 @@ export async function replanOperations(
     }
     // another card came, or the channel has cancelled what it was to be told about
     await settleChannelAlerts(tx, event.orgId, deps.clock);
+    await watchBarredGuests(tx, event.orgId, deps);
     deps.log.info(
       {
         orgId: event.orgId,

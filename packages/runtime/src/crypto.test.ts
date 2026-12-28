@@ -35,6 +35,18 @@ describe("crypto adapters", () => {
     await expect(createCrypto("cd".repeat(32)).open(sealed)).rejects.toThrow();
   });
 
+  it("marks the same text alike, and says nothing about it without the master key", () => {
+    const c = createCrypto("ab".repeat(32));
+    const mark = c.fingerprint("ana@example.com");
+    expect(c.fingerprint("ana@example.com")).toBe(mark);
+    expect(createCrypto("ab".repeat(32)).fingerprint("ana@example.com")).toBe(mark);
+    expect(c.fingerprint("ann@example.com")).not.toBe(mark);
+    expect(createCrypto("cd".repeat(32)).fingerprint("ana@example.com")).not.toBe(mark);
+    // nobody who guesses the address can check the guess
+    expect(mark).not.toBe(Buffer.from(c.sha256Hex("ana@example.com"), "hex").toString("base64url"));
+    expect(mark).toMatch(/^[\w-]{43}$/);
+  });
+
   it("verifies TOTP codes against the current step", () => {
     const secret = totpVerifier.generateSecret();
     const now = 1_780_000_000;

@@ -407,7 +407,7 @@ export function CalendarMonth({
                 ? [
                     double ? L.doubleBooking : null,
                     ...(guests.length > 0
-                      ? [L.booked, ...guests.map((s) => s.guest)]
+                      ? [L.booked, ...guests.map((s) => s.guest || L.guest)]
                       : taken.length > 0
                         ? []
                         : [L.booked]),

@@ -44,7 +44,8 @@ function valuesOf(facts: AlertRow["facts"], locale: string): Record<string, stri
   if ("what" in facts) Object.assign(v, missingBooking(facts, locale));
   if ("arrival" in facts && "departure" in facts)
     v.stay = stay(String(facts.arrival), String(facts.departure), locale);
-  if ("last" in facts) v.last = dayInText(String(facts.last), locale);
+  for (const day of ["last", "on"] as const)
+    if (day in facts) v[day] = dayInText(String(facts[day]), locale);
   // a channel answers in English, whichever way the sentence around it runs
   if ("answer" in facts) v.answer = `\u2068${String(facts.answer)}\u2069`;
   if ("pct" in facts) v.pct = pct(facts.pct);

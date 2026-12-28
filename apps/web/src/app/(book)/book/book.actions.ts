@@ -95,8 +95,8 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
     // the language of the page they booked on is the one we write to them in
     const language = await currentLocale();
     try {
-      if (str(fd, "firstName"))
-        await asSystem(deps.db, orgId, (tx) =>
+      if (str(fd, "firstName")) {
+        const taken = await asSystem(deps.db, orgId, (tx) =>
           saveHoldGuest(
             deps,
             tx,
@@ -113,6 +113,9 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
             typed.consent,
           ),
         );
+        // the host does not want them back: the nights are free again, and nobody says why (GST-5)
+        if (!taken) throw new EngineError("not_taken", "This guest cannot book online");
+      }
       const r = await confirmBooking(
         deps,
         orgId,

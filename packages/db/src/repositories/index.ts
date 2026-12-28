@@ -15,6 +15,55 @@ export { DrizzleAriStore } from "./ari.js";
 export { DrizzleBookingRepository } from "./bookings.js";
 export { saveArrivalHour, sealOldForms, type GuestHome, type GuestWishes } from "./told.js";
 export {
+  forgetConversations,
+  forgetGuests,
+  forgetPassersBy,
+  guestHoldings,
+  guestsDue,
+  guestsKept,
+  guestsToForget,
+  keepGuests,
+  lastHeardOn,
+  withdrawExports,
+  type Due,
+  type Forgotten,
+  type GuestHoldings,
+  type GuestsDue,
+  type GuestsKept,
+} from "./guest-erasure.js";
+export { guestCopy, withoutOurNotes, type CopiedStay, type GuestCopy } from "./guest-copy.js";
+export {
+  dropGuestsOfNothing,
+  joinAlike,
+  renewGuests,
+  sealedGuest,
+  type GuestDesk,
+  type OpenGuest,
+} from "./guest-writing.js";
+export {
+  DrizzleGuestRepository,
+  GUEST_ORDERS,
+  GUEST_PILLS,
+  type BarredGuest,
+  type BarredStay,
+  type Barring,
+  type GuestContact,
+  type GuestCounts,
+  type GuestListRow,
+  type GuestOrder,
+  type GuestPill,
+  type GuestQuery,
+  type GuestStanding,
+  type MaybeSame,
+} from "./guests.js";
+export {
+  GuestStory,
+  type AboutStay,
+  type StoryNote,
+  type StoryReview,
+  type StoryTalk,
+} from "./guest-story.js";
+export {
   DrizzleChannelReportRepository,
   type ChannelReportRow,
   type SoldStayRow,
@@ -121,7 +170,6 @@ export {
   type ReservationDetail,
   type GuestShortName,
   type CheckinRow,
-  type GuestListRow,
 } from "./reservations.js";
 export {
   DrizzleMessagingRepository,

@@ -3,6 +3,7 @@ import { Card, Chip, LinkButton, SubmitButton } from "@/components/ui";
 import { channelName } from "@/lib/channels";
 import { clock, dayMonth, dayThere, instant, stay as stayDates } from "@/lib/format";
 import { listWords, nightsWords, stretches } from "@/lib/nights";
+import type { GuestNames } from "@/server/guest-name";
 import type { Clash } from "@/server/moves";
 import { acceptClashAction } from "./move.actions";
 import { placeName } from "@/lib/place-name";
@@ -24,7 +25,7 @@ export function ClashCard({
   clash,
   bookingRoomId,
   timezone,
-  guestFallback,
+  names,
   canMove,
   t,
   locale,
@@ -33,13 +34,12 @@ export function ClashCard({
   /** The one this page moves. */
   bookingRoomId: string;
   timezone: string;
-  guestFallback: string;
+  names: GuestNames;
   canMove: boolean;
   t: Say;
   locale: string;
 }) {
   const nights = clashNights(clash.nights, locale);
-  const name = (s: Clash["stays"][number]) => s.guest?.short ?? guestFallback;
   const here = clash.stays.find((s) => s.bookingRoomId === bookingRoomId);
   const days = clash.stays.map((s) => dayThere(instant(s.bookedAt), timezone));
   // two bookings of one day are told apart by the hour
@@ -83,7 +83,7 @@ export function ClashCard({
                   href={`/reservations/${s.bookingId}`}
                   className="font-semibold hover:underline"
                 >
-                  <bdi>{name(s)}</bdi>
+                  <bdi>{names.named(s.guest?.short)}</bdi>
                 </Link>
                 <Chip size="sm">{channelName(s.otaName)}</Chip>
               </span>
@@ -114,7 +114,7 @@ export function ClashCard({
                 size="sm"
                 href={`/reservations/${s.bookingId}/move?room=${s.bookingRoomId}`}
               >
-                {t("clash.instead", { name: s.guest?.first ?? guestFallback })}
+                {t("clash.instead", { name: names.called(s.guest?.first) })}
               </LinkButton>
             )}
           </li>
@@ -122,7 +122,7 @@ export function ClashCard({
       </ul>
       {clash.kind === "stays" && here && !here.solves ? (
         <p className="text-sm text-warning-soft-foreground">
-          {t("clash.notEnough", { name: here.guest?.first ?? guestFallback })}
+          {t("clash.notEnough", { name: names.called(here.guest?.first) })}
         </p>
       ) : null}
       {clash.accepted ? (

@@ -26,7 +26,7 @@ export function whichNights(nights: readonly string[], say: Say, locale: string)
 const pct = (n: number, locale: string) => percent(n, { ratio: false, locale });
 
 /** A guest inside a sentence. In Arabic a Latin name is set apart, or its full stop jumps to its front. */
-const guestWords = (name: string | undefined, say: Say, locale: string): string =>
+const guestWords = (name: string | null | undefined, say: Say, locale: string): string =>
   name ? (locale === "ar" ? `\u2068${name}\u2069` : name) : say("theGuest");
 
 /** Kinds whose line says when by itself: the nights in front of it would say it twice. */
