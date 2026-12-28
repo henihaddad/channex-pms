@@ -3754,7 +3754,7 @@
       },
       "no_show_not_told": {
         "title": "{channel} does not know about a no-show: {stay}",
-        "detail": "Tell it by {last}, or you pay commission as if the guest had stayed. One press on the reservation does it."
+        "detail": "Tell {channel} by {last}, or you pay commission as if the guest had stayed. One press on the reservation does it."
       },
       "channel_not_told": {
         "title": "{report, select, no_show {{channel} did not take in a no-show} invalid_card {{channel} did not ask for another card} other {{channel} did not cancel because of the card}}: {stay}",

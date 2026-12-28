@@ -201,6 +201,9 @@ managed Postgres).
   numbers and currencies, RTL layout support, and per-user locale independent of
   property locale. An interface language is offered only once its catalogue is complete:
   today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
+  A test reads all three: no text is missing or left over, every one can be put together,
+  Arabic has its own word for two of something, and in French the signs that stand apart
+  from a word (`: ; ? ! » %` and `«`) hold on to it with a no-break space.
   What somebody typed (a message, a note, the guide, a review) keeps the direction it was
   written in, whatever the language of the page around it.
   Single-key shortcuts can be switched off per device (WCAG 2.1.4).

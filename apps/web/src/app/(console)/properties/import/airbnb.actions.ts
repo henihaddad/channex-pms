@@ -65,7 +65,6 @@ async function airbnbChannel(ctx: ActorCtx, connectionId: string) {
 
 /** Airbnb's listing as the preview compares it, prices turned into minor units once, here. */
 async function readListing(ctx: ActorCtx, channelId: string, listingId: string, today: LocalDate) {
-  const c = await container();
   const details = await (
     await orgProvider(ctx)
   ).getChannelListingDetails(
@@ -160,7 +159,6 @@ export const loadAirbnbImport = withPermission<
   "channel_account:manage",
   { scope: "organization", audit: false, stepUp: false },
   async (ctx, input) => {
-    const c = await container();
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
     const seen = new Set<string>();
     const connections = (await ch.listConnections())

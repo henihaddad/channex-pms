@@ -9,7 +9,6 @@ import {
   useState,
   useTransition,
   type FormEvent,
-  type ReactNode,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { OCCUPANCY_MEASURES, RULE_KINDS, WEEKDAYS, type PricingRule } from "@pms/core";

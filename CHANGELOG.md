@@ -213,6 +213,10 @@ All notable changes to this project are documented here. The format follows
   has counted its tables (persona: the property manager; spec 13 §13.7).
 - VAT, city tax and the fee of a cancellation or a no-show stand on the bill in the language of
   whoever reads it (personas: the reservations agent, the guest; spec 08 FOL-5).
+- French texts no longer begin a line with a colon, a question mark or a closing quotation mark, on
+  screen and in the letters to guests. Arabic counts rooms, nights, photos and guests with the word
+  that belongs to two, to three to ten and to eleven and more; some of these texts only knew one and
+  many (every persona; spec 13 §13.8).
 - A door code or a clean that begins on the day the clocks change begins at the right hour (persona:
   the operations coordinator; spec 08 §8.6).
 - The self-hosted worker followed almost no event (personas: the self-hosting operator, the

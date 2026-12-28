@@ -109,7 +109,7 @@ export function CombineForm({
     look(id, next);
   };
   const set = (id: string, n: number | null) => {
-    const { [id]: _, ...others } = units;
+    const others = Object.fromEntries(Object.entries(units).filter(([part]) => part !== id));
     const next = n === null ? others : { ...others, [id]: n };
     setUnits(next);
     look(wholeId, next);

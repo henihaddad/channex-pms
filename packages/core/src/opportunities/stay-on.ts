@@ -18,8 +18,8 @@ const WORDS: Record<GuestLanguage, Words> = {
   },
   fr: {
     free: (until) => `Le logement est libre juste après votre séjour, jusqu’au ${until}.`,
-    one: "Souhaitez-vous rester une nuit de plus ?",
-    more: (n) => `Souhaitez-vous rester jusqu’à ${String(n)} nuits de plus ?`,
+    one: "Souhaitez-vous rester une nuit de plus\u00a0?",
+    more: (n) => `Souhaitez-vous rester jusqu’à ${String(n)} nuits de plus\u00a0?`,
     how: "Dites-moi combien de temps et je vous envoie la modification à confirmer.",
   },
   es: {

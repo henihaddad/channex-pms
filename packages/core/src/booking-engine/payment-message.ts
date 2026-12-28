@@ -80,12 +80,12 @@ const WORDS: Record<GuestLanguage, Words> = {
     open: (x) => `Il reste ${x} à régler.`,
     still: (x, s) => `${x} sont à régler depuis le ${s} et ne nous sont pas encore parvenus.`,
     refused: (x, c) => `Votre banque n’a pas accepté le paiement de ${x} avec votre carte ${c}.`,
-    payHere: "Vous pouvez payer ici, cela prend une minute :",
+    payHere: "Vous pouvez payer ici, cela prend une minute\u00a0:",
     crossed: "Si vous avez payé entre-temps, merci, et ne tenez pas compte de ce message.",
     notice: (d, x, c) =>
       `Le ${d}, nous prélèverons ${x} sur votre carte ${c}, comme convenu lors de la réservation.`,
     nothingToDo: "Vous n’avez rien à faire.",
-    otherWay: "Pour payer plus tôt ou avec une autre carte, c’est ici :",
+    otherWay: "Pour payer plus tôt ou avec une autre carte, c’est ici\u00a0:",
     deposit: (x) => `Avant votre arrivée, nous avons besoin d’une caution de ${x}.`,
     held: "Le montant est seulement bloqué sur votre carte, il n’est pas débité.",
     taken: "Le montant est débité de votre carte puis remboursé.",
@@ -95,9 +95,9 @@ const WORDS: Record<GuestLanguage, Words> = {
         : n === 1
           ? "Elle vous est rendue le lendemain de votre départ."
           : `Elle vous est rendue ${String(n)} jours après votre départ.`,
-    leaveHere: "Vous pouvez la déposer ici :",
+    leaveHere: "Vous pouvez la déposer ici\u00a0:",
     received: (x, c) => `Nous avons bien reçu ${x} de votre carte ${c}. Merci.`,
-    seeHere: "Ce qui est payé et ce qui reste à venir se trouve toujours ici :",
+    seeHere: "Ce qui est payé et ce qui reste à venir se trouve toujours ici\u00a0:",
     letGo: (x) => `Les ${x} bloqués sur votre carte pour la caution sont de nouveau disponibles.`,
     sentBack: (x) =>
       `Votre caution de ${x} est en route vers votre carte. Les banques mettent quelques jours à l’afficher.`,

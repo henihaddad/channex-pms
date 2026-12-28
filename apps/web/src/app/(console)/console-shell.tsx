@@ -79,6 +79,7 @@ export function ConsoleShell({
   useEffect(() => {
     if (!open) return;
     const behind = page.current;
+    const opener = moreButton.current;
     behind?.setAttribute("inert", "");
     drawer.current?.querySelector<HTMLElement>("a, button")?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -88,7 +89,7 @@ export function ConsoleShell({
     return () => {
       window.removeEventListener("keydown", onKey);
       behind?.removeAttribute("inert");
-      moreButton.current?.focus();
+      opener?.focus();
     };
   }, [open]);
 

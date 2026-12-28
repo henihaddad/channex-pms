@@ -92,7 +92,7 @@ describe("the letters a direct guest gets (spec 10 §10.2, §10.6)", () => {
     });
     expect(mail).toEqual({
       subject: "Votre séjour à Harbour Loft",
-      text: "La clé est sous le pot.\nÀ bientôt !\n\nPour répondre, ouvrez votre page :\nhttps://pms.example/guest?token=abc",
+      text: "La clé est sous le pot.\nÀ bientôt !\n\nPour répondre, ouvrez votre page\u00a0:\nhttps://pms.example/guest?token=abc",
     });
     expect(guestMessageMail({ language: null, place: "X", body: "Hi", link: null }).text).toBe(
       "Hi",

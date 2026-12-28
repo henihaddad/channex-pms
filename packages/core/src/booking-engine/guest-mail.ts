@@ -72,27 +72,27 @@ const WORDS: Record<GuestLanguage, Words> = {
   fr: {
     booked: (p) => `Votre séjour à ${p} est réservé`,
     bookedLine: (p, r) => `Votre séjour à ${p} est réservé. Votre référence est ${r}.`,
-    arrival: (d, t) => `Arrivée : ${d}, à partir de ${t}`,
-    departure: (d, t) => `Départ : ${d}, avant ${t}`,
-    address: (a) => `Adresse : ${a}`,
-    price: (x) => `Prix : ${x}`,
-    paid: (x) => `Payé : ${x}`,
+    arrival: (d, t) => `Arrivée\u00a0: ${d}, à partir de ${t}`,
+    departure: (d, t) => `Départ\u00a0: ${d}, avant ${t}`,
+    address: (a) => `Adresse\u00a0: ${a}`,
+    price: (x) => `Prix\u00a0: ${x}`,
+    paid: (x) => `Payé\u00a0: ${x}`,
     fromCard: (x, d, c) =>
       `Le ${d}, nous prélevons ${x} sur votre carte ${c}. Vous n’avez rien à faire.`,
     onPage: (x, d) =>
       `${x} sont à régler le ${d}. Vous pouvez payer sur votre page, plus tôt si vous voulez.`,
     dueOn: (x, d) => `${x} sont à régler le ${d}.`,
     onArrival: (x) => `${x} se règlent à votre arrivée.`,
-    howToPay: "Comment payer :",
+    howToPay: "Comment payer\u00a0:",
     deposit: (x, d) =>
       `Avant votre arrivée, vous déposez une caution de ${x}. Vous pouvez le faire sur votre page à partir du ${d}, et elle vous est rendue après votre départ.`,
-    page: "Tout sur votre séjour se trouve sur votre page : ce qui est payé, le code de la porte le moment venu, comment nous écrire ou annuler :",
+    page: "Tout sur votre séjour se trouve sur votre page\u00a0: ce qui est payé, le code de la porte le moment venu, comment nous écrire ou annuler\u00a0:",
     stay: (p) => `Votre séjour à ${p}`,
-    reply: "Pour répondre, ouvrez votre page :",
-    free: (p) => `Toujours libre : ${p}`,
+    reply: "Pour répondre, ouvrez votre page\u00a0:",
+    free: (p) => `Toujours libre\u00a0: ${p}`,
     freeLine: (p, a, d) =>
       `Vous avez commencé à réserver ${p} du ${a} au ${d}, et ces nuits sont toujours libres.`,
-    finishHere: "Vous pouvez terminer ici :",
+    finishHere: "Vous pouvez terminer ici\u00a0:",
     onlyOnce: "C’est le seul message que nous envoyons à ce sujet.",
   },
   es: {

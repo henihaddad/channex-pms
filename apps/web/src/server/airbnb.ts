@@ -142,7 +142,6 @@ export async function airbnbListings(
   ctx: ActorCtx,
   account: AirbnbAccount,
 ): Promise<AirbnbListingView[]> {
-  const c = await container();
   // docs: channel-api-examples/airbnb (4. Discover the listings), through the provider port
   const listings = await (
     await orgProvider(ctx)

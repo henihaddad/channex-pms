@@ -11,7 +11,7 @@ import {
   sql,
   type CheckinRow,
 } from "@pms/db";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { portfolioToday } from "@/server/portfolio-day";
 import { queueDelivery } from "@/server/inbox";

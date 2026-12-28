@@ -122,10 +122,10 @@ describe("an alert in words", () => {
     expect(words("no_show_not_told", "en")).toEqual({
       title: "Booking.com does not know about a no-show: Fri 12 → Mon 15 Mar",
       detail:
-        "Tell it by Tue 16 Mar, or you pay commission as if the guest had stayed. One press on the reservation does it.",
+        "Tell Booking.com by Tue 16 Mar, or you pay commission as if the guest had stayed. One press on the reservation does it.",
     });
     expect(words("card_not_replaced", "fr").title).toBe(
-      "Aucune autre carte reçue pour une réservation : ven. 12 → lun. 15 mars",
+      "Aucune autre carte reçue pour une réservation\u00a0: ven. 12 → lun. 15 mars",
     );
     const refused = FACTS.channel_not_told;
     const titles = ["no_show", "invalid_card", "cancel_invalid_card"].map(

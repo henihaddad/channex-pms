@@ -196,7 +196,6 @@ export const getDescriptor = withPermission<[{ adapterCode: string }], AdapterDe
   "channel:read",
   { scope: "organization", audit: false },
   async (ctx, { adapterCode }) => {
-    const c = await container();
     return (await orgProvider(ctx)).getAdapterDescriptor(
       adapterCode,
       meta(ctx, "channel.descriptor"),
@@ -225,7 +224,6 @@ export const testConnectionAction = withPermission<
     redact: ["settings"],
   },
   async (ctx, input) => {
-    const c = await container();
     const idMap = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).idMap(input.propertyId);
     const r = await (
       await orgProvider(ctx)
@@ -262,7 +260,6 @@ export const loadBothSides = withPermission<[WizardSettings], BothSides>(
   "channel:read",
   { ...byProperty, schema: settingsSchema, audit: false },
   async (ctx, input) => {
-    const c = await container();
     const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
     const d = await repo.get(input.propertyId);
     if (!d) throw new HttpProblem(404, "not_found", "Property not found");
@@ -606,7 +603,6 @@ export const importListingsPreview = withPermission<[{ connectionId: string }], 
   "channel_account:manage",
   { scope: "organization", audit: false, stepUp: false },
   async (ctx, { connectionId }) => {
-    const c = await container();
     const { channelId, mapped } = await airbnbChannelOf(ctx, connectionId);
     const listings = await (
       await orgProvider(ctx)
@@ -696,7 +692,6 @@ export const channexScreenAction = withPermission<[{ propertyId: string }], { ur
   "channel:create",
   { ...byProperty, schema: propertyOnly, audit: false },
   async (ctx, input) => {
-    const c = await container();
     const idMap = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).idMap(input.propertyId);
     const { token } = await (
       await orgProvider(ctx)
@@ -723,7 +718,6 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
   },
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
-    const c = await container();
     const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
     const idMap = await repo.idMap(propertyId);
     const toLocal = new Map(idMap.ratePlans.map((r) => [r.remote, r.local]));
