@@ -357,20 +357,15 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "The guests of {reference}, arriving {arrival}, say in their online check-in that {coming} people come. The booking is for {booked}. Check the beds and the price.",
         button: "See the booking",
       },
-      guests_left: {
-        subject: "{property} is empty, you can start",
-        text: "The guests wrote that they have left.",
-        button: "Open your tasks",
+      clean_declined: {
+        subject: "{name} cannot clean {property} on {date}",
+        text: "Nobody is down for it now.{why}",
+        button: "Give it to someone",
       },
-      task_changed: {
-        subject: "{property}: your cleaning on {date} changed",
-        text: "The new time is {from} to {to}.",
-        button: "Open your tasks",
-      },
-      task_cancelled: {
-        subject: "{property}: no cleaning on {date} after all",
-        text: "The booking changed, so you do not need to go.",
-        button: "Open your tasks",
+      cleaner_problem: {
+        subject: "{property}: {name} found a problem while cleaning",
+        text: "“{what}”\nIt is on your maintenance list.",
+        button: "Open the clean",
       },
       turnover_escalation: {
         subject: "Nobody is cleaning {property} on {date} yet",
@@ -516,20 +511,15 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Les voyageurs de {reference}, qui arrivent le {arrival}, indiquent dans leur enregistrement en ligne qu’ils seront {coming}. La réservation est pour {booked}. Vérifiez les lits et le prix.",
         button: "Voir la réservation",
       },
-      guests_left: {
-        subject: "{property} est vide, vous pouvez commencer",
-        text: "Les voyageurs ont écrit qu’ils sont partis.",
-        button: "Ouvrir vos tâches",
+      clean_declined: {
+        subject: "{name} ne peut pas faire le ménage de {property} le {date}",
+        text: "Personne n’est prévu pour l’instant.{why}",
+        button: "Le confier à quelqu’un",
       },
-      task_changed: {
-        subject: "{property} : votre ménage du {date} a changé",
-        text: "Le nouvel horaire est de {from} à {to}.",
-        button: "Ouvrir vos tâches",
-      },
-      task_cancelled: {
-        subject: "{property} : finalement pas de ménage le {date}",
-        text: "La réservation a changé, vous n’avez pas besoin d’y aller.",
-        button: "Ouvrir vos tâches",
+      cleaner_problem: {
+        subject: "{property} : {name} a trouvé un problème pendant le ménage",
+        text: "« {what} »\nC’est dans votre liste de maintenance.",
+        button: "Ouvrir le ménage",
       },
       turnover_escalation: {
         subject: "Personne pour le ménage de {property} le {date}",
@@ -673,20 +663,15 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "يقول ضيوف الحجز {reference}، القادمون في {arrival}، في تسجيل الوصول عبر الإنترنت إن عددهم {coming}. الحجز لعدد {booked}. تحقّقوا من الأسرّة والسعر.",
         button: "عرض الحجز",
       },
-      guests_left: {
-        subject: "{property} فارغ، يمكنكم البدء",
-        text: "كتب الضيوف أنهم غادروا.",
-        button: "فتح مهامكم",
+      clean_declined: {
+        subject: "يتعذّر على {name} تنظيف {property} يوم {date}",
+        text: "لا أحد مكلّف بهذه المهمة الآن.{why}",
+        button: "تكليف شخص آخر",
       },
-      task_changed: {
-        subject: "{property}: تغيّر موعد التنظيف يوم {date}",
-        text: "الموعد الجديد من {from} إلى {to}.",
-        button: "فتح مهامكم",
-      },
-      task_cancelled: {
-        subject: "{property}: لا حاجة إلى التنظيف يوم {date}",
-        text: "تغيّر الحجز، فلا داعي للذهاب.",
-        button: "فتح مهامكم",
+      cleaner_problem: {
+        subject: "{property}: وجد {name} مشكلة أثناء التنظيف",
+        text: "«{what}»\nوهي في قائمة الصيانة لديكم.",
+        button: "فتح مهمة التنظيف",
       },
       turnover_escalation: {
         subject: "لا أحد لتنظيف {property} يوم {date} بعد",

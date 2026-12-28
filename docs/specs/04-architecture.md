@@ -318,6 +318,9 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reservations/{id}/check-in/let-in` | `booking:modify` | `let_guest_in` |
   | `GET /api/v1/registrations` (stays an authority has to hear of, by file and deadline) | `booking:read` | `list_registrations` |
   | `POST /api/v1/reservations/{id}/registration` (keeps the record, reports nobody) | `booking:modify` | `mark_registration_sent` |
+  | `GET /api/v1/cleans?from&until&propertyId&show=all\|nobody` (≤ 62 days; who cleans what and how far they are, [08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account)) | `turnover:read` | `list_cleans` |
+  | `POST /api/v1/cleans/{id}` (`cleanerId` or `nobody`, and a note; both people are told) | `turnover:assign` | `assign_clean` |
+  | `GET /api/v1/cleaners` (who there is, which home is whose; never a link and never how to get in) | `turnover:assign` | `list_cleaners` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |

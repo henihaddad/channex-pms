@@ -433,7 +433,7 @@ describe("what it leaves to a person", () => {
 
     const notices = await events("notify.");
     expect(notices.map((n) => n.type)).toEqual(["notify.guest_reported_problem"]);
-    const noticeDeps = { db: handle.db, clock, log, mailer, appUrl: "https://pms.example" };
+    const noticeDeps = { db: handle.db, clock, crypto, log, mailer, appUrl: "https://pms.example" };
     expect(await deliverNotice(noticeDeps, notices[0]!)).toBe(1);
     expect(mails).toEqual([
       expect.objectContaining({
@@ -481,7 +481,7 @@ describe("what it leaves to a person", () => {
       occurredAt: clock.now().toString(),
       dedupeKey: "notify:owner_issue:test",
     };
-    const noticeDeps = { db: handle.db, clock, log, mailer, appUrl: "https://pms.example" };
+    const noticeDeps = { db: handle.db, clock, crypto, log, mailer, appUrl: "https://pms.example" };
     mailFails = 0;
     const flaky: Mailer = {
       send: async (m) => {
@@ -505,7 +505,7 @@ describe("what it leaves to a person", () => {
       occurredAt: new Date(clock.now().epochMilliseconds - 7 * 86_400_000).toISOString(),
       dedupeKey: "notify:owner_issue:old",
     };
-    const noticeDeps = { db: handle.db, clock, log, mailer, appUrl: "https://pms.example" };
+    const noticeDeps = { db: handle.db, clock, crypto, log, mailer, appUrl: "https://pms.example" };
     expect(await deliverNotice(noticeDeps, event)).toBe(0);
     expect(mails).toEqual([]);
   });

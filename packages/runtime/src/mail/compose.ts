@@ -1,4 +1,5 @@
 import type { Mailer } from "@pms/core";
+import { CLEANER, type CleanerCopy, type CleanerNotice } from "./cleaner-copy.js";
 import { GUEST, TEAM, type GuestCopy, type TeamCopy } from "./copy.js";
 import { toHtml, toText, type MailContent } from "./layout.js";
 
@@ -147,6 +148,28 @@ function guestContent(mail: Mail, c: GuestCopy, v: Record<string, string>): Mail
   }
 }
 
+/** For whoever cleans, with an account or with a link (spec 08 §8.7a). */
+function cleanerContent(mail: Mail, c: CleanerCopy, v: Record<string, string>): MailContent {
+  const kind = (mail.params.kind ?? "") as CleanerNotice;
+  const n = (c.notices as Partial<CleanerCopy["notices"]>)[kind];
+  // a clean that nobody is waiting for has no deadline worth a mention
+  v.hours = fill(!v.to || v.to >= "23:00" ? c.after : c.between, v);
+  const subject = n ? fill(n.subject, v) : (v.text ?? "");
+  return {
+    subject,
+    heading: subject,
+    paragraphs: n ? fill(n.text, v).split(/\n{2,}/) : [],
+    facts: v.address ? [[c.where, v.address]] : [],
+    button: mail.params.url
+      ? { label: kind === "link" ? c.linkButton : c.button, url: mail.params.url }
+      : null,
+    notes: [
+      ...(kind === "task_new" ? [c.cannot] : []),
+      ...(v.host && kind !== "link" ? [fill(c.why, v)] : []),
+    ],
+  };
+}
+
 function teamContent(
   mail: Mail,
   c: TeamCopy,
@@ -251,11 +274,15 @@ export function renderMail(mail: Mail, appUrl: string): RenderedMail {
   const forGuest = GUEST_TEMPLATES.has(mail.template);
   const guest = GUEST[lang as keyof typeof GUEST] ? (lang as keyof typeof GUEST) : "en";
   const team = TEAM[lang as keyof typeof TEAM] ? (lang as keyof typeof TEAM) : "en";
-  const used = forGuest ? guest : team;
+  // whoever cleans is written to in as many languages as a guest
+  const forCleaner = mail.template === "cleaner_notice";
+  const used = forGuest || forCleaner ? guest : team;
   const values = readable(mail.params, used, forGuest);
   const content = forGuest
     ? guestContent(mail, GUEST[guest], values)
-    : teamContent(mail, TEAM[team], values, appUrl);
+    : forCleaner
+      ? cleanerContent(mail, CLEANER[guest], values)
+      : teamContent(mail, TEAM[team], values, appUrl);
   const c = content ?? {
     subject: mail.template.replace(/_/g, " "),
     heading: mail.template.replace(/_/g, " "),
@@ -264,7 +291,7 @@ export function renderMail(mail: Mail, appUrl: string): RenderedMail {
     button: null,
     notes: [],
   };
-  const sender = (forGuest && mail.params.property) || PRODUCT;
+  const sender = (forGuest && mail.params.property) || (forCleaner && mail.params.host) || PRODUCT;
   return {
     // a header is one line, whatever a guest put in their name
     subject: c.subject.replace(/[\r\n]+/g, " ").slice(0, 200),
@@ -273,7 +300,7 @@ export function renderMail(mail: Mail, appUrl: string): RenderedMail {
       sender,
       lang: used,
       rtl: used === "ar",
-      linkHint: (forGuest ? GUEST[guest] : TEAM[team]).linkHint,
+      linkHint: (forGuest ? GUEST[guest] : forCleaner ? CLEANER[guest] : TEAM[team]).linkHint,
     }),
     sender,
     attachments: attachmentsOf(mail),

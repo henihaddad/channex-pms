@@ -177,7 +177,8 @@
       "connections": "Connections",
       "overview": "Overview",
       "calendarLinks": "Calendar links",
-      "combined": "Combined listings"
+      "combined": "Combined listings",
+      "cleaners": "Cleaners"
     },
     "switchOrg": "Switch organization",
     "bookings": "Reservations",
@@ -2101,7 +2102,7 @@
       "toDo": "{n} to do",
       "noneThisWeek": "none this week",
       "cleaners": "Cleaners",
-      "noCleaners": "Add cleaners under Crews & checklists",
+      "noCleaners": "Add somebody who cleans for you",
       "view": {
         "board": "Board",
         "list": "List",
@@ -2157,7 +2158,9 @@
       "tabIssues": "Issues",
       "tabTeam": "Crews & checklists",
       "restock": "Restock: {items}",
-      "guestsLeft": "Guests left {time}"
+      "guestsLeft": "Guests left {time}",
+      "photos": "{n, plural, one {# photo} other {# photos}}",
+      "cannot": "{name} can’t do it"
     },
     "errors": {
       "unit": "Choose a unit from the list, then try again.",
@@ -2234,7 +2237,10 @@
       "notYours": "This task is assigned to someone else now.",
       "checklist": "Still to do: {items}."
     },
-    "guestsLeft": "Guests left at {time}"
+    "guestsLeft": "Guests left at {time}",
+    "access": "How to get in",
+    "photoUnreadable": "This picture cannot be read. Please take it again.",
+    "photoRefused": "This picture was not kept. Please try again."
   },
   "inbox": {
     "title": "Inbox",
@@ -7234,5 +7240,146 @@
     "archiveStops": "A rule sends this text, and there is no other language of it. The rule is switched off with it.",
     "keep": "Keep it",
     "back": "All texts"
+  },
+  "cleaners": {
+    "title": "Cleaners",
+    "lead": "Who cleans which home. Cleaners need no account and no app: each of them gets a personal link with their jobs, how to get in and what to do, in their own language.",
+    "add": "Add a cleaner",
+    "change": "Change",
+    "opened": "Opened {ago} ago",
+    "notOpened": "Link not opened yet",
+    "noHomes": "No home is theirs as a rule",
+    "ahead": "{n, plural, =0 {Nothing in the next two weeks} one {# clean in the next two weeks} other {# cleans in the next two weeks}}",
+    "next": "next {date}, {home}",
+    "finished": "{month}: {n, plural, one {# clean finished} other {# cleans finished}}",
+    "none": {
+      "title": "Nobody has a link yet",
+      "body": "Add whoever cleans for you with a name and a phone number, and send them their link in a chat. They see their jobs, say yes or no, send photos and tell you when they are done. Nothing to install and no password."
+    },
+    "news": {
+      "added": "{name} has a page now",
+      "addedNext": "Send {name} the link below, on WhatsApp or however you write to each other.",
+      "saved": "{name} is saved",
+      "mailed": "The link is on its way to {name}",
+      "renewed": "{name} has a new link; the old one no longer works",
+      "removed": "The link no longer works",
+      "freed": "{n, plural, one {# clean has nobody now. Give it to somebody on the board.} other {# cleans have nobody now. Give them to somebody on the board.}}",
+      "home": "{home}: {name} from now on",
+      "homeNobody": "{home} is saved",
+      "given": "{n, plural, one {# clean that nobody had is with {name} now.} other {# cleans that nobody had are with {name} now.}}",
+      "byMail": "The link is on its way by e-mail."
+    },
+    "send": {
+      "copy": "Copy link",
+      "copied": "Copied",
+      "mail": "Send by e-mail",
+      "mailing": "Sending…"
+    },
+    "form": {
+      "change": "Change {name}",
+      "name": "Name",
+      "language": "Their language",
+      "phone": "Phone",
+      "phoneHint": "With the country code, so that WhatsApp finds it.",
+      "phoneWrong": "Write the number with its country code, like +351 912 345 678.",
+      "email": "E-mail",
+      "emailHint": "For new jobs, changes, and what is to be done tomorrow.",
+      "emailWrong": "This address does not look right. Please check it.",
+      "homes": "Which homes are theirs?",
+      "homesHint": "New cleans there go to them by themselves. You can still give any clean to somebody else.",
+      "now": "now {name}",
+      "mail": "E-mail them their link now",
+      "add": "Add",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel"
+    },
+    "link": {
+      "title": "Their link",
+      "line": "Whoever has the link sees the jobs of {name}. If the phone is lost, make a new one.",
+      "renew": "New link",
+      "renewTitle": "Make a new link?",
+      "renewBody": "The old link stops working at once. Send {name} the new one afterwards.",
+      "remove": "Remove",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "{n, plural, =0 {The link stops working.} one {The link stops working, and # clean in the next two weeks has nobody any more.} other {The link stops working, and # cleans in the next two weeks have nobody any more.}} What {name} has finished stays on record."
+    },
+    "homes": {
+      "title": "Who cleans what",
+      "line": "A new clean goes to the person named here by itself.",
+      "nobody": "Nobody yet",
+      "open": "{n, plural, one {Nobody for # clean in the next two weeks} other {Nobody for # cleans in the next two weeks}}",
+      "accessWritten": "Way in written down",
+      "accessMissing": "No word on how to get in",
+      "change": "Change",
+      "person": "Who cleans here as a rule",
+      "personHint": "The cleans nobody has yet are theirs as soon as you save.",
+      "personNone": "Nobody",
+      "you": "{name} (you)",
+      "access": "How to get in",
+      "accessHint": "Key box, code, alarm. The cleaner sees it from the day before until the clean is finished. It is never in a mail or a calendar.",
+      "save": "Save",
+      "saving": "Saving…"
+    },
+    "clean": {
+      "hours": "{from} to {to}",
+      "hoursFrom": "from {from}",
+      "state": {
+        "planned": "Nobody yet",
+        "assigned": "Waiting for a yes",
+        "accepted": "Said yes",
+        "on_site": "There now",
+        "done": "Finished",
+        "inspected": "Checked",
+        "cancelled": "Called off"
+      },
+      "inspect": "Mark as checked",
+      "finish": "Mark as finished",
+      "list": {
+        "title": "The list",
+        "count": "{done} of {total} done",
+        "none": "There is no checklist for this kind of clean yet.",
+        "write": "Write a checklist",
+        "done": "done",
+        "notDone": "not done yet",
+        "photoMissing": "A photo is asked for"
+      },
+      "runningOut": "Running out:",
+      "photos": "Photos of the home",
+      "photo": "Photo {n}",
+      "problems": {
+        "title": "{n, plural, one {A problem was found} other {# problems were found}}",
+        "open": "Open",
+        "closed": "Solved",
+        "all": "All issues"
+      },
+      "who": {
+        "title": "Who does it",
+        "waiting": "Has not said yes yet",
+        "yes": "Said yes",
+        "nobody": "Nobody yet",
+        "give": "Give it to",
+        "none": "Nobody",
+        "you": "{name} (you)",
+        "save": "Save",
+        "no": "{name} can’t do it ({when})"
+      },
+      "note": {
+        "title": "Note for the cleaner",
+        "hint": "They see it with the job. For example: the guests bring a baby, please put up the cot.",
+        "save": "Save note",
+        "saving": "Saving…"
+      },
+      "story": {
+        "title": "What happened",
+        "accepted": "Said yes",
+        "started": "Arrived",
+        "finished": "Finished",
+        "inspected": "Checked",
+        "leaving": "The guests who leave",
+        "arriving": "The guests who arrive next",
+        "stays": "Before and after"
+      }
+    }
   }
 }

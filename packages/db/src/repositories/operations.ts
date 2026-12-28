@@ -42,8 +42,13 @@ export interface TaskRow {
   windowTo: string;
   isSameDay: boolean;
   state: TaskState;
+  /** A team member, or a cleaner who has a link instead of an account (spec 08 §8.7a). */
   assigneeId: string | null;
   assigneeName: string | null;
+  /** The assignee has no account: their page is behind their own link. */
+  byLink: boolean;
+  /** Who was asked and could not, the latest last. */
+  declined: Array<{ by: string; name: string; at: string; why?: string }>;
   crewId: string | null;
   sequence: number | null;
   departingBookingId: string | null;
@@ -55,6 +60,8 @@ export interface TaskRow {
   lastChange: string | null;
   progress: Array<{ key: string; done: boolean; photoRef?: string }>;
   photos: Array<{ ref: string; takenAt: string }>;
+  /** Photos of this clean that are kept (OPS-8). */
+  photoCount: number;
   notes: string | null;
   checklistId: string | null;
   address: Record<string, string>;
@@ -74,6 +81,8 @@ export interface Replanned {
     windowFrom: string;
     windowTo: string;
   }[];
+  /** New tasks that found their cleaner by themselves: whoever cleans the home as a rule (CLN-2). */
+  given: { id: string; assigneeId: string; date: string; windowFrom: string; windowTo: string }[];
   /** Tasks nobody has to do any more. */
   dropped: { id: string; assigneeId: string | null; date: string }[];
 }
@@ -207,17 +216,45 @@ export class DrizzleOperationsRepository {
         windowTo: next.windowTo,
       });
     }
-    for (const t of r.create) await this.insertTask(propertyId, t);
+    const regular = r.create.length > 0 ? await this.regularCleaner(propertyId) : null;
+    const given: Replanned["given"] = [];
+    for (const t of r.create) {
+      const id = await this.insertTask(propertyId, t, regular);
+      if (id && regular)
+        given.push({
+          id,
+          assigneeId: regular,
+          date: t.date,
+          windowFrom: t.windowFrom,
+          windowTo: t.windowTo,
+        });
+    }
     return {
       created: r.create.length,
       cancelled: r.cancel.length,
       changed,
+      given,
       dropped: r.cancel.map((t) => ({ id: t.id, assigneeId: t.assigneeId, date: t.date })),
     };
   }
 
-  private async insertTask(propertyId: string, t: PlannedTask): Promise<void> {
-    await this.tx
+  /** Who cleans the home unless somebody says otherwise; nobody when that person has left. */
+  private async regularCleaner(propertyId: string): Promise<string | null> {
+    const [r] = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select h.assignee_id as id from home_cleaning h where h.property_id = ${propertyId}
+          and (exists (select 1 from cleaner c where c.id = h.assignee_id and c.archived_at is null)
+            or exists (select 1 from org_membership m where m.user_id = h.assignee_id and m.org_id = h.org_id))`,
+    );
+    return r?.id ?? null;
+  }
+
+  private async insertTask(
+    propertyId: string,
+    t: PlannedTask,
+    assigneeId: string | null,
+  ): Promise<string | null> {
+    const [r] = await this.tx
       .insert(s.turnoverTask)
       .values({
         id: Id.next(),
@@ -231,21 +268,24 @@ export class DrizzleOperationsRepository {
         isSameDay: t.isSameDay,
         departingBookingId: t.departingBookingId,
         arrivingBookingId: t.arrivingBookingId,
+        ...(assigneeId ? { assigneeId, state: "assigned" } : {}),
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: s.turnoverTask.id });
+    return r?.id ?? null;
   }
 
   // ---- board and cleaner reads ------------------------------------------------------
 
   private taskSelect() {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
-      t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
+      t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", coalesce(usr.name, cl.name) as "assigneeName", (cl.id is not null) as "byLink", t.declined, t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
       (select coalesce(pol.check_in_time, '15:00') from policy pol where pol.property_id = t.property_id limit 1) as "arrivalTime",
       (select to_char(max(coalesce(ss.checked_out_at, ss.guest_left_at)) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
         from booking_room br join stay_state ss on ss.booking_room_id = br.id
         where br.booking_id = t.departing_booking_id and (br.assigned_unit_id = t.unit_id or (br.assigned_unit_id is null and u.is_system_managed))) as "guestsLeftAt",
-      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
-      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id`;
+      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, (select count(*)::int from clean_photo ph where ph.task_id = t.id) as "photoCount", t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
+      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id left join cleaner cl on cl.id = t.assignee_id`;
   }
   async tasksOn(
     date: string,
@@ -351,6 +391,9 @@ export class DrizzleOperationsRepository {
         sequence: sequence ?? null,
         travelMinutesEstimate: travelMinutesEstimate ?? null,
         escalatedLevel: null,
+        // the yes and the start were the person's before
+        acceptedAt: null,
+        startedAt: null,
         updatedAt: sql`now()`,
       })
       .where(eq(s.turnoverTask.id, id));

@@ -12,6 +12,8 @@ export type PublicReason =
   | "payment_link"
   /** The page behind a quote: the token in the address names one offer to one guest. */
   | "stay_quote"
+  /** A cleaner's page: the token in the address names one person who cleans for one host. */
+  | "cleaner_link"
   | "catalogue"
   | "calendar_export"
   | "test_hook"

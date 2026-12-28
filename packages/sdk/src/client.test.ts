@@ -306,6 +306,36 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("reads what has to be cleaned and gives a clean to somebody", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ cleans: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.cleans.list();
+    await c.cleans.list({ from: "2027-01-04", show: "nobody" });
+    await c.cleans.cleaners();
+    await c.cleans.assign("k", "p", "dulce", "Baby cot, please");
+    await c.cleans.assign("k", "p", "nobody");
+    const api = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      ["GET", `${api}/cleans`, undefined],
+      ["GET", `${api}/cleans?from=2027-01-04&show=nobody`, undefined],
+      ["GET", `${api}/cleaners`, undefined],
+      [
+        "POST",
+        `${api}/cleans/k`,
+        { propertyId: "p", cleanerId: "dulce", note: "Baby cot, please" },
+      ],
+      ["POST", `${api}/cleans/k`, { propertyId: "p", cleanerId: "nobody" }],
+    ]);
+  });
+
   it("follows a check-in, sends its link, lets a guest in and keeps the record of a report", async () => {
     const calls: Array<[string, string, unknown]> = [];
     const fake: typeof fetch = async (input, init) => {

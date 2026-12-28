@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createLogger } from "../logger.js";
 import { fromLine, resendMailer } from "../mailer.js";
 import { renderMail, type Mail } from "./compose.js";
+import { CLEANER } from "./cleaner-copy.js";
 import { GUEST, TEAM } from "./copy.js";
 
 const APP = "https://pms.example";
@@ -73,6 +74,7 @@ const NOTICE = {
   from: "11:00",
   to: "15:00",
   minutes: "90",
+  name: "Rosa",
   owner: "Marta Reis",
   period: "2026-11",
   url: `${APP}/inbox`,
@@ -100,7 +102,20 @@ describe("mail", () => {
         expect(m.subject, `${kind} ${lang}`).not.toMatch(/\{\w+\}|undefined/);
         expect(m.text).toContain(`${APP}/inbox`);
       }
+    for (const lang of ["en", "fr", "es", "pt", "ar", "de"])
+      for (const kind of Object.keys(CLEANER.en.notices)) {
+        const params = { ...NOTICE, kind, host: "Casa Atlântico", list: "10:00 – 15:00 · Chiado" };
+        const m = renderMail(mail("cleaner_notice", lang, params), APP);
+        for (const part of [m.subject, m.text, m.html])
+          expect(part, `${kind} ${lang}`).not.toMatch(/\{\w+\}|undefined/);
+        expect(m.sender).toBe("Casa Atlântico");
+        expect(m.text).toContain(`${APP}/inbox`);
+      }
     const keys = (o: object) => Object.keys(o).sort();
+    for (const c of Object.values(CLEANER)) {
+      expect(keys(c)).toEqual(keys(CLEANER.en));
+      expect(keys(c.notices)).toEqual(keys(CLEANER.en.notices));
+    }
     for (const c of Object.values(GUEST)) expect(keys(c)).toEqual(keys(GUEST.en));
     for (const c of Object.values(TEAM)) {
       expect(keys(c)).toEqual(keys(TEAM.en));
@@ -176,6 +191,26 @@ describe("mail", () => {
     // an extra of the host's own keeps the host's name for it
     const own = renderMail(mail("staff_notice", "en", { ...params, what: "Pool heating" }), APP);
     expect(own.subject).toBe("Chiado Loft: a guest asks for Pool heating");
+  });
+
+  it("tells a cleaner where and when, in their language, with a deadline only if there is one", () => {
+    const job = {
+      kind: "task_new",
+      host: "Casa Atlântico",
+      property: "Chiado Loft",
+      address: "Rua Garrett 12, Lisboa",
+      date: "2026-12-30",
+      from: "11:00",
+      to: "14:30",
+      url: `${APP}/clean/abc`,
+    };
+    const pt = renderMail(mail("cleaner_notice", "pt", job), APP);
+    expect(pt.subject).toBe("Chiado Loft: uma limpeza para si, quarta-feira, 30 de dezembro");
+    expect(pt.text).toContain("A partir das 11:00, para terminar antes das 14:30.");
+    expect(pt.text).toContain("Rua Garrett 12, Lisboa");
+    const free = renderMail(mail("cleaner_notice", "en", { ...job, to: "23:59" }), APP);
+    expect(free.text).toContain("Any time from 11:00.");
+    expect(free.text).not.toContain("23:59");
   });
 
   it("puts the reader's name for us in front of the configured address", () => {

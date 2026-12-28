@@ -395,6 +395,44 @@ export interface WaitingPayment {
   openedAt: string | null;
   remindedAt: string | null;
 }
+/** One clean of a home, and how far whoever does it is. */
+export interface Clean {
+  id: string;
+  propertyId: string;
+  home: string;
+  date: string;
+  from: string;
+  /** Null when no guests arrive that day. */
+  until: string | null;
+  /** departure, changeover, mid_stay, deep, inspection or linen. */
+  kind: string;
+  guestsArriveThatDay: boolean;
+  /** In words, such as "nobody is down for it" or "they said yes". */
+  status: string;
+  cleaner: { id: string; name: string | null } | null;
+  /** Who was asked and said no. */
+  cannot: Array<{ name: string; why: string | null }>;
+  guestsLeftAt: string | null;
+  photos: number;
+  note: string | null;
+}
+export interface Cleaner {
+  id: string;
+  name: string;
+  /** Has an account; the others have a personal link. */
+  member?: true;
+  language?: string;
+  linkOpenedAt?: string | null;
+  cleansInTwoWeeks?: number;
+  finished?: Array<{ month: string; n: number }>;
+}
+export interface CleanedHome {
+  propertyId: string;
+  home: string;
+  cleaner: { id: string; name: string | null } | null;
+  cleansWithNobody: number;
+  wayInWrittenDown: boolean;
+}
 /** A price for one guest behind a link. */
 export interface StayQuote {
   id: string;
@@ -1017,6 +1055,28 @@ export function createClient(opts: ClientOptions) {
           datesKeptFree: boolean;
           reservationId: string | null;
         }>("POST", `/api/v1/quotes/${id}`, { propertyId, ...step }),
+    },
+    cleans: {
+      /** What has to be cleaned, today and the six days after it unless you say otherwise. */
+      list: (
+        q: { from?: string; until?: string; propertyId?: string; show?: "all" | "nobody" } = {},
+      ) =>
+        call<{ from: string; until: string; cleans: Clean[] }>(
+          "GET",
+          "/api/v1/cleans",
+          undefined,
+          strings(q),
+        ),
+      /** Gives a clean to somebody or to `nobody`; whoever has it now and had it before is told. */
+      assign: (id: string, propertyId: string, cleanerId: string, note?: string) =>
+        call<{ clean: Clean }>("POST", `/api/v1/cleans/${id}`, {
+          propertyId,
+          cleanerId,
+          ...(note === undefined ? {} : { note }),
+        }),
+      /** Everybody a clean can be given to, and who cleans which home as a rule. */
+      cleaners: () =>
+        call<{ cleaners: Cleaner[]; homes: CleanedHome[] }>("GET", "/api/v1/cleaners"),
     },
     conversations: {
       list: (q: { filter?: string; propertyId?: string; q?: string; limit?: number } = {}) =>

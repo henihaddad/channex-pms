@@ -229,6 +229,8 @@ access).
   claims may map to grants.
 - Owners and cleaners get **passwordless magic-link login** by default — they log in
   rarely, and a forgotten password is the main reason an owner portal goes unused.
+- A cleaner needs no account at all: a personal link opens a page with their own jobs and nothing
+  else ([08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account)).
 - Console users can ask for a **sign-in link** instead of typing the password ("Email
   me a sign-in link"; "Forgot?" opens the link-only form). The answer never says
   whether the address has an account. The link replaces the password, never the

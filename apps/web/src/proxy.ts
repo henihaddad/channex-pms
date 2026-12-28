@@ -7,7 +7,11 @@ const PUBLIC_PREFIXES = [
   "/guest",
   "/pay/",
   "/offer/",
+  "/clean/",
   "/widget.js",
+  // what a cleaner's page needs to open without a signal: a script behind the login is none
+  "/sw.js",
+  "/manifest.json",
   "/signup",
   "/totp",
   "/invite",

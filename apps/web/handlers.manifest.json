@@ -761,6 +761,51 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "loadCleaners",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "mailLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "newLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "removeCleanerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "saveCleanerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "saveHomeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "addCrewMemberAction",
     "kind": "action",
@@ -826,6 +871,14 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "finishCleanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "loadBlocks",
     "kind": "action",
     "wrapper": "withPermission",
@@ -835,6 +888,14 @@
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "loadBoard",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "loadClean",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:read",
@@ -886,6 +947,14 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "maintenance:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "saveCleanNoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:update",
     "scope": "organization"
   },
   {
@@ -2763,12 +2832,49 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/api/v1/cleaner/tasks/[id]/photos/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:complete",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/api/v1/cleaner/tasks/[id]/route.ts",
     "export": "PATCH",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "turnover:complete",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/cleaners/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/api/v1/cleans/[id]/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/api/v1/cleans/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/cleans/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read"
   },
   {
     "file": "src/app/api/v1/conversations/[id]/messages/route.ts",
@@ -3254,6 +3360,76 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:read"
+  },
+  {
+    "file": "src/app/clean/[token]/calendar.ics/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "acceptAllAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerLanguageAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerOpenedAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "declineCleanAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "reportProblemAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "stepCleanAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "tickCleanAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/photos/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
   },
   {
     "file": "src/app/oauth/metadata/resource/route.ts",

@@ -1,6 +1,6 @@
 # 08 — Reservations, Turnover & Field Operations
 
-**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1), automated code delivery (M4 automation).
+**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Revised 2026-12-28: cleaners without an account, and photos that are really kept (§8.7, §8.7a). Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1), automated code delivery (M4 automation).
 
 **Primary personas:** `ops_coordinator`, `cleaner`, `maintenance_tech`,
 `reservations_agent`, `property_manager`.
@@ -197,14 +197,20 @@ reservation lists (Arrivals, Departures) rather than on this board.
   that was checked out, or a guest who wrote "we just left"
   ([09 §9.11](./09-messaging-and-inbox.md#911-inbox-autopilot), AP-9), shows as *Guests left* with
   the time on the turnover board and in the cleaner's app. A message never checks anybody out.
+- **OPS-4c** Every clean has a page of its own (`/operations/cleans/<id>`, a click on its name on the
+  board): who does it and whether they said yes, the list with what is ticked and photographed, what
+  is running out, the problems found, a note for whoever cleans, and when each thing happened. The
+  host can mark it finished for somebody who forgot, or as checked. A clean that was accepted or
+  started can still be given to somebody else.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own
   grants; their members see only their own assignments (`turnover:read_own`).
 
 ## 8.7 The cleaner app
 
-A PWA designed for a phone in a stairwell, in the cleaner's language.
+A PWA designed for a phone in a stairwell, in the cleaner's language. It is for people who have an
+account; who has none uses their link (§8.7a) and sees the same things.
 
-- **My day**: an ordered route of tasks with addresses, access instructions, and
+- **My day**: an ordered route of tasks with addresses, access instructions (CLN-4), and
   time windows. One tap to navigate.
 - Per task: a header with the place, the window and the next arrival, the manager's note,
   big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
@@ -219,12 +225,64 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 - State flow: `assigned` → `accepted` → `on_site` → `done` → `inspected`
   (inspection optional per org).
 - **OPS-6** Fully offline-tolerant: the day's tasks are cached; state updates,
-  photos and issues queue locally and sync on reconnect with visible pending state.
+  photos and issues queue locally and sync on reconnect with visible pending state. The service
+  worker keeps the two pages for cleaners and what they are built from, and nothing else: no page of
+  the console, no photo and no calendar stays on a phone.
 - **OPS-7** Completing a changeover task flips unit status and can trigger the
   "your place is ready" guest message automatically.
-- **OPS-8** Photo evidence is timestamped, geotagged (opt-in), stored per task, and
-  retained per the org's dispute-window policy — it is the manager's defence in
-  damage disputes and the owner's assurance of quality.
+- **OPS-8** Photo evidence is timestamped and stored per task — it is the manager's defence in
+  damage disputes and the owner's assurance of quality. The phone makes each photo smaller (1280
+  pixels, JPEG) before it is sent, which also takes out where and with what it was taken. Only real
+  JPEG files are kept, at most 40 for a clean, in the database (`clean_photo`), and served to
+  signed-in people with `turnover:read` or to the cleaner whose job it is. They go after 90 days
+  (`retention.purge`); those of an open problem stay until it is solved.
+  *Not in this version:* geotags, and a period of one's own.
+
+## 8.7a A cleaner without an account
+
+*Personas: the `cleaner`, and the owner-operator or `ops_coordinator` who hands out the work.*
+
+Many hosts work with one person who has a phone, no company e-mail and no wish for another
+password. **Operations → Cleaners** gives them a page behind a personal link.
+
+- **CLN-1 The link is all it takes.** A cleaner is a name, a language (English, French, Spanish,
+  Portuguese, Arabic) and, if there is one, a phone number and an e-mail address. The host sends the
+  link in WhatsApp or by SMS with a sentence that is already written in the cleaner's language, by
+  e-mail, or copied. Whoever has the link has the page, so a lost phone is answered with a new link,
+  which ends the old one at once. The address holds a random key; the database keeps its hash, and
+  the key itself sealed, so that the host can send the same link again. No search engine and no
+  other site gets to see it. The host sees when it was last opened; their own look does not count.
+- **CLN-2 Every home has somebody.** *Who cleans what* names the regular cleaner of each home: a
+  person with a link, or somebody of the team. New cleans there are theirs by themselves, and so are
+  the open ones nobody has when the name is saved. Any single clean can still go to somebody else.
+  How many cleans of the next two weeks have nobody stands next to each home.
+- **CLN-3 Who hears what, by mail.** A job for the next 14 days is told at once; later ones are on
+  the page and in the calendar. A change, a cancellation, a job that went to somebody else, and
+  guests who left early are told too. In the evening before (17:00 to 20:00 where the home is) one
+  mail lists everything for tomorrow, in order. When a home gets a regular cleaner, only the jobs of
+  today and tomorrow are worth a mail each. Who takes a clean for themselves is not told about it.
+- **CLN-4 The page.** Today's jobs first, then tomorrow's as cards; what is later is one line each.
+  A job says from when until when, the address with the way there, when the guests left, when the
+  next ones arrive and how many they are, the host's note, and **how to get in**: from the day before
+  until the clean is finished or its day is over, and never in a mail, in the calendar, in the
+  audit log or through the API. Guests' names are nowhere on it. One button is the next step: *I'll do
+  it*, *I'm there*, *Finished*. Steps can be skipped, pressed twice, and taken back. The list,
+  its photos and what is running out are as in §8.7. The page opens without a signal, and what was
+  done in a cellar is sent by itself later, in the order in which it was done.
+- **CLN-5 "I can't do it."** Until the day is over, a job can be refused with one touch and, if they
+  like, a reason. It is nobody's again at once, the team hears it at once (`clean_declined`), the
+  board shows who said no and why, and the same person is not asked again by itself.
+- **CLN-6 In their own calendar.** A calendar feed behind the same key (`/clean/<key>/calendar.ics`)
+  shows the jobs in the phone's calendar, with address and hours, without how to get in.
+- **Problems** found while cleaning become a maintenance issue with their photos, and the team is
+  told (`cleaner_problem`).
+
+A cleaner with a link is not a user: they have no role, cannot sign in, take none of the plan's
+user seats and see only what is theirs. Their id stands in `TurnoverTask.assignee_id` like a
+user's. Removing them ends the link, leaves what they did on record and says how many cleans have
+nobody now. Assistants and scripts have `list_cleans`, `assign_clean` and `list_cleaners`
+([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)); none of them returns a link
+or how to get in.
 
 ## 8.8 Maintenance
 
@@ -388,6 +446,8 @@ Moving a guest is left to people.
 - A same-day changeover that loses its cleaner is escalated within minutes, not
   discovered at check-in.
 - A cleaner with no signal for an hour loses zero updates and zero photos.
+- Somebody who never saw the product says yes to a clean, does it and proves it with photos from a
+  link in a chat, without an account, a password or an app.
 - A date modification regenerates tasks and rotates the door code without human
   intervention, and the timeline shows it did.
 - A hotel-kind property can run a real front desk; an STR portfolio never sees one.

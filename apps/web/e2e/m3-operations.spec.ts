@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillDate } from "./ui";
+import { fillDate, photo } from "./ui";
 
 /**
  * M3 exit (spec 15): a staff booking on the single creation path generates a
@@ -101,16 +101,8 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(page.getByTestId("online-state")).toHaveText("Offline");
   for (const key of ["beds_made", "bathroom_cleaned", "bins_emptied", "keys_in_lockbox"])
     await page.getByTestId(`item-${key}`).check();
-  await page.getByTestId("photo-beds_made").setInputFiles({
-    name: "beds.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from("fake-jpeg-bytes"),
-  });
-  await page.getByTestId("photo-bathroom_cleaned").setInputFiles({
-    name: "bath.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from("fake-jpeg-bytes"),
-  });
+  await page.getByTestId("photo-beds_made").setInputFiles(photo("bed"));
+  await page.getByTestId("photo-bathroom_cleaned").setInputFiles(photo("bath"));
   await page.getByTestId("done").click();
   await expect(page.getByTestId("pending-sync")).toContainText("waiting to sync");
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "done");

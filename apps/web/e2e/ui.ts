@@ -55,3 +55,26 @@ export async function fillDate(scope: Page | Locator, name: string, iso: string)
   await input.fill(iso.slice(0, 10));
   await expect(input).toHaveValue(iso.slice(0, 10));
 }
+
+/** Two small pictures that a browser can really decode: photos are made smaller before they go. */
+const PICTURES = {
+  bed:
+    "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZG" +
+    "NywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09P" +
+    "T09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAASABgDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAA" +
+    "AAUG/8QAIRAAAgIBBAIDAAAAAAAAAAAAAAMBAhEEBRITFDFBVJP/xAAYAQACAwAAAAAAAAAAAAAAAAAAAQIDBP/E" +
+    "ABcRAQEBAQAAAAAAAAAAAAAAAAABEQL/2gAMAwEAAhEDEQA/ALAJG/Ja3o6lXvjlnjWZx6JHh6r6zvzku1hnOxrg" +
+    "QtjQ5WsvZqWUjrmM2rMfMAcRsxdAAEAAA//Z",
+  bath:
+    "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZG" +
+    "NywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09P" +
+    "T09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAASABgDASIAAhEBAxEB/8QAGAABAAMBAAAAAAAAAAAAAAAA" +
+    "AAIDBAb/xAAdEAADAAICAwAAAAAAAAAAAAAAAQIDERJRBDFh/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAEC/8QAFREB" +
+    "AQAAAAAAAAAAAAAAAAAAAAH/2gAMAwEAAhEDEQA/AO8L14tOdukn0US9Un0zcs+Nzvkl8NVmMLTTaftAlkrnkquw" +
+    "VEQAAAAH/9k=",
+};
+export const photo = (of: keyof typeof PICTURES) => ({
+  name: `${of}.jpg`,
+  mimeType: "image/jpeg",
+  buffer: Buffer.from(PICTURES[of], "base64"),
+});

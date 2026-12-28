@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
+import { z } from "zod";
 import { dueEscalations, Id, suggestRoute, type TaskState } from "@pms/core";
 import {
   DrizzleOperationsRepository,
@@ -15,6 +16,16 @@ import { recomputeAvailability } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import {
+  assignClean,
+  cleanView,
+  finishClean,
+  peopleWhoClean,
+  reportProblem,
+  saveCleanNote,
+  type CleanView,
+  type Person,
+} from "@/server/cleaning";
 import { myDay, updateTask, type MyDay, type TaskUpdate } from "@/server/ops";
 import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
 
@@ -75,8 +86,8 @@ export interface WeekBoard {
   /** Tasks for the seven days from `from`; the board shows the first four, the tiles count all seven. */
   tasks: TaskRow[];
   issues: RecentIssue[];
-  cleaners: string[];
-  members: Array<{ userId: string; name: string; crewName: string }>;
+  /** Everybody a clean can be given to: the crews, whoever looks, and cleaners with a link. */
+  people: Person[];
   escalations: Board["escalations"];
 }
 
@@ -93,28 +104,50 @@ export const loadWeekBoard = withPermission<[string], WeekBoard>(
   async (ctx, from) => {
     const c = await container();
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const [tasks, issues, crews, open] = await Promise.all([
+    const [tasks, issues, people, open] = await Promise.all([
       ops.tasksBetween(from, plusDays(from, 6)),
       ops.recentIssues(),
-      ops.listCrews(),
+      peopleWhoClean(ctx),
       ops.openSameDayTasks(from),
     ]);
-    const members = crews.flatMap((cr) =>
-      cr.members.map((m) => ({ userId: m.userId, name: m.name, crewName: cr.name })),
-    );
     const escalations = dueEscalations(open, c.clock.now().toString()).map((e) => ({
       taskId: e.task.id,
       level: e.level,
       minutesLeft: e.minutesLeft,
     }));
-    return {
-      from,
-      tasks,
-      issues,
-      cleaners: [...new Set(members.map((m) => m.name))],
-      members,
-      escalations,
-    };
+    return { from, tasks, issues, people, escalations };
+  },
+);
+
+/** One clean with everything about it (spec 08 §8.7a). */
+export const loadClean = withPermission<[string], CleanView>(
+  "turnover:read",
+  { scope: "organization", audit: false },
+  (ctx, id) => cleanView(ctx, z.string().uuid().parse(id)),
+);
+
+export const saveCleanNoteAction = withPermission<[FormData], void>(
+  "turnover:update",
+  {
+    scope: "organization",
+    subject: (fd) => ({ kind: "turnover_task", id: String(fd.get("taskId")) }),
+  },
+  async (ctx, fd) => {
+    await saveCleanNote(ctx, String(fd.get("taskId")), String(fd.get("note") ?? "").slice(0, 2000));
+    revalidatePath("/operations", "layout");
+  },
+);
+
+/** The cleaner told the host that it is finished, by telephone or in a chat. */
+export const finishCleanAction = withPermission<[FormData], void>(
+  "turnover:update",
+  {
+    scope: "organization",
+    subject: (fd) => ({ kind: "turnover_task", id: String(fd.get("taskId")) }),
+  },
+  async (ctx, fd) => {
+    await finishClean(ctx, String(fd.get("taskId")));
+    revalidatePath("/operations", "layout");
   },
 );
 
@@ -125,12 +158,12 @@ export const assignTaskAction = withPermission<[FormData], void>(
     subject: (fd) => ({ kind: "turnover_task", id: String(fd.get("taskId")) }),
   },
   async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).assign(
-      String(fd.get("taskId")),
-      String(fd.get("assigneeId") || "") || null,
-      String(fd.get("crewId") || "") || null,
-    );
-    revalidatePath("/operations");
+    await assignClean(ctx, {
+      taskId: String(fd.get("taskId")),
+      assigneeId: String(fd.get("assigneeId") || "") || null,
+      crewId: String(fd.get("crewId") || "") || null,
+    });
+    revalidatePath("/operations", "layout");
   },
 );
 
@@ -171,13 +204,13 @@ export const suggestRouteAction = withPermission<[FormData], void>(
     const plan = suggestRoute(points, workers);
     for (const p of plan.plans)
       for (const s of p.stops)
-        await ops.assign(
-          s.taskId,
-          p.workerId,
-          crews.find((cr) => cr.members.some((m) => m.userId === p.workerId))?.id ?? null,
-          s.sequence,
-          s.travelMinutesEstimate,
-        );
+        await assignClean(ctx, {
+          taskId: s.taskId,
+          assigneeId: p.workerId,
+          crewId: crews.find((cr) => cr.members.some((m) => m.userId === p.workerId))?.id ?? null,
+          sequence: s.sequence,
+          travelMinutes: s.travelMinutesEstimate,
+        });
     revalidatePath("/operations");
   },
 );
@@ -193,7 +226,7 @@ export const taskStateAction = withPermission<[FormData], void>(
       String(fd.get("taskId")),
       String(fd.get("state")) as TaskState,
     );
-    revalidatePath("/operations");
+    revalidatePath("/operations", "layout");
   },
 );
 
@@ -550,25 +583,16 @@ export const reportIssueFromTaskAction = withPermission<
   "maintenance:create",
   { scope: "organization", subject: (i) => ({ kind: "turnover_task", id: i.taskId }) },
   async (ctx, input) => {
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const task = await ops.task(input.taskId);
-    if (!task) {
+    const id = await reportProblem(ctx, {
+      taskId: input.taskId,
+      what: input.description,
+      ...(input.severity ? { severity: input.severity } : {}),
+      photos: input.photos ?? [],
+    });
+    if (!id) {
       const t = await getTranslations("operations.errors");
       throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
     }
-    const id = Id.next();
-    await ops.insertIssue({
-      id,
-      propertyId: task.propertyId,
-      unitId: task.unitId,
-      taskId: task.id,
-      reportedBy: ctx.userId,
-      reportedVia: "cleaner",
-      severity: input.severity ?? "normal",
-      category: "general",
-      description: input.description,
-      photos: input.photos ?? [],
-    });
     return { issueId: id };
   },
 );

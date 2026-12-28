@@ -292,7 +292,10 @@ export interface CheckInDesk {
 }
 
 /** Today at the first listing: the day the board is about. */
-export async function portfolioToday(ctx: ActorCtx, deps: CheckInDeps): Promise<LocalDate> {
+export async function portfolioToday(
+  ctx: ActorCtx,
+  deps: Pick<CheckInDeps, "clock">,
+): Promise<LocalDate> {
   const [first] = await rawRows<{ timezone: string }>(
     ctx.tx,
     sql`select timezone from property where archived_at is null order by created_at limit 1`,

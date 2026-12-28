@@ -181,6 +181,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       item: { href: "/operations", label: t("operations") },
       firstTab: t("tabs.turnovers"),
       tabs: [
+        { href: "/operations/cleaners", label: t("tabs.cleaners") },
         { href: "/maintenance", label: top("board.tabIssues") },
         { href: "/operations/crews", label: top("board.tabTeam") },
         { href: "/operations/blocks", label: top("blocks") },

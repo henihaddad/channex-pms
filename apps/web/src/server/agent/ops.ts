@@ -45,6 +45,7 @@ import {
 } from "./check-in-ops";
 import { addStayExtra, answerExtraRequest, getStayExtras, listExtraRequests } from "./extras-ops";
 import { listPaymentRequests, requestPayment } from "./payment-ops";
+import { assignCleanOp, listCleaners, listCleans } from "./cleaning-ops";
 import { createQuote, listQuotes, updateQuote } from "./quote-ops";
 import {
   addCalendarLink,
@@ -882,6 +883,9 @@ export const OPS: readonly Op[] = [
   letGuestInOp,
   listRegistrations,
   markRegistrationSent,
+  listCleans,
+  assignCleanOp,
+  listCleaners,
   listConversations,
   readConversation,
   sendMessage,

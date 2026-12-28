@@ -8,6 +8,7 @@ import Link from "@/components/link";
 import { VARIABLE_GROUPS, variableWords, type SayWords } from "@/components/message-words";
 import { Alert, cn, Description, Input, Label, Select, SubmitButton } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
+import { submitKept } from "@/lib/submit-kept";
 import type { MessageGap } from "@/server/message-library";
 import { Gaps } from "../automation/ready/gaps";
 import { saveTemplateAction, type TemplateState } from "../inbox.actions";
@@ -54,7 +55,7 @@ export function TemplateEditor({
   const box = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const asked = useRef(0);
-  const [state, save] = useActionState<TemplateState, FormData>(saveTemplateAction, {});
+  const [state, save, saving] = useActionState<TemplateState, FormData>(saveTemplateAction, {});
   // kept here, not by the form: a text that could not be saved must not lose its name
   const [name, setName] = useState(draft.name);
   const [category, setCategory] = useState(draft.category);
@@ -100,7 +101,12 @@ export function TemplateEditor({
   };
 
   return (
-    <form action={save} className="flex flex-col gap-5" data-testid="template-form">
+    <form
+      action={save}
+      onSubmit={submitKept(save)}
+      className="flex flex-col gap-5"
+      data-testid="template-form"
+    >
       {draft.id ? <input type="hidden" name="id" value={draft.id} /> : null}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-1.5">
@@ -281,7 +287,10 @@ export function TemplateEditor({
         </Alert>
       ) : null}
       <div>
-        <SubmitButton testId="save-template">{t("save")}</SubmitButton>
+        <SubmitButton testId="save-template" disabled={saving}>
+          {t("save")}
+          {saving ? "…" : ""}
+        </SubmitButton>
       </div>
     </form>
   );

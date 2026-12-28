@@ -75,6 +75,7 @@ export default async function OperationsPage({
     (x) => x.state !== "inspected" && x.state !== "done",
   ).length;
   const openIssues = w.issues.filter((i) => i.state !== "closed");
+  const cleaners = w.people.filter((p) => p.cleans);
   const title = (x: TaskRow) =>
     x.unitName && x.unitName !== x.propertyTitle
       ? `${x.propertyTitle} · ${x.unitName}`
@@ -99,8 +100,21 @@ export default async function OperationsPage({
     return `/operations${s ? `?${s}` : ""}`;
   };
 
+  const inspectForm = (x: TaskRow) => (
+    <form action={taskStateAction} className="mt-2">
+      <input type="hidden" name="taskId" value={x.id} />
+      <input type="hidden" name="state" value="inspected" />
+      <SubmitButton variant="secondary" size="sm">
+        {t("inspect")}
+      </SubmitButton>
+    </form>
+  );
   const assignForm = (x: TaskRow) => (
-    <form action={assignTaskAction} className="mt-2 flex items-center gap-1">
+    <form
+      key={x.assigneeId ?? ""}
+      action={assignTaskAction}
+      className="mt-2 flex items-center gap-1"
+    >
       <input type="hidden" name="taskId" value={x.id} />
       <Select
         name="assigneeId"
@@ -110,31 +124,21 @@ export default async function OperationsPage({
         aria-label={tb("cleaner")}
       >
         <option value="">{t("unassigned")}</option>
-        {session ? <option value={session.userId}>{t("me")}</option> : null}
-        {w.members.map((m) => (
-          <option key={m.userId} value={m.userId}>
-            {m.name} ({m.crewName})
+        {w.people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.id === session?.userId ? t("me") : p.name}
           </option>
         ))}
       </Select>
       <SubmitButton variant="secondary" size="sm">
         {t("assign")}
       </SubmitButton>
-      {x.state === "done" ? (
-        <button
-          formAction={taskStateAction}
-          name="state"
-          value="inspected"
-          className="text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-11"
-        >
-          {t("inspect")}
-        </button>
-      ) : null}
     </form>
   );
 
   const card = (x: TaskRow) => {
     const s = status(x);
+    const cannot = x.assigneeId ? undefined : x.declined.at(-1);
     const escalation = w.escalations.find((e) => e.taskId === x.id);
     return (
       <div
@@ -147,7 +151,13 @@ export default async function OperationsPage({
         data-state={x.state}
       >
         <div className="flex items-start justify-between gap-2">
-          <span className="font-semibold">{title(x)}</span>
+          <Link
+            href={`/operations/cleans/${x.id}`}
+            className="min-w-0 font-semibold hover:underline"
+            data-testid="open-clean"
+          >
+            <bdi>{title(x)}</bdi>
+          </Link>
           <Chip size="sm" color={s.tone} className="shrink-0">
             {tb(`state.${s.key}`)}
           </Chip>
@@ -158,7 +168,22 @@ export default async function OperationsPage({
             {left(x)}
           </Chip>
         ) : null}
-        <p className="mt-1 text-sm">{x.assigneeName ?? t("unassigned")}</p>
+        <p className="mt-1 text-sm">
+          <bdi>{x.assigneeName ?? t("unassigned")}</bdi>
+          {x.photoCount > 0 ? (
+            <span className="text-muted"> · {tb("photos", { n: x.photoCount })}</span>
+          ) : null}
+        </p>
+        {cannot ? (
+          <p className="mt-1 text-sm text-warning-soft-foreground" data-testid="cannot">
+            {tb("cannot", { name: cannot.name })}
+            {cannot.why ? (
+              <q className="block" dir="auto">
+                {cannot.why}
+              </q>
+            ) : null}
+          </p>
+        ) : null}
         {x.progress.some((p) => p.key.startsWith("restock:") && p.done) ? (
           <p className="mt-1 text-xs text-muted">
             {tb("restock", {
@@ -174,7 +199,9 @@ export default async function OperationsPage({
             {t("countdown", { minutes: Math.max(0, escalation.minutesLeft) })}
           </p>
         ) : null}
-        {!x.assigneeId || x.state === "done" ? (
+        {x.state === "done" ? (
+          inspectForm(x)
+        ) : x.state === "inspected" ? null : !x.assigneeId ? (
           assignForm(x)
         ) : (
           <details className="mt-1 text-xs text-muted">
@@ -226,13 +253,14 @@ export default async function OperationsPage({
         />
         <Stat
           label={tb("cleaners")}
-          value={String(w.cleaners.length)}
+          value={String(cleaners.length)}
+          href="/operations/cleaners"
           hint={
-            w.cleaners.length
-              ? `${w.cleaners
+            cleaners.length
+              ? `${cleaners
                   .slice(0, 3)
-                  .map((n) => n.split(" ")[0])
-                  .join(", ")}${w.cleaners.length > 3 ? `, +${w.cleaners.length - 3}` : ""}`
+                  .map((p) => p.name.split(" ")[0])
+                  .join(", ")}${cleaners.length > 3 ? `, +${cleaners.length - 3}` : ""}`
               : tb("noCleaners")
           }
         />
@@ -369,7 +397,11 @@ export default async function OperationsPage({
                       data-state={x.state}
                     >
                       <td className="py-2 pe-3 whitespace-nowrap">{day(x.date, locale)}</td>
-                      <td className="py-2 pe-3 font-medium">{title(x)}</td>
+                      <td className="py-2 pe-3 font-medium">
+                        <Link href={`/operations/cleans/${x.id}`} className="hover:underline">
+                          <bdi>{title(x)}</bdi>
+                        </Link>
+                      </td>
                       <td className="py-2 pe-3 text-muted">
                         {what(x)}
                         {left(x) ? ` · ${left(x)}` : ""}
@@ -409,7 +441,12 @@ export default async function OperationsPage({
                         data-state={x.state}
                       >
                         <span>
-                          <span className="font-medium">{title(x)}</span>
+                          <Link
+                            href={`/operations/cleans/${x.id}`}
+                            className="font-medium hover:underline"
+                          >
+                            <bdi>{title(x)}</bdi>
+                          </Link>
                           <span className="block text-xs text-muted">
                             {day(x.date, locale)} · {what(x)}
                             {left(x) ? ` · ${left(x)}` : ""}

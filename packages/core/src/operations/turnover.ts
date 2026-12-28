@@ -191,8 +191,9 @@ export function reconcileTasks(
 const TRANSITIONS: Record<TaskState, readonly TaskState[]> = {
   planned: ["assigned", "cancelled"],
   assigned: ["accepted", "planned", "assigned", "cancelled"],
-  accepted: ["on_site", "assigned", "cancelled"],
-  on_site: ["done", "cancelled"],
+  accepted: ["on_site", "assigned", "planned", "cancelled"],
+  // somebody who had to leave in the middle of it hands it over
+  on_site: ["done", "assigned", "planned", "cancelled"],
   done: ["inspected", "on_site"],
   inspected: [],
   cancelled: [],

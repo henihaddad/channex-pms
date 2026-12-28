@@ -169,7 +169,8 @@
       "connections": "Connexions",
       "overview": "Vue d'ensemble",
       "calendarLinks": "Calendriers liés",
-      "combined": "Logements combinés"
+      "combined": "Logements combinés",
+      "cleaners": "Personnel de ménage"
     },
     "switchOrg": "Changer d'organisation",
     "bookings": "Réservations",
@@ -2101,7 +2102,7 @@
       "toDo": "{n} à faire",
       "noneThisWeek": "aucune cette semaine",
       "cleaners": "Agents de ménage",
-      "noCleaners": "Ajoutez du personnel dans Équipes et listes",
+      "noCleaners": "Ajoutez quelqu’un qui fait le ménage pour vous",
       "view": {
         "board": "Tableau",
         "list": "Liste",
@@ -2157,7 +2158,9 @@
       "tabIssues": "Incidents",
       "tabTeam": "Équipes et listes",
       "restock": "À réapprovisionner : {items}",
-      "guestsLeft": "Voyageurs partis à {time}"
+      "guestsLeft": "Voyageurs partis à {time}",
+      "photos": "{n, plural, one {# photo} other {# photos}}",
+      "cannot": "{name} ne peut pas"
     },
     "errors": {
       "unit": "Choisissez un logement dans la liste, puis réessayez.",
@@ -2234,7 +2237,10 @@
       "notYours": "Cette tâche est maintenant attribuée à quelqu'un d'autre.",
       "checklist": "Reste à faire : {items}."
     },
-    "guestsLeft": "Voyageurs partis à {time}"
+    "guestsLeft": "Voyageurs partis à {time}",
+    "access": "Comment entrer",
+    "photoUnreadable": "Cette image est illisible. Merci de la reprendre.",
+    "photoRefused": "Cette image n’a pas été gardée. Merci de réessayer."
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -2314,7 +2320,7 @@
     "openBooking": "Ouvrir la réservation",
     "noBooking": "Aucune réservation liée (demande).",
     "unassigned": "Non attribué",
-    "me": "Me",
+    "me": "Moi",
     "assign": "Assigner",
     "snooze": "Reporter",
     "snoozeZone": "heures de {zone}",
@@ -7234,5 +7240,146 @@
     "archiveStops": "Une règle envoie ce texte, et il n'existe dans aucune autre langue. La règle est désactivée avec lui.",
     "keep": "Le garder",
     "back": "Tous les textes"
+  },
+  "cleaners": {
+    "title": "Personnel de ménage",
+    "lead": "Qui fait le ménage de quel logement. Pas besoin de compte ni d’application : chaque personne reçoit un lien personnel avec ses ménages, comment entrer et ce qu’il faut faire, dans sa langue.",
+    "add": "Ajouter une personne",
+    "change": "Modifier",
+    "opened": "Ouvert il y a {ago}",
+    "notOpened": "Lien pas encore ouvert",
+    "noHomes": "Aucun logement attitré",
+    "ahead": "{n, plural, =0 {Rien dans les deux semaines à venir} one {# ménage dans les deux semaines à venir} other {# ménages dans les deux semaines à venir}}",
+    "next": "le prochain {date}, {home}",
+    "finished": "{month} : {n, plural, one {# ménage terminé} other {# ménages terminés}}",
+    "none": {
+      "title": "Personne n’a encore de lien",
+      "body": "Ajoutez la personne qui fait le ménage pour vous avec un nom et un numéro de téléphone, puis envoyez-lui son lien dans une conversation. Elle voit ses ménages, répond oui ou non, envoie des photos et vous dit quand c’est terminé. Rien à installer, pas de mot de passe."
+    },
+    "news": {
+      "added": "{name} a maintenant sa page",
+      "addedNext": "Envoyez le lien ci-dessous à {name}, sur WhatsApp ou comme vous avez l’habitude de vous écrire.",
+      "saved": "{name} : c’est enregistré",
+      "mailed": "Le lien est en route vers {name}",
+      "renewed": "{name} a un nouveau lien ; l’ancien ne fonctionne plus",
+      "removed": "Le lien ne fonctionne plus",
+      "freed": "{n, plural, one {# ménage n’a plus personne. Confiez-le à quelqu’un depuis le tableau.} other {# ménages n’ont plus personne. Confiez-les à quelqu’un depuis le tableau.}}",
+      "home": "{home} : {name} désormais",
+      "homeNobody": "{home} : c’est enregistré",
+      "given": "{n, plural, one {# ménage sans personne est maintenant confié à {name}.} other {# ménages sans personne sont maintenant confiés à {name}.}}",
+      "byMail": "Le lien part par e-mail."
+    },
+    "send": {
+      "copy": "Copier le lien",
+      "copied": "Copié",
+      "mail": "Envoyer par e-mail",
+      "mailing": "Envoi…"
+    },
+    "form": {
+      "change": "Modifier {name}",
+      "name": "Nom",
+      "language": "Sa langue",
+      "phone": "Téléphone",
+      "phoneHint": "Avec l’indicatif du pays, pour que WhatsApp le trouve.",
+      "phoneWrong": "Écrivez le numéro avec l’indicatif du pays, par exemple +351 912 345 678.",
+      "email": "E-mail",
+      "emailHint": "Pour les nouveaux ménages, les changements et le programme du lendemain.",
+      "emailWrong": "Cette adresse ne semble pas correcte. Merci de la vérifier.",
+      "homes": "Quels logements lui reviennent ?",
+      "homesHint": "Les nouveaux ménages y sont pour cette personne, automatiquement. Vous pouvez toujours confier un ménage à quelqu’un d’autre.",
+      "now": "actuellement {name}",
+      "mail": "Lui envoyer son lien par e-mail maintenant",
+      "add": "Ajouter",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "cancel": "Annuler"
+    },
+    "link": {
+      "title": "Son lien",
+      "line": "Qui possède le lien voit les ménages de {name}. Si le téléphone est perdu, créez-en un nouveau.",
+      "renew": "Nouveau lien",
+      "renewTitle": "Créer un nouveau lien ?",
+      "renewBody": "L’ancien lien cesse aussitôt de fonctionner. Envoyez ensuite le nouveau à {name}.",
+      "remove": "Retirer",
+      "removeTitle": "Retirer {name} ?",
+      "removeBody": "{n, plural, =0 {Le lien cesse de fonctionner.} one {Le lien cesse de fonctionner, et # ménage des deux semaines à venir n’a plus personne.} other {Le lien cesse de fonctionner, et # ménages des deux semaines à venir n’ont plus personne.}} Ce que {name} a terminé reste enregistré."
+    },
+    "homes": {
+      "title": "Qui fait quoi",
+      "line": "Un nouveau ménage est confié automatiquement à la personne indiquée ici.",
+      "nobody": "Personne pour l’instant",
+      "open": "{n, plural, one {Personne pour # ménage dans les deux semaines à venir} other {Personne pour # ménages dans les deux semaines à venir}}",
+      "accessWritten": "Accès noté",
+      "accessMissing": "Rien sur la façon d’entrer",
+      "change": "Modifier",
+      "person": "Qui y fait le ménage d’habitude",
+      "personHint": "Les ménages qui n’ont encore personne lui reviennent dès que vous enregistrez.",
+      "personNone": "Personne",
+      "you": "{name} (vous)",
+      "access": "Comment entrer",
+      "accessHint": "Boîte à clés, code, alarme. Visible de la veille jusqu’à la fin du ménage. Jamais dans un e-mail ni dans un calendrier.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…"
+    },
+    "clean": {
+      "hours": "de {from} à {to}",
+      "hoursFrom": "à partir de {from}",
+      "state": {
+        "planned": "Personne pour l’instant",
+        "assigned": "En attente d’un oui",
+        "accepted": "A dit oui",
+        "on_site": "Sur place",
+        "done": "Terminé",
+        "inspected": "Vérifié",
+        "cancelled": "Annulé"
+      },
+      "inspect": "Marquer comme vérifié",
+      "finish": "Marquer comme terminé",
+      "list": {
+        "title": "La liste",
+        "count": "{done} sur {total}",
+        "none": "Il n’y a pas encore de liste pour ce type de ménage.",
+        "write": "Écrire une liste",
+        "done": "fait",
+        "notDone": "pas encore fait",
+        "photoMissing": "Une photo est demandée"
+      },
+      "runningOut": "Bientôt épuisé :",
+      "photos": "Photos du logement",
+      "photo": "Photo {n}",
+      "problems": {
+        "title": "{n, plural, one {Un problème a été signalé} other {# problèmes ont été signalés}}",
+        "open": "Ouvert",
+        "closed": "Résolu",
+        "all": "Tous les incidents"
+      },
+      "who": {
+        "title": "Qui s’en charge",
+        "waiting": "N’a pas encore dit oui",
+        "yes": "A dit oui",
+        "nobody": "Personne pour l’instant",
+        "give": "Confier à",
+        "none": "Personne",
+        "you": "{name} (vous)",
+        "save": "Enregistrer",
+        "no": "{name} ne peut pas ({when})"
+      },
+      "note": {
+        "title": "Note pour le ménage",
+        "hint": "Affichée avec le ménage. Par exemple : les voyageurs viennent avec un bébé, merci d’installer le lit.",
+        "save": "Enregistrer la note",
+        "saving": "Enregistrement…"
+      },
+      "story": {
+        "title": "Ce qui s’est passé",
+        "accepted": "A dit oui",
+        "started": "Arrivée sur place",
+        "finished": "Terminé",
+        "inspected": "Vérifié",
+        "leaving": "Les voyageurs qui partent",
+        "arriving": "Les prochains voyageurs",
+        "stays": "Avant et après"
+      }
+    }
   }
 }

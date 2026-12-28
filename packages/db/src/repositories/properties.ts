@@ -423,9 +423,10 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     );
     const [cleaner] = await rawRows<{ name: string; tasks: number }>(
       this.tx,
-      sql`select u.name, count(*)::int as tasks from turnover_task t join "user" u on u.id = t.assignee_id
-          where t.property_id = ${propertyId} and t.date >= ${today}::date - 60
-          group by u.name order by count(*) desc, u.name limit 1`,
+      sql`select coalesce(u.name, c.name) as name, count(*)::int as tasks from turnover_task t
+          left join "user" u on u.id = t.assignee_id left join cleaner c on c.id = t.assignee_id
+          where t.property_id = ${propertyId} and t.date >= ${today}::date - 60 and coalesce(u.name, c.name) is not null
+          group by 1 order by count(*) desc, 1 limit 1`,
     );
     const [upcoming] = await rawRows<{ n: number }>(
       this.tx,

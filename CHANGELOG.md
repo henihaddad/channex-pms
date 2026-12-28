@@ -48,6 +48,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A clean that somebody had accepted or started could not be given to anybody else, and nobody told a
+  cleaner that a clean was theirs, only when it moved or was cancelled (personas: the operations
+  coordinator and the cleaner, spec 02 and 08 §8.6). Both people hear about it now. The mail about a
+  moved clean no longer says "to 23:59" when nobody arrives that day.
+
+- The photos of the cleaner app were never sent: only their file name and size were kept. They are
+  uploaded now, wait on the phone while there is no signal, and stand on the page of the clean and
+  with the issue they belong to (personas: the cleaner and the operations coordinator, 08 §8.7,
+  OPS-8). Two quick taps no longer undo each other, and the app shows how to get in, as the spec
+  always said.
+
+- Once somebody had opened the cleaner app, the phone went on keeping a copy of every page of the
+  console it showed (persona: every console user, spec 02). Only the cleaners' own pages are kept
+  now, and the old copies are thrown away.
+
 - "Thank you for booking" went only to guests who arrive within two weeks, nobody was told that their
   booking for next month was cancelled, and a message set for a month before arrival or a week after
   check-out never went out (personas: guest relations and the guest, spec 02 and 09 §9.5). Rules
@@ -221,6 +236,18 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Cleaners without an account** (Operations → Cleaners, spec 08 §8.7a; personas: the cleaner, and
+  the owner-operator or operations coordinator who hands out the work). Whoever cleans gets a
+  personal link by WhatsApp, SMS or e-mail, with no app and no password: their jobs, how to get in
+  from the day before, *I'll do it* or *I can't*, the list with photos, what is running out and what
+  is broken, in English, French, Spanish, Portuguese or Arabic. It goes on working without a signal
+  and sends everything later. *Who cleans what* names the regular cleaner of each home, so new cleans
+  are theirs by themselves; one mail in the evening lists tomorrow, and a calendar feed puts the jobs
+  into their phone. Every clean has a page of its own for the team, with the photos, who said no and
+  why, and a note for the cleaner. API and assistant tools: `list_cleans`, `assign_clean`,
+  `list_cleaners`; the SDK has `cleans.list`, `cleans.assign` and `cleans.cleaners`. Migration
+  `0044_cleaning_links`.
 
 - Ready-made messages (personas: the owner-operator and guest relations, spec 02; spec 09 §9.5a): the
   eight messages nearly every host ends up writing, from "thank you for booking" to the goodbye, in

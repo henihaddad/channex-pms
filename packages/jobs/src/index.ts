@@ -52,6 +52,29 @@ export { recomputeAvailability } from "./availability.js";
 export { orgsWithAutopilot, runAutopilot, FRESH_HOURS, type AutopilotRun } from "./autopilot.js";
 export { autopilotPhrases } from "./autopilot-phrases.js";
 export {
+  addCleanPhoto,
+  cleanerAt,
+  cleanerPage,
+  cleanerUrl,
+  declineClean,
+  forgetCleanPhotos,
+  giveClean,
+  homeName,
+  MAX_PHOTO_BYTES,
+  MAX_PHOTOS,
+  photoPath,
+  reportFromClean,
+  setHomeCleaning,
+  stepClean,
+  tellOfNewJobs,
+  tellOfTomorrow,
+  tickClean,
+  type CleanerJob,
+  type CleanerPage,
+  type CleaningDeps,
+  type CleanOutcome,
+} from "./cleaning.js";
+export {
   deliverNotice,
   nearestTo,
   notifyTeam,

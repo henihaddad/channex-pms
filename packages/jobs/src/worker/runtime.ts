@@ -53,6 +53,7 @@ import {
   deliverRequestDecision,
   pollRequests,
 } from "../messaging.js";
+import { forgetCleanPhotos, tellOfTomorrow } from "../cleaning.js";
 import { deliverNotice } from "../notifications.js";
 import {
   escalateTurnovers,
@@ -180,7 +181,14 @@ export function buildWorkerDeps(w: WorkerWiring) {
       payments: w.payments,
     },
     // the team hears about it by mail, in their own language
-    notice: { db: w.db, clock: w.clock, log: w.log, mailer: w.mailer, appUrl: w.appUrl },
+    notice: {
+      db: w.db,
+      clock: w.clock,
+      crypto: w.crypto,
+      log: w.log,
+      mailer: w.mailer,
+      appUrl: w.appUrl,
+    },
     // spec 17: statements, PDFs and payouts
     owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
@@ -526,6 +534,11 @@ export async function runSystemJob(
     case "ops.replan_nightly":
       await replanEveryHome(d.ops);
       return;
+    case "ops.tomorrow": {
+      const told = await tellOfTomorrow({ db, clock: w.clock, crypto: w.crypto, log });
+      if (told > 0) log.info({ told }, "ops.tomorrow.run");
+      return;
+    }
     case "daily_close":
       await runDailyCloses({ db, clock: w.clock, log });
       return;
@@ -701,6 +714,7 @@ export async function runSystemJob(
           ...(await purgeCardMetadata({ db, clock: w.clock, log })),
           ...(await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log })),
           quotes: await forgetOldQuotes({ db, clock: w.clock }),
+          photos: await forgetCleanPhotos({ db, clock: w.clock }),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -717,7 +731,8 @@ export async function runSystemJob(
       const answers = await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log });
       const calendarEntries = await forgetOldCalendarEntries(d.calendars);
       const quotes = await forgetOldQuotes({ db, clock: w.clock });
-      log.info({ ...r, ...answers, calendarEntries, quotes }, "retention.purge.run");
+      const photos = await forgetCleanPhotos({ db, clock: w.clock });
+      log.info({ ...r, ...answers, calendarEntries, quotes, photos }, "retention.purge.run");
       return;
     }
     case "audit.verify": {
@@ -749,6 +764,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "ops.escalate", every: 60_000 },
   // after the night's reconciliation, so the cleans follow the bookings it found
   { name: "ops.replan_nightly", pattern: "50 3 * * *" },
+  // CLN-3: it is evening somewhere every hour; who cleans tomorrow hears it once
+  { name: "ops.tomorrow", pattern: "20 * * * *" },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },
   { name: "statements.sweep", pattern: "0 4 * * *" },

@@ -141,6 +141,11 @@ export const turnoverTask = pgTable(
       .default([])
       .$type<Array<{ ref: string; takenAt: string; lat?: number; lng?: number }>>(),
     notes: text("notes"),
+    /** Who was asked and could not (spec 08 §8.7a), so that nobody is asked for it twice. */
+    declined: jsonb("declined")
+      .notNull()
+      .default([])
+      .$type<Array<{ by: string; name: string; at: string; why?: string }>>(),
     durationActualMinutes: integer("duration_actual_minutes"),
     escalatedLevel: text("escalated_level"),
     lastChange: text("last_change"),

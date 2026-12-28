@@ -1,10 +1,19 @@
-import { Id, type Clock, type DomainEvent, type Mailer } from "@pms/core";
+import {
+  cleanerLanguage,
+  Id,
+  type Clock,
+  type Crypto,
+  type DomainEvent,
+  type Mailer,
+} from "@pms/core";
 import { asSystem, claimEvent, enqueueOutbox, rawRows, sql, type Db, type Tx } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 
 export interface NoticeDeps {
   db: Db;
   clock: Clock;
+  /** Opens the link of a cleaner who has no account. */
+  crypto: Crypto;
   log: Logger;
   mailer: Mailer;
   appUrl?: string;
@@ -53,7 +62,20 @@ export interface Colleague {
   locale: string;
   role: string | null;
   scope: string;
+  /** The page of somebody without an account (spec 08 §8.7a), sealed. */
+  link?: string | null;
 }
+
+/** For whoever cleans: worded in more languages than the console has. */
+const FOR_CLEANERS: ReadonlySet<string> = new Set([
+  "link",
+  "task_new",
+  "task_changed",
+  "task_cancelled",
+  "task_given_away",
+  "guests_left",
+  "cleans_tomorrow",
+]);
 
 /**
  * Who hears about it when nobody is named: the people closest to the work first, and the
@@ -67,6 +89,12 @@ const NEAREST: Record<string, readonly (readonly string[])[]> = {
   payment_by_hand: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   paid_too_late: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   turnover_escalation: [
+    ["ops_coordinator"],
+    ["property_manager"],
+    ["portfolio_manager"],
+    ["org_admin", "org_owner"],
+  ],
+  clean_declined: [
     ["ops_coordinator"],
     ["property_manager"],
     ["portfolio_manager"],
@@ -102,7 +130,10 @@ async function recipients(
   if (to)
     return rawRows<Colleague>(
       tx,
-      sql`select id, email, name, locale, null as role, 'person' as scope from "user" where id = ${to}`,
+      sql`select id, email, name, locale, null as role, 'person' as scope, null as link from "user" where id = ${to}
+          union all
+          select id, email, name, language, null, 'person', token_enc from cleaner
+          where id = ${to} and archived_at is null and email is not null`,
     );
   const rows = await rawRows<Colleague>(
     tx,
@@ -134,7 +165,7 @@ export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promi
     deps.log.warn({ kind, orgId: event.orgId, occurredAt: event.occurredAt }, "notice.stale");
     return 0;
   }
-  const { people, property } = await asSystem(deps.db, event.orgId, async (tx) => {
+  const { people, property, host } = await asSystem(deps.db, event.orgId, async (tx) => {
     const propertyId =
       n.propertyId ?? (typeof n.ref?.propertyId === "string" ? n.ref.propertyId : null);
     const [p] = propertyId
@@ -143,9 +174,16 @@ export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promi
           sql`select title from property where id = ${propertyId}`,
         )
       : [];
+    const [org] = FOR_CLEANERS.has(kind)
+      ? await rawRows<{ name: string }>(
+          tx,
+          sql`select name from organization where id = ${event.orgId}`,
+        )
+      : [];
     return {
       people: await recipients(tx, deps.clock.now().toString(), kind, n.to ?? null, propertyId),
       property: p?.title,
+      host: org?.name,
     };
   });
   if (people.length === 0) deps.log.warn({ kind, orgId: event.orgId }, "notice.nobody");
@@ -159,16 +197,19 @@ export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promi
       ),
     );
     if (done.length > 0) continue;
+    // somebody without an account goes to their own page, not to one that asks for a password
+    const path = person.link ? `/clean/${await deps.crypto.open(person.link)}` : n.path;
     await deps.mailer.send({
       to: person.email,
-      template: "staff_notice",
-      locale: person.locale,
+      template: host === undefined ? "staff_notice" : "cleaner_notice",
+      locale: person.link ? cleanerLanguage(person.locale) : person.locale,
       params: {
         ...(property ? { property } : {}),
+        ...(host ? { host } : {}),
         ...n.params,
         kind,
         ...(n.text ? { text: n.text } : {}),
-        ...(n.path && deps.appUrl ? { url: `${deps.appUrl}${n.path}` } : {}),
+        ...(path && deps.appUrl ? { url: `${deps.appUrl}${path}` } : {}),
       },
       key: `${event.dedupeKey}:${person.id}`,
     });

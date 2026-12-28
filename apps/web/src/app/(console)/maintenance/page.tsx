@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { money } from "@/lib/format";
+import { CleanPhotos } from "../operations/cleans/photos";
 import {
   createIssueAction,
   loadBlocks,
@@ -124,6 +125,11 @@ export default async function MaintenancePage() {
                     {i.rebillToOwner ? ` · ${t("rebillOwner")}` : ""}
                   </span>
                 </p>
+                {i.photos.length > 0 ? (
+                  <div className="mt-2">
+                    <CleanPhotos of={i.photos.filter((x) => x.startsWith("/"))} />
+                  </div>
+                ) : null}
                 {i.state !== "closed" ? (
                   <form
                     action={updateIssueAction}

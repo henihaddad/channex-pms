@@ -29,6 +29,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { followCheckIn } from "./check-in.js";
+import { tellOfNewJobs } from "./cleaning.js";
 import { notifyTeam, type TeamNotice } from "./notifications.js";
 import { lapseStayExtras } from "./upsells.js";
 
@@ -184,6 +185,8 @@ async function replanOne(
         text: `The turnover on ${c.date} is no longer needed`,
         ref: { taskId: c.id },
       });
+  // CLN-2: a new clean went straight to whoever cleans the home as a rule
+  for (const j of r.given) await tellOfNewJobs(deps, tx, orgId, propertyId, j.assigneeId, [j]);
   // UP-5: a promise a new booking made impossible is said out loud, once
   const { cleanMinutes } = await new DrizzleStayExtraRepository(tx, orgId, deps.crypto).settingsFor(
     propertyId,

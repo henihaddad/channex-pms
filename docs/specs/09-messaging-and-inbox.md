@@ -520,8 +520,9 @@ nobody wrote a guide in, and learning from what people change in its drafts.
 
 Whatever the worker wants a colleague to know goes through one function, `notifyTeam`, as an outbox
 event `notify.<kind>` in the same transaction as the thing it tells about; the worker mails it
-(`deliverNotice`). The kinds are a problem a guest reported, guests who left, a cleaning job that
-moved or was cancelled (OPS-3), a changeover without a cleaner (OPS-4), an owner's stay, an issue an
+(`deliverNotice`). The kinds are a problem a guest reported, guests who left, a cleaning job that is
+new, moved, was cancelled or went to somebody else (OPS-3, CLN-3), what there is to clean tomorrow,
+a cleaner who cannot come (CLN-5) or who found a problem, a changeover without a cleaner (OPS-4), an owner's stay, an issue an
 owner reported, a disputed statement (PORT-2), a payout that failed (PAY-2), a booking a channel sent
 for a room it does not know here ([05 §5.7](./05-channex-integration.md)), two stays in one bed
 ([08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out), DBL-1) and a linked calendar that cannot
@@ -534,6 +535,10 @@ be read ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-t
   button to the place in the console where they can act. A worker that was away for more than two days
   does not send what it finds out about late. A notice carries property names, dates and
   times, and the guest's sentence for a reported problem; never a guest's contact details.
+- **Mails to cleaners without an account** ([08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account))
+  come from the host's name, in the cleaner's language (English, French, Spanish, Portuguese,
+  Arabic), and their button opens the cleaner's own page. Who has no address gets no mail and sees
+  the same on the page.
 - **Mails to guests** (confirmations, automations and replies on direct bookings) are written in the
   guest's language (English, French, Spanish, Portuguese, Arabic) under the property's name, with a
   link to their own page, and an answer goes to the property's address
