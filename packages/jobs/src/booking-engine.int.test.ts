@@ -610,6 +610,105 @@ describe("storefront card (spec 10 §10.3)", () => {
     // the hidden review (Airbnb holds it back until the host reviews) does not count
     expect(after.reviews).toEqual({ count: 2, ratingSum: 18 });
   });
+
+  it("shows several places each with what is its own, read together as if read alone", async () => {
+    const [faro, sintra] = await Promise.all(
+      ["Faro Loft", "Sintra House"].map(async (title) => {
+        const made = await run((tx) =>
+          createProperty(
+            {
+              repo: new DrizzlePropertyRepository(tx, ORG),
+              clock,
+              orgId: ORG,
+              horizonDays: 60,
+              webhookCredentials: async () => ({ token: `tok-${title}`, secretSealed: "s:x" }),
+            },
+            { title, kind: "single_unit", currency: "EUR", timezone: "Europe/Lisbon" },
+          ),
+        );
+        if (!made.ok) throw made.error;
+        return { id: made.value.property.id, planId: made.value.ratePlans[0]!.id };
+      }),
+    );
+    await run(async (tx) => {
+      await tx.update(schema.property).set({ state: "live" });
+      for (const { id } of [faro!, sintra!]) await enableDirectChannel(deps, tx, ORG, id, true);
+      await new DrizzleBookingEngineRepository(tx, ORG, crypto).saveSettings(faro!.id, {
+        attributes: ["pool"],
+      });
+      // more photos than a page shows, saved in any order
+      for (const position of [40, ...Array.from({ length: 40 }, (_, i) => 39 - i)])
+        await tx.insert(schema.photo).values({
+          id: Id.next(),
+          orgId: ORG,
+          propertyId: faro!.id,
+          storageKey: `faro-${String(position)}`,
+          position,
+        });
+      for (const title of ["Flexible", "Strict"])
+        await tx
+          .insert(schema.policy)
+          .values({ id: Id.next(), orgId: ORG, propertyId: sintra!.id, title });
+      await tx.execute(
+        sql`update rate_day set values = values || '{"rate": 7700}'::jsonb where rate_plan_id = ${sintra!.planId}`,
+      );
+    });
+
+    const stay = { arrivalDate: "2026-06-24", departureDate: "2026-06-27", adults: 2, children: 0 };
+    const cards = await run((tx) => searchPortfolio(deps, tx, ORG, stay));
+    expect(cards.map((c) => c.property.title)).toEqual(["Douro Flat", "Faro Loft", "Sintra House"]);
+    for (const card of cards) {
+      const { id } = card.property;
+      const [alone] = await run((tx) =>
+        new DrizzleBookingEngineRepository(tx, ORG, crypto).storefront({ propertyId: id }),
+      );
+      expect(card.property).toEqual(alone);
+      const { offers } = await run((tx) => searchProperty(deps, tx, ORG, id, stay));
+      expect(offers).toContainEqual(card.from);
+    }
+    const [, loft, house] = cards;
+    expect(loft!.property.photos.map((p) => p.storageKey)).toEqual(
+      Array.from({ length: 40 }, (_, i) => `faro-${String(i)}`),
+    );
+    expect(loft!.property.policy).toBe(null);
+    expect(house!.property.photos).toEqual([]);
+    expect(house!.property.policy?.title).toBe("Flexible");
+    expect(house!.from?.roomMinor).toBe(3 * 7_700);
+    // a filter leaves the others out, whatever was read for them
+    const withPool = await run((tx) =>
+      searchPortfolio(deps, tx, ORG, stay, { attributes: ["pool"] }),
+    );
+    expect(withPool.map((c) => c.property.title)).toEqual(["Faro Loft"]);
+
+    // three places take as many questions to the database as one of them
+    const asked = (filter: { attributes?: string[] }) =>
+      run(async (tx) => {
+        let questions = 0;
+        const counted = new Proxy(tx, {
+          get(target, key) {
+            if (key === "execute" || key === "select") questions += 1;
+            const value: unknown = Reflect.get(target, key);
+            return typeof value === "function" ? (value.bind(target) as unknown) : value;
+          },
+        });
+        await searchPortfolio(deps, counted, ORG, stay, filter);
+        return questions;
+      });
+    expect(await asked({})).toBe(await asked({ attributes: ["pool"] }));
+
+    // nothing free anywhere: each offers the other dates it would offer alone
+    await run((tx) =>
+      tx.execute(
+        sql`update availability_day set available = 0 where org_id = ${ORG} and date = '2026-06-25'`,
+      ),
+    );
+    const others = await run((tx) => searchPortfolio(deps, tx, ORG, stay));
+    expect(others.map((c) => c.property.title)).toEqual(cards.map((c) => c.property.title));
+    for (const { property, instead, quote } of others) {
+      const alone = await run((tx) => searchProperty(deps, tx, ORG, property.id, stay));
+      expect(alone.others).toContainEqual(expect.objectContaining({ ...instead, quote }));
+    }
+  });
 });
 
 /**

@@ -10,6 +10,21 @@ import { channelLook } from "./channel";
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
 
+/** Each format once: a calendar writes a thousand prices in one go, and making one is the slow part. */
+function kept<How, Format>(
+  make: new (locale: string, how: How) => Format,
+): (locale: string, how: How) => Format {
+  const made = new Map<string, Format>();
+  return (locale, how) => {
+    const key = JSON.stringify([locale, how]);
+    const format = made.get(key) ?? new make(dateLocale(locale), how);
+    made.set(key, format);
+    return format;
+  };
+}
+const numbers = kept<Intl.NumberFormatOptions, Intl.NumberFormat>(Intl.NumberFormat);
+const dates = kept<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>(Intl.DateTimeFormat);
+
 /**
  * "€80" and "€80.50" in English, "80,50 €" in French, "¥12,000" for a zero-decimal currency,
  * "ZAR 450" where no symbol is common: the locale's own currency format, with the currency's
@@ -30,13 +45,11 @@ export function money(minor: number | null | undefined, currency: string, locale
   const code = (currency ?? "").toUpperCase();
   // a record without a currency yet (a draft, an empty statement): the number alone, never a crash
   if (!/^[A-Z]{3}$/.test(code))
-    return new Intl.NumberFormat(dateLocale(locale), { maximumFractionDigits: 2 }).format(
-      minor / 100,
-    );
+    return numbers(locale, { maximumFractionDigits: 2 }).format(minor / 100);
   const exp = Money.exponent(code);
   const unit = 10 ** exp;
   const whole = minor % unit === 0;
-  const n = new Intl.NumberFormat(dateLocale(locale), {
+  const n = numbers(locale, {
     style: "currency",
     currency: code,
     currencyDisplay: SYMBOLIC.has(code) ? "narrowSymbol" : "code",
@@ -53,7 +66,7 @@ export function money(minor: number | null | undefined, currency: string, locale
 export function exactMoney(minor: number, currency: string, locale = "en"): string {
   const code = currency.toUpperCase();
   const exp = Money.exponent(code);
-  const n = new Intl.NumberFormat(dateLocale(locale), {
+  const n = numbers(locale, {
     style: "currency",
     currency: code,
     minimumFractionDigits: exp,
@@ -80,7 +93,7 @@ export function percent(
 ): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
   const whole = Math.round(ratio ? value * 100 : value);
-  return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
+  return numbers(locale, { style: "percent" }).format(whole / 100);
 }
 
 /** Basis points to one decimal, whatever they are, so a column lines up: 6250 → "62.5%", 1000 → "10.0%". */
@@ -113,7 +126,7 @@ const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
 /** A date as the reader's language writes it: whatever shows the day of a month goes through here. */
 export const written = (at: Date, how: Intl.DateTimeFormatOptions, locale = "en"): string =>
-  plainDate(new Intl.DateTimeFormat(dateLocale(locale), { timeZone: "UTC", ...how }), at);
+  plainDate(dates(locale, { timeZone: "UTC", ...how }), at);
 
 /** "Fri 14 Nov" */
 export const day = (iso: string, locale = "en"): string =>

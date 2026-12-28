@@ -358,6 +358,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A booking site with many places opens as fast as one with a few** (spec 10 §10.9; persona: the guest).
+  The search asked the database six questions for each place, one after the other; now it asks ten in all,
+  for two hundred places as well.
 - **The first of a month in French** is "1er janvier" (spec 13 §13.8; personas: the guest, the property
   owner, everybody who reads the console in French) on every page, in every letter, notification and
   message; it said "1 janvier". The command "block … 24 dec" in the search names its day in the language

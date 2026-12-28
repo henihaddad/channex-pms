@@ -447,8 +447,9 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   (BE-11), and towns answer the question. The colour is one CSS variable set by `hostPalette()`
   (`packages/core/src/mail/colour.ts`). Other dates are `otherStays()` in
   `packages/core/src/booking-engine/other-dates.ts`, over the same `searchOffers` as the search, so
-  they obey every restriction; `searchPortfolio` looks at twelve places at most. The spot is read by
-  `parseSpot()`. BE-9 is checked in e2e as a
+  they obey every restriction; `searchPortfolio` looks at twelve places at most. It asks the database
+  the same few questions for two hundred places as for one (`storefront`, `searchableOf`). The spot is
+  read by `parseSpot()`. BE-9 is checked in e2e as a
   navigation-timing budget on the storefront; BE-10 by a keyboard-only run of the funnel (an
   axe audit is on the M8 list, the tool is not vendored yet).
 - **Direct-only tools (§10.5).** Promo codes (`promo_code`, percent or amount, validity, caps,

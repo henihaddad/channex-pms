@@ -38,6 +38,7 @@ import {
   type PromoCode,
   type PromoProblem,
   type Quote,
+  type SearchableRoomType,
   type SearchQuery,
   type Spot,
   type StayTerms,
@@ -179,24 +180,24 @@ export interface OtherDates extends OtherStay {
   quote: Quote;
 }
 
+/** The nights around the ones asked for, where other dates are looked for. */
+const around = (q: SearchQuery): [from: string, to: string] => [
+  LocalDate.parse(q.arrivalDate).minusDays(OTHER_DATES_WITHIN).toString(),
+  LocalDate.parse(q.departureDate).plusDays(OTHER_DATES_WITHIN).toString(),
+];
+
 /** The nearest dates that can be booked, priced as if the guest had asked for them. */
-async function otherDates(
-  repo: DrizzleBookingEngineRepository,
+const otherDates = (
   sheet: PriceSheet,
   propertyId: string,
+  roomTypes: SearchableRoomType[],
   q: SearchQuery,
   nowIso: string,
-): Promise<OtherDates[]> {
-  const around = await repo.searchable(
-    propertyId,
-    LocalDate.parse(q.arrivalDate).minusDays(OTHER_DATES_WITHIN).toString(),
-    LocalDate.parse(q.departureDate).plusDays(OTHER_DATES_WITHIN).toString(),
-  );
-  return otherStays(propertyId, around, q, sheet.bookedOn).map((s) => ({
+): OtherDates[] =>
+  otherStays(propertyId, roomTypes, q, sheet.bookedOn).map((s) => ({
     ...s,
     quote: quoteOffer(sheet, s.offer, { ...q, ...s }, { nowIso }),
   }));
-}
 
 /** The price sheet of one property, for every direct price it gives. */
 export async function priceSheet(
@@ -278,7 +279,13 @@ export async function searchProperty(
   const { promo, promoProblem } = await resolvePromo(repo, q, propertyId);
   const others =
     offers.length === 0
-      ? await otherDates(repo, sheet, propertyId, q, deps.clock.now().toString())
+      ? otherDates(
+          sheet,
+          propertyId,
+          await repo.searchable(propertyId, ...around(q)),
+          q,
+          deps.clock.now().toString(),
+        )
       : [];
   return { offers, promo, promoProblem, others };
 }
@@ -343,20 +350,31 @@ export async function searchPortfolio(
     rules: directRules(rules, property.id),
     bookedOn: deps.clock.today(property.timezone).toString(),
   });
+  /** The rooms of these places, asked for once and not once for each. */
+  const roomsOf = (of: StorefrontProperty[], ...nights: [from: string, to: string]) =>
+    repo.searchableOf(
+      of.map((p) => p.id),
+      ...nights,
+    );
   const out: StorefrontResult[] = [];
+  const rooms = await roomsOf(properties, q.arrivalDate, q.departureDate);
   for (const property of properties) {
     const sheet = sheetOf(property);
     if (q.arrivalDate < sheet.bookedOn) continue;
-    const roomTypes = await repo.searchable(property.id, q.arrivalDate, q.departureDate);
     // the cheapest comes first
-    const [from] = searchOffers(property.id, roomTypes, q);
+    const [from] = searchOffers(property.id, rooms.get(property.id) ?? [], q);
     if (from)
       out.push({ property, from, quote: quoteOffer(sheet, from, q, { nowIso }), instead: null });
   }
   if (out.length > 0) return out;
   // nothing at all: the nearest dates of each place are worth more to a guest than an empty page
-  for (const property of properties.slice(0, PLACES_LOOKED_AT_AGAIN)) {
-    const other = closest(await otherDates(repo, sheetOf(property), property.id, q, nowIso), q);
+  const again = properties.slice(0, PLACES_LOOKED_AT_AGAIN);
+  const near = await roomsOf(again, ...around(q));
+  for (const property of again) {
+    const other = closest(
+      otherDates(sheetOf(property), property.id, near.get(property.id) ?? [], q, nowIso),
+      q,
+    );
     if (!other) continue;
     const { arrivalDate, departureDate, offer: from, quote } = other;
     out.push({ property, from, quote, instead: { arrivalDate, departureDate } });
