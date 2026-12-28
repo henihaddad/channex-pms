@@ -51,6 +51,10 @@ test("a guest's questions are answered from the calendar and the guide, and prom
   await expect(card(page, "parking")).toBeVisible();
   const reply = main(page).getByTestId("guest-body");
   await expect(reply).toHaveValue(/^Bonjour Claire,[\s\S]*13:30/);
+  // a passage of the guide goes behind the answers, not in front of the greeting
+  await main(page).getByTestId("insert-open").click();
+  await page.getByTestId("insert-item").filter({ hasText: "Wi-Fi" }).click();
+  await expect(reply).toHaveValue(/^Bonjour Claire,\n\n[\s\S]*13:30[\s\S]*\n\n[\s\S]*CasaGuest/);
   await main(page).getByTestId("send-guest").click();
 
   // the promised hour is on the booking, with a way back

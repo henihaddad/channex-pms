@@ -41,6 +41,33 @@ export function swapParagraph(text: string, was: string, next: string, closing: 
   return end === "" ? next : `${end}\n\n${next}`;
 }
 
+/**
+ * A passage put into the text, and where one goes on writing after it: at the cursor, or while
+ * nobody has put the cursor anywhere (`at` null) as a paragraph before the closing line. At the
+ * cursor it stands apart from what is there: by a space inside a paragraph, by a line otherwise.
+ */
+export function inserted(
+  text: string,
+  passage: string,
+  closing: string,
+  at: { from: number; to: number } | null,
+): { text: string; end: number } {
+  if (!at) {
+    const next = swapParagraph(text, "", passage, closing);
+    const found = next.lastIndexOf(passage);
+    return { text: next, end: found < 0 ? next.length : found + passage.length };
+  }
+  const before = text.slice(0, at.from);
+  const after = text.slice(at.to);
+  const starts = before === "" || before.endsWith("\n");
+  const ends = after === "" || after.startsWith("\n");
+  const apart = passage.includes("\n") || starts || (ends && /[.!?؟…]["'”’»)]?$/.test(before));
+  const gap = apart ? "\n\n" : " ";
+  const head = before === "" || /[\s([«“"'’]$/.test(before) ? before : before + gap;
+  const tail = after === "" || /^[\s.,;:!?؟،…)\]»”"'’]/.test(after) ? after : gap + after;
+  return { text: head + passage + tail, end: head.length + passage.length };
+}
+
 /** What the chosen answers promise, to be written down once the reply has left. */
 export interface Promises {
   checkIn?: string;
