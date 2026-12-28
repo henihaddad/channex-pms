@@ -187,8 +187,9 @@ describe("how much a guest looks like another", () => {
     const known = fc.record({
       name: fc.constantFrom("Ana", "A", "Rui", ""),
       surname: fc.constantFrom("Sousa", "Costa", "Sousa Costa", ""),
-      email: fc.constantFrom("ana@example.com", "rui@example.com", null),
-      phone: fc.constantFrom("+351 912345670", "912345670", "+351 933333331", null),
+      // mostly without a contact, or "name" and "phone" alone hardly ever come up
+      email: fc.constantFrom("ana@example.com", "rui@example.com", null, null, null),
+      phone: fc.constantFrom("+351 912345670", "912345670", null, null),
       country: fc.constantFrom("PT", "BR", null),
       phoneLent: fc.boolean(),
     });
@@ -200,11 +201,11 @@ describe("how much a guest looks like another", () => {
         expect(likeness(b, a)).toBe(one);
         expect(maybeSameGuest(b, a)).toBe(maybeSameGuest(a, b));
       }),
-      { numRuns: 400 },
+      { numRuns: 1500 },
     );
-    // every answer came up
+    // every answer came up, the rarest about 35 times
     for (const like of ["guest", "email", "phone", "name", "null"])
-      expect(seen.get(like) ?? 0).toBeGreaterThan(3);
+      expect(seen.get(like) ?? 0).toBeGreaterThan(5);
   });
 });
 
