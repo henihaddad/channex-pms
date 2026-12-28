@@ -85,7 +85,7 @@ function reportPdf(
     const cut = (text ?? "").length > width ? `${(text ?? "").slice(0, width - 1)}…` : (text ?? "");
     return isFigure(columnKind(columns[i]!)) ? cut.padStart(width) : cut.padEnd(width);
   };
-  const [head, ...rest] = lines.map((l) => `  ${l.map(fit).join("  ")}`);
+  const [head, ...rest] = lines.map((l) => `  ${l.map((text, i) => fit(text, i)).join("  ")}`);
   return textPdf(
     [
       `${periodText(about.period, language)} · ${about.property ?? say.allProperties}`,

@@ -129,7 +129,7 @@ export class DrizzleReportRepository {
     const first = r.guest_names?.[0];
     const named = `${first?.name ?? ""} ${first?.surname ?? ""}`.trim();
     if (named) return named;
-    const open = async (sealed: string | null) => (sealed ? this.crypto.open(sealed) : "");
+    const open = (sealed: string | null) => (sealed ? this.crypto.open(sealed) : "");
     return `${await open(r.name_enc)} ${await open(r.surname_enc)}`.trim() || null;
   }
 

@@ -34,8 +34,9 @@ export async function runJob(
   let until: number | null = null;
   await handle({
     id: String(job.id ?? job.name),
-    delay: async (ms) => {
+    delay: (ms) => {
       until = Date.now() + ms;
+      return Promise.resolve();
     },
   });
   if (until === null) return;
