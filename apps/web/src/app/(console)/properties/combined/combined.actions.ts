@@ -36,6 +36,13 @@ export const loadCombinedListings = withPermission<[], CombinedListingsView>(
   (ctx) => combinedListingsView(ctx),
 );
 
+/** The same for the form that changes them: somebody who may not is told so before they fill it in. */
+export const loadCombinedForm = withPermission<[], CombinedListingsView>(
+  "room_type:update",
+  { ...org, audit: false },
+  (ctx) => combinedListingsView(ctx),
+);
+
 /** What saving would do to the calendar. Reads only. */
 export const previewCombinedAction = withPermission<[CombinedInput], CombinedPreview>(
   "room_type:update",

@@ -10,6 +10,7 @@ import {
   type CheckInSettings,
   type RulesValues,
 } from "@pms/core";
+import { May, ReadOnly } from "@/components/doors";
 import { RulesText } from "@/components/rules-text";
 import { announce, Button, Card, cn } from "@/components/ui";
 
@@ -121,67 +122,72 @@ export function RulesEditor({
         aria-labelledby={`rules-tab-${language}`}
         className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2"
       >
-        <div className="flex min-w-0 flex-col gap-3">
-          <label htmlFor="rules-text" className="text-sm font-semibold">
-            {t("text", { language: languages[language] ?? language })}
-          </label>
-          {text === "" && starter ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control bg-default px-4 py-3 text-[13px] text-muted">
-              <p className="min-w-0 flex-1 basis-56">{t("startHint")}</p>
-              <Button size="sm" onClick={() => write(starter)} data-testid="rules-start">
-                {t("start")}
-              </Button>
-            </div>
-          ) : null}
-          <textarea
-            id="rules-text"
-            ref={box}
-            value={text}
-            lang={language}
-            maxLength={MAX_RULES_TEXT}
-            onChange={(e) => write(e.target.value)}
-            aria-describedby="rules-hint"
-            aria-invalid={missing || undefined}
-            data-testid="rules-text"
-            className="min-h-96 w-full rounded-control border border-border-control bg-surface px-3.5 py-3 text-sm leading-relaxed [unicode-bidi:plaintext] aria-invalid:border-danger"
-          />
-          <p id="rules-hint" className="text-xs text-muted">
-            {t("hint")}
-          </p>
-          <div>
-            <p className="text-xs font-semibold text-muted">{t("insert")}</p>
-            <ul className="mt-1.5 flex flex-wrap gap-1.5">
-              {RULES_VARIABLES.map((v) => (
-                <li key={v}>
-                  <button
-                    type="button"
-                    onClick={() => insert(v)}
-                    className="min-h-7 rounded-full border border-border-control px-2.5 text-xs font-semibold hover:bg-default pointer-coarse:min-h-11"
-                    data-testid={`insert-${key(v)}`}
-                  >
-                    {t(`vars.${key(v)}`)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              checked={rules.draw}
-              onChange={(e) => onChange({ ...rules, draw: e.target.checked })}
-              aria-describedby="rules-draw-hint"
-              data-testid="rules-draw"
-              className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
+        <ReadOnly unless="property:update" quiet>
+          {" "}
+          <div className="flex min-w-0 flex-col gap-3">
+            <label htmlFor="rules-text" className="text-sm font-semibold">
+              {t("text", { language: languages[language] ?? language })}
+            </label>
+            {text === "" && starter ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control bg-default px-4 py-3 text-[13px] text-muted">
+                <p className="min-w-0 flex-1 basis-56">{t("startHint")}</p>
+                <Button size="sm" onClick={() => write(starter)} data-testid="rules-start">
+                  {t("start")}
+                </Button>
+              </div>
+            ) : null}
+            <textarea
+              id="rules-text"
+              ref={box}
+              value={text}
+              lang={language}
+              maxLength={MAX_RULES_TEXT}
+              onChange={(e) => write(e.target.value)}
+              aria-describedby="rules-hint"
+              aria-invalid={missing || undefined}
+              data-testid="rules-text"
+              className="min-h-96 w-full rounded-control border border-border-control bg-surface px-3.5 py-3 text-sm leading-relaxed [unicode-bidi:plaintext] aria-invalid:border-danger"
             />
-            <span>
-              <span className="block font-semibold">{t("draw")}</span>
-              <span id="rules-draw-hint" className="block text-xs leading-relaxed text-muted">
-                {t("drawHint")}
+            <p id="rules-hint" className="text-xs text-muted">
+              {t("hint")}
+            </p>
+            <May do="property:update">
+              <div>
+                <p className="text-xs font-semibold text-muted">{t("insert")}</p>
+                <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                  {RULES_VARIABLES.map((v) => (
+                    <li key={v}>
+                      <button
+                        type="button"
+                        onClick={() => insert(v)}
+                        className="min-h-7 rounded-full border border-border-control px-2.5 text-xs font-semibold hover:bg-default pointer-coarse:min-h-11"
+                        data-testid={`insert-${key(v)}`}
+                      >
+                        {t(`vars.${key(v)}`)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </May>
+            <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={rules.draw}
+                onChange={(e) => onChange({ ...rules, draw: e.target.checked })}
+                aria-describedby="rules-draw-hint"
+                data-testid="rules-draw"
+                className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
+              />
+              <span>
+                <span className="block font-semibold">{t("draw")}</span>
+                <span id="rules-draw-hint" className="block text-xs leading-relaxed text-muted">
+                  {t("drawHint")}
+                </span>
               </span>
-            </span>
-          </label>
-        </div>
+            </label>
+          </div>
+        </ReadOnly>
         <div className="flex min-w-0 flex-col gap-3">
           <p className="text-sm font-semibold">{t(sample ? "preview" : "previewNobody")}</p>
           {filled.unknown.length > 0 || (sample && filled.missing.length > 0) ? (

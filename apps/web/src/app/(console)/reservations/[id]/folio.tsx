@@ -1,6 +1,7 @@
 import { paidOf, refundableOf } from "@pms/core";
 import type { FolioView } from "@pms/db";
 import { chargeText } from "@/components/charge-text";
+import { May } from "@/components/doors";
 import {
   Checkbox,
   ConfirmSubmit,
@@ -159,52 +160,56 @@ export function FolioOperations({
                     </Td>
                     <Td className="text-end">
                       {p.state === "held" ? (
-                        <form
-                          action={settlePaymentAction}
-                          className="inline-flex flex-wrap items-center justify-end gap-1"
-                        >
-                          {ids()}
-                          <input type="hidden" name="paymentId" value={p.id} />
-                          <Input
-                            name="reason"
-                            required
-                            placeholder={t("folio.reason")}
-                            aria-label={t("folio.reason")}
-                            className="h-8 w-28 text-xs"
-                          />
-                          <SubmitButton name="state" value="captured" size="sm" variant="ghost">
-                            {t("folio.capture")}
-                          </SubmitButton>
-                          <SubmitButton name="state" value="released" size="sm" variant="ghost">
-                            {t("folio.release")}
-                          </SubmitButton>
-                        </form>
-                      ) : refundableOf(p, f.payments) > 0 && p.method !== "ota_collected" ? (
-                        <form action={refundPaymentAction} className="inline-flex">
-                          {ids()}
-                          <input type="hidden" name="paymentId" value={p.id} />
-                          <ConfirmSubmit
-                            title={tb("title")}
-                            body={
-                              <RefundFields
-                                id={p.id}
-                                leftMinor={refundableOf(p, f.payments)}
-                                currency={f.currency}
-                                byCard={canSend && p.online === true}
-                                locale={locale}
-                                tb={tb}
-                              />
-                            }
-                            confirmLabel={tb("confirm")}
-                            cancelLabel={t("folio.keepPayment")}
-                            aria-label={t("folio.refundNamed", {
-                              amount: money(refundableOf(p, f.payments), f.currency, locale),
-                            })}
-                            testId={`refund-${p.id}`}
+                        <May do="payment:refund">
+                          <form
+                            action={settlePaymentAction}
+                            className="inline-flex flex-wrap items-center justify-end gap-1"
                           >
-                            {t("folio.refund")}
-                          </ConfirmSubmit>
-                        </form>
+                            {ids()}
+                            <input type="hidden" name="paymentId" value={p.id} />
+                            <Input
+                              name="reason"
+                              required
+                              placeholder={t("folio.reason")}
+                              aria-label={t("folio.reason")}
+                              className="h-8 w-28 text-xs"
+                            />
+                            <SubmitButton name="state" value="captured" size="sm" variant="ghost">
+                              {t("folio.capture")}
+                            </SubmitButton>
+                            <SubmitButton name="state" value="released" size="sm" variant="ghost">
+                              {t("folio.release")}
+                            </SubmitButton>
+                          </form>
+                        </May>
+                      ) : refundableOf(p, f.payments) > 0 && p.method !== "ota_collected" ? (
+                        <May do="payment:refund">
+                          <form action={refundPaymentAction} className="inline-flex">
+                            {ids()}
+                            <input type="hidden" name="paymentId" value={p.id} />
+                            <ConfirmSubmit
+                              title={tb("title")}
+                              body={
+                                <RefundFields
+                                  id={p.id}
+                                  leftMinor={refundableOf(p, f.payments)}
+                                  currency={f.currency}
+                                  byCard={canSend && p.online === true}
+                                  locale={locale}
+                                  tb={tb}
+                                />
+                              }
+                              confirmLabel={tb("confirm")}
+                              cancelLabel={t("folio.keepPayment")}
+                              aria-label={t("folio.refundNamed", {
+                                amount: money(refundableOf(p, f.payments), f.currency, locale),
+                              })}
+                              testId={`refund-${p.id}`}
+                            >
+                              {t("folio.refund")}
+                            </ConfirmSubmit>
+                          </form>
+                        </May>
                       ) : null}
                     </Td>
                   </Tr>
@@ -219,97 +224,105 @@ export function FolioOperations({
                 .join(" · ")}
             </p>
           ) : null}
-          <form action={addChargeAction} className={ADD}>
-            {ids(f.id)}
-            <Select
-              name="kind"
-              aria-label={t("folio.kind")}
-              className="col-span-2 sm:w-36"
-              size="sm"
-            >
-              {["extra", "cleaning_fee", "tourist_tax", "damage", "adjustment"].map((k) => (
-                <option key={k} value={k}>
-                  {t(`folio.kinds.${k}`)}
-                </option>
-              ))}
-            </Select>
-            <Input
-              name="description"
-              required
-              placeholder={t("folio.description")}
-              aria-label={t("folio.description")}
-              className="col-span-2 sm:w-44"
-            />
-            <DateInput
-              name="date"
-              defaultValue={arrivalDate}
-              aria-label={t("folio.date")}
-              className="sm:w-40"
-            />
-            <Input
-              name="amount"
-              required
-              inputMode="decimal"
-              pattern="[0-9]+([.,][0-9]{1,3})?"
-              placeholder="0.00"
-              aria-label={t("folio.amountIn", { currency: f.currency })}
-              className="sm:w-28"
-            />
-            <SubmitButton variant="secondary" size="sm">
-              {t("addCharge")}
-            </SubmitButton>
-          </form>
-          <form action={addPaymentAction} className={ADD}>
-            {ids(f.id)}
-            <Select name="method" aria-label={t("folio.method")} className="sm:w-40" size="sm">
-              {["card", "cash", "bank_transfer", "ota_collected", "virtual_card"].map((m) => (
-                <option key={m} value={m}>
-                  {t(`folio.methods.${m}`)}
-                </option>
-              ))}
-            </Select>
-            <Input
-              name="amount"
-              required
-              inputMode="decimal"
-              pattern="[0-9]+([.,][0-9]{1,3})?"
-              placeholder="0.00"
-              aria-label={t("folio.amountIn", { currency: f.currency })}
-              className="sm:w-28"
-              data-testid="payment-amount"
-            />
-            <Checkbox name="hold">{t("folio.depositHold")}</Checkbox>
-            <SubmitButton variant="primary" size="sm">
-              {t("addPayment")}
-            </SubmitButton>
-          </form>
-          <div className="flex flex-wrap items-end gap-2">
-            <form action={issueInvoiceAction}>
+          <May do="charge:create">
+            <form action={addChargeAction} className={ADD}>
               {ids(f.id)}
-              <SubmitButton variant="secondary" testId="issue-invoice" size="sm">
-                {t("issueInvoice")}
+              <Select
+                name="kind"
+                aria-label={t("folio.kind")}
+                className="col-span-2 sm:w-36"
+                size="sm"
+              >
+                {["extra", "cleaning_fee", "tourist_tax", "damage", "adjustment"].map((k) => (
+                  <option key={k} value={k}>
+                    {t(`folio.kinds.${k}`)}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                name="description"
+                required
+                placeholder={t("folio.description")}
+                aria-label={t("folio.description")}
+                className="col-span-2 sm:w-44"
+              />
+              <DateInput
+                name="date"
+                defaultValue={arrivalDate}
+                aria-label={t("folio.date")}
+                className="sm:w-40"
+              />
+              <Input
+                name="amount"
+                required
+                inputMode="decimal"
+                pattern="[0-9]+([.,][0-9]{1,3})?"
+                placeholder="0.00"
+                aria-label={t("folio.amountIn", { currency: f.currency })}
+                className="sm:w-28"
+              />
+              <SubmitButton variant="secondary" size="sm">
+                {t("addCharge")}
               </SubmitButton>
             </form>
-            {f.lines.some((l) => !l.invoiceId) ? (
-              <form action={splitFolioAction} className="flex flex-wrap items-center gap-2">
-                {ids()}
-                <Input
-                  name="label"
-                  placeholder={t("folio.splitLabel")}
-                  aria-label={t("folio.splitLabel")}
-                  className="h-8 w-32 text-xs"
-                />
-                {f.lines
-                  .filter((l) => !l.invoiceId)
-                  .map((l) => (
-                    <Checkbox key={l.id} name="lineId" value={l.id}>
-                      {chargeText(l.description, tc).slice(0, 16)}
-                    </Checkbox>
-                  ))}
-                <SubmitButton variant="ghost" size="sm">
-                  {t("split")}
+          </May>
+          <May do="payment:capture">
+            <form action={addPaymentAction} className={ADD}>
+              {ids(f.id)}
+              <Select name="method" aria-label={t("folio.method")} className="sm:w-40" size="sm">
+                {["card", "cash", "bank_transfer", "ota_collected", "virtual_card"].map((m) => (
+                  <option key={m} value={m}>
+                    {t(`folio.methods.${m}`)}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                name="amount"
+                required
+                inputMode="decimal"
+                pattern="[0-9]+([.,][0-9]{1,3})?"
+                placeholder="0.00"
+                aria-label={t("folio.amountIn", { currency: f.currency })}
+                className="sm:w-28"
+                data-testid="payment-amount"
+              />
+              <Checkbox name="hold">{t("folio.depositHold")}</Checkbox>
+              <SubmitButton variant="primary" size="sm">
+                {t("addPayment")}
+              </SubmitButton>
+            </form>
+          </May>
+          <div className="flex flex-wrap items-end gap-2">
+            <May do="invoice:issue">
+              <form action={issueInvoiceAction}>
+                {ids(f.id)}
+                <SubmitButton variant="secondary" testId="issue-invoice" size="sm">
+                  {t("issueInvoice")}
                 </SubmitButton>
               </form>
+            </May>
+            {f.lines.some((l) => !l.invoiceId) ? (
+              <May do="folio:update">
+                <form action={splitFolioAction} className="flex flex-wrap items-center gap-2">
+                  {ids()}
+                  <Input
+                    name="label"
+                    placeholder={t("folio.splitLabel")}
+                    aria-label={t("folio.splitLabel")}
+                    className="h-8 w-32 text-xs"
+                  />
+                  {f.lines
+                    .filter((l) => !l.invoiceId)
+                    .map((l) => (
+                      <Checkbox key={l.id} name="lineId" value={l.id}>
+                        {chargeText(l.description, tc).slice(0, 16)}
+                      </Checkbox>
+                    ))}
+                  <SubmitButton variant="ghost" size="sm">
+                    {t("split")}
+                  </SubmitButton>
+                </form>
+              </May>
             ) : null}
           </div>
         </div>

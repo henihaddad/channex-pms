@@ -3,6 +3,7 @@ import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { siteChannel } from "@pms/core";
 import { agoText, type SayLinks } from "@/components/calendar-link-text";
+import { May } from "@/components/doors";
 import { Dots } from "@/components/dots";
 import Link from "@/components/link";
 import { Alert, Card, Chip, cn, EmptyState, LinkButton, PageHeader } from "@/components/ui";
@@ -109,24 +110,27 @@ async function Case({ c }: { c: DoubleCase }) {
       })}
       <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:gap-8">
         {twin ? (
-          <Aside
-            hint={t("same.hint", {
-              guest: twin.maybeSame!.guest || t("aGuest"),
-              site: twin.calendar!.name,
-            })}
-          >
-            <Act
-              act="same"
-              input={{
-                propertyId: twin.calendar!.propertyId,
-                entryId: twin.id,
-                bookingId: twin.maybeSame!.bookingId,
-              }}
-              testId="same-guest"
+          <May do="booking:modify">
+            {" "}
+            <Aside
+              hint={t("same.hint", {
+                guest: twin.maybeSame!.guest || t("aGuest"),
+                site: twin.calendar!.name,
+              })}
             >
-              {t("same.button")}
-            </Act>
-          </Aside>
+              <Act
+                act="same"
+                input={{
+                  propertyId: twin.calendar!.propertyId,
+                  entryId: twin.id,
+                  bookingId: twin.maybeSame!.bookingId,
+                }}
+                testId="same-guest"
+              >
+                {t("same.button")}
+              </Act>
+            </Aside>
+          </May>
         ) : null}
         {c.left ? null : (
           <Aside hint={t("leave.hint")}>
@@ -278,23 +282,26 @@ async function Way({ w, p }: { w: WayOut; p: DoubleParty }) {
           {b?.ours ? t("way.movedOurs") : t("way.channel", { channel: channelName(b?.otaName) })}
         </p>
         {b?.ours ? (
-          <div className="mt-2">
-            <Act
-              act="end"
-              input={{ propertyId: b.propertyId, claimId: p.id, bookingId: b.id }}
-              variant="danger"
-              pending={t("way.ending")}
-              confirm={{
-                title: t("way.endAsk", { guest, title: p.listing }),
-                body: t("way.endBody"),
-                yes: t("way.endConfirm"),
-                no: t("way.endKeep"),
-              }}
-              testId="end-here"
-            >
-              {t("way.end")}
-            </Act>
-          </div>
+          <May do="booking:cancel">
+            {" "}
+            <div className="mt-2">
+              <Act
+                act="end"
+                input={{ propertyId: b.propertyId, claimId: p.id, bookingId: b.id }}
+                variant="danger"
+                pending={t("way.ending")}
+                confirm={{
+                  title: t("way.endAsk", { guest, title: p.listing }),
+                  body: t("way.endBody"),
+                  yes: t("way.endConfirm"),
+                  no: t("way.endKeep"),
+                }}
+                testId="end-here"
+              >
+                {t("way.end")}
+              </Act>
+            </div>
+          </May>
         ) : null}
       </Alert>
     );
@@ -307,11 +314,15 @@ async function Way({ w, p }: { w: WayOut; p: DoubleParty }) {
         <div>
           <h3 className="font-bold">{t("way.title", { guest })}</h3>
           <p className="mt-0.5 text-sm text-muted">
-            {w.places.length > 0
-              ? t("way.intro")
-              : b
-                ? t("way.noneFor", { n: Math.max(1, b.adults + b.children) })
-                : t("way.none")}
+            {w.places.length > 0 ? (
+              <May do="block:manage" otherwise={t("way.introRead")}>
+                {t("way.intro")}
+              </May>
+            ) : b ? (
+              t("way.noneFor", { n: Math.max(1, b.adults + b.children) })
+            ) : (
+              t("way.none")
+            )}
           </p>
           {w.places.length > 0 ? (
             <ul className="mt-2 divide-y divide-border">
@@ -326,8 +337,12 @@ async function Way({ w, p }: { w: WayOut; p: DoubleParty }) {
         <div>
           <h3 className="font-bold">{t("way.letterTitle", { site: p.calendar!.name })}</h3>
           <p className="mt-0.5 mb-3 text-sm text-muted">
-            {t(
-              w.kept.length === 0 && w.places.length > 0 ? "way.letterBodyKeep" : "way.letterBody",
+            {w.kept.length === 0 && w.places.length > 0 ? (
+              <May do="block:manage" otherwise={t("way.letterBody")}>
+                {t("way.letterBodyKeep")}
+              </May>
+            ) : (
+              t("way.letterBody")
             )}
           </p>
           <CopyLetter text={w.letter} copy={t("way.copy")} copied={t("way.copied")} />
@@ -452,10 +467,13 @@ async function KeptPlace({ k, p, guest }: { k: Kept; p: DoubleParty; guest: stri
         </Act>
       </div>
       {b ? (
-        <p className="text-muted">
-          {t("way.writeHint")}{" "}
-          {b.ours ? t("way.ours") : t("way.channel", { channel: channelName(b.otaName) })}
-        </p>
+        <May do="message:send">
+          {" "}
+          <p className="text-muted">
+            {t("way.writeHint")}{" "}
+            {b.ours ? t("way.ours") : t("way.channel", { channel: channelName(b.otaName) })}
+          </p>
+        </May>
       ) : null}
     </div>
   );

@@ -20,6 +20,7 @@ import {
   type YearShape,
 } from "@pms/core";
 import { parsePrice, priceInput } from "@/components/calendar-price";
+import { useMay } from "@/components/doors";
 import { monthName, signedPercent, weekdayName } from "@/components/smart-pricing-text";
 import { Button, Card, Checkbox, cn, Field, FormRow, Select } from "@/components/ui";
 import { money, stay } from "@/lib/format";
@@ -324,6 +325,7 @@ export function SeasonsCard({
 }: Part & { learned: LearnedSettings | null }) {
   const t = useTranslations("smartPricing");
   const locale = useLocale();
+  const edits = useMay()("yield_rule:update");
   const months = Array.from({ length: 12 }, (_, i) => ({
     long: monthName(i + 1, locale),
     short: monthName(i + 1, locale, "short"),
@@ -343,21 +345,27 @@ export function SeasonsCard({
     })),
   ];
   return (
-    <Card title={t("shape.title")} description={t("shape.lead")} id="seasons">
-      <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group">
-        <span className="me-1 text-xs text-muted">{t("shape.startFrom")}</span>
-        {presets.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            aria-pressed={same(p.months, settings.monthBps)}
-            onClick={() => change({ monthBps: p.months })}
-            className="h-7 rounded-full border border-border-control px-2.5 text-xs font-semibold hover:bg-default aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-accent-foreground pointer-coarse:h-11"
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
+    <Card
+      title={t("shape.title")}
+      description={edits ? `${t("shape.lead")} ${t("shape.how")}` : t("shape.lead")}
+      id="seasons"
+    >
+      {edits ? (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group">
+          <span className="me-1 text-xs text-muted">{t("shape.startFrom")}</span>
+          {presets.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={same(p.months, settings.monthBps)}
+              onClick={() => change({ monthBps: p.months })}
+              className="h-7 rounded-full border border-border-control px-2.5 text-xs font-semibold hover:bg-default aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-accent-foreground pointer-coarse:h-11"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <Bars
         names={months}
         values={settings.monthBps}
@@ -381,6 +389,7 @@ export function EventsCard({ settings, change, today }: Part & { today: string }
   const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [problems, setProblems] = useState<EventProblem[]>([]);
+  const edits = useMay()("yield_rule:update");
   const events = [...settings.events].sort((a, b) => (a.from < b.from ? -1 : 1));
   const add = (fd: FormData, form: HTMLFormElement): void => {
     const minStay = Number(fd.get("minStay") || 0);
@@ -443,7 +452,9 @@ export function EventsCard({ settings, change, today }: Part & { today: string }
           ))}
         </ul>
       ) : open ? null : (
-        <p className="text-sm text-muted">{t("events.none")}</p>
+        <p className="text-sm text-muted">
+          {edits ? `${t("events.none")} ${t("events.how")}` : t("events.none")}
+        </p>
       )}
       {open ? (
         <form

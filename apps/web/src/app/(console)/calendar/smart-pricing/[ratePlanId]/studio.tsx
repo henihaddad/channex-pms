@@ -21,6 +21,7 @@ import {
   type Say,
 } from "@/components/smart-pricing-text";
 import { parsePrice, priceInput } from "@/components/calendar-price";
+import { ReadOnly, useMay } from "@/components/doors";
 import {
   Alert,
   announce,
@@ -85,6 +86,8 @@ export function SmartPricingStudio({
   const locale = useLocale();
   const { plan, today } = data;
   const cur = plan.currency;
+  /** A viewer sees every price and its reasons; what would change something is not there. */
+  const edits = useMay()("yield_rule:update");
   const m = (minor: number | null): string => money(minor, cur, locale);
 
   const first = (): SmartPricingSettings =>
@@ -252,6 +255,8 @@ export function SmartPricingStudio({
       say_({ tone: "info", text: t("done.undone", { n: r.nights }) });
     });
   const setMode = (mode: PricingMode) => change({ mode });
+  /** Nights are picked and applied by hand until the rules do it themselves. */
+  const picks = edits && settings.mode !== "automatic";
   const rows = all ? changes : changes.slice(0, FIRST_ROWS);
   const byDate = new Map(priced.map((p) => [p.date, p]));
   const nowOf = new Map(data.nights.map((n) => [n.date, n]));
@@ -295,9 +300,10 @@ export function SmartPricingStudio({
       ) : null}
 
       <Card id="mode">
-        <div
+        <fieldset
           role="radiogroup"
           aria-label={t("mode.title")}
+          disabled={!edits}
           className="grid grid-cols-3 gap-1.5 sm:gap-3"
         >
           {PRICING_MODES.map((mode) => (
@@ -323,14 +329,14 @@ export function SmartPricingStudio({
               </span>
             </label>
           ))}
-        </div>
+        </fieldset>
         <p className="mt-2.5 text-xs text-muted sm:hidden">{t(`mode.${settings.mode}Hint`)}</p>
         {lastRunText && data.settings.mode !== "off" ? (
           <p className="mt-3 text-xs text-muted">
             {data.settings.mode === "automatic"
               ? t("lastRun.automatic", { when: lastRunText, n: data.lastRun?.changed ?? 0 })
               : t("lastRun.suggest", { when: lastRunText })}{" "}
-            {data.canUndo && data.lastRun?.operationId ? (
+            {edits && data.canUndo && data.lastRun?.operationId ? (
               <button
                 type="button"
                 className="font-semibold text-accent underline"
@@ -447,17 +453,19 @@ export function SmartPricingStudio({
               {kept.has(chosen) ? (
                 <div className="mt-3 rounded-control bg-default px-3 py-2.5 text-xs">
                   <p>{t("why.kept", { price: m(state.rateMinor ?? null) })}</p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="mt-2"
-                    disabled={busy}
-                    onClick={() => apply([chosen], true)}
-                  >
-                    {t("why.handBack")}
-                  </Button>
+                  {edits ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-2"
+                      disabled={busy}
+                      onClick={() => apply([chosen], true)}
+                    >
+                      {t("why.handBack")}
+                    </Button>
+                  ) : null}
                 </div>
-              ) : night.status === "open" ? (
+              ) : night.status === "open" && edits ? (
                 <OwnPrice
                   key={chosen}
                   minor={state.rateMinor ?? night.priceMinor}
@@ -494,10 +502,12 @@ export function SmartPricingStudio({
               ? t("changes.none")
               : settings.mode === "automatic"
                 ? t("changes.automatic")
-                : t("changes.lead")
+                : picks
+                  ? t("changes.lead")
+                  : undefined
           }
           actions={
-            changes.length > 0 && settings.mode !== "automatic" ? (
+            changes.length > 0 && picks ? (
               <Button
                 disabled={busy}
                 onClick={() => apply(picked.size > 0 ? [...picked] : undefined)}
@@ -516,11 +526,11 @@ export function SmartPricingStudio({
               <Table dense variant="secondary">
                 <THead>
                   <Tr>
-                    {settings.mode === "automatic" ? null : (
+                    {picks ? (
                       <Th className="w-10">
                         <span className="sr-only">{t("changes.pick")}</span>
                       </Th>
-                    )}
+                    ) : null}
                     <Th>{t("table.night")}</Th>
                     <Th className="hidden text-end sm:table-cell">{t("series.now")}</Th>
                     <Th className="text-end">{t("series.smart")}</Th>
@@ -541,7 +551,7 @@ export function SmartPricingStudio({
                         .join(" · ") || t("changes.base");
                     return (
                       <Tr key={c.date} data-testid="price-change">
-                        {settings.mode === "automatic" ? null : (
+                        {picks ? (
                           <Td>
                             <input
                               type="checkbox"
@@ -556,7 +566,7 @@ export function SmartPricingStudio({
                               className="size-4.5 accent-accent"
                             />
                           </Td>
-                        )}
+                        ) : null}
                         <Td>
                           <button
                             type="button"
@@ -623,12 +633,14 @@ export function SmartPricingStudio({
       {past ? <LookBackCard past={past} currency={cur} /> : null}
 
       <h2 className="mt-2 font-display text-xl font-bold">{t("rules")}</h2>
-      <PricesCard settings={settings} change={change} currency={cur} learned={data.learned} />
-      <GoalCard settings={settings} change={change} />
-      <SeasonsCard settings={settings} change={change} learned={data.learned} />
-      <EventsCard settings={settings} change={change} today={today} />
-      <FineTuningCard settings={settings} change={change} />
-      {plan.configured && !dirty ? (
+      <ReadOnly unless="yield_rule:update">
+        <PricesCard settings={settings} change={change} currency={cur} learned={data.learned} />
+        <GoalCard settings={settings} change={change} />
+        <SeasonsCard settings={settings} change={change} learned={data.learned} />
+        <EventsCard settings={settings} change={change} today={today} />
+        <FineTuningCard settings={settings} change={change} />
+      </ReadOnly>
+      {edits && plan.configured && !dirty ? (
         <CopyCard
           others={data.others}
           busy={busy}
@@ -645,7 +657,7 @@ export function SmartPricingStudio({
         {data.paceFrom === null ? t("basis.none") : t(`basis.${data.paceFrom}`)} {t("basis.market")}
       </p>
 
-      {dirty ? (
+      {edits && dirty ? (
         <div
           className={cn(
             "sticky bottom-20 z-20 flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 shadow-float lg:bottom-4",

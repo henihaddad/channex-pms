@@ -1,5 +1,6 @@
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { May } from "@/components/doors";
 import { Card, EmptyState, LinkButton, PageHeader, Stat, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { smartPricingOverview } from "@/server/smart-pricing";
@@ -52,11 +53,14 @@ export default async function SmartPricingPage() {
     );
 
   const setUp = (
-    <form action={setUpSmartPricingAction}>
-      <SubmitButton testId="set-up-smart-pricing" pendingLabel={t("overview.settingUp")}>
-        {t("overview.setUp", { n: fresh.length })}
-      </SubmitButton>
-    </form>
+    <May do="yield_rule:update">
+      {" "}
+      <form action={setUpSmartPricingAction}>
+        <SubmitButton testId="set-up-smart-pricing" pendingLabel={t("overview.settingUp")}>
+          {t("overview.setUp", { n: fresh.length })}
+        </SubmitButton>
+      </form>
+    </May>
   );
 
   return (

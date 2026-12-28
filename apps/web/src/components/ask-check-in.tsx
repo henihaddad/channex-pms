@@ -3,6 +3,7 @@
 import { useState, type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { askGuestsAction } from "@/app/(console)/reservations/check-in/check-in.actions";
+import { useMay } from "@/components/doors";
 import { announce, ConfirmSubmit } from "@/components/ui";
 import type { Ask } from "@/server/check-in-desk";
 
@@ -32,8 +33,9 @@ export function AskCheckIn({
 }) {
   const t = useTranslations("checkInDesk.ask");
   const [failed, setFailed] = useState(false);
+  const may = useMay()("message:send");
   const [first] = guests;
-  if (!first) return null;
+  if (!first || !may) return null;
   const n = guests.length;
   return (
     <form

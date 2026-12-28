@@ -2,6 +2,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { AUTOPILOT_LANGUAGES, fillIn } from "@pms/core";
 import { languageName } from "@/components/autopilot-text";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { variableWords, type SayWords } from "@/components/message-words";
 import {
@@ -92,13 +93,15 @@ export default async function TemplatesPage({
         actions={
           <>
             <LinkButton href="/inbox/automation/ready">{t("auto.ready")}</LinkButton>
-            <LinkButton
-              href="/inbox/templates?edit=new"
-              variant="primary"
-              data-testid="new-template"
-            >
-              {te("new")}
-            </LinkButton>
+            <May do="template:manage">
+              <LinkButton
+                href="/inbox/templates?edit=new"
+                variant="primary"
+                data-testid="new-template"
+              >
+                {te("new")}
+              </LinkButton>
+            </May>
           </>
         }
       />
@@ -174,7 +177,15 @@ export default async function TemplatesPage({
 
         <Card
           title={
-            chosen ? te("edit") : from ? te("newLanguage", { name: from.name }) : te("newTitle")
+            chosen ? (
+              <May do="template:manage" otherwise={<bdi>{chosen.name}</bdi>}>
+                {te("edit")}
+              </May>
+            ) : from ? (
+              te("newLanguage", { name: from.name })
+            ) : (
+              te("newTitle")
+            )
           }
           actions={
             groups.length > 0 ? (
@@ -232,31 +243,33 @@ export default async function TemplatesPage({
               />
             </NextIntlClientProvider>
             {chosen ? (
-              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                <LinkButton
-                  href={href({ edit: "new", from: chosen.id })}
-                  size="sm"
-                  data-testid="add-language"
-                >
-                  {te("addLanguage")}
-                </LinkButton>
-                <form action={archiveTemplateAction} className="ms-auto">
-                  <input type="hidden" name="id" value={chosen.id} />
-                  <ConfirmSubmit
-                    title={te("archiveTitle", { name: chosen.name })}
-                    body={te(
-                      group?.variants.length === 1 && group.rules.some((r) => r.enabled)
-                        ? "archiveStops"
-                        : "archiveBody",
-                    )}
-                    confirmLabel={t("archive")}
-                    cancelLabel={te("keep")}
-                    testId="archive-template"
+              <May do="template:manage">
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                  <LinkButton
+                    href={href({ edit: "new", from: chosen.id })}
+                    size="sm"
+                    data-testid="add-language"
                   >
-                    {t("archive")}
-                  </ConfirmSubmit>
-                </form>
-              </div>
+                    {te("addLanguage")}
+                  </LinkButton>
+                  <form action={archiveTemplateAction} className="ms-auto">
+                    <input type="hidden" name="id" value={chosen.id} />
+                    <ConfirmSubmit
+                      title={te("archiveTitle", { name: chosen.name })}
+                      body={te(
+                        group?.variants.length === 1 && group.rules.some((r) => r.enabled)
+                          ? "archiveStops"
+                          : "archiveBody",
+                      )}
+                      confirmLabel={t("archive")}
+                      cancelLabel={te("keep")}
+                      testId="archive-template"
+                    >
+                      {t("archive")}
+                    </ConfirmSubmit>
+                  </form>
+                </div>
+              </May>
             ) : null}
           </div>
         </Card>

@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
@@ -143,32 +144,34 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
         </div>
         <Contact v={v} />
       </div>
-      <details
-        open={agreements.length === 0}
-        className="rounded-card border border-border bg-surface"
-        data-testid="agreement-new"
-      >
-        <summary className="cursor-pointer px-5 py-4 font-display text-lg font-semibold select-none">
-          {agreements.length === 0 ? t("agreement.first") : t("newAgreement")}
-        </summary>
-        <div className="border-t border-border p-5">
-          <NextIntlClientProvider
-            locale={locale}
-            messages={{ owners: messages.owners, financials: messages.financials }}
-          >
-            {/* a saved agreement opens the form anew */}
-            <AgreementForm
-              key={v.agreements.length}
-              ownerId={v.owner.id}
-              homes={v.properties}
-              units={v.units}
-              agreements={agreements.flatMap(([now]) => (now ? [now] : []))}
-              thisMonth={monthFromNow(0)}
-              nextMonth={monthFromNow(1)}
-            />
-          </NextIntlClientProvider>
-        </div>
-      </details>
+      <May do="agreement:manage">
+        <details
+          open={agreements.length === 0}
+          className="rounded-card border border-border bg-surface"
+          data-testid="agreement-new"
+        >
+          <summary className="cursor-pointer px-5 py-4 font-display text-lg font-semibold select-none">
+            {agreements.length === 0 ? t("agreement.first") : t("newAgreement")}
+          </summary>
+          <div className="border-t border-border p-5">
+            <NextIntlClientProvider
+              locale={locale}
+              messages={{ owners: messages.owners, financials: messages.financials }}
+            >
+              {/* a saved agreement opens the form anew */}
+              <AgreementForm
+                key={v.agreements.length}
+                ownerId={v.owner.id}
+                homes={v.properties}
+                units={v.units}
+                agreements={agreements.flatMap(([now]) => (now ? [now] : []))}
+                thisMonth={monthFromNow(0)}
+                nextMonth={monthFromNow(1)}
+              />
+            </NextIntlClientProvider>
+          </div>
+        </details>
+      </May>
     </div>
   );
 }
@@ -196,20 +199,22 @@ async function AgreementCard({ now, before }: { now: Agreement; before: Agreemen
           all.map((line) => <li key={line}>{line}</li>),
         )}
       </ul>
-      <form action={generateStatementAction} className="mt-3 flex flex-wrap items-center gap-2">
-        <input type="hidden" name="agreementKey" value={now.agreementKey} />
-        <Input
-          type="month"
-          name="periodMonth"
-          defaultValue={monthFromNow(-1).slice(0, 7)}
-          aria-label={t("period")}
-          data-testid="period-month"
-          className="w-44"
-        />
-        <SubmitButton variant="secondary" testId="generate-statement" size="sm">
-          {t("generateStatement")}
-        </SubmitButton>
-      </form>
+      <May do="statement:generate">
+        <form action={generateStatementAction} className="mt-3 flex flex-wrap items-center gap-2">
+          <input type="hidden" name="agreementKey" value={now.agreementKey} />
+          <Input
+            type="month"
+            name="periodMonth"
+            defaultValue={monthFromNow(-1).slice(0, 7)}
+            aria-label={t("period")}
+            data-testid="period-month"
+            className="w-44"
+          />
+          <SubmitButton variant="secondary" testId="generate-statement" size="sm">
+            {t("generateStatement")}
+          </SubmitButton>
+        </form>
+      </May>
       {before.length > 0 ? (
         <details className="mt-3">
           <summary className="cursor-pointer text-muted">{t("agreement.before")}</summary>
@@ -278,40 +283,44 @@ async function Contact({ v }: { v: OwnerDetail }) {
             </bdi>,
           )}
         </dl>
-        <details open={!o.payoutDetailsMasked}>
-          <summary className="cursor-pointer font-semibold select-none">
-            {o.payoutDetailsMasked ? t("agreement.newAccount") : t("agreement.addAccount")}
-          </summary>
-          <form action={setPayoutDetailsAction} className="mt-3 flex flex-col gap-3">
-            <input type="hidden" name="ownerId" value={o.id} />
-            <Field
-              label={t("payoutDetails")}
-              name="payoutDetails"
-              placeholder={t("payoutPlaceholder")}
-              description={t("payoutHint")}
-              autoComplete="off"
-              spellCheck={false}
-              required={false}
-            />
-            <div>
-              <SubmitButton variant="secondary" testId="save-payout-details" size="sm">
-                {t("save")}
-              </SubmitButton>
-            </div>
-          </form>
-        </details>
+        <May do="owner:update">
+          <details open={!o.payoutDetailsMasked}>
+            <summary className="cursor-pointer font-semibold select-none">
+              {o.payoutDetailsMasked ? t("agreement.newAccount") : t("agreement.addAccount")}
+            </summary>
+            <form action={setPayoutDetailsAction} className="mt-3 flex flex-col gap-3">
+              <input type="hidden" name="ownerId" value={o.id} />
+              <Field
+                label={t("payoutDetails")}
+                name="payoutDetails"
+                placeholder={t("payoutPlaceholder")}
+                description={t("payoutHint")}
+                autoComplete="off"
+                spellCheck={false}
+                required={false}
+              />
+              <div>
+                <SubmitButton variant="secondary" testId="save-payout-details" size="sm">
+                  {t("save")}
+                </SubmitButton>
+              </div>
+            </form>
+          </details>
+        </May>
         <div className="flex flex-col items-start gap-2 border-t border-border pt-4">
           {o.userId ? (
             <Chip color="success" size="sm" data-testid="portal-granted">
               {t("portalOn")}
             </Chip>
           ) : o.email ? (
-            <form action={grantPortalAction}>
-              <input type="hidden" name="ownerId" value={o.id} />
-              <SubmitButton variant="secondary" testId="grant-portal" size="sm">
-                {t("grantPortal")}
-              </SubmitButton>
-            </form>
+            <May do="owner:update">
+              <form action={grantPortalAction}>
+                <input type="hidden" name="ownerId" value={o.id} />
+                <SubmitButton variant="secondary" testId="grant-portal" size="sm">
+                  {t("grantPortal")}
+                </SubmitButton>
+              </form>
+            </May>
           ) : null}
           <p className="text-xs text-muted">{t("portalHint")}</p>
         </div>
@@ -335,34 +344,38 @@ async function Contact({ v }: { v: OwnerDetail }) {
             ) : null}
           </div>
         ))}
-        <details>
-          <summary className="cursor-pointer font-semibold select-none">{t("addDocument")}</summary>
-          <form action={addDocumentAction} className="mt-3 flex flex-col gap-3">
-            <input type="hidden" name="ownerId" value={o.id} />
-            <Select
-              label={t("documentKind")}
-              name="kind"
-              defaultValue="contract"
-              options={(["contract", "insurance", "tax_form", "other"] as const).map((k) => ({
-                value: k,
-                label: t(`docKind.${k}`),
-              }))}
-            />
-            <input
-              type="file"
-              name="file"
-              required
-              aria-label={t("documentFile")}
-              className="block w-full text-sm text-muted file:me-3 file:cursor-pointer file:rounded-full file:border file:border-border-control file:bg-surface file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-foreground"
-            />
-            <DateInput name="expiresAt" label={t("expiresOn")} />
-            <div>
-              <SubmitButton variant="secondary" size="sm">
-                {t("addDocument")}
-              </SubmitButton>
-            </div>
-          </form>
-        </details>
+        <May do="owner:update">
+          <details>
+            <summary className="cursor-pointer font-semibold select-none">
+              {t("addDocument")}
+            </summary>
+            <form action={addDocumentAction} className="mt-3 flex flex-col gap-3">
+              <input type="hidden" name="ownerId" value={o.id} />
+              <Select
+                label={t("documentKind")}
+                name="kind"
+                defaultValue="contract"
+                options={(["contract", "insurance", "tax_form", "other"] as const).map((k) => ({
+                  value: k,
+                  label: t(`docKind.${k}`),
+                }))}
+              />
+              <input
+                type="file"
+                name="file"
+                required
+                aria-label={t("documentFile")}
+                className="block w-full text-sm text-muted file:me-3 file:cursor-pointer file:rounded-full file:border file:border-border-control file:bg-surface file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-foreground"
+              />
+              <DateInput name="expiresAt" label={t("expiresOn")} />
+              <div>
+                <SubmitButton variant="secondary" size="sm">
+                  {t("addDocument")}
+                </SubmitButton>
+              </div>
+            </form>
+          </details>
+        </May>
       </Card>
     </div>
   );

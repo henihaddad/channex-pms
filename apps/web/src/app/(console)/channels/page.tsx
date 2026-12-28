@@ -1,3 +1,4 @@
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -323,12 +324,15 @@ export default async function ChannelsPage({
                   </Chip>
                   {e.message}
                 </span>
-                <form action={acknowledgeEventAction}>
-                  <input type="hidden" name="eventId" value={e.id} />
-                  <SubmitButton size="sm" variant="ghost" pendingLabel={t("acking")}>
-                    {t("ack")}
-                  </SubmitButton>
-                </form>
+                <May do="channel:update_settings">
+                  {" "}
+                  <form action={acknowledgeEventAction}>
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <SubmitButton size="sm" variant="ghost" pendingLabel={t("acking")}>
+                      {t("ack")}
+                    </SubmitButton>
+                  </form>
+                </May>
               </li>
             ))}
           </ul>

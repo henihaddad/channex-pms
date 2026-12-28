@@ -45,6 +45,7 @@ import {
   stayHref,
 } from "@/components/calendar-shared";
 import { parsePrice, priceFigure, priceInput, priceText } from "@/components/calendar-price";
+import { useClosed, useMay, WhenOpen } from "@/components/doors";
 import { channelColour, channelInk, channelName, channelNameOf } from "@/lib/channels";
 import { day as dayLabel, money as moneyText } from "@/lib/format";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
@@ -122,6 +123,12 @@ export function CalendarGrid({
 }) {
   const locale = useLocale();
   const dateLocale = locale === "en" ? "en-GB" : locale;
+  const may = useMay();
+  /** Finance and a viewer read the calendar: no night opens a field for them. */
+  const edits = may("ari:update_rate");
+  const books = may("booking:create");
+  /** The page that explains a price tip does not open for finance. */
+  const tipsShut = useClosed("/calendar/smart-pricing");
   const [start, setStart] = useState(initialStart);
   const [days, setDays] = useState(initialDays);
   const [groupId, setGroupId] = useState<string>("");
@@ -567,6 +574,7 @@ export function CalendarGrid({
 
   /** Write the same values to every selected night (keys, menu, paste). */
   const writeSelection = async (kind: "rates" | "restrictions", values: Values) => {
+    if (!edits) return;
     const ok = await writeTargets(
       selected.map(({ row, cell }) => ({
         t: { property: row.property, ratePlan: row.ratePlan, cell },
@@ -699,7 +707,7 @@ export function CalendarGrid({
   };
   /** "R", "Q" and the menu: a staff booking, or a quote, on the selected listing and nights. */
   const startHere = (path: "/reservations/new" | "/reservations/quotes/new") => {
-    if (!current) return;
+    if (!current || !books) return;
     const row = selectedPlans[0] ?? rows[current.r1];
     const q = new URLSearchParams({
       arrivalDate: dates[current.c1]!,
@@ -743,7 +751,10 @@ export function CalendarGrid({
   const pastePrice = () => {
     if (clip !== null && selected.length > 0) void writeSelection("rates", { rate: clip });
   };
+  /** Somebody who only reads finds something in the menu of a night with a price, nowhere else. */
+  const hasMenu = (r: number) => edits || books || rows[r]?.kind === "rate_plan";
   const openMenu = (e: React.MouseEvent, r: number, c: number) => {
+    if (!hasMenu(r)) return;
     e.preventDefault();
     if (!inRects(r, c)) {
       setExtra([]);
@@ -756,7 +767,7 @@ export function CalendarGrid({
   };
   /** Shift+F10 or the menu key: the same menu, beside the night the keyboard is on. */
   const openMenuAtFocus = () => {
-    if (!focus) return;
+    if (!focus || !hasMenu(focus.r)) return;
     const rect = document.getElementById(cellId(focus.r, focus.c))?.getBoundingClientRect();
     const box = parentRef.current?.getBoundingClientRect();
     setIsEditing(false);
@@ -942,7 +953,7 @@ export function CalendarGrid({
         else if (k === "n") focusPanel("panel-note");
         else focusPanel("panel-price");
       }
-    } else if (/^[0-9]$/.test(e.key) || e.key === "Enter") {
+    } else if (edits && (/^[0-9]$/.test(e.key) || e.key === "Enter")) {
       const row = rows[focus.r];
       if (row?.kind === "rate_plan" && !row.derived) {
         handled();
@@ -959,7 +970,7 @@ export function CalendarGrid({
   };
 
   const nightsCount = selectedDates.length;
-  const panelOpen = rects.length > 0 && (selected.length > 0 || derivedOnly);
+  const panelOpen = edits && rects.length > 0 && (selected.length > 0 || derivedOnly);
   const monthLabel = new Intl.DateTimeFormat(dateLocale, {
     month: "long",
     year: "numeric",
@@ -1064,18 +1075,22 @@ export function CalendarGrid({
           {L.today}
         </button>
         <span className="flex-1" />
-        <button
-          type="button"
-          onClick={() => setTipsOpen((v) => !v)}
-          aria-expanded={tipsOpen}
-          className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface text-muted hover:text-foreground"}`}
-          data-testid="price-tips"
-        >
-          <span aria-hidden="true">✦</span>
-          {tips.length > 0 ? plural(L.priceTipsCount, { n: tips.length }, locale) : L.priceTips}
-        </button>
+        {/* a tip leads to the page that explains it, and is only for whoever can open that one */}
+        <WhenOpen href="/calendar/smart-pricing">
+          <button
+            type="button"
+            onClick={() => setTipsOpen((v) => !v)}
+            aria-expanded={tipsOpen}
+            className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface text-muted hover:text-foreground"}`}
+            data-testid="price-tips"
+          >
+            <span aria-hidden="true">✦</span>
+            {tips.length > 0 ? plural(L.priceTipsCount, { n: tips.length }, locale) : L.priceTips}
+          </button>
+        </WhenOpen>
         <Link
           href={settingsHref}
+          closed="gone"
           className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-border bg-surface px-3 font-semibold hover:bg-default"
           data-testid="pricing-settings"
         >
@@ -1097,7 +1112,7 @@ export function CalendarGrid({
         </span>
       </div>
 
-      {tipsOpen ? (
+      {tipsOpen && !tipsShut ? (
         <div
           className="flex flex-wrap items-center gap-3 rounded-card border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] dark:bg-warning-soft"
           data-testid="price-tips-banner"
@@ -1597,7 +1612,7 @@ export function CalendarGrid({
                       key={col.key}
                       {...aria}
                       aria-label={label.filter(Boolean).join(" · ")}
-                      aria-readonly={row.derived || undefined}
+                      aria-readonly={row.derived || !edits || undefined}
                       aria-describedby={focused && cardId ? cardId : undefined}
                       className={`${common} flex flex-col items-center justify-center gap-0.5 px-1 ${row.derived ? "text-muted" : ""}`}
                       style={{ ...style, ...(hatched ? { backgroundImage: HATCH } : {}) }}
@@ -1605,7 +1620,7 @@ export function CalendarGrid({
                       onMouseEnter={enter}
                       onContextMenu={(e) => openMenu(e, r, c)}
                       onDoubleClick={() => {
-                        if (!row.derived) {
+                        if (!row.derived && edits) {
                           setEditing(
                             priceInput(cell?.[1].rate ?? 0, row.property.currency, locale),
                           );
@@ -1679,6 +1694,7 @@ export function CalendarGrid({
           x={hover.x}
           y={hover.y}
           id={cardId}
+          edits={edits}
           onPointerEnter={holdCard}
           onPointerLeave={() => setHover(null)}
         />
@@ -1708,16 +1724,16 @@ export function CalendarGrid({
           </p>
           {(
             [
-              ["price", L.setPrice, "P", selected.length > 0],
-              ["block", L.blockNights, "B", selected.length > 0],
-              ["open", L.open, "O", selected.length > 0],
-              ["min", L.minStayMenu, "M", selected.length > 0],
-              ["note", L.addNote, "N", selected.length > 0],
+              ["price", L.setPrice, "P", edits && selected.length > 0],
+              ["block", L.blockNights, "B", edits && selected.length > 0],
+              ["open", L.open, "O", edits && selected.length > 0],
+              ["min", L.minStayMenu, "M", edits && selected.length > 0],
+              ["note", L.addNote, "N", edits && selected.length > 0],
               ["history", L.history, "H", focusedNight() !== null],
-              ["new", L.newReservationHere, "R", true],
-              ["quote", L.newQuoteHere, "Q", true],
+              ["new", L.newReservationHere, "R", books],
+              ["quote", L.newQuoteHere, "Q", books],
               ["copy", L.copyPrice, "⌘C", selected.length > 0],
-              ["paste", L.pastePrice, "⌘V", selected.length > 0],
+              ["paste", L.pastePrice, "⌘V", edits && selected.length > 0],
             ] as const
           )
             .filter(([, , , show]) => show)
@@ -1778,22 +1794,29 @@ export function CalendarGrid({
               {L.privateNote}
             </li>
           </ul>
-          <section
-            id="shortcuts"
-            tabIndex={-1}
-            aria-label={L.shortcuts}
-            className="rounded-card border border-border bg-surface px-[18px] py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            data-testid="calendar-tips-sheet"
-          >
-            <h2 className="font-sans text-sm font-bold">{L.tipsTitle}</h2>
-            <ul className="mt-2.5 grid gap-x-5 gap-y-2 text-[13px] sm:grid-cols-2">
-              {[L.trickDrag, L.trickType, L.trickMenu, L.trickHeader, L.trickKeys, L.trickCopy].map(
-                (t) => (
+          {edits ? (
+            <section
+              id="shortcuts"
+              tabIndex={-1}
+              aria-label={L.shortcuts}
+              className="rounded-card border border-border bg-surface px-[18px] py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-testid="calendar-tips-sheet"
+            >
+              <h2 className="font-sans text-sm font-bold">{L.tipsTitle}</h2>
+              <ul className="mt-2.5 grid gap-x-5 gap-y-2 text-[13px] sm:grid-cols-2">
+                {[
+                  L.trickDrag,
+                  L.trickType,
+                  L.trickMenu,
+                  L.trickHeader,
+                  L.trickKeys,
+                  L.trickCopy,
+                ].map((t) => (
                   <li key={t}>{rich(t)}</li>
-                ),
-              )}
-            </ul>
-          </section>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </div>
         {panelOpen && current ? (
           <SelectionPanel
@@ -1977,6 +2000,7 @@ function HoverCard({
   x,
   y,
   id,
+  edits,
   onPointerEnter,
   onPointerLeave,
 }: {
@@ -1987,6 +2011,8 @@ function HoverCard({
   y: number;
   /** Set when the card describes the focused night (it is then the cell's description). */
   id?: string;
+  /** A click on the night opens its fields. */
+  edits: boolean;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
 }) {
@@ -2082,7 +2108,7 @@ function HoverCard({
           {note}
         </p>
       ) : null}
-      <p className="mt-2 text-muted">{L.hoverHint}</p>
+      {edits ? <p className="mt-2 text-muted">{L.hoverHint}</p> : null}
     </div>
   );
 }

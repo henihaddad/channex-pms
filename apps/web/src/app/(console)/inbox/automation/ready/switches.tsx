@@ -3,7 +3,8 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import type { ReadyKey } from "@pms/jobs";
-import { Alert, announce, Button } from "@/components/ui";
+import { useMay } from "@/components/doors";
+import { Alert, announce, Button, Chip } from "@/components/ui";
 import { setReadyMessagesAction } from "../../messages.actions";
 
 /** One message, on or off. The switch moves with the finger and goes back when the server says no. */
@@ -12,6 +13,12 @@ export function MessageSwitch({ of, on, name }: { of: ReadyKey; on: boolean; nam
   const [failed, setFailed] = useState(false);
   const [busy, start] = useTransition();
   const [shown, flip] = useOptimistic(on);
+  if (!useMay()("automation:manage"))
+    return (
+      <Chip size="sm" color={on ? "success" : "default"} data-testid={`ready-${of}`}>
+        {t(on ? "on" : "off")}
+      </Chip>
+    );
   return (
     <div className="flex flex-col items-end gap-1">
       <label className="flex items-center gap-2 text-sm font-semibold">
@@ -48,7 +55,7 @@ export function SwitchAllOn({ keys }: { keys: ReadyKey[] }) {
   const t = useTranslations("readyMessages");
   const [failed, setFailed] = useState(false);
   const [busy, start] = useTransition();
-  if (keys.length === 0) return null;
+  if (!useMay()("automation:manage") || keys.length === 0) return null;
   return (
     <>
       <Button

@@ -4,6 +4,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { realDate, type Authority, type CheckInSettings } from "@pms/core";
+import { May, ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, announce, Button, Card, Select } from "@/components/ui";
 import type { CheckInSetup, SetupListing } from "@/server/check-in-setup";
@@ -104,15 +105,18 @@ export function SetupForm({
             <p className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted sm:pb-2">
               {listing.own ? t("listing.isOwn") : t("listing.isShared")}
               {listing.own ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => store(null)}
-                  data-testid="setup-follow"
-                >
-                  {t("listing.follow")}
-                </Button>
+                <May do="property:update">
+                  {" "}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => store(null)}
+                    data-testid="setup-follow"
+                  >
+                    {t("listing.follow")}
+                  </Button>
+                </May>
               ) : null}
             </p>
           ) : null}
@@ -122,86 +126,91 @@ export function SetupForm({
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Card title={t("ask.title")}>
-          <div className="flex flex-col divide-y divide-border">
-            <Switch
-              name="arrival"
-              on={settings.arrival}
-              onChange={(arrival) => change({ arrival })}
-            />
-            <Switch name="names" on={settings.names} onChange={(names) => change({ names })} />
-            <Switch
-              id="register"
-              name="register"
-              on={settings.register}
-              onChange={(register) =>
-                change({ register, registerFrom: settings.registerFrom ?? setup.today })
-              }
-            >
-              <ul
-                className="flex flex-col gap-1.5 text-[13px] text-muted"
-                data-testid="register-where"
+          <ReadOnly unless="property:update">
+            {" "}
+            <div className="flex flex-col divide-y divide-border">
+              <Switch
+                name="arrival"
+                on={settings.arrival}
+                onChange={(arrival) => change({ arrival })}
+              />
+              <Switch name="names" on={settings.names} onChange={(names) => change({ names })} />
+              <Switch
+                id="register"
+                name="register"
+                on={settings.register}
+                onChange={(register) =>
+                  change({ register, registerFrom: settings.registerFrom ?? setup.today })
+                }
               >
-                {groups.map((g) => (
-                  <li key={g.country}>
-                    <strong className="font-semibold text-foreground">
-                      {countries[g.country] ?? g.country}
-                    </strong>{" "}
-                    ·{" "}
-                    {t("register.listings", {
-                      n: g.listings,
-                      what: g.authority ? t(`register.what.${g.authority}`) : t("register.unknown"),
-                    })}
-                  </li>
-                ))}
-                {homeless.length > 0 ? (
-                  <li className="text-warning">
-                    {t("register.noCountry")}{" "}
-                    {homeless.slice(0, 6).map((l, i) => (
-                      <span key={l.id}>
-                        {i > 0 ? ", " : null}
-                        <Link
-                          href={`/properties/${l.id}#settings`}
-                          className="font-semibold underline"
-                        >
-                          <bdi>{l.title}</bdi>
-                        </Link>
-                      </span>
-                    ))}
-                    {homeless.length > 6 ? ` +${homeless.length - 6}` : null}
-                  </li>
+                <ul
+                  className="flex flex-col gap-1.5 text-[13px] text-muted"
+                  data-testid="register-where"
+                >
+                  {groups.map((g) => (
+                    <li key={g.country}>
+                      <strong className="font-semibold text-foreground">
+                        {countries[g.country] ?? g.country}
+                      </strong>{" "}
+                      ·{" "}
+                      {t("register.listings", {
+                        n: g.listings,
+                        what: g.authority
+                          ? t(`register.what.${g.authority}`)
+                          : t("register.unknown"),
+                      })}
+                    </li>
+                  ))}
+                  {homeless.length > 0 ? (
+                    <li className="text-warning">
+                      {t("register.noCountry")}{" "}
+                      {homeless.slice(0, 6).map((l, i) => (
+                        <span key={l.id}>
+                          {i > 0 ? ", " : null}
+                          <Link
+                            href={`/properties/${l.id}#settings`}
+                            className="font-semibold underline"
+                          >
+                            <bdi>{l.title}</bdi>
+                          </Link>
+                        </span>
+                      ))}
+                      {homeless.length > 6 ? ` +${homeless.length - 6}` : null}
+                    </li>
+                  ) : null}
+                </ul>
+                {settings.register && groups.some((g) => g.authority) ? (
+                  <div className="flex flex-col gap-1">
+                    <label className="flex flex-wrap items-center gap-2 text-sm">
+                      {t("register.from")}
+                      <input
+                        type="date"
+                        value={settings.registerFrom ?? ""}
+                        onChange={(e) => change({ registerFrom: e.target.value || null })}
+                        aria-invalid={noDay || undefined}
+                        aria-describedby="register-from-hint"
+                        data-testid="register-from"
+                        className="h-9 rounded-control border border-border-control bg-surface px-2.5 text-sm tabular-nums aria-invalid:border-danger pointer-coarse:h-11"
+                      />
+                    </label>
+                    <p id="register-from-hint" className="text-xs text-muted">
+                      {t("register.fromHint")}
+                    </p>
+                  </div>
                 ) : null}
-              </ul>
-              {settings.register && groups.some((g) => g.authority) ? (
-                <div className="flex flex-col gap-1">
-                  <label className="flex flex-wrap items-center gap-2 text-sm">
-                    {t("register.from")}
-                    <input
-                      type="date"
-                      value={settings.registerFrom ?? ""}
-                      onChange={(e) => change({ registerFrom: e.target.value || null })}
-                      aria-invalid={noDay || undefined}
-                      aria-describedby="register-from-hint"
-                      data-testid="register-from"
-                      className="h-9 rounded-control border border-border-control bg-surface px-2.5 text-sm tabular-nums aria-invalid:border-danger pointer-coarse:h-11"
-                    />
-                  </label>
-                  <p id="register-from-hint" className="text-xs text-muted">
-                    {t("register.fromHint")}
-                  </p>
-                </div>
-              ) : null}
-            </Switch>
-            <Switch
-              name="rules"
-              on={settings.rules.ask}
-              onChange={(ask) => change({ rules: { ...settings.rules, ask } })}
-            />
-            <Switch
-              name="hold"
-              on={settings.holdCode}
-              onChange={(holdCode) => change({ holdCode })}
-            />
-          </div>
+              </Switch>
+              <Switch
+                name="rules"
+                on={settings.rules.ask}
+                onChange={(ask) => change({ rules: { ...settings.rules, ask } })}
+              />
+              <Switch
+                name="hold"
+                on={settings.holdCode}
+                onChange={(holdCode) => change({ holdCode })}
+              />
+            </div>
+          </ReadOnly>
         </Card>
         <AskedPanel settings={settings} groups={groups} languages={languages} />
       </div>

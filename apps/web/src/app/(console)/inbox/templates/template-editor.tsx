@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { FilledPiece } from "@pms/core";
+import { May, ReadOnly } from "@/components/doors";
 import { FilledText } from "@/components/filled-text";
 import Link from "@/components/link";
 import { VARIABLE_GROUPS, variableWords, type SayWords } from "@/components/message-words";
@@ -108,89 +109,99 @@ export function TemplateEditor({
       data-testid="template-form"
     >
       {draft.id ? <input type="hidden" name="id" value={draft.id} /> : null}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="template-name">{t("name")}</Label>
-          <Input
-            id="template-name"
-            name="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            maxLength={120}
-            dir="auto"
-            aria-describedby="template-name-hint"
+      <ReadOnly unless="template:manage">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="template-name">{t("name")}</Label>
+            <Input
+              id="template-name"
+              name="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={120}
+              dir="auto"
+              aria-describedby="template-name-hint"
+            />
+            <Description id="template-name-hint">{t("nameHint")}</Description>
+          </div>
+          <Select
+            label={t("language")}
+            name="locale"
+            value={language}
+            onChange={(v) => {
+              setLanguage(v);
+              look({ body, language: v, listing }, 0);
+            }}
+            options={languages.map((l) => ({ value: l.code, label: l.name }))}
+            testId="template-language"
           />
-          <Description id="template-name-hint">{t("nameHint")}</Description>
         </div>
-        <Select
-          label={t("language")}
-          name="locale"
-          value={language}
-          onChange={(v) => {
-            setLanguage(v);
-            look({ body, language: v, listing }, 0);
-          }}
-          options={languages.map((l) => ({ value: l.code, label: l.name }))}
-          testId="template-language"
-        />
-      </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="template-body">{t("body")}</Label>
-        <textarea
-          id="template-body"
-          ref={box}
-          name="body"
-          value={body}
-          onChange={(e) => write(e.target.value)}
-          rows={11}
-          required
-          dir="auto"
-          className={cn(controlClasses, "min-h-56 py-2.5 leading-relaxed [unicode-bidi:plaintext]")}
-          data-testid="template-body"
-        />
-        <details className="group rounded-card border border-border" data-testid="template-values">
-          <summary className="cursor-pointer rounded-card px-4 py-2.5 text-sm font-semibold">
-            {t("values")}
-          </summary>
-          <div className="flex flex-col gap-3 border-t border-border px-4 py-3">
-            {VARIABLE_GROUPS.map((g) => (
-              <div key={g.group} role="group" aria-label={words(`groups.${g.group}`)}>
-                <p className="mb-1.5 text-xs font-semibold text-muted">
-                  {words(`groups.${g.group}`)}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {g.variables.map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => put(`{{${v}}}`)}
-                      data-variable={v}
-                      className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium hover:bg-default pointer-coarse:py-2"
-                    >
-                      {variableWords(v, words)}
-                    </button>
-                  ))}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="template-body">{t("body")}</Label>
+          <textarea
+            id="template-body"
+            ref={box}
+            name="body"
+            value={body}
+            onChange={(e) => write(e.target.value)}
+            rows={11}
+            required
+            dir="auto"
+            className={cn(
+              controlClasses,
+              "min-h-56 py-2.5 leading-relaxed [unicode-bidi:plaintext]",
+            )}
+            data-testid="template-body"
+          />
+          <May do="template:manage">
+            <details
+              className="group rounded-card border border-border"
+              data-testid="template-values"
+            >
+              <summary className="cursor-pointer rounded-card px-4 py-2.5 text-sm font-semibold">
+                {t("values")}
+              </summary>
+              <div className="flex flex-col gap-3 border-t border-border px-4 py-3">
+                {VARIABLE_GROUPS.map((g) => (
+                  <div key={g.group} role="group" aria-label={words(`groups.${g.group}`)}>
+                    <p className="mb-1.5 text-xs font-semibold text-muted">
+                      {words(`groups.${g.group}`)}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {g.variables.map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => put(`{{${v}}}`)}
+                          data-variable={v}
+                          className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium hover:bg-default pointer-coarse:py-2"
+                        >
+                          {variableWords(v, words)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <div className="border-t border-border pt-3">
+                  <button
+                    type="button"
+                    onClick={() => put("[[ ", " ]]")}
+                    data-testid="optional-part"
+                    className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium hover:bg-default pointer-coarse:py-2"
+                  >
+                    {t("optional")}
+                  </button>
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                    {t("optionalHint", { open: "[[", close: "]]" })}
+                  </p>
                 </div>
               </div>
-            ))}
-            <div className="border-t border-border pt-3">
-              <button
-                type="button"
-                onClick={() => put("[[ ", " ]]")}
-                data-testid="optional-part"
-                className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium hover:bg-default pointer-coarse:py-2"
-              >
-                {t("optional")}
-              </button>
-              <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                {t("optionalHint", { open: "[[", close: "]]" })}
-              </p>
-            </div>
-          </div>
-        </details>
-      </div>
+            </details>
+          </May>
+        </div>
+      </ReadOnly>
 
       <section
         className="flex flex-col gap-3 rounded-card border border-border p-4"
@@ -230,50 +241,52 @@ export function TemplateEditor({
         ) : null}
       </section>
 
-      <details className="rounded-card border border-border" open={Boolean(draft.channelScope)}>
-        <summary className="cursor-pointer rounded-card px-4 py-2.5 text-sm font-semibold">
-          {t("more")}
-        </summary>
-        <div className="flex flex-col gap-4 border-t border-border px-4 py-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="template-category">{t("category")}</Label>
-            <Input
-              id="template-category"
-              name="category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              required
-              maxLength={60}
-              dir="auto"
-              aria-describedby="template-category-hint"
-            />
-            <Description id="template-category-hint">{t("categoryHint")}</Description>
-          </div>
-          <fieldset>
-            <legend className="mb-2 text-sm font-semibold">{t("channels")}</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {channels.map((c) => (
-                <label key={c.code} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    name="channelScope"
-                    value={c.code}
-                    checked={scope.includes(c.code)}
-                    onChange={(e) =>
-                      setScope(
-                        e.target.checked ? [...scope, c.code] : scope.filter((x) => x !== c.code),
-                      )
-                    }
-                    className="h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
-                  />
-                  {c.name}
-                </label>
-              ))}
+      <ReadOnly unless="template:manage" quiet>
+        <details className="rounded-card border border-border" open={Boolean(draft.channelScope)}>
+          <summary className="cursor-pointer rounded-card px-4 py-2.5 text-sm font-semibold">
+            {t("more")}
+          </summary>
+          <div className="flex flex-col gap-4 border-t border-border px-4 py-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="template-category">{t("category")}</Label>
+              <Input
+                id="template-category"
+                name="category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                required
+                maxLength={60}
+                dir="auto"
+                aria-describedby="template-category-hint"
+              />
+              <Description id="template-category-hint">{t("categoryHint")}</Description>
             </div>
-            <p className="mt-1.5 text-xs text-muted">{t("channelsHint")}</p>
-          </fieldset>
-        </div>
-      </details>
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold">{t("channels")}</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {channels.map((c) => (
+                  <label key={c.code} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      name="channelScope"
+                      value={c.code}
+                      checked={scope.includes(c.code)}
+                      onChange={(e) =>
+                        setScope(
+                          e.target.checked ? [...scope, c.code] : scope.filter((x) => x !== c.code),
+                        )
+                      }
+                      className="h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
+                    />
+                    {c.name}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-muted">{t("channelsHint")}</p>
+            </fieldset>
+          </div>
+        </details>
+      </ReadOnly>
 
       {state.problem ? (
         <Alert data-testid="template-problem">
@@ -286,12 +299,14 @@ export function TemplateEditor({
           </Link>
         </Alert>
       ) : null}
-      <div>
-        <SubmitButton testId="save-template" disabled={saving}>
-          {t("save")}
-          {saving ? "…" : ""}
-        </SubmitButton>
-      </div>
+      <May do="template:manage">
+        <div>
+          <SubmitButton testId="save-template" disabled={saving}>
+            {t("save")}
+            {saving ? "…" : ""}
+          </SubmitButton>
+        </div>
+      </May>
     </form>
   );
 }

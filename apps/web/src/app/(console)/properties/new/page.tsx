@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { WhenOpen } from "@/components/doors";
 import { Card, LinkButton, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { listGroups, listTemplates } from "../properties.actions";
@@ -113,14 +114,22 @@ export default async function NewPropertyPage() {
                 </li>
               ))}
             </ol>
-            <Card className="gap-3">
-              <p className="text-sm leading-relaxed text-muted">
-                <strong className="text-foreground">{w("airbnb.title")}</strong> {w("airbnb.body")}
-              </p>
-              <LinkButton href="/properties/import" variant="secondary" fullWidth className="mt-3">
-                {t("importAirbnb")}
-              </LinkButton>
-            </Card>
+            <WhenOpen href="/properties/import">
+              <Card className="gap-3">
+                <p className="text-sm leading-relaxed text-muted">
+                  <strong className="text-foreground">{w("airbnb.title")}</strong>{" "}
+                  {w("airbnb.body")}
+                </p>
+                <LinkButton
+                  href="/properties/import"
+                  variant="secondary"
+                  fullWidth
+                  className="mt-3"
+                >
+                  {t("importAirbnb")}
+                </LinkButton>
+              </Card>
+            </WhenOpen>
           </aside>
           <PropertyWizard
             templates={templates.map((x) => ({ id: x.id, name: x.name }))}

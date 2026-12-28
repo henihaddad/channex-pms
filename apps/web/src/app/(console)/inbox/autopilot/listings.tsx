@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AUTOPILOT_MODES, AUTOPILOT_TOPICS } from "@pms/core";
 import { isOffered, languageName, listText } from "@/components/autopilot-text";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, announce, Card, Chip, Select, cn } from "@/components/ui";
 import type { AutopilotListing } from "@/server/autopilot";
@@ -71,7 +72,7 @@ export function Listings({
                     {t("listings.knowsCount", { n: known, total: topics.length })}
                   </span>
                   {complete ? null : (
-                    <>
+                    <May do="property:publish_content">
                       {" · "}
                       <Link
                         href={`/properties/${l.id}/guide?locale=${l.languages[0] ?? guideLocale}`}
@@ -79,26 +80,35 @@ export function Listings({
                       >
                         {t("listings.complete")}
                       </Link>
-                    </>
+                    </May>
                   )}
                 </p>
               </div>
-              <Select
-                aria-label={`${t("listings.step")}: ${l.title}`}
-                size="sm"
-                value={chosen[l.id] ?? l.own ?? ""}
-                onChange={(v) => choose(l.id, v)}
-                disabled={busy}
-                className="w-48 max-w-full"
-                testId="listing-step"
+              <May
+                do="automation:manage"
+                otherwise={
+                  <span className="text-sm text-muted">
+                    {t(l.own ? `ladder.${l.own}.name` : "listings.follow")}
+                  </span>
+                }
               >
-                <option value="">{t("listings.follow")}</option>
-                {AUTOPILOT_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {t(`ladder.${m}.name`)}
-                  </option>
-                ))}
-              </Select>
+                <Select
+                  aria-label={`${t("listings.step")}: ${l.title}`}
+                  size="sm"
+                  value={chosen[l.id] ?? l.own ?? ""}
+                  onChange={(v) => choose(l.id, v)}
+                  disabled={busy}
+                  className="w-48 max-w-full"
+                  testId="listing-step"
+                >
+                  <option value="">{t("listings.follow")}</option>
+                  {AUTOPILOT_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {t(`ladder.${m}.name`)}
+                    </option>
+                  ))}
+                </Select>
+              </May>
             </li>
           );
         })}

@@ -472,7 +472,8 @@ by how quickly somebody has another bed. *Reservations → Double bookings*
   the policy would ask for.
 - **DBL-7 It may be the same guest.** A stay in a site's calendar and one the host typed in with
   slightly different dates can be one person: *It's the same guest* settles it for good. *Leave it
-  as it is* ends the reminders and keeps the case on the page.
+  as it is* ends the reminders and keeps the case on the page; whoever reads bookings can press it, as with
+  any alert ([11 §11.4](./11-dashboards-and-analytics.md)).
 - **DBL-8 Nothing is forgotten.** Homes kept for a double booking that is solved are listed as
   *Still kept free* until somebody puts them back on sale.
 

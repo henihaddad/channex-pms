@@ -1,6 +1,8 @@
 import { PhoneKeeper } from "@/components/phone-keeper";
 import { SessionKeepAlive } from "@/components/session-keep-alive";
 import type React from "react";
+import { PERMISSIONS } from "@pms/authz";
+import { Doors } from "@/components/doors";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -22,7 +24,7 @@ import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { navIcons } from "./nav-icons";
 import { APP_VIEWPORT, asApp } from "@/lib/as-app";
 import { clock, longDate } from "@/lib/format";
-import { menuFor, opens, SETTINGS } from "@/lib/console-map";
+import { closedDoors, menuFor, opens, SETTINGS } from "@/lib/console-map";
 import { myRights } from "@/server/my-rights";
 import { phoneKey, whoIs } from "@/server/phone";
 
@@ -590,7 +592,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   };
 
   return (
-    <>
+    <Doors
+      pages={closedDoors(rights)}
+      rights={PERMISSIONS.filter((p) => !rights.may(p) && !rights.own(p))}
+      readOnly={t("readOnly")}
+    >
       <ConsoleHotkeys
         search={paletteSearch}
         pages={pages}
@@ -640,6 +646,6 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       >
         {children}
       </ConsoleShell>
-    </>
+    </Doors>
   );
 }

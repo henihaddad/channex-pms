@@ -190,6 +190,10 @@ describe("the morning brief", () => {
     // 17:40 in UTC is 18:40 for a reader in Lisbon, wherever the home is
     expect(needs[0]).toMatchObject({ kind: "request", n: 1, day, at: "18:40" });
     expect(JSON.stringify(needs)).not.toContain("Johanna");
+    // finance reads the same request and cannot answer it: that is not theirs to be reminded of
+    await role("finance");
+    expect((await made(day)).needs.map((n) => n.kind)).not.toContain("request");
+    await role("org_owner");
     h.clock.set("2026-10-08T17:41:00Z");
     expect((await made(day)).needs.map((n) => n.kind)).not.toContain("request");
   });

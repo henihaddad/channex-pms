@@ -27,7 +27,9 @@ const NEEDS: Readonly<Record<string, Permission>> = {
   "/reservations": "booking:read",
   "/reservations/new": "booking:create",
   "/reservations/quotes/new": "booking:create",
+  "/reservations/quotes/*": "booking:create",
   "/front-desk": "booking:read",
+  "/print/check-in": "booking:read_pii",
   "/operations": "turnover:read",
   "/operations/cleaners": "turnover:assign",
   "/operations/blocks": "block:manage",
@@ -37,9 +39,15 @@ const NEEDS: Readonly<Record<string, Permission>> = {
   "/properties/import": "channel_account:manage",
   "/properties/import/csv": "property:bulk_import",
   "/properties/combined": "room_type:read",
+  "/properties/combined/new": "room_type:update",
+  "/properties/combined/*": "room_type:update",
   "/properties/*/pricing": "yield_rule:read",
   "/properties/*/booking-engine": "channel:read",
   "/channels": "channel:read",
+  "/channels/new": "channel:create",
+  "/channels/connect": "channel:create",
+  "/channels/airbnb": "channel_account:manage",
+  "/channels/calendars/new": "channel:create",
   "/channels/prices": "yield_rule:read",
   "/booking-engine": "channel:read",
   "/sync-health": "ari:read",
@@ -59,7 +67,17 @@ const NEEDS: Readonly<Record<string, Permission>> = {
   "/settings/plugins": "plugin:read",
   "/settings/audit": "audit:read",
   "/settings/support": "org:read",
+  // the files that a button of a page fetches
+  "/api/v1/reservations/export": "export:execute",
+  "/api/v1/reservations/registrations": "booking:read_pii",
+  "/api/v1/registrations/file": "booking:read_pii",
+  "/api/v1/guests/export": "booking:read_pii",
+  "/api/v1/transactions/export": "export:execute",
+  "/api/v1/exports": "export:execute",
+  "/api/v1/reports": "export:execute",
+  "/api/v1/channels/oauth/airbnb": "channel_account:manage",
 };
+
 /** Pages with something for somebody who has no right to the whole of them. */
 const A_PART: Readonly<Record<string, (r: MyRights) => boolean>> = {
   // the repairs they were given, or the form to report one
@@ -67,13 +85,25 @@ const A_PART: Readonly<Record<string, (r: MyRights) => boolean>> = {
     r.own("maintenance:read") || (r.may("maintenance:create") && r.may("unit:read")),
 };
 
-/** Whether a page opens for them; any address of the console, with or without its question. */
-export function opens(rights: MyRights, href: string): boolean {
-  let path = href.split(/[?#]/)[0]!.replace(/\/[0-9a-f]{8}-[0-9a-f-]{27}(?=\/)/, "/*");
+/** The page of the map that an address belongs to, with or without its question; null for one that needs no right. */
+export function doorOf(href: string): string | null {
+  let path = href.split(/[?#]/)[0]!.replace(/\/[0-9a-f]{8}-[0-9a-f-]{27}(?=\/|$)/, "/*");
   while (path !== "" && !(path in NEEDS)) path = path.slice(0, path.lastIndexOf("/"));
-  const right = NEEDS[path];
-  return !right || rights.may(right) || (A_PART[path]?.(rights) ?? false);
+  return path || (href.startsWith("/?") ? "/" : null);
 }
+
+const openDoor = (rights: MyRights, door: string): boolean =>
+  rights.may(NEEDS[door]!) || (A_PART[door]?.(rights) ?? false);
+
+/** Whether a page opens for them; any address of the console. */
+export function opens(rights: MyRights, href: string): boolean {
+  const door = doorOf(href);
+  return door === null || openDoor(rights, door);
+}
+
+/** The pages that do not open for them: no link of the console leads to one (`components/link`). */
+export const closedDoors = (rights: MyRights): string[] =>
+  Object.keys(NEEDS).filter((door) => !openDoor(rights, door));
 
 /** The settings pages in their order; the section opens on the first that opens for them. */
 export const SETTINGS = [

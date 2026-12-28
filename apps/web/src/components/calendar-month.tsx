@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "@/components/link";
 import type { HistoryOf } from "@/components/night-history";
@@ -28,6 +28,7 @@ import { monthBars } from "@/components/month-bars";
 import { channelColour, channelInk, channelName } from "@/lib/channels";
 import { nightRange } from "@/components/opportunity-text";
 import { parsePrice, priceInput } from "@/components/calendar-price";
+import { May, useMay } from "@/components/doors";
 import { day, money, nightsBetween, stay as stayDates } from "@/lib/format";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
 
@@ -77,6 +78,8 @@ export function CalendarMonth({
   const locale = useLocale();
   const dateLocale = locale === "en" ? "en-GB" : locale;
   const router = useRouter();
+  /** Finance and a viewer read the nights: they have nothing to select them for. */
+  const edits = useMay()("ari:update_rate");
   const [pid, setPid] = useState(initialProperty ?? properties[0]?.id ?? "");
   const [roomId, setRoomId] = useState("");
   const [first, setFirst] = useState(monthStart(start));
@@ -149,7 +152,11 @@ export function CalendarMonth({
     soldOut(d) && !stayOn(d) ? here.find((b) => covers(b, d)) : undefined;
   const closed = here.filter((b) => dates.some((d) => shutBy(d) === b));
   const bars = monthBars<Stay | Block>(many ? closed : [...guests, ...closed], first, last);
-  const taken = many ? 0 : dates.filter((d) => stayOn(d)).length;
+  /** Whoever may not know the guests reads their stays as nights that are booked, without a name. */
+  const nameless = here.some((b) => b.reason === "booked");
+  const taken = many
+    ? 0
+    : dates.filter((d) => stayOn(d) !== undefined || shutBy(d)?.reason === "booked").length;
 
   const tileAt = (x: number, y: number): string | null =>
     (document.elementFromPoint(x, y)?.closest("[data-day]") as HTMLElement | null)?.dataset.day ??
@@ -469,7 +476,7 @@ export function CalendarMonth({
             );
           })}
         </div>
-        <p className="text-xs text-muted">{L.monthHint}</p>
+        <p className="text-xs text-muted">{edits ? L.monthHint : L.monthHintRead}</p>
       </div>
       <div className="flex flex-col gap-5">
         {picked.length > 0 && plan && property ? (
@@ -507,7 +514,9 @@ export function CalendarMonth({
             )}
           </div>
           {guests.length === 0 ? (
-            <p className="text-[13px] text-muted">{L.noStays}</p>
+            nameless ? null : (
+              <p className="text-[13px] text-muted">{L.noStays}</p>
+            )
           ) : (
             <ul
               className="scrollbar -mx-2 flex flex-col lg:max-h-[420px] lg:overflow-y-auto"
@@ -584,15 +593,17 @@ export function CalendarMonth({
             ))}
           </ul>
         ) : null}
-        <Link
-          href="/calendar?view=day"
-          className="self-start text-xs font-semibold text-accent hover:underline"
-        >
-          {L.closeOutLink}{" "}
-          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
-            →
-          </span>
-        </Link>
+        <May do="ari:bulk_execute">
+          <Link
+            href="/calendar?view=day"
+            className="self-start text-xs font-semibold text-accent hover:underline"
+          >
+            {L.closeOutLink}{" "}
+            <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+              →
+            </span>
+          </Link>
+        </May>
       </div>
       {history ? (
         <NightHistory
@@ -683,7 +694,13 @@ function MonthSheet({
   const [note, setNote] = useState(note0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const edits = useMay()("ari:update_rate");
   const symbol = money(0, currency, locale).replace(/[\d.,\s−-]/g, "") || currency;
+  /** What the nights have in common, in words. */
+  const read = <K extends keyof Values>(k: K, words: (v: NonNullable<Values[K]>) => string) => {
+    const v = same(k);
+    return v != null ? words(v) : cells.some((c) => c[k] != null) ? L.mixed : "—";
+  };
   const label = (iso: string, withMonth: boolean) =>
     new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
       day: "numeric",
@@ -738,76 +755,106 @@ function MonthSheet({
           {L.close}
         </button>
       </div>
-      <label className="flex items-center overflow-hidden rounded-xl border border-border focus-within:ring-2 focus-within:ring-accent">
-        <span className="px-3 text-muted">{symbol}</span>
-        <input
-          inputMode="decimal"
-          aria-label={L.pricePerNight}
-          className="h-[46px] min-w-0 flex-1 bg-transparent text-xl font-bold outline-none"
-          value={price}
-          placeholder={rate0 === undefined ? L.mixed : ""}
-          onChange={(e) => setPrice(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void save();
-          }}
-        />
-      </label>
-      <div className="flex gap-1.5">
-        <button
-          type="button"
-          aria-pressed={!blocked}
-          onClick={() => setBlocked(false)}
-          className={`flex-1 rounded-[10px] py-[11px] text-[13px] font-semibold ${!blocked ? "bg-foreground text-background" : "border border-border text-muted"}`}
+      {edits ? (
+        <>
+          <label className="flex items-center overflow-hidden rounded-xl border border-border focus-within:ring-2 focus-within:ring-accent">
+            <span className="px-3 text-muted">{symbol}</span>
+            <input
+              inputMode="decimal"
+              aria-label={L.pricePerNight}
+              className="h-[46px] min-w-0 flex-1 bg-transparent text-xl font-bold outline-none"
+              value={price}
+              placeholder={rate0 === undefined ? L.mixed : ""}
+              onChange={(e) => setPrice(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void save();
+              }}
+            />
+          </label>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              aria-pressed={!blocked}
+              onClick={() => setBlocked(false)}
+              className={`flex-1 rounded-[10px] py-[11px] text-[13px] font-semibold ${!blocked ? "bg-foreground text-background" : "border border-border text-muted"}`}
+            >
+              {L.open}
+            </button>
+            <button
+              type="button"
+              aria-pressed={blocked}
+              onClick={() => setBlocked(true)}
+              className={`flex-1 rounded-[10px] py-[11px] text-[13px] font-semibold ${blocked ? "bg-foreground text-background" : "border border-border text-muted"}`}
+            >
+              {L.block}
+            </button>
+            <button
+              type="button"
+              aria-expanded={more}
+              onClick={() => setMore((v) => !v)}
+              className={`flex-1 rounded-[10px] py-[11px] text-[13px] font-semibold ${more ? "bg-default text-foreground" : "border border-border text-muted"}`}
+            >
+              {L.minStayNote}
+            </button>
+          </div>
+          {more ? (
+            <div className="grid grid-cols-[96px_1fr] gap-2">
+              <input
+                inputMode="numeric"
+                aria-label={L.minNights}
+                placeholder={L.minNights}
+                className="h-10 rounded-[10px] border border-border bg-surface text-center font-semibold"
+                value={min}
+                onChange={(e) => setMin(e.target.value)}
+              />
+              <input
+                aria-label={L.privateNote}
+                placeholder={L.privateNotePlaceholder}
+                className="h-10 rounded-[10px] border border-border bg-surface px-3 text-[13px]"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={500}
+              />
+            </div>
+          ) : null}
+          {error ? <p className="text-xs text-danger">{error}</p> : null}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save()}
+            className="h-12 rounded-full bg-accent text-[15px] font-bold text-accent-foreground disabled:opacity-60"
+            data-testid="month-save"
+          >
+            {plural(L.saveNights, { n }, locale)}
+          </button>
+        </>
+      ) : (
+        <dl
+          className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm"
+          data-testid="month-read"
         >
-          {L.open}
-        </button>
-        <button
-          type="button"
-          aria-pressed={blocked}
-          onClick={() => setBlocked(true)}
-          className={`flex-1 rounded-[10px] py-[11px] text-[13px] font-semibold ${blocked ? "bg-foreground text-background" : "border border-border text-muted"}`}
-        >
-          {L.block}
-        </button>
-        <button
-          type="button"
-          aria-expanded={more}
-          onClick={() => setMore((v) => !v)}
-          className={`flex-1 rounded-[10px] py-[11px] text-[13px] font-semibold ${more ? "bg-default text-foreground" : "border border-border text-muted"}`}
-        >
-          {L.minStayNote}
-        </button>
-      </div>
-      {more ? (
-        <div className="grid grid-cols-[96px_1fr] gap-2">
-          <input
-            inputMode="numeric"
-            aria-label={L.minNights}
-            placeholder={L.minNights}
-            className="h-10 rounded-[10px] border border-border bg-surface text-center font-semibold"
-            value={min}
-            onChange={(e) => setMin(e.target.value)}
-          />
-          <input
-            aria-label={L.privateNote}
-            placeholder={L.privateNotePlaceholder}
-            className="h-10 rounded-[10px] border border-border bg-surface px-3 text-[13px]"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={500}
-          />
-        </div>
-      ) : null}
-      {error ? <p className="text-xs text-danger">{error}</p> : null}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void save()}
-        className="h-12 rounded-full bg-accent text-[15px] font-bold text-accent-foreground disabled:opacity-60"
-        data-testid="month-save"
-      >
-        {plural(L.saveNights, { n }, locale)}
-      </button>
+          {(
+            [
+              [L.pricePerNight, read("rate", (v) => money(v, currency, locale))],
+              [
+                L.status,
+                blocked0
+                  ? L.blocked
+                  : same("stopSell") === undefined && cells.some((c) => c.stopSell)
+                    ? L.mixed
+                    : L.open,
+              ],
+              [L.minNights, read("minStay", String)],
+              [L.privateNote, note0 || (notes.some(Boolean) ? L.mixed : "—")],
+            ] as const
+          ).map(([term, words]) => (
+            <Fragment key={term}>
+              <dt className="text-muted">{term}</dt>
+              <dd className="text-end font-semibold tabular-nums">{words}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
       <button
         type="button"
         onClick={onHistory}

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { planRefund, type Payment } from "@pms/core";
+import { May } from "@/components/doors";
 import { Alert, ConfirmSubmit, Input } from "@/components/ui";
 import type { MoneyOutcome } from "@/server/money";
 import { giveBackAction } from "../reservations.actions";
@@ -86,49 +87,51 @@ export function GiveBack({
               : t("toCard")}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {online > 0 ? (
+      <May do="payment:refund">
+        <div className="flex flex-wrap gap-2">
+          {online > 0 ? (
+            <form action={giveBackAction}>
+              {hidden}
+              <input type="hidden" name="way" value="card" />
+              <ConfirmSubmit
+                variant="primary"
+                title={t("sendTitle", { amount: cur(online) })}
+                body={
+                  <span className="flex flex-col gap-3">
+                    <span>{t("sendBody")}</span>
+                    <ReasonField id="give-back-reason" label={t("reason")} defaultValue={reason} />
+                  </span>
+                }
+                confirmLabel={t("send", { amount: cur(online) })}
+                cancelLabel={t("notNow")}
+                pendingLabel={t("sending")}
+                testId="send-back"
+              >
+                {t("send", { amount: cur(online) })}
+              </ConfirmSubmit>
+            </form>
+          ) : null}
           <form action={giveBackAction}>
             {hidden}
-            <input type="hidden" name="way" value="card" />
+            <input type="hidden" name="way" value="hand" />
             <ConfirmSubmit
-              variant="primary"
-              title={t("sendTitle", { amount: cur(online) })}
+              variant="secondary"
+              title={t("noteTitle", { amount: cur(creditMinor) })}
               body={
                 <span className="flex flex-col gap-3">
-                  <span>{t("sendBody")}</span>
-                  <ReasonField id="give-back-reason" label={t("reason")} defaultValue={reason} />
+                  <span>{t("noteBody")}</span>
+                  <ReasonField id="noted-reason" label={t("reason")} defaultValue={reason} />
                 </span>
               }
-              confirmLabel={t("send", { amount: cur(online) })}
+              confirmLabel={t("noteConfirm")}
               cancelLabel={t("notNow")}
-              pendingLabel={t("sending")}
-              testId="send-back"
+              testId="gave-back"
             >
-              {t("send", { amount: cur(online) })}
+              {t("note")}
             </ConfirmSubmit>
           </form>
-        ) : null}
-        <form action={giveBackAction}>
-          {hidden}
-          <input type="hidden" name="way" value="hand" />
-          <ConfirmSubmit
-            variant="secondary"
-            title={t("noteTitle", { amount: cur(creditMinor) })}
-            body={
-              <span className="flex flex-col gap-3">
-                <span>{t("noteBody")}</span>
-                <ReasonField id="noted-reason" label={t("reason")} defaultValue={reason} />
-              </span>
-            }
-            confirmLabel={t("noteConfirm")}
-            cancelLabel={t("notNow")}
-            testId="gave-back"
-          >
-            {t("note")}
-          </ConfirmSubmit>
-        </form>
-      </div>
+        </div>
+      </May>
     </section>
   );
 }

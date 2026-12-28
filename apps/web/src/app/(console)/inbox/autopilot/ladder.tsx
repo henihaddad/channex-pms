@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { AUTOPILOT_MODES, type AutopilotMode, type AutopilotSettings } from "@pms/core";
 import { AutopilotIcon } from "@/components/autopilot-bubbles";
+import { May } from "@/components/doors";
 import { Alert, announce, Chip, cn, ConfirmSubmit, SubmitButton } from "@/components/ui";
 import { setPortfolioModeAction } from "./autopilot.actions";
 
@@ -88,31 +89,34 @@ export function Ladder({
                 </p>
               ) : null}
               {on ? null : (
-                <form action={() => choose(step)} className="mt-1">
-                  {step === "send" ? (
-                    <ConfirmSubmit
-                      variant={mode === "draft" ? "primary" : "secondary"}
-                      size="sm"
-                      title={t("ladder.confirmTitle")}
-                      body={hours ? t("ladder.confirmBodyHours", hours) : t("ladder.confirmBody")}
-                      confirmLabel={t("ladder.confirm")}
-                      cancelLabel={t("ladder.cancel")}
-                      aria-label={`${t("ladder.use")}: ${name}`}
-                      testId="autopilot-use-send"
-                    >
-                      {t("ladder.use")}
-                    </ConfirmSubmit>
-                  ) : (
-                    <SubmitButton
-                      variant={mode === "off" ? "primary" : "secondary"}
-                      size="sm"
-                      aria-label={`${t("ladder.use")}: ${name}`}
-                      testId={`autopilot-use-${step}`}
-                    >
-                      {t("ladder.use")}
-                    </SubmitButton>
-                  )}
-                </form>
+                <May do="automation:manage">
+                  {" "}
+                  <form action={() => choose(step)} className="mt-1">
+                    {step === "send" ? (
+                      <ConfirmSubmit
+                        variant={mode === "draft" ? "primary" : "secondary"}
+                        size="sm"
+                        title={t("ladder.confirmTitle")}
+                        body={hours ? t("ladder.confirmBodyHours", hours) : t("ladder.confirmBody")}
+                        confirmLabel={t("ladder.confirm")}
+                        cancelLabel={t("ladder.cancel")}
+                        aria-label={`${t("ladder.use")}: ${name}`}
+                        testId="autopilot-use-send"
+                      >
+                        {t("ladder.use")}
+                      </ConfirmSubmit>
+                    ) : (
+                      <SubmitButton
+                        variant={mode === "off" ? "primary" : "secondary"}
+                        size="sm"
+                        aria-label={`${t("ladder.use")}: ${name}`}
+                        testId={`autopilot-use-${step}`}
+                      >
+                        {t("ladder.use")}
+                      </SubmitButton>
+                    )}
+                  </form>
+                </May>
               )}
             </li>
           );

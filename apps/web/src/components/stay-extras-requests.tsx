@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { channelKey } from "@pms/core";
 import type { OpenRequest } from "@pms/jobs";
 import { answerExtraAction } from "@/app/(console)/reservations/extras/extras.actions";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { whyText, wishText, type SayExtras } from "@/components/stay-extras-text";
 import { Alert, announce, Button, Chip } from "@/components/ui";
@@ -88,29 +89,31 @@ function Request({ r, compact }: { r: OpenRequest; compact: boolean }) {
             </span>
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          {r.possible ? (
+        <May do="booking:modify">
+          <div className="flex shrink-0 gap-2">
+            {r.possible ? (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => answer(true)}
+                data-testid="extra-yes"
+                aria-label={`${t("requests.yes")}: ${what}`}
+              >
+                {t("requests.yes")}
+              </Button>
+            ) : null}
             <Button
               size="sm"
+              variant="secondary"
               disabled={busy}
-              onClick={() => answer(true)}
-              data-testid="extra-yes"
-              aria-label={`${t("requests.yes")}: ${what}`}
+              onClick={() => answer(false)}
+              data-testid="extra-no"
+              aria-label={`${t("requests.no")}: ${what}`}
             >
-              {t("requests.yes")}
+              {t("requests.no")}
             </Button>
-          ) : null}
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => answer(false)}
-            data-testid="extra-no"
-            aria-label={`${t("requests.no")}: ${what}`}
-          >
-            {t("requests.no")}
-          </Button>
-        </div>
+          </div>
+        </May>
       </div>
       {r.possible ? (
         <p className="text-[13px] leading-relaxed text-muted">{after(r, t as never)}</p>

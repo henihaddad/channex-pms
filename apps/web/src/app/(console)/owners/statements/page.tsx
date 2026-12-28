@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { periodName } from "@pms/jobs";
@@ -153,38 +154,42 @@ async function NextStep({ rows, sentAfterDays }: { rows: Row[]; sentAfterDays: n
             }
           >
             {clear.length ? (
-              <form action={approveStatementsAction}>
-                <Ids of={clear} />
-                <ConfirmSubmit
-                  variant="secondary"
-                  testId="approve-several"
-                  title={t("approveTitle", { n: clear.length })}
-                  body={`${t("approveBody", { n: clear.length, amount: `\u2068${forOwners(clear)}\u2069` })} ${bySelf}`}
-                  confirmLabel={t("approve", { n: clear.length })}
-                  cancelLabel={t("notYet")}
-                >
-                  {t("approve", { n: clear.length })}
-                </ConfirmSubmit>
-              </form>
+              <May do="statement:approve">
+                <form action={approveStatementsAction}>
+                  <Ids of={clear} />
+                  <ConfirmSubmit
+                    variant="secondary"
+                    testId="approve-several"
+                    title={t("approveTitle", { n: clear.length })}
+                    body={`${t("approveBody", { n: clear.length, amount: `\u2068${forOwners(clear)}\u2069` })} ${bySelf}`}
+                    confirmLabel={t("approve", { n: clear.length })}
+                    cancelLabel={t("notYet")}
+                  >
+                    {t("approve", { n: clear.length })}
+                  </ConfirmSubmit>
+                </form>
+              </May>
             ) : null}
           </Step>
         ) : null}
         {approved.length ? (
           <Step title={t("approved", { n: approved.length })} hint={bySelf}>
-            <form action={sendStatementsAction}>
-              <Ids of={approved} />
-              <ConfirmSubmit
-                variant="primary"
-                testId="send-several"
-                title={t("sendTitle", { n: approved.length })}
-                body={t("sendBody")}
-                confirmLabel={t("send", { n: approved.length })}
-                cancelLabel={t("notYet")}
-                pendingLabel={t("sending")}
-              >
-                {t("send", { n: approved.length })}
-              </ConfirmSubmit>
-            </form>
+            <May do="statement:send">
+              <form action={sendStatementsAction}>
+                <Ids of={approved} />
+                <ConfirmSubmit
+                  variant="primary"
+                  testId="send-several"
+                  title={t("sendTitle", { n: approved.length })}
+                  body={t("sendBody")}
+                  confirmLabel={t("send", { n: approved.length })}
+                  cancelLabel={t("notYet")}
+                  pendingLabel={t("sending")}
+                >
+                  {t("send", { n: approved.length })}
+                </ConfirmSubmit>
+              </form>
+            </May>
           </Step>
         ) : null}
       </ul>

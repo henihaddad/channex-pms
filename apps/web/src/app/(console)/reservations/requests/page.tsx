@@ -1,3 +1,4 @@
+import { WhenOpen } from "@/components/doors";
 import Link from "@/components/link";
 import { getTranslations } from "next-intl/server";
 import { Button, Card, EmptyState, LinkButton, PageHeader, Select } from "@/components/ui";
@@ -71,19 +72,21 @@ export default async function RequestsPage({
           <Card key={r.id} data-testid="request-row" data-state={r.state}>
             <RequestCard r={r}>
               {r.threadId ? (
-                <div className="my-1 max-w-2xl rounded-2xl bg-default px-4 py-2.5">
-                  {words[r.threadId] ? (
-                    <p className="line-clamp-3" dir="auto" data-testid="request-words">
-                      {words[r.threadId]}
-                    </p>
-                  ) : null}
-                  <Link
-                    href={`/inbox?view=all&thread=${r.threadId}`}
-                    className="text-[13px] font-semibold text-accent hover:underline"
-                  >
-                    {t("openConversation")}
-                  </Link>
-                </div>
+                <WhenOpen href="/inbox">
+                  <div className="my-1 max-w-2xl rounded-2xl bg-default px-4 py-2.5">
+                    {words[r.threadId] ? (
+                      <p className="line-clamp-3" dir="auto" data-testid="request-words">
+                        {words[r.threadId]}
+                      </p>
+                    ) : null}
+                    <Link
+                      href={`/inbox?view=all&thread=${r.threadId}`}
+                      className="text-[13px] font-semibold text-accent hover:underline"
+                    >
+                      {t("openConversation")}
+                    </Link>
+                  </div>
+                </WhenOpen>
               ) : null}
             </RequestCard>
           </Card>

@@ -189,7 +189,8 @@
     "languageMenu": "Language: {name}",
     "dunning": "Your last payment failed. We'll retry on days 3, 5 and 7; after 14 days the console is suspended. Your channels keep syncing.",
     "inboxBadge": "{n, plural, =0 {Nobody waits for a reply} one {# conversation needs a reply} other {# conversations need a reply}}",
-    "inboxBadgeLate": "{n, plural, one {# conversation needs a reply} other {# conversations need a reply}}, {late} past the reply target"
+    "inboxBadgeLate": "{n, plural, one {# conversation needs a reply} other {# conversations need a reply}}, {late} past the reply target",
+    "readOnly": "Your role can read this and not change it."
   },
   "auth": {
     "signIn": "Sign in",
@@ -1290,7 +1291,8 @@
       "saveNote": "Save keeps discounts, price tips and price limits. Prices and stay limits apply with their own preview above.",
       "markupNothing": "nothing added",
       "markupGuest": "guests pay {shown} for a night at {price}",
-      "markupOpen": "Change"
+      "markupOpen": "Change",
+      "availabilityNoteRead": "Read from the next 90 nights."
     },
     "whyPrice": "Why this price?",
     "suggestPrice": "Suggest a price",
@@ -1308,7 +1310,9 @@
     "noStays": "Nobody stays here this month.",
     "tipsMore": "and {n} more",
     "allStays": "{n, plural, one {Show the only stay of this month} other {Show all # stays of this month}}",
-    "syncPast": "This night is over"
+    "syncPast": "This night is over",
+    "monthHintRead": "Tap a night, or several of them, to see the price and the rules.",
+    "seasonsNone": "No seasons yet."
   },
   "channels": {
     "title": "Channels",
@@ -2631,7 +2635,8 @@
       "previewWaits": "The way in waits until this guest has checked in online. The message goes out the moment they are done.",
       "ready": "Ready-made messages",
       "emptyTitle": "Nobody hears anything by itself yet",
-      "empty": "Start from eight messages that are written already, from booking to goodbye, or add a rule of your own."
+      "empty": "Start from eight messages that are written already, from booking to goodbye, or add a rule of your own.",
+      "read": "Read"
     },
     "rev": {
       "rating12": "Rating · 12 months",
@@ -4908,19 +4913,20 @@
     },
     "shape": {
       "title": "Seasons and weekdays",
-      "lead": "How much more or less than the base each month and night of the week is worth. Drag a bar, or use the arrow keys.",
+      "lead": "How much more or less than the base each month and night of the week is worth.",
       "startFrom": "Start from",
       "learned": "Your bookings",
       "flat": "Same all year",
       "beach": "Beach",
       "city": "City",
       "ski": "Ski",
-      "week": "Nights of the week"
+      "week": "Nights of the week",
+      "how": "Drag a bar, or use the arrow keys."
     },
     "events": {
       "title": "Events and holidays",
       "lead": "Named nights with their own price change and minimum stay.",
-      "none": "No events yet. Add a festival or a long weekend and its nights change at once.",
+      "none": "No events yet.",
       "add": "Add event",
       "remove": "Remove",
       "removeNamed": "Remove {name}",
@@ -4937,7 +4943,8 @@
         "order": "The last night is before the first.",
         "long": "Keep an event under four months.",
         "change": "Set a price change or a minimum stay."
-      }
+      },
+      "how": "Add a festival or a long weekend and its nights change at once."
     },
     "fine": {
       "title": "Fine-tuning",
@@ -6832,7 +6839,8 @@
       "copied": "Copied",
       "smaller": "Sleeps {n}, and they booked a place for {booked}",
       "letterBodyKeep": "Write to them there. This letter asks about other dates. Keep a home free above, and it offers that home instead:",
-      "noneFor": "{n, plural, one {No other home of yours is free on all of these nights.} other {No other home of yours is free on all of these nights and big enough for # guests.}}"
+      "noneFor": "{n, plural, one {No other home of yours is free on all of these nights.} other {No other home of yours is free on all of these nights and big enough for # guests.}}",
+      "introRead": "Free on all of their nights."
     },
     "same": {
       "button": "It’s the same guest",

@@ -12,6 +12,7 @@ import {
 import { AskCheckIn } from "@/components/ask-check-in";
 import { dueText, whenText, type SayDesk } from "@/components/check-in-desk-text";
 import { AUTHORITY_NAMES, stepLabel, type SayCheckIn } from "@/components/check-in-text";
+import { May, useMay } from "@/components/doors";
 import Link from "@/components/link";
 import { MissingGuests } from "@/components/missing-guests";
 import {
@@ -126,19 +127,21 @@ export function CheckInCard({ panel: p, bare = false }: { panel: CheckInPanel; b
       {p.held ? (
         <div className="flex flex-col items-start gap-2.5 rounded-control bg-warning-soft px-3.5 py-3 text-warning-soft-foreground">
           <p>{t("held")}</p>
-          <form action={() => letIn(true)}>
-            <ConfirmSubmit
-              variant="secondary"
-              size="sm"
-              title={t("letInTitle")}
-              body={t("letInBody", { guest: p.guestName })}
-              confirmLabel={t("letInConfirm")}
-              cancelLabel={t("letInCancel")}
-              testId="let-in"
-            >
-              {t("letIn")}
-            </ConfirmSubmit>
-          </form>
+          <May do="booking:modify">
+            <form action={() => letIn(true)}>
+              <ConfirmSubmit
+                variant="secondary"
+                size="sm"
+                title={t("letInTitle")}
+                body={t("letInBody", { guest: p.guestName })}
+                confirmLabel={t("letInConfirm")}
+                cancelLabel={t("letInCancel")}
+                testId="let-in"
+              >
+                {t("letIn")}
+              </ConfirmSubmit>
+            </form>
+          </May>
         </div>
       ) : p.released && !p.done && !p.forgotten ? (
         <form
@@ -146,9 +149,11 @@ export function CheckInCard({ panel: p, bare = false }: { panel: CheckInPanel; b
           className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
         >
           {t("released")}
-          <Button type="submit" variant="ghost" size="sm" data-testid="wait-again">
-            {t("waitAgain")}
-          </Button>
+          <May do="booking:modify">
+            <Button type="submit" variant="ghost" size="sm" data-testid="wait-again">
+              {t("waitAgain")}
+            </Button>
+          </May>
         </form>
       ) : null}
       {failed ? <Alert>{t("failed")}</Alert> : null}
@@ -180,6 +185,7 @@ export function CheckInCard({ panel: p, bare = false }: { panel: CheckInPanel; b
       {p.people.length > 0 || p.agreement ? (
         <Link
           href={`/print/check-in/${p.bookingId}?listing=${p.propertyId}`}
+          closed="gone"
           className="w-fit text-[13px] font-semibold text-accent hover:underline"
           data-testid="open-sheets"
         >
@@ -234,6 +240,7 @@ function Filing({
   const locale = useLocale();
   const [failed, setFailed] = useState(false);
   const [busy, start] = useTransition();
+  const may = useMay()("booking:modify");
   if (!p.authority) return null;
   const run = (work: () => Promise<Outcome>, done: string) =>
     start(async () => {
@@ -281,7 +288,7 @@ function Filing({
             {t("title")}
           </AnchorButton>
         ) : null}
-        {toSend || (paper && f.state === "form" && ready) ? (
+        {may && (toSend || (paper && f.state === "form" && ready)) ? (
           <Button
             variant="ghost"
             size="sm"
@@ -301,7 +308,7 @@ function Filing({
             {t(paper ? "kept" : "mark")}
           </Button>
         ) : null}
-        {f.state === "filed" ? (
+        {may && f.state === "filed" ? (
           <Button
             variant="ghost"
             size="sm"

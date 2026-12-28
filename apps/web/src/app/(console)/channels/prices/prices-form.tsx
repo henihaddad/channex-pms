@@ -10,6 +10,7 @@ import {
   Money,
   type OtaChannel,
 } from "@pms/core";
+import { May, ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, announce, Button, Card, cn } from "@/components/ui";
 import { bpsToPercent, percentToBps } from "@/lib/amounts";
@@ -189,74 +190,79 @@ export function PricesForm({ view }: { view: ChannelPricesView }) {
           data-testid="prices-unconfirmed"
         >
           <p>{t("unconfirmed.body")}</p>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-3"
-            disabled={busy}
-            onClick={() => store({ fees: [], markups: unconfirmed }, "saved")}
-            data-testid="confirm-prices"
-          >
-            {t("unconfirmed.send")}
-          </Button>
+          <May do="yield_rule:update">
+            {" "}
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              disabled={busy}
+              onClick={() => store({ fees: [], markups: unconfirmed }, "saved")}
+              data-testid="confirm-prices"
+            >
+              {t("unconfirmed.send")}
+            </Button>
+          </May>
         </Alert>
       ) : null}
 
-      <div
-        className={cn(
-          "grid grid-cols-[minmax(0,1fr)] gap-5",
-          view.channels.length > 1 && "md:grid-cols-2",
-          view.channels.length === 3 && "xl:grid-cols-3",
-          view.channels.length === 4 && "2xl:grid-cols-4",
-        )}
-      >
-        {view.channels.map((c) => {
-          const on = view.listings.filter((l) => l.on[c.channel]);
-          return (
-            <ChannelCard
-              key={c.channel}
-              row={c}
-              since={dayInWords(view.since, locale)}
-              feeText={feeText(c)}
-              onFee={(text) => {
-                setNote(null);
-                setFees((was) => ({ ...was, [c.channel]: text }));
-              }}
-              fee={feeNow(c)}
-              adds={on.map((l) => bpsOf(l, c.channel))}
-              addText={
-                new Set(on.map((l) => textOf(l, c.channel))).size === 1
-                  ? textOf(on[0]!, c.channel)
-                  : ""
-              }
-              onAdd={(text) => setMany(c.channel, text)}
-              example={on.find((l) => l.priceMinor !== null) ?? null}
-            />
-          );
-        })}
-      </div>
-
-      <Card title={t("list.title")} description={t("list.sub")}>
-        <Listings
-          view={view}
-          textOf={textOf}
-          feeNow={(channel) => {
-            const c = view.channels.find((x) => x.channel === channel);
-            return c ? feeNow(c) : null;
-          }}
-          onText={(l, channel, text) => {
-            setNote(null);
-            setTyped((was) => ({ ...was, [key(l.id, channel)]: text }));
-          }}
-          busy={busy}
-          onRetry={(propertyId, channel) =>
-            act(async () => {
-              const r = await retryChannelPriceAction({ propertyId, channel }).catch(() => null);
-              if (!r?.ok) setNote({ tone: "error", text: t("save.failed") });
-            })
-          }
-        />
-      </Card>
+      <ReadOnly unless="yield_rule:update">
+        {" "}
+        <div
+          className={cn(
+            "grid grid-cols-[minmax(0,1fr)] gap-5",
+            view.channels.length > 1 && "md:grid-cols-2",
+            view.channels.length === 3 && "xl:grid-cols-3",
+            view.channels.length === 4 && "2xl:grid-cols-4",
+          )}
+        >
+          {view.channels.map((c) => {
+            const on = view.listings.filter((l) => l.on[c.channel]);
+            return (
+              <ChannelCard
+                key={c.channel}
+                row={c}
+                since={dayInWords(view.since, locale)}
+                feeText={feeText(c)}
+                onFee={(text) => {
+                  setNote(null);
+                  setFees((was) => ({ ...was, [c.channel]: text }));
+                }}
+                fee={feeNow(c)}
+                adds={on.map((l) => bpsOf(l, c.channel))}
+                addText={
+                  new Set(on.map((l) => textOf(l, c.channel))).size === 1
+                    ? textOf(on[0]!, c.channel)
+                    : ""
+                }
+                onAdd={(text) => setMany(c.channel, text)}
+                example={on.find((l) => l.priceMinor !== null) ?? null}
+              />
+            );
+          })}
+        </div>
+        <Card title={t("list.title")} description={t("list.sub")}>
+          <Listings
+            view={view}
+            textOf={textOf}
+            feeNow={(channel) => {
+              const c = view.channels.find((x) => x.channel === channel);
+              return c ? feeNow(c) : null;
+            }}
+            onText={(l, channel, text) => {
+              setNote(null);
+              setTyped((was) => ({ ...was, [key(l.id, channel)]: text }));
+            }}
+            busy={busy}
+            onRetry={(propertyId, channel) =>
+              act(async () => {
+                const r = await retryChannelPriceAction({ propertyId, channel }).catch(() => null);
+                if (!r?.ok) setNote({ tone: "error", text: t("save.failed") });
+              })
+            }
+          />
+        </Card>
+      </ReadOnly>
 
       <p className="max-w-[760px] text-[13px] leading-relaxed text-muted">
         {t("notes.own")} {t("notes.direct")}{" "}

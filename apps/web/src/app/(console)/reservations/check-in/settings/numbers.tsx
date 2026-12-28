@@ -10,6 +10,7 @@ import {
   type EstablishmentField,
 } from "@pms/core";
 import { AUTHORITY_NAMES } from "@/components/check-in-text";
+import { ReadOnly, useMay } from "@/components/doors";
 import { Alert, announce, Button, Card, Chip, cn, Select } from "@/components/ui";
 import type { SetupListing } from "@/server/check-in-setup";
 import { saveNumbersAction } from "../check-in.actions";
@@ -112,6 +113,7 @@ function Listing({
   const [wrong, setWrong] = useState<readonly EstablishmentField[]>([]);
   const [failed, setFailed] = useState(false);
   const [busy, act] = useTransition();
+  const edits = useMay()("property:update");
   const fields = establishmentFields(authority);
   const complete = l.saved && l.problems.length === 0;
   const set = (field: EstablishmentField, value: string) => {
@@ -143,94 +145,97 @@ function Listing({
           {t(complete ? "entered" : "missing")}
         </Chip>
       </summary>
-      <form
-        noValidate
-        className="flex flex-col gap-3 pt-1 pb-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        {others.length > 0 && !l.saved ? (
-          <Select
-            label={t("copy")}
-            size="sm"
-            className="w-full sm:w-72"
-            value=""
-            onChange={(from) => {
-              const other = others.find((o) => o.id === from)?.numbers;
-              if (!other) return;
-              setNumbers((n) => ({
-                ...n,
-                ...Object.fromEntries(SHARED.map((f) => [f, other[f]])),
-              }));
-              setWrong([]);
-            }}
-          >
-            <option value="">{t("copyFrom")}</option>
-            {others.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.title}
-              </option>
-            ))}
-          </Select>
-        ) : null}
-        <div className="grid grid-cols-2 gap-3">
-          {fields.map((f) => {
-            const bad = wrong.includes(f);
-            const field = `${id}-${f}`;
-            const hint = HINTS.has(f);
-            return (
-              <div
-                key={f}
-                className={cn("flex min-w-0 flex-col gap-1", HALF.has(f) ? "" : "col-span-2")}
-              >
-                <label htmlFor={field} className="text-[13px] font-semibold">
-                  {t(`fields.${f}`)}
-                </label>
-                <input
-                  id={field}
-                  name={f}
-                  value={numbers[f]}
-                  onChange={(e) => set(f, e.target.value)}
-                  inputMode={NUMERIC.has(f) ? "numeric" : f === "email" ? "email" : "text"}
-                  autoComplete="off"
-                  aria-invalid={bad || undefined}
-                  aria-describedby={
-                    [bad ? `${field}-err` : "", hint ? `${field}-hint` : ""]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                  data-testid={`number-${f}`}
-                  className="h-10 w-full rounded-control border border-border-control bg-surface px-3 text-sm aria-invalid:border-danger pointer-coarse:h-11"
-                />
-                {bad ? (
-                  <span id={`${field}-err`} className="text-xs text-danger">
-                    {numbers[f].trim() === "" ? t("wrong.empty") : t(`wrong.${f}`)}
-                  </span>
-                ) : null}
-                {hint ? (
-                  <span id={`${field}-hint`} className="text-xs text-muted">
-                    {t(`hints.${f as "unit"}`)}
-                  </span>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-        {failed ? <Alert>{t("failed")}</Alert> : null}
-        <Button
-          type="submit"
-          size="sm"
-          className="self-start"
-          disabled={busy}
-          aria-busy={busy || undefined}
-          aria-label={t("saveNamed", { listing: l.title })}
-          data-testid="save-numbers"
+      <ReadOnly unless="property:update" quiet>
+        {" "}
+        <form
+          noValidate
+          className="flex flex-col gap-3 pt-1 pb-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
         >
-          {t("save")}
-        </Button>
-      </form>
+          {edits && others.length > 0 && !l.saved ? (
+            <Select
+              label={t("copy")}
+              size="sm"
+              className="w-full sm:w-72"
+              value=""
+              onChange={(from) => {
+                const other = others.find((o) => o.id === from)?.numbers;
+                if (!other) return;
+                setNumbers((n) => ({
+                  ...n,
+                  ...Object.fromEntries(SHARED.map((f) => [f, other[f]])),
+                }));
+                setWrong([]);
+              }}
+            >
+              <option value="">{t("copyFrom")}</option>
+              {others.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.title}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+          <div className="grid grid-cols-2 gap-3">
+            {fields.map((f) => {
+              const bad = wrong.includes(f);
+              const field = `${id}-${f}`;
+              const hint = HINTS.has(f);
+              return (
+                <div
+                  key={f}
+                  className={cn("flex min-w-0 flex-col gap-1", HALF.has(f) ? "" : "col-span-2")}
+                >
+                  <label htmlFor={field} className="text-[13px] font-semibold">
+                    {t(`fields.${f}`)}
+                  </label>
+                  <input
+                    id={field}
+                    name={f}
+                    value={numbers[f]}
+                    onChange={(e) => set(f, e.target.value)}
+                    inputMode={NUMERIC.has(f) ? "numeric" : f === "email" ? "email" : "text"}
+                    autoComplete="off"
+                    aria-invalid={bad || undefined}
+                    aria-describedby={
+                      [bad ? `${field}-err` : "", hint ? `${field}-hint` : ""]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    data-testid={`number-${f}`}
+                    className="h-10 w-full rounded-control border border-border-control bg-surface px-3 text-sm aria-invalid:border-danger pointer-coarse:h-11"
+                  />
+                  {bad ? (
+                    <span id={`${field}-err`} className="text-xs text-danger">
+                      {numbers[f].trim() === "" ? t("wrong.empty") : t(`wrong.${f}`)}
+                    </span>
+                  ) : null}
+                  {hint ? (
+                    <span id={`${field}-hint`} className="text-xs text-muted">
+                      {t(`hints.${f as "unit"}`)}
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          {failed ? <Alert>{t("failed")}</Alert> : null}
+          <Button
+            type="submit"
+            size="sm"
+            className="self-start"
+            disabled={busy}
+            aria-busy={busy || undefined}
+            aria-label={t("saveNamed", { listing: l.title })}
+            data-testid="save-numbers"
+          >
+            {t("save")}
+          </Button>
+        </form>
+      </ReadOnly>
     </details>
   );
 }

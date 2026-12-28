@@ -152,6 +152,7 @@ export default async function PaymentRulesPage({
           />
           <Link
             href="/settings/integrations"
+            closed="gone"
             className="mt-2.5 inline-block text-[13px] font-semibold text-accent hover:underline"
           >
             {t("manageInSettings")}

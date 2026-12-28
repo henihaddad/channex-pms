@@ -255,15 +255,17 @@ function Repair({
         </p>
       ) : null}
       {r.closedNights ? (
-        <form action={cancelBlockAction} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <input type="hidden" name="blockId" value={r.closedNights.blockId} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>{t("offSale", { date: on(r.closedNights.until) })}</span>
           {reopen ? (
-            <SubmitButton size="sm" variant="ghost" testId="reopen-nights">
-              {t("backOnSale")}
-            </SubmitButton>
+            <form action={cancelBlockAction}>
+              <input type="hidden" name="blockId" value={r.closedNights.blockId} />
+              <SubmitButton size="sm" variant="ghost" testId="reopen-nights">
+                {t("backOnSale")}
+              </SubmitButton>
+            </form>
           ) : null}
-        </form>
+        </div>
       ) : null}
       {paid ? (
         <p data-testid="repair-money" data-bill={r.bill ?? "none"}>

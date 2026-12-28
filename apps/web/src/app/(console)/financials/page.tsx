@@ -298,7 +298,12 @@ export default async function FinancialsPage() {
               <WhoAndWhere key="who" who={p.owner} where={[p.property]} />,
               t(`payoutState.${p.state}`),
               fmt(p.amountMinor, p.currency),
-              <Link key={p.id} href="/owners/payouts" className="text-accent hover:underline">
+              <Link
+                key={p.id}
+                href="/owners/payouts"
+                closed="gone"
+                className="text-accent hover:underline"
+              >
                 {t("open")}
               </Link>,
             ])}

@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
@@ -123,13 +124,23 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   const gone = st.state === "sent" || st.state === "paid";
   const ofFee = (key: string) => key === "managementFee" || key === "feeVat";
   const feeLabel = paper.sum.find((s) => s.key === "managementFee")?.label ?? t("manager");
+  const payoutChip = (state: string) => (
+    <Chip
+      color={state === "paid" ? "success" : state === "failed" ? "danger" : "warning"}
+      size="sm"
+    >
+      {t.has(`payoutStates.${state}`) ? t(`payoutStates.${state}`) : state}
+    </Chip>
+  );
   const takeBack = (line: string) => (
-    <form action={takeBackStatementLineAction}>
-      <input type="hidden" name="id" value={line} />
-      <SubmitButton variant="ghost" size="sm" className="-ms-3" testId="take-back-line">
-        {t("lineTakeBack")}
-      </SubmitButton>
-    </form>
+    <May do="statement:generate">
+      <form action={takeBackStatementLineAction}>
+        <input type="hidden" name="id" value={line} />
+        <SubmitButton variant="ghost" size="sm" className="-ms-3" testId="take-back-line">
+          {t("lineTakeBack")}
+        </SubmitButton>
+      </form>
+    </May>
   );
 
   return (
@@ -175,12 +186,14 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
               {t("openThread")}
             </LinkButton>
             {st.disputeState === "open" ? (
-              <form action={resolveDisputeAction}>
-                <input type="hidden" name="id" value={st.id} />
-                <SubmitButton variant="secondary" size="sm" testId="resolve-dispute">
-                  {t("markResolved")}
-                </SubmitButton>
-              </form>
+              <May do="statement:approve">
+                <form action={resolveDisputeAction}>
+                  <input type="hidden" name="id" value={st.id} />
+                  <SubmitButton variant="secondary" size="sm" testId="resolve-dispute">
+                    {t("markResolved")}
+                  </SubmitButton>
+                </form>
+              </May>
             ) : (
               <span className="text-sm text-success-soft-foreground">{t("settled")}</span>
             )}
@@ -252,14 +265,16 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             )}
           />
           {st.state === "approved" ? null : (
-            <NextIntlClientProvider locale={locale} messages={{ owners: messages.owners }}>
-              <WriteLine
-                key={st.lines.length + v.waiting.length}
-                statementId={st.id}
-                currency={st.currency}
-                next={gone}
-              />
-            </NextIntlClientProvider>
+            <May do="statement:generate">
+              <NextIntlClientProvider locale={locale} messages={{ owners: messages.owners }}>
+                <WriteLine
+                  key={st.lines.length + v.waiting.length}
+                  statementId={st.id}
+                  currency={st.currency}
+                  next={gone}
+                />
+              </NextIntlClientProvider>
+            </May>
           )}
           <StatementNotes view={view} />
           <EveryLine
@@ -305,28 +320,34 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
 
             <div className="mt-4 flex flex-col gap-2">
               {st.state === "draft" ? (
-                <form action={approveStatementAction}>
-                  <input type="hidden" name="id" value={st.id} />
-                  <SubmitButton size="lg" fullWidth testId="approve-statement">
-                    {t("approveStatement")}
-                  </SubmitButton>
-                </form>
+                <May do="statement:approve">
+                  <form action={approveStatementAction}>
+                    <input type="hidden" name="id" value={st.id} />
+                    <SubmitButton size="lg" fullWidth testId="approve-statement">
+                      {t("approveStatement")}
+                    </SubmitButton>
+                  </form>
+                </May>
               ) : null}
               {st.state === "approved" ? (
-                <form action={sendStatementAction}>
-                  <input type="hidden" name="id" value={st.id} />
-                  <SubmitButton size="lg" fullWidth testId="send-statement">
-                    {t("sendTo", { name: firstName })}
-                  </SubmitButton>
-                </form>
+                <May do="statement:send">
+                  <form action={sendStatementAction}>
+                    <input type="hidden" name="id" value={st.id} />
+                    <SubmitButton size="lg" fullWidth testId="send-statement">
+                      {t("sendTo", { name: firstName })}
+                    </SubmitButton>
+                  </form>
+                </May>
               ) : null}
               {st.state === "approved" ? (
-                <form action={reopenStatementAction} className="flex justify-center">
-                  <input type="hidden" name="id" value={st.id} />
-                  <SubmitButton variant="ghost" size="sm" testId="reopen-statement">
-                    {t("reopen")}
-                  </SubmitButton>
-                </form>
+                <May do="statement:approve">
+                  <form action={reopenStatementAction} className="flex justify-center">
+                    <input type="hidden" name="id" value={st.id} />
+                    <SubmitButton variant="ghost" size="sm" testId="reopen-statement">
+                      {t("reopen")}
+                    </SubmitButton>
+                  </form>
+                </May>
               ) : null}
               {paper.payableMinor <= 0 ? (
                 <p className="text-sm" data-testid="nothing-to-pay">
@@ -335,22 +356,29 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                   })}
                 </p>
               ) : st.state === "sent" && st.payouts.every((p) => p.state === "failed") ? (
-                <form action={initiatePayoutAction} className="flex flex-col gap-2">
-                  <input type="hidden" name="statementId" value={st.id} />
-                  <div className="grid grid-cols-2 gap-2">
-                    <Select name="method" defaultValue="manual" size="sm" aria-label={t("method")}>
-                      <option value="manual">{t("manualTransfer")}</option>
-                      <option value="provider">{v.payoutProvider}</option>
-                    </Select>
-                    <Input name="reference" placeholder={t("bankReference")} />
-                  </div>
-                  <SubmitButton size="lg" fullWidth testId="initiate-payout">
-                    {t("recordPayout")} {fmt(paper.payableMinor)}
-                  </SubmitButton>
-                  <span className="text-xs text-muted">
-                    {t("fourEyesAbove", { amount: fmt(v.fourEyesThreshold) })}
-                  </span>
-                </form>
+                <May do="payout:execute">
+                  <form action={initiatePayoutAction} className="flex flex-col gap-2">
+                    <input type="hidden" name="statementId" value={st.id} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <Select
+                        name="method"
+                        defaultValue="manual"
+                        size="sm"
+                        aria-label={t("method")}
+                      >
+                        <option value="manual">{t("manualTransfer")}</option>
+                        <option value="provider">{v.payoutProvider}</option>
+                      </Select>
+                      <Input name="reference" placeholder={t("bankReference")} />
+                    </div>
+                    <SubmitButton size="lg" fullWidth testId="initiate-payout">
+                      {t("recordPayout")} {fmt(paper.payableMinor)}
+                    </SubmitButton>
+                    <span className="text-xs text-muted">
+                      {t("fourEyesAbove", { amount: fmt(v.fourEyesThreshold) })}
+                    </span>
+                  </form>
+                </May>
               ) : null}
               {st.pdfRef ? (
                 <a
@@ -404,21 +432,16 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                   ) : null}
                 </span>
                 {p.state === "awaiting_approval" ? (
-                  <form action={approvePayoutAction}>
-                    <input type="hidden" name="id" value={p.id} />
-                    <SubmitButton variant="secondary" testId="approve-payout" size="sm">
-                      {t("approvePayout")}
-                    </SubmitButton>
-                  </form>
+                  <May do="payout:execute" otherwise={payoutChip(p.state)}>
+                    <form action={approvePayoutAction}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <SubmitButton variant="secondary" testId="approve-payout" size="sm">
+                        {t("approvePayout")}
+                      </SubmitButton>
+                    </form>
+                  </May>
                 ) : (
-                  <Chip
-                    color={
-                      p.state === "paid" ? "success" : p.state === "failed" ? "danger" : "warning"
-                    }
-                    size="sm"
-                  >
-                    {t.has(`payoutStates.${p.state}`) ? t(`payoutStates.${p.state}`) : p.state}
-                  </Chip>
+                  payoutChip(p.state)
                 )}
               </div>
             ))}

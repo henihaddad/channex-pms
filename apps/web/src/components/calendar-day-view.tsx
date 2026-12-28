@@ -13,6 +13,7 @@ import {
   type GridProperty,
   type SyncState,
 } from "@/components/calendar-shared";
+import { useMay } from "@/components/doors";
 import { day, money as moneyText } from "@/lib/format";
 
 type DayProperty = Pick<GridProperty, "id" | "title" | "kind" | "currency" | "state" | "roomTypes">;
@@ -47,6 +48,7 @@ export function CalendarDayView({
   onDateChange: (date: string) => void;
 }) {
   const locale = useLocale();
+  const closesOut = useMay()("ari:bulk_execute");
   const [groupId, setGroupId] = useState("");
   const [data, setData] = useState<DayProperty[] | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -230,7 +232,7 @@ export function CalendarDayView({
                 </span>
               }
               actions={
-                plans.length > 0 ? (
+                plans.length > 0 && closesOut ? (
                   <Button
                     type="button"
                     variant={allStopped ? "secondary" : "primary"}

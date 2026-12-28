@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SYSTEM_ROLE_TABLE, type RoleKey } from "@pms/authz";
-import { menuFor, opens, startPage, type MyRights } from "./console-map";
+import { closedDoors, doorOf, menuFor, opens, startPage, type MyRights } from "./console-map";
 
 const role = (key: RoleKey): MyRights => {
   const r = SYSTEM_ROLE_TABLE[key];
@@ -22,6 +22,24 @@ describe("which pages open for whom (spec 02 §2.4a)", () => {
     expect(opens(finance, "/owners/statements/0197")).toBe(true);
     expect(opens(finance, "/inbox?view=mine")).toBe(false);
     expect(opens(role("viewer"), "/shortcuts")).toBe(true);
+  });
+
+  it("finds the page an address belongs to, one thing of a list included", () => {
+    const id = "01a2bd40-a9df-7662-b6da-5d24d3b471b0";
+    expect(doorOf("/?day=2")).toBe("/");
+    expect(doorOf(`/properties/${id}/pricing?tab=2`)).toBe("/properties/*/pricing");
+    expect(doorOf(`/reservations/${id}#money`)).toBe("/reservations");
+    expect(doorOf(`/reservations/quotes/${id}`)).toBe("/reservations/quotes/*");
+    expect(doorOf("/account")).toBeNull();
+    // whoever reads quotes and cannot make one finds no way into one
+    expect(opens(role("finance"), "/reservations/quotes")).toBe(true);
+    expect(opens(role("finance"), `/reservations/quotes/${id}`)).toBe(false);
+  });
+
+  it("closes nothing to an owner of the organization", () => {
+    expect(closedDoors(role("org_owner"))).toEqual([]);
+    expect(closedDoors(role("property_manager"))).toContain("/settings/billing");
+    expect(closedDoors(role("cleaner"))).toContain("/");
   });
 
   it("does not take a right to one's own things for a right to all of them", () => {

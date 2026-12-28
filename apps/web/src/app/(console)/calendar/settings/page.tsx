@@ -34,6 +34,7 @@ import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
 import { priceInput } from "@/components/calendar-price";
+import { May, ReadOnly } from "@/components/doors";
 
 type Plan = {
   id: string;
@@ -316,447 +317,491 @@ export default async function PricingSettingsPage({
             </LinkButton>
           </div>
 
-          <Card title={t("nav.pricing")} id="pricing" className="scroll-mt-4">
-            <FutureNights
-              propertyId={plan.propertyId}
-              ratePlanId={plan.id}
-              from={today}
-              to={d.stats.horizonEnd ?? today}
-              symbol={symbol}
-              currency={cur}
-              labels={futureLabels}
-              testId="future-prices"
-              fields={[
-                {
-                  name: "base",
-                  label: t("base"),
-                  hint: t("baseHint"),
-                  value: major(d.stats.weekday),
-                  kind: "money",
-                  days: ["mo", "tu", "we", "th", "su"],
-                },
-                {
-                  name: "weekend",
-                  label: t("weekend"),
-                  hint: t("weekendHint"),
-                  value: major(d.stats.weekend),
-                  kind: "money",
-                  days: ["fr", "sa"],
-                },
-              ]}
-            />
-            <div className={row}>
-              {label(t("tips"), t("tipsHint"))}
-              <select name="tips" defaultValue={tipsMode} className={select}>
-                <option value="suggest">{t("tipsSuggest")}</option>
-                <option value="auto">{t("tipsAuto")}</option>
-                <option value="off">{t("tipsOff")}</option>
-              </select>
-            </div>
-            <div className={row}>
-              {label(t("rails"), t("railsHint"))}
-              <span className="flex items-center gap-2">
-                <input
-                  name="floor"
-                  aria-label={t("floor")}
-                  className={input}
-                  placeholder="—"
-                  defaultValue={
-                    d.imports.guardRails.floorMinor == null
-                      ? ""
-                      : `${symbol}${major(d.imports.guardRails.floorMinor)}`
-                  }
-                />
-                <span className="text-muted">{t("to")}</span>
-                <input
-                  name="ceiling"
-                  aria-label={t("ceiling")}
-                  className={input}
-                  placeholder="—"
-                  defaultValue={
-                    d.imports.guardRails.ceilingMinor == null
-                      ? ""
-                      : `${symbol}${major(d.imports.guardRails.ceilingMinor)}`
-                  }
-                />
-              </span>
-            </div>
-            <div className={row}>
-              {label(t("derived"))}
-              <span className="text-sm">
-                {d.derived.length === 0
-                  ? t("noDerived")
-                  : d.derived
-                      .map((x) =>
-                        x.option
-                          ? `${x.title} = ${plan.title} ${derivedChange(x.option, cur, locale)}`
-                          : x.title,
-                      )
-                      .join(" · ")}{" "}
-                · <Link href={`/properties/${plan.propertyId}`}>{t("edit")}</Link>
-              </span>
-            </div>
-          </Card>
+          <ReadOnly unless="yield_rule:update">
+            <Card title={t("nav.pricing")} id="pricing" className="scroll-mt-4">
+              <FutureNights
+                propertyId={plan.propertyId}
+                ratePlanId={plan.id}
+                from={today}
+                to={d.stats.horizonEnd ?? today}
+                symbol={symbol}
+                currency={cur}
+                labels={futureLabels}
+                testId="future-prices"
+                fields={[
+                  {
+                    name: "base",
+                    label: t("base"),
+                    hint: t("baseHint"),
+                    value: major(d.stats.weekday),
+                    kind: "money",
+                    days: ["mo", "tu", "we", "th", "su"],
+                  },
+                  {
+                    name: "weekend",
+                    label: t("weekend"),
+                    hint: t("weekendHint"),
+                    value: major(d.stats.weekend),
+                    kind: "money",
+                    days: ["fr", "sa"],
+                  },
+                ]}
+              />
+              <div className={row}>
+                {label(t("tips"), t("tipsHint"))}
+                <select name="tips" defaultValue={tipsMode} className={select}>
+                  <option value="suggest">{t("tipsSuggest")}</option>
+                  <option value="auto">{t("tipsAuto")}</option>
+                  <option value="off">{t("tipsOff")}</option>
+                </select>
+              </div>
+              <div className={row}>
+                {label(t("rails"), t("railsHint"))}
+                <span className="flex items-center gap-2">
+                  <input
+                    name="floor"
+                    aria-label={t("floor")}
+                    className={input}
+                    placeholder="—"
+                    defaultValue={
+                      d.imports.guardRails.floorMinor == null
+                        ? ""
+                        : `${symbol}${major(d.imports.guardRails.floorMinor)}`
+                    }
+                  />
+                  <span className="text-muted">{t("to")}</span>
+                  <input
+                    name="ceiling"
+                    aria-label={t("ceiling")}
+                    className={input}
+                    placeholder="—"
+                    defaultValue={
+                      d.imports.guardRails.ceilingMinor == null
+                        ? ""
+                        : `${symbol}${major(d.imports.guardRails.ceilingMinor)}`
+                    }
+                  />
+                </span>
+              </div>
+              <div className={row}>
+                {label(t("derived"))}
+                <span className="text-sm">
+                  {d.derived.length === 0
+                    ? t("noDerived")
+                    : d.derived
+                        .map((x) =>
+                          x.option
+                            ? `${x.title} = ${plan.title} ${derivedChange(x.option, cur, locale)}`
+                            : x.title,
+                        )
+                        .join(" · ")}
+                  <May do="rate_plan:update">
+                    {" · "}
+                    <Link
+                      href={`/properties/${plan.propertyId}`}
+                      className="font-semibold text-accent hover:underline"
+                    >
+                      {t("edit")}
+                    </Link>
+                  </May>
+                </span>
+              </div>
+            </Card>
 
-          <Card
-            title={t("nav.markup")}
-            description={t("markupLead")}
-            id="markup"
-            className="scroll-mt-4"
-            actions={
-              d.channelPrices.length > 0 ? (
-                <LinkButton href="/channels/prices" variant="secondary" size="sm">
-                  {t("markupOpen")}
-                </LinkButton>
-              ) : null
-            }
-          >
-            {d.channelPrices.length === 0 ? (
-              <p className="text-sm text-muted">{t("noChannels")}</p>
-            ) : (
-              <ul className="divide-y divide-default">
-                {d.channelPrices.map(({ channel, cell }) => (
-                  <li
-                    key={channel}
-                    className="grid gap-x-2 gap-y-0.5 py-3 text-sm first:pt-0 sm:grid-cols-[236px_minmax(0,1fr)]"
+            <Card
+              title={t("nav.markup")}
+              description={t("markupLead")}
+              id="markup"
+              className="scroll-mt-4"
+              actions={
+                d.channelPrices.length > 0 ? (
+                  <May do="yield_rule:update">
+                    <LinkButton href="/channels/prices" variant="secondary" size="sm">
+                      {t("markupOpen")}
+                    </LinkButton>
+                  </May>
+                ) : null
+              }
+            >
+              {d.channelPrices.length === 0 ? (
+                <p className="text-sm text-muted">{t("noChannels")}</p>
+              ) : (
+                <ul className="divide-y divide-default">
+                  {d.channelPrices.map(({ channel, cell }) => (
+                    <li
+                      key={channel}
+                      className="grid gap-x-2 gap-y-0.5 py-3 text-sm first:pt-0 sm:grid-cols-[236px_minmax(0,1fr)]"
+                    >
+                      <bdi className="font-semibold">{channelNameOf(channel)}</bdi>
+                      <span className="text-muted">
+                        {cell.standing === "none" ? (
+                          t("markupNothing")
+                        ) : (
+                          <>
+                            <strong className="text-foreground">
+                              +{percentBps(cell.wantedBps, locale)}
+                            </strong>
+                            {" · "}
+                            {[
+                              example != null
+                                ? t("markupGuest", {
+                                    shown: money(
+                                      guestPrice(Money.of(example, cur), cell.wantedBps).minor,
+                                      cur,
+                                      locale,
+                                    ),
+                                    price: money(example, cur, locale),
+                                  })
+                                : null,
+                              tcp(`short.${cell.standing}`),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card title={t("nav.discounts")} id="discounts" className="scroll-mt-4">
+              <div className={row}>
+                {label(t("weekly"))}
+                <input
+                  name="weekly"
+                  dir="ltr"
+                  aria-label={t("weekly")}
+                  className={input}
+                  placeholder="−0%"
+                  defaultValue={
+                    d.defaults.discounts.weeklyBps == null
+                      ? ""
+                      : `−${pct(d.defaults.discounts.weeklyBps)}`
+                  }
+                />
+              </div>
+              <div className={row}>
+                {label(t("monthly"))}
+                <input
+                  name="monthly"
+                  dir="ltr"
+                  aria-label={t("monthly")}
+                  className={input}
+                  placeholder="−0%"
+                  defaultValue={
+                    d.defaults.discounts.monthlyBps == null
+                      ? ""
+                      : `−${pct(d.defaults.discounts.monthlyBps)}`
+                  }
+                />
+              </div>
+              <div className={row}>
+                {label(t("earlyBird"))}
+                <span className="flex flex-wrap items-center gap-2">
+                  <input
+                    name="earlyBird"
+                    dir="ltr"
+                    aria-label={t("earlyBird")}
+                    className={input}
+                    placeholder="−0%"
+                    defaultValue={
+                      d.defaults.discounts.earlyBirdBps == null
+                        ? ""
+                        : `−${pct(d.defaults.discounts.earlyBirdBps)}`
+                    }
+                  />
+                  <span className="text-sm text-muted">{t("whenBooked")}</span>
+                  <select
+                    name="earlyBirdDays"
+                    defaultValue={String(d.defaults.discounts.earlyBirdDays)}
+                    className="h-[42px] rounded-xl border border-border bg-surface px-3.5 text-sm"
                   >
-                    <bdi className="font-semibold">{channelNameOf(channel)}</bdi>
-                    <span className="text-muted">
-                      {cell.standing === "none" ? (
-                        t("markupNothing")
+                    <option value="90">{t("monthsAhead", { n: 3 })}</option>
+                    <option value="180">{t("monthsAhead", { n: 6 })}</option>
+                  </select>
+                </span>
+              </div>
+              <div className={row}>
+                {label(t("lastMinute"))}
+                <span className="flex flex-wrap items-center gap-2">
+                  <input
+                    name="lastMinute"
+                    dir="ltr"
+                    aria-label={t("lastMinute")}
+                    className={input}
+                    placeholder="−0%"
+                    defaultValue={
+                      d.defaults.discounts.lastMinuteBps == null
+                        ? ""
+                        : `−${pct(d.defaults.discounts.lastMinuteBps)}`
+                    }
+                  />
+                  <span className="text-sm text-muted">{t("within")}</span>
+                  <select
+                    name="lastMinuteDays"
+                    defaultValue={String(d.defaults.discounts.lastMinuteDays)}
+                    className="h-[42px] rounded-xl border border-border bg-surface px-3.5 text-sm"
+                  >
+                    <option value="3">{t("days", { n: 3 })}</option>
+                    <option value="7">{t("days", { n: 7 })}</option>
+                  </select>
+                </span>
+              </div>
+              <p className="mt-3 text-xs text-muted">{t("discountsNote")}</p>
+            </Card>
+
+            <Card
+              title={t("nav.promotions")}
+              id="promotions"
+              className="scroll-mt-4"
+              actions={
+                <May do="rate_plan:update">
+                  <LinkButton
+                    href={`/properties/${plan.propertyId}/booking-engine`}
+                    variant="secondary"
+                    size="sm"
+                  >
+                    + {t("newPromotion")}
+                  </LinkButton>
+                </May>
+              }
+            >
+              {d.promos.length === 0 ? (
+                <p className="text-sm text-muted">{t("noPromotions")}</p>
+              ) : (
+                <Table>
+                  <THead>
+                    <Tr>
+                      <Th>{t("promotion")}</Th>
+                      <Th>{t("nights")}</Th>
+                      <Th>{t("discount")}</Th>
+                      <Th>{t("channels")}</Th>
+                      <Th>{t("status")}</Th>
+                    </Tr>
+                  </THead>
+                  <TBody>
+                    {d.promos.map((p) => {
+                      const [s, tone] = promoStatus(p);
+                      return (
+                        <Tr key={p.code}>
+                          <Td className="font-semibold">{p.code}</Td>
+                          <Td>
+                            {p.stayFrom || p.stayTo
+                              ? fromTo(
+                                  p.stayFrom ? dayMonth(p.stayFrom, locale) : "…",
+                                  p.stayTo ? dayMonth(p.stayTo, locale) : "…",
+                                  locale,
+                                )
+                              : t("anyNight")}
+                          </Td>
+                          <Td>
+                            {p.kind === "percent"
+                              ? signed("−", percent(p.value, { ratio: false, locale }), locale)
+                              : money(-p.value, cur, locale)}{" "}
+                            · {t("code", { code: p.code })}
+                          </Td>
+                          <Td>{channelNameOf("direct")}</Td>
+                          <Td>
+                            <Chip color={tone === "info" ? "accent" : tone} size="sm">
+                              {s}
+                            </Chip>
+                          </Td>
+                        </Tr>
+                      );
+                    })}
+                  </TBody>
+                </Table>
+              )}
+            </Card>
+
+            <Card title={t("nav.availability")} id="availability" className="scroll-mt-4">
+              {(["cut_off", "keep_back", "release"] as const).map((type) => {
+                const r = d.rules.filter((x) => x.type === type && x.enabled);
+                return (
+                  <div key={type} className={row}>
+                    {label(t(`rule.${type}`), t(`ruleHint.${type}`))}
+                    <span className="text-sm">
+                      {r.length === 0 ? (
+                        <span className="text-muted">{t("notSet")}</span>
                       ) : (
-                        <>
-                          <strong className="text-foreground">
-                            +{percentBps(cell.wantedBps, locale)}
-                          </strong>
-                          {" · "}
-                          {[
-                            example != null
-                              ? t("markupGuest", {
-                                  shown: money(
-                                    guestPrice(Money.of(example, cur), cell.wantedBps).minor,
-                                    cur,
-                                    locale,
-                                  ),
-                                  price: money(example, cur, locale),
-                                })
-                              : null,
-                            tcp(`short.${cell.standing}`),
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </>
+                        r
+                          .map((x) =>
+                            Object.entries(x.params)
+                              .map(([k, v]) => `${k} ${String(v)}`)
+                              .join(", "),
+                          )
+                          .join(" · ")
                       )}
                     </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card title={t("nav.discounts")} id="discounts" className="scroll-mt-4">
-            <div className={row}>
-              {label(t("weekly"))}
-              <input
-                name="weekly"
-                dir="ltr"
-                aria-label={t("weekly")}
-                className={input}
-                placeholder="−0%"
-                defaultValue={
-                  d.defaults.discounts.weeklyBps == null
-                    ? ""
-                    : `−${pct(d.defaults.discounts.weeklyBps)}`
-                }
-              />
-            </div>
-            <div className={row}>
-              {label(t("monthly"))}
-              <input
-                name="monthly"
-                dir="ltr"
-                aria-label={t("monthly")}
-                className={input}
-                placeholder="−0%"
-                defaultValue={
-                  d.defaults.discounts.monthlyBps == null
-                    ? ""
-                    : `−${pct(d.defaults.discounts.monthlyBps)}`
-                }
-              />
-            </div>
-            <div className={row}>
-              {label(t("earlyBird"))}
-              <span className="flex flex-wrap items-center gap-2">
-                <input
-                  name="earlyBird"
-                  dir="ltr"
-                  aria-label={t("earlyBird")}
-                  className={input}
-                  placeholder="−0%"
-                  defaultValue={
-                    d.defaults.discounts.earlyBirdBps == null
-                      ? ""
-                      : `−${pct(d.defaults.discounts.earlyBirdBps)}`
-                  }
-                />
-                <span className="text-sm text-muted">{t("whenBooked")}</span>
-                <select
-                  name="earlyBirdDays"
-                  defaultValue={String(d.defaults.discounts.earlyBirdDays)}
-                  className="h-[42px] rounded-xl border border-border bg-surface px-3.5 text-sm"
-                >
-                  <option value="90">{t("monthsAhead", { n: 3 })}</option>
-                  <option value="180">{t("monthsAhead", { n: 6 })}</option>
-                </select>
-              </span>
-            </div>
-            <div className={row}>
-              {label(t("lastMinute"))}
-              <span className="flex flex-wrap items-center gap-2">
-                <input
-                  name="lastMinute"
-                  dir="ltr"
-                  aria-label={t("lastMinute")}
-                  className={input}
-                  placeholder="−0%"
-                  defaultValue={
-                    d.defaults.discounts.lastMinuteBps == null
-                      ? ""
-                      : `−${pct(d.defaults.discounts.lastMinuteBps)}`
-                  }
-                />
-                <span className="text-sm text-muted">{t("within")}</span>
-                <select
-                  name="lastMinuteDays"
-                  defaultValue={String(d.defaults.discounts.lastMinuteDays)}
-                  className="h-[42px] rounded-xl border border-border bg-surface px-3.5 text-sm"
-                >
-                  <option value="3">{t("days", { n: 3 })}</option>
-                  <option value="7">{t("days", { n: 7 })}</option>
-                </select>
-              </span>
-            </div>
-            <p className="mt-3 text-xs text-muted">{t("discountsNote")}</p>
-          </Card>
-
-          <Card
-            title={t("nav.promotions")}
-            id="promotions"
-            className="scroll-mt-4"
-            actions={
-              <LinkButton
-                href={`/properties/${plan.propertyId}/booking-engine`}
-                variant="secondary"
-                size="sm"
-              >
-                + {t("newPromotion")}
-              </LinkButton>
-            }
-          >
-            {d.promos.length === 0 ? (
-              <p className="text-sm text-muted">{t("noPromotions")}</p>
-            ) : (
-              <Table>
-                <THead>
-                  <Tr>
-                    <Th>{t("promotion")}</Th>
-                    <Th>{t("nights")}</Th>
-                    <Th>{t("discount")}</Th>
-                    <Th>{t("channels")}</Th>
-                    <Th>{t("status")}</Th>
-                  </Tr>
-                </THead>
-                <TBody>
-                  {d.promos.map((p) => {
-                    const [s, tone] = promoStatus(p);
-                    return (
-                      <Tr key={p.code}>
-                        <Td className="font-semibold">{p.code}</Td>
-                        <Td>
-                          {p.stayFrom || p.stayTo
-                            ? fromTo(
-                                p.stayFrom ? dayMonth(p.stayFrom, locale) : "…",
-                                p.stayTo ? dayMonth(p.stayTo, locale) : "…",
-                                locale,
-                              )
-                            : t("anyNight")}
-                        </Td>
-                        <Td>
-                          {p.kind === "percent"
-                            ? signed("−", percent(p.value, { ratio: false, locale }), locale)
-                            : money(-p.value, cur, locale)}{" "}
-                          · {t("code", { code: p.code })}
-                        </Td>
-                        <Td>{channelNameOf("direct")}</Td>
-                        <Td>
-                          <Chip color={tone === "info" ? "accent" : tone} size="sm">
-                            {s}
-                          </Chip>
-                        </Td>
-                      </Tr>
-                    );
-                  })}
-                </TBody>
-              </Table>
-            )}
-          </Card>
-
-          <Card title={t("nav.availability")} id="availability" className="scroll-mt-4">
-            {(["cut_off", "keep_back", "release"] as const).map((type) => {
-              const r = d.rules.filter((x) => x.type === type && x.enabled);
-              return (
-                <div key={type} className={row}>
-                  {label(t(`rule.${type}`), t(`ruleHint.${type}`))}
-                  <span className="text-sm">
-                    {r.length === 0 ? (
-                      <span className="text-muted">{t("notSet")}</span>
-                    ) : (
-                      r
-                        .map((x) =>
-                          Object.entries(x.params)
-                            .map(([k, v]) => `${k} ${String(v)}`)
-                            .join(", "),
-                        )
-                        .join(" · ")
-                    )}
-                  </span>
-                </div>
-              );
-            })}
-            <div className={row}>
-              {label(t("window"))}
-              <span className="text-sm">
-                {d.stats.horizonEnd
-                  ? t("windowUntil", {
-                      date: `${dayMonth(d.stats.horizonEnd, locale)} ${d.stats.horizonEnd.slice(0, 4)}`,
-                    })
-                  : t("notSet")}
-              </span>
-            </div>
-            <div className={row}>
-              {label(t("checkIn"))}
-              <span className="text-sm">
-                {d.stats.cta.length === 0
-                  ? t("everyDay")
-                  : t("allBut", { days: d.stats.cta.map(isoName).join(", ") })}
-              </span>
-            </div>
-            <div className={row}>
-              {label(t("checkOut"))}
-              <span className="text-sm">
-                {d.stats.ctd.length === 0
-                  ? t("everyDay")
-                  : t("allBut", { days: d.stats.ctd.map(isoName).join(", ") })}
-              </span>
-            </div>
-            <p className="mt-3 text-xs text-muted">{t("availabilityNote")}</p>
-          </Card>
-
-          <Card title={t("nav.trip")} id="trip" className="scroll-mt-4">
-            <FutureNights
-              propertyId={plan.propertyId}
-              ratePlanId={plan.id}
-              from={today}
-              to={d.stats.horizonEnd ?? today}
-              symbol={symbol}
-              currency={cur}
-              labels={futureLabels}
-              testId="future-stay"
-              fields={[
-                {
-                  name: "minStay",
-                  label: t("minNights"),
-                  value: String(d.stats.minStay ?? 1),
-                  kind: "nights",
-                },
-                {
-                  name: "maxStay",
-                  label: t("maxNights"),
-                  value: d.stats.maxStay ? String(d.stats.maxStay) : "",
-                  kind: "nights",
-                },
-              ]}
-            />
-            <div className={row}>
-              {label(t("perSeason"))}
-              <span className="text-sm">
-                {d.seasons.length === 0 ? t("noSeasons") : d.seasons.map((s) => s.name).join(" · ")}{" "}
-                ·{" "}
-                <Link href={`/calendar?view=year&propertyId=${plan.propertyId}`}>
-                  {tc("seasons")}
-                </Link>
-              </span>
-            </div>
-          </Card>
-
-          <Card title={t("nav.fees")} id="fees" className="scroll-mt-4">
-            {d.taxes.length === 0 ? (
-              <p className="text-sm text-muted">{t("noTaxes")}</p>
-            ) : (
-              d.taxes.map((x) => (
-                <div key={x.title} className={row}>
-                  {label(x.title)}
-                  <span className="text-sm">
-                    {x.taxes
-                      .map(
-                        (tx) =>
-                          `${tx.name} ${tx.logic === "percent" ? `${String(tx.rate)}%` : money(tx.rate, cur, locale)}${tx.isInclusive ? ` ${t("included")}` : ""}`,
-                      )
-                      .join(" · ")}
-                  </span>
-                </div>
-              ))
-            )}
-            <p className="mt-3 text-xs text-muted">
-              <Link href={`/properties/${plan.propertyId}`}>{t("feesLink")}</Link>
-            </p>
-          </Card>
-
-          <Card title={t("nav.sync")} id="sync" className="scroll-mt-4">
-            {d.connections.length === 0 ? (
-              <p className="text-sm text-muted">
-                {t("noChannels")} <Link href="/channels">{t("connect")}</Link>
+                  </div>
+                );
+              })}
+              <div className={row}>
+                {label(t("window"))}
+                <span className="text-sm">
+                  {d.stats.horizonEnd
+                    ? t("windowUntil", {
+                        date: `${dayMonth(d.stats.horizonEnd, locale)} ${d.stats.horizonEnd.slice(0, 4)}`,
+                      })
+                    : t("notSet")}
+                </span>
+              </div>
+              <div className={row}>
+                {label(t("checkIn"))}
+                <span className="text-sm">
+                  {d.stats.cta.length === 0
+                    ? t("everyDay")
+                    : t("allBut", { days: d.stats.cta.map(isoName).join(", ") })}
+                </span>
+              </div>
+              <div className={row}>
+                {label(t("checkOut"))}
+                <span className="text-sm">
+                  {d.stats.ctd.length === 0
+                    ? t("everyDay")
+                    : t("allBut", { days: d.stats.ctd.map(isoName).join(", ") })}
+                </span>
+              </div>
+              <p className="mt-3 text-xs text-muted">
+                <May do="ari:update_restriction" otherwise={t("availabilityNoteRead")}>
+                  {t("availabilityNote")}
+                </May>
               </p>
-            ) : (
-              d.connections.map((c) => (
-                <div key={c.adapterCode} className={row}>
-                  {label(channelName(c.adapterCode))}
-                  <span className="flex items-center gap-2 text-sm">
-                    <Chip
-                      color={
-                        c.state === "active"
-                          ? "success"
-                          : c.state === "error"
-                            ? "danger"
-                            : "default"
-                      }
-                      size="sm"
-                    >
-                      {t(
-                        `state.${["active", "error", "paused"].includes(c.state) ? c.state : "other"}`,
-                      )}
-                    </Chip>
-                    {c.lastPushAt ? (
-                      <span className="text-xs text-muted">
-                        {t("lastPush", { date: dayMonth(c.lastPushAt.slice(0, 10), locale) })}
-                      </span>
-                    ) : null}
-                  </span>
-                </div>
-              ))
-            )}
-            <p className="mt-3 text-xs text-muted">
-              <Link href="/sync-health">{t("syncLink")}</Link>
-            </p>
-          </Card>
+            </Card>
 
+            <Card title={t("nav.trip")} id="trip" className="scroll-mt-4">
+              <FutureNights
+                propertyId={plan.propertyId}
+                ratePlanId={plan.id}
+                from={today}
+                to={d.stats.horizonEnd ?? today}
+                symbol={symbol}
+                currency={cur}
+                labels={futureLabels}
+                testId="future-stay"
+                fields={[
+                  {
+                    name: "minStay",
+                    label: t("minNights"),
+                    value: String(d.stats.minStay ?? 1),
+                    kind: "nights",
+                  },
+                  {
+                    name: "maxStay",
+                    label: t("maxNights"),
+                    value: d.stats.maxStay ? String(d.stats.maxStay) : "",
+                    kind: "nights",
+                  },
+                ]}
+              />
+              <div className={row}>
+                {label(t("perSeason"))}
+                <span className="text-sm">
+                  {d.seasons.length === 0
+                    ? t("noSeasons")
+                    : d.seasons.map((s) => s.name).join(" · ")}{" "}
+                  ·{" "}
+                  <Link
+                    href={`/calendar?view=year&propertyId=${plan.propertyId}`}
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    {tc("seasons")}
+                  </Link>
+                </span>
+              </div>
+            </Card>
+
+            <Card title={t("nav.fees")} id="fees" className="scroll-mt-4">
+              {d.taxes.length === 0 ? (
+                <p className="text-sm text-muted">{t("noTaxes")}</p>
+              ) : (
+                d.taxes.map((x) => (
+                  <div key={x.title} className={row}>
+                    {label(x.title)}
+                    <span className="text-sm">
+                      {x.taxes
+                        .map(
+                          (tx) =>
+                            `${tx.name} ${tx.logic === "percent" ? `${String(tx.rate)}%` : money(tx.rate, cur, locale)}${tx.isInclusive ? ` ${t("included")}` : ""}`,
+                        )
+                        .join(" · ")}
+                    </span>
+                  </div>
+                ))
+              )}
+              <p className="mt-3 text-xs text-muted">
+                <Link
+                  href={`/properties/${plan.propertyId}`}
+                  className="font-semibold text-accent hover:underline"
+                >
+                  {t("feesLink")}
+                </Link>
+              </p>
+            </Card>
+
+            <Card title={t("nav.sync")} id="sync" className="scroll-mt-4">
+              {d.connections.length === 0 ? (
+                <p className="text-sm text-muted">
+                  {t("noChannels")}{" "}
+                  <Link
+                    href="/channels"
+                    closed="gone"
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    {t("connect")}
+                  </Link>
+                </p>
+              ) : (
+                d.connections.map((c) => (
+                  <div key={c.adapterCode} className={row}>
+                    {label(channelName(c.adapterCode))}
+                    <span className="flex items-center gap-2 text-sm">
+                      <Chip
+                        color={
+                          c.state === "active"
+                            ? "success"
+                            : c.state === "error"
+                              ? "danger"
+                              : "default"
+                        }
+                        size="sm"
+                      >
+                        {t(
+                          `state.${["active", "error", "paused"].includes(c.state) ? c.state : "other"}`,
+                        )}
+                      </Chip>
+                      {c.lastPushAt ? (
+                        <span className="text-xs text-muted">
+                          {t("lastPush", { date: dayMonth(c.lastPushAt.slice(0, 10), locale) })}
+                        </span>
+                      ) : null}
+                    </span>
+                  </div>
+                ))
+              )}
+              <p className="mt-3 text-xs text-muted">
+                <Link
+                  href="/sync-health"
+                  closed="gone"
+                  className="font-semibold text-accent hover:underline"
+                >
+                  {t("syncLink")}
+                </Link>
+              </p>
+            </Card>
+          </ReadOnly>
           <div className="flex flex-wrap items-center gap-3">
-            <SubmitButton testId="save-pricing-settings">{tc("save")}</SubmitButton>
+            <May do="yield_rule:update">
+              <SubmitButton testId="save-pricing-settings">{tc("save")}</SubmitButton>
+            </May>
             <LinkButton href={`/calendar?propertyId=${plan.propertyId}`} variant="secondary">
               {t("back")}
             </LinkButton>
-            <span className="text-xs text-muted">{t("saveNote")}</span>
+            <May do="yield_rule:update">
+              <span className="text-xs text-muted">{t("saveNote")}</span>
+            </May>
           </div>
         </form>
       </div>

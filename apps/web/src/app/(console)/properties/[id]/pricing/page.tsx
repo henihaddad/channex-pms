@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { AUTOMATED_RATE_SOURCES } from "@pms/core";
 import { DrizzleRateImportRepository, rawRows, sql, type RateImportSettings } from "@pms/db";
+import { May, ReadOnly } from "@/components/doors";
 import {
   Alert,
   Card,
@@ -351,132 +352,140 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
             <p className="mt-3 text-xs text-muted">{t("outsideNote")}</p>
           </Card>
 
-          <ImportForm
-            propertyId={id}
-            ratePlans={d.ratePlans}
-            labels={{
-              heading: t("importTitle"),
-              intro: t("importBody", { currency: d.currency }),
-              paste: t("paste"),
-              dryRun: t("dryRun"),
-              running: t("running"),
-              apply: t("apply"),
-              override: t("override"),
-              nothingRead: t("nothingRead"),
-              cells: t("cells"),
-              noChange: t("noChange"),
-              applied: t("appliedTitle"),
-              undo: t("undo"),
-              refused: t("refused"),
-              unmapped: t("unmapped"),
-              held: t("held"),
-              outside: t("outside"),
-              parseErrors: t("parseErrors"),
-              readColumns: t("readColumns"),
-              before: t("before"),
-              after: t("after"),
-              mapTitle: t("mapFirstTitle"),
-              mapBody: t("mapFirstBody"),
-              allRows: t("allRows"),
-              saveMapping: t("saveMapping"),
-            }}
-          />
+          <May do="ari:bulk_execute">
+            <ImportForm
+              propertyId={id}
+              ratePlans={d.ratePlans}
+              labels={{
+                heading: t("importTitle"),
+                intro: t("importBody", { currency: d.currency }),
+                paste: t("paste"),
+                dryRun: t("dryRun"),
+                running: t("running"),
+                apply: t("apply"),
+                override: t("override"),
+                nothingRead: t("nothingRead"),
+                cells: t("cells"),
+                noChange: t("noChange"),
+                applied: t("appliedTitle"),
+                undo: t("undo"),
+                refused: t("refused"),
+                unmapped: t("unmapped"),
+                held: t("held"),
+                outside: t("outside"),
+                parseErrors: t("parseErrors"),
+                readColumns: t("readColumns"),
+                before: t("before"),
+                after: t("after"),
+                mapTitle: t("mapFirstTitle"),
+                mapBody: t("mapFirstBody"),
+                allRows: t("allRows"),
+                saveMapping: t("saveMapping"),
+              }}
+            />
+          </May>
         </div>
 
         <Card title={t("connectorTitle")}>
-          <form action={saveRateImportAction} className="flex flex-col gap-3">
-            <input type="hidden" name="propertyId" value={id} />
-            <div>
-              <Label htmlFor="provider">{t("provider")}</Label>
-              <Select id="provider" name="provider" defaultValue={s.provider}>
-                <option value="csv">{t("providerCsv")}</option>
-                <option value="pricelabs">PriceLabs</option>
-                <option value="wheelhouse">Wheelhouse</option>
-              </Select>
-            </div>
-            <Field
-              label={t("providerRef")}
-              name="providerRef"
-              required={false}
-              defaultValue={s.providerRef ?? ""}
-              description={t("providerRefHint")}
-            />
-            <div>
-              <Label htmlFor="schedule">{t("schedule")}</Label>
-              <Select id="schedule" name="schedule" defaultValue={s.enabled ? "nightly" : "manual"}>
-                <option value="nightly">{t("scheduleNightly", { at: pullAt })}</option>
-                <option value="manual">{t("scheduleManual")}</option>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label={t("floor", { currency: d.currency })}
-                name="floor"
-                required={false}
-                defaultValue={major(floor)}
-                testId="floor-minor"
-              />
-              <Field
-                label={t("ceiling", { currency: d.currency })}
-                name="ceiling"
-                required={false}
-                defaultValue={major(ceiling)}
-                testId="ceiling-minor"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label={t("maxChange")}
-                name="maxChangePercent"
-                type="number"
-                min={0}
-                required={false}
-                defaultValue={
-                  s.guardRails.maxChangeBps == null ? "" : s.guardRails.maxChangeBps / 100
-                }
-                testId="max-change"
-              />
-              <Field
-                label={t("holdHours")}
-                name="holdHours"
-                type="number"
-                min={0}
-                required={false}
-                defaultValue={s.holdHours}
-              />
-            </div>
-            <p className="-mt-1 text-xs text-muted">{t("holdHoursHint")}</p>
-            <Label className="flex items-center gap-2 font-normal">
-              <input type="checkbox" name="autoApply" defaultChecked={s.autoApply} />
-              {t("autoApply")}
-            </Label>
-            <p className="-mt-1 text-xs text-muted">{t("autoApplyHint")}</p>
-            {refs.length > 0 ? (
+          <ReadOnly unless="yield_rule:update">
+            <form action={saveRateImportAction} className="flex flex-col gap-3">
+              <input type="hidden" name="propertyId" value={id} />
               <div>
-                <p className="mb-2 text-sm font-medium">{t("mapping")}</p>
-                <div className="grid gap-2" data-testid="listing-mapping">
-                  {refs.map((ref) => (
-                    <div key={ref}>
-                      <Label htmlFor={`map.${ref}`}>{ref || t("allRows")}</Label>
-                      <Select id={`map.${ref}`} name={`map.${ref}`} defaultValue={s.mapping[ref]}>
-                        <option value="">—</option>
-                        {d.ratePlans.map((rp) => (
-                          <option key={rp.id} value={rp.id}>
-                            {rp.title}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                  ))}
-                </div>
+                <Label htmlFor="provider">{t("provider")}</Label>
+                <Select id="provider" name="provider" defaultValue={s.provider}>
+                  <option value="csv">{t("providerCsv")}</option>
+                  <option value="pricelabs">PriceLabs</option>
+                  <option value="wheelhouse">Wheelhouse</option>
+                </Select>
               </div>
-            ) : null}
-            <div>
-              <SubmitButton testId="save-pricing" pendingLabel={t("saving")}>
-                {t("save")}
-              </SubmitButton>
-            </div>
-          </form>
+              <Field
+                label={t("providerRef")}
+                name="providerRef"
+                required={false}
+                defaultValue={s.providerRef ?? ""}
+                description={t("providerRefHint")}
+              />
+              <div>
+                <Label htmlFor="schedule">{t("schedule")}</Label>
+                <Select
+                  id="schedule"
+                  name="schedule"
+                  defaultValue={s.enabled ? "nightly" : "manual"}
+                >
+                  <option value="nightly">{t("scheduleNightly", { at: pullAt })}</option>
+                  <option value="manual">{t("scheduleManual")}</option>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field
+                  label={t("floor", { currency: d.currency })}
+                  name="floor"
+                  required={false}
+                  defaultValue={major(floor)}
+                  testId="floor-minor"
+                />
+                <Field
+                  label={t("ceiling", { currency: d.currency })}
+                  name="ceiling"
+                  required={false}
+                  defaultValue={major(ceiling)}
+                  testId="ceiling-minor"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field
+                  label={t("maxChange")}
+                  name="maxChangePercent"
+                  type="number"
+                  min={0}
+                  required={false}
+                  defaultValue={
+                    s.guardRails.maxChangeBps == null ? "" : s.guardRails.maxChangeBps / 100
+                  }
+                  testId="max-change"
+                />
+                <Field
+                  label={t("holdHours")}
+                  name="holdHours"
+                  type="number"
+                  min={0}
+                  required={false}
+                  defaultValue={s.holdHours}
+                />
+              </div>
+              <p className="-mt-1 text-xs text-muted">{t("holdHoursHint")}</p>
+              <Label className="flex items-center gap-2 font-normal">
+                <input type="checkbox" name="autoApply" defaultChecked={s.autoApply} />
+                {t("autoApply")}
+              </Label>
+              <p className="-mt-1 text-xs text-muted">{t("autoApplyHint")}</p>
+              {refs.length > 0 ? (
+                <div>
+                  <p className="mb-2 text-sm font-medium">{t("mapping")}</p>
+                  <div className="grid gap-2" data-testid="listing-mapping">
+                    {refs.map((ref) => (
+                      <div key={ref}>
+                        <Label htmlFor={`map.${ref}`}>{ref || t("allRows")}</Label>
+                        <Select id={`map.${ref}`} name={`map.${ref}`} defaultValue={s.mapping[ref]}>
+                          <option value="">—</option>
+                          {d.ratePlans.map((rp) => (
+                            <option key={rp.id} value={rp.id}>
+                              {rp.title}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <div>
+                <SubmitButton testId="save-pricing" pendingLabel={t("saving")}>
+                  {t("save")}
+                </SubmitButton>
+              </div>
+            </form>
+          </ReadOnly>
         </Card>
       </div>
     </div>

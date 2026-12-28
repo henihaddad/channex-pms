@@ -8,6 +8,7 @@ import {
   cancelExtraAction,
   giveExtraAction,
 } from "@/app/(console)/reservations/extras/extras.actions";
+import { useMay } from "@/components/doors";
 import { Requests } from "@/components/stay-extras-requests";
 import { optionValue, whyText, wishText, type SayExtras } from "@/components/stay-extras-text";
 import { Alert, announce, Button, Card, ConfirmSubmit, Input, Select } from "@/components/ui";
@@ -30,7 +31,8 @@ export function StayExtrasCard({
   const t = useTranslations("stayExtras");
   const agreed = panel.orders.filter((o) => o.state === "confirmed");
   const [giving, setGiving] = useState(false);
-  if (!panel.open && agreed.length === 0 && panel.requests.length === 0) return null;
+  const mayGive = useMay()("booking:modify") && panel.open;
+  if (!mayGive && agreed.length === 0 && panel.requests.length === 0) return null;
   const body = (
     <div className="flex flex-col gap-4" data-testid="stay-extras">
       {panel.requests.length > 0 ? <Requests requests={panel.requests} compact /> : null}
@@ -43,7 +45,7 @@ export function StayExtrasCard({
       ) : panel.requests.length === 0 && !giving ? (
         <p className="text-sm text-muted">{t("card.none")}</p>
       ) : null}
-      {!panel.open ? null : giving ? (
+      {!mayGive ? null : giving ? (
         <Give panel={panel} onDone={() => setGiving(false)} />
       ) : (
         <Button
@@ -68,6 +70,7 @@ function Agreed({ o }: { o: StayExtraRow }) {
   const say = t as unknown as SayExtras;
   const what = wishText(o, say, locale);
   const onAirbnb = o.channel !== null && channelKey(o.channel) === "airbnb";
+  const may = useMay()("booking:modify");
   const callOff = async () => {
     const r = await cancelExtraAction({
       propertyId: o.propertyId,
@@ -86,7 +89,7 @@ function Agreed({ o }: { o: StayExtraRow }) {
             · {o.amountMinor === 0 ? t("guest.free") : money(o.amountMinor, o.currency, locale)}
           </span>
         </span>
-        {o.kind === "extra_night" ? null : (
+        {o.kind === "extra_night" || !may ? null : (
           <form action={callOff} className="shrink-0">
             <ConfirmSubmit
               variant="secondary"

@@ -91,7 +91,7 @@ export const sameGuestAction = withPermission<[z.infer<typeof same>], Outcome>(
 const theCase = z.object({ key: z.string().min(1).max(4_000) });
 /** Somebody knows and has decided. The same permission as acknowledging the alert. */
 export const leaveAsIsAction = withPermission<[z.infer<typeof theCase>], Outcome>(
-  "report:read",
+  "booking:read",
   {
     scope: "organization",
     schema: theCase,

@@ -1,5 +1,6 @@
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { Dots } from "@/components/dots";
 import { Card, Chip, cn, PageHeader, SubmitButton } from "@/components/ui";
@@ -124,22 +125,24 @@ export default async function ExpensesPage({
                         <ReceiptButton id={e.id} propertyId={e.propertyId} />
                       )}
                       {e.state === "submitted" && !mine ? (
-                        <div className="flex gap-1.5">
-                          {(["reject", "approve"] as const).map((decision) => (
-                            <form key={decision} action={approveExpenseAction}>
-                              <input type="hidden" name="id" value={e.id} />
-                              <input type="hidden" name="propertyId" value={e.propertyId} />
-                              <input type="hidden" name="decision" value={decision} />
-                              <SubmitButton
-                                size="sm"
-                                variant={decision === "approve" ? "primary" : "secondary"}
-                                testId={`${decision}-expense`}
-                              >
-                                {t(decision)}
-                              </SubmitButton>
-                            </form>
-                          ))}
-                        </div>
+                        <May do="expense:approve">
+                          <div className="flex gap-1.5">
+                            {(["reject", "approve"] as const).map((decision) => (
+                              <form key={decision} action={approveExpenseAction}>
+                                <input type="hidden" name="id" value={e.id} />
+                                <input type="hidden" name="propertyId" value={e.propertyId} />
+                                <input type="hidden" name="decision" value={decision} />
+                                <SubmitButton
+                                  size="sm"
+                                  variant={decision === "approve" ? "primary" : "secondary"}
+                                  testId={`${decision}-expense`}
+                                >
+                                  {t(decision)}
+                                </SubmitButton>
+                              </form>
+                            ))}
+                          </div>
+                        </May>
                       ) : null}
                     </div>
                   </li>

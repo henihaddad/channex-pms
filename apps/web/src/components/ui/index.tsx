@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Children, isValidElement, useId } from "react";
+import { WhenOpen } from "@/components/doors";
 import NextLink from "@/components/link";
 import { cn } from "./cn";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
@@ -48,7 +49,7 @@ export function Button({
   );
 }
 
-/** A link that looks like a button (client-side navigation, no JavaScript of its own). */
+/** A link that looks like a button; left out where the page does not open for whoever reads this one. */
 export function LinkButton({
   variant = "secondary",
   size = "md",
@@ -60,10 +61,16 @@ export function LinkButton({
   size?: ButtonSize;
   fullWidth?: boolean;
 }) {
-  return <NextLink className={buttonClasses(variant, size, className, fullWidth)} {...rest} />;
+  return (
+    <NextLink
+      closed="gone"
+      className={buttonClasses(variant, size, className, fullWidth)}
+      {...rest}
+    />
+  );
 }
 
-/** A plain anchor that looks like a button, for downloads and API links. */
+/** A plain anchor that looks like a button, for downloads and API links; left out like `LinkButton`. */
 export function AnchorButton({
   variant = "secondary",
   size = "md",
@@ -71,7 +78,8 @@ export function AnchorButton({
   className,
   ...rest
 }: ComponentProps<"a"> & { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean }) {
-  return <a className={buttonClasses(variant, size, className, fullWidth)} {...rest} />;
+  const anchor = <a className={buttonClasses(variant, size, className, fullWidth)} {...rest} />;
+  return rest.href?.startsWith("/") ? <WhenOpen href={rest.href}>{anchor}</WhenOpen> : anchor;
 }
 
 // ---------------------------------------------------------------- fields

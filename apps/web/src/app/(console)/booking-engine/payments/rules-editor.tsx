@@ -4,6 +4,7 @@ import { Fragment, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import type { PaymentRule } from "@pms/core";
+import { May } from "@/components/doors";
 import {
   Button,
   Card,
@@ -275,15 +276,18 @@ export function RulesTable({
       title={t("title")}
       description={t("order")}
       actions={
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={opening}
-          onClick={() => edit("new")}
-          data-testid="add-payment-rule"
-        >
-          + {t("add")}
-        </Button>
+        <May do="payment:capture">
+          {" "}
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={opening}
+            onClick={() => edit("new")}
+            data-testid="add-payment-rule"
+          >
+            + {t("add")}
+          </Button>
+        </May>
       }
     >
       <Table data-testid="payment-rules">
@@ -317,15 +321,18 @@ export function RulesTable({
                   <Chip color={r.enabled ? "success" : "default"} size="sm">
                     {r.enabled ? t("on") : t("off")}
                   </Chip>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ms-2"
-                    disabled={opening}
-                    onClick={() => edit(editing === r.id ? null : r.id)}
-                  >
-                    {t("edit")}
-                  </Button>
+                  <May do="payment:capture">
+                    {" "}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ms-2"
+                      disabled={opening}
+                      onClick={() => edit(editing === r.id ? null : r.id)}
+                    >
+                      {t("edit")}
+                    </Button>
+                  </May>
                 </Td>
               </Tr>
               {editing === r.id ? (

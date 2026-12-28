@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { expectedPayout } from "@pms/core";
 import type { BookingRequestRow } from "@pms/db";
+import { May } from "@/components/doors";
 import { Dots } from "@/components/dots";
 import { Checkbox, Chip, cn, Input, Select, SubmitButton } from "@/components/ui";
 import { buttonClasses } from "@/components/ui/button";
@@ -135,7 +136,9 @@ export async function RequestCard({
               )}
             </p>
           )}
-          <Answers r={r} t={t} />
+          <May do="booking:modify">
+            <Answers r={r} t={t} />
+          </May>
         </>
       ) : r.state === "deciding" ? (
         <p className="text-muted">{t("decisionOnItsWay")}</p>

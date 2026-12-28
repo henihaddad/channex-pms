@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { DifferingNight } from "@pms/db";
+import { May } from "@/components/doors";
 import {
   Card,
   Chip,
@@ -146,16 +147,18 @@ export default async function SyncHealthPage() {
                   {t("verifyQueued")}
                 </Chip>
               ) : (
-                <form action={verifyNowAction}>
-                  <SubmitButton
-                    size="sm"
-                    variant="secondary"
-                    testId="verify-now"
-                    pendingLabel={t("verifying")}
-                  >
-                    {t("verifyNow")}
-                  </SubmitButton>
-                </form>
+                <May do="ari:force_resync">
+                  <form action={verifyNowAction}>
+                    <SubmitButton
+                      size="sm"
+                      variant="secondary"
+                      testId="verify-now"
+                      pendingLabel={t("verifying")}
+                    >
+                      {t("verifyNow")}
+                    </SubmitButton>
+                  </form>
+                </May>
               )
             }
           >
@@ -213,18 +216,20 @@ export default async function SyncHealthPage() {
                                 <p className="mt-1 break-words">{r.lastError}</p>
                               </details>
                             ) : null}
-                            <form action={forceResyncAction}>
-                              <input type="hidden" name="propertyId" value={r.propertyId} />
-                              <SubmitButton
-                                size="sm"
-                                variant="secondary"
-                                pendingLabel={t("retrying")}
-                                aria-label={t("retryLabel", { property: r.propertyTitle })}
-                                testId="retry-failed"
-                              >
-                                {t("retry")}
-                              </SubmitButton>
-                            </form>
+                            <May do="ari:force_resync">
+                              <form action={forceResyncAction}>
+                                <input type="hidden" name="propertyId" value={r.propertyId} />
+                                <SubmitButton
+                                  size="sm"
+                                  variant="secondary"
+                                  pendingLabel={t("retrying")}
+                                  aria-label={t("retryLabel", { property: r.propertyTitle })}
+                                  testId="retry-failed"
+                                >
+                                  {t("retry")}
+                                </SubmitButton>
+                              </form>
+                            </May>
                           </div>
                         )}
                       </Td>

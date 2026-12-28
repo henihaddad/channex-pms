@@ -2,6 +2,8 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import type { Permission } from "@pms/authz";
+import { PUT_RIGHT_BY } from "@pms/core";
 import { alertText } from "@/components/alert-text";
 import { Dots } from "@/components/dots";
 import { PhoneInvite } from "@/components/phone-invite";
@@ -240,6 +242,8 @@ export default async function TodayPage({
     sub: string;
     href: string;
     cta: string;
+    /** Who can put it right: one of these is enough. An alert is for whoever reads its page. */
+    by?: readonly Permission[];
     alert?: boolean;
   };
   const needs: Need[] = [];
@@ -249,6 +253,7 @@ export default async function TodayPage({
   if (double)
     needs.push({
       key: "doubleBooking",
+      by: PUT_RIGHT_BY.double_booking,
       title:
         atRisk.doubles.length === 1
           ? tt("need.doubleBooking", { property: double.property })
@@ -268,6 +273,7 @@ export default async function TodayPage({
     const minutes = by ? Math.floor((Date.parse(by) - nowMs()) / 60_000) : null;
     needs.push({
       key: "request",
+      by: PUT_RIGHT_BY.request,
       title: one
         ? tt("need.request", {
             kind: request.kind,
@@ -293,6 +299,7 @@ export default async function TodayPage({
   if (q.unmapped > 0 && det.unmapped)
     needs.push({
       key: "unmapped",
+      by: PUT_RIGHT_BY.unmapped,
       title: tt("need.unmapped", { channel: channelName(det.unmapped.channel) }),
       sub: tt("need.unmappedSub", {
         property: det.unmapped.propertyTitle,
@@ -305,6 +312,7 @@ export default async function TodayPage({
   if (d.inbox.breaching > 0)
     needs.push({
       key: "breaching",
+      by: PUT_RIGHT_BY.waiting,
       title: tt("need.breaching", { n: d.inbox.breaching }),
       sub: det.oldestBreachingSince
         ? tt("need.breachingSub", { ago: elapsed(det.oldestBreachingSince, new Date(), locale) })
@@ -315,6 +323,7 @@ export default async function TodayPage({
   else if (d.inbox.needsReply > 0)
     needs.push({
       key: "needsReply",
+      by: PUT_RIGHT_BY.waiting,
       title: tt("need.needsReply", { n: d.inbox.needsReply }),
       sub: tt("need.needsReplySub"),
       href: "/inbox",
@@ -330,6 +339,7 @@ export default async function TodayPage({
     const one = quotes?.length === 1;
     needs.push({
       key: "quote",
+      by: PUT_RIGHT_BY.quote,
       title: one
         ? tt("need.quote", { guest: quote.guest })
         : tt("need.quoteMore", { n: quotes?.length ?? 0 }),
@@ -344,6 +354,7 @@ export default async function TodayPage({
   if (det.changeoverNoCleaner.count > 0)
     needs.push({
       key: "changeover",
+      by: PUT_RIGHT_BY.clean,
       title:
         det.changeoverNoCleaner.count === 1
           ? tt("need.changeover")
@@ -361,6 +372,7 @@ export default async function TodayPage({
   if (homeless)
     needs.push({
       key: "clean",
+      by: PUT_RIGHT_BY.clean,
       title: tt("need.clean", { n: homeless.n }),
       sub: tt(homeless.date === d.today ? "need.cleanToday" : "need.cleanTomorrow", {
         property: homeless.home,
@@ -371,6 +383,7 @@ export default async function TodayPage({
   if (q.unassignedArrivals > 0 && det.unassigned)
     needs.push({
       key: "unassigned",
+      by: PUT_RIGHT_BY.room,
       title: tt("need.unassigned", { n: q.unassignedArrivals }),
       sub: tt("need.unmappedSub", {
         property: det.unassigned.propertyTitle,
@@ -383,6 +396,7 @@ export default async function TodayPage({
   if (det.failedPayouts.count > 0 && det.failedPayouts.first)
     needs.push({
       key: "payout",
+      by: PUT_RIGHT_BY.payout,
       title:
         det.failedPayouts.count === 1
           ? tt("need.payout", { owner: det.failedPayouts.first.ownerName })
@@ -406,6 +420,7 @@ export default async function TodayPage({
     }).format(new Date(`${st.periodFrom}T12:00:00Z`));
     needs.push({
       key: "statement",
+      by: PUT_RIGHT_BY.statement,
       title:
         det.statementsToReview.count === 1
           ? tt("need.statement", { period, owner: st.ownerName })
@@ -424,6 +439,7 @@ export default async function TodayPage({
   if (syncIssues > 0)
     needs.push({
       key: "failedSync",
+      by: PUT_RIGHT_BY.sync,
       title: tt("need.failedSync", { n: syncIssues }),
       sub: tt("need.failedSyncSub"),
       href: "/sync-health",
@@ -433,6 +449,7 @@ export default async function TodayPage({
   if (unreadable)
     needs.push({
       key: "calendarUnreadable",
+      by: PUT_RIGHT_BY.calendar,
       title:
         atRisk.unreadable.length === 1
           ? tt("need.calendarUnreadable", { site: unreadable.name })
@@ -447,6 +464,7 @@ export default async function TodayPage({
   if (q.unackedRevisions > 0)
     needs.push({
       key: "unacked",
+      by: PUT_RIGHT_BY.sync,
       title: tt("need.unacked", { n: q.unackedRevisions }),
       sub: tt("need.unackedSub"),
       href: "/sync-health",
@@ -455,6 +473,7 @@ export default async function TodayPage({
   if (q.openDisputes > 0)
     needs.push({
       key: "disputes",
+      by: PUT_RIGHT_BY.statement,
       title: tt("need.disputes", { n: q.openDisputes }),
       sub: "",
       href: "/owners/statements",
@@ -463,13 +482,16 @@ export default async function TodayPage({
   if (q.expiringCards > 0)
     needs.push({
       key: "expiringCards",
+      by: ["payment:capture", "charge:create"],
       title: tt("need.expiringCards", { n: q.expiringCards }),
       sub: tt("need.expiringCardsSub"),
       href: "/reservations?view=payment_action_needed",
       cta: tt("need.cta.expiringCards"),
     });
-  // what the reader cannot open is somebody else's to do, and none of their business
-  const mine = needs.filter((n) => opens(rights, n.href));
+  // what the reader cannot open or not put right is somebody else's to do
+  const mine = needs.filter(
+    (n) => opens(rights, n.href) && (n.by === undefined || n.by.some((right) => rights.may(right))),
+  );
   // an alert that only repeats a row above is left to the bell; a slow week is an opportunity
   // with a button below, not a row that opens a list of alerts
   const said = new Set<string>([

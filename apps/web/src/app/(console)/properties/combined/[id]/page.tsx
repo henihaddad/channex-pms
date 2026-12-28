@@ -3,7 +3,7 @@ import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ConfirmSubmit, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { loadCombinedListings, takeApartAction } from "../combined.actions";
+import { loadCombinedForm, takeApartAction } from "../combined.actions";
 import { CombinedForm } from "../combined-form";
 
 export async function generateMetadata() {
@@ -15,7 +15,7 @@ export async function generateMetadata() {
 export default async function CombinedListingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [view, t, locale, messages] = await Promise.all([
-    guard(() => loadCombinedListings()),
+    guard(() => loadCombinedForm()),
     getTranslations("combined"),
     getLocale(),
     getMessages(),

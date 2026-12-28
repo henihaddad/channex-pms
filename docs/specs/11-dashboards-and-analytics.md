@@ -114,9 +114,11 @@ cancelled, and what the product did without them. Everybody who can open Today c
 - **DAY-3 Nothing on a quiet day.** Nobody arrives or leaves, nothing to clean, nothing new, nothing
   that waits: no mail. A mail that comes every day with nothing in it is soon not opened on the day
   it matters. What the product did by itself is no reason to write.
-- **DAY-4 No more than the console shows.** The reader's grants are evaluated again every morning:
-  amounts only with `folio:read`, the inbox only with `message:read`, and so on, and nothing at all
-  for somebody who left the team. A mail lies in an inbox that others may see, so it names homes,
+- **DAY-4 No more than the console shows, and nothing they can't do.** The reader's grants are evaluated
+  again every morning: amounts only with `folio:read`, the inbox only with `message:read`, and so on, and
+  nothing at all for somebody who left the team. A thing waits for whoever can put it right: finance reads
+  an Airbnb request and is not asked to answer it. Which rights those are stands in one place
+  (`PUT_RIGHT_BY` in `packages/core/src/brief`), for the mail and for Today. A mail lies in an inbox that others may see, so it names homes,
   hours and channels and never a guest.
 - **DAY-5 "New" means since the last one.** Bookings and cancellations count from the last brief, at
   most a week back, so that a brief on weekdays only tells on Monday what the weekend brought.

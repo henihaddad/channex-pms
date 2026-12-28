@@ -22,6 +22,7 @@ import {
   type StayOfferSettings,
   type TimeOfferRule,
 } from "@pms/core";
+import { ReadOnly, useMay } from "@/components/doors";
 import Link from "@/components/link";
 import { whyShort, type SayExtras } from "@/components/stay-extras-text";
 import { Alert, announce, Button, Card, Chip, cn, Select } from "@/components/ui";
@@ -60,6 +61,7 @@ export function OffersForm({ view, backDays }: { view: View; backDays: number })
   const [round, setRound] = useState(0);
   const [note, setNote] = useState<Note | null>(null);
   const [busy, act] = useTransition();
+  const edits = useMay()("rate_plan:update");
   if (!same(base, view.settings)) {
     // saved, or changed by a colleague: the form shows what is stored
     setBase(view.settings);
@@ -146,25 +148,27 @@ export function OffersForm({ view, backDays }: { view: View; backDays: number })
             ))}
           </Select>
         ) : null}
-        <Select
-          label={t("form.clean")}
-          value={String(settings.cleanMinutes)}
-          onChange={(v) => change({ cleanMinutes: Number(v) })}
-          className="w-full sm:w-44"
-          testId="clean-minutes"
-        >
-          {[...new Set([...CLEAN, settings.cleanMinutes])]
-            .sort((a, b) => a - b)
-            .map((m) => (
-              <option key={m} value={String(m)}>
-                {duration(m, locale)}
-              </option>
-            ))}
-        </Select>
+        <ReadOnly unless="rate_plan:update" quiet>
+          <Select
+            label={t("form.clean")}
+            value={String(settings.cleanMinutes)}
+            onChange={(v) => change({ cleanMinutes: Number(v) })}
+            className="w-full sm:w-44"
+            testId="clean-minutes"
+          >
+            {[...new Set([...CLEAN, settings.cleanMinutes])]
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={String(m)}>
+                  {duration(m, locale)}
+                </option>
+              ))}
+          </Select>
+        </ReadOnly>
         {listing ? (
           <p className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted sm:pb-2">
             {listing.own ? t("form.isOwn") : t("form.isShared")}
-            {listing.own ? (
+            {edits && listing.own ? (
               <Button
                 variant="secondary"
                 size="sm"
@@ -180,82 +184,87 @@ export function OffersForm({ view, backDays }: { view: View; backDays: number })
       </div>
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
 
-      <div key={round} className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-3">
-        <OfferCard
-          kind="early_check_in"
-          mode={settings.early.mode}
-          onMode={(mode) => change({ early: { ...settings.early, mode } })}
-          could={could(past.early, "hour")}
-        >
-          <TimeRule
-            which="early"
-            rule={settings.early}
-            currency={currency}
-            error={problems.has("early_limit") ? t("form.earlyLimit") : undefined}
-            onRule={(early) => change({ early })}
-            valid={valid}
-          />
-        </OfferCard>
-        <OfferCard
-          kind="late_check_out"
-          mode={settings.late.mode}
-          onMode={(mode) => change({ late: { ...settings.late, mode } })}
-          could={could(past.late, "hour")}
-        >
-          <TimeRule
-            which="late"
-            rule={settings.late}
-            currency={currency}
-            error={problems.has("late_limit") ? t("form.lateLimit") : undefined}
-            onRule={(late) => change({ late })}
-            valid={valid}
-          />
-        </OfferCard>
-        <OfferCard
-          kind="extra_night"
-          mode={settings.night.mode}
-          onMode={(mode) => change({ night: { ...settings.night, mode } })}
-          could={could(past.night, "night")}
-        >
-          <Row label={t("form.discount")}>
-            {(id) => (
-              <>
-                <Typed
-                  id={id}
-                  start={bpsToPercent(settings.night.discountBps)}
-                  read={(s) => within(percentToBps(s), 0, MAX_NIGHT_DISCOUNT_BPS)}
-                  onValue={(discountBps) => change({ night: { ...settings.night, discountBps } })}
-                  onValid={valid("discount")}
-                  testId="night-discount"
-                />
-                <span className="text-sm">%</span>
-              </>
-            )}
-          </Row>
-          <Row label={t("form.atMost")}>
-            {(id) => (
-              <>
-                <Typed
-                  id={id}
-                  start={String(settings.night.maxNights)}
-                  read={(s) => whole(s, 1, MAX_EXTRA_NIGHTS)}
-                  onValue={(maxNights) => change({ night: { ...settings.night, maxNights } })}
-                  onValid={valid("maxNights")}
-                  testId="night-max"
-                />
-                <span className="text-sm">{t("form.nights", { n: settings.night.maxNights })}</span>
-              </>
-            )}
-          </Row>
-          <Opens
-            which="night"
-            days={settings.night.opensDays}
-            onDays={(opensDays) => change({ night: { ...settings.night, opensDays } })}
-            onValid={valid("night-opens")}
-          />
-          <p className="text-xs leading-relaxed text-muted">{t("form.nightNote")}</p>
-        </OfferCard>
-      </div>
+      <ReadOnly unless="rate_plan:update">
+        {" "}
+        <div key={round} className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-3">
+          <OfferCard
+            kind="early_check_in"
+            mode={settings.early.mode}
+            onMode={(mode) => change({ early: { ...settings.early, mode } })}
+            could={could(past.early, "hour")}
+          >
+            <TimeRule
+              which="early"
+              rule={settings.early}
+              currency={currency}
+              error={problems.has("early_limit") ? t("form.earlyLimit") : undefined}
+              onRule={(early) => change({ early })}
+              valid={valid}
+            />
+          </OfferCard>
+          <OfferCard
+            kind="late_check_out"
+            mode={settings.late.mode}
+            onMode={(mode) => change({ late: { ...settings.late, mode } })}
+            could={could(past.late, "hour")}
+          >
+            <TimeRule
+              which="late"
+              rule={settings.late}
+              currency={currency}
+              error={problems.has("late_limit") ? t("form.lateLimit") : undefined}
+              onRule={(late) => change({ late })}
+              valid={valid}
+            />
+          </OfferCard>
+          <OfferCard
+            kind="extra_night"
+            mode={settings.night.mode}
+            onMode={(mode) => change({ night: { ...settings.night, mode } })}
+            could={could(past.night, "night")}
+          >
+            <Row label={t("form.discount")}>
+              {(id) => (
+                <>
+                  <Typed
+                    id={id}
+                    start={bpsToPercent(settings.night.discountBps)}
+                    read={(s) => within(percentToBps(s), 0, MAX_NIGHT_DISCOUNT_BPS)}
+                    onValue={(discountBps) => change({ night: { ...settings.night, discountBps } })}
+                    onValid={valid("discount")}
+                    testId="night-discount"
+                  />
+                  <span className="text-sm">%</span>
+                </>
+              )}
+            </Row>
+            <Row label={t("form.atMost")}>
+              {(id) => (
+                <>
+                  <Typed
+                    id={id}
+                    start={String(settings.night.maxNights)}
+                    read={(s) => whole(s, 1, MAX_EXTRA_NIGHTS)}
+                    onValue={(maxNights) => change({ night: { ...settings.night, maxNights } })}
+                    onValid={valid("maxNights")}
+                    testId="night-max"
+                  />
+                  <span className="text-sm">
+                    {t("form.nights", { n: settings.night.maxNights })}
+                  </span>
+                </>
+              )}
+            </Row>
+            <Opens
+              which="night"
+              days={settings.night.opensDays}
+              onDays={(opensDays) => change({ night: { ...settings.night, opensDays } })}
+              onValid={valid("night-opens")}
+            />
+            <p className="text-xs leading-relaxed text-muted">{t("form.nightNote")}</p>
+          </OfferCard>
+        </div>
+      </ReadOnly>
 
       <Card title={t("preview.title")} description={t("preview.sub")}>
         <Preview rows={view.preview} settings={settings} />

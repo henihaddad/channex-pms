@@ -1,3 +1,4 @@
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { payoutReason } from "@pms/jobs";
@@ -55,12 +56,14 @@ export default async function PayoutsPage() {
               {p.reference ? <span className="ms-1 text-xs text-muted">{p.reference}</span> : null}
             </span>
             {p.state === "awaiting_approval" ? (
-              <form action={approvePayoutAction}>
-                <input type="hidden" name="id" value={p.id} />
-                <SubmitButton variant="secondary" size="sm">
-                  {t("approvePayout")}
-                </SubmitButton>
-              </form>
+              <May do="payout:execute">
+                <form action={approvePayoutAction}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <SubmitButton variant="secondary" size="sm">
+                    {t("approvePayout")}
+                  </SubmitButton>
+                </form>
+              </May>
             ) : null}
           </div>
         ))}

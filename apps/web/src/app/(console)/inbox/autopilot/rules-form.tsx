@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { AUTOPILOT_TOPICS, type AutopilotSettings, type AutopilotTopic } from "@pms/core";
 import { isOffered, OFFERS_HREF } from "@/components/autopilot-text";
+import { ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, announce, Button, Card, Input, Label, Select } from "@/components/ui";
 import { saveRulesAction, type AutopilotRulesInput } from "./autopilot.actions";
@@ -72,165 +73,170 @@ export function RulesForm({
 
   return (
     <Card id="rules" title={t("rules.title")} description={t("rules.sub")}>
-      <form
-        data-testid="autopilot-rules"
-        className="flex flex-col gap-6"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        <fieldset>
-          <legend className="text-sm font-semibold">{t("rules.topics")}</legend>
-          <ul className="mt-2 flex flex-col">
-            {AUTOPILOT_TOPICS.map((topic) => (
-              <li key={topic}>
-                <label className="flex items-center gap-2.5 py-1.5 text-sm pointer-coarse:min-h-11">
-                  <input
-                    type="checkbox"
-                    className={box}
-                    checked={rules.topics.includes(topic)}
-                    onChange={() => toggle(topic)}
-                    data-testid={`topic-${topic}`}
-                  />
-                  <span className="min-w-0 flex-1">{t(`topics.${topic}`)}</span>
-                  <span
-                    className={
-                      covered[topic] === listings
-                        ? "text-xs text-muted"
-                        : "text-xs text-warning-soft-foreground"
-                    }
-                  >
-                    {coverage(topic)}
-                  </span>
-                </label>
-                {isOffered(topic) && covered[topic] === 0 ? (
-                  <Link
-                    href={OFFERS_HREF}
-                    className="ms-7 -mt-1 mb-1 inline-block text-xs font-semibold text-accent hover:underline"
-                  >
-                    {t("rules.offer")}
-                  </Link>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-semibold">{t("rules.hours")}</legend>
-          <label className="flex items-center gap-2.5 text-sm">
-            <input
-              type="radio"
-              name="hours"
-              className="size-4.5 accent-accent"
-              checked={rules.hours === null}
-              onChange={() => set({ hours: null })}
-            />
-            {t("rules.always")}
-          </label>
-          <label className="flex items-center gap-2.5 text-sm">
-            <input
-              type="radio"
-              name="hours"
-              className="size-4.5 accent-accent"
-              checked={rules.hours !== null}
-              onChange={() => set({ hours: { from: "20:00", to: "08:00" } })}
-              data-testid="rule-hours"
-            />
-            {t("rules.only")}
-          </label>
-          {rules.hours ? (
-            <div className="flex items-center gap-2.5 ps-7 text-sm">
-              <Input
-                type="time"
-                required
-                aria-label={t("rules.from")}
-                value={rules.hours.from}
-                onChange={(e) =>
-                  set({ hours: { to: "08:00", ...rules.hours, from: e.target.value } })
-                }
-                className="w-32"
-              />
-              {t("rules.and")}
-              <Input
-                type="time"
-                required
-                aria-label={t("rules.to")}
-                value={rules.hours.to}
-                onChange={(e) =>
-                  set({ hours: { from: "20:00", ...rules.hours, to: e.target.value } })
-                }
-                className="w-32"
-              />
-            </div>
-          ) : null}
-          <p className="text-xs text-muted">{t("rules.hoursNote")}</p>
-        </fieldset>
-
-        <Select
-          label={t("rules.wait")}
-          description={t("rules.waitNote")}
-          value={String(rules.waitMinutes)}
-          onChange={(v) => set({ waitMinutes: Number(v) })}
-          testId="rule-wait"
+      <ReadOnly unless="automation:manage">
+        {" "}
+        <form
+          data-testid="autopilot-rules"
+          className="flex flex-col gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
         >
-          {[...new Set([...WAITS, settings.waitMinutes])]
-            .sort((a, b) => a - b)
-            .map((minutes) => (
-              <option key={minutes} value={minutes}>
-                {t("rules.waitOption", { minutes })}
-              </option>
-            ))}
-        </Select>
+          <fieldset>
+            <legend className="text-sm font-semibold">{t("rules.topics")}</legend>
+            <ul className="mt-2 flex flex-col">
+              {AUTOPILOT_TOPICS.map((topic) => (
+                <li key={topic}>
+                  <label className="flex items-center gap-2.5 py-1.5 text-sm pointer-coarse:min-h-11">
+                    <input
+                      type="checkbox"
+                      className={box}
+                      checked={rules.topics.includes(topic)}
+                      onChange={() => toggle(topic)}
+                      data-testid={`topic-${topic}`}
+                    />
+                    <span className="min-w-0 flex-1">{t(`topics.${topic}`)}</span>
+                    <span
+                      className={
+                        covered[topic] === listings
+                          ? "text-xs text-muted"
+                          : "text-xs text-warning-soft-foreground"
+                      }
+                    >
+                      {coverage(topic)}
+                    </span>
+                  </label>
+                  {isOffered(topic) && covered[topic] === 0 ? (
+                    <Link
+                      href={OFFERS_HREF}
+                      className="ms-7 -mt-1 mb-1 inline-block text-xs font-semibold text-accent hover:underline"
+                    >
+                      {t("rules.offer")}
+                    </Link>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </fieldset>
 
-        <fieldset className="flex flex-col gap-2.5">
-          <legend className="mb-2 text-sm font-semibold">{t("rules.trouble")}</legend>
-          {flag("acknowledge")}
-          {flag("openIssues")}
-        </fieldset>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-semibold">{t("rules.hours")}</legend>
+            <label className="flex items-center gap-2.5 text-sm">
+              <input
+                type="radio"
+                name="hours"
+                className="size-4.5 accent-accent"
+                checked={rules.hours === null}
+                onChange={() => set({ hours: null })}
+              />
+              {t("rules.always")}
+            </label>
+            <label className="flex items-center gap-2.5 text-sm">
+              <input
+                type="radio"
+                name="hours"
+                className="size-4.5 accent-accent"
+                checked={rules.hours !== null}
+                onChange={() => set({ hours: { from: "20:00", to: "08:00" } })}
+                data-testid="rule-hours"
+              />
+              {t("rules.only")}
+            </label>
+            {rules.hours ? (
+              <div className="flex items-center gap-2.5 ps-7 text-sm">
+                <Input
+                  type="time"
+                  required
+                  aria-label={t("rules.from")}
+                  value={rules.hours.from}
+                  onChange={(e) =>
+                    set({ hours: { to: "08:00", ...rules.hours, from: e.target.value } })
+                  }
+                  className="w-32"
+                />
+                {t("rules.and")}
+                <Input
+                  type="time"
+                  required
+                  aria-label={t("rules.to")}
+                  value={rules.hours.to}
+                  onChange={(e) =>
+                    set({ hours: { from: "20:00", ...rules.hours, to: e.target.value } })
+                  }
+                  className="w-32"
+                />
+              </div>
+            ) : null}
+            <p className="text-xs text-muted">{t("rules.hoursNote")}</p>
+          </fieldset>
 
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">{t("rules.language")}</legend>
-          {flag("otherLanguage")}
-        </fieldset>
+          <Select
+            label={t("rules.wait")}
+            description={t("rules.waitNote")}
+            value={String(rules.waitMinutes)}
+            onChange={(v) => set({ waitMinutes: Number(v) })}
+            testId="rule-wait"
+          >
+            {[...new Set([...WAITS, settings.waitMinutes])]
+              .sort((a, b) => a - b)
+              .map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {t("rules.waitOption", { minutes })}
+                </option>
+              ))}
+          </Select>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="autopilot-signature">{t("rules.signature")}</Label>
-          <Input
-            id="autopilot-signature"
-            value={rules.signature}
-            maxLength={200}
-            onChange={(e) => set({ signature: e.target.value })}
-            aria-describedby="autopilot-signature-hint"
-          />
-          <p id="autopilot-signature-hint" className="text-xs text-muted">
-            {t("rules.signatureHint")}
-          </p>
-          {rules.signature === "" ? (
-            <p className="text-xs text-muted">
-              “{t("rules.signatureExample")}”{" "}
-              <button
-                type="button"
-                className="font-semibold text-accent hover:underline"
-                onClick={() => set({ signature: t("rules.signatureExample") })}
-              >
-                {t("rules.useExample")}
-              </button>
+          <fieldset className="flex flex-col gap-2.5">
+            <legend className="mb-2 text-sm font-semibold">{t("rules.trouble")}</legend>
+            {flag("acknowledge")}
+            {flag("openIssues")}
+          </fieldset>
+
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">{t("rules.language")}</legend>
+            {flag("otherLanguage")}
+          </fieldset>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="autopilot-signature">{t("rules.signature")}</Label>
+            <Input
+              id="autopilot-signature"
+              value={rules.signature}
+              maxLength={200}
+              onChange={(e) => set({ signature: e.target.value })}
+              aria-describedby="autopilot-signature-hint"
+            />
+            <p id="autopilot-signature-hint" className="text-xs text-muted">
+              {t("rules.signatureHint")}
             </p>
-          ) : null}
-        </div>
+            {rules.signature === "" ? (
+              <p className="text-xs text-muted">
+                “{t("rules.signatureExample")}”{" "}
+                <button
+                  type="button"
+                  className="font-semibold text-accent hover:underline"
+                  onClick={() => set({ signature: t("rules.signatureExample") })}
+                >
+                  {t("rules.useExample")}
+                </button>
+              </p>
+            ) : null}
+          </div>
 
-        {note === "failed" ? <Alert>{t("failed")}</Alert> : null}
-        <div className="flex items-center gap-3">
-          <Button type="submit" disabled={busy} data-testid="save-rules">
-            {busy ? t("rules.saving") : t("rules.save")}
-          </Button>
-          {note === "saved" ? (
-            <span className="text-sm font-semibold text-success-soft-foreground">{t("saved")}</span>
-          ) : null}
-        </div>
-      </form>
+          {note === "failed" ? <Alert>{t("failed")}</Alert> : null}
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={busy} data-testid="save-rules">
+              {busy ? t("rules.saving") : t("rules.save")}
+            </Button>
+            {note === "saved" ? (
+              <span className="text-sm font-semibold text-success-soft-foreground">
+                {t("saved")}
+              </span>
+            ) : null}
+          </div>
+        </form>
+      </ReadOnly>
     </Card>
   );
 }

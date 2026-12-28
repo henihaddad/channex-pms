@@ -163,6 +163,54 @@
   }
 }
 
+/* A form that this role reads and does not change (components/doors.tsx). Its values are what
+   there is to read, so they keep their full strength, on the grey of something that is no field;
+   a text shows all of its lines, because nobody can scroll in a closed one with the keyboard. */
+.read-only
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):disabled {
+  border-color: var(--border);
+  background-color: var(--surface-secondary);
+  color: var(--foreground);
+  -webkit-text-fill-color: var(--foreground);
+  opacity: 1;
+  cursor: default;
+}
+.read-only textarea:disabled {
+  field-sizing: content;
+  resize: none;
+}
+/* a mark that is drawn by the words next to it, as in a row of choices, stays out of sight */
+.read-only :is([type="checkbox"], [type="radio"]):disabled:not(.sr-only, .opacity-0) {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  appearance: none;
+  border: 1px solid var(--border-control);
+  border-radius: 0.375rem;
+}
+.read-only [type="radio"]:disabled:not(.sr-only, .opacity-0) {
+  border-radius: 50%;
+}
+.read-only
+  :is([type="checkbox"], [type="radio"]):disabled:checked:not(.sr-only, .opacity-0)::before {
+  width: 0.65rem;
+  height: 0.65rem;
+  background: var(--foreground);
+  content: "";
+  clip-path: polygon(14% 44%, 0 61%, 42% 96%, 100% 20%, 84% 6%, 39% 64%);
+}
+.read-only [type="radio"]:disabled:checked:not(.sr-only, .opacity-0)::before {
+  clip-path: circle(40%);
+}
+@media (forced-colors: active) {
+  .read-only
+    :is([type="checkbox"], [type="radio"]):disabled:checked:not(.sr-only, .opacity-0)::before {
+    background: CanvasText;
+  }
+}
+
 /* The brand's one device: the mint-to-sky gradient of the mark. */
 @utility bridge-rail {
   background: linear-gradient(90deg, #34d399, #22d3ee);

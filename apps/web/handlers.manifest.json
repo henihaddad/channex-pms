@@ -1469,6 +1469,13 @@
   },
   {
     "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombinedForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
     "export": "loadCombinedListings",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1826,7 +1833,7 @@
     "export": "leaveAsIsAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
+    "permission": "booking:read",
     "scope": "organization"
   },
   {

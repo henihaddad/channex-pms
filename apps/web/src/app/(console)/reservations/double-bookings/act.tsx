@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import type { Permission } from "@pms/authz";
+import { useMay } from "@/components/doors";
 import { ConfirmSubmit, FieldError, SubmitButton } from "@/components/ui";
 import type { ButtonVariant } from "@/components/ui/button";
 import {
@@ -21,6 +23,15 @@ const ACTS = {
   leave: leaveAsIsAction,
   end: endHereAction,
   write: writeToGuestAction,
+};
+/** What each step asks for; a step that somebody may not take is not offered to them. */
+const RIGHT: Record<keyof typeof ACTS, Permission> = {
+  keep: "block:manage",
+  letGo: "block:manage",
+  same: "booking:modify",
+  leave: "booking:read",
+  end: "booking:cancel",
+  write: "message:send",
 };
 type Acts = {
   [K in keyof typeof ACTS]: { act: K; input: Parameters<(typeof ACTS)[K]>[0] };
@@ -47,6 +58,7 @@ export function Act({
 }) {
   const t = useTranslations("doubleBookings.errors");
   const [problem, setProblem] = useState<string | null>(null);
+  const may = useMay();
   const run = async () => {
     setProblem(null);
     // the pair was checked by the type above; a lookup by key loses that
@@ -59,6 +71,7 @@ export function Act({
       setProblem(t("other"));
     }
   };
+  if (!may(RIGHT[what.act])) return null;
   return (
     <form action={run} className="flex flex-col items-start gap-1">
       {confirm ? (

@@ -9,6 +9,7 @@ import {
   isTimeZone,
   NEW_BRIEF,
   nextBrief,
+  PUT_RIGHT_BY,
   type Brief,
   type BriefSetting,
 } from "./index.js";
@@ -151,5 +152,14 @@ describe("the clock of a place", () => {
     expect(isTimeZone("UTC")).toBe(true);
     expect(isTimeZone("Europe/Nowhere")).toBe(false);
     expect(isTimeZone("")).toBe(false);
+  });
+});
+
+describe("who is asked to put a thing right (DAY-4)", () => {
+  it("names a right that changes something, for every kind of thing that waits", () => {
+    for (const rights of Object.values(PUT_RIGHT_BY)) {
+      expect(rights.length).toBeGreaterThan(0);
+      expect(rights.filter((right) => right.endsWith(":read"))).toEqual([]);
+    }
   });
 });

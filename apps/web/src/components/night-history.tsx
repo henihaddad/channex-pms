@@ -10,6 +10,7 @@ import Link from "./link";
 import { nightRange } from "./opportunity-text";
 import { changeLines, lineText, whoText, type Say } from "./price-history-text";
 import { announce, buttonClasses } from "./ui";
+import { useMay } from "@/components/doors";
 
 /** The night somebody asked about, with the names that are known before the history is. */
 export interface HistoryOf {
@@ -59,6 +60,7 @@ export function NightHistory({
   const t = useTranslations("priceHistory");
   const say = t as unknown as Say;
   const locale = useLocale();
+  const edits = useMay()("ari:update_rate");
   const dialog = useRef<HTMLDialogElement>(null);
   const asked = useRef("");
   const [night, setNight] = useState(of.night);
@@ -304,7 +306,7 @@ export function NightHistory({
                           })}
                         </p>
                       ) : null}
-                      {c.canPutBack ? (
+                      {c.canPutBack && edits ? (
                         <button
                           type="button"
                           disabled={busy !== null}

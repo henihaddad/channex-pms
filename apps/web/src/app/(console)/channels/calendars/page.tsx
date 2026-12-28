@@ -5,6 +5,7 @@ import {
   problemText,
   type SayLinks,
 } from "@/components/calendar-link-text";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, Card, cn, EmptyState, LinkButton, PageHeader, SubmitButton } from "@/components/ui";
 import type { CalendarLinkView } from "@/server/calendar-links";
@@ -43,7 +44,11 @@ export default async function CalendarLinksPage() {
       {view.doubleBookings > 0 ? (
         <Alert live={false} title={t("double.title", { n: view.doubleBookings })}>
           {t("double.body")}{" "}
-          <Link href="/reservations/double-bookings" className="font-semibold underline">
+          <Link
+            href="/reservations/double-bookings"
+            closed="gone"
+            className="font-semibold underline"
+          >
             {t("double.open")}
           </Link>
         </Alert>
@@ -153,18 +158,20 @@ async function Row({ link: l }: { link: CalendarLinkView }) {
           </Link>
         ) : null}
       </Side>
-      <form action={checkCalendarAction} className="lg:justify-self-end">
-        <input type="hidden" name="linkId" value={l.id} />
-        <input type="hidden" name="propertyId" value={l.propertyId} />
-        <SubmitButton
-          size="sm"
-          variant="secondary"
-          pendingLabel={t("checking")}
-          testId="check-calendar"
-        >
-          {t("check")}
-        </SubmitButton>
-      </form>
+      <May do="channel:update_settings">
+        <form action={checkCalendarAction} className="lg:justify-self-end">
+          <input type="hidden" name="linkId" value={l.id} />
+          <input type="hidden" name="propertyId" value={l.propertyId} />
+          <SubmitButton
+            size="sm"
+            variant="secondary"
+            pendingLabel={t("checking")}
+            testId="check-calendar"
+          >
+            {t("check")}
+          </SubmitButton>
+        </form>
+      </May>
     </li>
   );
 }

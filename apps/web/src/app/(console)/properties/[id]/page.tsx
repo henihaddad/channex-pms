@@ -1,3 +1,4 @@
+import { ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { cache, type ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -156,7 +157,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               t={t}
               more={leads("/properties/import") ? "/properties/import" : null}
             />
-            <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {/* who comes next is only for whoever may read a booking: the others share the row */}
+            <div className="mt-4 grid grid-cols-2 gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
               <Kpis o={o} currency={d.property.currency} t={t} locale={locale} />
             </div>
           </Card>
@@ -214,13 +216,13 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           </Card>
 
           <Card id="settings" title={t("detail.details")} className="scroll-mt-24">
-            <form
-              action={updateDetailsAction}
-              className="grid gap-3 sm:grid-cols-2"
-              data-testid="details-form"
-            >
-              {/* whoever may only look reads the same fields, and has nothing to save */}
-              <fieldset disabled={!mayEdit} className="contents">
+            {/* whoever may only look reads the same fields, and has nothing to save */}
+            <ReadOnly unless="property:update">
+              <form
+                action={updateDetailsAction}
+                className="grid gap-3 sm:grid-cols-2"
+                data-testid="details-form"
+              >
                 <input type="hidden" name="propertyId" value={d.property.id} />
                 <Field label={t("detail.name")} name="title" defaultValue={d.property.title} />
                 <Select
@@ -295,8 +297,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                     </Button>
                   </div>
                 ) : null}
-              </fieldset>
-            </form>
+              </form>
+            </ReadOnly>
           </Card>
 
           <details

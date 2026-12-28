@@ -2,6 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { ReadOnly, useMay } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, announce, Card } from "@/components/ui";
 import type { CheckInMessages } from "@/server/check-in-setup";
@@ -29,6 +30,7 @@ export function AutoMessages({
   const t = useTranslations("checkInSetup.messages");
   const [failed, setFailed] = useState(false);
   const [busy, start] = useTransition();
+  const edits = useMay()("automation:manage");
   const [on, flip] = useOptimistic(
     { invite: messages.invite?.on === true, remind: messages.remind?.on === true },
     (now, x: { which: Which; on: boolean }) => ({ ...now, [x.which]: x.on }),
@@ -50,33 +52,41 @@ export function AutoMessages({
     >
       {failed ? <Alert>{t("failed")}</Alert> : null}
       <div className="flex flex-col gap-3">
-        {(["invite", "remind"] as const).map((which) => (
-          <label key={which} className="flex items-start gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              checked={on[which]}
-              disabled={busy || (!asks && !on[which])}
-              onChange={(e) => set(which, e.target.checked)}
-              data-testid={`tell-${which}`}
-              className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
-            />
-            <span>
-              <span className="block font-semibold">{t(`${which}.name`)}</span>
-              <span className="block text-xs leading-relaxed text-muted">
-                {t(`${which}.when`, {
-                  days: messages[which]?.days ?? PLAN[which].days,
-                  at: messages[which]?.at ?? PLAN[which].at,
-                })}
+        <ReadOnly unless="automation:manage" quiet>
+          {(["invite", "remind"] as const).map((which) => (
+            <label key={which} className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={on[which]}
+                disabled={busy || (!asks && !on[which])}
+                onChange={(e) => set(which, e.target.checked)}
+                data-testid={`tell-${which}`}
+                className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
+              />
+              <span>
+                <span className="block font-semibold">{t(`${which}.name`)}</span>
+                <span className="block text-xs leading-relaxed text-muted">
+                  {t(`${which}.when`, {
+                    days: messages[which]?.days ?? PLAN[which].days,
+                    at: messages[which]?.at ?? PLAN[which].at,
+                  })}
+                </span>
               </span>
-            </span>
-          </label>
-        ))}
+            </label>
+          ))}
+        </ReadOnly>
       </div>
       <p className="text-xs text-muted">
         {t("late")}{" "}
-        <Link href="/inbox/automation" className="font-semibold text-accent hover:underline">
-          {t("change")}
-        </Link>
+        {edits ? (
+          <Link
+            href="/inbox/automation"
+            closed="gone"
+            className="font-semibold text-accent hover:underline"
+          >
+            {t("change")}
+          </Link>
+        ) : null}
       </p>
     </Card>
   );

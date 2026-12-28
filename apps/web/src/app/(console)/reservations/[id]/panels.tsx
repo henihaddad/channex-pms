@@ -10,6 +10,7 @@ import {
   revealInstrument,
   type ChangeDatesState,
 } from "../reservations.actions";
+import { useMay } from "@/components/doors";
 import { Alert, Button, DateInput, Select, SubmitButton } from "@/components/ui";
 import { dayClock, money } from "@/lib/format";
 
@@ -94,6 +95,7 @@ export function DoorCodeTile({
   const [issued, setIssued] = useState<{ value: string; validity: string } | null>(null);
   const [type, setType] = useState("door_code");
   const [pending, start] = useTransition();
+  const may = useMay();
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-4">
       <span className="text-xs font-semibold text-muted">{labels.title}</span>
@@ -115,6 +117,10 @@ export function DoorCodeTile({
               data-testid="revealed-code"
             >
               {shown}
+            </strong>
+          ) : !may("access_credential:read") ? (
+            <strong className="font-display text-2xl font-bold tracking-tight">
+              {credential.valueMasked}
             </strong>
           ) : (
             <button
@@ -139,7 +145,7 @@ export function DoorCodeTile({
       ) : (
         <>
           <strong className="font-display text-lg font-bold text-muted">{labels.notIssued}</strong>
-          {status !== "cancelled" ? (
+          {status !== "cancelled" && may("access_credential:issue") ? (
             <div className="mt-1 flex flex-col items-start gap-1.5">
               <Button
                 size="sm"
@@ -217,10 +223,11 @@ export function GuestContact({
     phone: string | null;
   } | null>(null);
   const [pending, start] = useTransition();
+  const may = useMay()("booking:read_pii");
   const value = (v: string | null | undefined, has: boolean) =>
     pii ? (v ?? labels.none) : has ? labels.onFile : labels.none;
   const reveal =
-    !pii && (hasEmail || hasPhone) ? (
+    may && !pii && (hasEmail || hasPhone) ? (
       <button
         type="button"
         className="ms-2 text-xs font-semibold text-accent underline"

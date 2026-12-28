@@ -1,3 +1,4 @@
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -226,34 +227,36 @@ export default async function ReviewsPage({
                     {r.response.body}
                   </p>
                 ) : r.canRespond && r.responseState !== "expired" ? (
-                  <form
-                    action={respondReviewAction}
-                    className="flex flex-col gap-2 rounded-xl border border-accent/30 bg-selected p-3"
-                  >
-                    <input type="hidden" name="reviewId" value={r.id} />
-                    <input type="hidden" name="propertyId" value={r.propertyId} />
-                    <label
-                      htmlFor={`review-reply-${r.id}`}
-                      className="text-xs font-semibold text-accent-soft-foreground"
+                  <May do="review:respond">
+                    <form
+                      action={respondReviewAction}
+                      className="flex flex-col gap-2 rounded-xl border border-accent/30 bg-selected p-3"
                     >
-                      {tr("draftTitle")}
-                    </label>
-                    <Textarea
-                      id={`review-reply-${r.id}`}
-                      name="body"
-                      required
-                      rows={3}
-                      defaultValue={tr(r.rating >= 8 ? "draftGood" : "draftBad", {
-                        name: first,
-                        property: r.propertyTitle,
-                      })}
-                    />
-                    <div>
-                      <SubmitButton size="sm" variant="primary" testId="respond-review">
-                        {tr("post", { channel })}
-                      </SubmitButton>
-                    </div>
-                  </form>
+                      <input type="hidden" name="reviewId" value={r.id} />
+                      <input type="hidden" name="propertyId" value={r.propertyId} />
+                      <label
+                        htmlFor={`review-reply-${r.id}`}
+                        className="text-xs font-semibold text-accent-soft-foreground"
+                      >
+                        {tr("draftTitle")}
+                      </label>
+                      <Textarea
+                        id={`review-reply-${r.id}`}
+                        name="body"
+                        required
+                        rows={3}
+                        defaultValue={tr(r.rating >= 8 ? "draftGood" : "draftBad", {
+                          name: first,
+                          property: r.propertyTitle,
+                        })}
+                      />
+                      <div>
+                        <SubmitButton size="sm" variant="primary" testId="respond-review">
+                          {tr("post", { channel })}
+                        </SubmitButton>
+                      </div>
+                    </form>
+                  </May>
                 ) : r.responseState !== "expired" ? (
                   <p className="text-xs text-muted">{t("noResponseSupport", { channel })}</p>
                 ) : null}
@@ -274,61 +277,63 @@ export default async function ReviewsPage({
                       {r.guestReview.isRecommended ? ` · ${t("recommended")}` : ""}
                     </p>
                   ) : (
-                    <details className="rounded-xl border border-border" open={r.hidden}>
-                      <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-muted select-none">
-                        {tr("reviewGuest")}
-                      </summary>
-                      <form
-                        action={reviewGuestAction}
-                        className="flex flex-wrap items-end gap-2 border-t border-border p-3 text-xs"
-                        data-testid="guest-review-form"
-                      >
-                        <input type="hidden" name="reviewId" value={r.id} />
-                        <input type="hidden" name="propertyId" value={r.propertyId} />
-                        <span className="w-full text-muted">{t("reviewTheGuest")}</span>
-                        {(["cleanliness", "respect_house_rules", "communication"] as const).map(
-                          (c) => (
-                            <label key={c} className="flex items-center gap-1">
-                              {t(`guestReviewCategories.${c}`)}
-                              <Select
-                                name={c}
-                                size="sm"
-                                defaultValue="5"
-                                aria-label={t(`guestReviewCategories.${c}`)}
-                              >
-                                {[5, 4, 3, 2, 1].map((n) => (
-                                  <option key={n} value={n}>
-                                    {n}
-                                  </option>
-                                ))}
-                              </Select>
-                            </label>
-                          ),
-                        )}
-                        <label className="flex items-center gap-1">
-                          <input type="checkbox" name="isRecommended" value="1" defaultChecked />
-                          {t("recommendGuest")}
-                        </label>
-                        <Textarea
-                          name="publicReview"
-                          required
-                          rows={2}
-                          placeholder={t("publicReviewPlaceholder")}
-                          aria-label={t("yourGuestReview")}
-                          className="w-full"
-                          data-testid="guest-review-public"
-                        />
-                        <Input
-                          name="privateReview"
-                          placeholder={t("privateReviewPlaceholder")}
-                          aria-label={t("privateReviewPlaceholder")}
-                          className="w-full"
-                        />
-                        <SubmitButton size="sm" variant="secondary" testId="submit-guest-review">
-                          {t("sendGuestReview")}
-                        </SubmitButton>
-                      </form>
-                    </details>
+                    <May do="review:respond">
+                      <details className="rounded-xl border border-border" open={r.hidden}>
+                        <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-muted select-none">
+                          {tr("reviewGuest")}
+                        </summary>
+                        <form
+                          action={reviewGuestAction}
+                          className="flex flex-wrap items-end gap-2 border-t border-border p-3 text-xs"
+                          data-testid="guest-review-form"
+                        >
+                          <input type="hidden" name="reviewId" value={r.id} />
+                          <input type="hidden" name="propertyId" value={r.propertyId} />
+                          <span className="w-full text-muted">{t("reviewTheGuest")}</span>
+                          {(["cleanliness", "respect_house_rules", "communication"] as const).map(
+                            (c) => (
+                              <label key={c} className="flex items-center gap-1">
+                                {t(`guestReviewCategories.${c}`)}
+                                <Select
+                                  name={c}
+                                  size="sm"
+                                  defaultValue="5"
+                                  aria-label={t(`guestReviewCategories.${c}`)}
+                                >
+                                  {[5, 4, 3, 2, 1].map((n) => (
+                                    <option key={n} value={n}>
+                                      {n}
+                                    </option>
+                                  ))}
+                                </Select>
+                              </label>
+                            ),
+                          )}
+                          <label className="flex items-center gap-1">
+                            <input type="checkbox" name="isRecommended" value="1" defaultChecked />
+                            {t("recommendGuest")}
+                          </label>
+                          <Textarea
+                            name="publicReview"
+                            required
+                            rows={2}
+                            placeholder={t("publicReviewPlaceholder")}
+                            aria-label={t("yourGuestReview")}
+                            className="w-full"
+                            data-testid="guest-review-public"
+                          />
+                          <Input
+                            name="privateReview"
+                            placeholder={t("privateReviewPlaceholder")}
+                            aria-label={t("privateReviewPlaceholder")}
+                            className="w-full"
+                          />
+                          <SubmitButton size="sm" variant="secondary" testId="submit-guest-review">
+                            {t("sendGuestReview")}
+                          </SubmitButton>
+                        </form>
+                      </details>
+                    </May>
                   )
                 ) : null}
               </Card>
@@ -355,7 +360,7 @@ export default async function ReviewsPage({
             ) : (
               <p className="mt-3 text-sm text-muted">{tr("requestsNone")}</p>
             )}
-            <div className="mt-3">
+            <div className="mt-3 empty:hidden">
               <LinkButton
                 href={
                   afterRule

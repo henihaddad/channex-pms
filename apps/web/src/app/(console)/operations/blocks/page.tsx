@@ -140,6 +140,7 @@ export default async function BlocksPage() {
               {t("fromCalendars", { n: elsewhere })}{" "}
               <Link
                 href="/channels/calendars"
+                closed="gone"
                 className="font-semibold text-accent hover:underline"
               >
                 {t("seeCalendars")}

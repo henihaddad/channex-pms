@@ -11,6 +11,7 @@ import {
 } from "@/components/calendar-link-text";
 import { CalendarNightsList } from "@/components/calendar-nights";
 import { CopyField } from "@/components/copy-field";
+import { May, ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import {
   Alert,
@@ -75,12 +76,18 @@ export default async function CalendarLinkDetails({
           </span>
         }
         actions={
-          <form action={checkCalendarAction}>
-            <Ids link={link} />
-            <SubmitButton variant="secondary" pendingLabel={t("checking")} testId="check-calendar">
-              {t("check")}
-            </SubmitButton>
-          </form>
+          <May do="channel:update_settings">
+            <form action={checkCalendarAction}>
+              <Ids link={link} />
+              <SubmitButton
+                variant="secondary"
+                pendingLabel={t("checking")}
+                testId="check-calendar"
+              >
+                {t("check")}
+              </SubmitButton>
+            </form>
+          </May>
         }
       />
       {sp.new && !link.fetchedAt ? (
@@ -117,7 +124,11 @@ async function Trouble({ link }: { link: CalendarLinkView }) {
     <>
       {link.ahead.clashes > 0 ? (
         <Alert live={false} title={t("clash.title", { n: link.ahead.clashes, site })}>
-          <Link href="/reservations/double-bookings" className="font-semibold underline">
+          <Link
+            href="/reservations/double-bookings"
+            closed="gone"
+            className="font-semibold underline"
+          >
             {t("clash.open")}
           </Link>
         </Alert>
@@ -131,6 +142,7 @@ async function Trouble({ link }: { link: CalendarLinkView }) {
           </p>
           <Link
             href={`/channels/calendars/new?link=${link.id}`}
+            closed="gone"
             className="mt-1 inline-block font-semibold underline"
           >
             {t("failing.address")}
@@ -145,18 +157,20 @@ async function Trouble({ link }: { link: CalendarLinkView }) {
           data-testid="link-empty"
         >
           <p>{t("empty.body", { site })}</p>
-          <form action={checkCalendarAction} className="mt-2">
-            <Ids link={link} />
-            <input type="hidden" name="believeEmpty" value="yes" />
-            <SubmitButton
-              size="sm"
-              variant="secondary"
-              pendingLabel={t("empty.believing")}
-              testId="believe-empty"
-            >
-              {t("empty.believe")}
-            </SubmitButton>
-          </form>
+          <May do="channel:update_settings">
+            <form action={checkCalendarAction} className="mt-2">
+              <Ids link={link} />
+              <input type="hidden" name="believeEmpty" value="yes" />
+              <SubmitButton
+                size="sm"
+                variant="secondary"
+                pendingLabel={t("empty.believing")}
+                testId="believe-empty"
+              >
+                {t("empty.believe")}
+              </SubmitButton>
+            </form>
+          </May>
         </Alert>
       ) : null}
       {link.standing === "paused" ? (
@@ -192,17 +206,19 @@ async function From({ page: { link, everyMinutes } }: { page: CalendarLinkPage }
       {link.tellsApart === false ? (
         <p className="text-sm">{t("from.sameWords", { site })}</p>
       ) : (
-        <TakeClosed
-          linkId={link.id}
-          propertyId={link.propertyId}
-          on={link.takeClosed}
-          labels={{
-            label: t("from.takeClosed", { site }),
-            hint: t("from.takeClosedHint"),
-            saved: t("from.saved"),
-            failed: t("from.notSaved"),
-          }}
-        />
+        <ReadOnly unless="channel:update_settings">
+          <TakeClosed
+            linkId={link.id}
+            propertyId={link.propertyId}
+            on={link.takeClosed}
+            labels={{
+              label: t("from.takeClosed", { site }),
+              hint: t("from.takeClosedHint"),
+              saved: t("from.saved"),
+              failed: t("from.notSaved"),
+            }}
+          />
+        </ReadOnly>
       )}
       {left.length > 0 ? (
         <div className="text-sm text-muted">
@@ -215,13 +231,15 @@ async function From({ page: { link, everyMinutes } }: { page: CalendarLinkPage }
         </div>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <form action={pauseCalendarAction}>
-          <Ids link={link} />
-          <input type="hidden" name="paused" value={paused ? "no" : "yes"} />
-          <SubmitButton size="sm" variant="secondary" testId="pause-calendar">
-            {t(paused ? "from.resume" : "from.pause")}
-          </SubmitButton>
-        </form>
+        <May do="channel:update_settings">
+          <form action={pauseCalendarAction}>
+            <Ids link={link} />
+            <input type="hidden" name="paused" value={paused ? "no" : "yes"} />
+            <SubmitButton size="sm" variant="secondary" testId="pause-calendar">
+              {t(paused ? "from.resume" : "from.pause")}
+            </SubmitButton>
+          </form>
+        </May>
         <LinkButton size="sm" href={`/channels/calendars/new?link=${link.id}`}>
           {t("from.changeAddress")}
         </LinkButton>
@@ -306,19 +324,21 @@ async function Remove({ link }: { link: CalendarLinkView }) {
   const t = await getTranslations("calendarLinks");
   const site = link.name;
   return (
-    <Card title={t("remove.title")} description={t("remove.body", { site })}>
-      <form action={removeCalendarAction}>
-        <Ids link={link} />
-        <ConfirmSubmit
-          title={t("remove.ask", { site })}
-          body={t("remove.askBody", { site })}
-          confirmLabel={t("remove.confirm")}
-          cancelLabel={t("remove.cancel")}
-          testId="remove-calendar"
-        >
-          {t("remove.button")}
-        </ConfirmSubmit>
-      </form>
-    </Card>
+    <May do="channel:delete">
+      <Card title={t("remove.title")} description={t("remove.body", { site })}>
+        <form action={removeCalendarAction}>
+          <Ids link={link} />
+          <ConfirmSubmit
+            title={t("remove.ask", { site })}
+            body={t("remove.askBody", { site })}
+            confirmLabel={t("remove.confirm")}
+            cancelLabel={t("remove.cancel")}
+            testId="remove-calendar"
+          >
+            {t("remove.button")}
+          </ConfirmSubmit>
+        </form>
+      </Card>
+    </May>
   );
 }

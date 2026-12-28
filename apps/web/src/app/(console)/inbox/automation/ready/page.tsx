@@ -3,6 +3,7 @@ import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { AUTOPILOT_LANGUAGES } from "@pms/core";
 import { languageName } from "@/components/autopilot-text";
 import { ruleMoment, type SayInbox } from "@/components/automation-text";
+import { May } from "@/components/doors";
 import { FilledText } from "@/components/filled-text";
 import Link from "@/components/link";
 import type { SayWords } from "@/components/message-words";
@@ -109,13 +110,15 @@ export default async function ReadyMessagesPage({
                       })}
                     </span>
                     {m.rule ? (
-                      <Link
-                        href={`/inbox/automation?rule=${m.rule.id}`}
-                        className="font-semibold text-accent hover:underline"
-                        aria-label={t("changeNamed", { name: t(`names.${m.key}`) })}
-                      >
-                        {t("change")}
-                      </Link>
+                      <May do="automation:manage">
+                        <Link
+                          href={`/inbox/automation?rule=${m.rule.id}`}
+                          className="font-semibold text-accent hover:underline"
+                          aria-label={t("changeNamed", { name: t(`names.${m.key}`) })}
+                        >
+                          {t("change")}
+                        </Link>
+                      </May>
                     ) : null}
                   </p>
                 </div>
@@ -144,13 +147,15 @@ export default async function ReadyMessagesPage({
                 <Chip color={o.message?.on ? "success" : "default"}>
                   {t(o.message?.on ? "on" : "off")}
                 </Chip>
-                <LinkButton
-                  href={o.href}
-                  size="sm"
-                  aria-label={t("others.openNamed", { name: t(`others.${o.key}.name`) })}
-                >
-                  {t("others.open")}
-                </LinkButton>
+                <May do="automation:manage">
+                  <LinkButton
+                    href={o.href}
+                    size="sm"
+                    aria-label={t("others.openNamed", { name: t(`others.${o.key}.name`) })}
+                  >
+                    {t("others.open")}
+                  </LinkButton>
+                </May>
               </li>
             ))}
           </ul>

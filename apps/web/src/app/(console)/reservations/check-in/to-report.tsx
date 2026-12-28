@@ -6,6 +6,7 @@ import { dayIn } from "@pms/core";
 import { AskCheckIn } from "@/components/ask-check-in";
 import { AUTHORITY_PAGES, dueText, whenText, type SayDesk } from "@/components/check-in-desk-text";
 import { AUTHORITY_NAMES } from "@/components/check-in-text";
+import { May, useMay } from "@/components/doors";
 import Link from "@/components/link";
 import { MissingGuests } from "@/components/missing-guests";
 import { Alert, AnchorButton, announce, Button, Card, Chip, cn, LinkButton } from "@/components/ui";
@@ -189,16 +190,18 @@ function Unit({ unit, now }: { unit: DeskUnit; now: string }) {
               </span>
             </li>
             <li>
-              <Button
-                size="sm"
-                variant={downloaded ? "primary" : "secondary"}
-                disabled={busy}
-                aria-busy={busy || undefined}
-                onClick={() => mark(inFile)}
-                data-testid="mark-sent"
-              >
-                3. {t("mark")}
-              </Button>
+              <May do="booking:modify">
+                <Button
+                  size="sm"
+                  variant={downloaded ? "primary" : "secondary"}
+                  disabled={busy}
+                  aria-busy={busy || undefined}
+                  onClick={() => mark(inFile)}
+                  data-testid="mark-sent"
+                >
+                  3. {t("mark")}
+                </Button>
+              </May>
             </li>
           </ol>
           {downloaded ? <p className="text-xs text-muted">{t("afterDownload")}</p> : null}
@@ -278,9 +281,10 @@ function Row({
   const say = useTranslations("checkInDesk") as unknown as SayDesk;
   const locale = useLocale();
   const sheet = `/print/check-in/${s.bookingId}?listing=${s.propertyId}`;
+  const may = useMay()("booking:modify");
   const ready = s.missing.length === 0;
   // whoever types a stay in on the authority's own page, or has the signed form in the drawer
-  const markable = ready && ["open", "late", "changed", "form"].includes(s.state);
+  const markable = may && ready && ["open", "late", "changed", "form"].includes(s.state);
   return (
     <li
       className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-border py-3 text-sm first:border-t-0"
@@ -369,7 +373,7 @@ function Row({
             {t(s.state === "form" ? "kept" : "mark")}
           </Button>
         ) : null}
-        {s.state === "filed" ? (
+        {may && s.state === "filed" ? (
           <Button
             variant="ghost"
             size="sm"

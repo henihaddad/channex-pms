@@ -1,3 +1,4 @@
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { TaskRow } from "@pms/db";
@@ -103,39 +104,43 @@ export default async function OperationsPage({
   };
 
   const inspectForm = (x: TaskRow) => (
-    <form action={taskStateAction} className="mt-2">
-      <input type="hidden" name="taskId" value={x.id} />
-      <input type="hidden" name="state" value="inspected" />
-      <SubmitButton variant="secondary" size="sm">
-        {t("inspect")}
-      </SubmitButton>
-    </form>
+    <May do="turnover:update">
+      <form action={taskStateAction} className="mt-2">
+        <input type="hidden" name="taskId" value={x.id} />
+        <input type="hidden" name="state" value="inspected" />
+        <SubmitButton variant="secondary" size="sm">
+          {t("inspect")}
+        </SubmitButton>
+      </form>
+    </May>
   );
   const assignForm = (x: TaskRow) => (
-    <form
-      key={x.assigneeId ?? ""}
-      action={assignTaskAction}
-      className="mt-2 flex items-center gap-1"
-    >
-      <input type="hidden" name="taskId" value={x.id} />
-      <Select
-        name="assigneeId"
-        defaultValue={x.assigneeId ?? ""}
-        testId="assignee"
-        size="sm"
-        aria-label={tb("cleaner")}
+    <May do="turnover:assign">
+      <form
+        key={x.assigneeId ?? ""}
+        action={assignTaskAction}
+        className="mt-2 flex items-center gap-1"
       >
-        <option value="">{t("unassigned")}</option>
-        {w.people.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.id === session?.userId ? t("me") : p.name}
-          </option>
-        ))}
-      </Select>
-      <SubmitButton variant="secondary" size="sm">
-        {t("assign")}
-      </SubmitButton>
-    </form>
+        <input type="hidden" name="taskId" value={x.id} />
+        <Select
+          name="assigneeId"
+          defaultValue={x.assigneeId ?? ""}
+          testId="assignee"
+          size="sm"
+          aria-label={tb("cleaner")}
+        >
+          <option value="">{t("unassigned")}</option>
+          {w.people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.id === session?.userId ? t("me") : p.name}
+            </option>
+          ))}
+        </Select>
+        <SubmitButton variant="secondary" size="sm">
+          {t("assign")}
+        </SubmitButton>
+      </form>
+    </May>
   );
 
   const card = (x: TaskRow) => {
@@ -209,10 +214,12 @@ export default async function OperationsPage({
         ) : x.state === "inspected" ? null : !x.assigneeId ? (
           assignForm(x)
         ) : (
-          <details className="mt-1 text-xs text-muted">
-            <summary className="cursor-pointer hover:text-foreground">{tb("change")}</summary>
-            {assignForm(x)}
-          </details>
+          <May do="turnover:assign">
+            <details className="mt-1 text-xs text-muted">
+              <summary className="cursor-pointer hover:text-foreground">{tb("change")}</summary>
+              {assignForm(x)}
+            </details>
+          </May>
         )}
       </div>
     );
@@ -338,12 +345,14 @@ export default async function OperationsPage({
           <LinkButton href="/cleaner" variant="secondary" size="sm">
             {tb("cleanerPreview")}
           </LinkButton>
-          <form action={suggestRouteAction}>
-            <input type="hidden" name="date" value={from} />
-            <SubmitButton variant="secondary" size="sm">
-              {t("suggestRouting")}
-            </SubmitButton>
-          </form>
+          <May do="turnover:assign">
+            <form action={suggestRouteAction}>
+              <input type="hidden" name="date" value={from} />
+              <SubmitButton variant="secondary" size="sm">
+                {t("suggestRouting")}
+              </SubmitButton>
+            </form>
+          </May>
         </div>
       </div>
 
@@ -474,9 +483,11 @@ export default async function OperationsPage({
       <Card
         title={tb("issuesTitle")}
         actions={
-          <LinkButton href="/maintenance#report" size="sm" variant="secondary">
-            {tb("reportIssue")}
-          </LinkButton>
+          <May do="maintenance:create">
+            <LinkButton href="/maintenance#report" size="sm" variant="secondary">
+              {tb("reportIssue")}
+            </LinkButton>
+          </May>
         }
       >
         {w.issues.length === 0 ? (

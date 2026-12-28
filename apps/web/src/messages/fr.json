@@ -189,7 +189,8 @@
       "ar": "العربية",
       "es": "Español",
       "pt": "Português"
-    }
+    },
+    "readOnly": "Votre rôle permet de lire ceci, pas de le modifier."
   },
   "auth": {
     "signIn": "Se connecter",
@@ -1290,7 +1291,8 @@
       "saveNote": "Enregistrer garde remises, conseils de prix et limites de prix. Prix et limites de séjour s'appliquent avec leur propre aperçu ci-dessus.",
       "markupNothing": "rien d’ajouté",
       "markupGuest": "les voyageurs paient {shown} pour une nuit à {price}",
-      "markupOpen": "Modifier"
+      "markupOpen": "Modifier",
+      "availabilityNoteRead": "Lu sur les 90 prochaines nuits."
     },
     "whyPrice": "Pourquoi ce prix ?",
     "suggestPrice": "Suggérer un prix",
@@ -1308,7 +1310,9 @@
     "noStays": "Personne ne séjourne ici ce mois-ci.",
     "tipsMore": "{n, plural, one {et # autre} other {et # autres}}",
     "allStays": "{n, plural, one {Afficher le seul séjour du mois} other {Afficher les # séjours du mois}}",
-    "syncPast": "Cette nuit est passée"
+    "syncPast": "Cette nuit est passée",
+    "monthHintRead": "Touchez une ou plusieurs nuits pour voir le prix et les règles.",
+    "seasonsNone": "Pas encore de saisons."
   },
   "channels": {
     "title": "Canaux",
@@ -2630,7 +2634,8 @@
       "previewWaits": "L’accès attend que ce voyageur ait terminé son enregistrement en ligne. Le message part dès qu’il a fini.",
       "ready": "Messages prêts à l'emploi",
       "emptyTitle": "Personne ne reçoit encore de message automatique",
-      "empty": "Partez de huit messages déjà écrits, de la réservation à l'au revoir, ou ajoutez votre propre règle."
+      "empty": "Partez de huit messages déjà écrits, de la réservation à l'au revoir, ou ajoutez votre propre règle.",
+      "read": "Lire"
     },
     "rev": {
       "rating12": "Note · 12 mois",
@@ -4908,19 +4913,20 @@
     },
     "shape": {
       "title": "Saisons et jours de la semaine",
-      "lead": "Ce que vaut chaque mois et chaque nuit de la semaine par rapport à la base. Faites glisser une barre ou utilisez les flèches.",
+      "lead": "Ce que vaut chaque mois et chaque nuit de la semaine par rapport à la base.",
       "startFrom": "Partir de",
       "learned": "Vos réservations",
       "flat": "Pareil toute l'année",
       "beach": "Plage",
       "city": "Ville",
       "ski": "Ski",
-      "week": "Nuits de la semaine"
+      "week": "Nuits de la semaine",
+      "how": "Faites glisser une barre ou utilisez les flèches."
     },
     "events": {
       "title": "Événements et jours fériés",
       "lead": "Des nuits nommées, avec leur propre variation de prix et leur séjour minimum.",
-      "none": "Aucun événement. Ajoutez un festival ou un long week-end et ses nuits changent aussitôt.",
+      "none": "Aucun événement.",
       "add": "Ajouter un événement",
       "remove": "Retirer",
       "removeNamed": "Retirer {name}",
@@ -4937,7 +4943,8 @@
         "order": "La dernière nuit est avant la première.",
         "long": "Un événement dure moins de quatre mois.",
         "change": "Indiquez une variation de prix ou un séjour minimum."
-      }
+      },
+      "how": "Ajoutez un festival ou un long week-end et ses nuits changent aussitôt."
     },
     "fine": {
       "title": "Réglages fins",
@@ -6832,7 +6839,8 @@
       "copied": "Copié",
       "smaller": "Pour {n} personnes, alors que le logement réservé en accueille {booked}",
       "letterBodyKeep": "Écrivez-lui là-bas. Cette lettre propose d’autres dates. Gardez un logement libre ci-dessus, et elle le proposera à la place :",
-      "noneFor": "{n, plural, one {Aucun autre de vos logements n’est libre toutes ces nuits-là.} other {Aucun autre de vos logements n’est à la fois libre toutes ces nuits-là et assez grand pour # voyageurs.}}"
+      "noneFor": "{n, plural, one {Aucun autre de vos logements n’est libre toutes ces nuits-là.} other {Aucun autre de vos logements n’est à la fois libre toutes ces nuits-là et assez grand pour # voyageurs.}}",
+      "introRead": "Libres toutes ces nuits-là."
     },
     "same": {
       "button": "C’est la même personne",

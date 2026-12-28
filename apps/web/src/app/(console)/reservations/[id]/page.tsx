@@ -12,6 +12,7 @@ import {
 } from "@pms/core";
 import { chargeText } from "@/components/charge-text";
 import { AUTHORITY_NAMES } from "@/components/check-in-text";
+import { May } from "@/components/doors";
 import {
   Button,
   Card,
@@ -30,6 +31,7 @@ import { clock, day, dayClock, dayMonth, instant, money, nightsBetween, stay } f
 import { channelLook } from "@/lib/channel";
 import { guard } from "@/server/guard";
 import { MONEY_OUTCOMES } from "@/server/money";
+import { myRights } from "@/server/my-rights";
 import { sendReplyAction } from "../../inbox/inbox.actions";
 import {
   acknowledgeAction,
@@ -111,12 +113,13 @@ export default async function ReservationPage({
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   // the reservation and its conversation are separate reads: fetch them together
-  const [t, tb, tc, tx, locale, v, convo] = await Promise.all([
+  const [t, tb, tc, tx, locale, rights, v, convo] = await Promise.all([
     getTranslations("reservations"),
     getTranslations("moneyBack"),
     getTranslations("charges"),
     getTranslations("cancelTerms"),
     getLocale(),
+    myRights(),
     reservation(id),
     // no `message:read` (or an impersonating operator): the card is left out, the page still works
     loadBookingConversation(id).catch(() => undefined) as Promise<
@@ -124,6 +127,13 @@ export default async function ReservationPage({
     >,
   ]);
   const d = v.detail;
+  // what the "Actions" card has for them (spec 02 §2.4a); without any of it there is no such card
+  const act = {
+    desk: rights.may("booking:check_in_out"),
+    move: rights.may("booking:assign_unit"),
+    dates: rights.may("booking:modify"),
+    cancel: rights.may("booking:cancel"),
+  };
   const ch = channelLook(d.otaName);
   const direct = DIRECT.includes(d.otaName ?? "");
   const lead = d.rooms[0]?.guestNames[0];
@@ -499,17 +509,19 @@ export default async function ReservationPage({
                     : t("money.balanceRecomputed")}
                 </div>
               ) : null}
-              <InstrumentPanel
-                bookingId={d.id}
-                count={d.instruments.length}
-                label={t("revealInstrument")}
-                currency={d.currency}
-                locale={locale}
-                words={{
-                  expires: t("instrument.expires", { expiry: "{expiry}" }),
-                  vcc: t("instrument.vcc", { amount: "{amount}", date: "{date}" }),
-                }}
-              />
+              <May do="booking:read_payment_instrument">
+                <InstrumentPanel
+                  bookingId={d.id}
+                  count={d.instruments.length}
+                  label={t("revealInstrument")}
+                  currency={d.currency}
+                  locale={locale}
+                  words={{
+                    expires: t("instrument.expires", { expiry: "{expiry}" }),
+                    vcc: t("instrument.vcc", { amount: "{amount}", date: "{date}" }),
+                  }}
+                />
+              </May>
             </div>
             <PaymentLinks
               propertyId={d.propertyId}
@@ -527,8 +539,10 @@ export default async function ReservationPage({
                 data-testid="record-payment"
                 data-hotkey="$"
               >
-                {t("money.recordPayment")}
-                <Kbd>$</Kbd>
+                <May do="payment:capture" otherwise={t("folio.one")}>
+                  {t("money.recordPayment")}
+                  <Kbd>$</Kbd>
+                </May>
               </summary>
               <div className="mt-4">
                 <FolioOperations
@@ -601,20 +615,25 @@ export default async function ReservationPage({
                 <p className="text-sm text-muted">{t("conversation.empty")}</p>
               )}
               {convo ? (
-                <form action={sendReplyAction} className="mt-4 flex items-center gap-2">
-                  <input type="hidden" name="threadId" value={convo.threadId} />
-                  <input type="hidden" name="propertyId" value={convo.propertyId} />
-                  <Input
-                    name="body"
-                    required
-                    placeholder={t("conversation.replyTo", { name: firstName, channel: ch.label })}
-                    aria-label={t("conversation.replyNamed", { name: firstName })}
-                    className="flex-1"
-                  />
-                  <SubmitButton pendingLabel={t("conversation.sending")}>
-                    {t("conversation.send")}
-                  </SubmitButton>
-                </form>
+                <May do="message:send">
+                  <form action={sendReplyAction} className="mt-4 flex items-center gap-2">
+                    <input type="hidden" name="threadId" value={convo.threadId} />
+                    <input type="hidden" name="propertyId" value={convo.propertyId} />
+                    <Input
+                      name="body"
+                      required
+                      placeholder={t("conversation.replyTo", {
+                        name: firstName,
+                        channel: ch.label,
+                      })}
+                      aria-label={t("conversation.replyNamed", { name: firstName })}
+                      className="flex-1"
+                    />
+                    <SubmitButton pendingLabel={t("conversation.sending")}>
+                      {t("conversation.send")}
+                    </SubmitButton>
+                  </form>
+                </May>
               ) : null}
             </Card>
           ) : null}
@@ -624,12 +643,14 @@ export default async function ReservationPage({
             title={t("rooms.title")}
             actions={
               !isSingle && d.status !== "cancelled" ? (
-                <form action={autoAssignAction}>
-                  {hidden()}
-                  <SubmitButton variant="secondary" size="sm">
-                    {t("autoAssign")}
-                  </SubmitButton>
-                </form>
+                <May do="booking:assign_unit">
+                  <form action={autoAssignAction}>
+                    {hidden()}
+                    <SubmitButton variant="secondary" size="sm">
+                      {t("autoAssign")}
+                    </SubmitButton>
+                  </form>
+                </May>
               ) : null
             }
           >
@@ -660,7 +681,11 @@ export default async function ReservationPage({
                       .map((x) => `${day(x.date, locale)} ${cur(Number(x.amountMinor))}`)
                       .join(" · ")}
                   </p>
-                  {!isSingle ? (
+                  {!isSingle && !act.move ? (
+                    <p className="text-xs text-muted">
+                      {v.units.find((u) => u.id === r.assignedUnitId)?.name ?? t("rooms.noUnit")}
+                    </p>
+                  ) : !isSingle ? (
                     <form action={assignUnitAction} className="flex flex-wrap items-center gap-2">
                       {hidden({ bookingRoomId: r.id })}
                       <Select
@@ -689,24 +714,26 @@ export default async function ReservationPage({
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <Chip size="sm">{t(`rooms.state.${r.stayState}`)}</Chip>
                     {r.stayState === "expected" && d.status !== "cancelled" ? (
-                      <form action={stayStateAction}>
-                        {hidden({
-                          bookingRoomId: r.id,
-                          state: "no_show",
-                          reason: "did not arrive",
-                        })}
-                        <ConfirmSubmit
-                          variant="ghost"
-                          className="text-danger"
-                          title={t("noShowTitle", { name: guestName })}
-                          body={t("noShowBody")}
-                          confirmLabel={t("noShowConfirm")}
-                          cancelLabel={t("keepReservation")}
-                          testId={`no-show-${r.id}`}
-                        >
-                          {t("noShow")}
-                        </ConfirmSubmit>
-                      </form>
+                      <May do="booking:check_in_out">
+                        <form action={stayStateAction}>
+                          {hidden({
+                            bookingRoomId: r.id,
+                            state: "no_show",
+                            reason: "did not arrive",
+                          })}
+                          <ConfirmSubmit
+                            variant="ghost"
+                            className="text-danger"
+                            title={t("noShowTitle", { name: guestName })}
+                            body={t("noShowBody")}
+                            confirmLabel={t("noShowConfirm")}
+                            cancelLabel={t("keepReservation")}
+                            testId={`no-show-${r.id}`}
+                          >
+                            {t("noShow")}
+                          </ConfirmSubmit>
+                        </form>
+                      </May>
                     ) : null}
                   </div>
                 </div>
@@ -725,20 +752,22 @@ export default async function ReservationPage({
                         to: dayClock(c.validTo, d.timezone, locale),
                       })}{" "}
                       · {t(`rooms.delivery.${c.deliveryState}`)}
-                      <form action={revokeCredentialAction}>
-                        {hidden({ credentialId: c.id })}
-                        <ConfirmSubmit
-                          variant="ghost"
-                          className="h-auto px-0 text-danger underline"
-                          title={t("revokeTitle", { code: c.valueMasked })}
-                          body={t("revokeBody")}
-                          confirmLabel={t("revokeConfirm")}
-                          cancelLabel={t("revokeKeep")}
-                          aria-label={t("revokeNamed", { code: c.valueMasked })}
-                        >
-                          {t("revoke")}
-                        </ConfirmSubmit>
-                      </form>
+                      <May do="access_credential:revoke">
+                        <form action={revokeCredentialAction}>
+                          {hidden({ credentialId: c.id })}
+                          <ConfirmSubmit
+                            variant="ghost"
+                            className="h-auto px-0 text-danger underline"
+                            title={t("revokeTitle", { code: c.valueMasked })}
+                            body={t("revokeBody")}
+                            confirmLabel={t("revokeConfirm")}
+                            cancelLabel={t("revokeKeep")}
+                            aria-label={t("revokeNamed", { code: c.valueMasked })}
+                          >
+                            {t("revoke")}
+                          </ConfirmSubmit>
+                        </form>
+                      </May>
                     </li>
                   ))}
                 </ul>
@@ -826,120 +855,124 @@ export default async function ReservationPage({
                   }}
                 />
               ) : null}
-              <dt className="text-muted">{t("guestCard.portal")}</dt>
-              <dd>
-                <OpenPortalButton bookingId={d.id} label={t("guestCard.openPortal")} />
-              </dd>
+              <May do="booking:read_pii">
+                <dt className="text-muted">{t("guestCard.portal")}</dt>
+                <dd>
+                  <OpenPortalButton bookingId={d.id} label={t("guestCard.openPortal")} />
+                </dd>
+              </May>
             </dl>
           </Card>
 
-          <Card title={t("actions.title")}>
-            <div className="flex flex-col gap-2.5">
-              {inHouseRoom ? (
-                <form action={stayStateAction}>
-                  {hidden({ bookingRoomId: inHouseRoom.id, state: "checked_out" })}
-                  <Button type="submit" fullWidth data-testid="check-out" data-hotkey="c">
-                    {t("actions.checkOut")}
-                    <Kbd>C</Kbd>
-                  </Button>
-                </form>
-              ) : expectedRoom && d.status !== "cancelled" ? (
-                <form action={stayStateAction}>
-                  {hidden({ bookingRoomId: expectedRoom.id, state: "checked_in" })}
-                  <Button type="submit" fullWidth data-testid="check-in" data-hotkey="c">
-                    {t("actions.checkIn")}
-                    <Kbd>C</Kbd>
-                  </Button>
-                </form>
-              ) : null}
-              {isSingle || d.status === "cancelled" ? (
-                <div className="flex flex-col gap-1">
-                  <span className={disabledBtn} aria-disabled="true" aria-describedby="move-why">
+          {Object.values(act).some(Boolean) ? (
+            <Card title={t("actions.title")}>
+              <div className="flex flex-col gap-2.5">
+                {!act.desk ? null : inHouseRoom ? (
+                  <form action={stayStateAction}>
+                    {hidden({ bookingRoomId: inHouseRoom.id, state: "checked_out" })}
+                    <Button type="submit" fullWidth data-testid="check-out" data-hotkey="c">
+                      {t("actions.checkOut")}
+                      <Kbd>C</Kbd>
+                    </Button>
+                  </form>
+                ) : expectedRoom && d.status !== "cancelled" ? (
+                  <form action={stayStateAction}>
+                    {hidden({ bookingRoomId: expectedRoom.id, state: "checked_in" })}
+                    <Button type="submit" fullWidth data-testid="check-in" data-hotkey="c">
+                      {t("actions.checkIn")}
+                      <Kbd>C</Kbd>
+                    </Button>
+                  </form>
+                ) : null}
+                {!act.move ? null : isSingle || d.status === "cancelled" ? (
+                  <div className="flex flex-col gap-1">
+                    <span className={disabledBtn} aria-disabled="true" aria-describedby="move-why">
+                      {t("actions.move")}
+                    </span>
+                    {/* why it is off, in words on the page, not only in a hover title */}
+                    <Description id="move-why">
+                      {d.status === "cancelled"
+                        ? t("actions.cancelledNote")
+                        : t("singleUnitNoAssign")}
+                    </Description>
+                  </div>
+                ) : (
+                  <a href="#rooms" className={buttonClasses("secondary", "md", undefined, true)}>
                     {t("actions.move")}
-                  </span>
-                  {/* why it is off, in words on the page, not only in a hover title */}
-                  <Description id="move-why">
-                    {d.status === "cancelled"
-                      ? t("actions.cancelledNote")
-                      : t("singleUnitNoAssign")}
-                  </Description>
-                </div>
-              ) : (
-                <a href="#rooms" className={buttonClasses("secondary", "md", undefined, true)}>
-                  {t("actions.move")}
-                </a>
-              )}
-              {direct && d.status !== "cancelled" ? (
-                <details className="group">
-                  <summary
-                    className={cn(buttonClasses("secondary", "md", undefined, true), "list-none")}
-                    data-hotkey="d"
-                    data-testid="change-dates"
-                  >
-                    {t("actions.changeDates")}
-                    <Kbd>D</Kbd>
-                  </summary>
-                  <ChangeDatesForm
-                    bookingId={d.id}
-                    propertyId={d.propertyId}
-                    arrivalDate={d.arrivalDate}
-                    departureDate={d.departureDate}
-                    labels={{
-                      checkIn: t("tiles.checkIn"),
-                      checkOut: t("tiles.checkOut"),
-                      hint: t("actions.changeDatesHint"),
-                      save: t("actions.saveDates"),
-                      saving: t("actions.savingDates"),
+                  </a>
+                )}
+                {!act.dates ? null : direct && d.status !== "cancelled" ? (
+                  <details className="group">
+                    <summary
+                      className={cn(buttonClasses("secondary", "md", undefined, true), "list-none")}
+                      data-hotkey="d"
+                      data-testid="change-dates"
+                    >
+                      {t("actions.changeDates")}
+                      <Kbd>D</Kbd>
+                    </summary>
+                    <ChangeDatesForm
+                      bookingId={d.id}
+                      propertyId={d.propertyId}
+                      arrivalDate={d.arrivalDate}
+                      departureDate={d.departureDate}
+                      labels={{
+                        checkIn: t("tiles.checkIn"),
+                        checkOut: t("tiles.checkOut"),
+                        hint: t("actions.changeDatesHint"),
+                        save: t("actions.saveDates"),
+                        saving: t("actions.savingDates"),
+                      }}
+                    />
+                  </details>
+                ) : (
+                  <div className="flex flex-col gap-1">
+                    <span
+                      className={disabledBtn}
+                      aria-disabled="true"
+                      data-hotkey="d"
+                      aria-describedby={d.status === "cancelled" ? "dates-why" : "cancel-effects"}
+                    >
+                      {t("actions.changeDates")}
+                      <Kbd>D</Kbd>
+                    </span>
+                    {d.status === "cancelled" ? (
+                      <Description id="dates-why">{t("actions.cancelledNote")}</Description>
+                    ) : null}
+                  </div>
+                )}
+                {!act.cancel ? null : v.cancellation ? (
+                  <CancelStay
+                    terms={v.cancellation}
+                    hidden={hidden()}
+                    cur={cur}
+                    words={{
+                      title: t("cancelConfirmTitle"),
+                      body: t("cancelConfirmBody"),
+                      confirm: t("actions.cancel"),
+                      keep: t("keepReservation"),
+                      pending: t("cancelling"),
+                      named: t("cancelNamed", { name: guestName }),
                     }}
+                    t={tx}
                   />
-                </details>
-              ) : (
-                <div className="flex flex-col gap-1">
+                ) : d.status !== "cancelled" ? (
                   <span
-                    className={disabledBtn}
+                    className={cn(disabledBtn, "text-danger")}
                     aria-disabled="true"
-                    data-hotkey="d"
-                    aria-describedby={d.status === "cancelled" ? "dates-why" : "cancel-effects"}
+                    aria-describedby="cancel-effects"
                   >
-                    {t("actions.changeDates")}
-                    <Kbd>D</Kbd>
+                    {t("actions.cancel")}
                   </span>
-                  {d.status === "cancelled" ? (
-                    <Description id="dates-why">{t("actions.cancelledNote")}</Description>
-                  ) : null}
-                </div>
-              )}
-              {v.cancellation ? (
-                <CancelStay
-                  terms={v.cancellation}
-                  hidden={hidden()}
-                  cur={cur}
-                  words={{
-                    title: t("cancelConfirmTitle"),
-                    body: t("cancelConfirmBody"),
-                    confirm: t("actions.cancel"),
-                    keep: t("keepReservation"),
-                    pending: t("cancelling"),
-                    named: t("cancelNamed", { name: guestName }),
-                  }}
-                  t={tx}
-                />
-              ) : d.status !== "cancelled" ? (
-                <span
-                  className={cn(disabledBtn, "text-danger")}
-                  aria-disabled="true"
-                  aria-describedby="cancel-effects"
-                >
-                  {t("actions.cancel")}
-                </span>
-              ) : null}
-              {d.status !== "cancelled" ? (
-                <Description id="cancel-effects">
-                  {direct ? t("cancelSideEffects") : t("actions.otaNote", { channel: ch.label })}
-                </Description>
-              ) : null}
-            </div>
-          </Card>
+                ) : null}
+                {d.status !== "cancelled" && (act.dates || act.cancel) ? (
+                  <Description id="cancel-effects">
+                    {direct ? t("cancelSideEffects") : t("actions.otaNote", { channel: ch.label })}
+                  </Description>
+                ) : null}
+              </div>
+            </Card>
+          ) : null}
 
           <CheckInSection propertyId={d.propertyId} bookingId={d.id} />
 

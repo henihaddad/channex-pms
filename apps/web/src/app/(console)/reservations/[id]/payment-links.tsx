@@ -99,6 +99,7 @@ export async function PaymentLinks({
               {t("noPayments")}{" "}
               <Link
                 href="/settings/integrations"
+                closed="gone"
                 className="font-semibold text-accent hover:underline"
               >
                 {t("connect")}

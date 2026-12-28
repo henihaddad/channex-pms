@@ -15,10 +15,10 @@ All notable changes to this project are documented here. The format follows
 
 - The console shows each role its own part (personas: everybody who works in it without owning the business,
   spec 02 §2.4a). The menu, the tabs, the settings and the search list the pages that open for whoever is signed
-  in, a cleaner starts on the day's cleans and a technician on the repairs, Today lists what the reader can
-  do something about, and a button is there for whoever it works for. Where something is closed all the same, the
-  page says that the role does not include it and who can change that. Finance sees the plan without buttons that
-  refuse.
+  in, a cleaner starts on the day's cleans and a technician on the repairs, Today and the morning brief list what
+  the reader can put right, and no link and no button ends at a refusal. Settings that a role can read and not
+  change say so first and read like a page. Where something is closed all the same, the page says that the role
+  does not include it and who can change that.
 
 - An invitation says in one sentence what the role sees (persona: the owner-operator, spec 02 §2.2).
 
@@ -85,6 +85,8 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- Five links on *Pricing & availability* looked like plain text (persona: the owner-operator, spec 02 and 06).
 
 - One mistyped code at the second step ended the sign-in, with a message that it had taken too long (persona:
   everybody who signs in, spec 02 §2.6). The next code can be typed now, and five wrong ones in a row close the

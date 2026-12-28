@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
+import { May, ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import {
   Alert,
@@ -11,9 +12,11 @@ import {
   SubmitButton,
   TextareaField,
 } from "@/components/ui";
+import { opens } from "@/lib/console-map";
 import { clock, day, longMoment } from "@/lib/format";
 import type { CleanView } from "@/server/cleaning";
 import { guard } from "@/server/guard";
+import { myRights } from "@/server/my-rights";
 import { currentSession } from "@/server/session";
 import { ShareLink } from "../../cleaners/share";
 import { CleanPhotos } from "../photos";
@@ -112,20 +115,24 @@ async function Next({ view: v }: { view: CleanView }) {
   const { id, state, assigneeId } = v.task;
   if (state === "done")
     return (
-      <form action={taskStateAction}>
-        <input type="hidden" name="taskId" value={id} />
-        <input type="hidden" name="state" value="inspected" />
-        <SubmitButton testId="inspect-clean">{t("inspect")}</SubmitButton>
-      </form>
+      <May do="turnover:update">
+        <form action={taskStateAction}>
+          <input type="hidden" name="taskId" value={id} />
+          <input type="hidden" name="state" value="inspected" />
+          <SubmitButton testId="inspect-clean">{t("inspect")}</SubmitButton>
+        </form>
+      </May>
     );
   if (!assigneeId || OVER.includes(state)) return null;
   return (
-    <form action={finishCleanAction}>
-      <input type="hidden" name="taskId" value={id} />
-      <SubmitButton variant="secondary" testId="finish-clean">
-        {t("finish")}
-      </SubmitButton>
-    </form>
+    <May do="turnover:update">
+      <form action={finishCleanAction}>
+        <input type="hidden" name="taskId" value={id} />
+        <SubmitButton variant="secondary" testId="finish-clean">
+          {t("finish")}
+        </SubmitButton>
+      </form>
+    </May>
   );
 }
 
@@ -161,12 +168,14 @@ async function Checklist({ view: v }: { view: CleanView }) {
           })}
         </ul>
       ) : (
-        <Link
-          href="/operations/crews"
-          className="text-sm font-semibold text-accent hover:underline"
-        >
-          {t("list.write")}
-        </Link>
+        <May do="checklist:manage">
+          <Link
+            href="/operations/crews"
+            className="text-sm font-semibold text-accent hover:underline"
+          >
+            {t("list.write")}
+          </Link>
+        </May>
       )}
       {v.needed.length > 0 ? (
         <p className="mt-3 rounded-control bg-warning-soft p-3 text-sm" data-testid="running-out">
@@ -253,31 +262,33 @@ async function Who({ view: v }: { view: CleanView }) {
           </div>
         ) : null}
         {OVER.includes(x.state) ? null : (
-          <form
-            // who has it now is what the list starts with
-            key={x.assigneeId ?? ""}
-            action={assignTaskAction}
-            className="flex items-end gap-2"
-          >
-            <input type="hidden" name="taskId" value={x.id} />
-            <Select
-              name="assigneeId"
-              label={t("who.give")}
-              defaultValue={x.assigneeId ?? ""}
-              testId="assignee"
-              className="min-w-0 flex-1"
+          <May do="turnover:assign">
+            <form
+              // who has it now is what the list starts with
+              key={x.assigneeId ?? ""}
+              action={assignTaskAction}
+              className="flex items-end gap-2"
             >
-              <option value="">{t("who.none")}</option>
-              {v.people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id === session?.userId ? t("who.you", { name: p.name }) : p.name}
-                </option>
-              ))}
-            </Select>
-            <SubmitButton variant="secondary" testId="give-clean">
-              {t("who.save")}
-            </SubmitButton>
-          </form>
+              <input type="hidden" name="taskId" value={x.id} />
+              <Select
+                name="assigneeId"
+                label={t("who.give")}
+                defaultValue={x.assigneeId ?? ""}
+                testId="assignee"
+                className="min-w-0 flex-1"
+              >
+                <option value="">{t("who.none")}</option>
+                {v.people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id === session?.userId ? t("who.you", { name: p.name }) : p.name}
+                  </option>
+                ))}
+              </Select>
+              <SubmitButton variant="secondary" testId="give-clean">
+                {t("who.save")}
+              </SubmitButton>
+            </form>
+          </May>
         )}
         {x.declined.length > 0 ? (
           <ul className="flex flex-col gap-1.5 text-sm" data-testid="declined">
@@ -302,32 +313,38 @@ async function Note({ view: v }: { view: CleanView }) {
   const t = await getTranslations("cleaners.clean.note");
   return (
     <Card>
-      <form
-        key={v.task.notes ?? ""}
-        action={saveCleanNoteAction}
-        className="flex flex-col items-start gap-3"
-      >
-        <input type="hidden" name="taskId" value={v.task.id} />
-        <TextareaField
-          name="note"
-          label={t("title")}
-          description={t("hint")}
-          defaultValue={v.task.notes ?? ""}
-          rows={3}
-          maxLength={2000}
-          className="[&_textarea]:[unicode-bidi:plaintext]"
-        />
-        <SubmitButton size="sm" variant="secondary" pendingLabel={t("saving")} testId="save-note">
-          {t("save")}
-        </SubmitButton>
-      </form>
+      <ReadOnly unless="turnover:update">
+        <form
+          key={v.task.notes ?? ""}
+          action={saveCleanNoteAction}
+          className="flex flex-col items-start gap-3"
+        >
+          <input type="hidden" name="taskId" value={v.task.id} />
+          <TextareaField
+            name="note"
+            label={t("title")}
+            description={t("hint")}
+            defaultValue={v.task.notes ?? ""}
+            rows={3}
+            maxLength={2000}
+            className="[&_textarea]:[unicode-bidi:plaintext]"
+          />
+          <SubmitButton size="sm" variant="secondary" pendingLabel={t("saving")} testId="save-note">
+            {t("save")}
+          </SubmitButton>
+        </form>
+      </ReadOnly>
     </Card>
   );
 }
 
 /** When each thing was said, in the time of the home, and who sleeps there before and after. */
 async function Story({ view: v }: { view: CleanView }) {
-  const [t, locale] = await Promise.all([getTranslations("cleaners.clean.story"), getLocale()]);
+  const [t, locale, rights] = await Promise.all([
+    getTranslations("cleaners.clean.story"),
+    getLocale(),
+    myRights(),
+  ]);
   const { task: x, moments: m } = v;
   const steps = (
     [
@@ -342,7 +359,7 @@ async function Story({ view: v }: { view: CleanView }) {
       ["leaving", x.departingBookingId],
       ["arriving", x.arrivingBookingId],
     ] as const
-  ).filter((s) => s[1] !== null);
+  ).filter((s) => s[1] !== null && opens(rights, "/reservations"));
   if (steps.length + stays.length === 0) return null;
   return (
     <Card title={t(steps.length > 0 ? "title" : "stays")}>

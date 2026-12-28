@@ -2,6 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { ReadOnly, useMay } from "@/components/doors";
 import Link from "@/components/link";
 import { OFFER_MESSAGES, type OfferMessage } from "@/components/stay-extras-text";
 import { Alert, announce, Card } from "@/components/ui";
@@ -16,6 +17,7 @@ export function Messages({ messages }: { messages: ExtrasPage["messages"] }) {
   const t = useTranslations("stayExtras.messages");
   const [failed, setFailed] = useState(false);
   const [busy, start] = useTransition();
+  const edits = useMay()("automation:manage");
   // the switch moves with the finger; it goes back by itself when the server says no
   const [on, flip] = useOptimistic(
     { arrival: messages.arrival?.on === true, departure: messages.departure?.on === true },
@@ -32,36 +34,44 @@ export function Messages({ messages }: { messages: ExtrasPage["messages"] }) {
     <Card title={t("title")} description={t("sub")} data-testid="extra-messages">
       {failed ? <Alert className="mb-3">{t("failed")}</Alert> : null}
       <div className="flex flex-col gap-3">
-        {(["arrival", "departure"] as const).map((which) => {
-          const m = messages[which];
-          return (
-            <label key={which} className="flex items-start gap-2.5 text-sm">
-              <input
-                type="checkbox"
-                checked={on[which]}
-                disabled={busy}
-                onChange={(e) => set(which, e.target.checked)}
-                data-testid={`tell-${which}`}
-                className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
-              />
-              <span>
-                <span className="block font-semibold">{t(`${which}.name`)}</span>
-                <span className="block text-xs leading-relaxed text-muted">
-                  {t(`${which}.when`, {
-                    days: m?.days ?? OFFER_MESSAGES[which].offsetDays,
-                    at: m?.at ?? OFFER_MESSAGES[which].atLocalTime,
-                  })}
+        <ReadOnly unless="automation:manage" quiet>
+          {(["arrival", "departure"] as const).map((which) => {
+            const m = messages[which];
+            return (
+              <label key={which} className="flex items-start gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={on[which]}
+                  disabled={busy}
+                  onChange={(e) => set(which, e.target.checked)}
+                  data-testid={`tell-${which}`}
+                  className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
+                />
+                <span>
+                  <span className="block font-semibold">{t(`${which}.name`)}</span>
+                  <span className="block text-xs leading-relaxed text-muted">
+                    {t(`${which}.when`, {
+                      days: m?.days ?? OFFER_MESSAGES[which].offsetDays,
+                      at: m?.at ?? OFFER_MESSAGES[which].atLocalTime,
+                    })}
+                  </span>
                 </span>
-              </span>
-            </label>
-          );
-        })}
+              </label>
+            );
+          })}
+        </ReadOnly>
       </div>
-      <p className="mt-3 text-xs text-muted">
-        <Link href="/inbox/automation" className="font-semibold text-accent hover:underline">
-          {t("change")}
-        </Link>
-      </p>
+      {edits ? (
+        <p className="mt-3 text-xs text-muted empty:hidden">
+          <Link
+            href="/inbox/automation"
+            closed="gone"
+            className="font-semibold text-accent hover:underline"
+          >
+            {t("change")}
+          </Link>
+        </p>
+      ) : null}
     </Card>
   );
 }

@@ -223,12 +223,19 @@ Personas: everybody who works in the console and does not own the business. A me
   page is called when nothing else is left in it.
 - **Everybody starts on a page of theirs**: Today for whoever reads reports, the day's cleans for a cleaner,
   the repairs for a technician, the portal for a property owner.
-- **A part that takes another right is left out**, never shown empty or as an error. Today lists what needs
-  *the reader*: a row that leads to a page they cannot open is somebody else's to do. Names of guests, the
+- **A part that takes another right is left out**, never shown empty or as an error. Names of guests, the
   arrivals and the activity take `booking:read`; "worth doing" takes `ari:bulk_execute`.
+- **No link ends at a refusal.** A link to a page that is closed to the reader is not there, and where it is
+  the name of something, the name stays as words. The components for links know it by themselves
+  (`components/link.tsx`, `LinkButton`), from the same list that draws the menu (`lib/console-map.ts`), so a new
+  page needs one line there and nothing where it is linked.
 - **A button is there for whoever it works for.** It asks for the right that its own action asks for, so the two
-  cannot drift apart. Somebody who may only read a listing's details gets them as they are, without a form to
-  save.
+  cannot drift apart (`May` in `components/doors.tsx`).
+- **What a role can read and not change** is a page to read and not a form that is broken (`ReadOnly`): it says
+  so first, shows every value at full strength, has no buttons to save with, and leaves working what only
+  helps to read, such as the choice of another listing or a preview.
+- **Nobody is asked for what they can only look at.** The things that "need you" on Today and in the morning
+  brief are those that the reader can put right ([11 §11.2a](./11-dashboards-and-analytics.md), DAY-4).
 - **A refusal says what it is**: "Your role doesn't include this", that nothing was changed, and who can give
   another role. It never looks like something broke.
 - **An invitation says what the role sees**, in one sentence under the choice. A property owner is not on that

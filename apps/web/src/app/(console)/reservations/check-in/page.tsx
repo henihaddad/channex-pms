@@ -3,6 +3,7 @@ import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { AskCheckIn } from "@/components/ask-check-in";
 import { dueText, type SayDesk } from "@/components/check-in-desk-text";
 import { AUTHORITY_NAMES } from "@/components/check-in-text";
+import { WhenOpen } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, Card, cn, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { DESK_DAYS } from "@/server/check-in-desk";
@@ -155,16 +156,18 @@ export default async function CheckInPage() {
           }
         >
           <Arrivals desk={b} />
-          <p className="border-t border-border pt-4 text-xs text-muted">
-            {t("table.text")}{" "}
-            <a
-              href="/api/v1/reservations/registrations"
-              download
-              className="font-semibold text-accent hover:underline"
-            >
-              {t("table.download")}
-            </a>
-          </p>
+          <WhenOpen href="/api/v1/reservations/registrations">
+            <p className="border-t border-border pt-4 text-xs text-muted">
+              {t("table.text")}{" "}
+              <a
+                href="/api/v1/reservations/registrations"
+                download
+                className="font-semibold text-accent hover:underline"
+              >
+                {t("table.download")}
+              </a>
+            </p>
+          </WhenOpen>
         </Card>
       </NextIntlClientProvider>
     </div>

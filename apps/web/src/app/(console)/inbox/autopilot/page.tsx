@@ -10,6 +10,7 @@ import {
   writeHref,
   type Sourced,
 } from "@/components/autopilot-text";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import type { Say } from "@/components/smart-pricing-text";
 import { Card, Chip, cn, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
@@ -168,9 +169,11 @@ async function Past({ guideLocale, rehearsal }: { guideLocale: string; rehearsal
                           : ""}
                       </span>
                     </span>
-                    <LinkButton href={writeHref(first.id, m.topic, guideLocale)} size="sm">
-                      {t("missing.write")}
-                    </LinkButton>
+                    <May do="property:publish_content">
+                      <LinkButton href={writeHref(first.id, m.topic, guideLocale)} size="sm">
+                        {t("missing.write")}
+                      </LinkButton>
+                    </May>
                   </li>
                 ) : null;
               })}

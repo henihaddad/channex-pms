@@ -2,7 +2,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { loadCombinedListings } from "../combined.actions";
+import { loadCombinedForm } from "../combined.actions";
 import { CombinedForm } from "../combined-form";
 
 export async function generateMetadata() {
@@ -18,7 +18,7 @@ export default async function NewCombinedListingPage({
 }) {
   const sp = await searchParams;
   const [view, t, locale, messages] = await Promise.all([
-    guard(() => loadCombinedListings()),
+    guard(() => loadCombinedForm()),
     getTranslations("combined"),
     getLocale(),
     getMessages(),

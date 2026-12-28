@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { SmartPricingSettings } from "@pms/core";
 import type { SmartRunSummary } from "@pms/db";
+import { useMay } from "@/components/doors";
 import Link from "@/components/link";
 import { Alert, announce, Button, Chip, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { roughMoney, signedPercent } from "@/components/smart-pricing-text";
@@ -29,6 +30,8 @@ export function ListingsTable({ listings }: { listings: ListingRow[] }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [busy, act] = useTransition();
+  /** Somebody who only reads has nothing to pick listings for. */
+  const edits = useMay()("yield_rule:update");
   const able = listings.filter((l) => l.configured);
   const every = able.length > 0 && picked.size === able.length;
   const pick = (id: string, on: boolean) => {
@@ -70,18 +73,20 @@ export function ListingsTable({ listings }: { listings: ListingRow[] }) {
       <Table data-testid="smart-pricing-listings">
         <THead>
           <Tr className="hover:bg-transparent">
-            <Th className="w-10 pe-0">
-              <input
-                type="checkbox"
-                aria-label={t("bulk.all")}
-                checked={every}
-                disabled={able.length === 0}
-                onChange={() =>
-                  setPicked(every ? new Set() : new Set(able.map((l) => l.ratePlanId)))
-                }
-                className="size-4.5 accent-accent"
-              />
-            </Th>
+            {edits ? (
+              <Th className="w-10 pe-0">
+                <input
+                  type="checkbox"
+                  aria-label={t("bulk.all")}
+                  checked={every}
+                  disabled={able.length === 0}
+                  onChange={() =>
+                    setPicked(every ? new Set() : new Set(able.map((l) => l.ratePlanId)))
+                  }
+                  className="size-4.5 accent-accent"
+                />
+              </Th>
+            ) : null}
             <Th>{t("overview.listing")}</Th>
             <Th>{t("overview.mode")}</Th>
             <Th className="hidden lg:table-cell">{t("overview.limits")}</Th>
@@ -103,16 +108,18 @@ export function ListingsTable({ listings }: { listings: ListingRow[] }) {
                 : 0;
             return (
               <Tr key={l.ratePlanId} data-testid="smart-pricing-listing">
-                <Td className="pe-0">
-                  <input
-                    type="checkbox"
-                    aria-label={l.name}
-                    checked={picked.has(l.ratePlanId)}
-                    disabled={!l.configured}
-                    onChange={(e) => pick(l.ratePlanId, e.target.checked)}
-                    className="size-4.5 accent-accent"
-                  />
-                </Td>
+                {edits ? (
+                  <Td className="pe-0">
+                    <input
+                      type="checkbox"
+                      aria-label={l.name}
+                      checked={picked.has(l.ratePlanId)}
+                      disabled={!l.configured}
+                      onChange={(e) => pick(l.ratePlanId, e.target.checked)}
+                      className="size-4.5 accent-accent"
+                    />
+                  </Td>
+                ) : null}
                 <Td>
                   <Link href={href} className="font-semibold text-foreground hover:underline">
                     {l.name}

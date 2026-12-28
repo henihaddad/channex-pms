@@ -4,6 +4,7 @@ import {
   clockIn,
   dayIn,
   LocalDate,
+  PUT_RIGHT_BY,
   type Brief,
   type BriefClean,
   type BriefNeed,
@@ -139,7 +140,7 @@ async function needsOf(
 ): Promise<BriefNeed[]> {
   const needs: BriefNeed[] = [];
   const add = (need: BriefNeed): void => {
-    if (need.n > 0) needs.push(need);
+    if (need.n > 0 && PUT_RIGHT_BY[need.kind].some((right) => r.may.has(right))) needs.push(need);
   };
   const analytics = new DrizzleAnalyticsRepository(tx, orgId);
   const queue = await analytics.actionQueue(r.day);

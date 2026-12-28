@@ -1,5 +1,5 @@
 import { Temporal } from "temporal-polyfill";
-import type { Brief, BriefSetting } from "./types.js";
+import type { Brief, BriefNeedKind, BriefSetting } from "./types.js";
 
 export type {
   Brief,
@@ -62,6 +62,25 @@ export function nextBrief(
   }
   return null;
 }
+
+/**
+ * Who can put a thing right: one of these rights is enough (spec 02 §2.4). What somebody can only
+ * look at waits for another person, so neither the Today page nor the mail asks them (DAY-4).
+ */
+export const PUT_RIGHT_BY = {
+  double_booking: ["block:manage", "booking:cancel", "message:send"],
+  request: ["booking:modify"],
+  unmapped: ["booking:resolve_unmapped"],
+  waiting: ["message:send"],
+  quote: ["booking:create"],
+  clean: ["turnover:assign"],
+  room: ["booking:assign_unit"],
+  registration: ["booking:modify"],
+  payout: ["payout:execute"],
+  statement: ["statement:approve", "statement:send"],
+  sync: ["ari:force_resync"],
+  calendar: ["channel:update_settings"],
+} as const satisfies Readonly<Record<BriefNeedKind, readonly string[]>>;
 
 /** Whether there is anything worth a mail: on a quiet day none is sent (DAY-3). */
 export const briefIsEmpty = (b: Brief): boolean =>

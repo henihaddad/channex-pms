@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { May } from "@/components/doors";
 import {
   Card,
   EmptyState,
@@ -37,31 +38,33 @@ export default async function CrewsPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("crewsTitle")} description={t("crewsLead")} />
-      <Card title={t("addCrew")}>
-        <form
-          action={createCrewAction}
-          className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4"
-          data-testid="crew-form"
-        >
-          <Field label={t("crewName")} name="name" />
-          <Field label={t("serviceArea")} name="serviceArea" required={false} />
-          <Select label={t("crewStart")} name="startsAt">
-            <option value="">{t("crewStartNone")}</option>
-            {onMap.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.title}
-              </option>
-            ))}
-          </Select>
-          <SubmitButton pendingLabel={t("adding")}>{t("addCrew")}</SubmitButton>
-          <p className="text-xs text-muted sm:col-span-2 lg:col-span-4">
-            {t("crewStartHint")}
-            {onMap.length < homes.length
-              ? ` ${t("crewStartMissing", { n: homes.length - onMap.length })}`
-              : ""}
-          </p>
-        </form>
-      </Card>
+      <May do="turnover:assign">
+        <Card title={t("addCrew")}>
+          <form
+            action={createCrewAction}
+            className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            data-testid="crew-form"
+          >
+            <Field label={t("crewName")} name="name" />
+            <Field label={t("serviceArea")} name="serviceArea" required={false} />
+            <Select label={t("crewStart")} name="startsAt">
+              <option value="">{t("crewStartNone")}</option>
+              {onMap.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.title}
+                </option>
+              ))}
+            </Select>
+            <SubmitButton pendingLabel={t("adding")}>{t("addCrew")}</SubmitButton>
+            <p className="text-xs text-muted sm:col-span-2 lg:col-span-4">
+              {t("crewStartHint")}
+              {onMap.length < homes.length
+                ? ` ${t("crewStartMissing", { n: homes.length - onMap.length })}`
+                : ""}
+            </p>
+          </form>
+        </Card>
+      </May>
       {crews.length === 0 ? (
         <Card>
           <EmptyState title={t("noCrews")} description={t("noCrewsHint")} />
@@ -91,26 +94,28 @@ export default async function CrewsPage() {
               ))}
             </ul>
           )}
-          <form action={addCrewMemberAction} className="flex flex-wrap items-start gap-3">
-            <input type="hidden" name="crewId" value={c.id} />
-            <Field
-              id={`email-${c.id}`}
-              label={t("memberEmail")}
-              name="email"
-              type="email"
-              autoComplete="off"
-              spellCheck={false}
-              description={t("memberEmailHint")}
-              className="min-w-64 flex-1"
-            />
-            <Select id={`role-${c.id}`} name="role" label={t("crewRoleLabel")} className="w-52">
-              <option value="cleaner">{crewRole("cleaner")}</option>
-              <option value="lead">{crewRole("lead")}</option>
-            </Select>
-            <SubmitButton variant="secondary" className="sm:mt-6.5" pendingLabel={t("adding")}>
-              {t("addMember")}
-            </SubmitButton>
-          </form>
+          <May do="turnover:assign">
+            <form action={addCrewMemberAction} className="flex flex-wrap items-start gap-3">
+              <input type="hidden" name="crewId" value={c.id} />
+              <Field
+                id={`email-${c.id}`}
+                label={t("memberEmail")}
+                name="email"
+                type="email"
+                autoComplete="off"
+                spellCheck={false}
+                description={t("memberEmailHint")}
+                className="min-w-64 flex-1"
+              />
+              <Select id={`role-${c.id}`} name="role" label={t("crewRoleLabel")} className="w-52">
+                <option value="cleaner">{crewRole("cleaner")}</option>
+                <option value="lead">{crewRole("lead")}</option>
+              </Select>
+              <SubmitButton variant="secondary" className="sm:mt-6.5" pendingLabel={t("adding")}>
+                {t("addMember")}
+              </SubmitButton>
+            </form>
+          </May>
         </Card>
       ))}
       <Card title={t("checklists")}>
@@ -129,31 +134,33 @@ export default async function CrewsPage() {
             ))}
           </ul>
         )}
-        <form
-          action={createChecklistAction}
-          className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3"
-          data-testid="checklist-form"
-        >
-          <Field label={t("checklistName")} name="checklistName" />
-          <Select name="taskType" label={t("taskType")}>
-            {CHECKLIST_TYPES.map((k) => (
-              <option key={k} value={k}>
-                {type(k)}
-              </option>
-            ))}
-          </Select>
-          <TextareaField
-            label={t("checklistItemsLabel")}
-            description={t("checklistItemsHint")}
-            name="items"
-            rows={4}
-            className="sm:col-span-3"
-            defaultValue={t("checklistDefault")}
-          />
-          <SubmitButton variant="secondary" pendingLabel={t("adding")}>
-            {t("addChecklist")}
-          </SubmitButton>
-        </form>
+        <May do="checklist:manage">
+          <form
+            action={createChecklistAction}
+            className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3"
+            data-testid="checklist-form"
+          >
+            <Field label={t("checklistName")} name="checklistName" />
+            <Select name="taskType" label={t("taskType")}>
+              {CHECKLIST_TYPES.map((k) => (
+                <option key={k} value={k}>
+                  {type(k)}
+                </option>
+              ))}
+            </Select>
+            <TextareaField
+              label={t("checklistItemsLabel")}
+              description={t("checklistItemsHint")}
+              name="items"
+              rows={4}
+              className="sm:col-span-3"
+              defaultValue={t("checklistDefault")}
+            />
+            <SubmitButton variant="secondary" pendingLabel={t("adding")}>
+              {t("addChecklist")}
+            </SubmitButton>
+          </form>
+        </May>
       </Card>
     </div>
   );
