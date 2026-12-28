@@ -472,6 +472,7 @@ export class DrizzleBookingEngineRepository {
       guest?: NonNullable<HoldRow["guest"]>;
       consentMarketing?: boolean;
       paymentIntentId?: string | null;
+      expiresAt?: string;
     },
   ): Promise<void> {
     await this.tx
@@ -485,6 +486,7 @@ export class DrizzleBookingEngineRepository {
           ? { consentMarketing: patch.consentMarketing }
           : {}),
         ...(patch.paymentIntentId !== undefined ? { paymentIntentId: patch.paymentIntentId } : {}),
+        ...(patch.expiresAt ? { expiresAt: patch.expiresAt } : {}),
         updatedAt: sql`now()`,
       })
       .where(and(eq(s.bookingHold.id, id), eq(s.bookingHold.orgId, this.orgId)));
@@ -532,10 +534,17 @@ export class DrizzleBookingEngineRepository {
     );
   }
 
-  async releaseHold(id: string, state: "released" | "expired" = "released"): Promise<void> {
-    await this.tx.execute(
-      sql`update booking_hold set state = ${state}, updated_at = now() where id = ${id} and org_id = ${this.orgId} and state = 'held'`,
+  /**
+   * Gives back the room of a hold whose time is over; false when its guest went on to pay in the
+   * meantime and keeps it.
+   */
+  async expireHold(id: string, nowIso: string): Promise<boolean> {
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`update booking_hold set state = 'expired', updated_at = now()
+          where id = ${id} and org_id = ${this.orgId} and state = 'held' and expires_at <= ${nowIso} returning id`,
     );
+    return rows.length > 0;
   }
 
   /** Holds past their expiry, still counted against availability: the sweep releases them (BE-5). */

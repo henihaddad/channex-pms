@@ -56,6 +56,8 @@ Requirements:
 - **BE-5** A **hold** (default 15 min) reserves inventory during checkout and
   releases automatically on abandonment. Holds count against availability so we
   cannot double-sell the last room during a slow card entry.
+  Nobody's card is charged before the room is known to be there: a guest whose time ran
+  out gets it back while nobody else has it, and keeps it at least ten minutes to pay.
 - **BE-6** Idempotent submission — a double-clicked confirm button creates one
   booking.
 - **BE-7** Confirmation email in the guest's language with a portal magic link and
@@ -400,7 +402,8 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   subtracts live holds next to bookings and blocks, so the decrement reaches every OTA through
   the ordinary push. Expiry is 15 minutes, swept every minute by `holds.expire`.
 - **Confirm (BE-6)** runs in three phases so no card call happens inside a tenant transaction:
-  claim the hold under the confirm button's idempotency key, talk to the `PaymentProvider`,
+  claim the hold under the confirm button's idempotency key and make sure that it still owns its
+  room (`keepHold`), talk to the `PaymentProvider`,
   then apply the booking on the one revision path (`applyDirectRevision`, shared with staff
   bookings). A second confirm with the same key returns the same booking; a decline keeps the
   hold and hands the guest a new attempt key. Everything the guest typed (names, email, phone,

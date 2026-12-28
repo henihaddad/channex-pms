@@ -12,6 +12,7 @@ import {
   LocalDate,
   moneyIn,
   NO_BOOKING_RULES,
+  openDirect,
   openNights,
   projectRevision,
   quote as buildQuote,
@@ -77,7 +78,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { guestAccess, isOff, planAccess, type GuestAccess } from "./access.js";
 import { queueAriPush } from "./ari-events.js";
-import { recomputeAvailability } from "./availability.js";
+import { freeForGuest, recomputeAvailability } from "./availability.js";
 import {
   bookedExtras,
   directRules,
@@ -505,6 +506,44 @@ export async function createHold(
   return { holdId, offer, quote, expiresAt, settings };
 }
 
+/** So long the room is kept for a guest who pays, also when their time runs out meanwhile. */
+const PAYING_MS = 10 * 60_000;
+
+/**
+ * Right before the payment: the guest keeps the room until `until`, also when their time ran out
+ * and nobody else came. False when somebody did: nobody is charged for a room that is gone.
+ */
+async function keepHold(
+  deps: { crypto: Crypto },
+  tx: Tx,
+  orgId: string,
+  hold: HoldRow,
+  nowIso: string,
+  until: string,
+): Promise<boolean> {
+  const repo = repoFor(deps, tx, orgId);
+  if (hold.expiresAt > nowIso) {
+    if (hold.expiresAt < until) await repo.updateHold(hold.id, { expiresAt: until });
+    return true;
+  }
+  // its time is over, so it no longer counts: is the room still nobody's? Asked as in `createHold`,
+  // one guest after the other; how late strangers may book is not this guest's question
+  await new DrizzleRoomsRepository(tx).lockProperty(hold.propertyId);
+  const nowMs = Date.parse(nowIso);
+  const { propertyId, roomTypeId, arrivalDate: from } = hold;
+  const to = lastNight(hold.departureDate);
+  const nights = await freeForGuest(
+    tx,
+    orgId,
+    { propertyId, roomTypeId, from, to, nowMs },
+    new Set(),
+  );
+  if (nights.length === 0 || nights.some((n) => openDirect(n) < hold.rooms)) return false;
+  await repo.updateHold(hold.id, { expiresAt: until });
+  await recomputeAvailability(tx, orgId, propertyId, roomTypeId, from, to, nowMs, "direct_hold");
+  return true;
+}
+
 /** The guest-details step; the hold keeps the sealed details for the confirm step and, with consent, recovery. */
 export async function saveHoldGuest(
   deps: { crypto: Crypto },
@@ -610,7 +649,7 @@ async function settleHold(
     Date.parse(nowIso) - Date.parse(h.expiresAt) < PAYMENT_GRACE_MS
   )
     return { released: false, mail: null };
-  await repo.releaseHold(h.id, "expired");
+  if (!(await repo.expireHold(h.id, nowIso))) return { released: false, mail: null };
   await recomputeAvailability(
     tx,
     orgId,
@@ -684,11 +723,17 @@ export async function confirmBooking(
   run: TxRunner,
 ): Promise<ConfirmResult> {
   const nowIso = deps.clock.now().toString();
+  const until = new Date(Date.parse(nowIso) + PAYING_MS).toISOString();
   const claim = await run(async (tx) => {
     const repo = repoFor(deps, tx, orgId);
     const hold = await repo.hold(input.holdId);
     if (!hold) throw new EngineError("hold_gone", "Your hold has expired");
     const c = await repo.claimHold(input.holdId, input.idempotencyKey);
+    // a room that went to somebody else is not charged for; whoever comes back from the payment
+    // page may have paid already, and is asked about that first
+    if (c.claimed && !hold.paymentIntentId)
+      if (!(await keepHold(deps, tx, orgId, hold, nowIso, until)))
+        return { hold, claimed: false, bookingId: null, state: "taken" };
     return { hold, ...c };
   });
   if (!claim.claimed) {
@@ -758,9 +803,10 @@ export async function confirmBooking(
     }
   }
 
-  // phase 3: the booking, on the one booking path (spec 08 §8.11), then the mail: a mail server
-  // that is down must not undo a booking the guest has paid for
-  const made = await run(async (tx) => finalize(deps, tx, orgId, hold, intent, nowIso));
+  // phase 3: the booking, on the one booking path (spec 08 §8.11), in the room that was kept for
+  // them; then the mail: a mail server that is down must not undo a booking the guest has paid for
+  const owned = { ...hold, expiresAt: until };
+  const made = await run(async (tx) => finalize(deps, tx, orgId, owned, intent, nowIso));
   await sendQuietly(deps, made.mail);
   return made.result;
 }

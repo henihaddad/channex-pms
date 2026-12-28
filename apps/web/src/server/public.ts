@@ -47,9 +47,12 @@ export function publicAction<A extends unknown[], O>(
   handler: (...args: A) => Promise<O>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...args: A): Promise<O> => {
-    const out = await handler(...args);
-    await kickOutbox();
-    return out;
+    try {
+      return await handler(...args);
+    } finally {
+      // a redirect is thrown, and the booking made before it has to reach the channels all the same
+      await kickOutbox();
+    }
   };
   return Object.assign(wrapped, { [PUBLIC]: reason });
 }

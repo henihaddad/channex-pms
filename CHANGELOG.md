@@ -329,6 +329,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The checkout (spec 10 BE-5, BE-6; persona: the guest who books on the host's own site).
+  - A card was charged before anybody looked whether the room of a hold that had run out was still
+    free. It is looked at first now: a room that is gone is said to be gone and nothing is charged, and
+    a guest who is only slow keeps theirs while nobody else has it.
+  - The minute's sweep no longer gives a room back while its guest is paying.
+  - On the hosted service a booking made on the host's own site reaches the channels at once, not with
+    the next tick.
 - A self-hosted installation closed its own console fourteen days after sign-up (spec 12 "Parity
   guarantee"; persona: whoever runs OTAbridge themselves): "Your trial has ended. Choose a plan to
   continue", on an installation that has no plans, so there was no way back in. Trials count and end on

@@ -322,6 +322,61 @@ describe("confirm (BE-6, BE-7)", () => {
     expect(await availability("2026-05-11")).toBe(0);
   });
 
+  it("charges nobody for a room that is gone, and lets whoever is only late have it", async () => {
+    const start = clock.now().toString();
+    const typing = async (arrival: string, departure: string) => {
+      const { holdId: id } = await run((tx) =>
+        createHold(deps, tx, ORG, holdInput(arrival, departure)),
+      );
+      await run((tx) => saveHoldGuest(deps, tx, ORG, id, guest, false));
+      return id;
+    };
+    const pay = (id: string, token: string | null) =>
+      confirmBooking(
+        deps,
+        ORG,
+        { holdId: id, idempotencyKey: `late-${id}`, paymentMethodToken: token },
+        run,
+      );
+    const engine = <T>(work: (repo: DrizzleBookingEngineRepository) => Promise<T>) =>
+      run((tx) => work(new DrizzleBookingEngineRepository(tx, ORG, crypto)));
+    try {
+      const gone = await typing("2026-05-24", "2026-05-26");
+      const late = await typing("2026-05-27", "2026-05-29");
+      clock.advance({ minutes: 16 });
+      const looked = await engine((repo) => repo.expiredHolds(clock.now().toString()));
+      expect(looked.map((h) => h.id).sort()).toEqual([gone, late].sort());
+
+      // both ran out of time. Of the first one's nights the owner has taken one meanwhile
+      await run((tx) =>
+        tx.insert(schema.unitBlock).values({
+          id: Id.next(),
+          orgId: ORG,
+          propertyId,
+          roomTypeId,
+          dateFrom: "2026-05-25",
+          dateTo: "2026-05-26",
+          reason: "owner_stay",
+        }),
+      );
+      const charged = payments.intents.size;
+      await expect(pay(gone, "tok_visa")).rejects.toMatchObject({ code: "hold_gone" });
+      expect(payments.intents.size).toBe(charged);
+
+      // nobody came for the other's: it is still theirs, also while their bank asks them, and a
+      // sweep that had looked just before does not take it away
+      expect(await pay(late, "tok_3ds")).toMatchObject({ state: "requires_action" });
+      expect(await engine((repo) => repo.expireHold(late, clock.now().toString()))).toBe(false);
+      expect(await expireHolds(deps)).toBe(1);
+      expect([await availability("2026-05-24"), await availability("2026-05-25")]).toEqual([1, 0]);
+      expect(await availability("2026-05-27")).toBe(0);
+      expect(await pay(late, null)).toMatchObject({ state: "confirmed" });
+      expect(await availability("2026-05-27")).toBe(0);
+    } finally {
+      clock.set(start);
+    }
+  });
+
   it("the booking has a folio with the city tax and the captured payment, a door code and a direct thread; the mail carries the .ics", async () => {
     const [b] = await run((tx) =>
       rawRows<{ ota_name: string; status: string; total: number }>(
