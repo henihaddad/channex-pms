@@ -67,6 +67,10 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   KMS in SaaS mode and by an operator-supplied master key when self-hosted.
 - **PRIV-2** PII never appears in logs, traces, error reports, or analytics
   payloads. A CI check greps log/telemetry calls for known-sensitive field names.
+  An error of the database would carry them there by itself: the query builder writes the values
+  of a statement into the error's text, and Postgres adds the row it refused. Both are taken out
+  where every query and transaction ends (`withoutValues` in `packages/db`), so what is logged says
+  what the database said, its code, the constraint and the statement with its placeholders.
 - **PRIV-3** Non-production environments use synthetic data. Copying production
   data into staging is prohibited by policy and by tooling.
 - **PRIV-4** Any AI feature is opt-in per property, discloses where data is sent,

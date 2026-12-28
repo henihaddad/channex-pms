@@ -163,6 +163,9 @@ All notable changes to this project are documented here. The format follows
   (persona: the owner-operator; spec 05 BK-11).
 - A listing that is still being set up no longer sends prices to the channels before its calendar is
   complete (spec 05 PROV-6).
+- When the database refused something, the log line carried the values of the statement: e-mail
+  addresses, reservation codes, password hashes. They are taken out where every query ends
+  (persona: the platform operator; spec 13 PRIV-2).
 - Amounts in currencies that do not have two decimals (personas: finance, the owner, the
   owner-operator; spec 14 §14.8). Dinars came out wrong by a factor of ten and yen by a hundred in
   price files, new properties, listings read from Airbnb, billing mails and the guest's portal.
