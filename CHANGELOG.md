@@ -86,6 +86,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A console page that refuses somebody or doesn't exist had two main parts, one inside of the other, and a
+  screen reader offered both (persona: whoever works in the console with a screen reader, spec 13 §13.8).
+  There is one now.
+
 - Five links on *Pricing & availability* looked like plain text (persona: the owner-operator, spec 02 and 06).
 
 - One mistyped code at the second step ended the sign-in, with a message that it had taken too long (persona:
