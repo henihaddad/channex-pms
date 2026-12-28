@@ -20,6 +20,7 @@ import { sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { NOTHING_TO_TELL, WAY_IN } from "./access.js";
+import { letters } from "./channel-name.js";
 import { AUTO_ANSWER_MINUTES } from "./messaging.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { UNANSWERED } from "./unanswered.js";
@@ -130,8 +131,6 @@ const texts = (list: readonly string[]): SQL =>
 /** Channex writes its times in UTC and without a zone. */
 const utc = (column: SQL): SQL => sql`(nullif(${column}, '')::timestamp at time zone 'UTC')`;
 const STOPPED = sql`coalesce((p.settings ->> 'automation_kill_switch')::boolean, false)`;
-/** "BookingCom" and "Booking.com" are one channel. */
-const letters = (column: SQL): SQL => sql`regexp_replace(lower(${column}), '[^a-z]', '', 'g')`;
 
 /** The reason of a message a person did not want to go out. */
 export const BY_HAND = "by_hand";

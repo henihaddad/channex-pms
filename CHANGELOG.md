@@ -358,6 +358,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Bookings from Booking.com count for its connection** (persona: the `property_manager`). Channex
+  writes that channel as "Booking.com" on a booking and as "BookingCom" on a connection, and the two were
+  compared letter by letter with the dot. Channels showed no booking of the last 7 and 30 days for it and
+  none that waits for a room, and nobody was told when it had gone quiet. The same holds for "A-Expedia".
 - **The booking site is no broken channel** (spec 07 §7.1, spec 11 §11.4; persona: the `property_manager`).
   Channels showed it as "Other · Needs attention · Assign rooms" and counted its rooms as not assigned,
   the public API listed it among the channels, a property listed "Direct" twice, and "no booking for 14

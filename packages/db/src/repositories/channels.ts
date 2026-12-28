@@ -9,6 +9,7 @@ import type {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { CAME_THROUGH } from "./channel-name.js";
 import { askNews } from "./outbox.js";
 
 export interface ChannelAccountRow {
@@ -393,8 +394,8 @@ export class DrizzleChannelRepository {
                  coalesce((select bes.enabled from booking_engine_settings bes where bes.property_id = p.id), false) as direct,
                  greatest((select max(synced_at) from rate_day where property_id = p.id),
                           (select max(synced_at) from availability_day where property_id = p.id))::text as last_push,
-                 (select count(*)::int from booking b where b.property_id = p.id and c.adapter_code is not null
-                   and lower(b.ota_name) = lower(c.adapter_code) and b.mapping_state <> 'mapped' and b.status <> 'cancelled') as waiting
+                 (select count(*)::int from booking b where b.property_id = p.id and b.mapping_state <> 'mapped' and b.status <> 'cancelled'
+                   and ${CAME_THROUGH}) as waiting
             from room_type rt
             join property p on p.id = rt.property_id
             left join channel_connection c on c.property_id = p.id and c.archived_at is null and c.adapter_code <> 'direct'
@@ -432,9 +433,9 @@ export class DrizzleChannelRepository {
         (select count(*)::int from rate_day r where r.property_id = c.property_id and r.sync_state in ('pending','in_flight')) as "pendingCells",
         (select count(*)::int from channel_event e where e.connection_id = c.id and e.severity = 'p1' and e.acknowledged_at is null) as "openP1",
         (select count(*)::int from channel_event e where e.connection_id = c.id and e.severity = 'p2' and e.acknowledged_at is null) as "openP2",
-        (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.created_at > now() - interval '7 days') as "bookings7d",
-        (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.created_at > now() - interval '30 days') as "bookings30d",
-        (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.mapping_state <> 'mapped') as "unmappedBookings"
+        (select count(*)::int from booking b where b.property_id = c.property_id and b.created_at > now() - interval '7 days' and ${CAME_THROUGH}) as "bookings7d",
+        (select count(*)::int from booking b where b.property_id = c.property_id and b.created_at > now() - interval '30 days' and ${CAME_THROUGH}) as "bookings30d",
+        (select count(*)::int from booking b where b.property_id = c.property_id and b.mapping_state <> 'mapped' and ${CAME_THROUGH}) as "unmappedBookings"
         ${this.connectionFrom()} where c.archived_at is null and c.adapter_code <> 'direct'`,
     );
   }

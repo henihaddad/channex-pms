@@ -14,6 +14,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { letters } from "./channel-name.js";
 import { roomsPerNight, WHOLES } from "./inventory.js";
 import { askNews } from "./outbox.js";
 
@@ -412,16 +413,17 @@ export class DrizzleAnalyticsRepository {
   > {
     return rawRows(
       this.tx,
-      sql`with made as (
-            select b.property_id, b.channel_connection_id, lower(b.ota_name) as ota,
+      sql`with made as materialized (
+            select b.property_id, ${letters(sql`b.ota_name`)} as ota,
               coalesce((select nullif(min(r.inserted_at), '')::timestamp at time zone 'UTC' from booking_revision r where r.booking_id = b.id), b.created_at) as at
             from booking b where b.org_id = ${this.orgId} and b.created_at > now() - interval '3 years'),
           connections as (
-            select c.id, c.property_id, p.title, c.adapter_code, c.created_at from channel_connection c join property p on p.id = c.property_id
+            select c.id, c.property_id, p.title, c.adapter_code, ${letters(sql`c.adapter_code`)} as ota, c.created_at
+            from channel_connection c join property p on p.id = c.property_id
             where c.org_id = ${this.orgId} and c.state = 'active' and c.archived_at is null and c.adapter_code <> 'direct'),
           brought as (
-            select c.id, m.at, max(m.at) over (partition by c.id) as last from connections c join made m on m.property_id = c.property_id
-              and (m.channel_connection_id = c.id or m.ota like '%' || lower(split_part(c.adapter_code, '_', 1)) || '%'))
+            select c.id, m.at, max(m.at) over (partition by c.id) as last from connections c
+            join made m on m.property_id = c.property_id and m.ota like '%' || c.ota || '%')
           select c.id as "connectionId", c.property_id as "propertyId", c.title as "propertyTitle", c.adapter_code as channel,
             c.created_at::text as "activeSince", max(b.last)::text as "lastBookingAt", count(b.at)::int as bookings,
             (extract(epoch from (max(b.at) - min(b.at))) / 86400 / nullif(count(b.at) - 1, 0))::float8 as "usualDays"

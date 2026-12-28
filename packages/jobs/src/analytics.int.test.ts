@@ -8,6 +8,7 @@ import {
   kpis,
   LocalDate,
   type Crypto,
+  shiftDate,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
@@ -819,6 +820,73 @@ describe("a tax that a channel withholds", () => {
   });
 });
 
+describe("a connection and the bookings that came through it", () => {
+  it("are matched whatever way the channel is spelled ('Booking.com', 'BookingCom')", async () => {
+    const p = props[0]!;
+    const connected = (adapterCode: string) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.insert(schema.channelConnection).values({
+          id: Id.next(),
+          orgId: ORG,
+          propertyId: p.id,
+          adapterCode,
+          settings: {},
+          state: "active",
+        }),
+      );
+    await connected("BookingCom");
+    await connected("Expedia");
+    // one that waits for a room, by each of the names that Channex uses (docs: bookings-collection)
+    for (const [otaName, night] of [
+      ["Booking.com", "2026-10-10"],
+      ["BookingCom", "2026-10-11"],
+      ["A-Expedia", "2026-10-12"],
+    ] as const)
+      fake.emitBooking({
+        propertyId: p.id,
+        roomTypeId: p.roomTypeId,
+        ratePlanId: p.ratePlanId,
+        arrivalDate: night,
+        departureDate: shiftDate(night, 1),
+        days: { [night]: 8_000 },
+        otaName,
+      });
+    await ingest(p.id);
+    const { health, rooms, silence, came } = await asSystem(handle.db, ORG, async (tx) => {
+      await tx.execute(
+        sql`update booking set mapping_state = 'unmapped_room' where property_id = ${p.id} and arrival_date >= '2026-10-10'`,
+      );
+      const channels = new DrizzleChannelRepository(tx, ORG);
+      const [row] = await rawRows<{ booking: number; expedia: number }>(
+        tx,
+        sql`select count(*) filter (where ota_name ilike 'booking%')::int as booking, count(*) filter (where ota_name ilike '%expedia')::int as expedia
+            from booking where property_id = ${p.id}`,
+      );
+      return {
+        health: await channels.health(),
+        rooms: await channels.roomsPerChannel(),
+        silence: await new DrizzleAnalyticsRepository(tx, ORG).channelSilence(),
+        came: row!,
+      };
+    });
+    const of = <T extends { propertyId: string }>(list: T[], is: (x: T) => boolean) =>
+      list.find((x) => x.propertyId === p.id && is(x));
+    expect(came.booking).toBeGreaterThan(2);
+    expect(of(health, (c) => c.adapterCode === "BookingCom")).toMatchObject({
+      bookings7d: came.booking,
+      bookings30d: came.booking,
+      unmappedBookings: 2,
+    });
+    expect(of(health, (c) => c.adapterCode === "Expedia")).toMatchObject({
+      bookings7d: 1,
+      unmappedBookings: 1,
+    });
+    expect(of(rooms, (r) => r.adapterCode === "BookingCom")?.waitingBookings).toBe(2);
+    expect(of(rooms, (r) => r.adapterCode === "Expedia")?.waitingBookings).toBe(1);
+    expect(of(silence, (c) => c.channel === "BookingCom")?.bookings).toBe(came.booking);
+  });
+});
+
 describe("a channel that has gone quiet (ALRT-4)", () => {
   it("is held against how often it used to bring a booking", async () => {
     const p = props[1]!;
@@ -850,7 +918,7 @@ describe("a channel that has gone quiet (ALRT-4)", () => {
         createdAt: "2026-01-01T00:00:00Z",
       }),
     );
-    const [quiet] = await repo((x) => x.channelSilence());
+    const quiet = (await repo((x) => x.channelSilence())).find((c) => c.propertyId === p.id);
     expect(quiet).toMatchObject({ channel: "Expedia", bookings: 3, usualDays: 3 });
     expect(Date.parse(quiet!.lastBookingAt!)).toBe(Date.parse("2026-08-07T10:00:00Z"));
     const about = async (now: string) => {
