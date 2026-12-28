@@ -158,8 +158,10 @@ export {
 } from "./analytics.js";
 export {
   enableDirectChannel,
+  freeInstead,
   searchProperty,
   searchPortfolio,
+  stayCalendar,
   createHold,
   saveHoldGuest,
   expireHolds,
@@ -175,6 +177,7 @@ export {
   type ConfirmInput,
   type ConfirmResult,
   type GuestPortal,
+  type StayCalendar,
   type StorefrontResult,
   type PropertySearch,
 } from "./booking-engine.js";

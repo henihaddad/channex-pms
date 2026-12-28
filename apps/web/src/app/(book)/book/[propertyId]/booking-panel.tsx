@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useLocale } from "next-intl";
+import Link from "@/components/link";
 import {
   quote as buildQuote,
   type DirectDiscount,
@@ -22,6 +23,12 @@ export interface PanelOffer {
   compare: { minor: number; label: string } | null;
   /** "Free cancellation until 9 Nov", "No refund". */
   terms: string;
+}
+
+/** For dates that cannot be booked: "Free for 4 nights:" and the dates to press. */
+export interface WayOut {
+  lead: string;
+  links: Array<{ href: string; label: string }>;
 }
 
 const control =
@@ -48,8 +55,10 @@ export function BookingPanel({
   fromCompare,
   error,
   scarce,
+  nothing,
+  waysOut,
+  guests,
   labels,
-  guestOptions,
 }: {
   propertyId: string;
   currency: string;
@@ -74,14 +83,19 @@ export function BookingPanel({
   error: string | null;
   /** Rooms of a kind: "2 left" means something. A single unit is always the last one. */
   scarce: boolean;
+  /** Said when nothing can be booked for these dates and guests, and what could be instead. */
+  nothing: string | null;
+  waysOut: WayOut[];
+  /** As many guests as the place sleeps, in words. */
+  guests: Record<"adults" | "children", Array<[number, string]>>;
   labels: Record<string, string>;
-  guestOptions: Array<{ value: string; label: string }>;
 }) {
   const locale = useLocale();
-  const [picked, setPicked] = useState(0);
+  // by what it is and not by its place in the list, which other dates change
+  const [picked, setPicked] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const searchRef = useRef<HTMLFormElement>(null);
-  const current = offers?.[picked] ?? null;
+  const current = offers?.find((o) => keyOf(o) === picked) ?? offers?.[0] ?? null;
   const price = (offer: Offer, extraIds: readonly string[]) =>
     buildQuote({
       offer,
@@ -116,22 +130,25 @@ export function BookingPanel({
   };
   return (
     <aside
-      className="flex flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
+      id="book"
+      className="flex min-w-0 scroll-mt-4 flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
       aria-label={labels.bookTitle}
     >
-      <div className="flex items-baseline gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         {perNight === null ? (
           <strong className="font-display text-xl font-bold">{labels.chooseDates}</strong>
         ) : (
           <>
-            {current ? null : <span className="text-sm text-muted">{labels.from}</span>}
+            {current ? null : (
+              <span className="text-sm whitespace-nowrap text-muted">{labels.from}</span>
+            )}
             <strong className="font-display text-[28px] font-bold">
               {money(perNight, currency, locale)}
             </strong>
             {listNight !== null && listNight > perNight ? (
               <Before amount={money(listNight, currency, locale)} label={labels.insteadOf!} />
             ) : null}
-            <span className="text-sm text-muted">/ {labels.night}</span>
+            <span className="text-sm whitespace-nowrap text-muted">/ {labels.night}</span>
           </>
         )}
         {compare ? (
@@ -154,6 +171,7 @@ export function BookingPanel({
           <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
             {labels.checkIn}
             <input
+              key={sp.arrival}
               type="date"
               name="arrival"
               required
@@ -167,6 +185,7 @@ export function BookingPanel({
           <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
             {labels.checkOut}
             <input
+              key={sp.departure}
               type="date"
               name="departure"
               required
@@ -178,30 +197,26 @@ export function BookingPanel({
             />
           </label>
         </div>
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-          {labels.guests}
-          <select
-            name="party"
-            defaultValue={`${sp.adults}-${sp.children}`}
-            onChange={(e) => {
-              const [a, c] = e.target.value.split("-");
-              const f = searchRef.current;
-              if (!f) return;
-              (f.elements.namedItem("adults") as HTMLInputElement).value = a ?? "2";
-              (f.elements.namedItem("children") as HTMLInputElement).value = c ?? "0";
-              resubmit();
-            }}
-            className={cn(control, "appearance-none")}
-          >
-            {guestOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <input type="hidden" name="adults" defaultValue={sp.adults} />
-        <input type="hidden" name="children" defaultValue={sp.children} />
+        <div className="grid grid-cols-2 gap-2">
+          {(["adults", "children"] as const).map((who) => (
+            <label key={who} className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold">
+              {labels[who]}
+              <select
+                key={sp[who]}
+                name={who}
+                defaultValue={sp[who]}
+                onChange={resubmit}
+                className={cn(control, "appearance-none truncate")}
+              >
+                {guests[who].map(([n, words]) => (
+                  <option key={n} value={n}>
+                    {words}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
         {offers === null ? (
           <button
             type="submit"
@@ -228,9 +243,28 @@ export function BookingPanel({
         </p>
       ) : null}
       {offers !== null && offers.length === 0 ? (
-        <p className="rounded-xl bg-default px-3 py-3 text-sm text-muted" data-testid="no-offers">
-          {labels.noResults}
-        </p>
+        <div
+          className="flex flex-col gap-2.5 rounded-xl bg-default px-3 py-3 text-sm text-muted"
+          data-testid="no-offers"
+        >
+          {nothing !== null ? <p>{nothing}</p> : null}
+          {waysOut.map((w) => (
+            <div key={w.lead} className="flex flex-col items-start gap-1.5">
+              <p className="font-semibold text-foreground">{w.lead}</p>
+              {w.links.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  scroll={false}
+                  className="rounded-full border border-border-control bg-surface px-3.5 py-2 text-[13px] font-semibold text-accent hover:bg-selected"
+                  data-testid="free-instead"
+                >
+                  {l.label}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </div>
       ) : null}
 
       {offers && offers.length > 0 && current && q ? (
@@ -244,23 +278,24 @@ export function BookingPanel({
           {sp.embed ? <input type="hidden" name="embed" value="1" /> : null}
           <fieldset className="flex flex-col gap-2" data-testid="offers">
             <legend className="sr-only">{labels.rate}</legend>
-            {offers.map((o, i) => {
+            {offers.map((o) => {
               const off = price(o.offer, []).discountMinor;
+              const key = keyOf(o);
               return (
                 <label
-                  key={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
+                  key={key}
                   className={cn(
                     "flex cursor-pointer gap-2.5 rounded-xl px-3 py-2.5 text-[13px]",
-                    i === picked ? "border-2 border-accent" : "border border-[#d5d9d7]",
+                    o === current ? "border-2 border-accent" : "border border-[#d5d9d7]",
                   )}
                   data-testid="offer"
                 >
                   <input
                     type="radio"
                     name="offer"
-                    value={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
-                    checked={i === picked}
-                    onChange={() => setPicked(i)}
+                    value={key}
+                    checked={o === current}
+                    onChange={() => setPicked(key)}
                     className="mt-0.5 accent-accent"
                   />
                   <span className="min-w-0">
@@ -372,6 +407,8 @@ export function BookingPanel({
     </aside>
   );
 }
+
+const keyOf = ({ offer }: PanelOffer): string => `${offer.roomTypeId}:${offer.ratePlanId}`;
 
 /** "{nights} nights × {price}" with its values put in. */
 function fill(template: string, vars: Record<string, string | number>): string {

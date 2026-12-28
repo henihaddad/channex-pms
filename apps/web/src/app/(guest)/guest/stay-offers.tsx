@@ -10,7 +10,7 @@ import {
   type SayExtras,
 } from "@/components/stay-extras-text";
 import { Alert, cn, SubmitButton } from "@/components/ui";
-import { clock, day, money } from "@/lib/format";
+import { clock, day, dayInWords, money } from "@/lib/format";
 import { orderExtraAction, withdrawExtraAction } from "./guest.actions";
 
 type Portal = NonNullable<Awaited<ReturnType<typeof guestPortal>>>;
@@ -133,7 +133,7 @@ async function Offer({ offer, p, host }: { offer: StayOffer; p: Portal; host: st
               ? t("guest.extra_night")
               : t(`guest.${offer.kind}`, {
                   time: offer.standard,
-                  day: day(offer.day, locale),
+                  day: dayInWords(offer.day, locale, true),
                 })}
           </p>
           <fieldset>
@@ -226,6 +226,9 @@ async function HostExtras({ p, host }: { p: Portal; host: string }) {
                   <bdi className="font-medium">{e.name}</bdi>{" "}
                   <span className="text-muted tabular-nums">
                     {e.totalMinor === 0 ? t("guest.free") : money(e.totalMinor, p.currency, locale)}
+                    {e.totalMinor > 0 && e.times > 1 && e.per !== "stay"
+                      ? ` ${t(e.per === "person" ? "guest.forGuests" : "guest.forNights", { n: e.times })}`
+                      : null}
                   </span>
                 </p>
                 {e.description ? (
@@ -265,6 +268,7 @@ async function HostExtras({ p, host }: { p: Portal; host: string }) {
                   <SubmitButton
                     variant="secondary"
                     size="sm"
+                    className="min-w-20"
                     testId="add-extra"
                     pendingLabel={t("guest.sending")}
                     aria-label={t(e.needsConfirmation ? "guest.askForNamed" : "guest.addNamed", {

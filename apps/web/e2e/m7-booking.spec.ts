@@ -200,13 +200,27 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await page.goto("/inbox?view=all");
   await expect(page.getByTestId("thread-row").first()).toContainText("Ana Silva");
 
-  // a second hold on other dates expires and gives the room back (BE-5)
+  // a second stay, picked with two taps on the nightly prices (10 §10.3): the nights the first
+  // guest has offer nothing to press, the days a stay can end on are all that is asked for next
   const later = plus(20);
   const laterOut = plus(21);
-  await guest.goto(`/book/${propertyId}?arrival=${later}&departure=${laterOut}&adults=2`);
+  const nights = guest.getByTestId("nightly-prices");
+  await guest.goto(`/book/${propertyId}?month=${arrival.slice(0, 7)}`);
+  await expect(nights.locator(`[data-date="${arrival}"]`)).not.toHaveAttribute("data-tap");
+  await guest.goto(`/book/${propertyId}?month=${later.slice(0, 7)}`);
+  await nights.locator(`[data-date="${later}"]`).click();
+  await expect(nights).toHaveAttribute("data-tap", "leave");
+  await nights.locator(`[data-date="${laterOut}"][data-tap="leave"]`).click();
+  await guest.waitForURL(new RegExp(`departure=${laterOut}`));
   await guest.getByTestId("book-offer").click();
   await expect(guest.getByTestId("quote")).toBeVisible();
   expect(await grid(later)).toBe(0);
+  // whoever asks for those nights now is shown the nearest free ones, and one press takes them
+  await guest.goto(`/book/${propertyId}?arrival=${later}&departure=${laterOut}&adults=2`);
+  await expect(guest.getByTestId("no-offers")).toBeVisible();
+  await expect(guest.getByTestId("free-instead")).toHaveCount(2);
+  await guest.getByTestId("free-instead").last().click();
+  await expect(guest.getByTestId("offer")).toHaveCount(1);
   const expired = await request.post("/api/v1/test/drain", {
     data: { orgId, expireHoldsNow: true },
   });
@@ -227,7 +241,6 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await expect(page.getByTestId("agreement-row")).toBeVisible();
   await page.getByTestId("period-month").fill(month);
   await page.getByTestId("generate-statement").click();
-  await page.getByRole("link", { name: `${month} · Engine Flat` }).click();
   await expect(
     page.locator('[data-testid="statement-lines"] tr[data-kind="booking_revenue"]'),
   ).toHaveCount(nightsThisMonth);

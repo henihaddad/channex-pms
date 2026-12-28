@@ -321,6 +321,73 @@ export function accessRevealOpen(
   return now >= opens && now <= closes;
 }
 
+/** The longest stay the calendar looks for: a guest who wants more types the dates. */
+const LONGEST = 60;
+
+/**
+ * Where a stay that begins on this day can end (spec 10 §10.3, BE-2): every day of departure for
+ * which the search has an offer, nearest first. The nights have to be loaded that far; what lies
+ * behind them counts as closed.
+ */
+export function departureDays(
+  roomTypes: readonly SearchableRoomType[],
+  arrivalDate: string,
+  party: { adults: number; children: number },
+  most = Number.POSITIVE_INFINITY,
+): string[] {
+  const arrival = LocalDate.parse(arrivalDate);
+  const guests = party.adults + party.children;
+  const out: string[] = [];
+  for (let nights = 1; nights <= LONGEST && out.length < most; nights++) {
+    const last = arrival.plusDays(nights - 1).toString();
+    // a night nobody can sleep in ends it: every longer stay has that night in it
+    if ((nightlyPrices(roomTypes, [last], guests).get(last) ?? null) === null) break;
+    const departureDate = arrival.plusDays(nights).toString();
+    if (searchOffers("", roomTypes, { arrivalDate, departureDate, ...party }).length > 0)
+      out.push(departureDate);
+  }
+  return out;
+}
+
+/**
+ * The days a stay can begin on. A free night is not enough: two free nights in a home with a
+ * minimum of four, or a day closed to arrivals, cannot be pressed on the booking site's calendar.
+ */
+export function arrivalDays(
+  roomTypes: readonly SearchableRoomType[],
+  dates: readonly string[],
+  party: { adults: number; children: number },
+): Set<string> {
+  return new Set(dates.filter((d) => departureDays(roomTypes, d, party, 1).length > 0));
+}
+
+/**
+ * For a guest whose dates are gone: the nearest stay of the same length before them and the
+ * nearest one after them, as far as the nights were loaded.
+ */
+export function nearestStays(
+  roomTypes: readonly SearchableRoomType[],
+  wish: SearchQuery,
+  from: string,
+  within = 45,
+): Array<{ arrivalDate: string; departureDate: string }> {
+  const wished = LocalDate.parse(wish.arrivalDate);
+  const nights = wished.daysUntil(LocalDate.parse(wish.departureDate));
+  if (nights < 1) return [];
+  const first = (sign: 1 | -1) => {
+    for (let days = 1; days <= within; days++) {
+      const arrival = wished.plusDays(sign * days);
+      const arrivalDate = arrival.toString();
+      if (arrivalDate < from) return null;
+      const departureDate = arrival.plusDays(nights).toString();
+      const offers = searchOffers("", roomTypes, { ...wish, arrivalDate, departureDate });
+      if (offers.length > 0) return { arrivalDate, departureDate };
+    }
+    return null;
+  };
+  return [first(-1), first(1)].filter((s) => s !== null);
+}
+
 /**
  * The booking site's "prices by night" (spec 10 §10.3): for each night, the lowest
  * rate a party of this size could book that night, or null when the night is taken,

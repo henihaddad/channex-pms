@@ -3,13 +3,15 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { dayIn, LocalDate, type CancellationPolicy } from "@pms/core";
 import { parsePolicy } from "@pms/jobs";
 import { QuoteSums } from "@/components/quote-sums";
-import { Eyebrow, Photo } from "@/components/site";
-import { cn, LinkButton, SubmitButton } from "@/components/ui";
-import { day, dayMonth, longMoment } from "@/lib/format";
+import { Gallery } from "@/components/gallery";
+import { Eyebrow } from "@/components/site";
+import { LinkButton, SubmitButton } from "@/components/ui";
+import { amenityName } from "@/lib/amenities";
+import { day, dayInWords, longMoment, townAndCountry } from "@/lib/format";
 import { container } from "@/server/container";
 import { currentGuest } from "@/server/guest-session";
 import { offerAt, type Offer } from "@/server/offer";
-import { attributeLabel, money2, stayRange } from "../../../(book)/book/labels";
+import { galleryWords, money2, stayRange } from "../../../(book)/book/labels";
 import { Hero, Sheet, Shell } from "../../letter";
 import { bookOfferAction } from "./offer.actions";
 import { Opened } from "./opened";
@@ -84,7 +86,7 @@ export default async function OfferPage({ params }: Params) {
     parsePolicy(policy?.cancellation ?? null),
     q.arrivalDate,
     dayIn(c.clock.now().toString(), q.timezone),
-    { t, tb, date: (iso) => dayMonth(iso, locale) },
+    { t, tb, date: (iso) => dayInWords(iso, locale) },
   );
   const facts = [
     q.multiUnit ? q.roomType : place?.sleeps ? tb("sleepsCap", { count: place.sleeps }) : null,
@@ -95,7 +97,7 @@ export default async function OfferPage({ params }: Params) {
         })
       : null,
   ].filter((x) => x !== null);
-  const where = [place?.address.city, place?.address.country].filter(Boolean).join(", ");
+  const where = place ? townAndCountry(place.address, locale) : "";
   const rows: Array<[string, string]> = [
     [
       tb("checkIn"),
@@ -135,7 +137,13 @@ export default async function OfferPage({ params }: Params) {
               ))}
             </p>
           </div>
-          <Photos offer={offer} />
+          <Gallery
+            photos={(place?.photos ?? []).map((x) => ({ id: x.id, src: x.storageKey }))}
+            title={q.property}
+            seed={q.propertyId}
+            words={galleryWords(tb, place?.photos.length ?? 0)}
+            className="h-[230px] sm:h-[340px]"
+          />
           {q.words ? (
             <figure className="rounded-2xl bg-accent-soft p-5" data-testid="offer-words">
               <figcaption className="text-[13px] font-semibold text-accent-soft-foreground">
@@ -206,7 +214,7 @@ export default async function OfferPage({ params }: Params) {
                 {about.attributes.map((a) => (
                   <li key={a} className="flex items-center gap-2 text-sm">
                     <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                    <bdi>{attributeLabel(a)}</bdi>
+                    <bdi>{amenityName(a, locale)}</bdi>
                   </li>
                 ))}
               </ul>
@@ -229,42 +237,6 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="text-lg font-bold">{title}</h2>
       {children}
     </section>
-  );
-}
-
-/** One large photo, two small ones beside it when there are enough; a tint while there is none. */
-function Photos({ offer: { quote: q, place } }: { offer: Offer }) {
-  const photos = place?.photos.slice(0, 3) ?? [];
-  const three = photos.length === 3;
-  return (
-    <div
-      className={cn(
-        "grid gap-2.5",
-        photos.length === 0 ? "h-36" : "h-[230px] sm:h-[340px]",
-        three && "sm:grid-cols-[2fr_1fr] sm:grid-rows-2",
-      )}
-    >
-      <Photo
-        src={photos[0]?.storageKey}
-        seed={q.propertyId}
-        alt={photos.length > 0 ? q.property : ""}
-        priority
-        className={cn("rounded-[18px]", three && "sm:row-span-2")}
-      />
-      {three
-        ? photos
-            .slice(1)
-            .map((p) => (
-              <Photo
-                key={p.id}
-                src={p.storageKey}
-                seed={p.id}
-                alt=""
-                className="rounded-[14px] max-sm:hidden"
-              />
-            ))
-        : null}
-    </div>
   );
 }
 

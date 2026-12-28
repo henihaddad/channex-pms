@@ -1,17 +1,7 @@
 import type React from "react";
 import { Checkbox, DateInput, cn } from "@/components/ui";
-import { attributeLabel } from "./labels";
-
-export interface SearchParams {
-  arrival?: string;
-  departure?: string;
-  adults?: string;
-  children?: string;
-  promo?: string;
-  attributes?: string | string[];
-  embed?: string;
-  error?: string;
-}
+import { amenityName } from "@/lib/amenities";
+import { searchOf, type SearchParams } from "./search-params";
 
 const bare =
   "h-7 min-h-0 rounded-none border-0 bg-transparent px-0 text-[15px] font-semibold shadow-none focus:border-0 focus-visible:ring-0";
@@ -53,7 +43,9 @@ export function SearchForm({
   sp,
   labels,
   attributes,
+  locale,
 }: {
+  locale: string;
   action: string;
   sp: SearchParams & { org?: string };
   labels: Record<
@@ -75,8 +67,7 @@ export function SearchForm({
     .concat(sp.attributes ?? [])
     .flatMap((a) => a.split(","))
     .filter(Boolean);
-  const adults = Number(sp.adults ?? 2);
-  const children = Number(sp.children ?? 0);
+  const { arrival, departure, adults, children } = searchOf(sp);
   return (
     <form
       action={action}
@@ -89,12 +80,13 @@ export function SearchForm({
       <div className="flex flex-wrap items-stretch gap-1.5 rounded-[20px] border border-border bg-surface p-2.5 shadow-[0_12px_32px_rgba(20,23,22,0.06)]">
         {sp.embed ? <input type="hidden" name="embed" value="1" /> : null}
         {sp.org ? <input type="hidden" name="org" value={sp.org} /> : null}
+        {sp.town ? <input type="hidden" name="town" value={sp.town} /> : null}
         <Cell label={labels.dates} htmlFor="date-arrival" className="flex-[1_1_260px]">
           <span className="flex items-center gap-2">
             <DateInput
               name="arrival"
               required
-              defaultValue={sp.arrival}
+              defaultValue={arrival ?? undefined}
               aria-label={labels.arrival}
               className={cn(bare, "w-auto min-w-0 flex-1")}
             />
@@ -104,13 +96,13 @@ export function SearchForm({
             <DateInput
               name="departure"
               required
-              defaultValue={sp.departure}
+              defaultValue={departure ?? undefined}
               aria-label={labels.departure}
               className={cn(bare, "w-auto min-w-0 flex-1")}
             />
           </span>
         </Cell>
-        <Cell label={labels.guests} htmlFor="adults" className="flex-[1_1_140px]">
+        <Cell label={labels.guests} htmlFor="adults" className="flex-[1_1_140px] max-sm:basis-full">
           <span className="flex items-center gap-2">
             <select
               id="adults"
@@ -182,7 +174,7 @@ export function SearchForm({
             <legend className="sr-only">{labels.attributes}</legend>
             {attributes.map((a) => (
               <Checkbox key={a} name="attributes" value={a} defaultChecked={picked.includes(a)}>
-                {attributeLabel(a)}
+                {amenityName(a, locale)}
               </Checkbox>
             ))}
           </fieldset>

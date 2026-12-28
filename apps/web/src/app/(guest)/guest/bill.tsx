@@ -14,7 +14,7 @@ type Say = (key: string, values?: Record<string, string | number>) => string;
 export function Bill({ p, locale, t, tc }: { p: GuestPortal; locale: string; t: Say; tc: Say }) {
   const f = p.folio;
   const cur = (minor: number) => money2(minor, p.currency, locale);
-  const charges = f.lines.filter((l) => l.kind !== "room");
+  const charges = billed(f.lines);
   const total = f.balanceMinor - f.creditMinor + f.paidMinor - f.refundedMinor;
   const nights = total - charges.reduce((a, l) => a + l.amountMinor, 0);
   const cancelled = p.status === "cancelled";
@@ -64,6 +64,22 @@ export function Bill({ p, locale, t, tc }: { p: GuestPortal; locale: string; t: 
     </table>
   );
 }
+
+/** Every charge, and each tax once: the bill gets a line of VAT with everything that is added to it. */
+function billed(lines: GuestPortal["folio"]["lines"]): GuestPortal["folio"]["lines"] {
+  const charges = lines.filter((l) => l.kind !== "room");
+  const taxes = new Map<string, (typeof charges)[number]>();
+  for (const l of charges.filter((x) => TAXES.has(x.kind))) {
+    const same = `${l.kind} ${l.description}`;
+    const sum = taxes.get(same);
+    taxes.set(same, { ...l, amountMinor: (sum?.amountMinor ?? 0) + l.amountMinor });
+  }
+  return [
+    ...charges.filter((l) => !TAXES.has(l.kind)),
+    ...[...taxes.values()].filter((l) => l.amountMinor !== 0),
+  ];
+}
+const TAXES: ReadonlySet<string> = new Set(["tax", "tourist_tax"]);
 
 function Row({
   label,

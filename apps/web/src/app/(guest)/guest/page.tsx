@@ -6,7 +6,8 @@ import { guestPortal, noLinkFor, paymentsAhead } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, daysFrom, money } from "@/lib/format";
+import { clock, day, dayInWords, daysFrom, money } from "@/lib/format";
+import { CopyButton } from "@/components/copy-button";
 import { MessageText } from "@/components/message-text";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import type { SayExtras } from "@/components/stay-extras-text";
@@ -84,9 +85,10 @@ export default async function GuestPortalPage({
         : until === 0
           ? t("greetToday", { name: first })
           : today < p.departureDate
-            ? t("greetStaying", { name: first, date: day(p.departureDate, locale) })
+            ? t("greetStaying", { name: first, date: dayInWords(p.departureDate, locale, true) })
             : t("greetAfter", { name: first });
   const address = addressLine(p.property.address);
+  const payable = p.folio.balanceMinor > 0 && noLinkFor(c, p.cancellation.onChannel) === null;
   const ics = icsFor({
     uid: p.bookingId,
     propertyTitle: p.property.title,
@@ -138,7 +140,7 @@ export default async function GuestPortalPage({
               <p className="text-xs font-semibold tracking-[0.08em] text-accent-soft uppercase">
                 {[p.property.title, city].filter(Boolean).join(" · ")}
               </p>
-              <h1 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.025em] sm:text-[34px]">
+              <h1 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.025em] text-balance sm:text-[34px]">
                 {greeting}
               </h1>
               <p className="text-sm text-rail-foreground sm:text-[15px]">
@@ -157,6 +159,15 @@ export default async function GuestPortalPage({
                 >
                   {t("messageHost", { host })}
                 </a>
+                {payable ? (
+                  <a
+                    href="#bill"
+                    className={cn(pill, "border-accent-soft text-accent-soft hover:bg-white/10")}
+                    data-testid="to-bill"
+                  >
+                    {t("stillToPay")} · {money(p.folio.balanceMinor, cur, locale)}
+                  </a>
+                ) : null}
                 {address ? (
                   <a
                     href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`}
@@ -188,7 +199,7 @@ export default async function GuestPortalPage({
                     className="font-display text-[28px] font-bold tracking-[0.2em] text-accent-soft"
                     data-testid="door-code"
                   >
-                    {p.access.code}
+                    <bdi dir="ltr">{p.access.code}</bdi>
                   </code>
                   <span className="text-xs text-rail-foreground">
                     {t("accessValid", {
@@ -203,7 +214,7 @@ export default async function GuestPortalPage({
                     className="font-display text-[26px] tracking-[0.35em] text-accent-soft"
                     aria-hidden="true"
                   >
-                    ••••#
+                    <bdi dir="ltr">••••#</bdi>
                   </span>
                   <span className="text-xs leading-relaxed text-rail-foreground">
                     {p.access.state === "hidden"
@@ -253,13 +264,35 @@ export default async function GuestPortalPage({
               >
                 {section.kind === "departure" ? leaving : null}
                 {Object.entries(section.fields).map(([field, value]) => (
-                  <p key={field} className="text-[13px]">
-                    <span className="text-muted">{tg(`fields.${section.kind}_${field}`)}:</span>{" "}
-                    <code className="rounded bg-background px-1.5 py-0.5">{value}</code>
+                  <p
+                    key={field}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
+                  >
+                    <span className="text-muted">{tg(`fields.${section.kind}_${field}`)}:</span>
+                    {field === "phone" ? (
+                      <a
+                        href={`tel:${value.replace(/[^\d+]/g, "")}`}
+                        dir="ltr"
+                        className="font-semibold text-accent underline underline-offset-2"
+                        data-testid="call"
+                      >
+                        {value}
+                      </a>
+                    ) : (
+                      <code dir="ltr" className="rounded bg-background px-1.5 py-0.5">
+                        {value}
+                      </code>
+                    )}
+                    {field === "password" ? (
+                      <CopyButton value={value} label={t("copy")} copied={t("copied")} />
+                    ) : null}
                   </p>
                 ))}
                 {section.body ? (
-                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
+                  <p
+                    className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted [overflow-wrap:anywhere]"
+                    dir="auto"
+                  >
                     {section.body}
                   </p>
                 ) : null}
@@ -267,7 +300,10 @@ export default async function GuestPortalPage({
             ))}
             {p.property.houseManual ? (
               <Tile title={t("houseManual")}>
-                <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
+                <p
+                  className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted [overflow-wrap:anywhere]"
+                  dir="auto"
+                >
                   {p.property.houseManual}
                 </p>
               </Tile>
@@ -279,9 +315,9 @@ export default async function GuestPortalPage({
 
           {/* the bill and the conversation */}
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            <Tile title={t("yourBooking")} className="p-5">
+            <Tile title={t("yourBooking")} className="scroll-mt-4 p-5" id="bill">
               <Bill p={p} locale={locale} t={t} tc={tc} />
-              {p.folio.balanceMinor > 0 && noLinkFor(c, p.cancellation.onChannel) === null ? (
+              {payable ? (
                 <PayNow
                   openMinor={p.folio.balanceMinor}
                   ahead={ahead}
@@ -333,30 +369,38 @@ export default async function GuestPortalPage({
               ) : null}
             </Tile>
             <Tile title={t("messagesTitle")} className="p-5" id="messages">
-              <ul className="flex flex-col gap-2 text-sm" data-testid="guest-messages">
-                {p.messages.length === 0 ? (
-                  <li className="text-[13px] text-muted">{t("noMessages", { host })}</li>
-                ) : null}
-                {p.messages.map((m, i) => (
-                  <li
-                    key={i}
-                    data-direction={m.direction}
-                    className={cn(
-                      "max-w-[85%] rounded-2xl px-3 py-2",
-                      m.direction === "inbound"
-                        ? "self-end bg-accent-soft text-accent-soft-foreground"
-                        : "self-start bg-default",
-                    )}
-                  >
-                    <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                      {m.direction === "inbound" ? m.body : <MessageText text={m.body} />}
-                    </p>
-                    <span className="mt-0.5 block text-[11px] text-muted">
-                      {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              {/* reversed, so that it opens at its end: the newest message is what people look for */}
+              <div
+                className="scrollbar -mx-2 flex max-h-[min(460px,60vh)] flex-col-reverse overflow-y-auto overscroll-contain px-2"
+                role="log"
+                aria-label={t("messagesTitle")}
+                tabIndex={0}
+              >
+                <ul className="flex shrink-0 flex-col gap-2 text-sm" data-testid="guest-messages">
+                  {p.messages.length === 0 ? (
+                    <li className="text-[13px] text-muted">{t("noMessages", { host })}</li>
+                  ) : null}
+                  {p.messages.map((m, i) => (
+                    <li
+                      key={i}
+                      data-direction={m.direction}
+                      className={cn(
+                        "max-w-[85%] rounded-2xl px-3 py-2",
+                        m.direction === "inbound"
+                          ? "self-end bg-accent-soft text-accent-soft-foreground"
+                          : "self-start bg-default",
+                      )}
+                    >
+                      <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {m.direction === "inbound" ? m.body : <MessageText text={m.body} />}
+                      </p>
+                      <span className="mt-0.5 block text-[11px] text-muted">
+                        {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               <form action={sendGuestMessageAction} className="mt-2 flex gap-2">
                 <Input
                   name="body"

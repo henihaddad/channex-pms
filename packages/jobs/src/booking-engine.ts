@@ -1,5 +1,6 @@
 import {
   addressLine,
+  arrivalDays,
   bestDirectDiscount,
   billLines,
   bookingReference,
@@ -8,6 +9,7 @@ import {
   channelKey,
   channelTitle,
   dayIn,
+  departureDays,
   diffProjection,
   directBookingRevision,
   holdExpiry,
@@ -15,6 +17,8 @@ import {
   Id,
   LocalDate,
   lookAgainAt,
+  nearestStays,
+  nightlyPrices,
   paidOf,
   planPayments,
   projectRevision,
@@ -182,6 +186,97 @@ export async function searchProperty(
     deps.clock.now().toString(),
   );
   return { offers, promo, promoProblem, direct };
+}
+
+export interface StayCalendar {
+  /** The first day of the month that is shown. */
+  month: string;
+  /** That month and the week or so behind it, so that a stay across its end can be picked. */
+  days: Array<{
+    date: string;
+    /** The lowest price of the night, or null when nobody can sleep there. */
+    priceMinor: number | null;
+    /** A stay can begin here. */
+    arrive: boolean;
+    /** The stay that begins on the chosen day can end here. */
+    leave: boolean;
+  }>;
+  /** The nearest day on which the stay that begins on the chosen day can end, in whatever month. */
+  firstLeave: string | null;
+}
+
+/** A guest looks a season ahead at most; a minimum stay is never longer than this. */
+const LOOK_AHEAD_DAYS = 61;
+
+/**
+ * The calendar on which a guest picks a stay with two taps (spec 10 §10.3): what a night costs,
+ * where a stay can begin, and, once a day of arrival is chosen, where it can end. The rules are
+ * those of the search itself, so that whatever can be tapped can also be booked.
+ */
+export async function stayCalendar(
+  deps: { crypto: Crypto; clock: Clock },
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+  q: {
+    /** Any day of the month to show. */
+    month: string;
+    today: string;
+    arrivalDate: string | null;
+    party: { adults: number; children: number };
+  },
+): Promise<StayCalendar> {
+  const month = LocalDate.parse(`${q.month.slice(0, 7)}-01`);
+  const next = LocalDate.parse(`${month.plusDays(31).toString().slice(0, 7)}-01`);
+  // the rest of the week in which the month ends, and one more
+  const end = next.plusDays(((8 - next.dayOfWeek) % 7) + 7);
+  const dates: string[] = [];
+  for (let d = month; d.isBefore(end); d = d.plusDays(1)) dates.push(d.toString());
+  const arrival = q.arrivalDate !== null && q.arrivalDate >= q.today ? q.arrivalDate : null;
+  const span = { from: month, to: end.plusDays(LOOK_AHEAD_DAYS) };
+  if (arrival !== null) {
+    const chosen = LocalDate.parse(arrival);
+    if (chosen.isBefore(span.from)) span.from = chosen;
+    if (span.to.isBefore(chosen.plusDays(LOOK_AHEAD_DAYS)))
+      span.to = chosen.plusDays(LOOK_AHEAD_DAYS);
+  }
+  const roomTypes = await repoFor(deps, tx, orgId).searchable(
+    propertyId,
+    span.from.toString(),
+    span.to.toString(),
+  );
+  const ahead = dates.filter((d) => d >= q.today);
+  const prices = nightlyPrices(roomTypes, ahead, q.party.adults + q.party.children);
+  const arrivals = arrivalDays(roomTypes, ahead, q.party);
+  const leaves = arrival === null ? [] : departureDays(roomTypes, arrival, q.party);
+  const leave = new Set(leaves);
+  return {
+    month: month.toString(),
+    days: dates.map((date) => ({
+      date,
+      priceMinor: prices.get(date) ?? null,
+      arrive: arrivals.has(date),
+      leave: leave.has(date),
+    })),
+    firstLeave: leaves[0] ?? null,
+  };
+}
+
+/** Dates that are gone: the nearest free stays of the same length before and after them. */
+export async function freeInstead(
+  deps: { crypto: Crypto; clock: Clock },
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+  q: SearchQuery & { today: string },
+): Promise<Array<{ arrivalDate: string; departureDate: string }>> {
+  const from = LocalDate.parse(q.arrivalDate).minusDays(LOOK_AHEAD_DAYS).toString();
+  const roomTypes = await repoFor(deps, tx, orgId).searchable(
+    propertyId,
+    from < q.today ? q.today : from,
+    LocalDate.parse(q.departureDate).plusDays(LOOK_AHEAD_DAYS).toString(),
+  );
+  return nearestStays(roomTypes, q, q.today);
 }
 
 async function resolvePromo(
@@ -1138,6 +1233,9 @@ export interface GuestPortal {
     name: string;
     description: string | null;
     totalMinor: number;
+    /** What the total is for: "for 8 guests", "for 5 nights", or the stay as a whole. */
+    per: Extra["per"];
+    times: number;
     needsConfirmation: boolean;
   }>;
   /** The channel that asks for the money of an extra, by name; `null` puts it on the bill. */
@@ -1306,6 +1404,9 @@ export async function guestPortal(
               name: e.name,
               description: e.description,
               totalMinor: extraTotal(e, more.row, 1).minor,
+              per: e.per,
+              times:
+                e.per === "person" ? more.row.persons : e.per === "night" ? more.row.nights : 1,
               needsConfirmation: e.needsConfirmation,
             }))
         : [],

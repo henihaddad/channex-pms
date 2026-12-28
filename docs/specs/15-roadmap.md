@@ -136,7 +136,7 @@ finance reports. `v0.5`.
 ## M7 — Direct booking engine *(~4 weeks)* ✅ shipped 2026-09-02 as v0.6
 
 - Direct channel as a `ChannelConnection`; local availability search honouring all
-  restrictions; **multi-property search with map** (portfolio-first).
+  restrictions; **multi-property search by town** (portfolio-first; the map gave way to towns in December 2026, [10 §10.3](./10-booking-engine.md#103-distribution-and-embedding)).
 - Funnel with holds, Stripe payments incl. deposits, confirmations, `.ics`.
 - Embeddable widget, hosted page per property *and* per portfolio, theming, i18n,
   accessibility audit.

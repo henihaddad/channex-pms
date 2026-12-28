@@ -64,6 +64,25 @@ Requirements:
 - **BE-7** Confirmation email in the guest's language with a portal magic link and
   an `.ics` attachment.
 - **BE-8** Full audit trail from search to confirmation for dispute resolution.
+- **BE-12 Only dates that work** (persona: the guest with a phone in one hand). On the property page a
+  stay is picked with two taps on the nightly prices: first the day of arrival, then the day of
+  departure. The first tap is only offered on days a stay can begin, and after it only the days that
+  stay can end on, so a minimum stay or a day without arrivals never comes as a refusal at the end.
+  When the shortest stay is longer than one night, it stands above the calendar as one more press.
+  Every day is a link: this works before the page's script has loaded, "back" undoes a tap, and the
+  address can be sent to whoever comes along. The calendar offers exactly the stays that the
+  search sells (a property test holds the two against each other).
+- **BE-13 Taken dates lead somewhere.** When the wished nights are gone, the page says so and offers the
+  nearest free stays of the same length, one before and one after, within 45 days; when they are free but
+  too few, it offers the shortest stay from that day. One press takes them. The nights that cannot
+  be booked are marked on the calendar and never look like a booking.
+- **BE-14 As many guests as the place sleeps.** Adults and children are chosen up to what the listing
+  sleeps. Whoever comes with more is told how many it sleeps, and no price is shown.
+- **BE-15 A mistyped address is no error.** A date, a month or a number in the address that makes no
+  sense counts as not given; the page opens without it.
+- **BE-16 The price stays in sight.** On a phone a bar at the bottom of the property page carries the
+  price (or the total, once there are dates) and leads to the calendar or to the booking card, and
+  the checkout shows place, dates, guests and total *above* the form, with a way to the details.
 
 ## 10.3 Distribution and embedding
 
@@ -72,9 +91,12 @@ Requirements:
   iframe with `postMessage` resizing so it never breaks a hotel's WordPress theme.
 - **Deep links** honouring dates, promo code, room type and language, so campaigns
   can land directly on results.
-- **Portfolio storefront is the default**: multi-listing search with a map, dates,
-  guests and attribute filters (pets, pool, workspace) — an STR manager sells a
-  portfolio, not a property. Single-property pages exist per listing beneath it.
+- **Portfolio storefront is the default**: multi-listing search with dates, guests,
+  towns and attribute filters (pets, pool, workspace) — an STR manager sells a
+  portfolio, not a property. Single-property pages exist per listing beneath it. The towns are
+  buttons with the number of places in each, shown when there is more than one; a town that was
+  chosen stays chosen while dates and filters change. (There was a small map without streets or
+  names. It said nothing a guest could use, and a real map would load somebody else's script, BE-11.)
 - **The site wears the manager's brand** (organization name in the header) with a
   hero, a search pill (dates, guests, promo code; attribute filters behind a
   "Filters" disclosure), one card per place (photo or tint, a badge — direct-only
@@ -84,9 +106,17 @@ Requirements:
   what was sent there, not what is planned), the card, the property page and checkout say
   "€122 on Airbnb" / "You save €37 vs Airbnb"; no markup on the channel, no comparison, and
   none for a week or more, where the channel may give a discount we cannot see. The property page shows a month of nightly
-  prices read from our own ARI (taken or stop-sold nights greyed, a night links to a
-  stay starting there), "good to know" from the policy and taxes, and a booking card
-  whose price breakdown is the same `quote` the hold uses.
+  prices read from our own ARI on which a stay is picked (BE-12; taken or stop-sold nights greyed),
+  "good to know" from the policy and taxes, and a booking card whose price breakdown is the same
+  `quote` the hold uses.
+- **Photos** (`Gallery`, on the property page and on a quote's page): on a phone a strip to swipe through
+  with "3 / 12" on it, from a tablet on a mosaic of up to five; a press opens all of them, one at a time, to
+  swipe or to go through with the arrow keys. Each photo is a link to itself, so they are all there
+  without the script and inside an embed. A phone used to show the first photo only.
+- **Where it is** is a plain link to OpenStreetMap that shows the area and not the door: coordinates are
+  rounded to two decimals, about a kilometre, and there is no marker. The address goes to guests who booked.
+- **What is there** is shown in the guest's language when it is one of the usual amenities (a closed list
+  in `lib/amenities.ts`), otherwise in the host's words.
 - **White-label theming**: logo, colours, fonts, custom CSS, per property.
 - **Localisation**: full i18n, RTL, per-locale currency display with a clear
   statement of the charge currency.
@@ -423,9 +453,14 @@ Magic-link authenticated, scoped to one booking, no account required.
 Security: single-use, short-lived, rate-limited links; no enumeration of other
 bookings; every portal action audited as an `actor_type = guest` entry.
 
+Small things that save a message to the host: the Wi-Fi password has a button that copies it, the
+emergency number is a link that calls, an address in a message is shown short, without the key it
+carries, while the link stays whole, every tax is one line on the bill however many things it was charged on,
+an extra charged per person says for how many ("€101.76 for 8 guests"), and the messages open at the newest.
+
 Layout: the manager's brand and the booking reference in the header; a dark card
 that greets the guest by first name and counts down to arrival, with the times, a
-"Message <host>" jump to the thread, directions (a plain link to OpenStreetMap, no
+"Message <host>" jump to the thread, what is still to pay with a jump to the bill, directions (a plain link to OpenStreetMap, no
 embedded map, BE-11), an `.ics` download and the door-code panel; then the online check-in
 (§10.6a), first as long as something of it is open; the published guide sections, the house
 manual and check-out as tiles; then what can be added to the stay (§10.5a); then the bill (paid
@@ -677,8 +712,10 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   `.ics` (`icsFor`) and the portal link. **Audit (BE-8):** hold, confirm, portal messages and
   cancellations are `actor_type = guest` audit entries on the org chain.
 - **Storefront and embed (§10.3).** `/book` is the portfolio page (dates, guests, attribute
-  filters, a dependency-free SVG map from stored coordinates), `/book/<property>` the property
-  page with deep links, `/widget.js` (under 1 kB) the embed: an iframe plus `postMessage`
+  filters, towns), `/book/<property>` the property
+  page with deep links (`stayCalendar` for the two taps, `freeInstead` for the nearest free stays, both
+  over `departureDays`, `arrivalDays` and `nearestStays` in `core/booking-engine/search.ts`, which ask
+  the same `searchOffers` a search asks), `/widget.js` (under 1 kB) the embed: an iframe plus `postMessage`
   resizing; `/book/*` sends `frame-ancestors *`, everything else `SAMEORIGIN`. Theming is a
   per-property colour in v0.6; fonts and custom CSS are deferred. BE-9 is checked in e2e as a
   navigation-timing budget on the storefront; BE-10 by a keyboard-only run of the funnel (an

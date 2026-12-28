@@ -5,11 +5,11 @@ import { asSystem, DrizzleBookingEngineRepository, DrizzleStayQuoteRepository } 
 import { parsePolicy } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
-import { clock, day, dayMonth, longMoment, money } from "@/lib/format";
+import { clock, day, dayMonth, longMoment, money, townAndCountry } from "@/lib/format";
 import Link from "@/components/link";
 import { Photo, SiteMain } from "@/components/site";
 import { BookFooter, BookHeader } from "../../../chrome";
-import { discountLabel, money2 } from "../../../labels";
+import { discountLabel, money2, stayRange } from "../../../labels";
 import { CheckoutForm } from "./checkout-form";
 import { EmbedResizer } from "../../embed-resizer";
 
@@ -21,8 +21,9 @@ export async function generateMetadata() {
 /**
  * Steps 4–5 (spec 10 §10.2; persona: the guest paying): who is staying, the payment
  * per the guarantee policy, the terms accepted, and beside it the stay and the itemised
- * quote (BE-1) with what is due now and what booking direct saved. The hold's end reads
- * on the property's own clock: where the guest is going, and what the confirmation shows.
+ * quote (BE-1) with what is due now and what booking direct saved. On a phone the place, the
+ * dates and the total stand above the form as well: nobody pays a sum they have not seen. The
+ * hold's end reads on the property's own clock, as the confirmation does.
  */
 export default async function CheckoutPage({
   params,
@@ -111,7 +112,7 @@ export default async function CheckoutPage({
     p && q.roomMinor > 0
       ? channelComparison(Money.of(q.roomMinor, cur), p.pricing, p.listedOn, q.nights)
       : null;
-  const where = p ? [p.address.city, p.address.country].filter(Boolean).join(", ") : "";
+  const where = p ? townAndCountry(p.address, locale) : "";
   const guests = [
     t("adultCount", { count: hold.adults }),
     ...(hold.children ? [t("childCount", { count: hold.children })] : []),
@@ -145,6 +146,34 @@ export default async function CheckoutPage({
                   ? t("holdUntil", { time: clock(hold.expiresAt, zone, locale) })
                   : t("holdUntilDay", { when: longMoment(hold.expiresAt, zone, locale) })}
             </p>
+            {!expired ? (
+              <div
+                className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 lg:hidden"
+                data-testid="stay-in-short"
+              >
+                <Photo
+                  src={p?.photos[0]?.storageKey}
+                  seed={propertyId}
+                  alt=""
+                  className="size-14 shrink-0 rounded-xl"
+                />
+                <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted">
+                  <strong className="block truncate text-sm text-foreground">
+                    <bdi>{p?.title}</bdi>
+                  </strong>
+                  {stayRange(hold.arrivalDate, hold.departureDate, locale)}
+                  <span className="block">{guests}</span>
+                </p>
+                <a href="#price" className="shrink-0 text-end">
+                  <strong className="block text-base text-foreground tabular-nums">
+                    {money2(q.totalMinor, cur, locale)}
+                  </strong>
+                  <span className="text-xs text-accent underline underline-offset-2">
+                    {t("priceDetails")}
+                  </span>
+                </a>
+              </div>
+            ) : null}
             {!expired ? (
               <CheckoutForm
                 holdId={holdId}
@@ -189,7 +218,10 @@ export default async function CheckoutPage({
               />
             ) : null}
           </div>
-          <aside className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 lg:sticky lg:top-5">
+          <aside
+            id="price"
+            className="flex scroll-mt-4 flex-col gap-4 rounded-2xl border border-border bg-surface p-5 lg:sticky lg:top-5"
+          >
             <div className="flex items-center gap-3 border-b border-border pb-3.5">
               <Photo
                 src={p?.photos[0]?.storageKey}
@@ -199,7 +231,9 @@ export default async function CheckoutPage({
                 className="h-14 w-[72px] shrink-0 rounded-xl"
               />
               <div className="min-w-0">
-                <strong className="block text-[15px] text-foreground">{p?.title}</strong>
+                <strong className="block text-[15px] text-foreground">
+                  <bdi>{p?.title}</bdi>
+                </strong>
                 <span className="text-xs text-muted">
                   {[p?.kind === "multi_unit" ? labels.roomType : null, where]
                     .filter(Boolean)

@@ -23,6 +23,19 @@ export function messageParts(text: string): MessagePart[] {
   return parts;
 }
 
+/** Room for a site and a page on a phone; what is behind it is for the machine that opens it. */
+const SHOWN = 38;
+
+/**
+ * An address as somebody would say it: "stay.example/guest" for one with a key of 43 letters behind
+ * it. Where it leads never changes; the whole of it is one press, or one look at the link, away.
+ */
+export function shortAddress(href: string): string {
+  const { host, pathname } = new URL(href);
+  const site = `${host.replace(/^www\./, "")}${pathname === "/" ? "" : pathname}`;
+  return site.length > SHOWN ? `${site.slice(0, SHOWN - 1)}…` : site;
+}
+
 /** `(see https://a.example/map)` ends before the bracket; `https://a.example/Lisbon_(city)` does not. */
 function withoutTrailing(raw: string): string {
   let address = raw;

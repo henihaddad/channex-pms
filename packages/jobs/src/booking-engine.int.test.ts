@@ -33,12 +33,14 @@ import {
   createHold,
   enableDirectChannel,
   expireHolds,
+  freeInstead,
   guestMessage,
   guestPortal,
   saveHoldGuest,
   searchPortfolio,
   searchProperty,
   sendAbandonmentMails,
+  stayCalendar,
   type EngineDeps,
 } from "./booking-engine.js";
 import { guestCancel } from "./cancellation.js";
@@ -678,5 +680,81 @@ describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
     } finally {
       clock.set(start);
     }
+  });
+});
+
+describe("the calendar a guest taps (spec 10 §10.3)", () => {
+  const party = { adults: 2, children: 0 };
+  const calendar = (month: string, arrivalDate: string | null) =>
+    run((tx) =>
+      stayCalendar(deps, tx, ORG, propertyId, { month, today: "2026-06-22", arrivalDate, party }),
+    );
+  beforeAll(() =>
+    run(async (tx) => {
+      // three nights at least from the 22nd, and the night of the 27th is taken
+      await tx.execute(
+        sql`update rate_day set values = values || '{"minStayArrival": 3}'::jsonb where rate_plan_id = ${ratePlanId} and date >= '2026-06-22'`,
+      );
+      await tx.execute(
+        sql`update availability_day set available = 0 where room_type_id = ${roomTypeId} and date = '2026-06-27'`,
+      );
+    }),
+  );
+
+  it("lets a stay begin only where it fits and end only where it can, across the end of the month", async () => {
+    const june = await calendar("2026-06", null);
+    expect(june.month).toBe("2026-06-01");
+    // whole weeks: June, the rest of the week of 1 July, and one more
+    expect([june.days[0]?.date, june.days.at(-1)?.date]).toEqual(["2026-06-01", "2026-07-12"]);
+    const arrivals = june.days.filter((d) => d.arrive).map((d) => d.date);
+    expect(arrivals.slice(0, 4)).toEqual(["2026-06-22", "2026-06-23", "2026-06-24", "2026-06-28"]);
+    expect(june.days.some((d) => d.leave)).toBe(false);
+    // what is over has no price, and a free night on which no stay can begin keeps its own
+    const night = (date: string) => june.days.find((d) => d.date === date);
+    expect(night("2026-06-21")).toMatchObject({ priceMinor: null, arrive: false });
+    expect(night("2026-06-26")).toMatchObject({ arrive: false });
+    expect(night("2026-06-26")?.priceMinor).toBeGreaterThan(0);
+    // whatever can be tapped can also be booked
+    for (const arrivalDate of arrivals) {
+      const { firstLeave } = await calendar("2026-06", arrivalDate);
+      const found = await run((tx) =>
+        searchProperty(deps, tx, ORG, propertyId, {
+          arrivalDate,
+          departureDate: firstLeave!,
+          ...party,
+        }),
+      );
+      expect(found.offers.length, arrivalDate).toBeGreaterThan(0);
+    }
+  });
+
+  it("knows where the chosen stay can end, also when another month is on the screen", async () => {
+    const fromJune = await calendar("2026-06", "2026-06-22");
+    expect(fromJune.days.filter((d) => d.leave).map((d) => d.date)).toEqual([
+      "2026-06-25",
+      "2026-06-26",
+      "2026-06-27",
+    ]);
+    const late = await calendar("2026-07", "2026-06-28");
+    expect(late.firstLeave).toBe("2026-07-01");
+    expect(late.days.find((d) => d.date === "2026-07-01")?.leave).toBe(true);
+    // a day on which no stay can begin has no end either; a day that is over is not chosen at all
+    expect((await calendar("2026-06", "2026-06-26")).firstLeave).toBe(null);
+    expect((await calendar("2026-06", "2026-06-02")).firstLeave).toBe(null);
+  });
+
+  it("names the nearest free dates of the same length when the wished ones are gone", async () => {
+    const instead = await run((tx) =>
+      freeInstead(deps, tx, ORG, propertyId, {
+        arrivalDate: "2026-06-26",
+        departureDate: "2026-06-29",
+        today: "2026-06-22",
+        ...party,
+      }),
+    );
+    expect(instead).toEqual([
+      { arrivalDate: "2026-06-24", departureDate: "2026-06-27" },
+      { arrivalDate: "2026-06-28", departureDate: "2026-07-01" },
+    ]);
   });
 });

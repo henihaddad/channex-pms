@@ -3,7 +3,7 @@ import type { CheckInView } from "@pms/core";
 import { stepLabel, type SayCheckIn } from "@/components/check-in-text";
 import Link from "@/components/link";
 import { buttonClasses, cn } from "@/components/ui";
-import { day } from "@/lib/format";
+import { dayInWords } from "@/lib/format";
 import { Tile } from "./tile";
 
 /**
@@ -27,7 +27,9 @@ export async function CheckInCard({
     return (
       <Tile title={t("title")} data-testid="check-in-card" data-done="true">
         <p className="text-[13px] text-success-soft-foreground" data-testid="precheckin-done">
-          {completedAt ? t("card.doneOn", { date: day(completedAt, locale) }) : t("done.all")}
+          {completedAt
+            ? t("card.doneOn", { date: dayInWords(completedAt, locale) })
+            : t("done.all")}
         </p>
         <Link
           href="/guest/check-in"

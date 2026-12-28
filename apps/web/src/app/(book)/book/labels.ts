@@ -1,8 +1,9 @@
 import type { getTranslations } from "next-intl/server";
-import { Money, type QuoteDiscount } from "@pms/core";
+import { firstOfMonth, Money, type QuoteDiscount } from "@pms/core";
+import type { GalleryWords } from "@/components/gallery";
 import { percentBps, signed } from "@/lib/format";
 
-type BookT = Awaited<ReturnType<typeof getTranslations<"book">>>;
+export type BookT = Awaited<ReturnType<typeof getTranslations<"book">>>;
 
 /** The search pill's labels, shared by the storefront and the property page. */
 export function searchLabels(t: BookT) {
@@ -21,6 +22,15 @@ export function searchLabels(t: BookT) {
     childCount: (n: number) => t("childCount", { count: n }),
   };
 }
+
+/** What the photos of a place say to a screen reader and on their buttons. */
+export const galleryWords = (t: BookT, count: number): GalleryWords => ({
+  all: t("allPhotos", { count }),
+  nth: t("photoNth", { n: "{n}", total: "{total}" }),
+  close: t("photosClose"),
+  next: t("photosNext"),
+  previous: t("photosPrevious"),
+});
 
 /** "10% off for a week or more", "Code SUMMER": why the price is lower, in the guest's words (BE-12). */
 export function discountLabel(
@@ -41,10 +51,11 @@ export function stayRange(arrival: string, departure: string, locale = "en"): st
     month: "long",
     timeZone: "UTC",
   });
-  return f.formatRange(
+  const text = f.formatRange(
     new Date(`${arrival.slice(0, 10)}T00:00:00Z`),
     new Date(`${departure.slice(0, 10)}T00:00:00Z`),
   );
+  return firstOfMonth(text, locale);
 }
 
 /**
@@ -61,11 +72,4 @@ export function money2(minor: number, currency: string, locale: string): string 
     maximumFractionDigits: exp,
   }).format(Math.abs(minor) / 10 ** exp);
   return minor < 0 ? signed("−", n, locale) : n;
-}
-
-/** A host's own word for what a place has, tidied for a guest: "air_conditioning" as "Air conditioning". */
-export function attributeLabel(raw: string): string {
-  if (/^wi-?fi$/i.test(raw.trim())) return "Wi-Fi";
-  const words = raw.replace(/_/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }

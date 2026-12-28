@@ -10,6 +10,9 @@ export {
   activeHoldsByDate,
   icsFor,
   accessRevealOpen,
+  arrivalDays,
+  departureDays,
+  nearestStays,
   nightlyPrices,
   rateForParty,
 } from "./search.js";

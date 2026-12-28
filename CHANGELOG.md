@@ -7,14 +7,19 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+
 - The month calendar shows stays as bars with the guest's name, in the colour of their channel, says why
   a night is closed, and lists who stays below the month (persona: the owner-operator on a phone, spec 02
   and 06 CAL-9). A listing with several room types has a button for each, and a night with rooms left
   stays on sale and says how many. A finger that moves up or down scrolls the page again.
+
 - A conversation opens at its newest message and has the whole screen of a phone, with the name leading
   to the reservation and an open Airbnb request above the messages (persona: guest relations, spec 02 and
   09 §9.1).
 
+- The booking site (persona: the guest, spec 02 and 10 §10.2, §10.3): the storefront's map without streets or
+  names gave way to towns as buttons, amenities are in the guest's language, and "See the area on a map"
+  opens OpenStreetMap about a kilometre around the place, without a marker.
 
 - Alerts put the way to the fix first, a property's booking site has a tab of its own, and closed nights,
   crews, check-ins and extras say what they are about in fewer words (persona: every console user, spec 02).
@@ -66,6 +71,7 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
 - Owner statements took too much, too little or nothing at all when something came in late (personas: the
   property owner and finance, spec 02 and 17 §17.2, §17.4):
   - a night that was cancelled or changed in price after its statement had gone out was taken back at its
@@ -96,11 +102,17 @@ All notable changes to this project are documented here. The format follows
 
 - When approved statements go out by themselves at night, one refused mail no longer holds back every
   statement after it (persona: finance, spec 02 and 17 STMT-5).
+
 - "Suggest routing" placed every home and every crew in the middle of Lisbon, whatever their address, and gave
   cleans that were somebody's to somebody else (persona: the operations coordinator, spec 02 and 08 OPS-2). It
   goes by each home's place on the map now, plans with cleaners who have only a link, asks nobody again
   for a clean they declined, and shows the order on the board and to the cleaner. Migration
   `0052_crew_start` takes the prefilled Lisbon coordinates off the crews.
+
+- The booking site (persona: the guest, spec 02 and 10 §10.2): a house for ten could not be booked there for
+  eight, because the page offered six adults at most; a press on a free night often led to "nothing is
+  available", because of a minimum stay nobody had mentioned; a phone showed only the first photo of a
+  place; and a mistyped date in the address ended on an error page.
 
 - The file of a report asks for the right to read that report as well as for the right to export, as the
   spec always said (persona: `org_admin`, spec 02 and 11 §11.3). None of the built-in roles could export
@@ -386,6 +398,7 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
 - Month end for owners (personas: finance and the portfolio manager, spec 02 and 17 §17.1, §17.2): approve
   every draft without a flag in one press and send them all in a second one; a statement as a proper PDF in
   the owner's language (English or French), attached to the mail; a line written by hand, on a draft or for
@@ -395,6 +408,12 @@ All notable changes to this project are documented here. The format follows
 - The owner portal (persona: the property owner, spec 02 and 17 §17.5): a month calendar for each home on
   which two taps keep nights for themselves, and one press gives them back; their agreement in plain
   sentences; and the same statement as the manager's, down to the receipt.
+
+- The booking site (persona: the guest, spec 02 and 10 §10.2, §10.3): all photos to swipe through; a calendar of
+  prices on which two taps pick a stay, out of days that can really be booked; the nearest free dates
+  when the wished ones are gone; and on a phone the price at the bottom of the page and the total above the
+  payment form. On the page of their stay guests copy the Wi-Fi password, call the emergency number and see
+  what is still to pay with one press.
 
 - *Transactions* can be narrowed to a month, a listing and a kind, adds up what came in and went out, and
   exports the same rows (persona: finance, spec 02 and 11 FIN-6). Financials names guests, owners and homes

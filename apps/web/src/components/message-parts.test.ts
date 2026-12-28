@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { messageParts } from "./message-parts";
+import { messageParts, shortAddress } from "./message-parts";
 
 const links = (s: string) =>
   messageParts(s)
@@ -28,6 +28,18 @@ describe("web addresses in a message", () => {
       [],
     );
     expect(links("https:// nothing")).toEqual([]);
+  });
+
+  it("are shown without the key behind them, and cut where a line on a phone ends", () => {
+    expect(
+      shortAddress("https://www.stay.example/guest?token=CHvzn73OGhPY4bLGruZyAOjtdKGo_f94"),
+    ).toBe("stay.example/guest");
+    expect(shortAddress("https://maps.example/")).toBe("maps.example");
+    const long = shortAddress(
+      "https://stay.example/pay/qn7XJlE6ckj5m8UbIoC5Uxd6ojekCi9sbUYmW6eNFVc",
+    );
+    expect(long).toHaveLength(38);
+    expect(long.endsWith("…")).toBe(true);
   });
 
   it("leave the message as it was", () => {
