@@ -384,6 +384,60 @@ All notable changes to this project are documented here. The format follows
 - Every panel that opens from the side can be closed on a phone without saving: it has a cross now.
 - The button to answer a guest who booked direct says that it goes out by email; in Arabic, arrows
   between dates point the way one reads and lists of places are in order.
+- A guest who booked with one name only, or who sent a photo without a word, no longer takes the
+  page down that lists them: the reservations, the front desk and the conversation answered with an
+  error page, because an empty text could be sealed but not opened again (personas: the reservations
+  agent, the property manager; spec 13 PRIV-1).
+- When nobody came, the nights stayed closed on every channel although the screen said they go back
+  on sale. Marking a no-show now opens the nights that are left, cancels the cleaning after them,
+  stops the door code and the automated messages, frees the unit and takes the nights off the bill,
+  where the fee goes on. In a booking of several rooms the others count as sold and are paid out to
+  the owner; the whole booking used to be left out. When the guest is at the door after all, one
+  press puts everything back and says first what is in the way (personas: the reservations agent,
+  the property manager, the owner; spec 08 §8.4c). The nights of earlier no-shows are opened by the
+  first night job after the upgrade.
+- A guest who had cancelled could still read how to get in on their own page during the days they
+  had booked: the key safe and the Wi-Fi in the guide, the house manual. Neither they nor a guest
+  who never came see it any more (personas: the guest, the property manager; spec 10 GUIDE-3).
+- The fee of a no-show is for a person to collect, like the one of a cancellation: the instalments
+  that were agreed for the stay would have been charged to the kept card on their days (persona:
+  finance; spec 08 §8.4c).
+- Right after a large import the calendar needed more than a minute to say who stays where with 200
+  listings and 20,000 reservations. It takes a twentieth of a second now, also before the database
+  has counted its tables (persona: the property manager; spec 13 §13.7).
+- VAT, city tax and the fee of a cancellation or a no-show stand on the bill in the language of
+  whoever reads it (personas: the reservations agent, the guest; spec 08 FOL-5).
+- French texts no longer begin a line with a colon, a question mark or a closing quotation mark, on
+  screen and in the letters to guests. Arabic counts rooms, nights, photos and guests with the word
+  that belongs to two, to three to ten and to eleven and more; some of these texts only knew one and
+  many (every persona; spec 13 §13.8).
+- A door code or a clean that begins on the day the clocks change begins at the right hour (persona:
+  the operations coordinator; spec 08 §8.6).
+- The self-hosted worker followed almost no event (personas: the self-hosting operator, the
+  owner-operator; spec 04 §4.5). Its job queue refuses names with a colon, so a booking on one
+  channel did not close its nights on the others, no cleaning was planned for it and no webhook was
+  read, and once a hundred events had been refused nothing went to the channels at all. The queue
+  takes the names now, and an event it refuses is logged and no longer stands in the way of the
+  rest. The hosted service was not affected. When you upgrade, read "Upgrades" in the install guide.
+- Without a payment processor, or with Whop, the self-hosted worker used the one that only pretends,
+  so a payment or a payout could count as made although no money had moved. It now chooses the way
+  the web app does (personas: finance, the self-hosting operator; ADR-0014).
+- A change made a second or two after another one stayed here until something else changed on that
+  listing: a night you had just closed could still be booked. Every change now goes out (personas:
+  the owner-operator, the revenue manager; spec 05 §5.4.4). What a stopped worker or an emptied queue
+  left undone is found within ten minutes for prices and rooms, and within half an hour for bookings.
+- Every night we compare the calendar with Channex, but nearly every night of the year counted as
+  different and nothing was put right. Now only real differences count, they are corrected at once,
+  and a price or a room that somebody changes on Channex is yours again within minutes (personas: the
+  property manager, the revenue manager; spec 05 §5.4.6). When Channex is busy the comparison waits
+  and asks again.
+- A maximum stay can be taken away again, and so can the Undo of one: the channels kept the old one
+  (persona: the revenue manager; spec 06 §6.4).
+- A channel that was switched off and on again counts as on, also when the notice about it got lost,
+  and a notice that comes late is recorded with its own time (persona: the property manager; spec 05
+  §5.5.3).
+- Plugins get every event, also one that was held up on the way (persona: the developer; spec 12
+  §12.7).
 - Two listings with the same name shared one property on Channex, even when they belonged to two
   different accounts: a booking for one could land in the other, and each overwrote the other's
   prices. Every listing now gets its own, the database allows only one listing per Channex property,

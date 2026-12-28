@@ -60,7 +60,9 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | DPIA | A template covering guest messaging and any AI-assisted features. |
 
 - **PRIV-1** PII is encrypted at rest with per-tenant keys; keys are managed by a
-  KMS in SaaS mode and by an operator-supplied master key when self-hosted.
+  KMS in SaaS mode and by an operator-supplied master key when self-hosted. An empty text
+  (a guest with one name, a photo sent without a word) is sealed like any other and opens as an
+  empty text.
 - **PRIV-2** PII never appears in logs, traces, error reports, or analytics
   payloads. A CI check greps log/telemetry calls for known-sensitive field names.
   An error of the database would carry them there by itself: the query builder writes the values
