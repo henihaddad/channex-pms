@@ -76,9 +76,21 @@ Rules:
 - **PROV-1** Provisioning is a resumable state machine persisted per property. A
   failure at step 4 must not orphan the Channex-side rows created in steps 1–3.
 - **PROV-2** Every created resource records its `channex_id` in the same
-  transaction that marks the step complete.
-- **PROV-3** Re-running provisioning is idempotent: we reconcile by natural key
-  (title + property) before creating, so a retry never duplicates a rate plan.
+  transaction that marks the step complete. The property step also writes down that it is about
+  to ask (`refs.propertyAsked`) before it does, so that a request whose answer never came back is
+  known as one.
+- **PROV-3** Re-running provisioning is idempotent, and nobody else's property is ever taken for
+  ours. A name is nobody's key: two hosts on one Channex account may both have a "Loft", and one
+  host may have two. So a property is created without looking for one of its name. Only when an
+  earlier request for this listing may have gone through unheard (PROV-2) is one looked for, and it
+  is taken up only when it has the same title and currency, no rooms yet, and no listing of any
+  organization is linked to it. A unique index on `property.channex_property_id` (archived listings
+  apart) stands behind that.
+  Room types and rate plans are looked for by name before they are created, inside their own
+  property, so a retry never duplicates one. For the same reason two room types of a property, and
+  two rates of a room, may not have the same name, however it is spaced or capitalised
+  (`property.same_room`, `property.same_rate`, `rate_plan.same_name`): both would be given the one
+  Channex counterpart.
   Channex requires rate plan titles to be unique per property (a duplicate is a
   422), while here the same title recurs on every room type; a property with more
   than one room type therefore names its plans `<title> · <room type>` on Channex,
@@ -97,6 +109,9 @@ Rules:
   days (its default is 500), so the property is created with `state_length` equal
   to the horizon and existing properties are updated with `PUT /properties/{id}`;
   otherwise the last 230 days of the calendar are pushed and silently dropped.
+- **PROV-6** `ari.push` sends nothing for a property that is not `syncing` or `live`. While one is
+  being set up its calendar here is not the truth yet; a price changed meanwhile goes out with the
+  initial push.
 
 Implementation notes (M2): the state machine runs one step per job iteration and
 records provider ids in the same transaction as the step (`property_provisioning`);
@@ -357,8 +372,10 @@ flowchart TD
 ```
 
 - **BK-1** Ack **only** after the local transaction commits. Never before.
-- **BK-2** `BookingRevision.system_id` is unique; duplicate deliveries are
-  idempotent no-ops.
+- **BK-2** `BookingRevision.system_id` and the revision's own id are both unique, and a revision
+  known by either is a duplicate delivery and an idempotent no-op (a booking read by its id does
+  not carry the `system_id`). One that the feed still serves two minutes after we marked it as
+  acknowledged is acknowledged again.
 - **BK-3** Unacked revisions older than **5 minutes** are swept and re-acked; older
   than **10 minutes** raises an internal alert — well inside Channex's 30-minute
   warning, so we find our own bugs before our users do.
@@ -392,12 +409,35 @@ flowchart TD
   guest changed it. Nights already slept stay in the listing they were slept in
   (`booking_room.here_since`). The projection is written only over the state it was computed from:
   if somebody edited the booking meanwhile, it is read and computed again.
+- **BK-10 One reservation never holds up another.** Every revision is taken in on its own. One that
+  does not read as a revision, or that the database refuses, stays in the feed unacknowledged, is
+  tried once more after the others and again with every poll. What can be repaired is: an amount
+  with more decimals than its currency has is rounded, stay dates missing from the booking are read
+  from its rooms. On the channel that guest has a room, so until the reservation is in, the host
+  sees a critical alert `booking_not_taken` with the channel, the code and the nights as far as they
+  can be read ([11 §11.4](./11-dashboards-and-analytics.md#114-alerts-and-anomalies)). It closes
+  itself when the reservation is in.
+- **BK-11 The feed is not the only witness.** A revision is acknowledged once, for everybody. A
+  second program on the same property, usually the one the host is moving away from, can
+  acknowledge a booking before we have seen it, and the feed never mentions it again. So
+  `bookings.compare` reads the property's bookings (`GET /bookings`, departures from today on, in the
+  property's own day), then the feed, and takes in what is listed, not known here and not in the
+  feed, through `GET /booking_revisions/:id`, as made on the day the guest booked. The list is read
+  before the feed, so a booking made in between is never taken for one that somebody else took; a
+  list that answers with another property's bookings is refused as a whole. Every listing is
+  compared once a night (02:50 UTC); every hour those that moved here in the last seven days and
+  those with a live alert of this kind or of BK-10; and all of a host's listings when they press
+  "Verify now" (CX-8). What was found raises `bookings_taken_elsewhere`, which counts further ones
+  and closes itself after seven days without another. Personas: the owner-operator and the
+  reservations agent ([02](./02-personas-and-rbac.md)).
 
 ## 5.7 Unmapped bookings
 
 When Channex cannot resolve an OTA room or rate to our inventory, `room_type_id` /
 `rate_plan_id` arrive `null` (with `meta.parent_rate_plan_id` sometimes offering a
-hint for derived or occupancy-based plans).
+hint for derived or occupancy-based plans). A booking on a room or a rate plan that somebody made
+on Channex's own screen carries an id we have never seen; it is treated the same way (`withIdMap`
+turns the id into `null`), instead of stopping the feed.
 
 Rules: **never reject the booking.** The guest has a confirmed reservation
 regardless of our data model.
@@ -513,7 +553,8 @@ language, and a runbook entry. "Sync failed" with no explanation is a bug.
   check covers (365, rolling). Below sit the nights that differ, grouped into date ranges,
   with what we hold, what the channel last accepted, and whether the night was re-sent or
   failed (with the provider's reason). "Verify now" (`ari:force_resync`) queues the same
-  reconciliation the nightly job runs (CX-7) for the organization's live properties; the
+  reconciliation the nightly job runs (CX-7) for the organization's live properties, and
+  compares their bookings with Channex's own list (BK-11); the
   worker records `lastVerifiedAt` and the drift it found on each property. A chart shows
   changes sent per hour. Queue counters per property and the connection's environment
   (staging or production) stay under "Technical details"; the hint to switch environments

@@ -12,6 +12,7 @@ export {
   reopenProvisioningForPlans,
   remoteRatePlanTitle,
   localRatePlanTitle,
+  isNobodys,
   type ProvisioningDeps,
   type ProvisioningJob,
 } from "./provisioning.js";
@@ -36,6 +37,7 @@ export {
   type WhereTo,
 } from "./moves.js";
 export { watchDoubleBookings } from "./double-bookings.js";
+export { listingsToCompare, watchNotTaken, watchTakenElsewhere } from "./missing-bookings.js";
 export {
   activateConnection,
   pauseConnection,

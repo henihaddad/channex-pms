@@ -141,6 +141,20 @@ describe("properties repository", () => {
     ).rejects.toThrow(/INV-6/);
   });
 
+  it("a room has one rate of a name: the channels would be given a single one for both (spec 05 §5.3)", async () => {
+    await expect(
+      run((tx) =>
+        new DrizzlePropertyRepository(tx, ORG).addDerivedRatePlan({
+          id: Id.next(),
+          propertyId,
+          parentRatePlanId: standardId,
+          title: " non-Refundable ",
+          option: { kind: "percent", direction: "decrease", value: 500 },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "rate_plan.same_name" });
+  });
+
   it("a copy starts with the prices and minimum stays of the original, not with its closed nights", async () => {
     const cells = await run(async (tx) => {
       const repo = new DrizzlePropertyRepository(tx, ORG);

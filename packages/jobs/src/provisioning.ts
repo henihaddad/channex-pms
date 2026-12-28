@@ -70,6 +70,14 @@ export async function runProvisioning(
           break;
         }
         case "property": {
+          // Written down before it is asked for: only a request whose answer never reached us can
+          // have left a property behind, and only then is one of this name looked for (PROV-3).
+          const askedBefore = state.refs.propertyAsked !== undefined || state.attempts > 0;
+          if (state.refs.propertyAsked === undefined)
+            state = await save(deps, orgId, propertyId, {
+              ...state,
+              refs: { ...state.refs, propertyAsked: deps.clock.now().toString() },
+            });
           const ref = await deps.provider.ensureProperty(
             {
               title: detail.property.title,
@@ -79,6 +87,7 @@ export async function runProvisioning(
               ...(state.refs.group ? { groupId: state.refs.group } : {}),
               // Channex defaults state_length to 500 days; our calendar is seeded for 730 (docs: Hotels Collection)
               settings: { state_length: DEFAULT_HORIZON_DAYS },
+              ...(askedBefore ? { isFree: (id) => isNobodys(deps.db, id) } : {}),
             },
             meta("property"),
           );
@@ -246,6 +255,17 @@ export async function runProvisioning(
   }
   deps.log.info({ orgId, propertyId, step: state.step }, "provisioning.progress");
   return state;
+}
+
+/** Whether no listing of any organization, archived ones included, is linked to a Channex property. */
+export async function isNobodys(db: Db, channexPropertyId: string): Promise<boolean> {
+  const [row] = await withoutTenant(db, (tx) =>
+    rawRows<{ taken: boolean }>(
+      tx,
+      sql`select exists (select 1 from property where channex_property_id = ${channexPropertyId}) as taken`,
+    ),
+  );
+  return !row!.taken;
 }
 
 async function save(

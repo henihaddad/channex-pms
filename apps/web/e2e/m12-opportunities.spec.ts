@@ -54,6 +54,8 @@ test("money left on the table: done in one press, undone, hidden, and asked for"
   const notice = page.getByTestId("opportunity-notice");
   const gap = (await list("gap")).find((g) => g.property === "Tavira Old Town");
   const row = gaps.locator(`[data-key="${gap!.opportunityId.split("@")[0]!}"]`);
+  // the four that bring the most are listed first, and which those are changes with the day
+  if (!(await row.isVisible())) await gaps.locator("summary").click();
   await expect(row).toContainText(`Minimum stay ${String(gap!.minStay)} nights →`);
   const minStay = async () => {
     const q = new URLSearchParams({
@@ -73,7 +75,7 @@ test("money left on the table: done in one press, undone, hidden, and asked for"
 
   // and back, with everything as it was
   await notice.getByTestId("undo-opportunity").click();
-  await expect(row).toBeVisible();
+  await expect(row).toHaveCount(1);
   expect(await minStay()).toBe(gap!.minStay);
 
   // a button pressed on a page that is out of date writes nothing

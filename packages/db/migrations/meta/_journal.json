@@ -267,6 +267,13 @@
       "when": 1798391815980,
       "tag": "0037_guest_money",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798416559731,
+      "tag": "0038_one_channex_property",
+      "breakpoints": true
     }
   ]
 }

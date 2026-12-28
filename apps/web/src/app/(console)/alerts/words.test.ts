@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { AlertFacts } from "@pms/core";
+import { ALERT_TYPES, type AlertFacts, type AlertType } from "@pms/core";
 import { nightsWords } from "@/lib/nights";
 import { LOCALES, say } from "@/test/say";
 import { alertWords } from "./words";
 
-const FACTS: Record<string, AlertFacts> = {
+/** What each kind says its sentence from; nothing raises the one that is missing here yet. */
+const FACTS: Record<Exclude<AlertType, "pickup_behind_stly">, AlertFacts> = {
   low_occupancy: { nights: ["2026-12-28", "2026-12-29", "2027-01-02"], pct: 40 },
   cancellation_spike: { channel: "booking_com", cancelled: 3, pct: 25, usual: 5 },
   zero_booking_channel: { channel: "airbnb", days: 29 },
@@ -19,8 +20,18 @@ const FACTS: Record<string, AlertFacts> = {
     currency: "EUR",
   },
   rate_import_pending: { from: "PriceLabs", changes: 12, refused: 1, held: 0 },
+  double_booking: { stays: 2, nights: ["2027-03-12", "2027-03-13"], bookings: ["a", "b"] },
+  booked_while_closed: { stays: 1, nights: ["2027-03-12"], bookings: ["a"] },
+  booking_not_taken: {
+    what: "new",
+    channel: "booking_com",
+    code: "4021337",
+    arrival: "2027-03-12",
+    departure: "2027-03-15",
+  },
+  bookings_taken_elsewhere: { n: 3, last: "2027-03-12" },
 };
-const words = (type: string, locale: string, facts = FACTS[type]!) =>
+const words = (type: string, locale: string, facts = FACTS[type as keyof typeof FACTS]) =>
   alertWords(
     { type, facts, title: "stored title", detail: "stored detail" },
     say("alertsPage", locale),
@@ -39,6 +50,15 @@ describe("an alert in words", () => {
       }
   });
 
+  it("has a name for every kind there is", () => {
+    for (const locale of LOCALES)
+      for (const type of ALERT_TYPES)
+        expect(
+          say("alertsPage", locale)(`types.${type}`).length,
+          `${type} ${locale}`,
+        ).toBeGreaterThan(3);
+  });
+
   it("writes nights, channels, shares and money as people do", () => {
     expect(words("low_occupancy", "en")).toEqual({
       title: "3 of the next 7 nights are nearly empty",
@@ -54,6 +74,41 @@ describe("an alert in words", () => {
       title: "The November 2026 owner statement differs from the revenue report",
       detail: "The statement says €1,240, the report €1,180.50. Check it before you pay the owner.",
     });
+  });
+
+  it("names the missing reservation by what of it could be read", () => {
+    const whole = FACTS.booking_not_taken;
+    expect(words("booking_not_taken", "en")).toEqual({
+      title: "Reservation not in your calendar: Fri 12 → Mon 15 Mar",
+      detail:
+        "It is from Booking.com (\u20664021337\u2069), and we could not read it. We try again every minute. Until then keep these nights closed, so nobody else books them.",
+    });
+    expect(words("booking_not_taken", "en", { ...whole, what: "cancelled" })).toMatchObject({
+      title: "Cancellation not taken over: Fri 12 → Mon 15 Mar",
+      detail: expect.stringMatching(/Until then the nights look booked here\.$/) as string,
+    });
+    // nothing of it could be read but that there is one
+    for (const [locale, title, detail] of [
+      ["en", "Reservation not in your calendar", /^We could not read it\. We try/],
+      ["fr", "Réservation absente de votre calendrier", /^Nous n’avons pas pu la lire\. Nous/],
+      ["ar", "حجز غير موجود في تقويمك", /^تعذّرت علينا قراءته\. نعيد/],
+    ] as const) {
+      const said = words("booking_not_taken", locale, { what: "new" });
+      expect(said.title).toBe(title);
+      expect(said.detail).toMatch(detail);
+    }
+    // a channel we have no name for is not called "Other"
+    expect(words("booking_not_taken", "en", { what: "new", channel: "other" }).detail).toMatch(
+      /^We could not read it/,
+    );
+  });
+
+  it("says how many reservations another program took first", () => {
+    expect(words("bookings_taken_elsewhere", "en", { n: 1, last: "2027-03-12" })).toMatchObject({
+      title: "A reservation had not reached us",
+      detail: expect.stringMatching(/^It is in your calendar now\./) as string,
+    });
+    expect(words("bookings_taken_elsewhere", "en").title).toBe("3 reservations had not reached us");
   });
 
   it("falls back on what was stored: an old alert has no facts, a new kind no words yet", () => {

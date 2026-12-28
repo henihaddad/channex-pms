@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   averageDailyRateMinor,
+  DomainError,
   guideCompleteness,
   Id,
   normaliseSections,
@@ -210,6 +211,7 @@ export const addDerivedPlanAction = withPermission<[FormData], void>(
       });
     } catch (e) {
       if (e instanceof RangeError) throw new HttpProblem(422, "derivation", e.message);
+      if (e instanceof DomainError) throw new HttpProblem(422, e.code, e.message);
       throw e;
     }
     // a plan added after setup finished needs its provider counterpart: reopen setup for it

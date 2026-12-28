@@ -1,5 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
+  DomainError,
+  plainName,
   AUTOMATED_RATE_SOURCES,
   isManualRateSource,
   deriveCells,
@@ -814,12 +816,14 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         parentRatePlanId: string | null;
         derivedOption: DerivedOption | null;
         roomTypeId: string;
+        title: string;
       }
     >
   > {
     const rows = await this.tx
       .select({
         id: s.ratePlan.id,
+        title: s.ratePlan.title,
         parentRatePlanId: s.ratePlan.parentRatePlanId,
         derivedOption: s.ratePlan.derivedOption,
         roomTypeId: s.ratePlan.roomTypeId,
@@ -840,11 +844,18 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     const graph = await this.planGraph(input.propertyId);
     const parent = graph.get(input.parentRatePlanId);
     if (!parent) throw new RangeError("parent rate plan not found in this property (INV-8)");
+    // one name, one plan: the provider is asked for a plan of a room by its name
+    const names = [...graph.values()].flatMap((r) =>
+      r.roomTypeId === parent.roomTypeId ? [plainName(r.title)] : [],
+    );
+    if (names.includes(plainName(input.title)))
+      throw new DomainError("rate_plan.same_name", `This room already has a rate "${input.title}"`);
     graph.set(input.id, {
       id: input.id,
       parentRatePlanId: input.parentRatePlanId,
       derivedOption: input.option,
       roomTypeId: parent.roomTypeId,
+      title: input.title,
     });
     derivationChain(input.id, graph); // throws on cycle / depth (INV-6)
     const [p] = await this.tx

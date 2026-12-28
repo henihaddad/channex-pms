@@ -26,6 +26,7 @@ import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectPayments, followStayMoney, sweepGuestMoney } from "../guest-money/index.js";
 import { pollChannelHealth } from "../channels.js";
 import { extendHorizons } from "../horizon.js";
+import { listingsToCompare } from "../missing-bookings.js";
 import { recountAvailability } from "../recount.js";
 import { runScheduledRateImports } from "../pricing.js";
 import {
@@ -403,6 +404,18 @@ export async function runSystemJob(
         );
       return;
     }
+    case "bookings.compare": {
+      // BK-11: every listing at night, and every hour those that share their reservations
+      const hour = Math.floor(Date.now() / 3_600_000);
+      for (const p of await listingsToCompare(db, hour % 24 === COMPARE_ALL_AT))
+        await enqueue(
+          QUEUES.bookingProcess,
+          "booking.compare",
+          { ...p, reason: "compare" } satisfies BookingProcessJob,
+          { jobId: `booking.compare:${p.propertyId}:${String(hour)}` },
+        );
+      return;
+    }
     case "reconcile.nightly": {
       for (const p of await livePropertyIds(db))
         await enqueue(
@@ -612,16 +625,25 @@ export async function runSystemJob(
           await enqueue(QUEUES.system, "reconcile.nightly", { name: "reconcile.nightly" });
           return { queued: true };
         },
-        // a host's "Verify now" on Sync health: the same drift check, for their properties only
+        // a host's "Verify now" on Sync health: reservations, prices and availability compared
+        // with the channels as every night does, for their properties only
         "reconcile.org": async (orgId) => {
           const mine = (await livePropertyIds(db)).filter((p) => p.orgId === orgId);
-          for (const p of mine)
+          const minute = String(Math.floor(Date.now() / 60_000));
+          for (const p of mine) {
+            await enqueue(
+              QUEUES.bookingProcess,
+              "booking.compare",
+              { ...p, reason: "compare" } satisfies BookingProcessJob,
+              { jobId: `booking.compare:${p.propertyId}:now:${minute}` },
+            );
             await enqueue(
               QUEUES.reconcileAri,
               "reconcile",
               { ...p, timezone: "UTC" },
-              { jobId: `reconcile:${p.propertyId}:now:${String(Math.floor(Date.now() / 60_000))}` },
+              { jobId: `reconcile:${p.propertyId}:now:${minute}` },
             );
+          }
           return { queued: mine.length };
         },
         "rollups.nightly": async (orgId) => ({
@@ -655,6 +677,9 @@ export async function runSystemJob(
       log.warn({ name }, "unrouted system job");
   }
 }
+
+/** The hour, in UTC, in which `bookings.compare` goes through every listing there is. */
+const COMPARE_ALL_AT = 2;
 
 /** The scheduler table (spec 04 §4.5). `every` in milliseconds, `pattern` a 5-field cron in UTC. */
 export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: string }> = [
@@ -700,6 +725,9 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "holds.abandoned", pattern: "25 * * * *" },
   { name: "booking.ack_sweep", every: 60_000 },
   { name: "booking.poll", every: 60_000 },
+  // spec 05 §5.6 (BK-11): what another program acknowledged before we saw it; the round through
+  // every listing comes before the nights are counted again and compared
+  { name: "bookings.compare", pattern: "50 * * * *" },
   { name: "reconcile.nightly", pattern: "30 3 * * *" },
   { name: "otb.snapshot", pattern: "5 * * * *" },
   { name: "audit.verify", pattern: "0 3 * * 0" },

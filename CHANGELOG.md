@@ -146,6 +146,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Two listings with the same name shared one property on Channex, even when they belonged to two
+  different accounts: a booking for one could land in the other, and each overwrote the other's
+  prices. Every listing now gets its own, the database allows only one listing per Channex property,
+  and two room types of a property or two rates of a room cannot have the same name any more
+  (personas: the owner-operator, the property manager; spec 05 PROV-3). An installation where two
+  listings already share one is told so when it upgrades.
+- One reservation that could not be read, or that was for a room made on Channex's own screen,
+  stopped every later reservation of that listing from coming in. Now each is taken in on its own;
+  one that cannot be is said on Today and in Alerts at once, with the channel, the code and the
+  nights, and is tried again every minute (personas: the owner-operator, the reservations agent;
+  spec 05 BK-10).
+- Reservations that another program on the same Channex property took first never appeared here. They
+  are now found by comparing with Channex's own list, every night, every hour in the week after a
+  listing moved here, and with "Verify now"; you are told that another program is still connected
+  (persona: the owner-operator; spec 05 BK-11).
+- A listing that is still being set up no longer sends prices to the channels before its calendar is
+  complete (spec 05 PROV-6).
 - Amounts in currencies that do not have two decimals (personas: finance, the owner, the
   owner-operator; spec 14 §14.8). Dinars came out wrong by a factor of ten and yen by a hundred in
   price files, new properties, listings read from Airbnb, billing mails and the guest's portal.

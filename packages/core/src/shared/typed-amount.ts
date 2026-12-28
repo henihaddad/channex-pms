@@ -5,6 +5,14 @@ export const latinDigits = (text: string): string =>
   // both rows of digits start at a multiple of sixteen (U+0660, U+06F0)
   text.replace(/[٠-٩۰-۹]/g, (d) => String(d.codePointAt(0)! % 16));
 
+/** From the first figure to the last: a currency symbol or code may stand around them, never inside. */
+function figuresIn(text: string): string {
+  const isFigure = (c: string): boolean => /[\d.,-]/.test(c);
+  const all = [...text];
+  const first = all.findIndex(isFigure);
+  return first < 0 ? "" : all.slice(first, all.findLastIndex(isFigure) + 1).join("");
+}
+
 /**
  * An amount of money as a person types it, in minor units of the currency; null when the text is
  * not an amount of 0 or more with at most the currency's decimals. "120", "120.50", "120,50",
@@ -18,12 +26,12 @@ export const latinDigits = (text: string): string =>
  */
 export function parseAmount(text: string, currency: string): number | null {
   const exp = Money.exponent(currency);
-  const t = latinDigits(text)
-    .replace(/٫/g, ".")
-    .replace(/٬/g, ",")
-    .replace(/[\s'’]/g, "")
-    // a currency symbol or code before or after the figure, never inside it
-    .replace(/^[^\d.,-]+|[^\d.,-]+$/g, "");
+  const t = figuresIn(
+    latinDigits(text)
+      .replaceAll("٫", ".")
+      .replaceAll("٬", ",")
+      .replace(/[\s'’]/g, ""),
+  );
   if (t === "" || /[^\d.,]/.test(t)) return null;
   const last = Math.max(t.lastIndexOf("."), t.lastIndexOf(","));
   let whole = t;

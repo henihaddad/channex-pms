@@ -7,6 +7,8 @@ export {
   cloneInput,
   fromCsvRow,
   startingPrice,
+  plainName,
+  repeatedName,
   type CreatePropertyDeps,
   type CreatedProperty,
 } from "./service.js";

@@ -1,7 +1,7 @@
 import type { AlertRow } from "@pms/db";
 import type { ChannelKey } from "@pms/core";
 import { channelNameOf } from "@/lib/channels";
-import { money, percent } from "@/lib/format";
+import { money, percent, stay } from "@/lib/format";
 import { listWords, nightsWords, stretches } from "@/lib/nights";
 
 /** What `getTranslations("alertsPage")` can do. */
@@ -41,6 +41,7 @@ function valuesOf(facts: AlertRow["facts"], locale: string): Record<string, stri
       ),
     });
   if (typeof facts.channel === "string") v.channel = channelNameOf(facts.channel as ChannelKey);
+  if ("what" in facts) Object.assign(v, missingBooking(facts, locale));
   if ("pct" in facts) v.pct = pct(facts.pct);
   if ("cancelled" in facts) v.usual = pct(facts.usual);
   if ("statementMinor" in facts) {
@@ -54,4 +55,25 @@ function valuesOf(facts: AlertRow["facts"], locale: string): Record<string, stri
     }).format(new Date(`${String(facts.period)}-01T00:00:00Z`));
   }
   return v;
+}
+
+/**
+ * When the missing reservation is and where to find it: what of it could be read. `none` is the
+ * word the sentence knows for "we cannot tell".
+ */
+function missingBooking(
+  facts: AlertRow["facts"],
+  locale: string,
+): { what: string; when: string; who: string } {
+  const { what, arrival, departure, channel, code } = facts;
+  // "other" is no name to look for a reservation by
+  const name =
+    typeof channel === "string" && channel !== "other" ? channelNameOf(channel as ChannelKey) : "";
+  // a reference is Latin letters and digits, whichever way the sentence around it runs
+  const reference = typeof code === "string" ? `\u2066${code}\u2069` : "";
+  return {
+    what: String(what),
+    when: arrival && departure ? stay(String(arrival), String(departure), locale) : "none",
+    who: name && reference ? `${name} (${reference})` : name || reference || "none",
+  };
 }

@@ -44,6 +44,37 @@ function singleUnitSleeps(sleeps: number | undefined): number {
     : 2;
 }
 
+/**
+ * The first name that comes twice, however it is spaced or capitalised. The rooms of a property and
+ * the rates of a room are told apart by their names: in a price file, on a channel's mapping screen
+ * and by whoever answers the phone.
+ */
+export function repeatedName(names: readonly string[]): string | null {
+  const seen = new Set<string>();
+  for (const name of names) {
+    const key = plainName(name);
+    if (seen.has(key)) return name.trim();
+    seen.add(key);
+  }
+  return null;
+}
+
+export const plainName = (name: string): string =>
+  name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
+
+function namedTwice(input: PropertyInput): DomainError | null {
+  const room =
+    input.kind === "single_unit" ? null : repeatedName(input.roomTypes!.map((r) => r.title));
+  if (room) return new DomainError("property.same_room", `Two room types are called ${room}`);
+  const plans = input.ratePlans ?? [];
+  for (const of of new Set(plans.map((p) => p.roomTypeTitle))) {
+    const rate = repeatedName(plans.filter((p) => p.roomTypeTitle === of).map((p) => p.title));
+    if (rate)
+      return new DomainError("property.same_rate", `Two rates of a room are called ${rate}`);
+  }
+  return null;
+}
+
 export async function createProperty(
   deps: CreatePropertyDeps,
   input: PropertyInput,
@@ -58,6 +89,8 @@ export async function createProperty(
       ),
     );
   }
+  const twice = namedTwice(input);
+  if (twice) return err(twice);
   const property: PropertyRecord = {
     id: Id.next(),
     orgId: deps.orgId,

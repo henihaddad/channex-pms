@@ -22,6 +22,12 @@ export interface PropertySpec {
   /** `street`, `postcode`, `city`, `state`, `country` (ISO 3166-1 alpha-2). */
   address?: Record<string, string>;
   settings?: Record<string, unknown>;
+  /**
+   * An earlier call may have created it without us hearing the answer. One of this name that has no
+   * rooms yet is then taken up instead of making a second one, if this says that nobody uses it.
+   * Without it a new one is made: another property of the same name is somebody else's (PROV-3).
+   */
+  isFree?: (remoteId: string) => Promise<boolean>;
 }
 
 export interface RoomTypeSpec {
@@ -216,6 +222,38 @@ export interface BookingTaxLine {
 
 export interface BookingRevisionPage {
   revisions: BookingRevisionPayload[];
+  /** Those we could not make sense of: named, so one of them does not hide the others. */
+  unreadable?: UnreadableRevision[];
+  nextCursor?: string;
+}
+
+/** What can still be said about a revision that does not read as one. */
+export interface UnreadableRevision {
+  revisionId: string;
+  reason: string;
+  bookingId?: string;
+  /** new | modified | cancelled: whether a booking is missing or a change to one. */
+  status?: string;
+  otaName?: string;
+  otaReservationCode?: string;
+  arrivalDate?: string;
+  departureDate?: string;
+}
+
+/** A booking as the provider's list shows it: enough to see whether we hold it as it is now. */
+export interface RemoteBooking {
+  id: string;
+  /** Its latest revision. */
+  revisionId: string;
+  status: string;
+  arrivalDate: string;
+  departureDate: string;
+  /** When the guest booked, an instant. */
+  bookedAt?: string;
+}
+
+export interface RemoteBookingPage {
+  bookings: RemoteBooking[];
   nextCursor?: string;
 }
 
@@ -620,6 +658,15 @@ export interface ConnectivityProvider {
     meta: CallMeta,
   ): Promise<BookingRevisionPage>;
   ackBookingRevisions(ids: string[], meta: CallMeta): Promise<void>;
+  /**
+   * The bookings of a property that end on or after a day, acknowledged or not: what the feed no
+   * longer shows because something else acknowledged it first (docs: Bookings List).
+   */
+  listBookings(
+    query: { propertyId: string; departureFrom: string },
+    cursor: string | undefined,
+    meta: CallMeta,
+  ): Promise<RemoteBookingPage>;
   /** The booking's latest revision, read from the Booking resource (docs: Get Booking By ID). */
   getBooking(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
   /** One revision by its own id, the pull a booking webhook asks for (docs: Get Booking Revision by ID). */

@@ -13,6 +13,7 @@ import {
   propertyAttention,
   readCsv,
   sectionWritten,
+  repeatedName,
   startingPrice,
   type ContentCompleteness,
   type GuideSection,
@@ -29,7 +30,7 @@ import {
   type PortfolioInventory,
   type PropertyVitals,
 } from "@pms/db";
-import { localRatePlanTitle } from "@pms/jobs";
+import { isNobodys, localRatePlanTitle } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { propertyInputSchema } from "@/api/schemas";
 import { container } from "@/server/container";
@@ -208,6 +209,9 @@ export const createPropertyAction = withPermission<[CreateState, FormData], Crea
         ...(form.roomTypes?.length ? {} : { roomTypes: t.payload.roomTypes }),
       } as PropertyInput);
     }
+    const rooms = input.kind === "single_unit" ? [] : (input.roomTypes ?? []);
+    const name = repeatedName(rooms.map((r) => r.title));
+    if (name) return { error: (await errorsT(ctx))("errors.sameRoom", { name }) };
     const created = await createInTx(ctx, input);
     revalidatePath("/properties");
     return { createdId: created.property.id };
@@ -351,6 +355,8 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
     const c = await container();
     const remoteId = String(fd.get("channexPropertyId") ?? "").trim();
     if (!remoteId) return { error: (await errorsT(ctx))("errors.adoptId") };
+    if (!(await isNobodys(c.db.db, remoteId)))
+      return { error: (await errorsT(ctx))("errors.adoptTaken") };
     const imp = await (
       await orgProvider(ctx)
     ).importProperty(

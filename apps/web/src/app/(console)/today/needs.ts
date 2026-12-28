@@ -173,8 +173,16 @@ export function needsOf(
   return needs;
 }
 
-/** Somebody is on the way and has no bed: nothing else can wait less. */
-const NO_BED = ["alert-double_booking", "alert-booked_while_closed"];
+/**
+ * Somebody is on the way and has no bed, or is on the way and the calendar does not know it:
+ * nothing else can wait less.
+ */
+const NO_BED = [
+  "alert-double_booking",
+  "alert-booked_while_closed",
+  "alert-booking_not_taken",
+  "alert-bookings_taken_elsewhere",
+];
 
 /** Alerts another row or card already stands for. */
 const SAID_ELSEWHERE = ["low_occupancy", "sla_breaches", "unacked_bookings"];

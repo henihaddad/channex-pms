@@ -26,6 +26,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKED_AT_ISO } from "./booked-at.js";
 import { balanceSql } from "./booking-money.js";
 
 export interface ThreadRow {
@@ -1083,7 +1084,7 @@ export class DrizzleMessagingRepository {
       this.tx,
       sql`select b.id, b.channex_booking_id, b.property_id, p.title as property_title, p.timezone, b.ota_name, b.arrival_date::text, b.departure_date::text,
             b.status, b.guest_id,
-            coalesce((select min(r.inserted_at) from booking_revision r where r.booking_id = b.id), b.created_at::text) as created_at,
+            ${BOOKED_AT_ISO} as created_at,
             coalesce(b.last_revision_inserted_at, b.updated_at::text) as updated_at, ss.checked_in_at::text
           from booking b join property p on p.id = b.property_id
           left join stay_state ss on ss.booking_id = b.id

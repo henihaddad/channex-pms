@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ALERT_TYPES } from "@pms/core";
 import type { AlertRow } from "@pms/db";
 import type { TodayView } from "@/server/today";
 import { LOCALES, say } from "@/test/say";
@@ -218,10 +219,6 @@ describe("what needs a person today", () => {
   });
 
   it("has its words in every language, for one and for several", () => {
-    const kinds = [
-      ...["cancellation_spike", "zero_booking_channel", "sync_degraded", "review_score_drop"],
-      ...["statement_mismatch", "rate_import_pending", "pickup_behind_stly"],
-    ];
     for (const locale of LOCALES)
       for (const day of [
         everything,
@@ -230,7 +227,10 @@ describe("what needs a person today", () => {
           ...quiet,
           toGiveBack: { rows: [{ ...owedBack, why }], total: 3 },
         })),
-        { ...quiet, alerts: kinds.flatMap((k) => ["A", "B", "C", "D"].map((p) => alert(k, p))) },
+        {
+          ...quiet,
+          alerts: ALERT_TYPES.flatMap((k) => ["A", "B", "C", "D"].map((p) => alert(k, p))),
+        },
       ])
         for (const n of needs(day, locale))
           expect(`${n.title} ${n.sub} ${n.cta}`).not.toMatch(/[{}]|undefined|NaN|need\./);

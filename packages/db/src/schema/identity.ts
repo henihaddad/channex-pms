@@ -93,6 +93,11 @@ export const property = pgTable(
     timezone: text("timezone").notNull(),
     state: text("state").notNull().default("draft"), // draft|syncing|live|suspended|archived
     channexPropertyId: text("channex_property_id"),
+    /**
+     * Set once a property that already lived on Channex has been taken over with everything on it
+     * (spec 05 §5.3b): what was booked before that came with it, and was agreed on elsewhere.
+     */
+    movedHereAt: ts("moved_here_at"),
     /** High-entropy path token for the webhook receiver (spec 05 §5.5.1); rotatable. */
     webhookToken: text("webhook_token").unique(),
     webhookSecretEnc: text("webhook_secret_enc"),
@@ -104,7 +109,14 @@ export const property = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [index("property_org_idx").on(t.orgId)],
+  (t) => [
+    index("property_org_idx").on(t.orgId),
+    // Two listings that feed one Channex property overwrite each other and share their bookings
+    // (PROV-3), whichever organizations they belong to.
+    uniqueIndex("property_channex_idx")
+      .on(t.channexPropertyId)
+      .where(sql`channex_property_id is not null and archived_at is null`),
+  ],
 );
 
 /** Many-to-many: a property may sit in a city group and an owner group (spec 02 §2.1). */

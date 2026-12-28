@@ -9,6 +9,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKED_AT } from "./booked-at.js";
 import { BALANCE_DUE } from "./reservations.js";
 
 /** A listing and its own today: every number here is counted from there. */
@@ -468,5 +469,5 @@ const samePress = (id: string) =>
  * Booked after the decision. The guest who was asked to stay on already had a booking: every one
  * of those nights in it came from asking.
  */
-const soldAfter = sql`(coalesce((select min(v.inserted_at) from booking_revision v where v.booking_id = b.id)::timestamptz, b.created_at) >= d.decided_at
+const soldAfter = sql`(${BOOKED_AT} >= d.decided_at
   or (d.kind = 'extend' and b.id::text = d.facts->>'bookingId'))`;

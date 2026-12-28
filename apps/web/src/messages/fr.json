@@ -420,7 +420,9 @@
           "statement_mismatch": "{n} relevés de propriétaire diffèrent du rapport de revenus",
           "rate_import_pending": "Prix importés à vérifier dans {n} logements",
           "double_booking": "{n} doubles réservations à résoudre",
-          "booked_while_closed": "{n} séjours sur des nuits fermées"
+          "booked_while_closed": "{n} séjours sur des nuits fermées",
+          "booking_not_taken": "{n} réservations absentes de votre calendrier",
+          "bookings_taken_elsewhere": "Un autre logiciel reçoit avant nous les réservations de {n} logements"
         },
         "giveBack": "Rendre {amount} à un voyageur",
         "giveBackMore": "{n, plural, one {# voyageur attend} other {# voyageurs attendent}} un remboursement",
@@ -996,7 +998,9 @@
       "templateGone": "Ce modèle n’existe plus. Choisissez-en un autre, ou aucun.",
       "csvHeader": "La première ligne doit nommer les colonnes, avec au moins une colonne title.",
       "csvRow": "Ligne {row} : {message}",
-      "adoptId": "Saisissez l’ID du logement Channex."
+      "adoptId": "Saisissez l’ID du logement Channex.",
+      "sameRoom": "Deux types de chambre s’appellent {name}. Donnez un nom différent à chacun, pour que les voyageurs et les canaux les distinguent.",
+      "adoptTaken": "Ce logement Channex est déjà relié à une annonce, ici ou dans un autre compte. Un logement Channex ne peut suivre qu’une seule annonce."
     },
     "csv": {
       "timezone": "Fuseau horaire par défaut",
@@ -3742,7 +3746,9 @@
       "statement_mismatch": "Relevé différent des revenus",
       "rate_import_pending": "Import de prix à vérifier",
       "double_booking": "Double réservation",
-      "booked_while_closed": "Réservé alors que fermé"
+      "booked_while_closed": "Réservé alors que fermé",
+      "booking_not_taken": "Réservation absente ici",
+      "bookings_taken_elsewhere": "Un autre logiciel reçoit les réservations avant nous"
     },
     "actionedOf": "traitées",
     "text": {
@@ -3789,6 +3795,14 @@
       "booked_while_closed": {
         "title": "Réservé alors que fermé : {nights}",
         "detail": "Le voyageur vient quand même. Déplacez le séjour, ou rouvrez les nuits."
+      },
+      "booking_not_taken": {
+        "title": "{what, select, cancelled {Annulation non reprise} modified {Modification de réservation non reprise} other {Réservation absente de votre calendrier}}{when, select, none {} other { : {when}}}",
+        "detail": "{who, select, none {Nous n’avons pas pu la lire.} other {Elle vient de {who} et nous n’avons pas pu la lire.}} Nous réessayons chaque minute. {what, select, cancelled {D’ici là, ces nuits semblent réservées ici.} modified {D’ici là, vérifiez les dates et le prix sur le canal.} other {D’ici là, gardez ces nuits fermées pour que personne d’autre ne les réserve.}}"
+      },
+      "bookings_taken_elsewhere": {
+        "title": "{n, plural, one {Une réservation ne nous était pas parvenue} other {# réservations ne nous étaient pas parvenues}}",
+        "detail": "{n, plural, one {Elle est} other {Elles sont}} maintenant dans votre calendrier. Un autre logiciel relié à ce logement reçoit les réservations avant nous, souvent celui que vous utilisiez avant. Déconnectez-le de ce logement. En attendant, nous cherchons chaque heure les réservations manquantes."
       }
     }
   },

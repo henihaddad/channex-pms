@@ -13,6 +13,7 @@ import {
   type ProviderRef,
   type PushResult,
   type Readiness,
+  type RemoteBookingPage,
   type RemoteChannel,
   type RemoteListing,
   type RemoteListingCalendar,
@@ -66,6 +67,9 @@ export class SampleProvider implements ConnectivityProvider {
   }
   ackBookingRevisions(): Promise<void> {
     return Promise.resolve();
+  }
+  listBookings(): Promise<RemoteBookingPage> {
+    return Promise.resolve({ bookings: [] });
   }
   listThreads(): Promise<ThreadPage> {
     return Promise.resolve({ threads: [] });

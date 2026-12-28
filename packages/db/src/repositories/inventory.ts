@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { doubleBookings, type RoomTypePart, type SharedType, byText } from "@pms/core";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { BOOKED_AT_ISO } from "./booked-at.js";
 
 export interface FamilyMember {
   id: string;
@@ -346,7 +347,7 @@ async function clashesIn(
     tx,
     sql`select br.booking_id as "bookingId", br.id as "bookingRoomId", rt.property_id as "propertyId", p.title as "propertyTitle",
         rt.id as "roomTypeId", rt.title as "roomTypeTitle", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "departureDate",
-        coalesce(b.ota_name, '') as "otaName", coalesce((select min(r.inserted_at) from booking_revision r where r.booking_id = b.id), to_char(b.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) as "bookedAt",
+        coalesce(b.ota_name, '') as "otaName", ${BOOKED_AT_ISO} as "bookedAt",
         d.nights
       from (select booking_room_id, array_agg(date::text order by date) as nights from booking_room_day
               where property_id = any(${uuids([...new Set(family.members.map((m) => m.propertyId))])}) and date >= ${from}

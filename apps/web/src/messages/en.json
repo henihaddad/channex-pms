@@ -420,7 +420,9 @@
           "statement_mismatch": "{n} owner statements differ from the revenue report",
           "rate_import_pending": "Price imports to check at {n} listings",
           "double_booking": "{n} double bookings to settle",
-          "booked_while_closed": "{n} stays on nights that were closed"
+          "booked_while_closed": "{n} stays on nights that were closed",
+          "booking_not_taken": "{n} reservations are not in your calendar",
+          "bookings_taken_elsewhere": "Another program gets the reservations of {n} listings first"
         },
         "giveBack": "Give {amount} back to a guest",
         "giveBackMore": "{n, plural, one {# guest gets} other {# guests get}} money back",
@@ -996,7 +998,9 @@
       "templateGone": "That template no longer exists. Pick another one, or none.",
       "csvHeader": "The first row must name the columns, with at least a title column.",
       "csvRow": "Row {row}: {message}",
-      "adoptId": "Enter the Channex property ID."
+      "adoptId": "Enter the Channex property ID.",
+      "sameRoom": "Two room types are called {name}. Give each its own name, so guests and channels can tell them apart.",
+      "adoptTaken": "This Channex property already belongs to a listing, here or in another account. A Channex property can only follow one listing."
     },
     "csv": {
       "timezone": "Default time zone",
@@ -3742,7 +3746,9 @@
       "statement_mismatch": "Statement does not match revenue",
       "rate_import_pending": "Price import needs a look",
       "double_booking": "Double booking",
-      "booked_while_closed": "Booked while closed"
+      "booked_while_closed": "Booked while closed",
+      "booking_not_taken": "Reservation missing here",
+      "bookings_taken_elsewhere": "Another program gets reservations first"
     },
     "actionedOf": "actioned",
     "text": {
@@ -3789,6 +3795,14 @@
       "booked_while_closed": {
         "title": "Booked while closed: {nights}",
         "detail": "The guest is still coming. Move the stay, or open the nights again."
+      },
+      "booking_not_taken": {
+        "title": "{what, select, cancelled {Cancellation not taken over} modified {Changed reservation not taken over} other {Reservation not in your calendar}}{when, select, none {} other {: {when}}}",
+        "detail": "{who, select, none {We could not read it.} other {It is from {who}, and we could not read it.}} We try again every minute. {what, select, cancelled {Until then the nights look booked here.} modified {Until then check its dates and price on the channel.} other {Until then keep these nights closed, so nobody else books them.}}"
+      },
+      "bookings_taken_elsewhere": {
+        "title": "{n, plural, one {A reservation had not reached us} other {# reservations had not reached us}}",
+        "detail": "{n, plural, one {It is} other {They are}} in your calendar now. Another program connected to this listing gets reservations before us, often the one you used before. Disconnect it there. Until then we look for missing reservations every hour."
       }
     }
   },

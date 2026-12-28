@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Hotels Collection › List properties with filter[title] (\"Return only properties with exactly this title\"): two of the same name, as an account that serves many hosts has them."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/properties",
+    "query": {
+      "filter[title]": "Chiado Loft",
+      "pagination[page]": "1",
+      "pagination[limit]": "100"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "type": "property",
+          "id": "11111111-aaaa-4aaa-8aaa-000000000001",
+          "attributes": {
+            "id": "11111111-aaaa-4aaa-8aaa-000000000001",
+            "title": "Chiado Loft",
+            "currency": "EUR",
+            "timezone": "Europe/Lisbon"
+          }
+        },
+        {
+          "type": "property",
+          "id": "22222222-bbbb-4bbb-8bbb-000000000002",
+          "attributes": {
+            "id": "22222222-bbbb-4bbb-8bbb-000000000002",
+            "title": "Chiado Loft",
+            "currency": "EUR",
+            "timezone": "Europe/Lisbon"
+          }
+        }
+      ],
+      "meta": {
+        "total": 2,
+        "limit": 100,
+        "page": 1,
+        "order_by": "title",
+        "order_direction": "asc"
+      }
+    }
+  }
+}

@@ -30,6 +30,16 @@ describe("parseAmount", () => {
       expect(parseAmount(t, "EUR"), t).toBeNull();
     expect(parseAmount("120.5", "JPY")).toBeNull();
   });
+  it("reads the figure out of the symbol or the code around it", () => {
+    for (const t of ["€120.50", "EUR 120.50", "120,50 EUR", "≈ €120.50 ✓"])
+      expect(parseAmount(t, "EUR"), t).toBe(12050);
+    for (const t of ["12€50", "1 x 20", "€-5"]) expect(parseAmount(t, "EUR"), t).toBeNull();
+  });
+  it("is done at once with a text of any length", () => {
+    const started = performance.now();
+    expect(parseAmount("+".repeat(200_000) + "1" + "+".repeat(200_000) + "1", "EUR")).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
   it("reads back every amount it is given in the currency's decimals", () => {
     fc.assert(
       fc.property(

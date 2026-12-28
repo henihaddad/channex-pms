@@ -204,10 +204,12 @@ describe("DrizzleBookingRepository", () => {
       expect(g?.emailEnc).toBe("sealed:ana@example.com");
       const [pi] = await tx.select().from(s.paymentInstrument);
       expect(pi?.maskedNumber).toBe("411111******1111");
-      expect(await repo.findRevisionBySystemId("5001")).toMatchObject({
+      expect(await repo.findRevision({ systemId: "5001", revisionId: "" })).toMatchObject({
         channexRevisionId: first.revisionId,
       });
-      expect((await repo.findRevisionBySystemId("5001"))?.ackedAt).not.toBeNull();
+      expect(
+        (await repo.findRevision({ systemId: "5001", revisionId: "" }))?.ackedAt,
+      ).not.toBeNull();
       const outbox = await tx.select().from(s.outboxEvent);
       expect(outbox.map((e) => e.type)).toEqual(["booking.revision_applied"]);
     });

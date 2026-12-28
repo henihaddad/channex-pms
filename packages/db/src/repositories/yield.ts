@@ -13,6 +13,7 @@ import {
 import * as s from "../schema/index.js";
 import type { YieldSummary } from "../schema/pricing.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKED_AT } from "./booked-at.js";
 import { DrizzleAriStore } from "./ari.js";
 import { WHOLES } from "./inventory.js";
 
@@ -429,7 +430,7 @@ export class DrizzleYieldRepository {
     const rows = await rawRows<{ date: string; amount: string | number; booked_on: string }>(
       this.tx,
       sql`select brd.date::text as date, brd.amount_minor as amount,
-          (coalesce((select min(v.inserted_at) from booking_revision v where v.booking_id = b.id)::timestamptz, b.created_at) at time zone p.timezone)::date::text as booked_on
+          (${BOOKED_AT} at time zone p.timezone)::date::text as booked_on
         from booking_room_day brd join booking_room br on br.id = brd.booking_room_id join booking b on b.id = br.booking_id join property p on p.id = brd.property_id
         where brd.property_id = ${propertyId} and brd.room_type_id = ${roomTypeId} and brd.status = 'confirmed' and brd.date between ${from} and ${to}
         order by brd.date`,

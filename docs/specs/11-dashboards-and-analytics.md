@@ -140,6 +140,10 @@ Slack/webhook), each with a link to the drill-down:
   usually a silent mapping or connectivity failure, and the alert that saves the
   most money;
 - sync degradation, drift growth, unacked bookings;
+- a reservation that a channel sent and we could not take in, or reservations that another program
+  acknowledged before we saw them ([05 BK-10, BK-11](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)):
+  critical, raised by the poll that notices it and among the first things on Today, because on the
+  channel the guest has a room that the calendar here does not know about;
 - the same rooms sold twice, or a night booked while it was closed
   ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)): critical, raised with the booking
   that causes it, not by the hourly run;
