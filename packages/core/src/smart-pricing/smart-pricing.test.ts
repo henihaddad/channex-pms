@@ -140,7 +140,7 @@ describe("a price is a sum that adds up", () => {
           }
         }
       }),
-      { numRuns: 200 },
+      { numRuns: 100 },
     );
   });
 

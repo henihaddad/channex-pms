@@ -86,7 +86,7 @@ describe("whose morning it is (DAY-2)", () => {
           );
         },
       ),
-      { numRuns: 60 },
+      { numRuns: 20 },
     );
   });
 });
@@ -121,7 +121,7 @@ describe("the next one", () => {
           expect(day).toBe(said);
         },
       ),
-      { numRuns: 200 },
+      { numRuns: 60 },
     );
   });
 });

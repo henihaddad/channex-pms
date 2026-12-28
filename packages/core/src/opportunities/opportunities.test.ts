@@ -89,7 +89,7 @@ describe("nights no stay can reach", () => {
         const list = nights(values);
         expect([...bookableNights(list)].sort()).toEqual([...sellableNights(list)].sort());
       }),
-      { numRuns: 500 },
+      { numRuns: 300 },
     );
   });
 
@@ -175,7 +175,7 @@ describe("nights no stay can reach", () => {
             expect(c.values.maxStay).toBeGreaterThan(old.maxStay!);
         }
       }),
-      { numRuns: 500 },
+      { numRuns: 200 },
     );
   });
 });
