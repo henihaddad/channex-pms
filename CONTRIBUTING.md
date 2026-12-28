@@ -64,7 +64,7 @@ Requires Node.js 22, pnpm 10 (`corepack enable`) and Docker.
 ```sh
 pnpm install
 cp .env.example .env
-pnpm infra:up        # Postgres 16, Redis 7, MinIO via docker-compose.yml
+pnpm infra:up        # Postgres 16, Redis 7 via docker-compose.yml
 pnpm db:migrate      # creates the tables, and brings them up to date after a pull
 pnpm dev             # apps/web on http://localhost:3000 and apps/worker
 pnpm check           # lint, typecheck, test, build, what CI runs

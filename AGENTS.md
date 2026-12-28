@@ -36,7 +36,7 @@ docs/specs/      the specification
 
 ## Working here
 
-- `pnpm install`, `cp .env.example .env`, `pnpm infra:up` (Postgres, Redis, MinIO), `pnpm db:migrate`,
+- `pnpm install`, `cp .env.example .env`, `pnpm infra:up` (Postgres, Redis), `pnpm db:migrate`,
   `pnpm dev`; `pnpm showcase` fills the database with a portfolio to look at.
 - Before pushing: `pnpm check` (lint, typecheck, test, build) and `pnpm format:check`.
 - Tests: Vitest with fast-check property tests for anything touching dates, money or ARI diffs.

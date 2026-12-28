@@ -104,7 +104,7 @@ git clone https://github.com/henihaddad/channex-pms.git
 cd channex-pms
 pnpm install
 cp .env.example .env
-pnpm infra:up          # Postgres 16, Redis 7, MinIO
+pnpm infra:up          # Postgres 16, Redis 7
 pnpm db:migrate        # creates the tables
 pnpm showcase          # ten invented listings with every feature at work; prints the sign-in
 pnpm dev               # apps/web on :3000, apps/worker
@@ -115,10 +115,10 @@ Without a Channex key everything runs against the built-in fake provider. Leave 
 to start with an empty account at `http://localhost:3000/signup`.
 
 Self-hosting is one command with Docker Compose (`compose.selfhost.yml`: web, worker, one-shot
-migrate, Postgres, Redis, MinIO, Caddy); [docs/install.md](./docs/install.md) has the full path:
+migrate, Postgres, Redis, Caddy); [docs/install.md](./docs/install.md) has the full path:
 
 ```sh
-# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY and PUBLIC_URL in .env first
+# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY, PUBLIC_URL and PUBLIC_HOST in .env first
 docker compose -f compose.selfhost.yml up -d
 ```
 
