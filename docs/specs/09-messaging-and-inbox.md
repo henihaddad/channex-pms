@@ -270,7 +270,8 @@ the same stay **as one guest reads it**: a real booking picked by name, every me
 values in that guest's language, and beside each when it goes out, that it went, or why it will not.
 Below: what went out and what did not, with the reason; the answers to questions (MSG-13); the places
 that send nothing (AUTO-6). A message has its own page: name and moment, text per language, who gets
-it, and beside it the same guest's view, which follows every key pressed.
+it, and beside it the same guest's view, which follows every key pressed. A save can be undone right
+after it; what was typed since stays.
 
 | The moment | Trigger | Goes out | Until |
 |---|---|---|---|
