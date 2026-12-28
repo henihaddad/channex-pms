@@ -350,15 +350,18 @@ export async function seedShowcase(
       // and the ones that did not happen
       for (let i = 0; i < 4; i++) {
         const arrival = first.plusDays(between(5, 230));
+        const early = arrival.minusDays(between(20, 60)).isAfter(today)
+          ? today
+          : arrival.minusDays(between(20, 60));
+        // cancelled four days after it was booked: some time ago, not nine of them this morning
+        const latest = today.minusDays(6 + 5 * i);
         batch.push(
           makeBooking(
             l,
             rt,
             arrival,
             arrival.plusDays(l.spec.minStay + 1),
-            arrival.minusDays(between(20, 60)).isAfter(today)
-              ? today.minusDays(3)
-              : arrival.minusDays(between(20, 60)),
+            early.isAfter(latest) ? latest : early,
             true,
             { rand, pick },
           ),
