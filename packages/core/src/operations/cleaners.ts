@@ -42,7 +42,7 @@ export interface CleanerSuggestion {
   /** Null when there is nobody to suggest: see `nobody`. */
   cleanerId: string | null;
   reason: CleanerReason | null;
-  /** Why nobody is suggested: no crew works there, or everybody who does has a full day. */
+  /** Why nobody is suggested: nobody works there, or everybody who does has a full day. */
   nobody: "far" | "full" | null;
   /** Everybody whose day has room for it, the best first. */
   fits: string[];
@@ -187,6 +187,18 @@ export function coveredTowns(
     return w.length > 0 && text.includes(` ${w.join(" ")} `);
   });
   return named.length > 0 ? named : null;
+}
+
+/**
+ * Where to ask somebody who is in no crew. Without any crew, anywhere (null); beside crews, only in
+ * the towns none of them covers: `crews` are the towns of each crew that has people.
+ */
+export function townsWithoutCrew(
+  crews: ReadonlyArray<readonly string[] | null>,
+  towns: readonly string[],
+): string[] | null {
+  if (crews.length === 0) return null;
+  return towns.filter((t) => !crews.some((covers) => covers === null || covers.includes(t)));
 }
 
 const outOfReach = (c: Cleaner, job: CleaningJob): boolean =>

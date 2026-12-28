@@ -10,6 +10,7 @@ import {
   NOTICE_KINDS,
   noticeMark,
   noticeText,
+  pushPayload,
   tellings,
   topicOf,
   whenToTell,
@@ -130,7 +131,10 @@ async function tell(
       return iso(Math.min(at, ...planned));
     };
     const ways = person.settings.topics[topicOf(now.kind)];
+    // what stands on their phone or in their mailbox still opens the right thing
+    const same = before.find((u) => u.reached) ?? before[0];
     add.push({
+      ...(same ? { id: same.id } : {}),
       kind: now.kind,
       facts: now.facts,
       subjectId: now.subjectId,
@@ -181,20 +185,31 @@ const each = async <T>(items: readonly T[], run: (item: T) => Promise<void>): Pr
 export function pushesFor(
   person: Pick<NoticeReader, "locale">,
   notices: readonly ReadableNotice[],
-  o: { orgId: string; count: number; nowMs: number; sha256Hex: (s: string) => string },
+  o: {
+    orgId: string;
+    appUrl: string;
+    count: number;
+    nowMs: number;
+    sha256Hex: (s: string) => string;
+  },
 ): PushMessage[] {
   // the oldest first, so the latest ends up on top
   const { each: single, together } = groupPushes(
     [...notices].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   );
   const message = (p: Omit<NoticePush, "count" | "lang">): PushMessage => ({
-    payload: JSON.stringify({
-      ...p,
-      title: [...p.title].slice(0, 160).join(""),
-      body: [...p.body].slice(0, 320).join(""),
-      count: o.count,
-      lang: accountLanguage(person.locale),
-    } satisfies NoticePush),
+    payload: JSON.stringify(
+      pushPayload(
+        {
+          ...p,
+          title: [...p.title].slice(0, 160).join(""),
+          body: [...p.body].slice(0, 320).join(""),
+          count: o.count,
+          lang: accountLanguage(person.locale),
+        },
+        o.appUrl,
+      ),
+    ),
     urgent: p.urgent,
     ttlSeconds: PUSH_KEEPS_SECONDS,
     topic: o.sha256Hex(p.tag).slice(0, 32),
@@ -233,7 +248,7 @@ interface PushRound {
 
 /** Phones and computers. Sent outside any transaction; an address its browser gave up is forgotten. */
 export async function sendPushes(
-  deps: Pick<NoticeDeps, "db" | "clock" | "crypto" | "push">,
+  deps: Pick<NoticeDeps, "db" | "clock" | "crypto" | "push" | "appUrl">,
   orgId: string,
 ): Promise<number> {
   const nowMs = deps.clock.now().epochMilliseconds;
@@ -260,7 +275,8 @@ export async function sendPushes(
         devices: mine,
         messages: pushesFor(person, notices, {
           orgId,
-          count: await repo.unseen(person.id),
+          appUrl: deps.appUrl,
+          count: (await repo.waiting(person.id)).unseen,
           nowMs,
           sha256Hex: (s) => deps.crypto.sha256Hex(s),
         }),

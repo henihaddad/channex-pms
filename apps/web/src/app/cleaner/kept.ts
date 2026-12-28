@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { signedIn } from "@/lib/ask";
 import type { MyDay } from "@/server/ops";
 import type { MyRepair } from "@/server/repairs";
 
@@ -149,18 +150,14 @@ type Answer = "taken" | "refused" | "signed_out" | "later";
 
 /** One update to the office. A lapsed sign-in is renewed once before anybody is asked to sign in. */
 async function deliver(i: Sent, onRefused: (why: string) => void): Promise<Answer> {
-  const send = () =>
-    fetch(i.path, {
-      method: i.method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(i.body),
-    });
   try {
-    let res = await send();
-    if (res.status === 401) {
-      await fetch("/api/v1/auth/refresh", { method: "POST" });
-      res = await send();
-    }
+    const res = await signedIn(() =>
+      fetch(i.path, {
+        method: i.method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(i.body),
+      }),
+    );
     if (res.ok) return "taken";
     if (res.status === 401) return "signed_out";
     // the office is not there, or busy: the update waits, it is never thrown away for that

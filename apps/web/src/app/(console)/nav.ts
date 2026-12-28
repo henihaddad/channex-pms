@@ -1,4 +1,5 @@
 import type { Permission } from "@pms/authz";
+import type { MyRights } from "@/server/my-rights";
 import type { NavSectionDef } from "./console-shell";
 
 /**
@@ -57,10 +58,17 @@ export const PAGE_NEEDS = {
 } as const satisfies Record<string, Permission>;
 export type Page = keyof typeof PAGE_NEEDS;
 
+/** Pages about nobody but the person themself: a right to one's own rows opens them (RBAC-10). */
+export const OWN_PAGES = {
+  "/settings/notifications": "notification:manage_own",
+} as const satisfies Record<string, Permission>;
+export type OwnPage = keyof typeof OWN_PAGES;
+
 /** The pages under Settings, in the order of their menu. */
 export const SETTINGS_PAGES = [
   "/settings/organization",
   "/settings/members",
+  "/settings/notifications",
   "/settings/guest-emails",
   "/settings/billing",
   "/settings/integrations",
@@ -69,26 +77,29 @@ export const SETTINGS_PAGES = [
   "/settings/plugins",
   "/settings/audit",
   "/settings/support",
-] as const satisfies readonly Page[];
+] as const satisfies ReadonlyArray<Page | OwnPage>;
 
-type May = (permission: Permission) => boolean;
-
-export const opens = (href: string, may: May): boolean =>
-  !(href in PAGE_NEEDS) || may(PAGE_NEEDS[href as Page]);
+export const opens = (href: string, rights: MyRights): boolean =>
+  href in PAGE_NEEDS
+    ? rights.may(PAGE_NEEDS[href as Page])
+    : !(href in OWN_PAGES) || rights.mayOwn(OWN_PAGES[href as OwnPage]);
 
 /** Where Settings opens for somebody; null when they have no page there. */
-export const firstSettings = (may: May): (typeof SETTINGS_PAGES)[number] | null =>
-  SETTINGS_PAGES.find((href) => opens(href, may)) ?? null;
+export const firstSettings = (rights: MyRights): (typeof SETTINGS_PAGES)[number] | null =>
+  SETTINGS_PAGES.find((href) => opens(href, rights)) ?? null;
 
 /**
  * The sections a person can use, each with the tabs they can open. Where a section's own page is
  * closed to them but one inside it is not, the section goes by that page's name and leads there: a
  * coordinator finds "Expenses", not a "Financials" that turns them away.
  */
-export function openSections(sections: readonly NavSectionDef[], may: May): NavSectionDef[] {
+export function openSections(
+  sections: readonly NavSectionDef[],
+  rights: MyRights,
+): NavSectionDef[] {
   return sections.flatMap((s) => {
-    const tabs = s.tabs.filter((t) => opens(t.href, may));
-    if (opens(s.item.href, may)) return [{ ...s, tabs }];
+    const tabs = s.tabs.filter((t) => opens(t.href, rights));
+    if (opens(s.item.href, rights)) return [{ ...s, tabs }];
     const [first, ...rest] = tabs;
     return first
       ? [{ item: { href: first.href, label: first.label, badge: first.count }, tabs: rest }]

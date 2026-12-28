@@ -145,6 +145,7 @@ Permissions are `resource:action`. Actions: `read`, `create`, `update`, `delete`
 | Messaging | `message:read`, `message:send`, `message:close_thread`, `template:read|manage`, `automation:manage` |
 | Reviews | `review:read`, `review:respond` |
 | Insight | `report:read`, `report:read_financial`, `report:read_own`, `export:execute`, `audit:read` |
+| The person themself | `notification:manage_own` |
 | Platform | `api_key:read|create|revoke`, `webhook:manage`, `plugin:read|install|configure`, `billing:read|manage`, `impersonation:execute` |
 
 ### Sensitive permissions
@@ -162,7 +163,9 @@ Never included in any system role; granted deliberately only:
 ### `*_own` permissions
 
 `turnover:read_own`, `statement:read_own` and `report:read_own` are **row-filtered**
-variants: the subject sees only rows they are the assignee or the owner of. They are
+variants: the subject sees only rows they are the assignee or the owner of. `notification:manage_own`
+covers a person's own notifications, devices and choices, and exists in this form only: nobody may
+read what a colleague is told of ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). They are
 enforced in the query, never by post-filtering, and they are what make the `cleaner`
 and `owner` roles safe. The same holds for every `⊙` cell of §2.4: a cleaner's `booking:read` is a
 right to their own rows, not to the reservation list. `withPermission` therefore refuses such a right
@@ -215,6 +218,7 @@ handler finds the filter in `ctx.rowFilter` and the person in `ctx.userId`.
 | Operational reports | ✓ | ✓ | ✓ | ✓ | ✓ | R | ✓ | · | · | R | ✓ | ⊙ | ✓ |
 | Financial reports | ✓ | ✓ | ✓ | ✓ | R | · | · | · | · | · | ✓ | ⊙ | ○ |
 | Exports | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ○ | · | · | ○ | ✓ | ⊙ | ○ |
+| Own notifications | ⊙ | ⊙ | ⊙ | ⊙ | ⊙ | ⊙ | ⊙ | ⊙ | ⊙ | ⊙ | ⊙ | · | ⊙ |
 | Audit log | ✓ | ✓ | R (group) | R (property) | · | · | · | · | · | · | R | · | · |
 | API keys & webhooks | ✓ | ✓ | ○ | ○ | · | · | · | · | · | · | · | · | · |
 | Plugins | ✓ | ✓ | ○ | ○ | · | · | · | · | · | · | · | · | · |
@@ -335,7 +339,7 @@ operators to authorise.
   `channel:read_credentials`, `channel_account:manage`, `channel:delete`,
   `booking:read_payment_instrument`, `payment:capture`, `payment:refund`, `payout:execute`,
   `property:delete`, `plugin:install`, `plugin:configure`, `access_credential:*`,
-  `audit:read`.
+  `audit:read`, `notification:manage_own`.
 - **Step-up never applies to a key.** A key cannot re-enter a password, so `withPermission`
   skips the step-up check for it; what needs step-up for a person (payouts, refunds, card
   metadata, channel credentials, deletions, ownership) is on the never-list above, so no key

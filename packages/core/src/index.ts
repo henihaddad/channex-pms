@@ -6,6 +6,7 @@ export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
 export { addressLine, type PostalAddress } from "./shared/address.js";
 export { placeName } from "./shared/place-name.js";
 export { amountText } from "./shared/amount-text.js";
+export { frenchSpacing } from "./shared/typography.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";

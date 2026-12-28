@@ -56,7 +56,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Retention | Enforced schedule (§13.4), automatic, auditable. |
 | Breach notification | Documented 72-hour process with templates and a decision tree (`runbooks/security-incident`). |
 | Data residency | Deployment-region configurable; EU-only deployment supported and documented. |
-| Sub-processors | Channex, the payment provider, email/SMS transport and object storage — listed, versioned, and change-notified. A model that an organization connects with its own key ([09 §9.3a](./09-messaging-and-inbox.md)) is that organization's processor, under its own contract; the settings page says so before it is connected. |
+| Sub-processors | Channex, the payment provider, email/SMS transport and object storage — listed, versioned, and change-notified. The push service of each person's browser (Google, Mozilla, Apple, Microsoft) carries notifications it cannot read: they are sealed for that browser (RFC 8291), and only people who allow it are sent any. A model that an organization connects with its own key ([09 §9.3a](./09-messaging-and-inbox.md)) is that organization's processor, under its own contract; the settings page says so before it is connected. |
 | DPIA | A template covering guest messaging and any AI-assisted features. |
 
 - **PRIV-1** PII is encrypted at rest with per-tenant keys; keys are managed by a
@@ -77,6 +77,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Booking + revisions (financial core) | 7 years | Usually a legal minimum for tax. |
 | Guest PII on bookings | 25 months after departure, then pseudonymised | Configurable per jurisdiction. |
 | Message bodies + attachments | 25 months after departure | Metadata retained for aggregates. |
+| Notifications to the team | 60 days | Hold ids, dates and amounts; names and words are read when shown. |
 | ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
@@ -150,7 +151,9 @@ managed Postgres).
   numbers and currencies, RTL layout support, and per-user locale independent of
   property locale. An interface language is offered only once its catalogue is complete:
   today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
-  Single-key shortcuts can be switched off per device (WCAG 2.1.4).
+  Single-key shortcuts can be switched off per device (WCAG 2.1.4). French is written with plain
+  spaces in the catalogue and set with the no-break spaces French needs before `: ; ? ! »` when it
+  is read, in letters and notifications too.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.
 - Every error message states what happened, why, and what to do next, and carries a

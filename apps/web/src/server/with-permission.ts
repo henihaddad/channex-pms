@@ -78,6 +78,8 @@ export interface PermissionOptions<A extends unknown[]> {
   ownRows?: true;
   /** Set by `withPermission.route`: the route flavour builds its own step-up redirect. */
   routeFlavour?: boolean;
+  /** Nobody waits for what this writes: asked for twice a minute, it leaves the outbox alone. */
+  kick?: false;
   /**
    * The action lands on the places the acting person owns: the group their own `owner` grant is on
    * (spec 17 §17.5). The grant itself says which, however they signed in and on whichever browser.
@@ -261,7 +263,7 @@ export function withPermission<A extends unknown[], O>(
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);
       });
-      await kickOutbox();
+      if (opts.kick !== false) await kickOutbox();
       return result;
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
@@ -287,6 +289,11 @@ withPermission.route = function route<I>(
   permission: Permission,
   opts: PermissionOptions<[I, NextRequest]> & {
     input: (req: NextRequest, params: RouteParams) => I | Promise<I>;
+    /**
+     * For an address people open themselves, from a mail or a phone: the page that takes them in
+     * when it is not for them, instead of a problem in JSON.
+     */
+    otherwise?: string;
   },
   handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response>,
 ): RouteHandler {
@@ -310,6 +317,8 @@ withPermission.route = function route<I>(
         to.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search);
         return Response.redirect(to.toString(), 302);
       }
+      if (e instanceof HttpProblem && opts.otherwise)
+        return Response.redirect(new URL(opts.otherwise, req.nextUrl.origin).toString(), 302);
       return problemResponse(e);
     }
   };

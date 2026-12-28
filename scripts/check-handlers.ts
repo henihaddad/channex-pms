@@ -56,14 +56,27 @@ interface ManifestEntry {
  */
 const THEIRS = "the cleans and repairs whose assignee is the caller";
 const PORTAL = "the places in the owner record linked to this login (portalOwner)";
+const TOLD = "what the caller was told, their devices and choices: every query names the caller";
 const OWN_ROWS = new Map([
   ["src/app/api/v1/cleaner/day/route.ts#GET", THEIRS],
   ["src/app/api/v1/cleaner/repairs/route.ts#GET", THEIRS],
   ["src/app/api/v1/cleaner/repairs/[id]/route.ts#PATCH", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/route.ts#PATCH", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/problems/route.ts#POST", THEIRS],
+  ["src/app/api/v1/notices/route.ts#GET", TOLD],
+  ["src/app/api/v1/notices/look/route.ts#POST", TOLD],
+  ["src/app/api/v1/notices/seen/route.ts#POST", TOLD],
+  ["src/app/api/v1/notices/devices/route.ts#GET", TOLD],
+  ["src/app/api/v1/notices/devices/route.ts#POST", TOLD],
+  ["src/app/api/v1/notices/devices/[id]/route.ts#DELETE", TOLD],
+  ["src/app/n/route.ts#GET", TOLD],
+  ["src/app/n/[id]/route.ts#GET", TOLD],
+  ["src/app/n/settings/route.ts#GET", TOLD],
 ]);
-const OWN_ROWS_FILES = new Map([["src/app/(owner)/owner/portal.actions.ts", PORTAL]]);
+const OWN_ROWS_FILES = new Map([
+  ["src/app/(owner)/owner/portal.actions.ts", PORTAL],
+  ["src/app/notices.actions.ts", TOLD],
+]);
 
 const errors: string[] = [];
 const manifest: ManifestEntry[] = [];

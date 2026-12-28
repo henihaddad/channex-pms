@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { Id, type Crypto, type PushKey, type PushTarget } from "@pms/core";
-import { rawRows, uuids, type Tx } from "../tenant.js";
+import { isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 
 /** A browser or phone of somebody's, as their settings list it. */
 export interface DeviceRow {
@@ -59,7 +59,7 @@ export class DrizzlePushRepository {
   async of(userId: string): Promise<DeviceRow[]> {
     return rawRows(
       this.tx,
-      sql`select d.id, d.name, d.session_id as "sessionId", d.created_at::text as "createdAt", d.last_used_at::text as "lastUsedAt"
+      sql`select d.id, d.name, d.session_id as "sessionId", ${isoAt(sql`d.created_at`)} as "createdAt", ${isoAt(sql`d.last_used_at`)} as "lastUsedAt"
         from push_device d join session s on s.id = d.session_id
         where d.user_id = ${userId} and s.revoked_at is null and s.expires_at > now() order by d.created_at`,
     );

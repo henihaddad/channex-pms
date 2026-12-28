@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
+import { EVERY_PAGE } from "@/components/client-messages";
 import { RTL_LOCALES } from "@/i18n/request";
 import "./globals.css";
 
@@ -26,19 +27,13 @@ export const metadata: Metadata = {
     "Property management and channel manager for people who manage properties for other people.",
 };
 
-/**
- * The only namespaces client components translate with `useTranslations`; everything else renders on
- * the server. Sending the whole catalogue (about 45 KB gzipped) on every page, the booking site
- * included, was the largest part of each payload.
- */
-const CLIENT_NAMESPACES = ["apiKeys", "oauth", "payments", "system"] as const;
-
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
   const all = await getMessages();
-  const messages = Object.fromEntries(
-    CLIENT_NAMESPACES.filter((k) => k in all).map((k) => [k, all[k]]),
-  );
+  // the few namespaces client components translate everywhere; the rest renders on the server.
+  // Sending the whole catalogue (about 45 KB gzipped) on every page, the booking site included, was
+  // the largest part of each payload
+  const messages = Object.fromEntries(EVERY_PAGE.filter((k) => k in all).map((k) => [k, all[k]]));
   return (
     <html
       lang={locale}

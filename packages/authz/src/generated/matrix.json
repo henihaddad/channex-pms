@@ -585,6 +585,21 @@
       "owner": "⊙",
       "viewer": "○"
     },
+    "Own notifications": {
+      "org_owner": "⊙",
+      "org_admin": "⊙",
+      "portfolio_manager": "⊙",
+      "property_manager": "⊙",
+      "revenue_manager": "⊙",
+      "reservations_agent": "⊙",
+      "ops_coordinator": "⊙",
+      "cleaner": "⊙",
+      "maintenance_tech": "⊙",
+      "guest_relations": "⊙",
+      "finance": "⊙",
+      "owner": "·",
+      "viewer": "⊙"
+    },
     "Audit log": {
       "org_owner": "✓",
       "org_admin": "✓",

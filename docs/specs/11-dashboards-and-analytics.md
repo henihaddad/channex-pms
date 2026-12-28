@@ -164,8 +164,8 @@ message response performance · review scores and trends · NPS (if collected).
 
 ## 11.4 Alerts and anomalies
 
-Threshold and anomaly alerts, delivered per user preference (in-app, email, push,
-Slack/webhook), each with a link to the drill-down:
+Threshold and anomaly alerts on the Alerts page, each with a link to the drill-down. They describe the business over days; what just happened and wants somebody now is a
+notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a channel that stopped is both:
 
 - occupancy for a near date below a threshold ("next weekend at 40%, 6 days out");
 - pickup significantly below the same point last year;
@@ -305,11 +305,13 @@ expense and payout that needs them, and every guest who still owes.
   scheduled daily, weekly or monthly by email, the CSV attached; one address that bounces does not
   stop the others. Financial reports need `report:read_financial`;
   every export is audited under `export:execute`.
-- **Alerts.** Hourly rules (low occupancy within 7 days, zero-booking channel after 14 quiet days,
+- **Alerts.** Rules that run every quarter of an hour (low occupancy within 7 days, zero-booking channel after 14 quiet days,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,
   statement mismatch) raise one live alert per condition, resolve automatically when the condition
   clears, and track the action rate per type; types under 20 % are flagged noisy (ALRT-1).
-  Delivery is in-app; email, push and Slack channels come with the notification transport.
+  They are read on the Alerts page. A connection that stopped, a refused price or a changeover that
+  nobody has also reaches people on their devices (09 §9.11). The nightly figures are made at 02:50
+  (`rollups.nightly`), scheduled reports leave from 06:00.
 - **Reconciliation.** `statements.reconcile` (daily) compares each sent statement's booking-revenue
   lines net of later restatements with the confirmed room revenue of the same property and period;
   a mismatch is a critical alert and shows on the owner statement register. Unit-scoped

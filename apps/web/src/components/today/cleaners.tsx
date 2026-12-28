@@ -97,10 +97,10 @@ export function CleansRow({
               ? t("cleaners.suggested", {
                   who: share.map((s) => (only ? s.name : `${s.name} ${String(s.n)}`)).join(", "),
                 })
-              : need.crews
+              : need.cleaners
                 ? null
                 : t("cleaners.noCrew"),
-            need.crews && unsure > 0 ? t("cleaners.unsure", { n: unsure }) : null,
+            need.cleaners && unsure > 0 ? t("cleaners.unsure", { n: unsure }) : null,
           ]}
         />
       }
@@ -123,7 +123,7 @@ export function CleansRow({
               {busy === "this" ? t("working") : t("cleaners.assign", { n: picks.length })}
             </Button>
           )
-        ) : need.crews ? null : (
+        ) : need.cleaners ? null : (
           <LinkButton href="/operations/crews" size="sm">
             {t("cleaners.addPeople")}
           </LinkButton>
@@ -162,7 +162,7 @@ function CleanersPanel({
   const why = (c: CleanView): { text: string; warn: boolean } => {
     const who = cleanerOf(c, chosen);
     if (who === null)
-      return need.crews && c.nobody && !(c.taskId in chosen)
+      return need.cleaners && c.nobody && !(c.taskId in chosen)
         ? {
             text:
               c.nobody === "far"
@@ -173,7 +173,7 @@ function CleanersPanel({
         : { text: "", warn: false };
     if (who === c.cleanerId && c.reason)
       return { text: t(`cleaners.reason.${c.reason}`), warn: false };
-    return need.crews && !c.fits.includes(who) && who !== need.me
+    return need.cleaners && !c.fits.includes(who) && who !== need.me
       ? { text: t("cleaners.reason.full"), warn: true }
       : { text: t("cleaners.reason.yours"), warn: false };
   };

@@ -49,6 +49,7 @@ import {
   sendMarkup,
   sendAccountMail,
   sendConfirmation,
+  tellPeople,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { container } from "@/server/container";
@@ -75,6 +76,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     collectDue?: boolean;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
     platform?: boolean;
+    /** Send every push and mail of the bell now instead of after its wait (NOTIFY-5). */
+    noticesNow?: boolean;
   };
   const log = c.log.child({ hook: "drain" });
   let provisioned = 0;
@@ -288,6 +291,16 @@ export const POST = publicRoute("test_hook", async (req) => {
     clock: c.clock,
     log,
   });
+  // spec 09 §9.11: whoever is to be told of all this
+  const noticeDeps = { ...messagingDeps, push: c.push };
+  let notices = body.orgId ? await tellPeople(noticeDeps, body.orgId) : null;
+  if (body.orgId && body.noticesNow) {
+    await asSystem(c.db.db, body.orgId, (tx) =>
+      tx.execute(sql`update notification set push_at = case when push_at is null then null else now() end,
+        mail_at = case when mail_at is null then null else now() end where org_id = ${body.orgId} and seen_at is null`),
+    );
+    notices = await tellPeople(noticeDeps, body.orgId);
+  }
   return Response.json({
     provisioned,
     published,
@@ -313,5 +326,6 @@ export const POST = publicRoute("test_hook", async (req) => {
     told,
     collected,
     platform,
+    notices,
   });
 });

@@ -1,3 +1,4 @@
+import { frenchSpacing } from "../shared/typography.js";
 import { ISOLATE } from "./html.js";
 import type { AccountLanguage, GuestLanguage } from "./types.js";
 import { ACCOUNT_LANGUAGES, GUEST_LANGUAGES } from "./types.js";
@@ -21,8 +22,11 @@ export function accountLanguage(locale: string | null | undefined): AccountLangu
 export function filler(language: GuestLanguage) {
   const mark = (v: string): string =>
     language === "ar" && v ? `${ISOLATE.open}${v}${ISOLATE.close}` : v;
+  const written = language === "fr" ? frenchSpacing : (sentence: string) => sentence;
   return (sentence: string, values: Record<string, string> = {}): string =>
-    sentence.replace(/\{(\w+)\}/g, (_, key: string) => mark(values[key] ?? "")).trim();
+    written(sentence)
+      .replace(/\{(\w+)\}/g, (_, key: string) => mark(values[key] ?? ""))
+      .trim();
 }
 
 /** English reads day first here, as everywhere in the product. */

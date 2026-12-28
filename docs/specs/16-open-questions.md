@@ -140,7 +140,9 @@ with no way to send. Pricing suggestions need no model either
 ### Q13 — Mobile
 
 PWA-only for v1 (assumed), including the cleaner app. Native shells post-v1 if
-offline/push limits bite. Confirm.
+offline/push limits bite. Confirm. Since December 2026 both the console and the phone page can be
+put on a Home Screen and send notifications ([09 §9.11](./09-messaging-and-inbox.md#911-notifications));
+the one limit met so far is Apple's: on an iPhone they work only from the Home Screen.
 
 ### Q14 — Small technical items
 

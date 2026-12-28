@@ -98,6 +98,11 @@ export async function encryptPush(
   return joined(salt, size, new Uint8Array([ours.length]), ours, sealed);
 }
 
+/** How long one signature stands for us: twelve hours, and no push service takes over a day. */
+const SIGNED_FOR_MS = 12 * 3600_000;
+/** A new one is written after six: Apple refuses senders who sign anew all the time. */
+const SIGN_AGAIN_MS = 6 * 3600_000;
+
 /** Who sends, proven to one push service for twelve hours (RFC 8292). */
 export async function vapidHeader(
   endpoint: string,
@@ -107,7 +112,7 @@ export async function vapidHeader(
   const part = (x: object): string => toText(text.encode(JSON.stringify(x)));
   const unsigned = `${part({ typ: "JWT", alg: "ES256" })}.${part({
     aud: new URL(endpoint).origin,
-    exp: Math.floor(o.nowMs / 1000) + 12 * 3600,
+    exp: Math.floor((o.nowMs + SIGNED_FOR_MS) / 1000),
     sub: o.contact,
   })}`;
   const signer = await subtle.importKey(
@@ -145,12 +150,23 @@ export function webPush(o: {
   // called as a plain function: a Worker refuses its fetch when it is called as a method
   const post = (url: string, init: RequestInit): Promise<Response> =>
     (o.fetch ?? globalThis.fetch)(url, init);
+  // one signature per push service and key, used for all its messages
+  const signed = new Map<string, { atMs: number; header: string }>();
+  const authorizationFor = async (endpoint: string, key: PushKey): Promise<string> => {
+    const nowMs = now();
+    const id = `${new URL(endpoint).origin} ${key.publicKey}`;
+    const kept = signed.get(id);
+    if (kept && nowMs >= kept.atMs && nowMs - kept.atMs < SIGN_AGAIN_MS) return kept.header;
+    const header = await vapidHeader(endpoint, key, { nowMs, contact: o.appUrl });
+    signed.set(id, { atMs: nowMs, header });
+    return header;
+  };
   return {
     newKey: newPair,
     async send(to: PushTarget, m: PushMessage, key: PushKey): Promise<PushOutcome> {
       const [body, authorization] = await Promise.all([
         encryptPush(to, m.payload),
-        vapidHeader(to.endpoint, key, { nowMs: now(), contact: o.appUrl }),
+        authorizationFor(to.endpoint, key),
       ]);
       try {
         const res = await post(to.endpoint, {

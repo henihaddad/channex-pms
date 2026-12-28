@@ -4,7 +4,7 @@ import { firstSettings } from "../nav";
 
 /** The settings hub opens on the first page the person can open. */
 export default async function SettingsPage() {
-  const first = firstSettings((await myRights()).may);
+  const first = firstSettings(await myRights());
   if (!first) forbidden();
   redirect(first);
 }

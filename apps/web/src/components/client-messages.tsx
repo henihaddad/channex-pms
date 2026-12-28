@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 
-/** What the root layout already sends to every page; a nested provider replaces it, so keep it. */
+/** What the root layout sends to every page; the console's frame passes it on. */
+export const EVERY_PAGE = ["apiKeys", "oauth", "payments", "system"] as const;
+/** A nested provider replaces the outer one: what every client tree needs is always kept. */
 const SHARED = ["system"] as const;
 
 type Tree = Record<string, unknown>;

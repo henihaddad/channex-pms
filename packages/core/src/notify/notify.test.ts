@@ -19,6 +19,7 @@ import {
   NOTICE_WORDS,
   noticeMark,
   noticePath,
+  openThread,
   noticeText,
   parseNoticeSettings,
   testText,
@@ -123,7 +124,10 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
   owner_blocked: [{ from: "2027-02-01", to: "2027-02-08" }],
   owner_dispute: [{ from: "2026-12-01" }],
   clean_given: [{ clean, sameDay: true }, { clean }],
-  cleans_given: [{ clean, count: 5 }],
+  cleans_given: [
+    { clean, count: 5 },
+    { clean: { ...clean, to: "23:59" }, count: 2 },
+  ],
   clean_changed: [{ clean, wasClean: { date: "2027-01-09", from: "11:00", to: "16:00" } }],
   clean_gone: [
     { clean, why: "unneeded" },
@@ -135,7 +139,11 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
 const every = (Object.keys(EVERY) as NoticeKind[]).flatMap((kind) =>
   EVERY[kind].map((facts): Notice => ({ kind, facts, subjectId: "s1" })),
 );
-const plain = (s: string): string => s.replaceAll(ISOLATE.open, "").replaceAll(ISOLATE.close, "");
+/** Without the marks around values, and with the spaces French holds together as plain ones. */
+const plain = (s: string): string =>
+  s.replaceAll(ISOLATE.open, "").replaceAll(ISOLATE.close, "").replaceAll("\u00a0", " ");
+/** Why a payout failed, where the reason is a code. */
+const CODES = Object.keys(NOTICE_WORDS.en.payoutFailed.why);
 const en = (n: Notice, who: Partial<NoticeNames> = {}) =>
   noticeText(n, { ...names, ...who }, "en", NOW);
 
@@ -180,7 +188,9 @@ describe("what a notice says", () => {
       const w = NOTICE_WORDS[locale];
       const said = every
         .flatMap((n) =>
-          [names, { ...names, words: null }].map((x) => noticeText(n, x, locale, NOW)),
+          [names, { ...names, words: null }, ...CODES.map((words) => ({ ...names, words }))].map(
+            (x) => noticeText(n, x, locale, NOW),
+          ),
         )
         .flatMap((x) => [x.title, x.body])
         .map(plain)
@@ -236,7 +246,14 @@ describe("what a notice says", () => {
     expect(say("card_refused").body).toBe(
       "Camille L. · Alfama Loft · 12–15 January. We try again tomorrow.",
     );
-    expect(say("payout_failed", 0).title).toBe("The payout to Ana Marques failed");
+    const payout = (words: string) =>
+      en({ kind: "payout_failed", facts: EVERY.payout_failed[0]!, subjectId: "s1" }, { words });
+    expect(payout("account_closed")).toEqual({
+      title: "The payout to Ana Marques failed",
+      body: "€980.50 · The owner's bank account is closed.",
+    });
+    expect(payout("No such account").body).toBe("€980.50 · No such account");
+    expect(payout("err_4711").body).toBe("€980.50");
     expect(say("changeover_open").body).toBe(
       "Fri 8 Jan: one guest leaves, the next comes at 15:00.",
     );
@@ -249,6 +266,8 @@ describe("what a notice says", () => {
     expect(say("clean_given").body).toBe(
       "Fri 8 Jan, 11:00–15:00. The next guest comes the same day.",
     );
+    // nobody comes that day
+    expect(say("cleans_given", 1).body).toBe("First: Alfama Loft, Fri 8 Jan, from 11:00");
     expect(say("clean_changed").body).toBe(
       "Now Fri 8 Jan, 11:00–15:00. It was Sat 9 Jan, 11:00–16:00.",
     );
@@ -306,13 +325,16 @@ describe("what a notice says", () => {
 describe("where a notice leads", () => {
   it("opens a page of the console for every kind", () => {
     for (const n of every)
-      for (const board of [true, false])
-        expect(noticePath(n, "p1", { board }), n.kind).toMatch(/^\/[a-z-]+/);
+      for (const may of [true, false])
+        expect(
+          noticePath(n, "p1", () => may),
+          n.kind,
+        ).toMatch(/^\/[a-z-]+/);
   });
 
   it("opens the thing itself", () => {
-    const path = (kind: NoticeKind, facts: NoticeFacts, board = true) =>
-      noticePath({ kind, facts, subjectId: "s1" }, "p1", { board });
+    const path = (kind: NoticeKind, facts: NoticeFacts, may = true) =>
+      noticePath({ kind, facts, subjectId: "s1" }, "p1", () => may);
     expect(path("booking_new", stay)).toBe("/reservations/b1");
     expect(path("message_new", { threadId: "t1" })).toBe("/inbox?thread=t1");
     expect(path("owner_blocked", { from: "2027-02-01" })).toBe(
@@ -320,6 +342,24 @@ describe("where a notice leads", () => {
     );
     expect(path("clean_given", { clean })).toBe("/operations?date=2027-01-08");
     expect(path("clean_given", { clean }, false)).toBe("/cleaner?date=2027-01-08");
+  });
+
+  it("goes round the pages that are closed to its reader", () => {
+    const without = (closed: string) => (right: string) => right !== closed;
+    const said = { threadId: "t1" };
+    const problem = { kind: "problem_reported", facts: said, subjectId: "s1" } as const;
+    expect(noticePath(problem, "p1", () => true)).toBe("/inbox?thread=t1");
+    // whoever coordinates the cleaning has no inbox, and no calendar
+    expect(noticePath(problem, "p1", without("message:read"))).toBe("/maintenance?issue=s1");
+    const blocked = { kind: "owner_blocked", facts: {}, subjectId: "s1" } as const;
+    expect(noticePath(blocked, "p1", without("ari:read"))).toBe("/operations/blocks");
+  });
+
+  it("knows which conversation its reader has open", () => {
+    expect(openThread("/inbox?view=mine&thread=t1")).toBe("t1");
+    expect(openThread("/inbox")).toBeNull();
+    expect(openThread("/inbox/templates?thread=t1")).toBeNull();
+    expect(openThread("/reservations/b1?thread=t1")).toBeNull();
   });
 
   it("lets a later notice take the place of an earlier one about the same thing", () => {

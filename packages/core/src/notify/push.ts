@@ -29,7 +29,7 @@ export interface PushMessage {
   topic?: string;
 }
 
-/** What a message says once it is opened: all that a phone shows, so it never has to ask for more. */
+/** What a phone shows: all of it, so it never has to ask for more. */
 export interface NoticePush {
   title: string;
   body: string;
@@ -42,6 +42,58 @@ export interface NoticePush {
   count: number;
   lang: string;
   at: string;
+}
+
+/**
+ * The message as the Push API writes it down (a declarative push message, W3C push-api §3.3). An
+ * iPhone shows such a one by itself, also after it has thrown our service worker away to save
+ * space; every other browser hands it to the service worker, which reads the same fields.
+ */
+export interface PushPayload {
+  web_push: 8030;
+  app_badge: number;
+  notification: {
+    title: string;
+    body: string;
+    lang: string;
+    dir: "ltr" | "rtl";
+    /** Where a tap leads, with the installation's address in front. */
+    navigate: string;
+    tag: string;
+    timestamp: number;
+    icon: string;
+    badge: string;
+    /** Something new about the same thing rings again. */
+    renotify: true;
+    /** It stays on a computer's screen until somebody has dealt with it. */
+    requireInteraction: boolean;
+    /** The figure on the icon, where Safari looked for it before May 2025. */
+    app_badge: string;
+  };
+}
+
+const RTL: ReadonlySet<string> = new Set(["ar"]);
+
+export function pushPayload(p: NoticePush, appUrl: string): PushPayload {
+  const here = (path: string): string => new URL(path, appUrl).href;
+  return {
+    web_push: 8030,
+    app_badge: p.count,
+    notification: {
+      title: p.title,
+      body: p.body,
+      lang: p.lang,
+      dir: RTL.has(p.lang) ? "rtl" : "ltr",
+      navigate: here(p.path),
+      tag: p.tag,
+      timestamp: Date.parse(p.at),
+      icon: here("/icon-192.png"),
+      badge: here("/icon-badge.png"),
+      renotify: true,
+      requireInteraction: p.urgent,
+      app_badge: String(p.count),
+    },
+  };
 }
 
 /**

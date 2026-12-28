@@ -5,6 +5,7 @@ import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { SectionTabs, SectionTabsContext } from "@/components/ui";
 import { OPEN_PALETTE_EVENT } from "@/components/ui/palette-event";
+import { useClosingMenus } from "@/lib/use-closing-menus";
 import { NavLink, type NavItem } from "./nav-link";
 
 export interface NavSectionDef {
@@ -57,7 +58,7 @@ export function ConsoleShell({
     search: string;
     skip: string;
   };
-  /** The alerts bell, shown in the phone header as well. */
+  /** The bell, shown in the phone header as well. */
   bell: ReactNode;
   /** The phone's bottom bar (design canvas "Today — phone"); "More" opens the full menu. */
   phoneTabs: Array<{ href: string; label: string; badge?: number }>;
@@ -86,33 +87,7 @@ export function ConsoleShell({
     };
   }, [open]);
 
-  // header and account menus are <details>: close them on navigation, Escape and outside clicks
-  useEffect(() => {
-    for (const d of document.querySelectorAll<HTMLDetailsElement>("details[open]"))
-      if (d.closest("header, [data-menu]")) d.open = false;
-  }, [pathname]);
-  useEffect(() => {
-    const openMenus = () =>
-      [...document.querySelectorAll<HTMLDetailsElement>("details[open]")].filter((d) =>
-        d.closest("header, [data-menu]"),
-      );
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      for (const d of openMenus()) {
-        d.open = false;
-        d.querySelector("summary")?.focus();
-      }
-    };
-    const onDown = (e: PointerEvent) => {
-      for (const d of openMenus()) if (!d.contains(e.target as Node)) d.open = false;
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onDown);
-    };
-  }, []);
+  useClosingMenus(pathname);
 
   const all = [...sections, ...footerSections];
   const current = all.find((s) => inSection(pathname, s));

@@ -2,6 +2,7 @@ import {
   cleanMinutes,
   coveredTowns,
   planCleaners,
+  townsWithoutCrew,
   type Cleaner,
   type CleanerReason,
   type CleaningJob,
@@ -37,10 +38,10 @@ export interface CleanView {
 }
 export interface CleanersNeed {
   cleans: CleanView[];
-  /** Everybody who can be chosen: the crews, then the person looking. */
+  /** Everybody who can be chosen: whoever cleans, then the person looking. */
   people: Person[];
-  /** False until somebody is in a crew: then there is nobody to suggest. */
-  crews: boolean;
+  /** False until the team has somebody who cleans: then there is nobody to suggest. */
+  cleaners: boolean;
   /** Which of the people is the one looking. */
   me: string;
 }
@@ -76,12 +77,19 @@ export const cleaningJob = (t: TaskRow): CleaningJob => ({
 
 type Crews = Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
 
-/** Everybody a clean can be given to: the people in the crews, then the one who is looking. */
-export async function cleaningPeople(ctx: ActorCtx, crews: Crews): Promise<Person[]> {
-  const people = new Map(crews.flatMap((cr) => cr.members.map((m) => [m.userId, m.name] as const)));
-  const list = [...people].map(([id, name]) => ({ id, name }));
-  return people.has(ctx.userId) ? list : [...list, await whoAmI(ctx)];
-}
+/** Whoever cleans: the people in the crews, then the team's cleaners who are in none. */
+export const whoCleans = (crews: Crews, cleaners: readonly Person[]): Person[] => [
+  ...new Map(
+    [
+      ...crews.flatMap((cr) => cr.members.map((m) => ({ id: m.userId, name: m.name }))),
+      ...cleaners,
+    ].map((p) => [p.id, p] as const),
+  ).values(),
+];
+
+/** Everybody a clean can be given to: whoever cleans, then the one who is looking. */
+export const withMe = async (ctx: ActorCtx, people: Person[]): Promise<Person[]> =>
+  people.some((p) => p.id === ctx.userId) ? people : [...people, await whoAmI(ctx)];
 
 /** Somebody in two crews is one person, who works in the towns of both. */
 function everybody(members: readonly Cleaner[]): Cleaner[] {
@@ -106,20 +114,41 @@ export async function cleanersNeed(
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const tasks = (await ops.tasksBetween(from, plus(from, days - 1))).filter(isClean);
   const open = tasks.filter((t) => t.state === "planned" && t.assigneeId === null);
-  const crews = await ops.listCrews();
+  const crews = (await ops.listCrews()).filter((cr) => cr.members.length > 0);
+  const cleaners = whoCleans(crews, await ops.cleaners());
+  const base = {
+    people: await withMe(ctx, cleaners),
+    cleaners: cleaners.length > 0,
+    me: ctx.userId,
+  };
+  if (open.length === 0) return { cleans: [], ...base };
+
   const towns = await ops.towns();
-  const members = crews.flatMap((cr) =>
+  const history = await ops.cleaningHistory(plus(from, -HABIT_DAYS));
+  const areas = crews.map((cr) => coveredTowns(cr.serviceArea, towns));
+  const members = crews.flatMap((cr, i) =>
     cr.members.map((m) => ({
       id: m.userId,
-      name: m.name,
-      towns: coveredTowns(cr.serviceArea, towns),
+      towns: areas[i] ?? null,
       lat: number(cr.lat),
       lng: number(cr.lng),
     })),
   );
-  const people = await cleaningPeople(ctx, crews);
-  const base = { people, crews: members.length > 0, me: ctx.userId };
-  if (open.length === 0) return { cleans: [], ...base };
+  const inCrew = new Set(members.map((m) => m.id));
+  const elsewhere = townsWithoutCrew(areas, towns);
+  // somebody in no crew is asked where no crew works, and where they have cleaned before
+  const townOf = new Map(open.map((t) => [t.propertyId, cleaningJob(t).town]));
+  const alone = cleaners
+    .filter((p) => !inCrew.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      towns: elsewhere && [
+        ...elsewhere,
+        ...history.flatMap((h) => (h.cleanerId === p.id && townOf.get(h.propertyId)) || []),
+      ],
+      lat: null,
+      lng: null,
+    }));
 
   const nowIso = c.clock.now().toString();
   const job = (t: TaskRow): CleaningJob => {
@@ -130,11 +159,11 @@ export async function cleanersNeed(
   };
   const plan = planCleaners({
     jobs: open.map(job),
-    cleaners: everybody(members),
+    cleaners: everybody([...members, ...alone]),
     taken: tasks.flatMap((t): TakenJob[] =>
       t.assigneeId === null ? [] : [{ ...cleaningJob(t), cleanerId: t.assigneeId }],
     ),
-    history: await ops.cleaningHistory(plus(from, -HABIT_DAYS)),
+    history,
   });
   return {
     cleans: open.map((t, i) => ({
@@ -159,7 +188,7 @@ export interface CleanerPick {
   cleanerId: string;
 }
 
-/** Which crew each person is in; the one looking may take a clean without being in any. */
+/** Which crew each person is in, if any. Only somebody who cleans is given one, or the one looking. */
 async function crewOf(
   ctx: ActorCtx,
   ops: DrizzleOperationsRepository,
@@ -168,8 +197,9 @@ async function crewOf(
   const crews = new Map(
     (await ops.listCrews()).flatMap((cr) => cr.members.map((m) => [m.userId, cr.id] as const)),
   );
-  if (cleaners.some((id) => id !== ctx.userId && !crews.has(id)))
-    throw new HttpProblem(422, "not_in_crew", "Only somebody in a crew can be given a clean");
+  const cleans = new Set([ctx.userId, ...crews.keys(), ...(await ops.cleaners()).map((p) => p.id)]);
+  if (!cleaners.every((id) => cleans.has(id)))
+    throw new HttpProblem(422, "not_a_cleaner", "Only somebody who cleans can be given a clean");
   return crews;
 }
 

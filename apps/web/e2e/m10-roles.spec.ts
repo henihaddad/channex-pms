@@ -1,15 +1,8 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type BrowserContext } from "@playwright/test";
 import { evaluate, type Permission, type SystemRole } from "@pms/authz";
 import handlers from "../handlers.manifest.json";
-import { PAGE_NEEDS } from "../src/app/(console)/nav";
-import { hydrated, main, samplePlaces, signUp } from "./sample";
+import { OWN_PAGES, PAGE_NEEDS } from "../src/app/(console)/nav";
+import { hydrated, invite, join, linkOf, main, pathOf, samplePlaces, signUp } from "./sample";
 import { fillDate, pickOption } from "./ui";
 
 /**
@@ -47,40 +40,6 @@ const READS = (handlers as Handler[]).filter(
 );
 const addressOf = (h: Handler) => h.file.replace(/^src\/app/, "").replace(/\/route\.ts$/, "");
 
-async function invite(page: Page, email: string, role: SystemRole): Promise<void> {
-  await page.goto("/settings/members");
-  await hydrated(page.getByTestId("invite-form"));
-  await page.getByLabel("Email").fill(email);
-  await pickOption(
-    page,
-    { locator: page.getByTestId("invite-form").locator('select[name="roleKey"]') },
-    { value: role },
-  );
-  await page.getByRole("button", { name: "Send the invitation" }).click();
-  await expect(page.getByTestId("invite-form").getByRole("status")).toContainText(email);
-}
-const linkOf = async (request: APIRequestContext, email: string): Promise<string> => {
-  const r = await request.get("/api/v1/test/last-invitation", { params: { email } });
-  const { orgId, token } = (await r.json()) as { orgId: string; token: string };
-  return `/invite/${orgId}/${token}`;
-};
-const pathOf = (page: Page) => new URL(page.url()).pathname;
-/** Somebody new follows the link in their mail. */
-async function join(
-  browser: Browser,
-  link: string,
-  name: string,
-  password: string | null,
-): Promise<{ ctx: BrowserContext; page: Page }> {
-  const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  await page.goto(link);
-  await page.getByLabel("Your name").fill(name);
-  if (password) await page.getByLabel(/password/i).fill(password);
-  await page.getByRole("button", { name: "Join the team" }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/invite"));
-  return { ctx, page };
-}
 /** What the server answers first. The rest is left unread: one address never ends, the calendar's news. */
 async function ask(
   ctx: BrowserContext,
@@ -162,6 +121,19 @@ test("everybody lands on their work, and nothing else opens for them", async ({
       if (own === "password" && !to.endsWith(`/step-up?next=${encodeURIComponent(href)}`))
         wrong.push(`${href} leads to ${to}`);
     });
+    // what reaches them on their own devices is theirs to choose, on the page their work is on
+    await each(Object.entries(OWN_PAGES), 1, async ([href, needs]) => {
+      const { status, to } = await ask(ctx, base, href);
+      expect([role, href, may(role, true)(needs)]).toEqual([role, href, "yes"]);
+      const phone = home === "/cleaner";
+      if (status !== (phone ? 307 : 200)) wrong.push(`${href} ${String(status)}`);
+      if (phone && !to.endsWith("/cleaner/settings")) wrong.push(`${href} leads to ${to}`);
+    });
+    const works = (["turnover:read_own", "maintenance:read"] as const).some(
+      (p) => may(role, true)(p) === "yes",
+    );
+    const phonePage = (await ask(ctx, base, "/cleaner/settings")).status;
+    if (phonePage !== (works ? 200 : 307)) wrong.push(`/cleaner/settings ${String(phonePage)}`);
     // and what the pages read, asked for without a page
     await each(READS, 4, async (h) => {
       const { status } = await ask(ctx, base, addressOf(h));

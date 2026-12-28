@@ -31,7 +31,7 @@ export default async function Forbidden() {
   ]);
   const home = homeOf(rights);
   // somebody who left the team, or whose time on it is over: no page of this organization opens
-  const nothing = home === "/settings" && !firstSettings(rights.may);
+  const nothing = home === "/settings" && !firstSettings(rights);
   const others = session ? await memberships(session.userId) : [];
   return (
     <main id="main" className="mx-auto flex max-w-lg flex-col gap-3 px-4 py-24">

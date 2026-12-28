@@ -2821,6 +2821,60 @@
     "permission": "message:send"
   },
   {
+    "file": "src/app/api/v1/notices/devices/[id]/route.ts",
+    "export": "DELETE",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/notices/devices/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/notices/devices/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/notices/look/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/notices/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/notices/seen/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
     "file": "src/app/api/v1/openapi.json/route.ts",
     "export": "GET",
     "kind": "route",
@@ -3093,6 +3147,20 @@
     "publicReason": "test_hook"
   },
   {
+    "file": "src/app/api/v1/test/push/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
+    "file": "src/app/api/v1/test/push/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
     "file": "src/app/api/v1/test/request/route.ts",
     "export": "POST",
     "kind": "route",
@@ -3140,6 +3208,60 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:read"
+  },
+  {
+    "file": "src/app/n/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/n/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/n/settings/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/notices.actions.ts",
+    "export": "loadNoticeChoices",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/notices.actions.ts",
+    "export": "saveNoticeChoicesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/notices.actions.ts",
+    "export": "testDeviceAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
   },
   {
     "file": "src/app/oauth/metadata/resource/route.ts",

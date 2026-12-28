@@ -7,6 +7,7 @@ import {
   dayFits,
   dayRoute,
   planCleaners,
+  townsWithoutCrew,
   type Cleaner,
   type CleaningJob,
 } from "./cleaners.js";
@@ -140,6 +141,20 @@ describe("coveredTowns", () => {
     expect(coveredTowns("Portobello", towns)).toBeNull();
     expect(coveredTowns("", towns)).toBeNull();
     expect(coveredTowns(null, towns)).toBeNull();
+  });
+});
+
+describe("townsWithoutCrew", () => {
+  const towns = ["Lisbon", "Porto", "Sintra"];
+  it("asks somebody in no crew anywhere while there are no crews", () => {
+    expect(townsWithoutCrew([], towns)).toBeNull();
+  });
+  it("asks them where no crew works", () => {
+    expect(townsWithoutCrew([["Lisbon"]], towns)).toEqual(["Porto", "Sintra"]);
+    expect(townsWithoutCrew([["Lisbon"], ["Porto", "Sintra"]], towns)).toEqual([]);
+  });
+  it("leaves everything to a crew that works anywhere", () => {
+    expect(townsWithoutCrew([["Lisbon"], null], towns)).toEqual([]);
   });
 });
 

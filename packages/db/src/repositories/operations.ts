@@ -558,6 +558,16 @@ export class DrizzleOperationsRepository {
         .map((m) => ({ userId: m.user_id, name: m.name, role: m.role })),
     }));
   }
+  /** Everybody whose job in the team is to clean, in a crew or not. */
+  async cleaners(): Promise<Array<{ id: string; name: string }>> {
+    return rawRows(
+      this.tx,
+      sql`select distinct u.id, u.name from "grant" g join "user" u on u.id = g.subject_id
+        where g.org_id = ${this.orgId} and g.subject_type = 'user' and g.role_key = 'cleaner'
+          and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())
+        order by u.name, u.id`,
+    );
+  }
   async insertChecklist(c: {
     id: string;
     name: string;

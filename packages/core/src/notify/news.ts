@@ -1,6 +1,6 @@
 import { channelKey } from "../pricing/defaults.js";
 import type { CleanTime, Notice, NoticeFacts, NoticeKind, NoticeTopic } from "./types.js";
-import { topicOf } from "./types.js";
+import { NOTICE_KINDS, NOTICE_TOPICS, topicOf } from "./types.js";
 import { localTime } from "./when.js";
 
 /**
@@ -768,9 +768,28 @@ export const TOPIC_RIGHTS: Readonly<Record<NoticeTopic, string | null>> = {
 const KIND_RIGHTS: Partial<Record<NoticeKind, string>> = {
   payout_failed: "payout:execute",
   owner_dispute: "statement:approve",
+  // whoever sets the prices puts them right, without running the channels
+  sync_refused: "ari:update_rate",
 };
 export const rightFor = (kind: NoticeKind): string | null =>
   KIND_RIGHTS[kind] ?? TOPIC_RIGHTS[topicOf(kind)];
+
+/**
+ * The topics somebody can hear of at all: what their settings offer. `places` are where their
+ * access may be limited to; work of one's own is everybody's topic.
+ */
+export const topicsFor = (
+  person: Pick<NoticePerson, "can">,
+  places: readonly string[],
+): NoticeTopic[] => {
+  const kinds = Object.keys(NOTICE_KINDS) as NoticeKind[];
+  return NOTICE_TOPICS.filter((t) =>
+    kinds
+      .filter((k) => topicOf(k) === t)
+      .map(rightFor)
+      .some((right) => right === null || [null, ...places].some((p) => person.can(right, p))),
+  );
+};
 
 export interface NoticePerson {
   id: string;

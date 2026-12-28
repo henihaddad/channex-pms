@@ -79,6 +79,8 @@ export const NEVER_ON_A_KEY: ReadonlySet<string> = new Set([
   "access_credential:issue",
   "access_credential:revoke",
   "audit:read",
+  // a key is nobody who could be told something
+  "notification:manage_own",
 ]);
 
 const READ = /:(read|read_pii|read_financial)$/;

@@ -105,7 +105,9 @@ export function noticeText(
     return at.date === today ? at.time : `${weekday(at.date, language)}, ${at.time}`;
   };
   const clean = (c: CleanTime | undefined): string =>
-    c ? `${day(c.date)}, ${c.from}–${c.to}` : "";
+    c
+      ? `${day(c.date)}, ${c.to === "23:59" ? fill(w.cleanFrom, { time: c.from }) : `${c.from}–${c.to}`}`
+      : "";
   const say = (sentence: string, more: Record<string, string> = {}): string =>
     fill(sentence, {
       place: names.place,
@@ -132,6 +134,9 @@ export function noticeText(
           n: String(nightsBetween(f.from, f.to)),
         })
       : "";
+  /** Somebody's own words, in whatever language they wrote them. */
+  const quoted = (text: string | null | undefined): string =>
+    text ? fill("{text}", { text: firstWords(text) }) : "";
   /** Facts, then what follows from them: a full stop only where something follows. */
   const sentence = (...lines: string[]): string => {
     const said = lines.filter((x) => x !== "");
@@ -197,7 +202,7 @@ export function noticeText(
     case "message_new":
       return {
         title: say(w.message.title),
-        body: names.words ? firstWords(names.words) : w.message.file,
+        body: quoted(names.words) || w.message.file,
       };
     case "message_waiting":
       return {
@@ -209,12 +214,7 @@ export function noticeText(
         ? { title: say(w.review.hidden), body: w.review.hiddenBody }
         : {
             title: `${stars(f.rating ?? 0)} ${fill("{place}", { place: names.place })}`,
-            body: [
-              facts(guest, channel),
-              names.words ? fill("{x}", { x: firstWords(names.words) }) : "",
-            ]
-              .filter((x) => x !== "")
-              .join(" · "),
+            body: [facts(guest, channel), quoted(names.words)].filter((x) => x !== "").join(" · "),
           };
     case "payment_in":
       return { title: say(w.paymentIn), body: facts(guest, names.place, dates) };
@@ -230,11 +230,19 @@ export function noticeText(
               : w.cardRefused.again,
         ),
       };
-    case "payout_failed":
+    case "payout_failed": {
+      const why = names.words ?? "";
       return {
-        title: say(w.payoutFailed),
-        body: sentence(facts(money(f.minor)), names.words ? firstWords(names.words) : ""),
+        title: say(w.payoutFailed.title),
+        // a code nobody has words for says nothing here: the statement's page names it
+        body: [
+          facts(money(f.minor)),
+          /\s/.test(why) ? quoted(why) : fill(w.payoutFailed.why[why] ?? ""),
+        ]
+          .filter((x) => x !== "")
+          .join(" · "),
       };
+    }
     case "channel_stopped": {
       const why =
         f.why === "listing"
@@ -312,7 +320,7 @@ export function noticeText(
               }),
       };
     case "repair_given":
-      return { title: say(w.repairGiven), body: names.words ? firstWords(names.words) : "" };
+      return { title: say(w.repairGiven), body: quoted(names.words) };
   }
 }
 
@@ -342,17 +350,17 @@ export function moreText(first: string, others: number, locale: string): string 
 }
 
 /**
- * Where a notice leads: the page its next step is on. Somebody who only does their own cleans
- * goes to their day.
+ * Where a notice leads: the page its next step is on, among those the reader can open. Somebody
+ * who only does their own cleans goes to their day. `can` is their right for the whole organization.
  */
 export function noticePath(
   n: Notice,
   propertyId: string | null,
-  reader: { board: boolean },
+  can: (right: string) => boolean,
 ): string {
   const f = n.facts;
   const booking = `/reservations/${f.bookingId ?? n.subjectId}`;
-  const thread = f.threadId ? `/inbox?thread=${f.threadId}` : null;
+  const thread = f.threadId && can("message:read") ? `/inbox?thread=${f.threadId}` : null;
   switch (n.kind) {
     case "bookings_new":
       return "/reservations";
@@ -388,22 +396,33 @@ export function noticePath(
     case "repair_done":
       return `/maintenance?issue=${n.subjectId}`;
     case "repair_given":
-      return reader.board ? `/maintenance?issue=${n.subjectId}` : "/cleaner";
+      return can("maintenance:read") ? `/maintenance?issue=${n.subjectId}` : "/cleaner";
     case "clean_given":
     case "cleans_given":
     case "clean_changed":
     case "clean_gone": {
       const date = f.clean ? `?date=${f.clean.date}` : "";
-      return reader.board ? `/operations${date}` : `/cleaner${date}`;
+      return can("turnover:read") ? `/operations${date}` : `/cleaner${date}`;
     }
     case "owner_blocked":
-      return `/calendar?${new URLSearchParams({
-        ...(propertyId ? { propertyId } : {}),
-        ...(f.from ? { from: f.from } : {}),
-      }).toString()}`;
+      return can("ari:read")
+        ? `/calendar?${new URLSearchParams({
+            ...(propertyId ? { propertyId } : {}),
+            ...(f.from ? { from: f.from } : {}),
+          }).toString()}`
+        : "/operations/blocks";
     case "owner_dispute":
       return `/owners/statements/${n.subjectId}`;
   }
+}
+
+/**
+ * The conversation somebody has in front of them, by the address of the page they are on: its
+ * messages are no news to them. Null on every other page.
+ */
+export function openThread(at: string): string | null {
+  const [path, query] = at.split("?");
+  return path === "/inbox" ? new URLSearchParams(query).get("thread") : null;
 }
 
 /** Two notices with the same mark are one on a phone: the later one takes the place of the first. */

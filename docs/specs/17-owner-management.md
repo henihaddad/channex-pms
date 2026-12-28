@@ -143,7 +143,8 @@ read with every request, never from the browser.
   details, staff identities beyond a display name, or manager-side margins beyond
   what the agreement discloses.
 - **PORT-2** Owner actions (block dates, raise issue, dispute a statement) notify
-  the responsible manager and appear in the audit log like any other actor.
+  the people who can act on them ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)) and appear in
+  the audit log like any other actor.
 - **PORT-3** An owner blocking dates pushes availability changes through the normal
   ARI pipeline — an owner stay is distribution-relevant inventory, not a note. The
   portal asks for the first and the last night (the block ends the morning after the

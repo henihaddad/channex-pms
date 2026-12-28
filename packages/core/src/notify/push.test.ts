@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceName, pushTarget } from "./index.js";
+import { deviceName, pushPayload, pushTarget } from "./index.js";
 
 // the browser's side of the example in RFC 8291, section 5
 const keys = {
@@ -50,6 +50,40 @@ describe("where a push message may go", () => {
     );
     expect(pushTarget(null)).toBeNull();
     expect(pushTarget("x")).toBeNull();
+  });
+});
+
+describe("what a push message says", () => {
+  const push = {
+    title: "Nouveau ménage : Alfama Loft",
+    body: "ven. 8 janv., 11:00–15:00",
+    path: "/n/0194",
+    tag: "my_work:c1",
+    urgent: false,
+    count: 3,
+    lang: "fr",
+    at: "2027-01-05T09:00:00.000Z",
+  };
+  it("is one a phone can show without our service worker", () => {
+    // the members the standard demands (push-api §3.3.1), with their types
+    const p = pushPayload(push, "https://app.example.com/");
+    expect(p).toMatchObject({
+      web_push: 8030,
+      app_badge: 3,
+      notification: {
+        title: push.title,
+        body: push.body,
+        navigate: "https://app.example.com/n/0194",
+        lang: "fr",
+        dir: "ltr",
+        tag: "my_work:c1",
+        timestamp: 1_799_139_600_000,
+        requireInteraction: false,
+      },
+    });
+    expect(pushPayload({ ...push, lang: "ar", urgent: true }, "https://a.example")).toMatchObject({
+      notification: { dir: "rtl", requireInteraction: true },
+    });
   });
 });
 

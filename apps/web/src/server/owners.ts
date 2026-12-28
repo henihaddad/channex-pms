@@ -1,8 +1,7 @@
-import { Id, type AgreementTerms, type ExpenseCategory } from "@pms/core";
+import type { AgreementTerms, ExpenseCategory } from "@pms/core";
 import {
   DrizzleMessagingRepository,
   DrizzleOwnerRepository,
-  enqueueOutbox,
   rawRows,
   sql,
   type OwnerRow,
@@ -112,23 +111,6 @@ export async function propertyCurrency(ctx: ActorCtx, propertyId: string): Promi
   );
   if (!p) throw new HttpProblem(404, "not_found", "Property not found");
   return p.currency;
-}
-
-/** PORT-2: owner actions notify the responsible manager through the outbox like any other actor's. */
-export async function notifyManager(
-  ctx: ActorCtx,
-  kind: string,
-  text: string,
-  ref: Record<string, unknown>,
-): Promise<void> {
-  await enqueueOutbox(ctx.tx, {
-    type: `notify.${kind}`,
-    orgId: ctx.orgId as Id,
-    aggregate: { kind: "notification", id: Id.next() },
-    payload: { kind, to: null, text, ref },
-    occurredAt: new Date().toISOString(),
-    dedupeKey: `notify:${kind}:${JSON.stringify(ref)}:${String(Date.now())}`,
-  });
 }
 
 export const money = (minor: number, currency: string): string =>

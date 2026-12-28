@@ -3,8 +3,9 @@ import { fileURLToPath } from "node:url";
 import { evaluate, SYSTEM_ROLES, type Permission, type SystemRole } from "@pms/authz";
 import { describe, expect, it } from "vitest";
 import { homeOf } from "@/server/home";
+import type { MyRights } from "@/server/my-rights";
 import type { NavSectionDef } from "./console-shell";
-import { firstSettings, opens, openSections, PAGE_NEEDS } from "./nav";
+import { firstSettings, opens, openSections, OWN_PAGES, PAGE_NEEDS } from "./nav";
 
 const ORG = "org";
 /** What somebody with this role may do for the whole organization; with `own`, also for their own rows. */
@@ -19,8 +20,9 @@ const may =
     });
     return d.allow && (own || !d.rowFilter);
   };
+const rights = (role: SystemRole): MyRights => ({ may: may(role), mayOwn: may(role, true) });
 const PAGES = Object.keys(PAGE_NEEDS);
-const open = (role: SystemRole) => PAGES.filter((p) => opens(p, may(role)));
+const open = (role: SystemRole) => PAGES.filter((p) => opens(p, rights(role)));
 
 const SETTINGS_OF_THE_COMPANY = [
   "/settings/members",
@@ -174,8 +176,16 @@ describe("what the menu shows", () => {
     );
   });
 
+  it("their own notifications to everybody but owners", () => {
+    for (const role of SYSTEM_ROLES)
+      expect([role, opens("/settings/notifications", rights(role))]).toEqual([
+        role,
+        role !== "owner",
+      ]);
+  });
+
   it("lists pages that exist", () => {
-    for (const page of PAGES)
+    for (const page of [...PAGES, ...Object.keys(OWN_PAGES)])
       expect(
         existsSync(
           fileURLToPath(new URL(`.${page === "/" ? "" : page}/page.tsx`, import.meta.url)),
@@ -196,7 +206,7 @@ describe("what the menu shows", () => {
       { item: item("/reservations"), tabs: [item("/reservations/guests")] },
     ];
     expect(
-      openSections(sections, may("ops_coordinator")).map((s) => [
+      openSections(sections, rights("ops_coordinator")).map((s) => [
         s.item.href,
         s.tabs.map((x) => x.href),
       ]),
@@ -208,7 +218,7 @@ describe("what the menu shows", () => {
 });
 
 describe("where somebody lands", () => {
-  const home = (role: SystemRole) => homeOf({ may: may(role), mayOwn: may(role, true) });
+  const home = (role: SystemRole) => homeOf(rights(role));
   it("is the page their work is on", () => {
     for (const role of SYSTEM_ROLES)
       expect([role, home(role)]).toEqual([
@@ -222,14 +232,18 @@ describe("where somebody lands", () => {
   });
 
   it("is the bill while the account is suspended, for whoever can pay it", () => {
-    const only =
-      (...p: Permission[]) =>
-      (x: Permission) =>
-        p.includes(x);
-    expect(homeOf({ may: only("billing:read"), mayOwn: only("billing:read") })).toBe(
-      "/settings/billing",
-    );
-    expect(homeOf({ may: only(), mayOwn: only() })).toBe("/settings");
+    const only = (...p: Permission[]): MyRights => {
+      const has = (x: Permission) => p.includes(x);
+      return { may: has, mayOwn: has };
+    };
+    expect(homeOf(only("billing:read"))).toBe("/settings/billing");
+    expect(homeOf(only())).toBe("/settings");
     expect(firstSettings(only())).toBeNull();
+  });
+
+  it("in Settings is the company's page, and one's own for whoever runs no company", () => {
+    expect(firstSettings(rights("org_owner"))).toBe("/settings/organization");
+    expect(firstSettings(rights("reservations_agent"))).toBe("/settings/notifications");
+    expect(firstSettings(rights("owner"))).toBeNull();
   });
 });

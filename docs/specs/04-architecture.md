@@ -72,7 +72,7 @@ import another module's internals:
 | `messaging` | threads, messages, templates, automation |
 | `reviews` | reviews, responses |
 | `insight` | reports, KPI aggregates, exports, saved views |
-| `notifications` | preferences, delivery, digests |
+| `notify` | who is told what, their devices, choices and quiet hours ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)) |
 | `audit` | append-only log, hash chain |
 | `platform` | plans, subscriptions, quotas, operator console *(hosted service; v1)* |
 | `plugins` | registry, installation, sandboxed execution |
@@ -128,7 +128,7 @@ interface ConnectivityProvider {
 }
 ```
 
-Also ported: `PaymentProvider`, `NotificationTransport`, `ObjectStorage`,
+Also ported: `PaymentProvider`, `Mailer`, `WebPush`, `ObjectStorage`,
 `SearchIndex`, `GeoLookup`.
 
 Three implementations of `ConnectivityProvider` ship in-repo:
@@ -168,8 +168,8 @@ sequenceDiagram
   W->>DB: INSERT outbox_event booking.revision_applied
   W->>DB: COMMIT
   W->>CX: POST /ack (revision ids)
-  W->>Q: fan-out: recalc availability · notify · message-thread link · KPI
-  Q-->>UI: realtime push (new booking toast + list refresh)
+  W->>Q: fan-out: recalc availability · notify.look · message-thread link · KPI
+  Q-->>UI: notice on the open page, else on the phone (spec 09 §9.11)
 ```
 
 Non-negotiables in this flow:
@@ -220,7 +220,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `automation.run` | medium | Scheduled guest messaging, yield rules. |
 | `reconcile.ari` | low | Nightly drift detection per property. |
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
-| `notify.deliver` | high | Email/push/webhook fan-out. |
+| `notify.deliver` | high | Who has to be told what, then pushes and mails ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
 **Calls somebody waits for** go through the outbox to the `system` queue, first in line and tried
@@ -230,6 +230,11 @@ again for about half an hour when the other side cannot be reached: `payment.ref
 card that does not work, to Booking.com), `listing.fees` and `channel.markup` (what a channel
 charges on top of our prices, [07 §7.4b](./07-channels-and-mapping.md)). Each keeps the outcome in
 a table of its own, so a page can say "on its way", "done" or "refused, because …".
+
+**Nothing disappears between the outbox and a queue.** An event a queue refuses is logged and does
+not hold up the ones behind it; every event is tried as often as its queue allows (`TRIES`,
+`packages/jobs/src/worker/route.ts`), with a doubling wait. What an event written by a job asks for
+is taken up right after that job, not at the next tick.
 
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed

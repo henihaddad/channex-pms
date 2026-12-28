@@ -37,6 +37,7 @@ export {
   noticeMark,
   noticePath,
   noticeText,
+  openThread,
   shortName,
   testText,
   type NoticeText,
@@ -45,11 +46,13 @@ export { NOTICE_WORDS, type NoticeWords } from "./words.js";
 export { follow, type Followed, type Unseen } from "./follow.js";
 export {
   deviceName,
+  pushPayload,
   pushTarget,
   type NoticePush,
   type PushKey,
   type PushMessage,
   type PushOutcome,
+  type PushPayload,
   type PushSender,
   type PushTarget,
 } from "./push.js";
@@ -78,6 +81,7 @@ export {
   syncNews,
   tellings,
   TOPIC_RIGHTS,
+  topicsFor,
   type ChannelTrouble,
   type CleanRow,
   type GivenClean,

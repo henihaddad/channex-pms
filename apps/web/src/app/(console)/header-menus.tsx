@@ -2,11 +2,7 @@ import Link from "@/components/link";
 import type { ReactNode } from "react";
 import { navIcons } from "./nav-icons";
 
-/**
- * Header menus built on <details>: they open and work without JavaScript. The console shell
- * closes them on Escape (focus back on the summary), on a click outside and after navigation,
- * which <details> does not do by itself.
- */
+/** Header menus built on <details>; `useClosingMenus` closes them, which they do not do themselves. */
 export function HeaderMenu({
   label,
   icon,
@@ -99,24 +95,5 @@ export function MenuButton({
       <span>{children}</span>
       {current ? <span className="text-accent">{navIcons.check}</span> : null}
     </button>
-  );
-}
-
-/** The alerts bell: a count when something is waiting, a quiet icon when nothing is. */
-export function BellLink({ href, count, label }: { href: string; count: number; label: string }) {
-  return (
-    <Link
-      href={href}
-      aria-label={count > 0 ? `${label} · ${count}` : label}
-      data-testid="alerts-bell"
-      className="relative grid h-9.5 w-9.5 shrink-0 place-items-center rounded-full border border-border text-foreground transition-colors hover:bg-default"
-    >
-      {navIcons.bell}
-      {count > 0 ? (
-        <span className="absolute -top-1 -end-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-badge px-1.25 text-[11px] font-bold text-badge-foreground tabular-nums">
-          {count > 99 ? "99+" : count}
-        </span>
-      ) : null}
-    </Link>
   );
 }

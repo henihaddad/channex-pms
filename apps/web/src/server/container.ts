@@ -10,6 +10,7 @@ import {
   selectMailer,
   sendsMail,
   totpVerifier,
+  webPush,
   DEV_MASTER_KEY,
   DEV_SESSION_KEY,
   type Config,
@@ -26,6 +27,7 @@ import {
   type LockProvider,
   type Mailer,
   type PasswordHasher,
+  type PushSender,
   type TotpVerifier,
 } from "@pms/core";
 import { selectMoneyProviders, whopKeyFrom, type FakeProvider } from "@pms/connectivity";
@@ -45,6 +47,8 @@ export interface WebContainer {
   mailer: Mailer;
   /** A mail service is connected; without one, mails are only written in the server's log. */
   mails: boolean;
+  /** Notices on phones and computers whose app is closed (spec 09 §9.11). */
+  push: PushSender;
   tokens: TokenService;
   sha256Hex: (s: string) => string;
   /** Channex or the process-wide FakeProvider (spec 05 §5.2). */
@@ -125,6 +129,7 @@ async function build(): Promise<WebContainer> {
       ? recordingMailer(selectMailer(config, log))
       : selectMailer(config, log),
     mails: testHooksEnabled() || sendsMail(config),
+    push: webPush({ appUrl: config.NEXT_PUBLIC_APP_URL }),
     tokens: createTokenService(config.PMS_SESSION_KEY ?? DEV_SESSION_KEY),
     sha256Hex: (s) => createHash("sha256").update(s).digest("hex"),
   };

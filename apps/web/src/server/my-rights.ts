@@ -37,8 +37,9 @@ export interface MyRights {
 }
 const NOTHING: MyRights = { may: () => false, mayOwn: () => false };
 
-export const myRights = cache(async (): Promise<MyRights> => {
-  const [session, orgId] = await Promise.all([currentSession(), currentOrgId()]);
+/** In one of their organizations, which need not be the one this browser is in. */
+export const rightsIn = cache(async (orgId: Id | null): Promise<MyRights> => {
+  const session = await currentSession();
   if (!session || !orgId) return NOTHING;
   const [{ grants, state }, imp, c] = await Promise.all([
     membership(session.userId, orgId),
@@ -63,3 +64,4 @@ export const myRights = cache(async (): Promise<MyRights> => {
     mayOwn: (p) => open(p) && mine.some(somewhere(p)),
   };
 });
+export const myRights = async (): Promise<MyRights> => rightsIn(await currentOrgId());

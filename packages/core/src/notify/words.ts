@@ -22,7 +22,8 @@ export interface NoticeWords {
   review: { hidden: string; hiddenBody: string };
   paymentIn: string;
   cardRefused: { title: string; link: string; again: string; last: string };
-  payoutFailed: string;
+  /** `why`: the reasons that come as a code; a provider's own sentence is shown as it wrote it. */
+  payoutFailed: { title: string; why: Record<string, string> };
   channelStopped: { title: string; off: string; listing: string; refused: string; gone: string };
   channelEnding: { channel: string; channelBody: string; place: string; placeBody: string };
   syncRefused: { title: string; body: string };
@@ -35,6 +36,8 @@ export interface NoticeWords {
   cleanGiven: { title: string; sameDay: string };
   cleansGiven: Plural;
   cleansFirst: string;
+  /** Nobody comes that day: an hour to begin at, none to be done by. */
+  cleanFrom: string;
   cleanChanged: { title: string; body: string };
   cleanGone: { title: string; unneeded: string; other: string };
   repairGiven: string;
@@ -92,7 +95,16 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       again: "We try again tomorrow.",
       last: "That was the third try. Ask for another card.",
     },
-    payoutFailed: "The payout to {who} failed",
+    payoutFailed: {
+      title: "The payout to {who} failed",
+      why: {
+        never_sent: "It was never sent, so nothing was paid.",
+        no_destination: "There are no bank details for this owner.",
+        account_closed: "The owner's bank account is closed.",
+        reversed: "The transfer came back.",
+        balance_insufficient: "There is not enough money in your payment account yet.",
+      },
+    },
     channelStopped: {
       title: "{place} is not selling on {channel}",
       off: "The connection was switched off there. Connect it again to take bookings.",
@@ -131,6 +143,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     cleanGiven: { title: "New clean: {place}", sameDay: "The next guest comes the same day." },
     cleansGiven: { one: "{n} new clean", other: "{n} new cleans" },
     cleansFirst: "First: {place}, {when}",
+    cleanFrom: "from {time}",
     cleanChanged: { title: "Clean changed: {place}", body: "Now {now}. It was {was}." },
     cleanGone: {
       title: "No longer yours: {place}",
@@ -163,7 +176,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     },
     test: {
       title: "It works",
-      body: "New bookings, messages and problems will show up like this.",
+      body: "Notifications will reach you like this on this device.",
     },
   },
   fr: {
@@ -211,7 +224,16 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       again: "Nous réessayons demain.",
       last: "C'était le troisième essai. Demandez une autre carte.",
     },
-    payoutFailed: "Le versement à {who} a échoué",
+    payoutFailed: {
+      title: "Le versement à {who} a échoué",
+      why: {
+        never_sent: "Il n'est jamais parti : rien n'a été payé.",
+        no_destination: "Aucune coordonnée bancaire pour ce propriétaire.",
+        account_closed: "Le compte bancaire du propriétaire est fermé.",
+        reversed: "Le virement est revenu.",
+        balance_insufficient: "Il n'y a pas encore assez d'argent sur votre compte de paiement.",
+      },
+    },
     channelStopped: {
       title: "{place} n'est plus en vente sur {channel}",
       off: "La connexion y a été coupée. Reconnectez-la pour recevoir des réservations.",
@@ -253,6 +275,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     },
     cleansGiven: { one: "{n} nouveau ménage", other: "{n} nouveaux ménages" },
     cleansFirst: "D'abord : {place}, {when}",
+    cleanFrom: "à partir de {time}",
     cleanChanged: {
       title: "Ménage modifié : {place}",
       body: "Maintenant {now}, au lieu de {was}.",
@@ -288,7 +311,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     },
     test: {
       title: "Ça marche",
-      body: "Les réservations, les messages et les problèmes apparaîtront ainsi.",
+      body: "Les notifications vous parviendront ainsi sur cet appareil.",
     },
   },
   ar: {
@@ -342,7 +365,16 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       again: "سنحاول مجددًا غدًا.",
       last: "كانت هذه المحاولة الثالثة. اطلب بطاقة أخرى.",
     },
-    payoutFailed: "فشل تحويل المبلغ إلى {who}",
+    payoutFailed: {
+      title: "فشل تحويل المبلغ إلى {who}",
+      why: {
+        never_sent: "لم يُرسل التحويل، ولم يُدفع شيء.",
+        no_destination: "لا توجد بيانات بنكية لهذا المالك.",
+        account_closed: "حساب المالك المصرفي مغلق.",
+        reversed: "عاد التحويل.",
+        balance_insufficient: "لا يوجد رصيد كافٍ في حساب الدفع لديك بعد.",
+      },
+    },
     channelStopped: {
       title: "{place}: توقف البيع على {channel}",
       off: "أُوقف الاتصال هناك. أعد ربطه لتصلك الحجوزات.",
@@ -386,6 +418,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       other: "{n} مهمة تنظيف جديدة",
     },
     cleansFirst: "أولها: {place}، {when}",
+    cleanFrom: "من {time}",
     cleanChanged: { title: "تغيّرت مهمة تنظيف: {place}", body: "الآن {now}، وكانت {was}." },
     cleanGone: {
       title: "لم تعد هذه المهمة لك: {place}",
@@ -428,6 +461,6 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       why: "تصلك هذه الرسالة لأنك لم ترَ هذا بعد في {product}.",
       choose: "اختر ما يصلك",
     },
-    test: { title: "يعمل", body: "هكذا ستظهر الحجوزات والرسائل والمشاكل الجديدة." },
+    test: { title: "يعمل", body: "هكذا ستصل الإشعارات إلى هذا الجهاز." },
   },
 };

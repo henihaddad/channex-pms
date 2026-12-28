@@ -166,6 +166,30 @@ describe("sending", () => {
     expect(await opened(init.body as Uint8Array)).toBe(words);
   });
 
+  it("signs once for all messages to a push service, and again after six hours", async () => {
+    let nowMs = Date.parse("2027-01-05T09:00:00Z");
+    const used: string[] = [];
+    const p = webPush({
+      appUrl: "https://pms.example",
+      now: () => nowMs,
+      fetch: ((_url: string, init: RequestInit) => {
+        used.push((init.headers as Record<string, string>).authorization!);
+        return Promise.resolve(new Response(null, { status: 201 }));
+      }) as typeof fetch,
+    });
+    const m = { payload: "x", urgent: false, ttlSeconds: 60 };
+    const apple = { ...to, endpoint: "https://web.push.apple.com/QGx" };
+    await p.send(to, m, sender);
+    nowMs += 5 * 3600_000;
+    await p.send({ ...to, endpoint: "https://fcm.googleapis.com/fcm/send/other" }, m, sender);
+    await p.send(apple, m, sender);
+    nowMs += 2 * 3600_000;
+    await p.send(to, m, sender);
+    expect(used[1]).toBe(used[0]);
+    expect(used[2]).not.toBe(used[0]);
+    expect(used[3]).not.toBe(used[0]);
+  });
+
   it("reads the answers: taken, gone for good, later, never", async () => {
     expect([200, 201, 202].map(pushOutcome)).toEqual(["sent", "sent", "sent"]);
     expect([404, 410].map(pushOutcome)).toEqual(["gone", "gone"]);

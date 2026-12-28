@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
+import { frenchSpacing } from "@pms/core";
 
 /**
  * The interface languages offered and resolved. Spanish and Portuguese (messages/es.json,
@@ -36,6 +37,15 @@ function merge(base: Messages, over: Messages): Messages {
   return out;
 }
 
+/** Every string of a catalogue, rewritten. */
+const written = (messages: Messages, say: (text: string) => string): Messages =>
+  Object.fromEntries(
+    Object.entries(messages).map(([k, v]) => [
+      k,
+      typeof v === "string" ? say(v) : v && typeof v === "object" ? written(v as Messages, say) : v,
+    ]),
+  );
+
 /** The merged catalogue per locale, built once per server instance instead of on every request. */
 const merged = new Map<Locale, Messages>();
 
@@ -46,7 +56,8 @@ export default getRequestConfig(async () => {
     const en = (await import("../messages/en.json")).default as Messages;
     const own =
       locale === "en" ? en : ((await import(`../messages/${locale}.json`)).default as Messages);
-    messages = locale === "en" ? en : merge(en, own);
+    messages =
+      locale === "en" ? en : merge(en, locale === "fr" ? written(own, frenchSpacing) : own);
     merged.set(locale, messages);
   }
   return { locale, messages };

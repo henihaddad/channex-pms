@@ -10,8 +10,10 @@ const PUBLIC_PATHS = [
   // what a guest is asked to pay, opened from a message or an email
   "/pay",
   "/widget.js",
-  // the service worker of the cleaners' page: a browser refuses one that answers with a redirect
+  // the service workers of the cleaners' page and of the notifications: a browser refuses one that
+  // answers with a redirect
   "/sw.js",
+  "/push-sw.js",
   "/signup",
   "/totp",
   "/invite",
@@ -27,12 +29,13 @@ const PUBLIC_PATHS = [
   "/oauth/revoke",
 ];
 
-/** `favicon.ico`, `icon.svg`, `icon-192.png`: fetched by the browser itself. */
-const ICON = /^\/(favicon|icon)[-.\w]*$/;
+/** `favicon.ico`, `icon-192.png`, `app.webmanifest`: fetched by the browser itself, without a session. */
+const OF_THE_BROWSER = /^\/(?:(?:favicon|icon)[-.\w]*|[-.\w]+\.webmanifest)$/;
 
 /** Whether a page is for people without a session: guests, bookers, somebody signing in. */
 export const isPublicPath = (pathname: string): boolean =>
-  ICON.test(pathname) || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  OF_THE_BROWSER.test(pathname) ||
+  PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 /**
  * Routing only; the server verifies every token. With no session at all a console page goes

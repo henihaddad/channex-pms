@@ -8,7 +8,8 @@ steps below are everything that stands between you and it.
 - A Linux host with Docker 24+ and Compose v2, 4 vCPU and 8 GB for the reference load
   (200 properties, spec 13 §13.7), a public hostname with DNS pointing at it.
 - A Channex account and API key (production or staging).
-- Outbound HTTPS to `channex.io`, your mail transport and, if you use one, Whop or Stripe.
+- Outbound HTTPS to `channex.io`, your mail transport and, if you use one, Whop or Stripe; for
+  [notifications](#notifications) also to the push services of your team's browsers.
 
 ## Steps
 
@@ -41,6 +42,21 @@ console tracks the five steps to the first pushed rate.
 | `WHOP_API_KEY`                   | Whop company key: guest payments and billing through Whop instead of Stripe (ADR-0014)              |
 | `PMS_MODE`                       | `hosted` turns on plans, quotas and billing; unset means self-hosted with everything included       |
 | `PMS_SELLER_COUNTRY`             | Hosted mode: the operator's VAT country                                                             |
+
+## Notifications
+
+Everybody on the team chooses in Settings → Notifications what reaches their phone, their computer
+or their mailbox (spec 09 §9.11). There is nothing to configure: the keys that sign the messages are
+made on first use and kept in the database, sealed with `PMS_MASTER_KEY`. Two things have to be true:
+
+- The site is served over HTTPS under the address in `NEXT_PUBLIC_APP_URL`. Browsers allow no
+  notifications without it (`localhost` is the exception).
+- The server and the worker may reach the push services: `fcm.googleapis.com` (Chrome and most
+  others), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari),
+  `*.notify.windows.com` (Edge). The messages are encrypted for the browser that receives them.
+
+On an iPhone or iPad notifications work once the app is on the Home Screen (Share → Add to Home
+Screen); the page explains it to whoever opens it there.
 
 ## Vercel (fallback, ADR-0009)
 

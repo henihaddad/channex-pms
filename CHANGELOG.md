@@ -107,6 +107,20 @@ All notable changes to this project are documented here. The format follows
   guests leave and when the next ones really come. Everything works without a signal and goes out
   when it is back, also after signing in again.
 
+- **Notifications that reach somebody** (spec 09 §9.11, NOTIFY-1 to NOTIFY-9; personas: everybody on
+  the team, spec 02). A booking, a guest's question, a refused card, a channel that stopped, a
+  changeover nobody has: whoever can act on it hears of it on the page they are on, else on their
+  phone or computer, and by mail when nobody looked for ten minutes. One press opens the
+  conversation, the booking or the day it is about.
+  - What you saw on the screen never rings your phone, three messages of one guest are one notice,
+    and what a colleague took care of is marked as done.
+  - Settings → Notifications: each topic on your devices, by mail or not at all, and quiet hours that
+    only let through what cannot wait for the morning.
+  - Cleaners and technicians hear of a clean or a repair that was given to them, moved or taken back.
+  - The console and the phone page can be put on a Home Screen. On your own server there is nothing
+    to configure beyond HTTPS ([install.md](docs/install.md#notifications)).
+  Migration 0045.
+
 ### Changed
 
 - "Prices & rules" is called "Base prices": the rules have a page of their own. Its "availability
@@ -131,8 +145,9 @@ All notable changes to this project are documented here. The format follows
 
 - *After upgrading:* the next statement of an owner whose period was already sent carries corrections,
   because statements had left out cleaning fees and the taxes channels withheld. Look at it before you
-  send it. Owner payouts approved before stay "pending": none of them was carried out (see Fixed), and
-  none is sent by itself now.
+  send it. Owner payouts approved before were never carried out (see Fixed) and are not sent by
+  themselves now: they show as failed, "never sent", and can be ordered again. Those paid by hand
+  show as paid.
 
 - The hosted database moved to Neon in Frankfurt (AWS eu-central-1) with all its data, and both
   Workers (`otabridge-app` and `otabridge-jobs`) are placed there (`placement.region` =
@@ -221,6 +236,14 @@ All notable changes to this project are documented here. The format follows
 
 - The menu highlights the section you are in: payouts and expenses lit up Owners instead of
   Financials, and repairs, reviews and alerts nothing at all.
+
+- An owner who blocks nights, questions a statement or reports a problem in their portal is heard.
+  The portal wrote a note for the manager that nothing ever delivered.
+
+- Somebody invited as a cleaner can be given a clean right away. They could not until their e-mail
+  address had been typed into a crew as well.
+
+- Pages with a table no longer slide sideways as a whole on a phone.
 
 - Two guests who pressed "Book" at the same moment, or a guest and you on the phone, could both get
   the last room. Everything that takes a room now waits for its turn at that place.

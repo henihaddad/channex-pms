@@ -331,7 +331,8 @@ by test.
 | `Review` / `ReviewResponse` | Mirrors the Channex reviews collection; responds where the OTA allows. |
 | `AuditLog` | `org_id`, `actor`, `action`, `subject`, `before`, `after`, `surface`, `ip`, `request_id`, `occurred_at`. Append-only, hash-chained per org. |
 | `OutboxEvent` | Transactional outbox: domain events written in the same transaction as the state change, then published. How "no silently lost booking" is guaranteed. |
-| `Notification` / `NotificationPreference` | Per user, per channel (in-app, email, push, Slack/webhook), with digests and severity routing. |
+| `Notification` | One row per person and piece of news: kind, place, what it is about (ids, dates, amounts, never a name or a guest's words), when it was seen, read, sent and dealt with ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
+| `NotificationSettings` / `PushDevice` | What each person wants on their devices and by mail, their quiet hours; the browsers they allowed, sealed. Slack is a plugin ([12 §12.7](./12-platform-admin-and-billing.md)). |
 | `Report` / `SavedView` / `ScheduledExport` | User-defined dashboards and reports. |
 | `PluginInstallation` | `plugin_id`, `version`, `scope`, `config`, `granted_permissions[]`, `state`. |
 | `Plan` / `Subscription` / `UsageRecord` | Billing, in v1 ([12](./12-platform-admin-and-billing.md)). |

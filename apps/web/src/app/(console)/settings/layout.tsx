@@ -11,7 +11,7 @@ import { SettingsNav } from "./settings-nav";
  * the person can open, are listed; nothing here is a placeholder.
  */
 export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
-  const [t, ts, { may }] = await Promise.all([
+  const [t, ts, rights] = await Promise.all([
     getTranslations("nav"),
     getTranslations("settings"),
     myRights(),
@@ -19,6 +19,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
   const labels: Record<(typeof SETTINGS_PAGES)[number], string> = {
     "/settings/organization": t("organization"),
     "/settings/members": ts("team"),
+    "/settings/notifications": ts("notifications"),
     "/settings/guest-emails": ts("guestEmails"),
     "/settings/billing": t("billing"),
     "/settings/integrations": t("integrations"),
@@ -34,7 +35,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
       <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <SettingsNav
           label={ts("pages")}
-          items={SETTINGS_PAGES.filter((href) => opens(href, may)).map((href) => ({
+          items={SETTINGS_PAGES.filter((href) => opens(href, rights)).map((href) => ({
             href,
             label: labels[href],
           }))}

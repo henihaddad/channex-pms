@@ -87,6 +87,10 @@ export async function rawRows<T = Record<string, unknown>>(
   return rowsOf<T>(await executor.execute(query));
 }
 
+/** An instant as JSON writes it: every browser reads it the same. */
+export const isoAt = (at: SQL): SQL =>
+  sql`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+
 /** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
 export const uuids = (ids: readonly string[]): SQL =>
   ids.length === 0

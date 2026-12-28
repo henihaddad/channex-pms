@@ -57,32 +57,36 @@ theirs unless it says otherwise, and nobody's product was used for this round.
 Every line is in the product, tested, in English, French and Arabic, and usable by Claude and the API
 ([spec 04 §4.7a](../specs/04-architecture.md)). The specification says how each works.
 
-| Theme              | The best of them                           | Version C                                                                                                                                                                                                                                                                                        |
-| ------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Smart pricing      | "Every price explained" (Hostaway, Smoobu) | Suggestions from your own demand, season, holidays, weekday and gaps, each with its reasons in a sentence and what it would do to the night; apply, undo, autopilot inside a floor and a ceiling; hand-set nights are never touched; free (06 §6.5c)                                             |
-| Calendar           | Guesty's drag with the money difference    | A row per room, drag to move with the price difference and undo, holidays and price tips on the nights, the history of a price, change dates with the whole price side by side (06, 08 RES-8)                                                                                                    |
-| Booking rules      | A form per listing (Beds24, Guesty)        | Notice, window, nights between stays and rooms for direct guests for all places on one page; each choice shows the next six weeks and what it costs before saving; exact with several rooms; the site, the inbox and the calendar say why a night is not on offer (06 §6.4)                      |
-| Inbox              | Guesty ReplyAI, Hospitable                 | Reads each message in 8 languages without any AI account and answers from the calendar, the booking and the guide, with the fact shown; "yes, 13:00 is fine" changes the booking; "one more night?" is answered with the whole price; automatic answers only to questions you allowed (09 §9.2a) |
-| Your own AI        | Hostaway CoHost                            | Bring your own Claude key: drafts, tone, translation, with a list of exactly what leaves and nothing sent alone (09 §9.3a)                                                                                                                                                                       |
-| Today              | A task list everywhere                     | What needs somebody, each with the button that fixes it, and undo (11 §11.2a)                                                                                                                                                                                                                    |
-| Cleaning           | OwnerRez, Turno                            | Who should take which clean and why, everyone's day in the best order, late arrivals and early departures seen before they hurt (08 OPS-2, OPS-9)                                                                                                                                                |
-| Repairs            | Task lists (Avantio, OwnerRez)             | From a guest's message or a cleaner's phone to the owner's statement on one line: who repairs it, who is in the room and until when, what it cost, and whether the agreement lets the owner pay (08 §8.8)                                                                                        |
-| In the stairwell   | A cleaning app                             | Cleans in the best order and repairs on one phone page that works without a signal, in the person's language, with no password to remember (08 §8.7)                                                                                                                                             |
-| Team               | Fine-grained permissions (Avantio, Guesty) | Every role explained in words; each person's menu, search and first page show only what opens for them; tested page by page and address by address for every role; work goes back to the team when somebody leaves (02 §2.2)                                                                     |
-| Fees and discounts | A page per listing                         | One page for all places with a worked example, the same fees kept on Airbnb, taxes inside every total (10 §10.2b)                                                                                                                                                                                |
-| Channel markup     | A percentage (Uplisting, Hostaway)         | The exact figure that covers what each channel really kept on your bookings, sent, confirmed and shown per night (06 §6.6)                                                                                                                                                                       |
-| Direct bookings    | Lodgify, Hostfully                         | The host's own colour, all-in price from the first card, nearest free dates instead of a dead end, a card kept for the balance, payments that follow every change, refunds to the card (10)                                                                                                      |
-| Letters            | Branded mail (Guesty)                      | Every mail in the host's name, 8 languages, seen live while you set it up, through any mail server (09 §9.5a)                                                                                                                                                                                    |
-| No-shows           | Rentals United                             | Charged by your policy, nights back on sale at once, Booking.com told (08 RES-10, RES-12)                                                                                                                                                                                                        |
-| Assistants         | MCP (OwnerRez, Hospitable)                 | 38 tools for Claude over the same permissions, limits and audit as the console (04 §4.7a)                                                                                                                                                                                                        |
+| Theme              | The best of them                           | Version C                                                                                                                                                                                                                                                                                                            |
+| ------------------ | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Smart pricing      | "Every price explained" (Hostaway, Smoobu) | Suggestions from your own demand, season, holidays, weekday and gaps, each with its reasons in a sentence and what it would do to the night; apply, undo, autopilot inside a floor and a ceiling; hand-set nights are never touched; free (06 §6.5c)                                                                 |
+| Calendar           | Guesty's drag with the money difference    | A row per room, drag to move with the price difference and undo, holidays and price tips on the nights, the history of a price, change dates with the whole price side by side (06, 08 RES-8)                                                                                                                        |
+| Booking rules      | A form per listing (Beds24, Guesty)        | Notice, window, nights between stays and rooms for direct guests for all places on one page; each choice shows the next six weeks and what it costs before saving; exact with several rooms; the site, the inbox and the calendar say why a night is not on offer (06 §6.4)                                          |
+| Inbox              | Guesty ReplyAI, Hospitable                 | Reads each message in 8 languages without any AI account and answers from the calendar, the booking and the guide, with the fact shown; "yes, 13:00 is fine" changes the booking; "one more night?" is answered with the whole price; automatic answers only to questions you allowed (09 §9.2a)                     |
+| Your own AI        | Hostaway CoHost                            | Bring your own Claude key: drafts, tone, translation, with a list of exactly what leaves and nothing sent alone (09 §9.3a)                                                                                                                                                                                           |
+| Today              | A task list everywhere                     | What needs somebody, each with the button that fixes it, and undo (11 §11.2a)                                                                                                                                                                                                                                        |
+| Cleaning           | OwnerRez, Turno                            | Who should take which clean and why, everyone's day in the best order, late arrivals and early departures seen before they hurt (08 OPS-2, OPS-9)                                                                                                                                                                    |
+| Repairs            | Task lists (Avantio, OwnerRez)             | From a guest's message or a cleaner's phone to the owner's statement on one line: who repairs it, who is in the room and until when, what it cost, and whether the agreement lets the owner pay (08 §8.8)                                                                                                            |
+| In the stairwell   | A cleaning app                             | Cleans in the best order and repairs on one phone page that works without a signal, in the person's language, with no password to remember (08 §8.7)                                                                                                                                                                 |
+| Being told         | A notification centre (Guesty), phone apps | Whoever can act on it hears of it: on the page they are on, else on the phone, else by mail, once, and never for what a colleague already did; quiet hours that still let the urgent through; one tap opens the conversation, booking or day; no app to install and nothing to configure on an own server (09 §9.11) |
+| Team               | Fine-grained permissions (Avantio, Guesty) | Every role explained in words; each person's menu, search and first page show only what opens for them; tested page by page and address by address for every role; work goes back to the team when somebody leaves (02 §2.2)                                                                                         |
+| Fees and discounts | A page per listing                         | One page for all places with a worked example, the same fees kept on Airbnb, taxes inside every total (10 §10.2b)                                                                                                                                                                                                    |
+| Channel markup     | A percentage (Uplisting, Hostaway)         | The exact figure that covers what each channel really kept on your bookings, sent, confirmed and shown per night (06 §6.6)                                                                                                                                                                                           |
+| Direct bookings    | Lodgify, Hostfully                         | The host's own colour, all-in price from the first card, nearest free dates instead of a dead end, a card kept for the balance, payments that follow every change, refunds to the card (10)                                                                                                                          |
+| Letters            | Branded mail (Guesty)                      | Every mail in the host's name, 8 languages, seen live while you set it up, through any mail server (09 §9.5a)                                                                                                                                                                                                        |
+| No-shows           | Rentals United                             | Charged by your policy, nights back on sale at once, Booking.com told (08 RES-10, RES-12)                                                                                                                                                                                                                            |
+| Assistants         | MCP (OwnerRez, Hospitable)                 | 38 tools for Claude over the same permissions, limits and audit as the console (04 §4.7a)                                                                                                                                                                                                                            |
 
 ## 4. What it does not do
 
 Combinable units; blocks for one channel only; identity check and document upload; a signed rental
-agreement; importing from another PMS; filings with authorities; a phone app beyond the console on a
-phone; accounting exports to QuickBooks or Xero; forecasts against the market (no market data is
-bought). Channel markups and Airbnb fees were written from Channex's documentation and tested against
-recorded answers, **not yet on a live or staging connection**.
+agreement; importing from another PMS; filings with authorities; an app in the stores (the console and
+the phone page go on the Home Screen instead); accounting exports to QuickBooks or Xero; forecasts
+against the market (no market data is bought). Channel markups and Airbnb fees were written from
+Channex's documentation and tested against recorded answers, **not yet on a live or staging
+connection**. Push notifications were tested in a real Chromium, from switching them on to the tap;
+the messages follow the standards Apple, Mozilla and Google name, but no message has gone through
+their services or to an iPhone yet.
 
 ## 5. For whoever compares the versions
 
@@ -119,16 +123,22 @@ merged, these should come along:
   when the browser closed.
 - A payout whose order was lost waited for ever; with the queue repaired, an old order would have paid
   an owner days or months late. It fails after two days instead.
+- What owners do in their portal was written down as news for the manager, and nothing delivered it.
+- An invited cleaner could not be given a clean until somebody typed their address into a crew.
+- Confirming the password, or signing in again, led to Today instead of the page asked for; the menu
+  lit up the wrong section; cards with a table widened the whole page on phones.
 
 **Merging.** Migrations 0032 to 0045 will clash by number with the other versions': renumber, they do
 not depend on each other beyond their order here. The pieces are separate folders and can be taken one
-by one. In `packages/core/src`: `pricing/smart`, `replies`, `triage`, `assistant`, `mail`,
+by one. In `packages/core/src`: `pricing/smart`, `replies`, `triage`, `assistant`, `mail`, `notify`,
 `booking-engine` (`stay-price`, `stay-lines`, `payment-rules`, `other-dates`, `listing-fees`) and
-`operations` (`rooms`, `routing`, `stay-change`). In `apps/web/src`: `components/smart-pricing`,
-`components/calendar`, `components/rules`, `components/today`, `components/fees`,
-`components/guest-emails` and `server/agent`. The booking rules touch the most shared code: the count
-of free rooms (`packages/core/src/inventory/booking-rules.ts`, `packages/jobs/src/availability.ts`) is
-one function now, and three older ones are gone.
+`operations` (`rooms`, `routing`, `cleaners`, `repairs`, `stay-change`). In `apps/web/src`:
+`components/smart-pricing`, `components/calendar`, `components/rules`, `components/today`,
+`components/fees`, `components/guest-emails`, `components/notices`, `app/cleaner` and `server/agent`.
+Who may see what sits in `server/{with-permission,rights,my-rights,closed,home}.ts` and in
+`scripts/check-handlers.ts`, which fails the build for a page that forgets it. The booking rules touch
+the most shared code: the count of free rooms (`packages/core/src/inventory/booking-rules.ts`,
+`packages/jobs/src/availability.ts`) is one function now, and three older ones are gone.
 
 ## 6. Sources
 

@@ -12,6 +12,8 @@ const CLOSED: ReadonlySet<string> = new Set([
   "impersonation:execute",
   "org:transfer_ownership",
   "org:delete",
+  // what the people of a tenant are told is theirs, and no device of an operator hears it
+  "notification:manage_own",
 ]);
 const isRead = (permission: string): boolean =>
   /:(read|read_own|read_financial|read_aggregate)$/.test(permission);
@@ -30,6 +32,8 @@ const OPEN_WHEN_SUSPENDED: ReadonlySet<string> = new Set([
   "org:read",
   "member:read",
   "export:execute",
+  // people are still told of guests who arrive, so they can still say how
+  "notification:manage_own",
 ]);
 export const openWhenSuspended = (permission: string): boolean =>
   OPEN_WHEN_SUSPENDED.has(permission);

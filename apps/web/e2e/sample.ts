@@ -1,4 +1,12 @@
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import type { SystemRole } from "@pms/authz";
 import { fillDate, pickOption } from "./ui";
 
 /** The page itself, without the frame around it. */
@@ -104,4 +112,46 @@ export async function idOfAlfama(page: Page): Promise<string> {
     .getByRole("link", { name: /Alfama Loft/ })
     .first();
   return (await link.getAttribute("href"))!.split("/properties/")[1]!.split(/[?#/]/)[0]!;
+}
+
+export const pathOf = (page: Page): string => new URL(page.url()).pathname;
+
+/** The office invites somebody to the team. */
+export async function invite(page: Page, email: string, role: SystemRole): Promise<void> {
+  await page.goto("/settings/members");
+  await hydrated(page.getByTestId("invite-form"));
+  await page.getByLabel("Email").fill(email);
+  await pickOption(
+    page,
+    { locator: page.getByTestId("invite-form").locator('select[name="roleKey"]') },
+    { value: role },
+  );
+  await page.getByRole("button", { name: "Send the invitation" }).click();
+  await expect(page.getByTestId("invite-form").getByRole("status")).toContainText(email);
+}
+
+/** The link in the mail an invited person got last. */
+export async function linkOf(request: APIRequestContext, email: string): Promise<string> {
+  const r = await request.get("/api/v1/test/last-invitation", { params: { email } });
+  const { orgId, token } = (await r.json()) as { orgId: string; token: string };
+  return `/invite/${orgId}/${token}`;
+}
+
+/** Somebody new follows the link in their mail, in a browser of their own. */
+export async function join(
+  browser: Browser,
+  link: string,
+  name: string,
+  password: string | null,
+  prepare?: (ctx: BrowserContext) => Promise<void>,
+): Promise<{ ctx: BrowserContext; page: Page }> {
+  const ctx = await browser.newContext();
+  await prepare?.(ctx);
+  const page = await ctx.newPage();
+  await page.goto(link);
+  await page.getByLabel("Your name").fill(name);
+  if (password) await page.getByLabel(/password/i).fill(password);
+  await page.getByRole("button", { name: "Join the team" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/invite"));
+  return { ctx, page };
 }

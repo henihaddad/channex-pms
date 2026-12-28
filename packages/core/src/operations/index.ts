@@ -73,6 +73,7 @@ export {
   dayFits,
   dayRoute,
   planCleaners,
+  townsWithoutCrew,
   type CleanedBefore,
   type Cleaner,
   type CleanerReason,

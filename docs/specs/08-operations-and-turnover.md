@@ -232,9 +232,11 @@ reservation lists (Arrivals, Departures) rather than on this board.
   minutes to park and walk); unknown positions cost nothing and change no order. The
   coordinator sees that order in "By cleaner", the cleaner in their own day.
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
-  notifies the assignee** of exactly what changed.
-- **OPS-4** Unassigned same-day changeovers within N hours escalate: push to the
-  coordinator, then to the property manager.
+  tells the assignee** what changed, compared with what they were told before: a clean that is
+  theirs, one that moved, one that is no longer theirs ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)).
+- **OPS-4** A changeover of today that nobody has escalates: six hours before its window ends the
+  coordinators are told, three hours before it everybody who gives cleans. It waits for no quiet
+  hours.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own
   grants; their members see only their own assignments (`turnover:read_own`).
 - **OPS-9** Every clean without anybody comes with a person who suits it, and the reason
@@ -245,7 +247,11 @@ reservation lists (Arrivals, Departures) rather than on this board.
   every day there is full. One press gives them all, any of them can be changed first,
   and it can be undone: only cleans still with that person and not accepted yet are
   taken back. A crew's towns are ticked from the towns the portfolio has; none ticked
-  means anywhere. Persona `ops_coordinator` ([02](./02-personas-and-permissions.md)).
+  means anywhere. A clean can be given to anybody in a crew, anybody whose role is
+  `cleaner`, and the person looking at the page: whoever is invited as a cleaner can start
+  the same day. Somebody in no crew is suggested everywhere while there are no crews;
+  beside crews, where no crew works and where they have cleaned before.
+  Persona `ops_coordinator` ([02](./02-personas-and-rbac.md)).
 
 ## 8.7 The phone page of cleaners and technicians
 
@@ -274,6 +280,9 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   beyond first name).
 - State flow: `assigned` → `accepted` → `on_site` → `done` → `inspected`
   (inspection optional per org).
+- A bell tells them of a clean or a repair that was given, moved or taken back, on the phone too
+  when they allow it; a tap opens that day. The page can be put on the Home Screen under its own
+  name, and has a small page of settings: language, notifications, quiet hours, signing out.
 - **OPS-6** Fully offline-tolerant: the day's tasks and repairs are cached; every step shows at
   once, waits on the phone under the person's own name, and goes out when the signal is back, with the
   number of waiting updates in sight. Ticks survive the phone closing the page. An update that is
@@ -402,7 +411,8 @@ appear on the statement per the agreement (free, at cost, or at a configured rat
 - An OTA booking is visible within 30 seconds, with turnover tasks generated and
   availability decremented, no manual step.
 - A same-day changeover that loses its cleaner is escalated within minutes, not
-  discovered at check-in.
+  discovered at check-in: on the phone of the people who can give it to somebody.
+- Somebody invited as a cleaner can be given a clean, and hears of it, without any other setup.
 - A cleaner with no signal for an hour loses zero updates and zero photos.
 - A date modification regenerates tasks and rotates the door code without human
   intervention, and the timeline shows it did.

@@ -18,7 +18,7 @@ import {
   type Unseen,
   type WrittenSince,
 } from "@pms/core";
-import { inTurn, rawRows, uuids, type Tx } from "../tenant.js";
+import { inTurn, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { evaluated, scopeGraph } from "./identity.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
@@ -45,6 +45,8 @@ export interface HeardRevision {
 
 /** One notice for one person, before it is written. */
 export interface NewNotice extends Notice {
+  /** The id of the unseen one it takes the place of, so that links to that one keep working. */
+  id?: string;
   userId: string;
   propertyId: string | null;
   urgent: boolean;
@@ -83,6 +85,10 @@ const ACTIVE_MINUTES = 2;
 const LEASE_MINUTES = 2;
 /** After this many tries a way that does not work is given up; the list still has it. */
 const TRIES = 5;
+
+/** It came in since, and nothing told them so: no page, no device, no mail. */
+const untold = (since: string): SQL =>
+  sql`n.created_at > ${since} and n.shown_at is null and n.pushed_at is null and n.mailed_at is null`;
 
 const HANDS_ON: ReadonlySet<string> = new Set(["cleaner", "maintenance_tech"]);
 
@@ -557,7 +563,7 @@ export class DrizzleNoticeRepository {
   async add(notices: readonly NewNotice[], nowIso: string): Promise<void> {
     if (notices.length === 0) return;
     const rows = notices.map((n) => ({
-      id: Id.next(),
+      id: n.id ?? Id.next(),
       user: n.userId,
       kind: n.kind,
       subject: n.subjectId,
@@ -700,7 +706,7 @@ export class DrizzleNoticeRepository {
     >(
       this.tx,
       sql`select n.id, n.user_id as "userId", n.kind, n.subject_id as "subjectId", n.property_id as "propertyId", n.facts, n.urgent,
-          ${iso(sql`n.created_at`)} as "createdAt", ${iso(sql`n.seen_at`)} as "seenAt", ${iso(sql`n.read_at`)} as "readAt", ${iso(sql`n.settled_at`)} as "settledAt",
+          ${isoAt(sql`n.created_at`)} as "createdAt", ${isoAt(sql`n.seen_at`)} as "seenAt", ${isoAt(sql`n.read_at`)} as "readAt", ${isoAt(sql`n.settled_at`)} as "settledAt",
           p.title as place, p.timezone as zone, case when u.is_system_managed then null else u.name end as unit,
           g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.details->>'guestName' as "requestGuest", r.guest_name_enc as reviewer,
           m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason, usr.name as person, o.name as owner,
@@ -768,10 +774,13 @@ export class DrizzleNoticeRepository {
     return ids.length === 0 ? [] : this.read(reader, sql`n.id = any(${uuids(ids)})`, ids.length);
   }
 
-  /** One person's list, the latest first; `before` is the last one they have. */
+  /**
+   * One person's list, the latest first; `before` is the last one they have. `untoldSince`: only
+   * what came in since and reached them nowhere yet, neither on a page, a device nor by mail.
+   */
   async list(
     reader: Pick<NoticePerson, "id" | "can">,
-    o: { limit: number; before?: string; newOnly?: boolean },
+    o: { limit: number; before?: string; untoldSince?: string },
   ): Promise<ReadableNotice[]> {
     return this.read(
       reader,
@@ -779,25 +788,54 @@ export class DrizzleNoticeRepository {
         o.before
           ? sql`and (n.created_at, n.id) < (select x.created_at, x.id from notification x where x.id = ${o.before} and x.user_id = ${reader.id})`
           : sql``
-      } ${o.newOnly ? sql`and n.seen_at is null and n.settled_at is null` : sql``}`,
+      } ${o.untoldSince ? sql`and n.seen_at is null and n.settled_at is null and ${untold(o.untoldSince)}` : sql``}`,
       o.limit,
     );
   }
 
-  /** How many this person has not looked at and still can do something about. */
-  async unseen(userId: string): Promise<number> {
-    const [r] = await rawRows<{ n: number }>(
+  /**
+   * How many this person has not looked at and still can do something about, and how many of those
+   * came in since and reached them nowhere yet.
+   */
+  async waiting(userId: string, since?: string): Promise<{ unseen: number; untold: number }> {
+    const [r] = await rawRows<{ unseen: number; untold: number }>(
       this.tx,
-      sql`select count(*)::int as n from notification where org_id = ${this.orgId} and user_id = ${userId} and seen_at is null and settled_at is null`,
+      sql`select count(*)::int as unseen, (count(*) filter (where ${since ? untold(since) : sql`false`}))::int as untold
+        from notification n where n.org_id = ${this.orgId} and n.user_id = ${userId} and n.seen_at is null and n.settled_at is null`,
     );
-    return r?.n ?? 0;
+    return r ?? { unseen: 0, untold: 0 };
   }
 
-  /** They looked at the list, or are on the page it leads to: nothing has to go out for these. */
-  async seen(userId: string, ids: readonly string[] | "all", nowIso: string): Promise<void> {
+  /**
+   * They looked at the list, or are on the page it leads to: nothing has to go out for these.
+   * `upTo` is the first line they saw: what came in since stays new. `read` says they are done
+   * with it.
+   */
+  async seen(
+    userId: string,
+    which: readonly string[] | "all" | { upTo: string },
+    nowIso: string,
+    read = false,
+  ): Promise<void> {
+    const these =
+      which === "all"
+        ? sql``
+        : "upTo" in which
+          ? sql`and (created_at, id) <= (select x.created_at, x.id from notification x where x.id = ${which.upTo} and x.user_id = ${userId})`
+          : sql`and id = any(${uuids(which)})`;
+    await this.tx.execute(
+      sql`update notification set seen_at = coalesce(seen_at, ${nowIso}::timestamptz), push_at = null, mail_at = null
+          ${read ? sql`, read_at = coalesce(read_at, ${nowIso}::timestamptz)` : sql``}
+        where org_id = ${this.orgId} and user_id = ${userId} and ${read ? sql`read_at is null` : sql`seen_at is null`} ${these}`,
+    );
+  }
+
+  /** They have this conversation open: what its guest says is no news to them. */
+  async seenThread(userId: string, threadId: string, nowIso: string): Promise<void> {
     await this.tx.execute(
       sql`update notification set seen_at = ${nowIso}, push_at = null, mail_at = null
-        where org_id = ${this.orgId} and user_id = ${userId} and seen_at is null ${ids === "all" ? sql`` : sql`and id = any(${uuids(ids)})`}`,
+        where org_id = ${this.orgId} and user_id = ${userId} and seen_at is null
+          and kind in ('message_new', 'message_waiting') and subject_id = ${threadId}`,
     );
   }
 
@@ -832,12 +870,18 @@ export class DrizzleNoticeRepository {
       on conflict (org_id, user_id) do update set settings = excluded.settings, updated_at = now()`);
   }
 
-  /** They are at work in the app now. Written once a minute at most. */
-  async atWork(userId: string): Promise<void> {
+  /**
+   * They are at work in the app now, in this language: their phone and their mails speak it too.
+   * Written once a minute at most.
+   */
+  async atWork(userId: string, locale: string): Promise<void> {
     await this.tx.execute(sql`
       insert into notification_settings (org_id, user_id, active_at) values (${this.orgId}, ${userId}, now())
       on conflict (org_id, user_id) do update set active_at = now()
         where notification_settings.active_at is null or notification_settings.active_at < now() - interval '1 minute'`);
+    await this.tx.execute(
+      sql`update "user" set locale = ${locale}, updated_at = now() where id = ${userId} and locale <> ${locale}`,
+    );
   }
 }
 
@@ -861,6 +905,3 @@ const taskOf = (t: TaskShape) => ({
 /** When the next guest may come: agreed with them, or the hour of the house. */
 const ARRIVES = sql`coalesce((select a.agreed_checkin from booking a where a.id = t.arriving_booking_id),
   (select pol.check_in_time from policy pol where pol.property_id = t.property_id order by pol.id limit 1), ${HOUSE_TIMES.checkIn})`;
-
-const iso = (at: SQL): SQL =>
-  sql`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;

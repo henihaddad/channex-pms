@@ -227,8 +227,8 @@ without any of this.
   says who is writing now and whose unsent draft is there, and the list shows it on the row. Two
   staff answering the same guest is a visible embarrassment worth engineering against.
 - **SLA timers** per channel with configurable targets (default: first response
-  30 min, resolution 24 h), business hours awareness, escalation notifications, and
-  a breach report.
+  30 min, resolution 24 h), business hours awareness, a notification to everybody who
+  can answer once the time is over (§9.11), and a breach report.
 - **"No reply needed"** on Booking.com threads is a first-class action, because it
   protects the response-time score without a fake reply.
 - **Snooze**, **tag**, **close** and **reopen**, with reasons recorded. Snooze offers
@@ -359,6 +359,8 @@ reputation feed [11](./11-dashboards-and-analytics.md).
 - It is structurally impossible to send an internal note to a guest.
 - Median first response time is visible per property, per channel, per agent.
 - Airbnb inquiries with no booking are fully usable, not a broken edge case.
+- Somebody who is not at the console hears of a guest's message within a minute, on a device or by
+  mail, and one tap opens the conversation.
 
 ## 9.10 Implementation notes (M4, v0.3)
 
@@ -477,3 +479,83 @@ What the code does, where it refines the text above:
 Deferred: rule-based assignment, attachment upload from the console and malware
 scanning, retention purge and the per-guest transcript export. Airbnb requests (inquiries, reservation and
 alteration requests) shipped after v1.0 through the Channex live feed, see above.
+
+## 9.11 Notifications
+
+Nobody watches a console all day. A booking, a guest's question or a clean that has nobody
+reaches the person who can act on it, on the page they are on, on their phone, or by mail when
+they have not looked. Persona: everybody on the team; an owner's portal has none.
+
+| Topic (what a person switches) | News | Who hears it: the right to act on it |
+| --- | --- | --- |
+| Bookings | a new, changed or cancelled booking; one whose room is not linked here | `booking:modify` |
+| Requests | an Airbnb question, request or change; one that is about to run out | `booking:modify` |
+| Messages | a guest's message; a guest who is still waiting past the answer time | `message:send` |
+| Reviews | a new review | `review:respond` |
+| Money | a payment that came in, a card that was refused; a failed payout | `folio:update`; `payout:execute` |
+| Channels | a connection that stopped or is about to be deleted; prices or nights a channel refused | `channel:update_settings`; `ari:update_rate` |
+| Cleaning | a changeover of today that has nobody | `turnover:assign` |
+| Places ready | a place is clean, with the next guest's day and hour | `booking:check_in_out` |
+| Problems | what a guest, a cleaner or an owner reported; a repair that is done | `maintenance:assign` |
+| Owners | nights an owner blocked; a statement an owner questions | `block:manage`; `statement:approve` |
+| Your work | a clean or a repair given to this person, moved, or no longer theirs | the person it names |
+
+- **NOTIFY-1** News is what somebody outside the console did and somebody inside can act on: a
+  guest, a channel, a cleaner, a technician, an owner, an API key. What a person or a colleague
+  types into the console is never announced to the office. Four or more new bookings at once, as
+  when a channel is connected, are one notice, and so are three or more cleans given in one go.
+- **NOTIFY-2** Who hears it follows from the rights for that place ([02 §2.4](./02-personas-and-rbac.md)),
+  not from a list somebody keeps. A conversation that has a person tells that person, and
+  everybody once the answer is late; a changeover that nobody has goes to the coordinators first,
+  then to everybody who gives cleans (OPS-4). Whoever caused the news does not hear it.
+- **NOTIFY-3** The bell in the console and on the phone page shows how many are new and lists
+  what this person was told, the latest first. Opening it is having seen them; a line stays bold
+  until it was opened or marked as read, and says "Done" when somebody dealt with it. While a
+  page is open, what comes in shows on that page, and only what came in since it was opened.
+- **NOTIFY-4** Phones and computers. The list offers "Show them on this device"; one click asks
+  the browser and sends a first notification, so nobody has to guess whether it works. Where the
+  browser needs something first (on an iPhone the Home Screen, a permission that was refused), the
+  page says what. Console and phone page can each be put on a Home Screen, under a name in the
+  person's language, with the count on the icon. A message is sealed for that one browser: the
+  push service that carries it reads neither the words nor a name. Signing out, a changed password
+  and leaving the team end it; a device switched off from another one stays off.
+- **NOTIFY-5** Once, and not at once. A guest rarely says everything in one message, so a phone
+  waits 45 seconds before it shows one; the same goes for whoever is at work in the app, and what
+  they saw there never reaches the phone. What nobody has looked at after ten minutes becomes a
+  mail (after two, for somebody without a device): one mail for everything new, the next one a
+  quarter of an hour later at the earliest unless something is urgent, and none for news that is
+  only good to know (a payment, a place that is ready, a finished repair). More than two at the
+  same moment show as one line, urgent ones apart.
+- **NOTIFY-6** A notice leads to the page its next step is on: the conversation, the booking, the
+  day on the cleaning board. Whoever is told of something can open that page; a test asks this for
+  every role, kind and case. In a mail or on a phone the address is short (`/n/<id>`), leads to the
+  right organization, and works for the person it was sent to and nobody else.
+- **NOTIFY-7** Each person chooses per topic between device, mail and neither, and their quiet
+  hours, on their own clock; only topics they could hear of are offered. In quiet hours nothing
+  is sent that can wait for the morning. These cannot: a booking for today or tomorrow that is
+  new, changed or cancelled, one without a room, a request in its last three hours, a message the
+  inbox marks as "now", a changeover of today that has nobody, a problem or a repair marked urgent
+  or high, a clean that starts within ten hours. Cleaners and technicians have quiet hours from
+  22:00 to 07:00 until they change them.
+- **NOTIFY-8** Never twice, never stale. A second notice about the same thing takes the place of
+  the first one while that is unseen; a clean given and taken back before anybody heard of it is
+  no news at all. What was dealt with in the meantime is marked as done and not sent any more.
+  Notices are kept for 60 days.
+- **NOTIFY-9** A notice stores ids, dates and amounts, never a guest's name or words. Those are
+  read when the notice is, in the language the reader uses the app in and with their rights:
+  who may not see guests' names reads "A guest", and when a guest's data is erased, it is gone
+  from every notice as well. Nobody can read what a colleague was told (`notification:manage_own`
+  exists for one's own rows only), and an operator who looks into an organization sees no bell.
+
+**How it works.** The transaction that writes news also writes one outbox event, `notify.look`;
+its job reads what was written since the last look (`DrizzleNoticeRepository.written`), and
+`newsIn`, `tellings` and `follow` in `packages/core/src/notify` decide what is new, for whom, and
+what it replaces. The rows decide, not the event: a look that comes twice, or late, tells the same
+things once, and a tick every minute covers what no event announces (an answer that is late now)
+and everything else within a quarter of an hour. Pushes and mails leave outside any transaction
+(ADR-0007). `packages/runtime/src/push.ts` seals a message as RFC 8291 says and signs it as RFC
+8292 says, with one key pair per installation; an address its browser gave up is forgotten.
+`push-sw.js` shows the message and opens its page; it keeps no page and answers no request. The
+message is also a declarative one (W3C Push API §3.3), so a Safari that no longer runs the worker
+still shows it. Self-hosted installs need HTTPS and the outgoing addresses in
+[install.md](../install.md#notifications).

@@ -9,9 +9,9 @@ import {
   type Crypto,
   type DomainEvent,
   type Mailer,
-  type NoticePush,
   type PushMessage,
   type PushOutcome,
+  type PushPayload,
   type PushTarget,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
@@ -35,6 +35,7 @@ import {
   type Tx,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
+import { syncThreads } from "./messaging.js";
 import {
   forgetOldNotices,
   lookForNews,
@@ -64,7 +65,7 @@ const fake = new FakeProvider({ seed: 5, rules: [] });
 fake.nowSource = () => clock.now().toString();
 
 const mails: Array<Parameters<Mailer["send"]>[0]> = [];
-const pushed: Array<{ to: string; urgent: boolean; push: NoticePush }> = [];
+const pushed: Array<{ to: string; urgent: boolean; push: PushPayload }> = [];
 let answer: (to: PushTarget) => PushOutcome = () => "sent";
 let deps: NoticeDeps;
 
@@ -161,6 +162,23 @@ async function book(
   return b!.id;
 }
 
+/** What guests wrote on the channel arrives. */
+const hear = (propertyId: string) =>
+  syncThreads(
+    { provider: fake, db: handle.db, clock, crypto, log, mailer: deps.mailer },
+    { orgId: ORG, propertyId },
+  );
+
+const tomAnswers = (threadId: string) =>
+  as(TOM, (tx) =>
+    new DrizzleMessagingRepository(tx, ORG, crypto).queueGuestMessage(threadId, {
+      authorType: "staff",
+      authorId: TOM,
+      body: "Right in front of the house.",
+      sentAt: clock.now().toString(),
+    }),
+  );
+
 async function place(title: string): Promise<typeof loft> {
   const r = await org((tx) =>
     createProperty(
@@ -229,7 +247,7 @@ beforeAll(async () => {
           pushed.push({
             to: to.endpoint.split("/").at(-1)!,
             urgent: m.urgent,
-            push: JSON.parse(m.payload) as NoticePush,
+            push: JSON.parse(m.payload) as PushPayload,
           });
         return outcome;
       },
@@ -329,11 +347,7 @@ describe("a look", () => {
       guestName: "Bo Lind",
       provider: "airbnb",
     });
-    const { syncThreads } = await import("./messaging.js");
-    await syncThreads(
-      { provider: fake, db: handle.db, clock, crypto, log, mailer: deps.mailer },
-      { orgId: ORG, propertyId: loft.id },
-    );
+    await hear(loft.id);
     await lookForNews(deps, ORG);
     // the coordinator and the cleaner do not read guests' messages
     expect(await told()).toEqual(["Maya message_new", "Tom message_new"]);
@@ -379,14 +393,7 @@ describe("a look", () => {
     );
     expect(after).toEqual(before);
 
-    await as(TOM, (tx) =>
-      new DrizzleMessagingRepository(tx, ORG, crypto).queueGuestMessage(t!.id, {
-        authorType: "staff",
-        authorId: TOM,
-        body: "Right in front of the house.",
-        sentAt: clock.now().toString(),
-      }),
-    );
+    await tomAnswers(t!.id);
     await lookForNews(deps, ORG);
     expect(await told()).toEqual([]);
   });
@@ -487,6 +494,108 @@ describe("a look", () => {
   });
 });
 
+describe("the bell", () => {
+  /** What Maya's page asks for, as she. */
+  const maya = <T>(fn: (repo: DrizzleNoticeRepository) => Promise<T>) =>
+    as(MAYA, (tx) => fn(new DrizzleNoticeRepository(tx, ORG, crypto)));
+  const reader = { id: MAYA, can: () => true };
+  const minutesAgo = (n: number) =>
+    new Date(clock.now().epochMilliseconds - n * 60_000).toISOString();
+  const now = () => minutesAgo(0);
+  const kinds = (list: Array<{ kind: string }>) => list.map((n) => n.kind);
+
+  it("counts what nobody looked at, and shows on the page only what came in since it opened", async () => {
+    const id = await book(loft, 52, 2, "Vera");
+    await lookForNews(deps, ORG);
+    expect(await maya((r) => r.waiting(MAYA, minutesAgo(1)))).toEqual({ unseen: 1, untold: 1 });
+    // a page opened later than that does not make an appearance of it
+    expect(await maya((r) => r.waiting(MAYA, minutesAgo(-1)))).toEqual({ unseen: 1, untold: 0 });
+    const [line] = await maya((r) => r.list(reader, { limit: 20, untoldSince: minutesAgo(1) }));
+    expect(line).toMatchObject({
+      kind: "booking_new",
+      facts: { bookingId: id },
+      names: { place: "Alfama Loft", guest: "Vera V." },
+    });
+    // a date as every browser reads it, not as the database writes it
+    expect(line!.createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/);
+
+    // shown on the page she works on: it stays new on the bell, and goes nowhere else
+    await maya((r) => r.shown(MAYA, [line!.id], now()));
+    expect(await maya((r) => r.waiting(MAYA, minutesAgo(1)))).toEqual({ unseen: 1, untold: 0 });
+    expect(await maya((r) => r.list(reader, { limit: 20, untoldSince: minutesAgo(1) }))).toEqual(
+      [],
+    );
+    const due = await org((tx) =>
+      rawRows<{ name: string; due: boolean }>(
+        tx,
+        sql`select u.name, coalesce(n.push_at, n.mail_at) is not null as due
+          from notification n join "user" u on u.id = n.user_id where n.settled_at is null order by u.name`,
+      ),
+    );
+    expect(due).toEqual([
+      { name: "Maya", due: false },
+      { name: "Tom", due: true },
+    ]);
+  });
+
+  it("takes as seen what stood in the list, not what came in meanwhile", async () => {
+    await book(loft, 54, 2, "Lea");
+    await lookForNews(deps, ORG);
+    const [first] = await maya((r) => r.list(reader, { limit: 1 }));
+    await book(flat, 54, 2, "Max");
+    await lookForNews(deps, ORG);
+    await maya((r) => r.seen(MAYA, { upTo: first!.id }, now()));
+    expect((await maya((r) => r.waiting(MAYA))).unseen).toBe(1);
+    const [newer, older] = await maya((r) => r.list(reader, { limit: 2 }));
+    expect(newer).toMatchObject({ seenAt: null, names: { guest: "Max V." } });
+    // seen is not read: the line stays bold until it was opened
+    expect(older).toMatchObject({ id: first!.id, readAt: null });
+    expect(older!.seenAt).not.toBeNull();
+    expect((await maya((r) => r.open(reader, newer!.id, now())))?.readAt).not.toBeNull();
+    expect((await maya((r) => r.waiting(MAYA))).unseen).toBe(0);
+    // the next page begins after the last line of this one
+    const page = await maya((r) => r.list(reader, { limit: 1, before: newer!.id }));
+    expect(page.map((n) => n.id)).toEqual([older!.id]);
+  });
+
+  it("stays quiet about a guest whose conversation is open", async () => {
+    fake.emitGuestMessage({
+      propertyId: loft.id,
+      body: "Is there a lift?",
+      guestName: "Noa Berg",
+      provider: "airbnb",
+    });
+    await hear(loft.id);
+    await book(loft, 57, 2, "Kai");
+    await lookForNews(deps, ORG);
+    expect(kinds(await maya((r) => r.list(reader, { limit: 2 }))).sort()).toEqual([
+      "booking_new",
+      "message_new",
+    ]);
+    const thread = (await maya((r) => r.list(reader, { limit: 2 }))).find(
+      (n) => n.kind === "message_new",
+    )!;
+    await maya((r) => r.seenThread(MAYA, thread.subjectId, now()));
+    expect((await maya((r) => r.waiting(MAYA))).unseen).toBe(1);
+    // and only for her: her colleague has not seen it
+    const tom = await as(TOM, (tx) => new DrizzleNoticeRepository(tx, ORG, crypto).waiting(TOM));
+    expect(tom.unseen).toBe(2);
+    await tomAnswers(thread.subjectId);
+  });
+
+  it("shows nobody a colleague's notice", async () => {
+    await book(loft, 60, 2, "Per");
+    await lookForNews(deps, ORG);
+    const [mine] = await maya((r) => r.list(reader, { limit: 1 }));
+    const tom = { id: TOM, can: () => true };
+    const asTom = <T>(fn: (repo: DrizzleNoticeRepository) => Promise<T>) =>
+      as(TOM, (tx) => fn(new DrizzleNoticeRepository(tx, ORG, crypto)));
+    expect(await asTom((r) => r.open(tom, mine!.id, now()))).toBeNull();
+    await asTom((r) => r.seen(TOM, [mine!.id], now(), true));
+    expect((await maya((r) => r.waiting(MAYA))).unseen).toBe(1);
+  });
+});
+
 describe("what goes out", () => {
   beforeAll(async () => {
     await phone(MAYA, "maya-phone");
@@ -499,10 +608,11 @@ describe("what goes out", () => {
     const r = await tellPeople(deps, ORG);
     expect(r).toMatchObject({ told: 2, pushed: 1, mailed: 0 });
     expect(pushed.map((p) => p.to).sort()).toEqual(["maya-laptop", "maya-phone"]);
-    const { push } = pushed[0]!;
-    expect(push).toMatchObject({ lang: "en", count: 1, urgent: false });
-    expect(`${push.title} ${push.body}`).toMatch(/Yuki V\..*|.*Yuki V\./);
-    expect(push.path).toMatch(/^\/n\/[0-9a-f-]{36}$/);
+    expect(pushed[0]).toMatchObject({ urgent: false, push: { web_push: 8030, app_badge: 1 } });
+    const { notification } = pushed[0]!.push;
+    expect(notification.lang).toBe("en");
+    expect(`${notification.title} ${notification.body}`).toMatch(/Yuki V\..*|.*Yuki V\./);
+    expect(notification.navigate).toMatch(/^https:\/\/app\.example\.com\/n\/[0-9a-f-]{36}$/);
     // Tom has no device: a mail, two minutes later
     expect(r.nextMs! - clock.now().epochMilliseconds).toBeLessThanOrEqual(120_000);
     clock.advance({ minutes: 3 });
@@ -521,6 +631,33 @@ describe("what goes out", () => {
     expect((await tellPeople(deps, ORG)).mailed).toBe(1);
     // and that is all of it
     expect(await tellPeople(deps, ORG)).toEqual({ told: 0, pushed: 0, mailed: 0, nextMs: null });
+  });
+
+  it("keeps the link on a phone good when a later notice takes the first one's place", async () => {
+    const booking = await book(loft, 42, 2, "Ida");
+    await lookForNews(deps, ORG);
+    await clear();
+    const [task] = await org((tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select id from turnover_task where departing_booking_id = ${booking} and state = 'planned'`,
+      ),
+    );
+    await as(INES, (tx) => new DrizzleOperationsRepository(tx, ORG).assign(task!.id, RUI, null));
+    await tellPeople(deps, ORG);
+    const first = pushed[0]!.push.notification;
+    pushed.length = 0;
+    // moved before he looked at it: one notice, with the hours of now
+    await org((tx) =>
+      tx.execute(
+        sql`update turnover_task set window_from = '13:00', window_to = '17:00' where id = ${task!.id}`,
+      ),
+    );
+    await tellPeople(deps, ORG);
+    const second = pushed[0]!.push.notification;
+    expect(second.body).toContain("13");
+    expect(second).toMatchObject({ navigate: first.navigate, tag: first.tag });
+    await clear();
   });
 
   it("sends nothing for what was looked at in the meantime", async () => {
@@ -613,8 +750,10 @@ describe("what goes out", () => {
     });
     await tellPeople(deps, ORG);
     expect(pushed.map((p) => p.to)).toEqual(["rui-phone"]);
-    expect(pushed[0]!.push.lang).toBe("fr");
-    expect(pushed[0]!.push.title).toBe("3 nouveaux ménages");
+    expect(pushed[0]!.push.notification).toMatchObject({
+      lang: "fr",
+      title: "3 nouveaux ménages",
+    });
   });
 
   it("does nothing for somebody who left", async () => {

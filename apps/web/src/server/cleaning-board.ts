@@ -6,9 +6,10 @@ import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
 import {
   cleaningJob,
-  cleaningPeople,
   cleanersNeed,
   isClean,
+  whoCleans,
+  withMe,
   type CleanersNeed,
 } from "./today/cleans";
 import { DAYS, plus, type Person } from "./today/week";
@@ -22,7 +23,7 @@ export interface WeekBoard {
   /** For each clean somebody has: its place in their day (OPS-2). */
   stops: Record<string, DayStop & { n: number }>;
   issues: RecentIssue[];
-  /** The names of everybody in a crew. */
+  /** The names of everybody who cleans. */
   cleaners: string[];
   /** Everybody a clean can be given to, the one looking included; empty for who may only look. */
   people: Person[];
@@ -55,7 +56,7 @@ export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<Week
   const until = plus(from, DAYS - 1);
   const mayGive = (await rightsOf(ctx))("turnover:assign");
   const tasks = await ops.tasksBetween(from, until);
-  const crews = await ops.listCrews();
+  const cleaners = whoCleans(await ops.listCrews(), await ops.cleaners());
   // days that are over need nobody any more: a suggestion starts today at the earliest
   const first = from > today ? from : today;
   const need =
@@ -68,8 +69,8 @@ export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<Week
     tasks,
     stops: stopsOf(tasks),
     issues: await ops.recentIssues(),
-    cleaners: [...new Set(crews.flatMap((cr) => cr.members.map((m) => m.name)))],
-    people: mayGive ? await cleaningPeople(ctx, crews) : [],
+    cleaners: cleaners.map((p) => p.name),
+    people: mayGive ? await withMe(ctx, cleaners) : [],
     me: ctx.userId,
     escalations: dueEscalations(await ops.openSameDayTasks(from), c.clock.now().toString()).map(
       (e) => ({ taskId: e.task.id, level: e.level, minutesLeft: e.minutesLeft }),

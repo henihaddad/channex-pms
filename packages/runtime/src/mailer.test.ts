@@ -95,7 +95,7 @@ describe("Resend", () => {
     expect(calls[0]?.body).toMatchObject({
       from: '"Maison Sœur" <no-reply@otabridge.example>',
       to: ["clara@example.com"],
-      subject: "C'est réservé : Loft d'Alfama, 12–21 avril",
+      subject: "C'est réservé\u00a0: Loft d'Alfama, 12–21 avril",
       reply_to: "bonjour@maison.example",
       headers: { "Auto-Submitted": "auto-generated" },
       attachments: [

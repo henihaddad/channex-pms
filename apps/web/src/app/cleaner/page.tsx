@@ -1,7 +1,5 @@
 import { forbidden, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { ClientMessages } from "@/components/client-messages";
-import { SessionKeepAlive } from "@/components/session-keep-alive";
 import { currentSession } from "@/server/session";
 import { myWork } from "@/server/my-work";
 import { MyDayApp } from "./my-day-app";
@@ -20,12 +18,5 @@ export default async function CleanerPage() {
   if (!session) redirect("/login?next=/cleaner");
   const work = await myWork();
   if (!work) forbidden();
-  return (
-    <>
-      <SessionKeepAlive />
-      <ClientMessages namespaces={["cleaner", "operations.severity", "repairs.there"]}>
-        <MyDayApp work={work} />
-      </ClientMessages>
-    </>
-  );
+  return <MyDayApp work={work} />;
 }

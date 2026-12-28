@@ -1,9 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { LocalDate, localTime } from "@pms/core";
+import { navIcons } from "@/app/(console)/nav-icons";
+import Link from "@/components/link";
+import { NoticeBell } from "@/components/notices/bell";
+import { ARRIVED_EVENT } from "@/components/notices/center";
+import { DeviceOffer } from "@/components/notices/device-card";
 import { announce, buttonClasses, cn } from "@/components/ui";
+import { ask } from "@/lib/ask";
+import { useClosingMenus } from "@/lib/use-closing-menus";
 import type { MyDay } from "@/server/ops";
 import type { MyRepair } from "@/server/repairs";
 import type { MyWork } from "@/server/my-work";
@@ -32,17 +40,6 @@ const LOOK_AGAIN_MS = 3 * 60_000;
 const plus = (iso: string, days: number) => LocalDate.parse(iso).plusDays(days).toString();
 const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-const ask = async <T,>(path: string): Promise<T> => {
-  const get = () => fetch(path, { cache: "no-store" });
-  let res = await get();
-  if (res.status === 401) {
-    await fetch("/api/v1/auth/refresh", { method: "POST" });
-    res = await get();
-  }
-  if (!res.ok) throw new Error(String(res.status));
-  return (await res.json()) as T;
-};
-
 /**
  * Somebody's own cleans of a day and their open repairs (spec 08 §8.7). OPS-6: both are kept on
  * the phone; what is done without a signal shows at once, waits, and goes to the office later.
@@ -51,6 +48,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
   const t = useTranslations("cleaner");
   const { me, zone } = work;
   const online = useOnline();
+  useClosingMenus(usePathname());
   const [today, setToday] = useState(work.today);
   const [date, setDate] = useState(work.today);
   const [tasks, setTasks] = useState<Task[] | null>(null);
@@ -134,10 +132,13 @@ export function MyDayApp({ work }: { work: MyWork }) {
     const timer = window.setInterval(look, LOOK_AGAIN_MS);
     document.addEventListener("visibilitychange", look);
     window.addEventListener("focus", look);
+    // told of new work a moment ago: it is on the page before they look for it
+    window.addEventListener(ARRIVED_EVENT, look);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", look);
       window.removeEventListener("focus", look);
+      window.removeEventListener(ARRIVED_EVENT, look);
     };
   }, [flush, refresh, today, zone]);
 
@@ -163,17 +164,24 @@ export function MyDayApp({ work }: { work: MyWork }) {
       navigator.serviceWorker.register("/sw.js", { scope: "/cleaner" }).catch(() => undefined);
   }, []);
 
-  // a day picked before the page became interactive (a slow phone) is in the field, not in state
   const field = useRef<HTMLInputElement>(null);
   const go = (to: string) => {
     if (!isDay(to) || to === date) return;
     setTasks(null);
     setDate(to);
   };
+  // a notification names the day of the clean it is about; a day picked before the page became
+  // interactive (a slow phone) is in the field, not in state
+  const search = useSearchParams();
   useEffect(() => {
-    const typed = field.current?.value;
-    if (typed && isDay(typed) && typed !== work.today) setDate(typed);
-  }, [work.today]);
+    const named = new URLSearchParams(window.location.search).get("date");
+    const asked = named ?? field.current?.value;
+    // the address keeps no day: the next notification about the same one is a new address again
+    if (named) window.history.replaceState(null, "", window.location.pathname);
+    if (!asked || !isDay(asked) || asked === shown.current) return;
+    setTasks(null);
+    setDate(asked);
+  }, [search]);
 
   const changeTask = (id: string, to: Partial<Task>) =>
     setTasks((rows) => rows?.map((x) => (x.id === id ? { ...x, ...to } : x)) ?? null);
@@ -260,8 +268,8 @@ export function MyDayApp({ work }: { work: MyWork }) {
       data-queued={count}
     >
       <header className="flex flex-col gap-2">
-        <div className="flex min-h-11 items-center justify-between gap-2">
-          <h1 className="text-lg font-bold">{t("title")}</h1>
+        <div className="flex min-h-11 items-center gap-2">
+          <h1 className="min-w-0 flex-1 truncate text-lg font-bold">{t("title")}</h1>
           <span
             className={cn(
               "rounded-full px-2 py-0.5 text-xs font-medium",
@@ -273,6 +281,21 @@ export function MyDayApp({ work }: { work: MyWork }) {
           >
             {online ? t("online") : t("offline")}
           </span>
+          {/* without a signal the phone keeps this page only */}
+          {online ? (
+            <Link
+              href="/cleaner/settings"
+              aria-label={t("settings.title")}
+              className={cn(
+                FOCUS,
+                "grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-default",
+              )}
+              data-testid="my-settings"
+            >
+              {navIcons.settings}
+            </Link>
+          ) : null}
+          <NoticeBell settings={null} own />
         </div>
         {work.cleans ? (
           <div className="flex items-center gap-1.5">
@@ -326,6 +349,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
       <p className={status ? "text-xs text-muted" : "sr-only"} role="status">
         {status}
       </p>
+      <DeviceOffer own />
       {pressing ? [repairsPart, cleansPart] : [cleansPart, repairsPart]}
     </main>
   );

@@ -50,7 +50,6 @@
     "financials": "Financials",
     "searchHint": "⌘K",
     "language": "Language",
-    "activity": "Alerts",
     "newReservation": "New reservation",
     "helpCenter": "Help center",
     "operateGuide": "Operating guide",
@@ -2497,7 +2496,12 @@
     },
     "nextArrivesOn": "next guest arrives {day}, {time}",
     "nextNobody": "nobody booked after",
-    "from": "from {time}"
+    "from": "from {time}",
+    "settings": {
+      "title": "Settings",
+      "back": "Back to my day",
+      "account": "Your account"
+    }
   },
   "inbox": {
     "title": "Inbox",
@@ -4693,7 +4697,8 @@
     "webhooks": "Webhooks & plugins",
     "api": "Connect Claude & API",
     "assistant": "AI writing",
-    "guestEmails": "Guest emails"
+    "guestEmails": "Guest emails",
+    "notifications": "Notifications"
   },
   "apiKeys": {
     "title": "Connect Claude & API",
@@ -6599,6 +6604,91 @@
       "shortUntil": "guests until {day}, {time}",
       "shortEmpty": "empty until {day}, {time}",
       "shortFree": "empty, nobody booked"
+    }
+  },
+  "notices": {
+    "title": "Notifications",
+    "bell": "Notifications: {n} new",
+    "several": "{n, plural, one {# new notification} other {# new notifications}}",
+    "readAll": "Mark all as read",
+    "settings": "Notification settings",
+    "new": "New",
+    "earlier": "Earlier",
+    "older": "Show older ones",
+    "loading": "Loading…",
+    "failed": "The list could not be loaded.",
+    "again": "Try again",
+    "empty": "Nothing yet",
+    "emptyOffice": "New bookings, messages, requests and problems will show up here.",
+    "emptyOwn": "Cleans and repairs given to you, and changes to them, will show up here.",
+    "done": "Done",
+    "unread": "Unread",
+    "close": "Close",
+    "device": {
+      "offer": "Get these on this device",
+      "aboutOffice": "Also when OTAbridge is closed: a booking, a message or a problem shows on the screen as it happens.",
+      "aboutOwn": "Also when this page is closed: new work and changes show on the screen as they happen.",
+      "turnOn": "Turn on",
+      "turningOn": "Turning on…",
+      "later": "Not now",
+      "isOn": "On for this device",
+      "install": "On an iPhone or iPad this works from the Home Screen: tap Share, then “Add to Home Screen”, and open OTAbridge from there.",
+      "blocked": "This browser blocks notifications from OTAbridge. Allow them next to the address bar, or in the browser's settings for this site, then open this page again.",
+      "insecure": "Browsers show notifications only for a secure address (https). Whoever runs your server can set that up.",
+      "unsupported": "This browser cannot show notifications. Chrome, Edge, Firefox and Safari can.",
+      "failed": "That did not work. Try once more. A private window cannot do this, and Brave first needs Google's push service switched on in its privacy settings.",
+      "test": {
+        "sent": "A test is on its way. Nothing on the screen after a few seconds? Check that this device lets your browser show notifications, and that no focus or do-not-disturb mode is on.",
+        "gone": "This browser's address is no longer valid. Turn notifications off and on again.",
+        "later": "The browser's notification service is busy. Try again in a few minutes.",
+        "refused": "The browser's notification service refused the test. Turn notifications off and on again. If it stays like this, tell whoever runs your server.",
+        "failed": "The test could not be sent. Check your connection and try again."
+      }
+    }
+  },
+  "noticeSettings": {
+    "title": "Notifications",
+    "lead": "What reaches you, where and when. These settings are yours alone: nobody else's change with them.",
+    "thisDevice": "This device",
+    "checking": "One moment…",
+    "isOn": "Shows your notifications, also while OTAbridge is closed.",
+    "isOff": "Does not show them yet. Once turned on, they appear on the screen like those of any other app.",
+    "test": "Send a test",
+    "testing": "Sending…",
+    "turnOff": "Turn off",
+    "others": "Your other devices",
+    "lastUsed": "Last notification {ago} ago",
+    "neverUsed": "Nothing sent yet",
+    "remove": "Remove",
+    "removeOne": "Remove {name}",
+    "notRemoved": "That did not work. Try again.",
+    "notSaved": "Not saved. Check your connection and try again.",
+    "what": "What you hear about",
+    "whatLead": "What guests, channels, cleaners and owners do. What you and your team do here yourselves is never announced.",
+    "push": "Devices",
+    "mail": "Email",
+    "pushOf": "{topic}: on your devices",
+    "mailOf": "{topic}: by email",
+    "mailNote": "Emails go to <to></to>, and only with what you have not looked at within ten minutes.",
+    "quiet": "Quiet hours",
+    "quietLead": "Your devices stay silent. What came in meanwhile is there in the morning.",
+    "from": "From",
+    "to": "Until",
+    "zone": "on the clock of <zone></zone>",
+    "urgent": "What cannot wait still rings: a guest who arrives soon, a booking without a room, a request about to expire, a clean nobody has, an urgent problem.",
+    "urgentOwn": "What cannot wait still rings: a clean of yours that starts soon, an urgent repair.",
+    "topics": {
+      "bookings": "New, changed and cancelled bookings, and bookings without a room",
+      "requests": "Guests asking to book or to change a booking, and requests about to expire",
+      "messages": "Guests who write, and guests still waiting for an answer",
+      "reviews": "New reviews you can answer",
+      "money": "Online payments, cards that are refused, and transfers to owners that fail",
+      "channels": "A channel that stops or is about to, and prices a channel refuses",
+      "cleaning": "Cleans that nobody has, close to the day",
+      "ready": "A place is clean and ready for the next guest",
+      "problems": "Problems guests and cleaners report, and repairs that are finished",
+      "owners": "Owners who block nights or question a statement",
+      "my_work": "Cleans and repairs given to you, moved or taken back"
     }
   }
 }

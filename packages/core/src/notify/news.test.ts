@@ -19,6 +19,7 @@ import {
   rightFor,
   syncNews,
   tellings,
+  topicsFor,
   type GivenClean,
   type News,
   type NoticeKind,
@@ -391,6 +392,27 @@ describe("who hears it", () => {
   const people = [maya, ines, ana];
   const told = (news: News[]) =>
     tellings(news, people).map((t) => [t.person.id, kinds(t.news)] as const);
+
+  it("offers in the settings what somebody can hear of", () => {
+    expect(topicsFor(maya, [])).toEqual([
+      "bookings",
+      "requests",
+      "cleaning",
+      "ready",
+      "problems",
+      "owners",
+      "my_work",
+    ]);
+    expect(topicsFor(ana, [])).toEqual(["my_work"]);
+    // the refused payout of an owner is money news too, for whoever pays
+    expect(topicsFor(person("f", "payout:execute"), [])).toEqual(["money", "my_work"]);
+    // access to one place only is enough for its topics
+    const local = {
+      can: (right: string, at: string | null) => right === "booking:modify" && at === "p7",
+    };
+    expect(topicsFor(local, ["p7"])).toEqual(["bookings", "requests", "my_work"]);
+    expect(topicsFor(local, [])).toEqual(["my_work"]);
+  });
 
   it("tells whoever can act on it, and nobody else", () => {
     expect(told(bookingNews([booking()], NOW))).toEqual([["maya", ["booking_new"]]]);

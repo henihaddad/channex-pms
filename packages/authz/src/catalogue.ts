@@ -131,6 +131,8 @@ export const PERMISSIONS = [
   "report:read_own",
   "export:execute",
   "audit:read",
+  // The person themself
+  "notification:manage_own",
   // Platform
   "api_key:read",
   "api_key:create",

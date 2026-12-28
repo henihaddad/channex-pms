@@ -49,7 +49,6 @@
     "integrations": "Intégrations",
     "financials": "Finances",
     "language": "Langue",
-    "activity": "Alertes",
     "newReservation": "Nouvelle réservation",
     "helpCenter": "Centre d'aide",
     "operateGuide": "Guide d'exploitation",
@@ -2497,7 +2496,12 @@
     },
     "nextArrivesOn": "prochain voyageur le {day} à {time}",
     "nextNobody": "pas encore de réservation après",
-    "from": "à partir de {time}"
+    "from": "à partir de {time}",
+    "settings": {
+      "title": "Paramètres",
+      "back": "Retour à ma journée",
+      "account": "Votre compte"
+    }
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -4693,7 +4697,8 @@
     "webhooks": "Webhooks et plugins",
     "api": "Connecter Claude et API",
     "assistant": "Rédaction avec l'IA",
-    "guestEmails": "E-mails aux clients"
+    "guestEmails": "E-mails aux clients",
+    "notifications": "Notifications"
   },
   "apiKeys": {
     "title": "Connecter Claude et API",
@@ -6599,6 +6604,91 @@
       "shortUntil": "clients jusqu'au {day}, {time}",
       "shortEmpty": "vide jusqu'au {day}, {time}",
       "shortFree": "vide, aucune réservation"
+    }
+  },
+  "notices": {
+    "title": "Notifications",
+    "bell": "Notifications : {n, plural, one {# nouvelle} other {# nouvelles}}",
+    "several": "{n, plural, one {# nouvelle notification} other {# nouvelles notifications}}",
+    "readAll": "Tout marquer comme lu",
+    "settings": "Paramètres des notifications",
+    "new": "Nouvelles",
+    "earlier": "Plus anciennes",
+    "older": "Afficher les plus anciennes",
+    "loading": "Chargement…",
+    "failed": "La liste n'a pas pu être chargée.",
+    "again": "Réessayer",
+    "empty": "Rien pour l'instant",
+    "emptyOffice": "Les nouvelles réservations, les messages, les demandes et les problèmes apparaîtront ici.",
+    "emptyOwn": "Les ménages et les réparations qui vous sont confiés, et leurs changements, apparaîtront ici.",
+    "done": "Réglé",
+    "unread": "Non lue",
+    "close": "Fermer",
+    "device": {
+      "offer": "Les recevoir sur cet appareil",
+      "aboutOffice": "Même quand OTAbridge est fermé : une réservation, un message ou un problème s'affiche à l'écran dès qu'il arrive.",
+      "aboutOwn": "Même quand cette page est fermée : le nouveau travail et les changements s'affichent à l'écran aussitôt.",
+      "turnOn": "Activer",
+      "turningOn": "Activation…",
+      "later": "Pas maintenant",
+      "isOn": "Activées sur cet appareil",
+      "install": "Sur iPhone et iPad, cela fonctionne depuis l'écran d'accueil : touchez Partager, puis « Sur l'écran d'accueil », et ouvrez OTAbridge depuis là.",
+      "blocked": "Ce navigateur bloque les notifications d'OTAbridge. Autorisez-les à côté de la barre d'adresse, ou dans les paramètres du navigateur pour ce site, puis rouvrez cette page.",
+      "insecure": "Les navigateurs n'affichent des notifications que pour une adresse sécurisée (https). La personne qui gère votre serveur peut la mettre en place.",
+      "unsupported": "Ce navigateur ne peut pas afficher de notifications. Chrome, Edge, Firefox et Safari le peuvent.",
+      "failed": "Cela n'a pas fonctionné. Essayez encore une fois. Une fenêtre privée ne le permet pas, et Brave demande d'abord d'activer le service push de Google dans ses paramètres de confidentialité.",
+      "test": {
+        "sent": "Un essai est en route. Rien à l'écran après quelques secondes ? Vérifiez que cet appareil autorise votre navigateur à afficher des notifications, et qu'aucun mode Concentration ou Ne pas déranger n'est actif.",
+        "gone": "L'adresse de ce navigateur n'est plus valable. Désactivez les notifications, puis réactivez-les.",
+        "later": "Le service de notifications du navigateur est occupé. Réessayez dans quelques minutes.",
+        "refused": "Le service de notifications du navigateur a refusé l'essai. Désactivez les notifications, puis réactivez-les. Si cela persiste, prévenez la personne qui gère votre serveur.",
+        "failed": "L'essai n'a pas pu être envoyé. Vérifiez votre connexion et réessayez."
+      }
+    }
+  },
+  "noticeSettings": {
+    "title": "Notifications",
+    "lead": "Ce qui vous parvient, où et quand. Ces réglages ne concernent que vous : ceux des autres ne changent pas.",
+    "thisDevice": "Cet appareil",
+    "checking": "Un instant…",
+    "isOn": "Affiche vos notifications, même quand OTAbridge est fermé.",
+    "isOff": "Ne les affiche pas encore. Une fois activées, elles apparaissent à l'écran comme celles des autres applications.",
+    "test": "Envoyer un essai",
+    "testing": "Envoi…",
+    "turnOff": "Désactiver",
+    "others": "Vos autres appareils",
+    "lastUsed": "Dernière notification il y a {ago}",
+    "neverUsed": "Rien envoyé pour l'instant",
+    "remove": "Retirer",
+    "removeOne": "Retirer {name}",
+    "notRemoved": "Cela n'a pas fonctionné. Réessayez.",
+    "notSaved": "Non enregistré. Vérifiez votre connexion et réessayez.",
+    "what": "Ce qui vous est annoncé",
+    "whatLead": "Ce que font les clients, les canaux, le ménage et les propriétaires. Ce que vous et votre équipe faites ici vous-mêmes n'est jamais annoncé.",
+    "push": "Appareils",
+    "mail": "E-mail",
+    "pushOf": "{topic} : sur vos appareils",
+    "mailOf": "{topic} : par e-mail",
+    "mailNote": "Les e-mails partent à <to></to>, et seulement pour ce que vous n'avez pas regardé au bout de dix minutes.",
+    "quiet": "Heures calmes",
+    "quietLead": "Vos appareils restent silencieux. Ce qui est arrivé entre-temps vous attend le matin.",
+    "from": "De",
+    "to": "Jusqu'à",
+    "zone": "à l'heure de <zone></zone>",
+    "urgent": "Ce qui ne peut pas attendre sonne quand même : une arrivée toute proche, une réservation sans chambre, une demande sur le point d'expirer, un ménage que personne n'a, un problème urgent.",
+    "urgentOwn": "Ce qui ne peut pas attendre sonne quand même : un de vos ménages qui commence bientôt, une réparation urgente.",
+    "topics": {
+      "bookings": "Réservations nouvelles, modifiées ou annulées, et réservations sans chambre",
+      "requests": "Clients qui demandent à réserver ou à changer une réservation, et demandes sur le point d'expirer",
+      "messages": "Clients qui écrivent, et clients qui attendent encore une réponse",
+      "reviews": "Nouveaux avis auxquels vous pouvez répondre",
+      "money": "Paiements en ligne, cartes refusées et virements aux propriétaires qui échouent",
+      "channels": "Un canal qui s'arrête ou va s'arrêter, et les prix qu'un canal refuse",
+      "cleaning": "Ménages que personne n'a, à l'approche du jour",
+      "ready": "Un logement est propre et prêt pour le prochain client",
+      "problems": "Problèmes signalés par les clients et le ménage, et réparations terminées",
+      "owners": "Propriétaires qui bloquent des nuits ou contestent un relevé",
+      "my_work": "Ménages et réparations qui vous sont confiés, déplacés ou repris"
     }
   }
 }
