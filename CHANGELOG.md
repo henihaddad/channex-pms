@@ -102,6 +102,9 @@ All notable changes to this project are documented here. The format follows
   more at the end, then logged with the organization. A hold that cannot be settled keeps no other guest from
   their booking, and what is purged at night is purged kind by kind.
 
+- A query that fails is written into the log with its statement, code and constraint, and without the values it
+  was given (persona: the operator, spec 02 and 13 PRIV-2).
+
 - The self-hosted worker (persona: the operator, spec 02 and docs/operate.md): a job of the night that failed is
   tried again for half an hour, where it used to be lost until the next night. Jobs that are over no longer pile
   up in Redis, some twenty thousand a day. An installation that has run for months is cleared when it starts,

@@ -63,7 +63,9 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 - **PRIV-1** PII is encrypted at rest with per-tenant keys; keys are managed by a
   KMS in SaaS mode and by an operator-supplied master key when self-hosted.
 - **PRIV-2** PII never appears in logs, traces, error reports, or analytics
-  payloads. A CI check greps log/telemetry calls for known-sensitive field names.
+  payloads. A CI check greps log/telemetry calls for known-sensitive field names. An error of the
+  database keeps the statement, the code and the constraint, and loses the values that were given
+  to it before it leaves `packages/db`.
 - **PRIV-3** Non-production environments use synthetic data. Copying production
   data into staging is prohibited by policy and by tooling.
 - **PRIV-4** Any AI feature is opt-in per property, discloses where data is sent,
