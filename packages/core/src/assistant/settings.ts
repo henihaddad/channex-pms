@@ -1,3 +1,4 @@
+import { withoutEnding } from "../shared/trim.js";
 import { DomainError } from "../shared/result.js";
 import {
   ASSISTANT_FEATURES,
@@ -47,7 +48,7 @@ export function assistantAddress(
   }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search)
     throw new DomainError("assistant.address", "Not an address of a model server");
-  return { provider, baseUrl: `${url.origin}${url.pathname}`.replace(/\/+$/u, "") };
+  return { provider, baseUrl: withoutEnding(`${url.origin}${url.pathname}`, "/") };
 }
 
 /** The rest of the form. Unknown words fall back to the careful choice, too long a note is cut. */

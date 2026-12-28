@@ -23,6 +23,7 @@ import {
   type PushKey,
   type PushMessage,
   type PushSender,
+  withoutEnding,
 } from "@pms/core";
 import {
   asSystem,
@@ -334,7 +335,7 @@ export async function sendNoticeMails(
   orgId: string,
 ): Promise<number> {
   const nowMs = deps.clock.now().epochMilliseconds;
-  const page = (path: string): string => `${deps.appUrl.replace(/\/+$/, "")}${path}`;
+  const page = (path: string): string => `${withoutEnding(deps.appUrl, "/")}${path}`;
   const mails = await asSystem(deps.db, orgId, async (tx) => {
     const repo = new DrizzleNoticeRepository(tx, orgId, deps.crypto);
     const due = await repo.dueMails(iso(nowMs), {

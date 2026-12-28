@@ -3,6 +3,7 @@
  * network: a list of small, very common words per language decides, which is enough to pick the
  * reply's language and to know when a host needs a translation. Unsure is an answer too (`null`).
  */
+import { withoutEdges } from "../shared/trim.js";
 
 /** Languages told apart by their words; the others below are told apart by their script. */
 const COMMON: Readonly<Record<string, string>> = {
@@ -84,7 +85,7 @@ export function detectLanguage(text: string): string | null {
   const score = new Map<string, number>();
   const add = (lang: string, n: number) => score.set(lang, (score.get(lang) ?? 0) + n);
   for (const raw of lower.match(/[\p{L}'-]+/gu) ?? []) {
-    const w = raw.replace(/^['-]+|['-]+$/g, "");
+    const w = withoutEdges(raw, "'-");
     // a word many languages share says little; a word only one uses says a lot
     const say = (word: string): boolean => {
       const langs = WORDS.get(word) ?? [];

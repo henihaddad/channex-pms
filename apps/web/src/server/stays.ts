@@ -14,6 +14,7 @@ import {
   type StayChangePrice,
   type StayDiscount,
   type StayFixed,
+  byText,
 } from "@pms/core";
 import {
   DrizzleAriStore,
@@ -49,7 +50,7 @@ export async function sellReasonWords(
     r.kind === "other"
       ? r.raw
       : t(r.kind, {
-          dates: nightRuns([...r.dates].sort(), ctx.locale),
+          dates: nightRuns([...r.dates].sort(byText), ctx.locale),
           n: r.n ?? 0,
           room: r.room ?? "",
         }),

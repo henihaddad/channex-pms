@@ -146,7 +146,7 @@ function bestWalk(jobs: readonly CleaningJob[]): Walk {
   if (jobs.length > TRY_ALL) return walk(deadlineFirst);
   return orders(deadlineFirst)
     .map(walk)
-    .reduce((best, w) => (better(w, best) ? w : best));
+    .reduce((best, w) => (better(w, best) ? w : best), walk(deadlineFirst));
 }
 
 /** OPS-2: one person's day in the order that works best, by deadline and by the way there. */

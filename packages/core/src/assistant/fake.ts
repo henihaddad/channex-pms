@@ -1,3 +1,4 @@
+import { between } from "../shared/trim.js";
 import type {
   AssistantAnswer,
   AssistantFailure,
@@ -22,11 +23,11 @@ export class FakeAssistant implements AssistantPort {
   ) {}
 
   static echo(this: void, r: AssistantRequest): string {
-    const inner = /<message>\n([\s\S]*?)\n<\/message>/u.exec(r.text)?.[1] ?? "";
-    const to = /into ([^.\n]+)\./u.exec(r.system)?.[1];
+    const inner = between(r.text, "<message>\n", "\n</message>") ?? "";
+    const to = between(r.system, "into ", ".");
     if (to) return `[${to}] ${inner}`;
     if (/edit a message/u.test(r.system)) return inner.replace(/\s+/gu, " ").trim();
-    const decided = /<decided>\n([\s\S]*?)\n<\/decided>/u.exec(r.text)?.[1];
+    const decided = between(r.text, "<decided>\n", "\n</decided>");
     return decided
       ? `Hello,\n\n${decided}`
       : `Hello,\n\nI will check and come back to you.\n---\nWhat the guest asked`;

@@ -1,3 +1,4 @@
+import { withoutEnding } from "@pms/core";
 import { startCardSetup } from "@pms/jobs";
 import { container } from "@/server/container";
 import { withPermission } from "@/server/with-permission";
@@ -22,7 +23,7 @@ export const POST = withPermission.route(
       log: c.log,
       billing: c.billing,
     };
-    const returnUrl = `${c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/settings/billing?card=saved`;
+    const returnUrl = `${withoutEnding(c.config.NEXT_PUBLIC_APP_URL, "/")}/settings/billing?card=saved`;
     return Response.json(await startCardSetup(deps, ctx.orgId, (fn) => fn(ctx.tx), { returnUrl }));
   },
 );

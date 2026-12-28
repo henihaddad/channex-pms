@@ -1,3 +1,4 @@
+import { byText } from "../shared/order.js";
 import type { ListingFee, ListingPricing, ListingRule } from "../connectivity/port.js";
 import { DEFAULT_PRICING, type PricingDiscounts } from "../pricing/defaults.js";
 import { Money } from "../shared/money.js";
@@ -227,11 +228,11 @@ export function sameListing(a: ListingPricing, b: ListingPricing): boolean {
       p.fees
         .filter((f) => f.amount > 0)
         .map((f) => [f.type, f.amountType, f.amount, f.charge, f.period].join())
-        .sort(),
+        .sort(byText),
       p.rules
         .filter((r) => r.percent > 0)
         .map((r) => [r.type, r.days, r.percent].join())
-        .sort(),
+        .sort(byText),
     ]);
   return key(a) === key(b);
 }

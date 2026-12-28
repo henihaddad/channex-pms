@@ -45,6 +45,7 @@ import {
   type TaxRules,
   guestGuide,
   type GuestGuideSection,
+  withoutEnding,
 } from "@pms/core";
 import {
   asSystem,
@@ -634,7 +635,7 @@ export async function sendAbandonmentMails(deps: EngineDeps, orgId: string): Pro
         name: h.guest.name,
         arrival: h.arrivalDate,
         departure: h.departureDate,
-        url: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/book/${h.propertyId}?arrival=${h.arrivalDate}&departure=${h.departureDate}`,
+        url: `${withoutEnding(deps.appUrl ?? "", "/")}/book/${h.propertyId}?arrival=${h.arrivalDate}&departure=${h.departureDate}`,
       },
     });
     await asSystem(deps.db, orgId, (tx) => repoFor(deps, tx, orgId).markRecoveryMailed(h.id));
@@ -718,7 +719,7 @@ export async function confirmBooking(
           // a hosted checkout (Whop) brings the guest back to this checkout, which confirms again
           ...(redirect
             ? {
-                returnUrl: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/book/${hold.propertyId}/checkout/${hold.id}?paid=1`,
+                returnUrl: `${withoutEnding(deps.appUrl ?? "", "/")}/book/${hold.propertyId}/checkout/${hold.id}?paid=1`,
               }
             : {}),
           description: `Stay ${hold.arrivalDate} → ${hold.departureDate}`,

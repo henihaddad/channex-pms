@@ -1,3 +1,4 @@
+import { byText } from "../../shared/order.js";
 import { LocalDate } from "../../shared/local-date.js";
 
 /**
@@ -537,7 +538,7 @@ export function sharedHolidays(
 ): SharedHoliday[] {
   const known = [
     ...new Set(countries.map((c) => holidayCountry(c)).filter((c): c is string => c !== null)),
-  ].sort();
+  ].sort(byText);
   const out = new Map<string, SharedHoliday>();
   for (const country of known)
     for (const h of publicHolidays(country, from, to)) {

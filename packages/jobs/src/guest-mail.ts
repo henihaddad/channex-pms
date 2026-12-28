@@ -7,6 +7,7 @@ import {
   type DomainEvent,
   type Id,
   type Mailer,
+  withoutEnding,
 } from "@pms/core";
 import {
   asSystem,
@@ -54,7 +55,7 @@ export async function guestPageLink(
     deps.crypto.sha256Hex(token),
     new Date(Date.parse(`${departureDate}T00:00:00Z`) + PAGE_DAYS_AFTER * 86_400_000).toISOString(),
   );
-  return { token, url: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/guest?token=${token}` };
+  return { token, url: `${withoutEnding(deps.appUrl ?? "", "/")}/guest?token=${token}` };
 }
 
 export interface GuestLetter {

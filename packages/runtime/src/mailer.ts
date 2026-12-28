@@ -4,6 +4,7 @@ import {
   type MailHouse,
   type Mailer,
   type WrittenMail,
+  withoutEnding,
 } from "@pms/core";
 import type { Transporter } from "nodemailer";
 import type { Logger } from "pino";
@@ -41,9 +42,11 @@ export function memoryMailer() {
 
 /** `MAIL_FROM` taken apart: "OTAbridge <no-reply@otabridge.com>" or an address alone. */
 export function mailAddress(from: string): { name: string; address: string } {
-  const m = /^\s*(?:"?([^"<]*?)"?\s*)?<([^<>]+)>\s*$/.exec(from);
-  if (!m) return { name: "", address: from.trim() };
-  return { name: (m[1] ?? "").trim(), address: m[2]!.trim() };
+  const whole = from.trim();
+  const at = whole.lastIndexOf("<");
+  const address = whole.slice(at + 1, -1).trim();
+  if (at < 0 || !whole.endsWith(">") || address === "") return { name: "", address: whole };
+  return { name: whole.slice(0, at).replaceAll('"', "").trim(), address };
 }
 
 /** The name on a letter with the address of the server: `"Saudade Stays" <no-reply@otabridge.com>`. */
@@ -54,7 +57,7 @@ const fromLine = (name: string, address: string): string =>
 export function mailHouse(config: Pick<Config, "MAIL_FROM" | "NEXT_PUBLIC_APP_URL">): MailHouse {
   const { name, address } = mailAddress(config.MAIL_FROM);
   return {
-    appUrl: config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, ""),
+    appUrl: withoutEnding(config.NEXT_PUBLIC_APP_URL, "/"),
     product: name || address.split("@")[1] || address,
   };
 }

@@ -13,6 +13,7 @@ import {
   type KeptWhy,
   type NightOnOffer,
   type OpenNights,
+  byText,
 } from "@pms/core";
 import {
   asSystem,
@@ -349,7 +350,9 @@ export async function moveBookingRules(deps: {
         if (!place) return;
         const open = openNights(place.rules, hourAt(nowMs, place.timezone));
         if (!moved(place.applied, open)) return;
-        const ends = (await repo.roomTypes(p.propertyId)).flatMap((t) => t.horizonEnd ?? []).sort();
+        const ends = (await repo.roomTypes(p.propertyId))
+          .flatMap((t) => t.horizonEnd ?? [])
+          .sort(byText);
         for (const range of nightsMoved(place.applied, open, ends.at(-1) ?? open.today))
           await recountNights(tx, p.orgId, p.propertyId, nowMs, "booking_rules", range);
         await repo.markApplied(p.propertyId, open);

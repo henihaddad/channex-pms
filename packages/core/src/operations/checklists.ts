@@ -17,7 +17,7 @@ const keyOf = (label: string): string =>
   label
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "_")
-    .replace(/^_+|_+$/g, "");
+    .replace(/^_|_$/g, "");
 
 /**
  * A list as it is kept. Empty rows go; a row that was there keeps its key, so that what a cleaner

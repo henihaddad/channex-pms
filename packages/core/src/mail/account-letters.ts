@@ -30,7 +30,7 @@ function reportFile(p: Params): LetterFile[] {
   const name =
     (p.report ?? p.name ?? "report")
       .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
+      .replace(/^-|-$/g, "")
       .toLowerCase() || "report";
   return [
     {

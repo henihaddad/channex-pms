@@ -1,5 +1,6 @@
 "use client";
 
+import { byText } from "@pms/core";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { saveNoticeChoicesAction } from "@/app/notices.actions";
@@ -125,7 +126,7 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
                   value={quiet[end]}
                   onChange={(v) => save({ quiet: { ...quiet, [end]: v } })}
                   options={[...new Set([...HOURS, quiet[end]])]
-                    .sort()
+                    .sort(byText)
                     .map((h) => ({ value: h, label: h }))}
                   testId={`quiet-${end}`}
                 />

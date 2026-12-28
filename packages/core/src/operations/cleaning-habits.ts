@@ -1,3 +1,4 @@
+import { byText } from "../shared/order.js";
 import type { GuestsThere } from "./repairs.js";
 
 /**
@@ -76,12 +77,12 @@ export function cleanWindow(
   const out = stays
     .filter((s) => s.departureDate === date)
     .map((s) => s.checkOut)
-    .sort()
+    .sort(byText)
     .at(-1);
   const next = stays
     .filter((s) => s.arrivalDate === date)
     .map((s) => s.checkIn)
-    .sort()[0];
+    .sort(byText)[0];
   const from = out ?? (next !== undefined && next <= "12:00" ? "08:00" : MIDDAY.from);
   const ends = [
     next === undefined ? MIDDAY.to : earlier(next, BEFORE_ARRIVAL_MINUTES),

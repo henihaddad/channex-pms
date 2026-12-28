@@ -1,0 +1,6 @@
+# Findings that are no secrets. One fingerprint a line: <commit>:<file>:<rule>:<line>.
+# The worked example of RFC 8291 (Web Push), section 5: keys and secrets published there so that
+# everybody can check their own encryption against them. No browser and no server of ours uses them.
+abb5fc05e573086b590e040941814ff040510695:packages/core/src/notify/push.test.ts:generic-api-key:7
+abb5fc05e573086b590e040941814ff040510695:packages/runtime/src/push.test.ts:generic-api-key:10
+abb5fc05e573086b590e040941814ff040510695:packages/runtime/src/push.test.ts:generic-api-key:16

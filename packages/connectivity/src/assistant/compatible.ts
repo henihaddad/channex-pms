@@ -5,6 +5,7 @@ import type {
   AssistantPort,
   AssistantRequest,
 } from "@pms/core";
+import { withoutEnding } from "@pms/core";
 
 /**
  * A model on the operator's own machine, behind the chat interface most local servers speak
@@ -19,7 +20,7 @@ export class CompatibleAssistant implements AssistantPort {
     private readonly fetcher: typeof fetch = fetch,
     private readonly timeoutMs = 120_000,
   ) {
-    this.base = baseUrl.replace(/\/+$/u, "");
+    this.base = withoutEnding(baseUrl, "/");
   }
 
   async models(): ReturnType<AssistantPort["models"]> {

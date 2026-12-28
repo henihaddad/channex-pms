@@ -74,7 +74,7 @@ export class Mask {
   hide(text: string): string {
     let out = text;
     // placeholders of our own shape in somebody's text would be "restored" into something else
-    out = out.replace(TOKEN, (m) => m.replace("[", "(").replace("]", ")"));
+    out = out.replace(TOKEN, (m) => `(${m.slice(1, -1)})`);
     for (const s of this.secrets)
       if (out.includes(s)) out = out.split(s).join(this.token("code", s));
     out = out.replace(EMAIL, (m) => this.token("email", m));

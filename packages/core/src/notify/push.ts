@@ -3,6 +3,7 @@
  * offer it. A browser hands over an address at its maker's push service and two keys; whatever is
  * sent there is encrypted for that browser alone and signed with this installation's own key.
  */
+import { withoutEnding } from "../shared/trim.js";
 
 /** Where to send to, as the browser gave it. */
 export interface PushTarget {
@@ -130,8 +131,8 @@ export function pushTarget(raw: unknown, own?: string): PushTarget | null {
   if (typeof keys !== "object" || keys === null) return null;
   const { p256dh, auth } = keys as { p256dh?: unknown; auth?: unknown };
   if (typeof p256dh !== "string" || typeof auth !== "string") return null;
-  const k = p256dh.replace(/=+$/, "");
-  const a = auth.replace(/=+$/, "");
+  const k = withoutEnding(p256dh, "=");
+  const a = withoutEnding(auth, "=");
   if (bytesIn(k) !== 65 || bytesIn(a) !== 16) return null;
   let url: URL;
   try {

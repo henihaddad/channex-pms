@@ -436,7 +436,7 @@ describe("writeMail", () => {
           );
           expect(m.subject).not.toMatch(/[\r\n]/);
           expect(m.fromName).not.toMatch(/[\r\n]/);
-          expect(m.html).not.toMatch(/<script|<img src=x|onerror=alert\(1\)>/);
+          expect(m.html).not.toMatch(/<script|<img src=x|onerror=alert\(1\)>/i);
           expect(m.html).not.toMatch(/(href|src)="(?!https?:)/);
           expect(m.replyTo === null || /^[^\s<>]+@[^\s<>]+$/.test(m.replyTo)).toBe(true);
         },

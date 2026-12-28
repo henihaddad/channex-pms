@@ -1,3 +1,4 @@
+import { byText } from "@pms/core";
 import { withIdMap } from "@pms/connectivity";
 import { asSystem, DrizzlePropertyRepository, rawRows, sql } from "@pms/db";
 import { processBookings } from "@pms/jobs";
@@ -36,7 +37,7 @@ export const POST = publicRoute("test_hook", async (req) => {
           where p.id = ${body.propertyId} order by rt.id, rp.id limit 1`,
     ),
   );
-  const dates = Object.keys(body.nights).sort();
+  const dates = Object.keys(body.nights).sort(byText);
   if (!at?.property || dates.length === 0) throw notFound();
   const last = new Date(`${dates.at(-1)!}T00:00:00Z`);
   last.setUTCDate(last.getUTCDate() + 1);

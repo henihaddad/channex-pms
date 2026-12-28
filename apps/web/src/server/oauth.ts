@@ -21,6 +21,7 @@ import {
   oauthSecret,
   validateClientMetadata,
   type OAuthErrorCode,
+  withoutEnding,
 } from "@pms/core";
 import {
   DrizzleOAuthGrantRepository,
@@ -41,7 +42,7 @@ import { clientIp } from "./session";
 
 /** Every URL a client discovers, from `NEXT_PUBLIC_APP_URL` (the issuer). */
 export async function oauthUrls() {
-  const base = (await container()).config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+  const base = withoutEnding((await container()).config.NEXT_PUBLIC_APP_URL, "/");
   return {
     issuer: base,
     resource: mcpResource(base),

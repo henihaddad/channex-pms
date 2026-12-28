@@ -1,3 +1,4 @@
+import { byText } from "../../shared/order.js";
 import { LocalDate } from "../../shared/local-date.js";
 import type { PriceRounding } from "../defaults.js";
 import type { DemandModel } from "./demand.js";
@@ -67,7 +68,7 @@ export interface ReplayResult {
 const EMPTY_DAYS_BEFORE = 3;
 
 export function replay(i: ReplayInput): ReplayResult {
-  const dates = [...i.stays.map((s) => s.date), ...i.empty.map((e) => e.date)].sort();
+  const dates = [...i.stays.map((s) => s.date), ...i.empty.map((e) => e.date)].sort(byText);
   const out: ReplayResult = {
     soldNights: i.stays.length,
     emptyNights: i.empty.length,

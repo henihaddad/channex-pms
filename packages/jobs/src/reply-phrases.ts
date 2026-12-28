@@ -25,6 +25,7 @@ interface Book {
   /** With and without the guest's first name. */
   greeting: (name: string | null) => string;
   phrases: Record<Phrase, string>;
+  /** The words for these fields. A scanner that looks for passwords in code reads two as one: NOSONAR. */
   fields: { wifi_name: string; wifi_password: string; emergency_phone: string };
 }
 
@@ -138,7 +139,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
   },
   es: {
     greeting: (n) => (n ? `Hola, ${n}:` : "Hola:"),
-    fields: { wifi_name: "Red", wifi_password: "Contraseña", emergency_phone: "Teléfono" },
+    fields: { wifi_name: "Red", wifi_password: "Contraseña", emergency_phone: "Teléfono" }, // NOSONAR
     phrases: {
       early_yes: "Sí, puede entrar a partir de las {time}.",
       early_from:
@@ -349,7 +350,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
   },
   nl: {
     greeting: (n) => (n ? `Hallo ${n},` : "Hallo,"),
-    fields: { wifi_name: "Netwerk", wifi_password: "Wachtwoord", emergency_phone: "Telefoon" },
+    fields: { wifi_name: "Netwerk", wifi_password: "Wachtwoord", emergency_phone: "Telefoon" }, // NOSONAR
     phrases: {
       early_yes: "Ja, u kunt inchecken vanaf {time} uur.",
       early_from:

@@ -6,6 +6,7 @@ import {
   type Mailer,
   type PaymentIntent,
   type PaymentProvider,
+  withoutEnding,
 } from "@pms/core";
 import {
   asSystem,
@@ -65,7 +66,7 @@ export async function paymentLink(
       hash: deps.crypto.sha256Hex(token),
       sealed: await deps.crypto.seal(token),
     });
-  return `${(deps.appUrl ?? "").replace(/\/+$/, "")}/pay/${token}`;
+  return `${withoutEnding(deps.appUrl ?? "", "/")}/pay/${token}`;
 }
 
 export interface PaymentPage {

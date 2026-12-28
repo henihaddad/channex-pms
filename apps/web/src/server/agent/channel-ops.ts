@@ -1,3 +1,4 @@
+import { withoutEnding } from "@pms/core";
 import { z } from "zod";
 import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import { activateConnection, pauseConnection } from "@pms/jobs";
@@ -63,7 +64,7 @@ export const connectAirbnb = op({
       );
     if (i.propertyId && !props.some((p) => p.id === i.propertyId))
       throw new HttpProblem(404, "not_found", "No live property with this id", "Check propertyId");
-    const base = c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+    const base = withoutEnding(c.config.NEXT_PUBLIC_APP_URL, "/");
     const query = i.propertyId ? `?propertyId=${encodeURIComponent(i.propertyId)}` : "";
     const accounts = await airbnbAccounts(ctx);
     return {

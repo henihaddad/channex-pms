@@ -5,6 +5,7 @@ import {
   type DomainEvent,
   type Id,
   type Mailer,
+  withoutEnding,
 } from "@pms/core";
 import {
   asSystem,
@@ -82,7 +83,7 @@ async function accountMail(
   orgId: string,
   n: AccountNotice,
 ): Promise<AccountMail | null> {
-  const page = (path: string): string => `${(deps.appUrl ?? "").replace(/\/+$/, "")}${path}`;
+  const page = (path: string): string => `${withoutEnding(deps.appUrl ?? "", "/")}${path}`;
   if (n.template === "owner_statement") {
     const repo = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
     const st = await repo.statement(n.statementId);

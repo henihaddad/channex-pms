@@ -106,7 +106,9 @@ Output the translation and nothing else.`,
 export function plainAnswer(raw: string): string {
   let s = raw.trim();
   s = s.replace(/^```[a-z]*\n([\s\S]*?)\n```$/iu, "$1").trim();
-  s = s.replace(/^<message>\s*([\s\S]*?)\s*<\/message>$/iu, "$1").trim();
+  const tagged = s.toLowerCase();
+  if (tagged.startsWith("<message>") && tagged.endsWith("</message>"))
+    s = s.slice("<message>".length, -"</message>".length).trim();
   const quoted = /^(["“«„])([\s\S]*)(["”»“])$/u.exec(s);
   return quoted && !/["“”«»„]/u.test(quoted[2]!) ? quoted[2]!.trim() : s;
 }

@@ -7,6 +7,8 @@ export { addressLine, type PostalAddress } from "./shared/address.js";
 export { placeName } from "./shared/place-name.js";
 export { amountText } from "./shared/amount-text.js";
 export { frenchSpacing, plainRange } from "./shared/typography.js";
+export { withoutEnding } from "./shared/trim.js";
+export { byText } from "./shared/order.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";

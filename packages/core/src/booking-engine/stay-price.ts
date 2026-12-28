@@ -367,7 +367,9 @@ export function nightsForTotal(
   const guess = Math.max(0, net - bare.feesMinor - bare.extrasMinor);
   return [guess - 1, guess, guess + 1]
     .filter((n) => n >= 0)
-    .reduce((best, n) =>
-      Math.abs(whole(n) - totalMinor) < Math.abs(whole(best) - totalMinor) ? n : best,
+    .reduce(
+      (best, n) =>
+        Math.abs(whole(n) - totalMinor) < Math.abs(whole(best) - totalMinor) ? n : best,
+      guess,
     );
 }
