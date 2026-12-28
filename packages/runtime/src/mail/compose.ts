@@ -1,4 +1,5 @@
-import type { Mailer } from "@pms/core";
+import type { Brief, Mailer } from "@pms/core";
+import { briefContent } from "./brief.js";
 import { CLEANER, type CleanerCopy, type CleanerNotice } from "./cleaner-copy.js";
 import { GUEST, TEAM, type GuestCopy, type TeamCopy } from "./copy.js";
 import { toHtml, toText, type MailContent } from "./layout.js";
@@ -278,11 +279,18 @@ export function renderMail(mail: Mail, appUrl: string): RenderedMail {
   const forCleaner = mail.template === "cleaner_notice";
   const used = forGuest || forCleaner ? guest : team;
   const values = readable(mail.params, used, forGuest);
-  const content = forGuest
-    ? guestContent(mail, GUEST[guest], values)
-    : forCleaner
-      ? cleanerContent(mail, CLEANER[guest], values)
-      : teamContent(mail, TEAM[team], values, appUrl);
+  const content =
+    mail.template === "morning_brief"
+      ? briefContent(
+          JSON.parse(mail.params.brief ?? "") as Brief,
+          team,
+          (path) => `${appUrl}${path}`,
+        )
+      : forGuest
+        ? guestContent(mail, GUEST[guest], values)
+        : forCleaner
+          ? cleanerContent(mail, CLEANER[guest], values)
+          : teamContent(mail, TEAM[team], values, appUrl);
   const c = content ?? {
     subject: mail.template.replace(/_/g, " "),
     heading: mail.template.replace(/_/g, " "),

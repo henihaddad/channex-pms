@@ -1,5 +1,4 @@
 import {
-  dayIn,
   Money,
   quoteStanding,
   rankOtherListings,
@@ -25,6 +24,7 @@ import {
   extendQuote,
   offerView,
   quoteHandedOver,
+  quotesOnTheirLastDay,
   quoteUrl,
   saveQuote,
   sendQuote,
@@ -368,10 +368,9 @@ export async function quoteLines(
 
 /** Quotes nobody answered whose last day this is, where the listing is: the last chance to ask. */
 export async function quotesEndingToday(ctx: ActorCtx): Promise<QuoteLine[]> {
-  const nowIso = (await engineDeps()).clock.now().toString();
-  return (await quoteLines(ctx, { openOnly: true })).filter(
-    (q) => q.standing === "open" && dayIn(q.validUntil, q.timezone) === dayIn(nowIso, q.timezone),
-  );
+  const deps = await engineDeps();
+  const nowIso = deps.clock.now().toString();
+  return (await quotesOnTheirLastDay(deps, ctx.tx, ctx.orgId)).map((r) => lineOf(r, nowIso));
 }
 
 export interface QuoteView {

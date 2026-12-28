@@ -21,6 +21,7 @@ import {
   signed,
   stay,
 } from "@/lib/format";
+import { loadCleansForNobody } from "./brief/brief.actions";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
 import { OpportunityCards } from "./opportunities/opportunity-cards";
@@ -170,9 +171,10 @@ export default async function TodayPage({
 
   const arrivals = await guard(() => listReservations({ view: "arrivals_today", limit: 8 }));
   const since = shiftDays(d.today, -1);
-  const [atRisk, quotes, booked, modified, worth, messages, topp] = await Promise.all([
+  const [atRisk, quotes, homeless, booked, modified, worth, messages, topp] = await Promise.all([
     guard(() => loadNightsAtRisk()),
     partOf(() => loadQuotesEndingToday()),
+    partOf(() => loadCleansForNobody(d.today)),
     guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
     guard(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
     guard(() => loadWorthDoing()),
@@ -294,6 +296,16 @@ export default async function TodayPage({
           })
         : "",
       href: "/operations",
+      cta: tt("need.cta.changeover"),
+    });
+  if (homeless)
+    needs.push({
+      key: "clean",
+      title: tt("need.clean", { n: homeless.n }),
+      sub: tt(homeless.date === d.today ? "need.cleanToday" : "need.cleanTomorrow", {
+        property: homeless.home,
+      }),
+      href: homeless.n === 1 ? `/operations/cleans/${homeless.taskId}` : "/operations",
       cta: tt("need.cta.changeover"),
     });
   if (q.unassignedArrivals > 0 && det.unassigned)

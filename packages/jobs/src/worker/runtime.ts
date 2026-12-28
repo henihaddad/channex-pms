@@ -24,6 +24,7 @@ import {
 } from "../analytics.js";
 import { overduePushes } from "../ari-events.js";
 import { orgsWithAutopilot, runAutopilot } from "../autopilot.js";
+import { sendBriefs } from "../brief.js";
 import { forgetAnswers } from "../check-in.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { followBill } from "../instalments.js";
@@ -534,6 +535,11 @@ export async function runSystemJob(
     case "ops.replan_nightly":
       await replanEveryHome(d.ops);
       return;
+    case "brief.morning": {
+      const r = await sendBriefs({ db, clock: w.clock, crypto: w.crypto, log });
+      if (r.sent + r.quiet > 0) log.info(r, "brief.morning.run");
+      return;
+    }
     case "ops.tomorrow": {
       const told = await tellOfTomorrow({ db, clock: w.clock, crypto: w.crypto, log });
       if (told > 0) log.info({ told }, "ops.tomorrow.run");
@@ -771,6 +777,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "ops.replan_nightly", pattern: "50 3 * * *" },
   // CLN-3: it is evening somewhere every hour; who cleans tomorrow hears it once
   { name: "ops.tomorrow", pattern: "20 * * * *" },
+  // DAY-2: every quarter of an hour, because some clocks are half an hour or three quarters off
+  { name: "brief.morning", every: 900_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },
   { name: "statements.sweep", pattern: "0 4 * * *" },

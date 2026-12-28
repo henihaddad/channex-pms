@@ -408,7 +408,10 @@
         "quoteMore": "{n} devis expirent aujourd'hui",
         "quoteOpened": "{home}, {dates}. Le devis a été ouvert, mais reste sans réponse.",
         "quoteNotOpened": "{home}, {dates}. Le devis n'a pas encore été ouvert.",
-        "quoteMoreSub": "Le premier concerne {home}, {dates}"
+        "quoteMoreSub": "Le premier concerne {home}, {dates}",
+        "clean": "{n, plural, one {Un ménage que personne ne fait} other {# ménages que personne ne fait}}",
+        "cleanToday": "{property} · aujourd’hui",
+        "cleanTomorrow": "{property} · demain"
       },
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
       "from": "dès {time}",
@@ -7454,5 +7457,32 @@
     "older": "Les modifications plus anciennes ne sont pas affichées.",
     "outside": "Le calendrier ne va pas jusqu’à cette nuit.",
     "to": "à"
+  },
+  "brief": {
+    "title": "Le point du matin",
+    "lead": "Un e-mail par jour : ce qui vous attend, qui arrive et qui part, les ménages et les nouveautés. Il ne nomme jamais un voyageur et, les jours calmes, il ne vient pas.",
+    "when": "Quand il arrive",
+    "next": "Le prochain arrive le {day} à {time}, à l’adresse {email}.",
+    "nextToday": "Le prochain arrive aujourd’hui à {time}, à l’adresse {email}.",
+    "soon": "Celui d’aujourd’hui arrive d’ici un quart d’heure, à l’adresse {email}.",
+    "off": "Il est arrêté. Une fois lancé, il part à l’adresse {email}.",
+    "hour": "Heure",
+    "clock": "À l’heure de",
+    "days": "Jours",
+    "noDays": "Choisissez au moins un jour.",
+    "start": "Commencer l’envoi",
+    "save": "Enregistrer",
+    "stop": "Arrêter l’envoi",
+    "isOn": "C’est enregistré.",
+    "isOff": "Le point du matin est arrêté.",
+    "todays": "Ce qu’il dirait maintenant",
+    "sendNow": "Me l’envoyer maintenant",
+    "sending": "Envoi…",
+    "sentTo": "En route vers {email}.",
+    "quietNow": "Il n’y a rien à dire pour l’instant : rien n’a été envoyé.",
+    "quiet": {
+      "title": "Une journée calme",
+      "body": "Personne n’arrive ni ne part, rien de nouveau et rien ne vous attend. Un jour comme celui-ci, aucun e-mail n’est envoyé."
+    }
   }
 }

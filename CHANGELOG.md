@@ -263,6 +263,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Morning brief** (personas: the owner-operator, the property manager and the operations coordinator,
+  spec 02 and 11 §11.2a): one e-mail a day with what waits for you, who comes and goes, the cleaning, the
+  new bookings and what was done without you, at the hour and on the days each person chooses, in their
+  language. It comes only when there is something to say, shows only what its reader may see in the
+  console, and never names a guest. *Today → Morning brief* shows this morning's before you start
+  it. The Today page also lists cleans of today and tomorrow that nobody is down for.
+
 - **Price history on the calendar** (spec 06 CAL-8; personas: the revenue manager, and the
   owner-operator who wonders why a price moved). For every night: who or what changed it, when, what
   it was and what it became, whether the channels have the price it holds now, the last prices as a

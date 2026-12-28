@@ -1,6 +1,6 @@
 # 11 — Dashboards & Analytics
 
-**Status:** `accepted` — implemented in M6 (v0.5, 2026-09-02); see §11.7 for what shipped and what is deferred. Revised 2026-08-21: owner-facing KPIs and statement reconciliation included.
+**Status:** `accepted` — implemented in M6 (v0.5, 2026-09-02); see §11.7 for what shipped and what is deferred. Revised 2026-08-21: owner-facing KPIs and statement reconciliation included. Revised 2026-12-28: the morning brief (§11.2a).
 
 Two rules keep this module honest:
 
@@ -89,6 +89,49 @@ noise.
 
 ### `platform_operator` — "Is the platform healthy?"
 See [12](./12-platform-admin-and-billing.md).
+
+### 11.2a The morning brief
+
+*Personas: `org_owner` who runs their homes alone, `property_manager`, `ops_coordinator`: whoever
+looks at the day on a phone before they open a console.*
+
+One e-mail a day with what waits for a person, who comes and goes, the cleaning, what was booked and
+cancelled, and what the product did without them. Everybody who can open Today can have one, at
+*Today → Morning brief*; nobody gets it before they asked for it.
+
+- **DAY-1 The mail and the page say the same.** The things that need somebody are the rows of the
+  Today page: double bookings, bookings without a room, guests waiting for an answer, quotes that end
+  today, cleans of today and tomorrow that nobody is down for, arrivals without a unit, stays to
+  report to an authority, failed payouts, statements to review, nights a channel refused, calendars
+  that cannot be read. They come from the same queries, and each one is a link to where it is
+  solved. A list shows eight rows and says how many more there are.
+- **DAY-2 At the reader's hour.** The hour (05:00 to 11:00) and the days are read on the reader's own
+  clock, which the page takes from their browser, and move with summer time. A worker that was down
+  at the hour still sends it up to four hours late, never twice for one day (`morning_brief.made_for`
+  is claimed in the transaction that queues the mail), and one that waited six hours in a queue is not
+  sent any more.
+- **DAY-3 Nothing on a quiet day.** Nobody arrives or leaves, nothing to clean, nothing new, nothing
+  that waits: no mail. A mail that comes every day with nothing in it is soon not opened on the day
+  it matters. What the product did by itself is no reason to write.
+- **DAY-4 No more than the console shows.** The reader's grants are evaluated again every morning:
+  amounts only with `folio:read`, the inbox only with `message:read`, and so on, and nothing at all
+  for somebody who left the team. A mail lies in an inbox that others may see, so it names homes,
+  hours and channels and never a guest.
+- **DAY-5 "New" means since the last one.** Bookings and cancellations count from the last brief, at
+  most a week back, so that a brief on weekdays only tells on Monday what the weekend brought.
+- **DAY-6 See it first.** The page shows this morning's mail exactly as it would arrive, says when
+  the next one comes, and sends one on request.
+- **DAY-7 Cleans without anybody** are listed only where the team gives cleans to people (one was
+  given in the last sixty days). Somebody who cleans their own homes is not asked every morning who
+  does it. A check-in form counts as unfinished only when the guest was asked for it or their door
+  code waits for it.
+
+Core decides whose morning it is and whether the day is quiet (`packages/core/src/brief`), the job
+`brief.morning` runs every quarter of an hour and collects the facts (`briefFor` in `@pms/jobs`), and
+the mail goes out like any other notice ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails))
+in English, French or Arabic (`packages/runtime/src/mail/brief.ts`).
+
+*Not in this version:* a brief for one property or group, and any channel other than e-mail.
 
 ### 11.2b The Reports overview
 

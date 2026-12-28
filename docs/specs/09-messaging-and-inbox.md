@@ -536,6 +536,8 @@ be read ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-t
   button to the place in the console where they can act. A worker that was away for more than two days
   does not send what it finds out about late. A notice carries property names, dates and
   times, and the guest's sentence for a reported problem; never a guest's contact details.
+- The morning brief ([11 §11.2a](./11-dashboards-and-analytics.md#112a-the-morning-brief)) goes the
+  same way (`notify.morning_brief`), only to who asked for it, and is dropped after six hours.
 - **Mails to cleaners without an account** ([08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account))
   come from the host's name, in the cleaner's language (English, French, Spanish, Portuguese,
   Arabic), and their button opens the cleaner's own page. Who has no address gets no mail and sees

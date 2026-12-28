@@ -59,6 +59,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tcp,
     tdb,
     tq,
+    tbrief,
     tauth,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
@@ -86,6 +87,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("channelPrices"),
     getTranslations("doubleBookings"),
     getTranslations("quotes"),
+    getTranslations("brief"),
     getTranslations("auth"),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
@@ -100,7 +102,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const sections: NavSectionDef[] = [
     {
       item: { href: "/", label: t("dashboard") },
-      tabs: [{ href: "/opportunities", label: topp("title") }],
+      tabs: [
+        { href: "/opportunities", label: topp("title") },
+        { href: "/brief", label: tbrief("title") },
+      ],
     },
     {
       item: {

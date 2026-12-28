@@ -323,6 +323,13 @@
       "when": 1798433754727,
       "tag": "0045_price_history",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798436284784,
+      "tag": "0046_morning_brief",
+      "breakpoints": true
     }
   ]
 }

@@ -152,6 +152,8 @@ async function recipients(
 
 /** A worker that was away for longer does not wake people with what they have found out since. */
 const STALE_MS = 2 * 86_400_000;
+/** What was to be done this morning is no news in the evening. */
+const STALE_BRIEF_MS = 6 * 3_600_000;
 
 /**
  * Consumer of `notify.*` (spec 09 §9.12: OPS-3, OPS-4, PORT-2, AP-7): one mail per person, in their
@@ -161,7 +163,9 @@ const STALE_MS = 2 * 86_400_000;
 export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promise<number> {
   const n = event.payload as Partial<Omit<TeamNotice, "dedupeKey">>;
   const kind = n.kind ?? event.type.replace(/^notify\./, "");
-  if (deps.clock.now().epochMilliseconds - Date.parse(event.occurredAt) > STALE_MS) {
+  const brief = kind === "morning_brief";
+  const age = deps.clock.now().epochMilliseconds - Date.parse(event.occurredAt);
+  if (age > (brief ? STALE_BRIEF_MS : STALE_MS)) {
     deps.log.warn({ kind, orgId: event.orgId, occurredAt: event.occurredAt }, "notice.stale");
     return 0;
   }
@@ -201,7 +205,8 @@ export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promi
     const path = person.link ? `/clean/${await deps.crypto.open(person.link)}` : n.path;
     await deps.mailer.send({
       to: person.email,
-      template: host === undefined ? "staff_notice" : "cleaner_notice",
+      // a mail of lists, worded on its own (spec 11 §11.2a)
+      template: brief ? "morning_brief" : host === undefined ? "staff_notice" : "cleaner_notice",
       locale: person.link ? cleanerLanguage(person.locale) : person.locale,
       params: {
         ...(property ? { property } : {}),

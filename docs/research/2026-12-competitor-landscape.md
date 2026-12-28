@@ -95,6 +95,7 @@ what was read · – not offered. "Before" is OTAbridge as it was on 27 December
 | Payment links that follow the balance                          |   –    |     ●      |   ◐    |    ◐     |     ◐      |    ◐     |    ?    |   ◐    |   ◐    |   ?    |
 | Cleaners without an account                                    |   –    |     ●      |   ?    |    ?     |     ●      |    ?     |    ?    |   ?    |   ?    |   ?    |
 | Photos as proof of a clean                                     |   –    |     ●      |   ◐    |    ?     |     ?      |    ?     |    ◐    |   ?    |   ?    |   ?    |
+| One e-mail in the morning with what the day needs              |   –    |     ●      |   ◐    |    ?     |     ◐      |    –     |    ?    |   ?    |   ?    |   ?    |
 | Owner statements and portal                                    |   ●    |     ●      |   ●    |    ●     |     ◐      |    ●     |    ◐    |   ?    |   ◐    |   ◐    |
 | An assistant can work with it (MCP)                            |   ●    |     ●      |   ?    |    ?     |     ●      |    ?     |    ◐    |   ?    |   ?    |   ?    |
 | Prices published                                               |   ●    |     ●      |   –    |    –     |     ●      |    ?     |    ?    |   ●    |   ●    |   ●    |
@@ -117,6 +118,10 @@ Repull is an interface for building such products.
 - **Price history** (spec 06 CAL-8). Who or what changed a night, what it was, whether the channels
   have it, and one press to put it back. OwnerRez has a history with a trend line as well; putting an
   old price back was not found there.
+- **Morning brief** (spec 11 §11.2a). One e-mail with what waits for somebody, who comes and goes, the
+  cleaning and what is new, at the hour and in the language each person chooses, and none on a quiet
+  day. Hospitable's digest lists the arrivals and departures of the week with guests' names, "every day
+  at 8 AM"; Guesty mails reports one builds; OwnerRez users have asked for one since 2023.
 - **Opportunities** (spec 11 §11.8). What to fix today, what each thing is worth, the fix in one
   click and an undo.
 - **Autopilot** (spec 09 §9.11). No model decides: it reads word lists, answers in the host's own
@@ -237,7 +242,8 @@ and remind once.
 - **Repull**: [site](https://repull.dev/), [demo](https://repull-sdk.vercel.app/).
 - **Guesty**: [releases 2026](https://help.guesty.com/hc/en-gb/articles/33113206043165-New-releases-2026)
   (the copy read ends in April),
-  [upselling](https://www.guesty.com/blog/short-term-rental-upselling-the-untapped-potential-of-your-properties/).
+  [upselling](https://www.guesty.com/blog/short-term-rental-upselling-the-untapped-potential-of-your-properties/),
+  [reports by e-mail](https://help.guesty.com/hc/en-gb/articles/9371502512285-Setting-the-frequency-for-the-sending-of-custom-reports).
 - **Rentals United**: [Capterra](https://www.capterra.com/p/139850/Rentals-United/),
   [G2](https://www.g2.com/products/rentals-united/reviews),
   [its blog](https://www.rentalsunited.com/blog/best-channel-manager/).
@@ -255,14 +261,17 @@ and remind once.
   [Opportunity Center](https://community.hospitable.com/hospitable-changelog-3/introducing-the-opportunity-center-and-many-new-integrations-august-7-2026-2104),
   [portal and MCP](https://community.hospitable.com/hospitable-changelog-3/exciting-updates-to-the-guest-portal-and-mcp-functionality-august-14-2026-2140),
   [inbox AI](https://community.hospitable.com/hospitable-changelog-3/more-advanced-settings-for-dynamic-pricing-and-inbox-ai-are-here-january-16-2026-1090),
-  [free plan](https://community.hospitable.com/hospitable-changelog-3/introducing-the-essentials-plan-and-hospitable-mcp-april-3-2026-1434).
+  [free plan](https://community.hospitable.com/hospitable-changelog-3/introducing-the-essentials-plan-and-hospitable-mcp-april-3-2026-1434),
+  [daily digest](https://help.hospitable.com/en/articles/18442256-daily-digest-email).
 - **OwnerRez**: updates of
   [January](https://www.ownerrez.com/blog/january-product-update-rezzy-ai-task-management-wide-releases-template-trigger-library-rate-change-history-more),
   [March](https://www.ownerrez.com/blog/march-product-update-quality-center-expanded-booking-com-channel-integration-pm-owner-dashboard-revenue-payout-filters),
   [April](https://www.ownerrez.com/blog/april-product-update-recurring-triggers-tasks-for-teams-expansion-ask-rezzy-in-app-rental-agreement-guest-form-redesign-more),
   [July](https://www.ownerrez.com/support/articles/update-2026-07-22),
   [August](https://www.ownerrez.com/support/articles/update-2026-08-26) and
-  [September](https://www.ownerrez.com/support/articles/update-2026-09-09).
+  [September](https://www.ownerrez.com/support/articles/update-2026-09-09);
+  [scheduled reports](https://www.ownerrez.com/forums/general-help/scheduled-reports) in its forum (last
+  answer read: August 2025).
 - **Lodgify**: [what's new](https://whatsnew.lodgify.com/),
   [AI CoHost](https://www.lodgify.com/ai-cohost/),
   [all features](https://www.lodgify.com/all-features/?afmc=szg).

@@ -110,6 +110,34 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "loadBrief",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "loadCleansForNobody",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read"
+  },
+  {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "saveBriefAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "sendBriefNowAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
     "file": "src/app/(console)/calendar/calendar.actions.ts",
     "export": "addSeasonAction",
     "kind": "action",

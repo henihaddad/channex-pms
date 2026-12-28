@@ -1,3 +1,19 @@
+/** One thing in a list: what it is, what to know about it, and where it is. */
+export interface MailRow {
+  what: string;
+  more?: string;
+  url?: string;
+  /** A remark, not something to open: no weight and no link. */
+  quiet?: boolean;
+}
+
+export interface MailSection {
+  title: string;
+  rows: readonly MailRow[];
+  /** Where the rest of a long list is. */
+  more?: { label: string; url: string };
+}
+
 /** One mail, already in the reader's language, before it becomes HTML and plain text. */
 export interface MailContent {
   subject: string;
@@ -6,9 +22,13 @@ export interface MailContent {
   paragraphs: string[];
   /** The two or three things people look the mail up for: dates, reference, amount. */
   facts: [label: string, value: string][];
+  /** Lists under a title of their own: the morning brief. */
+  sections?: readonly MailSection[];
   button: { label: string; url: string } | null;
   /** Small print under the button. */
   notes: string[];
+  /** A quiet link at the end: where a mail that comes every day is changed or stopped. */
+  small?: { label: string; url: string };
 }
 
 export interface MailFrame {
@@ -37,8 +57,17 @@ const lines = (s: string): string => escapeHtml(s).replace(/\r?\n/g, "<br>");
 export function toText(c: MailContent): string {
   const parts = [c.heading, ...c.paragraphs];
   if (c.facts.length) parts.push(c.facts.map(([k, v]) => `${k}: ${v}`).join("\n"));
+  for (const s of c.sections ?? [])
+    parts.push(
+      [
+        s.title.toUpperCase(),
+        ...s.rows.flatMap((r) => [`- ${r.what}`, ...(r.more ? [`  ${r.more}`] : [])]),
+        ...(s.more ? [`  ${s.more.label}: ${s.more.url}`] : []),
+      ].join("\n"),
+    );
   if (c.button) parts.push(`${c.button.label}:\n${c.button.url}`);
   parts.push(...c.notes);
+  if (c.small) parts.push(`${c.small.label}: ${c.small.url}`);
   return parts.filter((p) => p !== "").join("\n\n");
 }
 
@@ -59,6 +88,34 @@ export function toHtml(c: MailContent, f: MailFrame): string {
         `<tr><td style="padding:10px 0;border-top:1px solid #e3e8e6;font-family:${FONT};font-size:14px;color:#5c6b66;text-align:${start}">${escapeHtml(k)}</td>` +
         `<td style="padding:10px 0;border-top:1px solid #e3e8e6;font-family:${FONT};font-size:14px;font-weight:600;color:#14211d;text-align:${end}"><bdi>${escapeHtml(v)}</bdi></td></tr>`,
     )
+    .join("");
+  const link = (label: string, to: string | undefined, style: string): string => {
+    const at = to === undefined ? null : safeUrl(to);
+    return at === null
+      ? escapeHtml(label)
+      : `<a href="${escapeHtml(at)}" style="${style}">${escapeHtml(label)}</a>`;
+  };
+  const sections = (c.sections ?? [])
+    .map((s) => {
+      const rows = s.rows
+        .map(
+          (r) =>
+            `<tr><td style="padding:10px 0;border-top:1px solid #e3e8e6;font-family:${FONT};text-align:${start}">` +
+            `<div style="font-size:15px;line-height:1.4;color:#14211d;${r.quiet ? "" : "font-weight:600"}">${link(r.what, r.quiet ? undefined : r.url, "color:#14211d;text-decoration:none")}</div>` +
+            (r.more
+              ? `<div style="font-size:13px;line-height:1.5;color:#5c6b66">${escapeHtml(r.more)}</div>`
+              : "") +
+            `</td></tr>`,
+        )
+        .join("");
+      const more = s.more
+        ? `<tr><td style="padding:8px 0;border-top:1px solid #e3e8e6;font-family:${FONT};font-size:13px;text-align:${start}">${link(s.more.label, s.more.url, "color:#0f766e;font-weight:600")}</td></tr>`
+        : "";
+      return (
+        `<h2 style="margin:20px 0 6px;font-family:${FONT};font-size:13px;line-height:1.4;font-weight:700;color:#0f766e">${escapeHtml(s.title)}</h2>` +
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #e3e8e6">${rows}${more}</table>`
+      );
+    })
     .join("");
   const url = c.button ? safeUrl(c.button.url) : null;
   const button =
@@ -86,9 +143,17 @@ export function toHtml(c: MailContent, f: MailFrame): string {
     facts
       ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;border-bottom:1px solid #e3e8e6">${facts}</table>`
       : "",
+    sections ? `<div style="margin:0 0 24px">${sections}</div>` : "",
     button,
     ...c.notes.map((t) => p(lines(t), "font-size:13px;line-height:1.5;color:#5c6b66")),
-    hint,
+    c.small
+      ? p(
+          link(c.small.label, c.small.url, "color:#0f766e"),
+          "font-size:13px;line-height:1.5;color:#5c6b66",
+        )
+      : "",
+    // a mail of links does not spell one of them out
+    sections ? "" : hint,
     `</td></tr></table></td></tr></table></body></html>`,
   ].join("");
 }

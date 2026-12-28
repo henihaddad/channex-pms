@@ -49,6 +49,7 @@ export {
   type OpsDeps,
 } from "./operations.js";
 export { recomputeAvailability } from "./availability.js";
+export { briefFor, newSince, queueBrief, sendBriefs, type BriefDeps } from "./brief.js";
 export { orgsWithAutopilot, runAutopilot, FRESH_HOURS, type AutopilotRun } from "./autopilot.js";
 export { autopilotPhrases } from "./autopilot-phrases.js";
 export {
@@ -233,6 +234,7 @@ export {
   offerView,
   quoteHandedOver,
   quoteUrl,
+  quotesOnTheirLastDay,
   remindOfQuotes,
   saveQuote,
   sendQuote,

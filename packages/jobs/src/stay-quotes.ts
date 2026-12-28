@@ -1,4 +1,5 @@
 import {
+  dayIn,
   directDiscountMinor,
   goodUntil,
   guaranteeFor,
@@ -639,6 +640,22 @@ export async function deliverQuote(deps: StayQuoteJobDeps, event: DomainEvent): 
 }
 
 // ---- jobs ----------------------------------------------------------------------------------------------
+
+/** Quotes nobody answered whose last day this is, where the listing is: the last chance to ask. */
+export async function quotesOnTheirLastDay(
+  deps: Pick<StayQuoteDeps, "clock" | "crypto">,
+  tx: Tx,
+  orgId: string,
+): Promise<StayQuoteRow[]> {
+  const nowIso = deps.clock.now().toString();
+  return (
+    await new DrizzleStayQuoteRepository(tx, orgId, deps.crypto).list(nowIso, { openOnly: true })
+  ).filter(
+    (q) =>
+      quoteStanding(q, q.free, nowIso) === "open" &&
+      dayIn(q.validUntil, q.timezone) === dayIn(nowIso, q.timezone),
+  );
+}
 
 /** quotes.remind: one reminder in the last day, by day where the guest is going (spec 10 §10.5b). */
 export async function remindOfQuotes(deps: StayQuoteJobDeps): Promise<number> {

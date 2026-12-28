@@ -408,7 +408,10 @@
         "quoteMore": "{n} quotes end today",
         "quoteOpened": "{home}, {dates}. They opened it, but have not answered.",
         "quoteNotOpened": "{home}, {dates}. They have not opened it yet.",
-        "quoteMoreSub": "The first is for {home}, {dates}"
+        "quoteMoreSub": "The first is for {home}, {dates}",
+        "clean": "{n, plural, one {A clean with nobody to do it} other {# cleans with nobody to do them}}",
+        "cleanToday": "{property} · today",
+        "cleanTomorrow": "{property} · tomorrow"
       },
       "adults": "{n, plural, one {# adult} other {# adults}}",
       "from": "from {time}",
@@ -7454,5 +7457,32 @@
     "older": "Older changes are not listed.",
     "outside": "The calendar does not reach this night.",
     "to": "to"
+  },
+  "brief": {
+    "title": "Morning brief",
+    "lead": "One e-mail a day: what waits for you, who comes and goes, the cleaning, and what is new. It never names a guest, and on a quiet day it doesn’t come.",
+    "when": "When it comes",
+    "next": "The next one comes on {day} at {time}, to {email}.",
+    "nextToday": "The next one comes today at {time}, to {email}.",
+    "soon": "Today’s comes within a quarter of an hour, to {email}.",
+    "off": "It is off. Once you start it, it goes to {email}.",
+    "hour": "Hour",
+    "clock": "On the clock of",
+    "days": "Days",
+    "noDays": "Choose at least one day.",
+    "start": "Start sending it",
+    "save": "Save changes",
+    "stop": "Stop sending it",
+    "isOn": "Saved.",
+    "isOff": "The morning brief is off.",
+    "todays": "What it would say now",
+    "sendNow": "Send it to me now",
+    "sending": "Sending…",
+    "sentTo": "On its way to {email}.",
+    "quietNow": "There is nothing to tell right now, so nothing was sent.",
+    "quiet": {
+      "title": "A quiet day",
+      "body": "Nobody comes or goes, nothing is new and nothing waits for you. On a day like this no e-mail is sent."
+    }
   }
 }
