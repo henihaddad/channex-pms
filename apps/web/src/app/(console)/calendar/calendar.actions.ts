@@ -22,6 +22,7 @@ import {
   type GridStay,
 } from "@pms/db";
 import { container } from "@/server/container";
+import { nightHistory, putBack, type NightHistory } from "@/server/price-history";
 import { withPermission } from "@/server/with-permission";
 
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -68,6 +69,37 @@ export const saveNightNotesAction = withPermission<[z.infer<typeof notesInput>],
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
   },
   async (ctx, i) => saveNightNotes(ctx.tx, i.propertyId, i.notes),
+);
+
+const nightInput = z.object({
+  propertyId: z.string().uuid(),
+  ratePlanId: z.string().uuid(),
+  night: iso,
+});
+const putBackInput = nightInput.extend({
+  changeId: z.string().uuid(),
+  version: z.number().int(),
+});
+const ofProperty = (i: { propertyId: string }) => ({
+  kind: "property" as const,
+  id: i.propertyId,
+});
+
+/** Who or what changed a night, and what it was before (CAL-8). */
+export const nightHistoryAction = withPermission<[z.infer<typeof nightInput>], NightHistory>(
+  "ari:read",
+  { scope: "property", schema: nightInput, resolveScope: ofProperty, audit: false },
+  (ctx, i) => nightHistory(ctx, i),
+);
+
+/** One night as it was before one of its changes; an ordinary edit, sent and undoable. */
+export const putBackAction = withPermission<
+  [z.infer<typeof putBackInput>],
+  Awaited<ReturnType<typeof putBack>>
+>(
+  "ari:update_rate",
+  { scope: "property", schema: putBackInput, resolveScope: ofProperty, subject: ofProperty },
+  (ctx, i) => putBack(ctx, i),
 );
 
 const propertyScope = {

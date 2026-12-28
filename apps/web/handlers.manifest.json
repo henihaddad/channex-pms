@@ -126,6 +126,22 @@
   },
   {
     "file": "src/app/(console)/calendar/calendar.actions.ts",
+    "export": "nightHistoryAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:read",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/calendar/calendar.actions.ts",
+    "export": "putBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/calendar/calendar.actions.ts",
     "export": "removeSeasonAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -2633,8 +2649,7 @@
     "export": "GET",
     "kind": "route",
     "wrapper": "withPermission.route",
-    "permission": "audit:read",
-    "scope": "organization"
+    "permission": "ari:read"
   },
   {
     "file": "src/app/api/v1/ari/min-stay/route.ts",

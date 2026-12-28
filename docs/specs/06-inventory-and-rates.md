@@ -1,6 +1,6 @@
 # 06 — Inventory, Rates & the Calendar
 
-**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Smart pricing (§6.5), prices on each channel (§6.6a), calendar links (§6.7a) and combined listings (§6.7b) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists) and the rest of the promotions (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
+**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Smart pricing (§6.5), prices on each channel (§6.6a), calendar links (§6.7a), combined listings (§6.7b) and the price history (CAL-8) shipped in December 2026. Not yet built: presence avatars (CAL-6) and the rest of the promotions (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
 
 **Primary personas:** `revenue_manager`, `property_manager`, `portfolio_manager`.
 
@@ -87,9 +87,9 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   these listings, or every listing on screen). One "Save N nights" press writes only what was
   touched, as one undo entry; "More settings" keeps check-out closure and a percentage change
   that previews before it applies (BULK-1). No dialogs. A right-click on a night opens the same
-  verbs as a menu (set price, block, open, minimum stay, private note, new reservation or new
-  quote on these dates, copy price, paste to selection), and one key each does the same: `P`,
-  `B`, `O`, `M`, `N`, `R`, `Q`, `⌘C`, `⌘V`; `T` jumps to tonight; with no night focused `←`/`→`
+  verbs as a menu (set price, block, open, minimum stay, private note, price history, new
+  reservation or new quote on these dates, copy price, paste to selection), and one key each does
+  the same: `P`, `B`, `O`, `M`, `N`, `H`, `R`, `Q`, `⌘C`, `⌘V`; `T` jumps to tonight; with no night focused `←`/`→`
   move the strip a week, `1`–`4` pick 14/30/60/90 nights and `Y` opens the year. These keys act only
   while the strip has focus, never from the window (WCAG 2.1.4); `↓` enters the strip on
   tonight, `Shift+F10` or the menu key opens the menu with its first verb focused, and a click
@@ -124,8 +124,24 @@ grouped by `PropertyGroup`, filterable, and virtualised.
 - **CAL-7** Performance targets: first paint < 1 s for 30 days × 40 rows;
   scroll and edit at 60 fps; virtualised rows and columns; the 90-day, 200-listing
   portfolio view must not exceed a 2 s load.
-- **CAL-8** Every cell exposes a history popover: value, actor, surface, timestamp,
-  and the sync result — sourced from the audit log.
+- **CAL-8** Every night has a **price history** (personas: the revenue manager, and the
+  owner-operator who wonders why a price moved): who or what changed it, when, what it was and
+  what it became, whether the channels have the price it holds now, and one press to put an old
+  price back. It opens from the panel, the menu, the key `H` and the phone's sheet.
+  - It has a record of its own, `rate_change`, written where every price is written
+    (`applyRateCells`): by hand, in bulk, by undo, put-back, smart pricing, an opportunity, a price
+    import, the import of an Airbnb listing, and for the plans that follow another. The audit log
+    names the action, not the nights, so it cannot answer. One write is one row a plan with the
+    nights that really changed; a rule nobody set and a rule that says nothing are the same, so
+    writing one for the other is no change. Changes made before the record existed show only the
+    last one, with its author.
+  - Putting back is an ordinary edit of that night: it is sent, recorded, undone with ⌘Z, and it
+    counts as a price typed by hand, which smart pricing leaves alone (the panel says so). It is
+    not offered for nights gone by, for a plan that follows another (its prices are changed at the
+    plan it follows), or when the night already says the same.
+  - An owner who may see the prices of their own home sees what changed, not which member of the
+    team did it.
+  - Changes are kept for thirteen months ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)).
 - **CAL-9** Mobile: a phone opens one listing's month, not the strip: a tile per night with
   its price ("€80"), booked nights dark, the selection teal. Tap a night and tap or swipe to
   another to select the nights between; a bottom sheet sets price, Open/Block, minimum stay
@@ -178,6 +194,12 @@ Full coverage of what Channex accepts: `min_stay`, `min_stay_arrival`,
 `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`,
 `stop_sell`. Read-only fields (`availability_offset`, `max_availability`) are
 displayed but never editable.
+
+**Taking a rule away is a value, not a blank.** Channex refuses an empty value and reads a maximum
+stay of 0 as no maximum, so a cleared rule is stored and sent as what it means: minimum stay 1,
+maximum stay 0, not closed. A cleared minimum for arriving or for staying through follows the
+minimum stay again. A night that merely forgot its rule would keep it on every channel. The panel,
+the bulk update, the undo and the API (`null` clears) all go through the same place.
 
 Plus native **availability rules** mirroring the Channex collection: keep-N-back,
 cut-off days, release windows. Each rule has a plain-language summary

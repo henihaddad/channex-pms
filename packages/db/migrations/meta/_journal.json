@@ -316,6 +316,13 @@
       "when": 1798428131723,
       "tag": "0044_cleaning_links",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798433754727,
+      "tag": "0045_price_history",
+      "breakpoints": true
     }
   ]
 }

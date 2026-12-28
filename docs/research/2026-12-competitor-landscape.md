@@ -79,6 +79,7 @@ what was read · – not offered. "Before" is OTAbridge as it was on 27 December
 | -------------------------------------------------------------- | :----: | :--------: | :----: | :------: | :--------: | :------: | :-----: | :----: | :----: | :----: |
 | Prices that move by themselves                                 |   ◐    |     ●      |   ●    |    ●     |     ●      |    ?     |    ◐    |   ◐    |   ●    |   ?    |
 | The sum behind every price on the page                         |   –    |     ●      |   ?    |    ?     |     ?      |    ?     |    ?    |   ?    |   ?    |   ?    |
+| Who or what changed a price, and one press to put it back      |   –    |     ●      |   ?    |    ?     |     ?      |    ◐     |    ?    |   ?    |   ?    |   ?    |
 | Finds lost money and proposes the fix                          |   –    |     ●      |   ◐    |    ●     |     ●      |    ◐     |    ◐    |   ?    |   ?    |   ?    |
 | The fix in one click, and an undo                              |   –    |     ●      |   ?    |    ◐     |     ?      |    ?     |    ◐    |   ?    |   ?    |   ?    |
 | Answers guests by itself                                       |   –    |     ●      |   ◐    |    ●     |     ◐      |    ◐     |    ◐    |   ?    |   ?    |   ◐    |
@@ -113,6 +114,9 @@ Repull is an interface for building such products.
   last-minute discount, orphan nights, weekends, seasons, occupancy, a floor. Of several discounts
   only the largest counts, as in PriceLabs. The sum of every night stands on the page, and it starts
   by suggesting, not by changing.
+- **Price history** (spec 06 CAL-8). Who or what changed a night, what it was, whether the channels
+  have it, and one press to put it back. OwnerRez has a history with a trend line as well; putting an
+  old price back was not found there.
 - **Opportunities** (spec 11 §11.8). What to fix today, what each thing is worth, the fix in one
   click and an undo.
 - **Autopilot** (spec 09 §9.11). No model decides: it reads word lists, answers in the host's own

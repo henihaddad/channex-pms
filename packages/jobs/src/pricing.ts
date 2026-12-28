@@ -11,6 +11,7 @@ import {
   DrizzleAnalyticsRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
+  erasePriceHistory,
   rawRows,
   sql,
   withoutTenant,
@@ -225,4 +226,25 @@ async function applyPlan(
     // no createdBy: a scheduled pull has no user, and the audit trail says "rate_import"
   });
   await queueAriPush(tx, orgId, propertyId, Date.now(), "rate_import");
+}
+
+/** Thirteen months: this season can still be compared with the last one (spec 13 §13.4). */
+const KEEP_CHANGES_DAYS = 396;
+
+/** What changed a price longer ago than that is forgotten (CAL-8). */
+export async function forgetPriceHistory(deps: { db: Db; clock: Clock }): Promise<number> {
+  const before = deps.clock
+    .now()
+    .subtract({ hours: KEEP_CHANGES_DAYS * 24 })
+    .toString();
+  const orgs = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ org_id: string }>(
+      tx,
+      sql`select distinct org_id from rate_change where changed_at < ${before}`,
+    ),
+  );
+  let gone = 0;
+  for (const { org_id: orgId } of orgs)
+    gone += await asSystem(deps.db, orgId, (tx) => erasePriceHistory(tx, before));
+  return gone;
 }

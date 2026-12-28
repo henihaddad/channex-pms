@@ -73,6 +73,7 @@ describe("sdk client", () => {
     const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
     await c.pricing.suggestions({ propertyId: "p", days: 30 });
     await c.pricing.explain({ propertyId: "p", night: "2026-12-31" });
+    await c.pricing.history({ propertyId: "p", ratePlanId: "r", night: "2026-12-31" });
     await c.pricing.apply({ propertyId: "p", nights: ["2026-12-31"] });
     await c.pricing.set({ propertyId: "p", mode: "automatic", minMinor: 9000 });
     expect(calls).toEqual([
@@ -83,6 +84,11 @@ describe("sdk client", () => {
       },
       {
         url: "https://pms.example/api/v1/pricing/explain?propertyId=p&night=2026-12-31",
+        method: "GET",
+        body: undefined,
+      },
+      {
+        url: "https://pms.example/api/v1/ari/history?propertyId=p&ratePlanId=r&night=2026-12-31",
         method: "GET",
         body: undefined,
       },

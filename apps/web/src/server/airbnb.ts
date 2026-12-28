@@ -7,7 +7,7 @@ import {
   nameSimilarity,
   type ListingClaim,
 } from "@pms/core";
-import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
+import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -201,7 +201,6 @@ export async function importAirbnbListing(
   const c = await container();
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
   const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
-  const store = new DrizzleAriStore(ctx.tx);
   const held = claims ?? (await ch.listingClaims(account.channelId));
   const taken = listingConflicts([input.listingId], held, "", "save");
   if (taken.length > 0)
@@ -277,29 +276,31 @@ export async function importAirbnbListing(
   }
   const detail = await repo.get(propertyId);
   const plan = detail?.ratePlans.find((p) => !p.parentRatePlanId) ?? detail?.ratePlans[0];
-  let nights = 0;
-  if (calendar && plan) {
-    for (const day of calendar.days) {
-      if (day.price === null || day.price <= 0) continue;
-      await store.setRate(
-        propertyId,
-        ctx.orgId,
-        plan.id,
-        day.date,
-        {
-          rate: Math.round(day.price * 100),
-          ...(day.minNights !== undefined ? { minStay: day.minNights } : {}),
-          ...(day.maxNights !== undefined ? { maxStay: day.maxNights } : {}),
-          ...(day.closedToArrival !== undefined ? { closedToArrival: day.closedToArrival } : {}),
-          ...(day.closedToDeparture !== undefined
-            ? { closedToDeparture: day.closedToDeparture }
-            : {}),
-        },
-        "airbnb_import",
-      );
-      nights++;
-    }
-  }
+  const cells =
+    calendar && plan
+      ? calendar.days.flatMap((day) =>
+          day.price === null || day.price <= 0
+            ? []
+            : [
+                {
+                  ratePlanId: plan.id,
+                  date: day.date,
+                  values: {
+                    rate: Math.round(day.price * 100),
+                    ...(day.minNights !== undefined ? { minStay: day.minNights } : {}),
+                    ...(day.maxNights !== undefined ? { maxStay: day.maxNights } : {}),
+                    ...(day.closedToArrival !== undefined
+                      ? { closedToArrival: day.closedToArrival }
+                      : {}),
+                    ...(day.closedToDeparture !== undefined
+                      ? { closedToDeparture: day.closedToDeparture }
+                      : {}),
+                  },
+                },
+              ],
+        )
+      : [];
+  await repo.applyRateCells(propertyId, cells, "airbnb_import", ctx.userId);
   const id = Id.next();
   await ch.insertConnection({
     id,
@@ -328,6 +329,6 @@ export async function importAirbnbListing(
     propertyId,
     connectionId: id,
     createdProperty: !input.propertyId,
-    nights,
+    nights: cells.length,
   };
 }

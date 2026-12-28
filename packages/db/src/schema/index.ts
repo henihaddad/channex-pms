@@ -23,3 +23,4 @@ export * from "./calendar-links.js";
 export * from "./payment-requests.js";
 export * from "./stay-quotes.js";
 export * from "./cleaning.js";
+export * from "./price-history.js";

@@ -673,7 +673,7 @@ export default async function PricingSettingsPage({
                 {
                   name: "maxStay",
                   label: t("maxNights"),
-                  value: d.stats.maxStay == null ? "" : String(d.stats.maxStay),
+                  value: d.stats.maxStay ? String(d.stats.maxStay) : "",
                   kind: "nights",
                 },
               ]}

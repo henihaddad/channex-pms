@@ -287,6 +287,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/properties/combined` (which listings are the same rooms, [06 §6.7b](./06-inventory-and-rates.md#67b-combined-listings)) | `room_type:read` | `list_combined_listings` |
   | `PUT /api/v1/properties/combined` (organization scope; `previewOnly` says what would close and saves nothing) | `room_type:update` | `set_combined_listing` |
   | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
+  | `GET /api/v1/ari/history?propertyId&ratePlanId&night` (who or what changed a night, [06 CAL-8](./06-inventory-and-rates.md)) | `ari:read` | `get_price_history` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |

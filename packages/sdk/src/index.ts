@@ -756,6 +756,29 @@ export interface PriceExplanation extends PricedListing {
     used: boolean;
   }>;
 }
+/** Who or what changed one night, the last change first. */
+export interface PriceHistory {
+  propertyId: string;
+  ratePlanId: string;
+  listing: string;
+  ratePlan: string;
+  /** The rate plan this one's prices follow; they are changed there. */
+  followsRatePlan: string | null;
+  night: string;
+  currency: string;
+  priceNowMinor: number | null;
+  lastSetAt: string | null;
+  changes: Array<{
+    at: string;
+    who: string;
+    /** One sentence for each value that moved. */
+    changed: string[];
+    priceBeforeMinor?: number | null;
+    priceAfterMinor?: number | null;
+    partOfAChangeOf?: { nights: number; firstNight: string; lastNight: string };
+  }>;
+  olderChangesExist: boolean;
+}
 export interface SmartPricingInput {
   propertyId: string;
   /** Omit for every base rate plan of the property. */
@@ -1172,6 +1195,9 @@ export function createClient(opts: ClientOptions) {
         call<PriceSuggestions>("GET", "/api/v1/pricing/suggestions", undefined, strings(q)),
       explain: (q: { propertyId: string; ratePlanId?: string; night: string }) =>
         call<PriceExplanation>("GET", "/api/v1/pricing/explain", undefined, q),
+      /** Who or what changed a night, and what it was before. Kept for thirteen months. */
+      history: (q: { propertyId: string; ratePlanId?: string; night: string }) =>
+        call<PriceHistory>("GET", "/api/v1/ari/history", undefined, q),
       /** Omit `nights` for every suggested night; `undoId` goes to `ari.undo`. */
       apply: (input: { propertyId: string; ratePlanId?: string; nights?: string[] }) =>
         call<{

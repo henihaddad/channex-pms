@@ -268,7 +268,12 @@ export {
   type PayOutcome,
   type PayView,
 } from "./payment-requests.js";
-export { runScheduledRateImports, type RateImportDeps, type RateImportRun } from "./pricing.js";
+export {
+  forgetPriceHistory,
+  runScheduledRateImports,
+  type RateImportDeps,
+  type RateImportRun,
+} from "./pricing.js";
 export {
   applySmartPrices,
   learnSmartPricing,

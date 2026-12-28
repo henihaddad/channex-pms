@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "@/components/link";
+import type { HistoryOf } from "@/components/night-history";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import type { CalendarLabels } from "@/components/calendar-labels";
@@ -25,6 +27,12 @@ import { nightRange } from "@/components/opportunity-text";
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { day, money } from "@/lib/format";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
+
+/** Loaded when somebody asks what happened to a price, not with the calendar. */
+const NightHistory = dynamic(
+  () => import("@/components/night-history").then((m) => m.NightHistory),
+  { ssr: false },
+);
 
 const monthStart = (iso: string): string => `${iso.slice(0, 7)}-01`;
 const monthEnd = (first: string): string => {
@@ -74,6 +82,7 @@ export function CalendarMonth({
     setToast(text ? { text, error } : null);
   }, []);
   const [undoIds, setUndoIds] = useState<string[]>([]);
+  const [history, setHistory] = useState<HistoryOf | null>(null);
   const dragging = useRef<{ moved: boolean } | null>(null);
   const last = monthEnd(first);
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -404,7 +413,10 @@ export function CalendarMonth({
           href="/calendar?view=day"
           className="self-start text-xs font-semibold text-accent hover:underline"
         >
-          {L.closeOutLink} →
+          {L.closeOutLink}{" "}
+          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+            →
+          </span>
         </Link>
       </div>
       {picked.length > 0 && plan && property ? (
@@ -417,7 +429,30 @@ export function CalendarMonth({
           currency={currency}
           cells={picked.map((d) => cellOf(d)?.[1] ?? {})}
           onClose={() => setSel(null)}
+          onHistory={() =>
+            setHistory({
+              propertyId: property.id,
+              ratePlanId: plan.id,
+              night: picked[0]!,
+              listing: property.title,
+              plan: plan.title,
+              onChannels: property.channels.some((c) => c !== "direct"),
+            })
+          }
           onSave={save}
+        />
+      ) : null}
+      {history ? (
+        <NightHistory
+          of={history}
+          onClose={() => setHistory(null)}
+          onPutBack={(undo) => {
+            // the sheet still shows the price it was opened with
+            setSel(null);
+            setUndoIds([undo.id]);
+            setMessage(L.putBackDone);
+            void load();
+          }}
         />
       ) : null}
       {/* above the phone's tab bar; both live regions stay mounted and only their text changes,
@@ -468,6 +503,7 @@ function MonthSheet({
   currency,
   cells,
   onClose,
+  onHistory,
   onSave,
 }: {
   L: CalendarLabels;
@@ -477,6 +513,7 @@ function MonthSheet({
   currency: string;
   cells: Values[];
   onClose: () => void;
+  onHistory: () => void;
   onSave: (s: { rate?: number; values: Values; note: string | null }) => Promise<void>;
 }) {
   const locale = useLocale();
@@ -532,7 +569,7 @@ function MonthSheet({
 
   return (
     <section
-      className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2.5 rounded-t-[20px] bg-surface px-4 pt-2.5 pb-7 shadow-[0_-12px_32px_rgba(20,23,22,.12)] lg:static lg:rounded-card lg:border lg:border-border lg:pb-5 lg:shadow-none"
+      className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2.5 rounded-t-[20px] bg-surface px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+4rem)] shadow-[0_-12px_32px_rgba(20,23,22,.12)] lg:static lg:rounded-card lg:border lg:border-border lg:pb-5 lg:shadow-none"
       data-testid="month-sheet"
       aria-label={range}
     >
@@ -618,6 +655,15 @@ function MonthSheet({
         data-testid="month-save"
       >
         {plural(L.saveNights, { n }, locale)}
+      </button>
+      <button
+        type="button"
+        onClick={onHistory}
+        aria-haspopup="dialog"
+        className="inline-flex min-h-6 items-center self-center text-[13px] font-semibold text-accent hover:underline pointer-coarse:min-h-11"
+        data-testid="month-history"
+      >
+        {L.history}
       </button>
     </section>
   );

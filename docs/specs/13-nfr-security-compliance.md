@@ -81,7 +81,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Signed house rules (text, name, signature, time, address of the device) | With the booking they belong to | The proof of what was agreed; sealed like guest PII. |
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
-| ARI history | 13 months | Enough for YoY comparison. |
+| ARI history (`rate_change`, the price history of a night) | 13 months | Enough for YoY comparison. |
 | Inbound webhook payloads | 90 days | Debugging window. |
 | Provider call logs (redacted) | 30 days | |
 | Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task. |

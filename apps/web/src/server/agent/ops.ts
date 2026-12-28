@@ -31,6 +31,7 @@ import { getChannelPrices, setChannelMarkup } from "./channel-price-ops";
 import {
   applyPriceSuggestions,
   explainPrice,
+  getPriceHistory,
   listPriceSuggestions,
   setSmartPricing,
 } from "./pricing-ops";
@@ -223,7 +224,7 @@ export const getCalendar = op({
               date,
               priceMinor: v.rate ?? null,
               ...(v.minStay !== undefined ? { minStay: v.minStay } : {}),
-              ...(v.maxStay !== undefined ? { maxStay: v.maxStay } : {}),
+              ...(v.maxStay ? { maxStay: v.maxStay } : {}),
               stopSell: v.stopSell ?? false,
               ...(v.closedToArrival ? { closedToArrival: true } : {}),
               ...(v.closedToDeparture ? { closedToDeparture: true } : {}),
@@ -855,6 +856,7 @@ export const OPS: readonly Op[] = [
   setMinStay,
   listPriceSuggestions,
   explainPrice,
+  getPriceHistory,
   applyPriceSuggestions,
   setSmartPricing,
   getChannelPrices,

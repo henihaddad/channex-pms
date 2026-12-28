@@ -36,6 +36,49 @@ export const RESTRICTION_FIELDS = [
 
 export type RestrictionField = (typeof RESTRICTION_FIELDS)[number];
 
+/**
+ * What a night without a rule says. A rule is taken away by saying so: Channex refuses an empty
+ * value ("Should be a non null value or not existed field") and reads a maximum stay of 0 as no
+ * maximum, so a night that merely forgot its rule would keep it on every channel.
+ */
+export const NO_RULE = {
+  minStay: 1,
+  maxStay: 0,
+  closedToArrival: false,
+  closedToDeparture: false,
+  stopSell: false,
+} as const satisfies RestrictionValues;
+
+/** The same values with every cleared rule spelled out, ready to be stored and sent. */
+export function settled(values: RestrictionValues): RestrictionValues {
+  const out: Record<string, unknown> = { ...values };
+  for (const [k, none] of Object.entries(NO_RULE)) if (k in out) out[k] ??= none;
+  return out;
+}
+
+/**
+ * What a channel is told about a night: never an empty value. A night whose own minimum for
+ * arriving or staying through was taken away follows its minimum stay again, so that is told.
+ */
+export function toTell(values: RestrictionValues): RestrictionValues {
+  const out: Record<string, unknown> = { ...settled(values) };
+  if (out.minStayArrival === null || out.minStayThrough === null) out.minStay ??= NO_RULE.minStay;
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== null && v !== undefined));
+}
+
+/**
+ * The rules a guest meets on a night, however they were written down. Our calendar keeps only the
+ * rules somebody set and one minimum stay; Channex answers with every rule and two minimums.
+ */
+export function inForce(values: RestrictionValues): RestrictionValues {
+  const { minStay, ...v } = { ...NO_RULE, ...toTell(values) };
+  return {
+    ...v,
+    minStayArrival: v.minStayArrival ?? minStay,
+    minStayThrough: v.minStayThrough ?? minStay,
+  };
+}
+
 export interface RateCell {
   ratePlanId: string;
   /** ISO date, property-local. */

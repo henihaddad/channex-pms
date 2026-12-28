@@ -1,6 +1,10 @@
 export {
   WEEKDAYS,
   RESTRICTION_FIELDS,
+  NO_RULE,
+  settled,
+  toTell,
+  inForce,
   DEFAULT_BATCH_LIMITS,
   computeAvailable,
   nextSyncState,
@@ -39,6 +43,7 @@ export {
   type RatePlanNode,
 } from "./derive.js";
 export { expandOccupancyRates, type OccupancyPricing } from "./occupancy-pricing.js";
+export { alreadyBack, beforeChange, nightChange, type NightChange } from "./history.js";
 export {
   planBulkUpdate,
   applyOps,

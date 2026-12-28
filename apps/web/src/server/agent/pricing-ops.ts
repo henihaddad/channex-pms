@@ -16,6 +16,7 @@ import {
   signedPercent,
   type Say,
 } from "../../components/smart-pricing-text";
+import { changeLines, lineText, whoText } from "../../components/price-history-text";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
@@ -26,6 +27,7 @@ import {
   saveSmartPricing,
   smartPlan,
 } from "../smart-pricing";
+import { nightHistory } from "../price-history";
 import { op } from "./op";
 
 /**
@@ -55,6 +57,22 @@ const plansAt = async (ctx: ActorCtx, i: { propertyId: string; ratePlanId?: stri
     throw new HttpProblem(404, "not_found", "No rate plan in this property", "Check propertyId");
   return plans;
 };
+
+/** The rate plan named, or the only one there is. */
+async function onePlan(ctx: ActorCtx, i: { propertyId: string; ratePlanId?: string }) {
+  const [plan, ...others] = await plansAt(ctx, {
+    propertyId: i.propertyId,
+    ...(i.ratePlanId ? { ratePlanId: i.ratePlanId } : {}),
+  });
+  if (others.length > 0)
+    throw new HttpProblem(
+      422,
+      "rate_plan_needed",
+      "This property has several rate plans",
+      `Pass one ratePlanId: ${[plan!, ...others].map((p) => `${p.ratePlanId} (${listingName(p)})`).join(", ")}`,
+    );
+  return plan!;
+}
 
 async function now(plan: SmartPricingPlan): Promise<{ nowIso: string; today: string }> {
   const { clock } = await container();
@@ -172,18 +190,7 @@ export const explainPrice = op({
   }),
   rest: { method: "GET", path: "/api/v1/pricing/explain" },
   run: async (ctx, i) => {
-    const [plan, ...others] = await plansAt(ctx, {
-      propertyId: i.propertyId,
-      ...(i.ratePlanId ? { ratePlanId: i.ratePlanId } : {}),
-    });
-    if (others.length > 0)
-      throw new HttpProblem(
-        422,
-        "rate_plan_needed",
-        "This property has several rate plans",
-        `Pass one ratePlanId: ${[plan!, ...others].map((p) => `${p.ratePlanId} (${listingName(p)})`).join(", ")}`,
-      );
-    const p = plan!;
+    const p = await onePlan(ctx, i);
     if (p.settings.baseMinor === null)
       throw new HttpProblem(
         422,
@@ -226,6 +233,63 @@ export const explainPrice = op({
           used: !f.skipped,
         };
       }),
+    };
+  },
+});
+
+export const getPriceHistory = op({
+  name: "get_price_history",
+  title: "Price history of a night",
+  description:
+    "Show who or what changed one night, and when: its price, minimum and maximum stay and closures, each as it was and as it became. The last change is first; a change can come from a person, an assistant, smart pricing, a price import, an undo, or the rate plan this one follows. Use it when the host asks why a price moved or who changed it. To put an old price back, pass priceBeforeMinor to set_prices. Changes are kept for thirteen months.",
+  permission: "ari:read",
+  scope: "property",
+  write: false,
+  audit: false,
+  resolveScope: byProperty,
+  schema: z.object({
+    propertyId: planInput.propertyId,
+    ratePlanId: id
+      .optional()
+      .describe("Rate plan to look at; needed only when the property has more than one"),
+    night: day.describe("The night, YYYY-MM-DD"),
+  }),
+  rest: { method: "GET", path: "/api/v1/ari/history" },
+  run: async (ctx, i) => {
+    const ratePlanId = i.ratePlanId ?? (await onePlan(ctx, i)).ratePlanId;
+    const h = await nightHistory(ctx, { ...i, ratePlanId });
+    const t = (await getTranslations({
+      locale: "en",
+      namespace: "priceHistory",
+    })) as unknown as Say;
+    return {
+      propertyId: h.propertyId,
+      ratePlanId,
+      listing: h.listing,
+      ratePlan: h.plan,
+      followsRatePlan: h.follows,
+      night: h.night,
+      currency: h.currency,
+      priceNowMinor: h.now?.values.rate ?? null,
+      lastSetAt: h.now?.at ?? null,
+      changes: h.changes.map((c) => ({
+        at: c.at,
+        who: whoText(c, h.follows, t),
+        changed: changeLines(c.change, t, h.currency, "en").map((l) => lineText(l, t)),
+        ...(c.change.rate
+          ? { priceBeforeMinor: c.change.rate[0], priceAfterMinor: c.change.rate[1] }
+          : {}),
+        ...(c.nightCount > 1
+          ? {
+              partOfAChangeOf: {
+                nights: c.nightCount,
+                firstNight: c.firstNight,
+                lastNight: c.lastNight,
+              },
+            }
+          : {}),
+      })),
+      olderChangesExist: h.more,
     };
   },
 });

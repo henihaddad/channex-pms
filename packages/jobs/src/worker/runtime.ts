@@ -38,7 +38,7 @@ import {
 } from "../calendar-links.js";
 import { watchAllDoubleBookings, watchDoubleBookings } from "../double-bookings.js";
 import { extendHorizons } from "../horizon.js";
-import { runScheduledRateImports } from "../pricing.js";
+import { forgetPriceHistory, runScheduledRateImports } from "../pricing.js";
 import { runAllSmartPricing, runSmartPricing } from "../smart-pricing.js";
 import {
   closeThreadRemote,
@@ -715,6 +715,7 @@ export async function runSystemJob(
           ...(await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log })),
           quotes: await forgetOldQuotes({ db, clock: w.clock }),
           photos: await forgetCleanPhotos({ db, clock: w.clock }),
+          priceChanges: await forgetPriceHistory({ db, clock: w.clock }),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -732,7 +733,11 @@ export async function runSystemJob(
       const calendarEntries = await forgetOldCalendarEntries(d.calendars);
       const quotes = await forgetOldQuotes({ db, clock: w.clock });
       const photos = await forgetCleanPhotos({ db, clock: w.clock });
-      log.info({ ...r, ...answers, calendarEntries, quotes, photos }, "retention.purge.run");
+      const priceChanges = await forgetPriceHistory({ db, clock: w.clock });
+      log.info(
+        { ...r, ...answers, calendarEntries, quotes, photos, priceChanges },
+        "retention.purge.run",
+      );
       return;
     }
     case "audit.verify": {

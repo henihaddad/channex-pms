@@ -163,6 +163,8 @@ export const CALENDAR_LABEL_KEYS = [
   "trickKeys",
   "trickMenu",
   "trickType",
+  "history",
+  "putBackDone",
   "undo",
   "undoesHint",
   "undone",

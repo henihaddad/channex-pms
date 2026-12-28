@@ -15,9 +15,9 @@ import {
   type ImportPreview,
   type ListingSnapshot,
   type LocalSnapshot,
+  type RateCell,
 } from "@pms/core";
 import {
-  DrizzleAriStore,
   DrizzleChannelRepository,
   DrizzlePricingDefaultsRepository,
   DrizzlePropertyRepository,
@@ -345,7 +345,7 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
     // the calendar: every priced night and/or its minimum stay, onto the base plan
     let nights = 0;
     if (planId && (apply.has("prices") || apply.has("minStay"))) {
-      const store = new DrizzleAriStore(ctx.tx);
+      const cells: RateCell[] = [];
       for (const n of withoutMarkup(snapshot.nights, snapshot.currency, markupBps)) {
         const values = {
           ...(apply.has("prices") && n.priceMinor !== null && n.priceMinor > 0
@@ -353,10 +353,11 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
             : {}),
           ...(apply.has("minStay") && n.minNights !== undefined ? { minStay: n.minNights } : {}),
         };
-        if (Object.keys(values).length === 0) continue;
-        await store.setRate(propertyId, ctx.orgId, planId, n.date, values, "airbnb_import");
-        nights++;
+        if (Object.keys(values).length > 0)
+          cells.push({ ratePlanId: planId, date: n.date, values });
       }
+      await repo.applyRateCells(propertyId, cells, "airbnb_import", ctx.userId);
+      nights = cells.length;
       if (target) await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "airbnb_import");
     }
 

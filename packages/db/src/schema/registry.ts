@@ -145,6 +145,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   cleaner: "org",
   home_cleaning: "org",
   clean_photo: "org",
+  // who or what changed a price, and what it was before (spec 06 CAL-8)
+  rate_change: "org",
   // MCP sign-in (spec 04 §4.7b): clients, codes and refresh tokens are found before a tenant exists
   oauth_client: "global",
   oauth_grant: "org",

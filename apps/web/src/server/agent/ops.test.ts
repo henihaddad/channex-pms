@@ -35,6 +35,7 @@ describe("agent operations", () => {
         "set_min_stay",
         "list_price_suggestions",
         "explain_price",
+        "get_price_history",
         "apply_price_suggestions",
         "set_smart_pricing",
         "get_channel_prices",

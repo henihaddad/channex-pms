@@ -48,6 +48,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A maximum stay could never be taken away again (persona: the revenue manager, spec 02 and 06 §6.4):
+  the calendar ignored the emptied field, the form for future nights announced the change and made
+  none, and the API stored nothing for the `null` it promised to read as "clear". Undoing the first
+  minimum or maximum stay of a night left an empty value, which Channex refuses, so that night was
+  stuck from then on. A cleared rule is now stored and sent as what it means. Importing an Airbnb
+  listing onto an existing property moves the rate plans that follow its base plan too.
+
 - A clean that somebody had accepted or started could not be given to anybody else, and nobody told a
   cleaner that a clean was theirs, only when it moved or was cancelled (personas: the operations
   coordinator and the cleaner, spec 02 and 08 §8.6). Both people hear about it now. The mail about a
@@ -236,6 +243,16 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Price history on the calendar** (spec 06 CAL-8; personas: the revenue manager, and the
+  owner-operator who wonders why a price moved). For every night: who or what changed it, when, what
+  it was and what it became, whether the channels have the price it holds now, the last prices as a
+  line, and one press to put an old price back. From the panel, the menu, the key `H` and the phone.
+  Smart pricing, bulk changes, undo, price imports and plans that follow another are in it too;
+  before, only an endpoint existed and it missed all of those. API and assistant tool
+  `get_price_history` (`GET /api/v1/ari/history`, which answers in this new form and needs
+  `ari:read` instead of `audit:read`), SDK `pricing.history`. Kept for thirteen months. Migration
+  `0045_price_history`.
 
 - **Cleaners without an account** (Operations → Cleaners, spec 08 §8.7a; personas: the cleaner, and
   the owner-operator or operations coordinator who hands out the work). Whoever cleans gets a

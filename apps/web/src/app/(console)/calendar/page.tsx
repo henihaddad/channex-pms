@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { rawRows, sql } from "@pms/db";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
@@ -61,9 +62,11 @@ export default async function CalendarPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [t, tsp] = await Promise.all([
+  const [t, tsp, locale, messages] = await Promise.all([
     getTranslations("calendar"),
     getTranslations("smartPricing"),
+    getLocale(),
+    getMessages(),
   ]);
   const [groups, ctx, phone] = await Promise.all([
     guard(() => listGroups()),
@@ -123,18 +126,20 @@ export default async function CalendarPage({
           labels={labels}
         />
       ) : (
-        <CalendarView
-          view={view}
-          start={from}
-          days={days}
-          propertyId={propertyId}
-          groups={groups}
-          properties={ctx.properties}
-          tips={tips}
-          smartPlanIds={ctx.smartPlanIds}
-          phone={phone}
-          labels={labels}
-        />
+        <NextIntlClientProvider locale={locale} messages={{ priceHistory: messages.priceHistory }}>
+          <CalendarView
+            view={view}
+            start={from}
+            days={days}
+            propertyId={propertyId}
+            groups={groups}
+            properties={ctx.properties}
+            tips={tips}
+            smartPlanIds={ctx.smartPlanIds}
+            phone={phone}
+            labels={labels}
+          />
+        </NextIntlClientProvider>
       )}
     </div>
   );
