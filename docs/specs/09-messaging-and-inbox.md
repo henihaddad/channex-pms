@@ -28,8 +28,15 @@ wrote against the reply target. Keys: J / K next and previous conversation, R re
 S suggest a reply, E close, A assign, ⌘↵ send; the single letters work only while focus is in
 the list or the conversation and never while typing, and a closed conversation shows Reopen
 right under its header. The composer clears its text only once the send succeeded and is
-disabled while it runs; a failed send keeps the text and says why. On a phone the list and the
-conversation are two screens.
+disabled while it runs; a failed send keeps the text and says why. A conversation opens at its
+newest message, like in any messenger, and older ones are above it. The guest's name leads to the
+reservation, and an open Airbnb request (§9.2) stands above the messages with its buttons. On a phone
+the list and the conversation are two screens, and the conversation has the whole of the second one:
+who it is with stays on top, the box to write in stays at the bottom, and "‹" goes back to the list.
+
+A question an owner asks about a statement is a conversation here too, with a card that leads to the
+statement; the answer goes to them by mail and stands on the statement's page
+([17 PORT-2](./17-owner-management.md#175-the-owner-portal)).
 
 Thread list rows show: guest name, channel badge, last message preview, unread
 count, stay dates, an **SLA chip** (time remaining to first response), assignee

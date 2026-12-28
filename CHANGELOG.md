@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
   a night is closed, and lists who stays below the month (persona: the owner-operator on a phone, spec 02
   and 06 CAL-9). A listing with several room types has a button for each, and a night with rooms left
   stays on sale and says how many. A finger that moves up or down scrolls the page again.
+- A conversation opens at its newest message and has the whole screen of a phone, with the name leading
+  to the reservation and an open Airbnb request above the messages (persona: guest relations, spec 02 and
+  09 §9.1).
+
 
 - Alerts put the way to the fix first, a property's booking site has a tab of its own, and closed nights,
   crews, check-ins and extras say what they are about in fewer words (persona: every console user, spec 02).

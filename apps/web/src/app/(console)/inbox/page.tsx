@@ -3,6 +3,7 @@ import Link from "@/components/link";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { DEFAULT_SLA, type GuideSectionKind, type InboxView } from "@pms/core";
+import { periodName } from "@pms/jobs";
 import { reasonTexts, sourcesText, writeHref, type Sourced } from "@/components/autopilot-text";
 import type { Say } from "@/components/smart-pricing-text";
 import {
@@ -27,6 +28,7 @@ import {
   stay as stayDates,
 } from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
+import { OpenAtNewest } from "./open-at-newest";
 import { presetDate, SNOOZE_TIME } from "./snooze";
 import { CheckInCard } from "@/components/check-in-panel";
 import { StayExtrasCard } from "@/components/stay-extras-card";
@@ -228,6 +230,10 @@ export default async function InboxPage({
       ? t("slaLeftHours", { hours: Math.floor(m / 60) })
       : t("slaLeft", { minutes: m });
   };
+  /** The channel a conversation came through; one about a statement comes from an owner. */
+  const fromWhere = (provider: string) =>
+    provider === "owner" ? t("fromOwner") : channelLabel(providerLabel(provider));
+  const via = (provider: string) => (provider === "owner" ? t("viaMail") : providerLabel(provider));
   const searching = Boolean(sp.q || sp.property);
   const weekdayOf = (iso: string) =>
     new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
@@ -284,11 +290,18 @@ export default async function InboxPage({
         checkIn: messages.checkIn,
       }}
     >
-      <div className="flex flex-col gap-5" data-own-keys="inbox">
+      <div
+        className={cn("flex flex-col gap-5", sp.thread && open && "max-lg:gap-0")}
+        data-own-keys="inbox"
+      >
         <InboxKeys />
         <PageHeader title={t("title")} description={t("lead")} titleOnPhone={false} />
         {gaps.length > 0 ? (
-          <Alert tone="warning" data-testid="messages-app-missing">
+          <Alert
+            tone="warning"
+            className={sp.thread && open ? "max-lg:hidden" : undefined}
+            data-testid="messages-app-missing"
+          >
             {t("messagesAppMissing", { properties: gaps.map((g) => g.title).join(", ") })}
           </Alert>
         ) : null}
@@ -483,7 +496,7 @@ export default async function InboxPage({
                         <Dots
                           parts={[
                             r.propertyTitle,
-                            channelLabel(providerLabel(r.provider)),
+                            fromWhere(r.provider),
                             stayWord(r.arrivalDate, r.departureDate),
                             r.assigneeName,
                             r.state !== "open" && t(`states.${r.state}`),
@@ -529,23 +542,36 @@ export default async function InboxPage({
           {open ? (
             <section
               className={cn(
-                "min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface outline-none",
+                "min-w-0 flex-col overflow-clip bg-surface outline-none max-lg:min-h-dvh lg:rounded-card lg:border lg:border-border",
                 sp.thread ? "flex" : "hidden lg:flex",
               )}
               data-testid="conversation"
+              // on a phone it takes the screen, as in a messenger (globals.css)
+              data-phone-screen={sp.thread ? "" : undefined}
               aria-label={t("threadRegion", { name: open.detail.guestName })}
               tabIndex={-1}
               data-inbox-region
             >
-              <header className="relative flex flex-wrap items-center justify-between gap-3 border-b border-default px-5 py-4">
-                <div className="min-w-0">
+              <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border-b border-default bg-surface px-4 py-3 lg:relative lg:px-5 lg:py-4">
+                <div className="relative min-w-0 max-lg:basis-full max-lg:ps-9">
                   <Link
                     href={`/inbox?view=${listing.view}${keep}`}
-                    className="mb-1 inline-block text-xs text-muted lg:hidden"
+                    aria-label={t("title")}
+                    className="absolute inset-y-0 -start-2.5 grid w-11 place-items-center text-xl lg:hidden"
                   >
-                    ← {t("title")}
+                    <span aria-hidden="true" className="rtl:-scale-x-100">
+                      ‹
+                    </span>
                   </Link>
-                  <h2 className="text-base font-bold">{open.detail.guestName}</h2>
+                  <h2 className="text-base font-bold">
+                    {booking ? (
+                      <Link href={`/reservations/${booking.id}`} className="hover:underline">
+                        <bdi>{open.detail.guestName}</bdi>
+                      </Link>
+                    ) : (
+                      <bdi>{open.detail.guestName}</bdi>
+                    )}
+                  </h2>
                   <p
                     className="mt-0.5 text-[13px] text-muted"
                     data-testid="booking-sidebar"
@@ -563,7 +589,7 @@ export default async function InboxPage({
                             n: nightsBetween(booking.arrivalDate, booking.departureDate),
                           }),
                         t("viaChannel", {
-                          channel: channelLabel(providerLabel(open.detail.provider)),
+                          channel: fromWhere(open.detail.provider),
                         }),
                       ]}
                     />
@@ -571,7 +597,12 @@ export default async function InboxPage({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {booking ? (
-                    <LinkButton href={`/reservations/${booking.id}`} size="sm">
+                    // on a phone the guest's name leads there
+                    <LinkButton
+                      href={`/reservations/${booking.id}`}
+                      size="sm"
+                      className="max-lg:hidden"
+                    >
                       {t("reservation")}
                     </LinkButton>
                   ) : null}
@@ -779,165 +810,201 @@ export default async function InboxPage({
                   <ResumeAutopilot propertyId={open.detail.propertyId} threadId={open.detail.id} />
                 </div>
               ) : null}
-              <div
-                className="scrollbar flex flex-1 flex-col gap-3.5 overflow-y-auto p-5 lg:max-h-[52vh]"
-                data-testid="messages"
-              >
-                {open.request ? (
+              {open.request ? (
+                <div className="px-4 pt-4 lg:px-5">
                   <RequestCard r={open.request} compact />
-                ) : open.inquiry ? (
-                  <div
-                    className="rounded-2xl bg-accent-soft px-3 py-2 text-xs text-accent-soft-foreground"
-                    data-testid="inquiry-card"
-                  >
-                    <p className="font-semibold">{t(`inquiryKinds.${open.inquiry.kind}`)}</p>
-                    <p>
-                      {open.inquiry.checkIn && open.inquiry.checkOut
-                        ? stayDates(open.inquiry.checkIn, open.inquiry.checkOut, locale)
-                        : "?"}{" "}
-                      · {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
-                      {open.inquiry.priceText ? ` · ${open.inquiry.priceText}` : ""}
-                    </p>
-                    {open.inquiry.deadline ? (
-                      <p className="text-danger">
-                        {t("respondByAt", { when: zoned(open.inquiry.deadline, open.timeZone) })}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                {open.detail.messages.map((m) => {
-                  const out = m.direction === "outbound";
-                  const note = m.kind === "note";
-                  const answer = open.autopilot.sent[m.id];
-                  const author = note
-                    ? [t("note"), m.authorName]
-                    : m.authorType === "automation"
-                      ? m.automationRuleName
-                        ? [
-                            t("automation"),
-                            `${m.automationRuleName}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`,
-                          ]
-                        : answer
-                          ? [ta("title"), ta("thread.from", { sources: sourcesOf(answer.parts) })]
-                          : [t("automation")]
-                      : m.authorType === "system"
-                        ? [t("system")]
-                        : m.authorType === "guest"
-                          ? [open.detail.guestName.split(" ")[0] ?? open.detail.guestName]
-                          : [m.authorName ?? t("row.you")];
-                  const bubble = (
-                    <div
-                      key={m.id}
-                      className={cn(
-                        "px-3.5 py-2.5 text-sm leading-normal",
-                        answer ? "" : "max-w-[78%]",
-                        note
-                          ? "max-w-full self-stretch rounded-xl bg-warning-soft"
-                          : out
-                            ? "self-end rounded-2xl rounded-br-sm bg-accent text-white"
-                            : "self-start rounded-2xl rounded-bl-sm bg-background",
-                      )}
-                      data-testid="message"
-                      data-kind={m.kind}
-                      data-delivery={m.deliveryState ?? ""}
-                    >
-                      <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                        {m.body}
-                      </p>
-                      {m.attachments.map((a) => (
-                        <p key={a.id} className="text-xs underline">
-                          📎 {a.filename}
-                        </p>
-                      ))}
-                      <span
-                        className={cn(
-                          "mt-1 block text-[11px]",
-                          out && !note ? "text-white/80" : "text-muted",
-                        )}
-                      >
-                        <Dots
-                          parts={[
-                            ...author,
-                            when(m.sentAt),
-                            m.kind === "guest_message" &&
-                              out &&
-                              m.deliveryState !== "sent" &&
-                              t(`delivery.${m.deliveryState ?? "queued"}`),
-                          ]}
-                        />
-                      </span>
-                      {m.deliveryState === "failed" ? (
-                        <form
-                          action={retryMessageAction}
-                          className="mt-1.5 flex items-center gap-2"
-                        >
-                          {hidden(open.detail.id, open.detail.propertyId)}
-                          <input type="hidden" name="messageId" value={m.id} />
-                          <SubmitButton variant="secondary" size="sm">
-                            {t("retry")}
-                          </SubmitButton>
-                          {m.deliveryError ? (
-                            <span className="text-xs">{m.deliveryError}</span>
-                          ) : null}
-                        </form>
-                      ) : null}
-                    </div>
-                  );
-                  return answer ? (
-                    <div key={m.id} className="flex max-w-[78%] flex-col self-end">
-                      {bubble}
-                      <SentAnswer
-                        decisionId={answer.id}
-                        propertyId={open.detail.propertyId}
-                        wrong={answer.verdict === "wrong"}
-                        guideHref={guideOf(open.detail.propertyId, answer.parts)}
-                      />
-                    </div>
-                  ) : (
-                    bubble
-                  );
-                })}
-                {openRow?.sla.needsReply && lastInbound ? (
-                  <span
-                    className={cn(
-                      "self-center rounded-full px-2.5 py-1 text-xs",
-                      openRow.sla.breached
-                        ? "bg-warning-soft text-warning-soft-foreground"
-                        : "bg-default text-muted",
-                    )}
-                  >
-                    {t("repliedAgo", {
-                      ago: elapsed(lastInbound.sentAt, new Date(), locale),
-                      target: DEFAULT_SLA.firstResponseMinutes,
+                </div>
+              ) : open.statement ? (
+                <Link
+                  href={`/owners/statements/${open.statement.statementId}`}
+                  className="mx-4 mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl bg-accent-soft px-3.5 py-2.5 text-sm text-accent-soft-foreground hover:underline lg:mx-5"
+                  data-testid="about-statement"
+                >
+                  <span>
+                    {t("aboutStatement", {
+                      period: periodName(
+                        open.statement.periodFrom,
+                        open.statement.periodTo,
+                        locale,
+                      ),
+                      property: open.statement.propertyTitle,
                     })}
                   </span>
-                ) : null}
-                {waiting && pending?.draft && pending.sendAfter ? (
-                  <WaitingAnswer
-                    key={pending.id}
-                    decisionId={pending.id}
-                    propertyId={open.detail.propertyId}
-                    text={pending.draft}
-                    sources={sourcesOf(pending.parts)}
-                    sendAfter={pending.sendAfter}
-                    nowIso={open.nowIso}
-                  />
-                ) : null}
-                {/* only when something automatic wrote before: there was nothing to take over otherwise */}
-                {open.detail.automationHandover &&
-                open.detail.messages.some(
-                  (m) =>
-                    m.authorType === "automation" && lastInbound && m.sentAt < lastInbound.sentAt,
-                ) ? (
-                  <span
-                    className="self-center rounded-full bg-warning-soft px-2.5 py-1 text-xs text-warning-soft-foreground"
-                    data-testid="handover"
-                  >
-                    {t("handover")}
-                  </span>
-                ) : null}
+                  <span className="font-semibold">{t("openStatement")}</span>
+                </Link>
+              ) : open.inquiry ? (
+                <div
+                  className="mx-4 mt-4 rounded-2xl bg-accent-soft px-3 py-2 text-xs text-accent-soft-foreground lg:mx-5"
+                  data-testid="inquiry-card"
+                >
+                  <p className="font-semibold">{t(`inquiryKinds.${open.inquiry.kind}`)}</p>
+                  <p>
+                    {open.inquiry.checkIn && open.inquiry.checkOut
+                      ? stayDates(open.inquiry.checkIn, open.inquiry.checkOut, locale)
+                      : "?"}{" "}
+                    · {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
+                    {open.inquiry.priceText ? ` · ${open.inquiry.priceText}` : ""}
+                  </p>
+                  {open.inquiry.deadline ? (
+                    <p className="text-danger">
+                      {t("respondByAt", { when: zoned(open.inquiry.deadline, open.timeZone) })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {/* reversed, so that the pane starts at its end: people come for the newest message */}
+              <div
+                className="scrollbar flex flex-1 flex-col-reverse lg:max-h-[52vh] lg:overflow-y-auto"
+                data-testid="messages"
+                role="log"
+                aria-label={t("thread")}
+                tabIndex={0}
+              >
+                <div className="flex shrink-0 grow flex-col gap-3.5 p-4 lg:p-5">
+                  {open.detail.messages.map((m) => {
+                    const out = m.direction === "outbound";
+                    const note = m.kind === "note";
+                    const answer = open.autopilot.sent[m.id];
+                    const author = note
+                      ? [t("note"), m.authorName]
+                      : m.authorType === "automation"
+                        ? m.automationRuleName
+                          ? [
+                              t("automation"),
+                              `${m.automationRuleName}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`,
+                            ]
+                          : answer
+                            ? [ta("title"), ta("thread.from", { sources: sourcesOf(answer.parts) })]
+                            : [t("automation")]
+                        : m.authorType === "system"
+                          ? [t("system")]
+                          : m.authorType === "guest"
+                            ? [open.detail.guestName.split(" ")[0] ?? open.detail.guestName]
+                            : [m.authorName ?? t("row.you")];
+                    const bubble = (
+                      <div
+                        key={m.id}
+                        className={cn(
+                          "px-3.5 py-2.5 text-sm leading-normal",
+                          answer ? "" : "max-w-[78%]",
+                          note
+                            ? "max-w-full self-stretch rounded-xl bg-warning-soft"
+                            : out
+                              ? "self-end rounded-2xl rounded-br-sm bg-accent text-white"
+                              : "self-start rounded-2xl rounded-bl-sm bg-background",
+                        )}
+                        data-testid="message"
+                        data-kind={m.kind}
+                        data-delivery={m.deliveryState ?? ""}
+                        data-guest-waits={
+                          openRow?.sla.needsReply && m.id === lastInbound?.id ? "" : undefined
+                        }
+                      >
+                        <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                          {m.body}
+                        </p>
+                        {m.attachments.map((a) => (
+                          <p key={a.id} className="text-xs underline">
+                            📎 {a.filename}
+                          </p>
+                        ))}
+                        <span
+                          className={cn(
+                            "mt-1 block text-[11px]",
+                            out && !note ? "text-white/80" : "text-muted",
+                          )}
+                        >
+                          <Dots
+                            parts={[
+                              ...author,
+                              when(m.sentAt),
+                              m.kind === "guest_message" &&
+                                out &&
+                                m.deliveryState !== "sent" &&
+                                t(`delivery.${m.deliveryState ?? "queued"}`),
+                            ]}
+                          />
+                        </span>
+                        {m.deliveryState === "failed" ? (
+                          <form
+                            action={retryMessageAction}
+                            className="mt-1.5 flex items-center gap-2"
+                          >
+                            {hidden(open.detail.id, open.detail.propertyId)}
+                            <input type="hidden" name="messageId" value={m.id} />
+                            <SubmitButton variant="secondary" size="sm">
+                              {t("retry")}
+                            </SubmitButton>
+                            {m.deliveryError ? (
+                              <span className="text-xs">{m.deliveryError}</span>
+                            ) : null}
+                          </form>
+                        ) : null}
+                      </div>
+                    );
+                    return answer ? (
+                      <div key={m.id} className="flex max-w-[78%] flex-col self-end">
+                        {bubble}
+                        <SentAnswer
+                          decisionId={answer.id}
+                          propertyId={open.detail.propertyId}
+                          wrong={answer.verdict === "wrong"}
+                          guideHref={guideOf(open.detail.propertyId, answer.parts)}
+                        />
+                      </div>
+                    ) : (
+                      bubble
+                    );
+                  })}
+                  {openRow?.sla.needsReply && lastInbound ? (
+                    <span
+                      className={cn(
+                        "self-center rounded-full px-2.5 py-1 text-xs",
+                        openRow.sla.breached
+                          ? "bg-warning-soft text-warning-soft-foreground"
+                          : "bg-default text-muted",
+                      )}
+                    >
+                      {t("repliedAgo", {
+                        ago: elapsed(lastInbound.sentAt, new Date(), locale),
+                        target: DEFAULT_SLA.firstResponseMinutes,
+                      })}
+                    </span>
+                  ) : null}
+                  {waiting && pending?.draft && pending.sendAfter ? (
+                    <WaitingAnswer
+                      key={pending.id}
+                      decisionId={pending.id}
+                      propertyId={open.detail.propertyId}
+                      text={pending.draft}
+                      sources={sourcesOf(pending.parts)}
+                      sendAfter={pending.sendAfter}
+                      nowIso={open.nowIso}
+                    />
+                  ) : null}
+                  {/* only when something automatic wrote before: there was nothing to take over otherwise */}
+                  {open.detail.automationHandover &&
+                  open.detail.messages.some(
+                    (m) =>
+                      m.authorType === "automation" && lastInbound && m.sentAt < lastInbound.sentAt,
+                  ) ? (
+                    <span
+                      className="self-center rounded-2xl bg-warning-soft px-3 py-1.5 text-center text-xs text-balance text-warning-soft-foreground"
+                      data-testid="handover"
+                    >
+                      {t("handover")}
+                    </span>
+                  ) : null}
+                </div>
               </div>
-              <div className="border-t border-default px-5 pt-3.5 pb-4.5">
+              {/* a letter brings its own box into view, and a request is answered in its card above */}
+              {sp.thread && !letter && open.request?.state !== "open" ? (
+                <OpenAtNewest
+                  thread={open.detail.id}
+                  newest={open.detail.messages.at(-1)?.id ?? null}
+                />
+              ) : null}
+              <div className="border-t border-default px-4 pt-3.5 pb-4.5 lg:px-5">
                 <Composer
                   key={open.detail.id}
                   threadId={open.detail.id}
@@ -945,9 +1012,10 @@ export default async function InboxPage({
                   bookingId={open.detail.bookingId}
                   guestFirstName={open.detail.guestName.split(" ")[0] ?? "guest"}
                   guestLanguage={open.detail.guestLanguage}
-                  providerLabel={providerLabel(open.detail.provider)}
+                  providerLabel={via(open.detail.provider)}
                   provider={open.detail.provider}
-                  templates={open.templates}
+                  // an owner is no guest: neither the texts for a stay nor the guide is for them
+                  templates={open.statement ? [] : open.templates}
                   canSend={open.capabilities.messaging && open.detail.state !== "closed"}
                   autopilot={offer}
                   letter={
@@ -958,9 +1026,12 @@ export default async function InboxPage({
                         : tdb("letterNoteDates"),
                     }
                   }
-                  canSuggest={open.detail.messages.some(
-                    (m) => m.kind === "guest_message" && m.direction === "inbound",
-                  )}
+                  canSuggest={
+                    !open.statement &&
+                    open.detail.messages.some(
+                      (m) => m.kind === "guest_message" && m.direction === "inbound",
+                    )
+                  }
                   replyPhrases={{
                     greeting: t("draftGreeting", {
                       name: open.detail.guestName.split(" ")[0] ?? "",
@@ -977,7 +1048,7 @@ export default async function InboxPage({
                     noteMode: t("noteMode"),
                     sendButton: t("sendToVia", {
                       name: open.detail.guestName.split(" ")[0] ?? "",
-                      channel: providerLabel(open.detail.provider),
+                      channel: via(open.detail.provider),
                     }),
                     sending: t("sending"),
                     placeholder: t("writeTo", { name: open.detail.guestName.split(" ")[0] ?? "" }),

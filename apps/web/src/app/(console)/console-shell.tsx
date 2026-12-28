@@ -200,7 +200,7 @@ export function ConsoleShell({
 
       <div ref={page} className="flex min-w-0 flex-1 flex-col">
         <div className="bridge-rail h-[3px] w-full" aria-hidden="true" />
-        <header className="sticky top-0 z-30 border-b border-border bg-surface">
+        <header className="phone-chrome sticky top-0 z-30 border-b border-border bg-surface">
           <div className="flex items-center gap-3 px-4 py-2.5 lg:hidden">
             <span className="min-w-0 flex-1 truncate font-display text-lg font-bold">
               {current?.item.label ?? ""}
@@ -247,7 +247,7 @@ export function ConsoleShell({
         </main>
         <nav
           aria-label={labels.menu}
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="phone-chrome fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {

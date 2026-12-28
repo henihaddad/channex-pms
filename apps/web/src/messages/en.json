@@ -2660,7 +2660,11 @@
       "inquiry": "The guest then has 24 hours to book. Airbnb has no “no” to an inquiry: if it does not suit you, say so in the conversation.",
       "reservation_request": "If you accept, Airbnb charges the guest at once. Without an answer the request lapses, and Airbnb keeps the nights closed.",
       "alteration_request": "“Withdraw” is for a change you asked for yourself. None of the three cancels the booking."
-    }
+    },
+    "aboutStatement": "About the statement for {period} · {property}",
+    "openStatement": "Open the statement",
+    "fromOwner": "Owner",
+    "viaMail": "email"
   },
   "owners": {
     "title": "Owners",

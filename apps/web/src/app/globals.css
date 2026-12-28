@@ -190,3 +190,16 @@
 .console-main:has(.section-tabs-slot) .section-tabs-top {
   display: none;
 }
+
+/*
+ * An open conversation takes the whole screen of a phone, as in a messenger (spec 09 §9.1): its own
+ * header, with the way back, stands in for the bar at the top, the section tabs and the tab bar.
+ */
+@media (width < 64rem) {
+  body:has([data-phone-screen]) :is(.phone-chrome, .section-tabs-top, .section-tabs-slot) {
+    display: none;
+  }
+  .console-main:has([data-phone-screen]) {
+    padding: 0;
+  }
+}

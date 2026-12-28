@@ -20,10 +20,12 @@ import {
 import {
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
+  ownerThread,
   rawRows,
   sql,
   type AutopilotState,
   type BookingRequestRow,
+  type OwnerThread,
   type RuleRow,
   type ReviewRow,
   type ThreadDetail,
@@ -136,6 +138,8 @@ export interface ThreadView {
   inquiry: ReturnType<typeof parseInquiry> | null;
   /** The Airbnb request this conversation is about, with its decision buttons (spec 09 §9.8). */
   request: BookingRequestRow | null;
+  /** The statement an owner is asking about (spec 17 PORT-2). */
+  statement: OwnerThread | null;
   /** The property's time zone: deadlines and snooze times read in it. */
   timeZone: string;
   /** What the autopilot makes of the guest's last message, and what it sent here itself. */
@@ -168,6 +172,7 @@ export const loadThread = withPermission<[{ threadId: string; peek?: boolean }],
       templates: await repo.listTemplates(),
       users: await repo.users(),
       request: await repo.requestForThread(threadId),
+      statement: detail.provider === "owner" ? await ownerThread(ctx.tx, threadId) : null,
       autopilot: await threadAutopilot(ctx, threadId, detail.propertyId),
       nowIso: (await container()).clock.now().toString(),
       inquiry:

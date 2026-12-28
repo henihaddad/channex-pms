@@ -2277,7 +2277,7 @@
     "automation": "Automatisation",
     "kpi": "Temps de réponse",
     "reviews": "Avis",
-    "allProperties": "Toutes les propriétés",
+    "allProperties": "Tous les logements",
     "propertyFilter": "Logement",
     "search": "Client, texte, étiquette…",
     "searchLabel": "Rechercher dans les conversations",
@@ -2433,7 +2433,7 @@
     "assignee": "Responsable",
     "emptyTitle": "Votre boîte attend un canal",
     "emptyAction": "Connecter un canal",
-    "messagesAppMissing": "La messagerie n'est pas activée sur le gestionnaire de canaux pour {properties}. Dans Channex, ouvrez les Applications du bien et installez Channex Messages ; les conversations apparaissent ici en deux minutes.",
+    "messagesAppMissing": "La messagerie n'est pas activée sur le gestionnaire de canaux pour {properties}. Dans Channex, ouvrez les Applications du logement et installez Channex Messages ; les conversations apparaissent ici en deux minutes.",
     "requests": "Demandes Airbnb",
     "noRequests": "Aucune demande en attente",
     "noRequestsHint": "Les demandes d’information, de réservation et de modification Airbnb arrivent ici avec leur échéance.",
@@ -2660,7 +2660,11 @@
       "inquiry": "Le voyageur a ensuite 24 heures pour réserver. Airbnb ne prévoit pas de « non » à une demande d’information : si elle ne vous convient pas, dites-le dans la conversation.",
       "reservation_request": "Si vous acceptez, Airbnb débite aussitôt le voyageur. Sans réponse, la demande expire et Airbnb garde les nuits fermées.",
       "alteration_request": "« Retirer » sert pour une modification que vous avez demandée vous-même. Aucune des trois réponses n’annule la réservation."
-    }
+    },
+    "aboutStatement": "À propos du relevé de {period} · {property}",
+    "openStatement": "Ouvrir le relevé",
+    "fromOwner": "Propriétaire",
+    "viaMail": "e-mail"
   },
   "owners": {
     "title": "Propriétaires",

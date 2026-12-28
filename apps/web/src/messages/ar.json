@@ -2641,7 +2641,7 @@
       "byProperty": "حسب العقار",
       "reviewGuest": "قيّم الضيف",
       "yesterday": "أمس",
-      "daysAgo": "منذ {n} أيام"
+      "daysAgo": "منذ {n, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}"
     },
     "guestReplied": "ردّ الضيف {ago} · الهدف {target} دقيقة",
     "timeLeft": "يتبقى {time}",
@@ -2660,7 +2660,11 @@
       "inquiry": "أمام الضيف بعدها 24 ساعة ليحجز. لا يوجد في Airbnb رفضٌ للاستفسار: إن لم يناسبك فقل ذلك في المحادثة.",
       "reservation_request": "إذا قبلت فستخصم Airbnb المبلغ من الضيف فورًا. ودون رد ينتهي الطلب وتُبقي Airbnb الليالي مغلقة.",
       "alteration_request": "«سحب التعديل» لتعديل طلبته أنت بنفسك. لا يلغي أيٌّ من هذه الردود الثلاثة الحجز."
-    }
+    },
+    "aboutStatement": "بخصوص كشف {period} · {property}",
+    "openStatement": "فتح الكشف",
+    "fromOwner": "المالك",
+    "viaMail": "البريد"
   },
   "owners": {
     "title": "المالكون",

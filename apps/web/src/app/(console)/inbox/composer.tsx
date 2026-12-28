@@ -226,7 +226,8 @@ export function Composer(p: Props) {
     );
   return (
     <div className="flex flex-col gap-2.5" data-testid="composer" data-mode={mode}>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* one line on a phone, to swipe along: the room is for the conversation */}
+      <div className="scrollbar-none flex items-center gap-2 *:shrink-0 max-lg:-mx-4 max-lg:overflow-x-auto max-lg:px-4 max-lg:py-0.5 lg:flex-wrap">
         {p.canSend ? (
           <button
             type="button"
@@ -375,6 +376,12 @@ export function Composer(p: Props) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={submitOnModEnter}
             rows={isLetter ? 9 : 4}
+            // small on a phone until somebody writes in it
+            className={
+              isLetter
+                ? undefined
+                : "max-lg:not-focus:placeholder-shown:h-12 max-lg:not-focus:placeholder-shown:min-h-0"
+            }
             required
             aria-label={p.labels.replyMode}
             data-testid="guest-body"
