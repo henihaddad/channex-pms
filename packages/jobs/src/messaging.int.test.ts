@@ -937,6 +937,38 @@ describe("thread sync (CXMSG-2/3)", () => {
   });
 });
 
+describe("what a guest leaves empty", () => {
+  it("a photo without a word, from somebody with one name, takes no page down", async () => {
+    const at = "2026-11-02";
+    const { bookingId } = fake.emitBooking({
+      propertyId,
+      roomTypeId,
+      ratePlanId,
+      arrivalDate: at,
+      departureDate: "2026-11-03",
+      days: { [at]: 10000 },
+      guest: { name: "Sukarno", surname: "", email: "sukarno@example.com" },
+    });
+    await ingest();
+    // docs: messages-collection, `message` "Can be empty, if `attachments` is present"
+    fake.emitGuestMessage({ propertyId: remotePropertyId, bookingId, body: "", guestName: "" });
+    await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
+    const today = "2026-10-01";
+    const stays = await asSystem(handle.db, ORG, (tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).list({ from: at, to: at }, today),
+    );
+    expect(stays.rows.map((r) => r.guestFullName)).toEqual(["Sukarno"]);
+    const rows = await repo((r) =>
+      r.list({ view: "all", userId: STAFF, nowIso: clock.now().toString(), today }),
+    );
+    const mine = rows.find((r) => r.arrivalDate === at)!;
+    expect(mine.preview).toBe("");
+    expect((await messages(mine.id)).map((m) => m.body)).toEqual([""]);
+    const open = await repo((r) => r.detail(mine.id, clock.now().toString()));
+    expect(open!.messages.map((m) => m.body)).toEqual([""]);
+  });
+});
+
 describe("who the guests are and what they write, at rest (spec 13 PRIV-1)", () => {
   it("is readable nowhere", async () => {
     const said = ["Ana Guest", "Bo Guest", "Can we check in early"];

@@ -67,6 +67,8 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   that it can be forgotten there. Today one operator-supplied master key (`PMS_MASTER_KEY`,
   AES-256-GCM) seals it for every tenant; the target is a key per tenant, managed by a KMS in SaaS
   mode. A sealed value names its version (`v1.`), so both can live side by side while it changes over.
+  An empty text (a guest with one name, a photo sent without a word) is sealed like any other and
+  opens as an empty text.
 
   | What | Where | How |
   |---|---|---|

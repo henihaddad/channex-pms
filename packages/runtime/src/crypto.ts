@@ -58,7 +58,8 @@ export function createCrypto(masterKeyHex: string): Crypto {
     },
     open: async (sealed) => {
       const [v, iv, tag, ct] = sealed.split(".");
-      if (v !== "v1" || !iv || !tag || !ct) throw new Error("malformed sealed value");
+      // an empty text seals to an empty last part: a guest with one name, a photo without a word
+      if (v !== "v1" || !iv || !tag || ct === undefined) throw new Error("malformed sealed value");
       const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
       decipher.setAuthTag(Buffer.from(tag, "base64url"));
       return Buffer.concat([

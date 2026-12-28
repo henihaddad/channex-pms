@@ -194,6 +194,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A guest who booked with one name only, or who sent a photo without a word, no longer takes the
+  page down that lists them: the reservations, the front desk and the conversation answered with an
+  error page, because an empty text could be sealed but not opened again (personas: the reservations
+  agent, the property manager; spec 13 PRIV-1).
 - When nobody came, the nights stayed closed on every channel although the screen said they go back
   on sale. Marking a no-show now opens the nights that are left, cancels the cleaning after them,
   stops the door code and the automated messages, frees the unit and takes the nights off the bill,
