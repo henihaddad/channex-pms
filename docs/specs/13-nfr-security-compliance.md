@@ -165,7 +165,10 @@ own. What only one page shows is asked by that page, not by the frame around eve
   ([06 §6.2](./06-inventory-and-rates.md#62-the-calendar-grid)).
 - i18n from day one: externalised strings, ICU pluralisation, locale-aware dates,
   numbers and currencies, RTL layout support, and per-user locale independent of
-  property locale. An interface language is offered only once its catalogue is complete:
+  property locale: a browser starts in its own language, the header changes it, and the account
+  keeps the one somebody signed in with or chose last, because letters and notifications to the
+  team come in it ([09 §9.5a](./09-messaging-and-inbox.md#95a-letters-the-emails-that-go-out), MSG-21). An
+  interface language is offered only once its catalogue is complete:
   today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23). A text
   missing in one of them is shown in English, so nobody would notice: a test compares the three
   (`apps/web/src/i18n/catalogues.test.ts`).

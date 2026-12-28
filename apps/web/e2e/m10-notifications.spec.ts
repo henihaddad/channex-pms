@@ -97,6 +97,11 @@ test("the office: on the page while at work, on the phone while away, and by mai
   await expect(page).toHaveURL(new RegExp(`/reservations/${bookingId}`));
   await expect(bell(page)).toHaveAttribute("data-unseen", "0");
 
+  // Maya picks another language in the header: the mail below comes in it as well
+  await page.getByTestId("language-menu").locator("summary").click();
+  await page.getByTestId("language-menu").getByRole("button", { name: "Français" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+
   // the app is closed when the guest writes: the phone gets it, sealed for this browser alone
   await page.goto("about:blank");
   await writes(request, orgId, {
@@ -115,7 +120,8 @@ test("the office: on the page while at work, on the phone while away, and by mai
     `/api/v1/test/last-mail?template=notices&to=${encodeURIComponent(`${slug}@example.com`)}`,
   );
   expect(sent.ok()).toBe(true);
-  const { mail } = (await sent.json()) as { mail: { params: { items: string } } };
+  const { mail } = (await sent.json()) as { mail: { locale: string; params: { items: string } } };
+  expect(mail.locale).toBe("fr");
   expect(JSON.parse(mail.params.items)).toEqual([
     {
       title: "Clara V. · Alfama Loft",

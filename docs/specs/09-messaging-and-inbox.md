@@ -620,8 +620,9 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
   no news at all. What was dealt with in the meantime is marked as done and not sent any more.
   Notices are kept for 60 days.
 - **NOTIFY-9** A notice stores ids, dates and amounts, never a guest's name or words. Those are
-  read when the notice is, in the language the reader uses the app in and with their rights:
-  who may not see guests' names reads "A guest", and when a guest's data is erased, it is gone
+  read when the notice is, in the language the reader uses the app in
+  ([13 §13.8](./13-nfr-security-compliance.md#138-accessibility-i18n-and-usability)) and with their
+  rights: who may not see guests' names reads "A guest", and when a guest's data is erased, it is gone
   from every notice as well. Nobody can read what a colleague was told (`notification:manage_own`
   exists for one's own rows only), and an operator who looks into an organization sees no bell.
 

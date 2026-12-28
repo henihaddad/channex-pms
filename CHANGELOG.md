@@ -358,6 +358,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Mails and notices to the team come in the language they read the console in** (spec 13 §13.8, 09
+  NOTIFY-9; persona: everybody of the team, spec 02). The account keeps the language somebody signs up or
+  signs in with, and the one they pick in the header later; until now sign-up set English and the choice
+  stayed in the browser. An owner's language stays the one their manager chose, because statements come
+  in it. A refusal ("those nights are taken") and an invitation read like the page they come from as well,
+  also when the browser decides the language.
 - **Bookings from Booking.com count for its connection** (persona: the `property_manager`). Channex
   writes that channel as "Booking.com" on a booking and as "BookingCom" on a connection, and the two were
   compared letter by letter with the dot. Channels showed no booking of the last 7 and 30 days for it and

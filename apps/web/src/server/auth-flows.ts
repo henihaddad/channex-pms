@@ -10,6 +10,7 @@ import {
   withTenant,
   type Tx,
 } from "@pms/db";
+import { resolveLocale } from "../i18n/request";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
 import {
@@ -50,14 +51,18 @@ export interface SignUpForm {
   slug: string;
   country: string;
   currency: string;
-  locale?: string;
 }
 
 /** Sign-up spans a global user row and the new tenant's rows, so the org id is allocated first (RLS). */
 export async function signUpFlow(form: SignUpForm): Promise<{ orgId: Id; userId: Id }> {
   const c = await container();
   const orgId = Id.next();
-  const [fp, rid, ip] = await Promise.all([deviceFingerprint(), requestId(), clientIp()]);
+  const [fp, rid, ip, locale] = await Promise.all([
+    deviceFingerprint(),
+    requestId(),
+    clientIp(),
+    resolveLocale(),
+  ]);
   const result = await withTenant(
     c.db.db,
     { orgId, actor: { type: "user", id: "signup" }, requestId: rid },
@@ -75,7 +80,7 @@ export async function signUpFlow(form: SignUpForm): Promise<{ orgId: Id; userId:
           country: form.country,
           defaultCurrency: form.currency,
         },
-        ...(form.locale ? { locale: form.locale } : {}),
+        locale,
       });
       if (!r.ok) fail(r.error.code, r.error.message, 422);
       await new DrizzleAuditWriter(tx, c.sha256Hex).append({
@@ -127,6 +132,7 @@ export async function loginFlow(email: string, password: string): Promise<LoginO
     return { kind: "totp_required" };
   }
   const orgId = await pickOrg(r.value.user.id);
+  await keepLanguage(r.value.user, await resolveLocale());
   await setSessionCookies({
     userId: r.value.user.id,
     sessionId: r.value.tokens.sessionId,
@@ -135,6 +141,19 @@ export async function loginFlow(email: string, password: string): Promise<LoginO
     ...(orgId ? { orgId } : {}),
   });
   return { kind: "session", orgId };
+}
+
+/**
+ * Mails to the team come in the language of the account (spec 13 §13.8), and that is the one
+ * somebody reads the console in: what was on the screen when they signed in, until they pick
+ * another from the header.
+ */
+export async function keepLanguage(user: { id: Id; locale?: string }, locale: string) {
+  if (user.locale === locale) return;
+  const c = await container();
+  await withoutTenant(c.db.db, (tx) =>
+    new DrizzleIdentityRepository(tx).updateUser(user.id, { locale }),
+  );
 }
 
 /**
@@ -180,6 +199,8 @@ export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "
       )
     : [];
   const orgId = (ownerRow?.org_id as Id | undefined) ?? (await pickOrg(v.user.id));
+  // an owner's language was chosen by whoever looks after their homes, statements included
+  if (!ownerLink) await keepLanguage(v.user, await resolveLocale());
   await setSessionCookies({
     userId: v.user.id,
     sessionId: v.tokens.sessionId,
@@ -201,6 +222,7 @@ export async function totpFlow(code: string): Promise<{ orgId: Id | null }> {
   if (!r.ok) fail(r.error.code, r.error.message, 401);
   jar.delete("pms_totp");
   const orgId = await pickOrg(r.value.user.id);
+  await keepLanguage(r.value.user, await resolveLocale());
   await setSessionCookies({
     userId: r.value.user.id,
     sessionId: r.value.tokens.sessionId,
