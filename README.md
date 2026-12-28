@@ -95,25 +95,30 @@ cd channex-pms
 pnpm install
 cp .env.example .env
 pnpm infra:up          # Postgres 16, Redis 7, MinIO
+pnpm db:migrate        # creates the tables
+pnpm showcase          # ten invented listings with every feature at work; prints the sign-in
 pnpm dev               # apps/web on :3000, apps/worker
 pnpm check             # lint, typecheck, test, build
 ```
 
+Without a Channex key everything runs against the built-in fake provider. Leave `pnpm showcase` out
+to start with an empty account at `http://localhost:3000/signup`.
+
 Self-hosting is one command with Docker Compose (`compose.selfhost.yml`: web, worker, one-shot
 migrate, Postgres, Redis, MinIO, Caddy); [docs/install.md](./docs/install.md) has the full path:
+
+```sh
+# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY and PUBLIC_URL in .env first
+docker compose -f compose.selfhost.yml up -d
+```
+
+The target is under sixty minutes from there to the first OTA booking on screen.
 
 The hosted service runs the same code with the web app on Vercel next to its Neon Postgres and
 the job worker on Cloudflare (Queues and a Cron Trigger); see
 [ADR-0009](docs/adr/0009-web-app-on-vercel-next-to-the-database.md),
 [ADR-0008](docs/adr/0008-cloudflare-deployment-target.md) and the hosting sections of
 [docs/install.md](docs/install.md).
-
-```sh
-# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY and PUBLIC_URL in .env first
-docker compose up
-```
-
-The target is under sixty minutes from `docker compose up` to the first OTA booking on screen.
 
 ## Self-hosted and hosted, with a parity guarantee
 

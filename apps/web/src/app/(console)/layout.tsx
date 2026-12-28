@@ -272,8 +272,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     .slice(0, 2)
     .toUpperCase();
 
+  // the parts of the frame have keys: React sends a large one on its own, and in development it
+  // then takes it for a list item without a key, on every page
   const brand = (
-    <div className="px-5 pt-5 pb-3">
+    <div key="brand" className="px-5 pt-5 pb-3">
       <Link href="/" className="inline-flex text-foreground" aria-label="OTAbridge">
         <Logo size={28} />
       </Link>
@@ -288,7 +290,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const roleLabel = roleKey ? t(`roles.${roleKey}` as never) : null;
   const footer = (
-    <details className="group relative" data-menu>
+    <details key="account" className="group relative" data-menu>
       <summary
         className="flex cursor-pointer list-none items-center gap-2.5 rounded-[10px] px-3 py-2.25 text-rail-foreground hover:bg-surface-secondary [&::-webkit-details-marker]:hidden"
         data-testid="account-menu"
@@ -359,6 +361,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const search = (
     <form
+      key="search"
       action="/reservations"
       method="get"
       role="search"
@@ -384,7 +387,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     </form>
   );
 
-  const bell = <BellLink href="/alerts" count={badge.breaching} label={t("activity")} />;
+  const bell = <BellLink key="bell" href="/alerts" count={badge.breaching} label={t("activity")} />;
   const actions = (
     <>
       <HeaderMenu label={t("help")} testId="help-menu">
@@ -437,6 +440,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const banners = (
     <>
+      <ConfirmedNotice text={tauth("stepUpConfirmed")} />
       {cx?.impersonation ? (
         <Alert tone="warning" live={false} data-testid="impersonation-banner">
           {to("banner", {
@@ -578,7 +582,6 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           { href: "/reservations", label: t("bookings") },
         ]}
       >
-        <ConfirmedNotice text={tauth("stepUpConfirmed")} />
         {children}
       </ConsoleShell>
     </>

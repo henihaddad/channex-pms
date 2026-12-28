@@ -24,8 +24,8 @@ All notable changes to this project are documented here. The format follows
 - Alerts put the way to the fix first, a property's booking site has a tab of its own, and closed nights,
   crews, check-ins and extras say what they are about in fewer words (persona: every console user, spec 02).
 
-- `pnpm --filter @pms/testkit showcase` fills the database with every feature at work (persona: whoever
-  tries OTAbridge or works on a screen, CONTRIBUTING): ten listings, two weeks of automatic messages and
+- `pnpm showcase` fills the database with every feature at work (persona: whoever tries OTAbridge or
+  works on a screen, CONTRIBUTING): ten listings, two weeks of automatic messages and
   autopilot answers behind them, quotes and payment links waiting, online check-ins, cleans with
   photos, owner statements, a double booking to solve. It prints the pages worth opening.
 
@@ -71,6 +71,13 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- The quick start never reached the database it had just started (persona: whoever tries OTAbridge or
+  works on a screen, CONTRIBUTING). Nothing read the `.env` it asks for, Turborepo kept the settings of the
+  shell from the app and the worker as well, and no step made the tables: each of the two ran on an
+  empty database of its own, and the worker failed at everything. `pnpm dev`, `pnpm db:migrate` and
+  `pnpm showcase` read `.env` now. In development every page of the console reported an error of its
+  frame, and *More channels* showed an error page where Channex's own screen opens.
 
 - Nights that are over no longer count as refused by the channels (persona: the operator who reads Sync
   health, spec 02 and 05 §5.4.1, §5.4.5). A channel that was activated or resumed, a new rate plan or a

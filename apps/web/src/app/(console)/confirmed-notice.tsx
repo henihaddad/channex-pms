@@ -20,7 +20,7 @@ export function ConfirmedNotice({ text }: { text: string }) {
   }, [confirmed]);
   if (!confirmed || pressed) return null;
   return (
-    <Alert tone="info" className="mb-4" data-testid="confirmed-notice">
+    <Alert tone="info" data-testid="confirmed-notice">
       {text}
     </Alert>
   );

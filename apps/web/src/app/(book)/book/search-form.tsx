@@ -76,6 +76,9 @@ export function SearchForm({
       aria-label={labels.search}
       className="flex flex-col gap-3"
       data-testid="search"
+      // the boxes named `attributes` stand in for the form's own list of attributes, and React
+      // compares that list in development
+      suppressHydrationWarning
     >
       <div className="flex flex-wrap items-stretch gap-1.5 rounded-[20px] border border-border bg-surface p-2.5 shadow-[0_12px_32px_rgba(20,23,22,0.06)]">
         {sp.embed ? <input type="hidden" name="embed" value="1" /> : null}
