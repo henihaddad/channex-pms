@@ -90,8 +90,14 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   await fillDate(page, "date", arr);
   await page.getByLabel("Description").fill("Boiler service");
   await page.getByLabel("Amount").fill("80");
+  await page.locator("#receipt").setInputFiles({
+    name: "boiler.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4 boiler service, 80 EUR"),
+  });
   await page.getByTestId("create-expense").click();
   await expect(page.getByTestId("expense-row")).toHaveAttribute("data-state", "submitted");
+  await expect(page.getByTestId("expense-row")).toHaveAttribute("data-receipt", "kept");
   await page.getByTestId("approve-expense").click();
   await expect(page.getByTestId("expense-row")).toHaveAttribute("data-state", "approved");
 
@@ -140,6 +146,12 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   await expect(owner.locator('[data-testid="owner-lines"] tr')).toHaveCount(
     await page.locator('[data-testid="statement-lines"] tr').count(),
   );
+  // STMT-1: the receipt itself, and only for the owner it was billed to
+  const paper = await owner.getByTestId("line-receipt").getAttribute("href");
+  const opened = await owner.request.get(paper!);
+  expect(opened.headers()["content-type"]).toBe("application/pdf");
+  expect(await opened.text()).toContain("boiler service, 80 EUR");
+  expect((await request.get(paper!, { maxRedirects: 0 })).status()).not.toBe(200);
   // PORT-1: no guest surname or email anywhere on the portal
   await owner.goto("/owner/calendar");
   await expect(owner.getByTestId("owner-portal")).not.toContainText("Silva");

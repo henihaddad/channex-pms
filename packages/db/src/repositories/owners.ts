@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   allocateOverNights,
   Id,
@@ -12,6 +12,9 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+
+/** What `receipt_ref` says when the file itself is in `expense_receipt`. */
+const KEPT = "kept";
 
 export interface OwnerRow {
   id: string;
@@ -48,7 +51,8 @@ export interface ExpenseRow {
   description: string;
   amountMinor: number;
   currency: string;
-  receiptRef: string | null;
+  /** `lost`: it was added when only the name of the file was kept. */
+  receipt: "kept" | "lost" | null;
   rebillable: boolean;
   rebillReason: string | null;
   state: string;
@@ -487,7 +491,6 @@ export class DrizzleOwnerRepository {
     description: string;
     amountMinor: number;
     currency: string;
-    receiptRef: string | null;
     rebillable: boolean;
     rebillReason: string | null;
     submittedBy: string | null;
@@ -502,6 +505,64 @@ export class DrizzleOwnerRepository {
         sql`update maintenance_issue set owner_expense_id = ${id} where id = ${e.maintenanceIssueId}`,
       );
     return id;
+  }
+
+  /** The paper behind an expense, or a better one; false when there is no such expense there. */
+  async keepReceipt(
+    expenseId: string,
+    propertyId: string,
+    file: { name: string; type: string; bytes: Uint8Array },
+    by: string,
+  ): Promise<boolean> {
+    const found = await this.tx
+      .update(s.ownerExpense)
+      .set({ receiptRef: KEPT })
+      .where(
+        and(
+          eq(s.ownerExpense.id, expenseId),
+          eq(s.ownerExpense.propertyId, propertyId),
+          eq(s.ownerExpense.orgId, this.orgId),
+        ),
+      )
+      .returning({ id: s.ownerExpense.id });
+    if (!found.length) return false;
+    const row = { ...file, size: file.bytes.length, createdBy: by, createdAt: sql`now()` };
+    await this.tx
+      .insert(s.expenseReceipt)
+      .values({ expenseId, orgId: this.orgId, ...row })
+      .onConflictDoUpdate({ target: s.expenseReceipt.expenseId, set: row });
+    return true;
+  }
+
+  async receipt(
+    expenseId: string,
+  ): Promise<{ name: string; type: string; bytes: Uint8Array } | null> {
+    const [r] = await this.tx
+      .select({
+        name: s.expenseReceipt.name,
+        type: s.expenseReceipt.type,
+        bytes: s.expenseReceipt.bytes,
+      })
+      .from(s.expenseReceipt)
+      .where(
+        and(eq(s.expenseReceipt.expenseId, expenseId), eq(s.expenseReceipt.orgId, this.orgId)),
+      );
+    return r ?? null;
+  }
+
+  /** Which of these expenses have their receipt. */
+  async withReceipt(expenseIds: readonly string[]): Promise<Set<string>> {
+    if (!expenseIds.length) return new Set();
+    const rows = await this.tx
+      .select({ id: s.expenseReceipt.expenseId })
+      .from(s.expenseReceipt)
+      .where(
+        and(
+          inArray(s.expenseReceipt.expenseId, [...expenseIds]),
+          eq(s.expenseReceipt.orgId, this.orgId),
+        ),
+      );
+    return new Set(rows.map((r) => r.id));
   }
 
   /** The agreement's deductible rule suggests `rebillable`; an override needs a reason. */
@@ -548,11 +609,17 @@ export class DrizzleOwnerRepository {
   }
 
   async listExpenses(
-    f: { propertyId?: string | null; state?: string | null; ownerId?: string | null } = {},
+    f: {
+      id?: string;
+      propertyId?: string | null;
+      state?: string | null;
+      ownerId?: string | null;
+    } = {},
   ): Promise<ExpenseRow[]> {
     const conds = [sql`e.org_id = ${this.orgId}`];
     if (f.propertyId) conds.push(sql`e.property_id = ${f.propertyId}`);
     if (f.state) conds.push(sql`e.state = ${f.state}`);
+    if (f.id) conds.push(sql`e.id = ${f.id}`);
     if (f.ownerId)
       conds.push(
         sql`e.property_id in (select property_id from owner_agreement where owner_id = ${f.ownerId}) and e.rebillable`,
@@ -593,7 +660,7 @@ export class DrizzleOwnerRepository {
       description: r.description,
       amountMinor: num(r.amount_minor),
       currency: r.currency,
-      receiptRef: r.receipt_ref,
+      receipt: r.receipt_ref === null ? null : r.receipt_ref === KEPT ? "kept" : "lost",
       rebillable: r.rebillable,
       rebillReason: r.rebill_reason,
       state: r.state,
@@ -743,7 +810,7 @@ export class DrizzleOwnerRepository {
       description: r.description,
       amountMinor: num(r.amount_minor),
       vendor: r.vendor,
-      hasReceipt: r.receipt_ref !== null,
+      hasReceipt: r.receipt_ref === KEPT,
     }));
   }
 

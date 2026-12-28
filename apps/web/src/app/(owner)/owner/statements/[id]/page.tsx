@@ -66,7 +66,20 @@ export default async function OwnerStatement({ params }: { params: Promise<{ id:
             {st.lines.map((l) => (
               <Tr key={l.id}>
                 <Td>{day(l.date, locale)}</Td>
-                <Td>{l.description}</Td>
+                <Td>
+                  {l.description}
+                  {l.kind === "expense" && l.expenseId && st.receipts.includes(l.expenseId) ? (
+                    <a
+                      href={`/owner/receipts/${l.expenseId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block w-fit font-semibold text-accent hover:underline"
+                      data-testid="line-receipt"
+                    >
+                      {t("receipt")}
+                    </a>
+                  ) : null}
+                </Td>
                 <Td className="text-end tabular-nums">
                   {money(l.amountMinor, st.currency, locale)}
                 </Td>

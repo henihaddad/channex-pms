@@ -2578,6 +2578,13 @@
     "permission": "maintenance:create"
   },
   {
+    "file": "src/app/(owner)/owner/receipts/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "expense:read"
+  },
+  {
     "file": "src/app/api/health/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2946,6 +2953,22 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "message:read"
+  },
+  {
+    "file": "src/app/api/v1/expenses/[id]/receipt/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "expense:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/expenses/[id]/receipt/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "expense:create",
+    "scope": "property"
   },
   {
     "file": "src/app/api/v1/exports/[id]/route.ts",

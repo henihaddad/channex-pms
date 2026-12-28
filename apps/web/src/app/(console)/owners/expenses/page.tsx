@@ -1,130 +1,161 @@
-import { getTranslations } from "next-intl/server";
-import { Card, Field, Label, PageHeader, Select, SubmitButton } from "@/components/ui";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import Link from "@/components/link";
+import { Dots } from "@/components/dots";
+import { Card, Chip, cn, PageHeader, SubmitButton } from "@/components/ui";
+import { day, money } from "@/lib/format";
 import { guard } from "@/server/guard";
-import { EXPENSE_CATEGORIES, money } from "@/server/owners";
-import { approveExpenseAction, createExpenseAction, listExpenses } from "../owners.actions";
+import { approveExpenseAction, listExpenses } from "../owners.actions";
+import { ExpenseForm } from "./expense-form";
+import { ReceiptButton } from "./receipt-button";
+
+const STATES = ["submitted", "approved", "rejected"] as const;
+const TONE = { submitted: "warning", approved: "success", rejected: "default" } as const;
 
 export async function generateMetadata() {
-  const t = await getTranslations("owners");
-  return { title: t("expenses") };
+  const t = await getTranslations("expenses");
+  return { title: t("title") };
 }
 
-/** Expenses (spec 17 §17.3): capture, rebillable suggestion with override reason, approval before a statement (EXP-1). */
+/**
+ * Expenses (spec 17 §17.3): what was paid for a home, with the paper behind it. Whether the owner
+ * pays follows the agreement, or a reason is given; approval comes before a statement (EXP-1).
+ */
 export default async function ExpensesPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const t = await getTranslations("owners");
-  const v = await guard(() => listExpenses({ state: sp.state ?? null }));
+  const state = STATES.find((s) => s === sp.state) ?? null;
+  const [t, locale, messages, v] = await Promise.all([
+    getTranslations("expenses"),
+    getLocale(),
+    getMessages(),
+    guard(() => listExpenses({ state })),
+  ]);
   return (
-    <div className="space-y-4">
-      <PageHeader title={t("expenses")} />
-      <div className="grid grid-cols-[2fr_1fr] gap-4">
-        <Card>
-          <form className="mb-2 flex gap-2 text-xs">
-            <Select name="state" defaultValue={sp.state ?? ""} className="w-40" size="sm">
-              <option value="">{t("anyState")}</option>
-              <option value="submitted">submitted</option>
-              <option value="approved">approved</option>
-              <option value="rejected">rejected</option>
-            </Select>
-            <SubmitButton variant="secondary" size="sm">
-              {t("filter")}
-            </SubmitButton>
-          </form>
-          {v.rows.map((e) => (
-            <div
-              key={e.id}
-              className="flex items-center justify-between border-t border-border py-2 text-sm"
-              data-testid="expense-row"
-              data-state={e.state}
-            >
-              <div>
-                <p>
-                  {e.date} · {e.propertyTitle} · {e.category} · {e.description}{" "}
-                  {e.vendor ? `(${e.vendor})` : ""}
-                </p>
-                <p className="text-xs text-muted">
-                  {money(e.amountMinor, e.currency)} ·{" "}
-                  {e.rebillable ? t("rebillable") : t("absorbed")}
-                  {e.rebillReason ? ` · ${e.rebillReason}` : ""} ·{" "}
-                  {e.receiptRef ? t("receiptAttached") : t("noReceipt")} · {e.state}
-                  {e.statementId ? ` · ${t("onStatement")}` : ""}
-                </p>
-              </div>
-              {e.state === "submitted" ? (
-                <div className="flex gap-1">
-                  <form action={approveExpenseAction}>
-                    <input type="hidden" name="id" value={e.id} />
-                    <input type="hidden" name="propertyId" value={e.propertyId} />
-                    <SubmitButton testId="approve-expense" size="sm">
-                      {t("approve")}
-                    </SubmitButton>
-                  </form>
-                  <form action={approveExpenseAction}>
-                    <input type="hidden" name="id" value={e.id} />
-                    <input type="hidden" name="propertyId" value={e.propertyId} />
-                    <input type="hidden" name="decision" value="reject" />
-                    <SubmitButton variant="secondary" size="sm">
-                      {t("reject")}
-                    </SubmitButton>
-                  </form>
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </Card>
-        <Card>
-          <form action={createExpenseAction} className="space-y-2" data-testid="expense-form">
-            <p className="font-medium">{t("newExpense")}</p>
-            <div>
-              <Select label={t("property")} name="propertyId">
-                {v.properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Field
-              label={t("date")}
-              name="date"
-              type="date"
-              defaultValue={new Date().toISOString().slice(0, 10)}
+    <div className="flex flex-col gap-5">
+      <PageHeader title={t("title")} description={t("hint")} />
+      <NextIntlClientProvider locale={locale} messages={{ expenses: messages.expenses }}>
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+          <Card>
+            <nav className="mb-2 flex flex-wrap gap-2" aria-label={t("title")}>
+              {[null, ...STATES].map((s) => (
+                <Link
+                  key={s ?? "all"}
+                  href={s ? `/owners/expenses?state=${s}` : "/owners/expenses"}
+                  aria-current={s === state ? "page" : undefined}
+                  className={cn(
+                    "rounded-full border px-3 py-1.5 text-sm",
+                    s === state
+                      ? "border-accent bg-selected font-semibold"
+                      : "border-border-control hover:bg-surface-secondary",
+                  )}
+                >
+                  {s ? t(`state.${s}`) : t("all")}
+                </Link>
+              ))}
+            </nav>
+            {v.rows.length === 0 ? (
+              <p className="py-6 text-sm text-muted">{t(state ? "emptyState" : "empty")}</p>
+            ) : null}
+            <ul className="flex flex-col">
+              {v.rows.map((e) => {
+                const mine = v.fourEyes && e.submittedBy === v.me;
+                const known = STATES.find((s) => s === e.state) ?? "submitted";
+                return (
+                  <li
+                    key={e.id}
+                    className="flex flex-col gap-2 border-t border-border py-3.5 text-sm first:border-t-0"
+                    data-testid="expense-row"
+                    data-state={e.state}
+                    data-receipt={e.receipt ?? "none"}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <p className="font-semibold text-foreground" dir="auto">
+                          {e.description}
+                        </p>
+                        <p className="text-xs text-muted">
+                          <Dots
+                            parts={[
+                              day(e.date, locale),
+                              e.propertyTitle,
+                              t(`category.${e.category}`),
+                              e.vendor,
+                            ]}
+                          />
+                        </p>
+                        <p className="text-xs text-muted">
+                          <Dots
+                            parts={[
+                              t(e.rebillable ? "forOwner" : "forYou"),
+                              e.rebillReason,
+                              e.statementId ? t("onStatement") : null,
+                            ]}
+                          />
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <p className="font-semibold tabular-nums">
+                          {money(e.amountMinor, e.currency, locale)}
+                        </p>
+                        <Chip size="sm" color={TONE[known]}>
+                          {t(`state.${known}`)}
+                        </Chip>
+                      </div>
+                    </div>
+                    {e.receipt === "lost" ? (
+                      <p className="text-xs text-warning-soft-foreground">{t("receiptLost")}</p>
+                    ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {e.receipt === "kept" ? (
+                        <a
+                          href={`/api/v1/expenses/${e.id}/receipt`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-semibold text-accent hover:underline"
+                          data-testid="receipt"
+                        >
+                          {t("receiptOpen")}
+                        </a>
+                      ) : (
+                        <ReceiptButton id={e.id} propertyId={e.propertyId} />
+                      )}
+                      {e.state === "submitted" && !mine ? (
+                        <div className="flex gap-1.5">
+                          {(["reject", "approve"] as const).map((decision) => (
+                            <form key={decision} action={approveExpenseAction}>
+                              <input type="hidden" name="id" value={e.id} />
+                              <input type="hidden" name="propertyId" value={e.propertyId} />
+                              <input type="hidden" name="decision" value={decision} />
+                              <SubmitButton
+                                size="sm"
+                                variant={decision === "approve" ? "primary" : "secondary"}
+                                testId={`${decision}-expense`}
+                              >
+                                {t(decision)}
+                              </SubmitButton>
+                            </form>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+          <Card title={t("newTitle")}>
+            <ExpenseForm
+              properties={v.properties}
+              today={new Date().toISOString().slice(0, 10)}
+              fourEyes={v.fourEyes}
             />
-            <div>
-              <Select label={t("category")} name="category" defaultValue="maintenance">
-                {EXPENSE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Field label={t("vendor")} name="vendor" required={false} />
-            <Field label={t("description")} name="description" />
-            <Field label={t("amount")} name="amount" type="number" />
-            <Label>
-              <input type="checkbox" name="rebillable" defaultChecked /> {t("rebillable")}
-            </Label>
-            <Field label={t("rebillReason")} name="rebillReason" required={false} />
-            <div className="text-xs">
-              <Label htmlFor="receipt">{t("receipt")}</Label>
-              <input
-                id="receipt"
-                type="file"
-                name="receipt"
-                accept="image/*,application/pdf"
-                className="block"
-              />
-            </div>
-            <SubmitButton testId="create-expense">{t("submitExpense")}</SubmitButton>
-            {v.fourEyes ? <p className="text-xs text-muted">{t("fourEyesOn")}</p> : null}
-          </form>
-        </Card>
-      </div>
+          </Card>
+        </div>
+      </NextIntlClientProvider>
     </div>
   );
 }

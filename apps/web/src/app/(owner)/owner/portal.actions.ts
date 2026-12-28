@@ -1,6 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Id, LocalDate } from "@pms/core";
@@ -17,19 +16,10 @@ import { queueAriPush, recomputeAvailability } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { HttpProblem } from "@/server/errors";
 import { dayMonth } from "@/lib/format";
-import { OWNER_SCOPE_COOKIE } from "@/server/auth-flows";
+import { isId } from "@/lib/from-address";
+import { ownScope } from "@/server/owner-scope";
 import { notifyManager, openDisputeThread, owners, portalOwner } from "@/server/owners";
 
-/**
- * Portal permission checks target the owner's own group (set at magic-link sign-in),
- * so the `owner` role's group-scoped grant satisfies them and nothing wider does.
- * Every handler then narrows again to the owner record linked to this login (OWN-3).
- */
-async function ownerGroupScope(): Promise<{ kind: "group"; id: string }> {
-  const id = (await cookies()).get(OWNER_SCOPE_COOKIE)?.value ?? "";
-  return { kind: "group", id };
-}
-const ownScope = { scope: "group" as const, resolveScope: ownerGroupScope, audit: false };
 const propertyScope = {
   scope: "property" as const,
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
@@ -206,15 +196,17 @@ export const loadPortalStatements = withPermission<[], StatementRow[]>(
 
 export const loadPortalStatement = withPermission<
   [{ id: string }],
-  (StatementRow & { lines: StatementLineRow[]; payouts: PayoutRow[] }) | null
+  (StatementRow & { lines: StatementLineRow[]; payouts: PayoutRow[]; receipts: string[] }) | null
 >(
   "statement:read_own",
   { ...ownScope, audit: true, subject: (i) => ({ kind: "owner_statement", id: i.id }) },
   async (ctx, { id }) => {
     const o = await portalOwner(ctx);
-    const st = await (await owners(ctx)).statement(id);
+    const repo = await owners(ctx);
+    const st = isId(id) ? await repo.statement(id) : null;
     if (!st || st.ownerId !== o.id || st.state === "draft" || st.state === "approved") return null;
-    return st;
+    const billed = st.lines.flatMap((l) => (l.kind === "expense" && l.expenseId) || []);
+    return { ...st, receipts: [...(await repo.withReceipt(billed))] };
   },
 );
 

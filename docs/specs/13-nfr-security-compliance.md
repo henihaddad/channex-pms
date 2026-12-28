@@ -78,6 +78,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Message bodies + attachments | 25 months after departure | Metadata retained for aggregates. |
 | Answers of the online check-in (identity, address, contact) | What the country's law sets: Portugal 1 year, Spain 3 years, France 6 months, Italy until the file was sent; else 30 days after departure | Asked only where required ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)); never a copy of a document. The day, the number of people and the file number of the report stay. |
 | Photos of a clean | 90 days; those of an open problem until it is solved | Made smaller on the phone, without place or camera ([08 §8.7](./08-operations-and-turnover.md#87-the-cleaner-app), OPS-8). Longer than any site gives a guest or a host to complain. |
+| Receipts of owner expenses | 7 years, with the statement they belong to | The paper behind a line of a statement ([17 §17.3](./17-owner-management.md#173-expenses), EXP-3). |
 | Signed house rules (text, name, signature, time, address of the device) | With the booking they belong to | The proof of what was agreed; sealed like guest PII. |
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |

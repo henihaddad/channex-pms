@@ -5,7 +5,6 @@ import { z } from "zod";
 import { Id, type ExpenseCategory } from "@pms/core";
 import {
   DrizzleIdentityRepository,
-  DrizzleMessagingRepository,
   enqueueOutbox,
   rawRows,
   sql,
@@ -19,6 +18,7 @@ import {
 import { generateDueStatements, generateStatement, initiatePayout, sendStatement } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { decimalToMinor } from "@/lib/amounts";
 import { HttpProblem } from "@/server/errors";
 import { identity } from "@/server/auth-flows";
 import { EXPENSE_CATEGORIES, owners, propertyCurrency, termsFromForm } from "@/server/owners";
@@ -298,6 +298,7 @@ export const listExpenses = withPermission<
     rows: ExpenseRow[];
     properties: Array<{ id: string; title: string; currency: string }>;
     fourEyes: boolean;
+    me: string;
   }
 >("expense:read", { ...org, audit: false }, async (ctx, f) => {
   const repo = await owners(ctx);
@@ -309,6 +310,7 @@ export const listExpenses = withPermission<
     rows: await repo.listExpenses({ state: f.state ?? null }),
     properties,
     fourEyes: (await repo.orgSetting("expense_four_eyes")) === "on",
+    me: ctx.userId,
   };
 });
 
@@ -317,47 +319,39 @@ const expenseSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   category: z.enum(EXPENSE_CATEGORIES as [ExpenseCategory, ...ExpenseCategory[]]),
   vendor: z.string().nullable(),
-  description: z.string().min(1),
-  amount: z.coerce.number().positive(),
+  description: z.string().trim().min(1),
   rebillable: z.boolean(),
   rebillReason: z.string().nullable(),
 });
-export const createExpenseAction = withPermission<[FormData], void>(
+export type NewExpense =
+  { ok: true; id: string } | { ok: false; code: "fields" | "amount" | "billed" | "not_billed" };
+/** The receipt follows on its own (`PUT /api/v1/expenses/:id/receipt`): a photo is too large for a form. */
+export const createExpenseAction = withPermission<[FormData], NewExpense>(
   "expense:create",
   propertyScope,
   async (ctx, fd) => {
-    const e = expenseSchema.parse({
+    const read = expenseSchema.safeParse({
       propertyId: fd.get("propertyId"),
       date: fd.get("date"),
       category: fd.get("category"),
       vendor: String(fd.get("vendor") ?? "").trim() || null,
       description: fd.get("description"),
-      amount: fd.get("amount"),
       rebillable: fd.get("rebillable") === "on",
       rebillReason: String(fd.get("rebillReason") ?? "").trim() || null,
     });
+    if (!read.success) return { ok: false, code: "fields" };
+    const e = read.data;
+    const currency = await propertyCurrency(ctx, e.propertyId);
+    const amountMinor = decimalToMinor(String(fd.get("amount") ?? ""), currency);
+    if (!amountMinor) return { ok: false, code: "amount" };
     const repo = await owners(ctx);
     const suggested = await repo.suggestRebillable(e.propertyId, e.category, e.date);
     if (e.rebillable !== suggested && !e.rebillReason)
-      throw new HttpProblem(
-        422,
-        "reason_required",
-        `The agreement suggests ${suggested ? "rebillable" : "absorbed"}; give a reason to override`,
-      );
-    const receipt = fd.get("receipt");
-    const receiptRef =
-      receipt instanceof File && receipt.size > 0
-        ? `data:${receipt.type};name=${receipt.name};len=${String(receipt.size)}`
-        : null;
-    await repo.createExpense({
-      ...e,
-      unitId: null,
-      amountMinor: Math.round(e.amount * 100),
-      currency: await propertyCurrency(ctx, e.propertyId),
-      receiptRef,
-      submittedBy: ctx.userId,
-    });
+      return { ok: false, code: suggested ? "billed" : "not_billed" };
+    const by = { unitId: null, submittedBy: ctx.userId };
+    const id = await repo.createExpense({ ...e, ...by, amountMinor, currency });
     revalidatePath("/owners/expenses");
+    return { ok: true, id };
   },
 );
 

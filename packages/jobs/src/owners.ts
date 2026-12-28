@@ -602,7 +602,6 @@ export async function expenseFromIssue(
     description: i.description,
     amountMinor: Number(i.cost_minor),
     currency: i.currency,
-    receiptRef: null,
     rebillable: await repo.suggestRebillable(i.property_id, "maintenance", date),
     rebillReason: null,
     submittedBy,

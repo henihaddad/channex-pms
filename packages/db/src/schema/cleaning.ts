@@ -1,23 +1,11 @@
 import { sql } from "drizzle-orm";
-import {
-  customType,
-  index,
-  integer,
-  pgTable,
-  text,
-  timestamp,
-  unique,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bytea } from "./bytea.js";
 import { organization, property, user } from "./identity.js";
 import { maintenanceIssue, turnoverTask } from "./operations.js";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
 const now = () => sql`now()`;
-const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
-  dataType: () => "bytea",
-  toDriver: (v) => Buffer.from(v),
-});
 
 /**
  * Somebody who cleans for the host and has no account (spec 08 §8.7a). Their own link is their way

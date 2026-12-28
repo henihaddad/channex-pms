@@ -48,6 +48,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The receipt of an owner's expense was never kept, only its file name, although the owner was told
+  "receipt attached" (personas: finance and the property owner, spec 02 and 17 §17.3). It is kept now,
+  a photo or a PDF, can be added later, and the owner opens it beside the line of their statement.
+  A new expense that differs from the agreement says so in the form instead of failing, and its
+  amount follows the currency of the property.
+
 - On a phone, seven pages were wider than the screen (Financials, Payment rules, Expenses, Reports,
   Guests, Team & roles, Blocks), card buttons covered the title beside them, and short tables showed
   two of their columns (persona: everybody who works from a phone, spec 02 and 13 §13.8). Rows are

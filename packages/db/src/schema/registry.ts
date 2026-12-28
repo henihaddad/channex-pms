@@ -79,6 +79,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   owner_document: "org",
   owner_agreement: "org",
   owner_expense: "org",
+  expense_receipt: "org",
   owner_statement: "org",
   owner_statement_line: "org",
   owner_statement_night: "org",

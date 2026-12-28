@@ -98,6 +98,10 @@ gross booking revenue (nights in period, per BookingRoomDay)
   statement; the approver cannot be the submitter where the org enables four-eyes.
 - **EXP-2** Markup rules (e.g. maintenance at cost + 10%) come from the agreement
   and are shown as separate lines — hidden markup is how managers lose owners.
+- **EXP-3** The receipt itself is kept with the expense (`expense_receipt`: a photo, made smaller in
+  the browser first, or a PDF, up to 8 MB), may be added later and replaced by a better one. The
+  team opens it from the list, the owner beside the line of their statement and on their Expenses
+  page: only what was billed to them. What a file is follows from how it begins, never from its name.
 
 ## 17.4 Payouts
 

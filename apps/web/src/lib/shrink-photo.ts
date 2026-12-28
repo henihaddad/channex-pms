@@ -24,10 +24,10 @@ async function read(file: Blob): Promise<ImageBitmap | HTMLImageElement | null> 
  * A photo made small on the phone that took it (OPS-8). Drawn again, it also loses what a camera
  * writes into its files, such as the place it was taken at. Null when it cannot be read.
  */
-export async function shrinkPhoto(file: Blob): Promise<Blob | null> {
+export async function shrinkPhoto(file: Blob, longSide = LONG_SIDE): Promise<Blob | null> {
   const img = await read(file);
   if (!img) return null;
-  const scale = Math.min(1, LONG_SIDE / Math.max(img.width, img.height, 1));
+  const scale = Math.min(1, longSide / Math.max(img.width, img.height, 1));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(img.width * scale));
   canvas.height = Math.max(1, Math.round(img.height * scale));

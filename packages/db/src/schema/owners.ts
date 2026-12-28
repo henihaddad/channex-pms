@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { bytea } from "./bytea.js";
 import { organization, property, propertyGroup, user } from "./identity.js";
 import { unit } from "./inventory-m2.js";
 import { booking } from "./reservations.js";
@@ -131,6 +132,7 @@ export const ownerExpense = pgTable(
     description: text("description").notNull(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     currency: text("currency").notNull(),
+    /** "kept" when `expense_receipt` has the file; "data:…" is from before, when only its name was. */
     receiptRef: text("receipt_ref"),
     rebillable: boolean("rebillable").notNull().default(true),
     rebillReason: text("rebill_reason"),
@@ -148,6 +150,22 @@ export const ownerExpense = pgTable(
     index("owner_expense_state_idx").on(t.orgId, t.state),
   ],
 );
+
+/** The paper behind an expense (STMT-1): a photo made small, or a PDF. One for each expense. */
+export const expenseReceipt = pgTable("expense_receipt", {
+  expenseId: uuid("expense_id")
+    .primaryKey()
+    .references(() => ownerExpense.id),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => organization.id),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // image/jpeg|image/png|image/webp|application/pdf
+  bytes: bytea("bytes").notNull(),
+  size: integer("size").notNull(),
+  createdBy: uuid("created_by").notNull(),
+  createdAt: ts("created_at").notNull().default(now()),
+});
 
 /**
  * Immutable once sent (INV-13, trigger in 0013). Disputes are a flag, not a state

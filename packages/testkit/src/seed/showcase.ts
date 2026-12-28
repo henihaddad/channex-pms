@@ -1051,7 +1051,6 @@ async function seedOwners(
         description,
         amountMinor,
         currency: "EUR",
-        receiptRef: null,
         rebillable: true,
         rebillReason: null,
         submittedBy: userId,

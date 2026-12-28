@@ -263,12 +263,30 @@ describe("closing April for one owner", () => {
         description: "Boiler service",
         amountMinor: 8000,
         currency: "EUR",
-        receiptRef: "data:image/jpeg;name=r.jpg",
         rebillable: true,
         rebillReason: null,
         submittedBy: FINANCE,
       }),
     );
+    // the paper itself is kept, beside its own home only, and a better one takes its place
+    const paper = (text: string) => ({
+      name: "boiler.pdf",
+      type: "application/pdf",
+      bytes: new TextEncoder().encode(text),
+    });
+    expect(
+      await repo((r) => r.keepReceipt(expenseId, Id.next(), paper("%PDF-1.4 no"), FINANCE)),
+    ).toBe(false);
+    expect((await repo((r) => r.listExpenses({ id: expenseId })))[0]?.receipt).toBeNull();
+    for (const text of ["%PDF-1.4 page 1", "%PDF-1.4 every page"])
+      expect(await repo((r) => r.keepReceipt(expenseId, propertyId, paper(text), FINANCE))).toBe(
+        true,
+      );
+    const kept = await repo((r) => r.receipt(expenseId));
+    expect(kept).toMatchObject({ name: "boiler.pdf", type: "application/pdf" });
+    expect(new TextDecoder().decode(kept!.bytes)).toBe("%PDF-1.4 every page");
+    expect((await repo((r) => r.listExpenses({ id: expenseId })))[0]?.receipt).toBe("kept");
+    expect([...(await repo((r) => r.withReceipt([Id.next(), expenseId])))]).toEqual([expenseId]);
     await repo((r) =>
       r.createExpense({
         propertyId,
@@ -279,7 +297,6 @@ describe("closing April for one owner", () => {
         description: "Soap",
         amountMinor: 900,
         currency: "EUR",
-        receiptRef: null,
         rebillable: true,
         rebillReason: null,
         submittedBy: FINANCE,
@@ -320,6 +337,7 @@ describe("closing April for one owner", () => {
     expect(fees.map((f) => f.agreementVersion)).toEqual([1, 2]);
     expect(fees[1]!.amountMinor).toBe(-10000);
     expect(st.lines.filter((l) => l.kind === "expense").map((l) => l.amountMinor)).toEqual([-8000]);
+    expect(st.lines.find((l) => l.kind === "expense")?.basis.receipt).toBe(true);
     expect(st.lines.filter((l) => l.kind === "expense_markup").map((l) => l.amountMinor)).toEqual([
       -800,
     ]);
