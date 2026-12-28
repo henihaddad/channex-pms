@@ -86,6 +86,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A restart of the database stopped the worker of a self-hosted installation, and with it every sync and
+  every mail until somebody started it again (persona: whoever runs OTAbridge themselves, spec 02 and
+  13 §13.6). It goes on now with new connections.
+
 - A console page that refuses somebody or doesn't exist had two main parts, one inside of the other, and a
   screen reader offered both (persona: whoever works in the console with a screen reader, spec 13 §13.8).
   There is one now.

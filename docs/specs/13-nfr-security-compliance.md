@@ -120,6 +120,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | RTO | ≤ 1 hour |
 | Booking loss | **Zero tolerance.** Any confirmed loss is a P0 with a public post-mortem. |
 | Degraded-mode behaviour | Local edits and check-ins continue during a provider outage; queues drain on recovery |
+| Restart of the database | The web app and the worker keep running: a lost connection fails the transaction that was using it, and the next query opens another |
 
 Backups nightly plus continuous WAL; restores tested quarterly and documented for
 self-hosters. Failure injection for provider outages and Redis loss is part of CI

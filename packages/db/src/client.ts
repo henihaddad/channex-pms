@@ -47,6 +47,14 @@ export interface ConnectPgOptions {
   scope?: () => RequestScope | undefined;
 }
 
+/**
+ * A connection that the database closes (a restart, a failover, a proxy with an idle limit) is an `error`
+ * event of its client, and one that nobody listens to ends a Node process: the worker went down with every
+ * restart of Postgres. Whoever is using the connection hears of it from their next query, and gives it back;
+ * it is not used again.
+ */
+const survive = (client: pg.ClientBase) => client.on("error", () => undefined);
+
 type ConnectCallback = (
   err: Error | undefined,
   client: pg.PoolClient | undefined,
@@ -93,6 +101,7 @@ class PerRequestPool extends pg.Pool {
   private async fresh(): Promise<pg.PoolClient> {
     const client = new pg.Client({ connectionString: this.connectionString });
     await client.connect();
+    survive(client);
     let released = false;
     const release = () => {
       if (released) return;
@@ -223,6 +232,10 @@ export function connectPg(connectionString: string, opts: ConnectPgOptions = {})
   const pool = opts.perRequest
     ? new PerRequestPool(connectionString, opts.scope)
     : new pg.Pool({ connectionString, max: opts.max ?? 10 });
+  pool.on("connect", survive);
+  pool.on("error", (err) =>
+    console.warn(`db: lost an idle connection (${err.message}); the next query opens another`),
+  );
   const db = drizzlePg(pool, { schema, casing: "snake_case" });
   return {
     db,
