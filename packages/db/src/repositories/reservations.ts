@@ -258,7 +258,7 @@ export class DrizzleReservationRepository {
   private async counted(where: SQL): Promise<number> {
     const [count] = await rawRows<{ n: number }>(
       this.tx,
-      sql`select count(*)::int as n from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id where ${where}`,
+      sql`select count(*)::int as n from booking b where ${where}`,
     );
     return count?.n ?? 0;
   }
@@ -275,6 +275,8 @@ export class DrizzleReservationRepository {
     today: string,
   ): Promise<{ rows: ReservationRow[]; total: number }> {
     const cond = await this.where(f, today);
+    const order = this.order(f, today);
+    // the page first, then who and where for each of its lines by key (spec 13 PERF-1)
     const rows = await rawRows<
       Omit<ReservationRow, "guestName" | "guestFullName" | "balanceMinor"> & {
         guestNameEnc: string;
@@ -293,8 +295,10 @@ export class DrizzleReservationRepository {
         coalesce((select json_agg(coalesce(ss.state, 'expected')) from booking_room br left join stay_state ss on ss.booking_room_id = br.id where br.booking_id = b.id), '[]'::json) as "stayStates",
         (b.status = 'modified' and not exists (select 1 from booking_acknowledgement a where a.booking_id = b.id and a.revision_id = b.last_revision_id::text)) as unacknowledged,
         b.created_at as "createdAt", b.updated_at as "updatedAt"
-        from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
-        where ${cond} order by ${this.order(f, today)} limit ${f.limit ?? 200} offset ${f.offset ?? 0}`,
+        from (select b.* from booking b where ${cond} order by ${order} limit ${f.limit ?? 200} offset ${f.offset ?? 0}) b
+          cross join lateral (select title, kind from property where id = b.property_id offset 0) p
+          left join lateral (select name_enc, surname_enc from guest where id = b.guest_id offset 0) g on true
+        order by ${order}`,
     );
     const total = await this.counted(cond);
     const out: ReservationRow[] = [];

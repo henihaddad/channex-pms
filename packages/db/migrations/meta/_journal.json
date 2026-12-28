@@ -323,6 +323,13 @@
       "when": 1798486154023,
       "tag": "0045_message_files",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798488073836,
+      "tag": "0046_tenant_rule",
+      "breakpoints": true
     }
   ]
 }

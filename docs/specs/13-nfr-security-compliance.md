@@ -193,15 +193,19 @@ Load reference: 200 properties, 40 room types each, 3 years of history, 500
 bookings/day, 2k messages/day on commodity hardware (4 vCPU API, 4 vCPU worker,
 managed Postgres).
 
-- **PERF-1 A read does not depend on the database having counted its tables.** Behind
-  row-level security Postgres expects a handful of rows for an organization, however
-  much it owns, and right after an import it knows nothing at all. A query that joins
-  two sets then reads one of them again for every row of the other. So a read picks the
-  rows it is about first and looks up the rest for each of them by its key (`cross join
-  lateral (… offset 0)`). Measured on 201 listings with 20,000 reservations: who stays
-  where on the calendar in 30 days, 50 ms with fresh statistics and without; joined,
-  more than a minute without. With 15,000 guests in it and no statistics, the guest list answers in
-  a third of a second and a search in a sixth. The list of reservations does not follow this yet.
+- **PERF-1 A read does not depend on the database having counted an organization.** The
+  tenant rule on every table asks which organization this is in a select of its own (`USING
+  (org_id = (SELECT app_org_id()))`, a test holds every table to it): once per query, and as
+  a value Postgres cannot look up while it plans. So it expects an organization of average
+  size. Looked up, an organization it has not counted yet is one row of everything, and a
+  query that joins two sets reads one of them again for every row of the other; on an
+  installation with many organizations that lasts for weeks after a new one has moved in,
+  because its rows are few among all of them. Where a read picks a page out of many rows, it
+  picks the page first and looks up the rest for each line of it by its key. Measured on 201
+  listings with 20,000 reservations, 15,000 guests and 10,000 conversations of an
+  organization the database had never counted: every page and report reads in less than half
+  a second. Before, the inbox took nine seconds, the reservations 23, the guests who come
+  again 39.
 
 ## 13.8 Accessibility, i18n and usability
 

@@ -269,9 +269,12 @@ All notable changes to this project are documented here. The format follows
 - The fee of a no-show is for a person to collect, like the one of a cancellation: the instalments
   that were agreed for the stay would have been charged to the kept card on their days (persona:
   finance; spec 08 §8.4c).
-- Right after a large import the calendar needed more than a minute to say who stays where with 200
-  listings and 20,000 reservations. It takes a twentieth of a second now, also before the database
-  has counted its tables (persona: the property manager; spec 13 §13.7).
+- A new customer's pages are as fast as everybody else's (personas: everybody at the console; spec
+  13 PERF-1). Until the database had counted their rows, which on an installation with many
+  organizations takes weeks, it took each of their lists for empty and read them again and again:
+  with 200 listings and 20,000 reservations the inbox needed nine seconds, the reservations 23, the
+  guests who come again 39, and who stays where on the calendar more than a minute. None of
+  what a page or a report reads takes half a second now, and nothing has to be counted first.
 - VAT, city tax and the fee of a cancellation or a no-show stand on the bill in the language of
   whoever reads it (personas: the reservations agent, the guest; spec 08 FOL-5).
 - French texts no longer begin a line with a colon, a question mark or a closing quotation mark, on

@@ -293,6 +293,10 @@ export const folioLine = pgTable(
   },
   (t) => [
     index("folio_line_folio_idx").on(t.folioId),
+    // what stands on an invoice; most lines are on none yet
+    index("folio_line_invoice_idx")
+      .on(t.invoiceId)
+      .where(sql`invoice_id is not null`),
     uniqueIndex("folio_line_posting_key_idx").on(t.postingKey),
   ],
 );

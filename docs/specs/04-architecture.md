@@ -244,7 +244,8 @@ Postgres: a booking on one channel takes its nights off the others.
 Defence in depth, because a cross-tenant leak is the one bug that ends the project:
 
 1. **Postgres row-level security** on every tenant table, keyed on `org_id` from a
-   session variable set per transaction.
+   session variable set per transaction. How the rule is written decides how fast a new
+   customer's pages are ([PERF-1](./13-nfr-security-compliance.md#137-performance-budgets)).
 2. **A repository layer** that refuses to build a query without a tenant context.
 3. **A CI test** that enumerates routes and asserts each rejects a foreign-tenant
    ID with `403`/`404`.

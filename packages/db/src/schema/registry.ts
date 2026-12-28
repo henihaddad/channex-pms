@@ -3,7 +3,7 @@
  * enumerates the Drizzle schema and fails on any table missing here, and on any
  * `org` table without `org_id NOT NULL` and a policy.
  *
- * - `org`: has `org_id`, RLS forced, policy `org_id = current_setting('app.org_id')`
+ * - `org`: has `org_id`, RLS forced, policy `org_id = (SELECT app_org_id())`: in a select of its own (PERF-1)
  * - `org-root`: the organization table itself; policy on `id`
  * - `global`: no tenant column (users, sessions); access is mediated by the application
  */
