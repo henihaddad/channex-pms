@@ -1,9 +1,10 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   allocateOverNights,
+  channelCode,
   Id,
   keptMinor,
-  providerCode,
+  usualCommissionBps,
   type AgreementTerms,
   type BookingServiceLine,
   type BookingTaxLine,
@@ -15,6 +16,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { BOOKED_AT } from "./booked-at.js";
 
 export interface OwnerRow {
   id: string;
@@ -629,6 +631,7 @@ export class DrizzleOwnerRepository {
       amount_minor: number;
       ota_name: string | null;
       ota_commission_minor: number | null;
+      booked_on: string;
       arrival_date: string;
       departure_date: string;
       guest_label: string;
@@ -640,6 +643,7 @@ export class DrizzleOwnerRepository {
       this.tx,
       sql`select b.id as booking_id, min((${unit})::text)::uuid as unit_id, min(d.property_id::text) as property_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
             b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text,
+            (${BOOKED_AT} at time zone (select p.timezone from property p where p.id = b.property_id))::date::text as booked_on,
             coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
             r.normalised
           from booking_room_day d
@@ -661,21 +665,14 @@ export class DrizzleOwnerRepository {
       const amounts = nights.map((n) => num(n.amount_minor));
       const commissionTotal =
         first.ota_commission_minor === null ? null : num(first.ota_commission_minor);
-      const channel = providerCode(first.ota_name);
+      const channel = channelCode(first.ota_name);
       const gross = amounts.reduce((a, b) => a + b, 0);
-      // no reported commission on an OTA booking: label an estimate at the channel's usual rate (spec 17 §17.2)
-      const estimateBps =
-        channel === "booking_com"
-          ? 1500
-          : channel === "airbnb"
-            ? 300
-            : channel === "expedia"
-              ? 1800
-              : 0;
+      // no commission reported on a channel's booking: an estimate at what it usually takes (spec 17 §17.2)
+      const estimateBps = usualCommissionBps(channel, first.booked_on);
       const kind: StatementNight["otaCommissionKind"] =
         commissionTotal !== null && commissionTotal > 0
           ? "actual"
-          : channel === "direct" || estimateBps === 0
+          : estimateBps === 0
             ? "none"
             : "estimate";
       const commission =
@@ -1336,7 +1333,7 @@ export class DrizzleOwnerRepository {
       guestFirstName: r.first,
       arrivalDate: r.arrival_date,
       departureDate: r.departure_date,
-      channel: providerCode(r.ota_name),
+      channel: channelCode(r.ota_name),
       status: r.status,
       nights: Math.round((Date.parse(r.departure_date) - Date.parse(r.arrival_date)) / 86_400_000),
     }));

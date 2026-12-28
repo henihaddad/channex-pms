@@ -90,19 +90,19 @@ export async function financialOverview(
   }>(
     tx,
     sql`select to_char(date, 'YYYY-MM') as month, channel, currency,
-               sum(room_revenue_minor)::int as "revenueMinor"
+               sum(room_revenue_minor)::bigint as "revenueMinor"
         from fact_room_night
-        where status <> 'cancelled' and date >= ${`${months[0]!}-01`} and date < ${to}
+        where status = 'confirmed' and date >= ${`${months[0]!}-01`} and date < ${to}
         group by 1, 2, 3`,
   );
   const prevRows = await rawRows<{ currency: string; minor: number }>(
     tx,
-    sql`select currency, sum(room_revenue_minor)::int as minor from fact_room_night
-        where status <> 'cancelled' and date >= ${prevFrom} and date < ${prevTo} group by 1`,
+    sql`select currency, sum(room_revenue_minor)::bigint as minor from fact_room_night
+        where status = 'confirmed' and date >= ${prevFrom} and date < ${prevTo} group by 1`,
   );
   const received = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
-    sql`select f.currency, sum(p.amount_minor)::int as minor, count(*)::int as n
+    sql`select f.currency, sum(p.amount_minor)::bigint as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
         where p.state = 'captured' and p.amount_minor > 0 and p.received_at >= ${from}::date
           and p.received_at < ${to}::date
@@ -120,7 +120,7 @@ export async function financialOverview(
   }));
   const expenses = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
-    sql`select currency, sum(amount_minor)::int as minor, count(*)::int as n from owner_expense
+    sql`select currency, sum(amount_minor)::bigint as minor, count(*)::int as n from owner_expense
         where state <> 'rejected' and date >= ${from} and date < ${to} group by 1`,
   );
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
@@ -128,15 +128,15 @@ export async function financialOverview(
   const approved = await owners.statements({ state: "approved" });
   const tax = await rawRows<{ currency: string; minor: number; stays: number }>(
     tx,
-    sql`select f.currency, sum(l.amount_minor)::int as minor, count(distinct f.id)::int as stays
+    sql`select f.currency, sum(l.amount_minor)::bigint as minor, count(distinct f.id)::int as stays
         from folio_line l join folio f on f.id = l.folio_id
         where l.kind = 'tourist_tax' and l.date >= ${from} and l.date < ${to} group by 1`,
   );
   const fees = await rawRows<{ channel: string; currency: string; commissionMinor: number }>(
     tx,
-    sql`select channel, currency, sum(commission_minor)::int as "commissionMinor"
+    sql`select channel, currency, sum(commission_minor)::bigint as "commissionMinor"
         from fact_room_night
-        where status <> 'cancelled' and date >= ${from} and date < ${to} and commission_minor <> 0
+        where status = 'confirmed' and date >= ${from} and date < ${to} and commission_minor <> 0
         group by 1, 2 order by 3 desc`,
   );
 
@@ -202,19 +202,19 @@ export async function guestPaymentStats(
   const count = (rows: Sum[]) => rows.reduce((a, r) => a + r.n, 0);
   const online = await rawRows<Sum>(
     tx,
-    sql`select f.currency, sum(p.amount_minor)::float8 as minor, count(*)::int as n
+    sql`select f.currency, sum(p.amount_minor)::bigint as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
         where p.state = 'captured' and p.amount_minor > 0 and p.provider_ref is not null
           and p.received_at >= ${since}::date group by 1`,
   );
   const held = await rawRows<Sum>(
     tx,
-    sql`select currency, sum(amount_minor)::float8 as minor, count(*)::int as n
+    sql`select currency, sum(amount_minor)::bigint as minor, count(*)::int as n
         from deposit where state in ('held', 'settling') group by 1`,
   );
   const refunds = await rawRows<Sum>(
     tx,
-    sql`select f.currency, sum(-p.amount_minor)::float8 as minor, count(*)::int as n
+    sql`select f.currency, sum(-p.amount_minor)::bigint as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
         where p.amount_minor < 0 and p.state in ('refunded', 'refunding') and p.received_at >= ${since}::date
         group by 1`,

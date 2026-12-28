@@ -3,6 +3,7 @@ import type React from "react";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { REPORT_KEYS, reportLanguage, reportWords } from "@pms/core";
 import { LOCALES } from "@/i18n/request";
 import { currentOrgId, currentSession } from "@/server/session";
 import { inboxBadge } from "@/server/inbox-badge";
@@ -196,7 +197,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     {
       item: { href: "/reports", label: t("reports") },
       firstTab: t("tabs.overview"),
-      tabs: [{ href: "/alerts", label: t("alerts") }],
+      tabs: [
+        { href: "/reports/budgets", label: t("tabs.budgets") },
+        { href: "/alerts", label: t("alerts") },
+      ],
     },
   ];
   const footerSections: NavSectionDef[] = [
@@ -461,14 +465,25 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     </>
   );
 
-  const pages: PaletteItem[] = [...sections, ...footerSections].flatMap((s) => [
-    { id: s.item.href, title: s.item.label, href: s.item.href },
-    ...s.tabs.map((tab) => ({
-      id: tab.href,
-      title: `${s.item.label} · ${tab.label}`,
-      href: tab.href,
+  const reports = reportWords(reportLanguage(locale)).reports;
+  const pages: PaletteItem[] = [
+    ...[...sections, ...footerSections].flatMap((s) => [
+      { id: s.item.href, title: s.item.label, href: s.item.href },
+      ...s.tabs.map((tab) => ({
+        id: tab.href,
+        title: `${s.item.label} · ${tab.label}`,
+        href: tab.href,
+      })),
+    ]),
+    // "city tax" finds the report of that name
+    ...REPORT_KEYS.map((key) => ({
+      id: `report ${key}`,
+      title: `${t("reports")} · ${reports[key].name}`,
+      subtitle: reports[key].about,
+      href: `/reports/${key}`,
+      onlyFound: true,
     })),
-  ]);
+  ];
   const paletteActions: PaletteItem[] = [
     { id: "new-reservation", title: t("newReservation"), href: "/reservations/new", hint: "N" },
     { id: "import", title: t("importAirbnb"), href: "/properties/import" },

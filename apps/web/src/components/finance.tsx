@@ -111,16 +111,26 @@ export function Columns({
   height?: number;
   testId?: string;
 }) {
+  const last = columns.length - 1;
   return (
     <div data-testid={testId}>
-      <div className="flex items-end gap-2" style={{ height }}>
+      {/* the drawing says nothing to somebody who hears the page */}
+      <dl className="sr-only">
+        {columns.map((c) => (
+          <div key={c.label}>
+            <dt>{c.label}</dt>
+            <dd>{c.caption}</dd>
+          </div>
+        ))}
+      </dl>
+      <div aria-hidden="true" className="flex items-end gap-2" style={{ height }}>
         {columns.map((c, i) => (
           <div key={c.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1">
             <span
               className={cn(
                 "self-center text-[11px] whitespace-nowrap text-muted tabular-nums",
                 // thirteen figures do not fit side by side on a phone: every other one, and the last
-                (columns.length - 1 - i) % 2 === 1 && "max-sm:invisible",
+                (last - i) % 2 === 1 && "max-sm:invisible",
               )}
             >
               {c.caption}
@@ -129,18 +139,24 @@ export function Columns({
               className="w-full rounded-t-[3px]"
               style={{
                 height: `${Math.max(1, (c.value / Math.max(1, c.max)) * 82)}%`,
-                background: i === columns.length - 1 ? BUCKET_COLOR.airbnb : BUCKET_COLOR.direct,
+                background: i === last ? BUCKET_COLOR.airbnb : BUCKET_COLOR.direct,
               }}
             />
           </div>
         ))}
       </div>
-      <div className="mt-2 flex gap-2 text-[11px] text-muted">
+      <div aria-hidden="true" className="mt-2 flex gap-2 text-[11px] text-muted">
         {columns.map((c, i) => (
-          <span key={c.label} className="min-w-0 flex-1 text-center">
-            {i === 0 || i === columns.length - 1 || i === Math.floor(columns.length / 2)
-              ? c.label
-              : ""}
+          // a label is wider than its column: every other one, on a phone every fourth
+          <span
+            key={c.label}
+            className={cn(
+              "flex min-w-0 flex-1 justify-center whitespace-nowrap",
+              (last - i) % 2 === 1 && "invisible",
+              (last - i) % 4 === 2 && "max-sm:invisible",
+            )}
+          >
+            {c.label}
           </span>
         ))}
       </div>

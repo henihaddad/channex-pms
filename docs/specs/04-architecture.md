@@ -215,7 +215,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `messages.sync` | medium | Thread/message pull, send retries. |
 | `automation.run` | medium | Scheduled guest messaging. Price rules run on the `system` queue (`yield.evaluate`, [06 §6.5](./06-inventory-and-rates.md)). |
 | `reconcile.ari` | low | Nightly drift detection per property. |
-| `reports.build` | low | Aggregate rollups, scheduled exports. |
+| `reports.build` | low | Aggregate rollups and reports by email: `reports.scheduled` runs every hour and sends those whose morning has come where the property is ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue) REP-6). |
 | `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)), `payments.collect` (hourly, :15) and `payments.sweep` (every minute, [10 §10.4d](./10-booking-engine.md#104d-collecting)). |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
@@ -279,6 +279,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/today` | `booking:read` | `get_today` |
   | `GET /api/v1/opportunities?propertyId&kind&limit` ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) | `report:read` | `list_opportunities` |
   | `POST /api/v1/opportunities/take` | `ari:bulk_execute` | `take_opportunity` |
+  | `GET /api/v1/reports` (the ones this key may read) | `report:read` | `list_reports` |
+  | `GET /api/v1/reports/{id}/rows?period\|firstDay&lastDay&propertyId&sort&limit` ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue)) | `report:read`, and the report's own | `run_report` |
   | `GET /api/v1/properties/inventory` | `property:read` | `list_properties` |
   | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
@@ -310,6 +312,13 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/channels/{id}/activate` | `channel:activate` | `activate_channel` |
   | `POST /api/v1/channels/{id}/pause` | `channel:deactivate` | `pause_channel` |
   | `POST /api/v1/channels/{id}/resume` | `channel:activate` | `resume_channel` |
+
+  `run_report` answers "how was last month?" with the same rows and totals as the page, so an
+  assistant does not add reservations up by itself. Every column says its unit (minor units of the
+  row's currency, basis points, minutes), totals come per currency, `countedAs` says what is in the
+  numbers, and `link` is the page to show the host. What a page would quietly correct (a day that
+  does not exist, a column the report does not have) is refused here with what is allowed. The same
+  report as a file is `GET /api/v1/reports/{id}.xlsx`, `.csv` or `.pdf` (`export:execute`).
 
   The channel operations (added 2026-11-11) let the assistant run the whole Airbnb path.
   Airbnb's consent is the one step it cannot take: `connect_airbnb` returns a console link

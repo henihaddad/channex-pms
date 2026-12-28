@@ -33,6 +33,7 @@ await pms.conversations.send(
   conversations[0].propertyId,
   "Yes, free parking.",
 );
+const tax = await pms.reports.run("city_tax", { period: "last_month" }); // rows, totals, units
 ```
 
 The same operations are an MCP server at `/api/mcp` for Claude. The OpenAPI document is served at `/api/v1/openapi.json`. Money is integer minor units; dates are

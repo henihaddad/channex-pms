@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 /*
+ * A screen too narrow for a table. A sheet of paper is as narrow, and a table is what it is for:
+ * where a list becomes cards on a phone, `phone:` and not `max-md:`.
+ */
+@custom-variant phone (@media screen and (width < 48rem));
+
+/*
  * OTAbridge design tokens (ADR-0011). The kit in src/components/ui is built on
  * these and nothing else: no component library theme underneath. Values come
  * from the design canvas of November 2026: a near-white ground, white
@@ -237,5 +243,21 @@
   }
   .console-page:has(.fills-screen[data-conversation]) .console-banners {
     display: none;
+  }
+}
+
+/* On paper: the page without the frame around it, and a report on its side, being wide. */
+@page sheet {
+  size: landscape;
+}
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: none;
+  }
+  body:has(.report-sheet) {
+    page: sheet;
   }
 }

@@ -205,6 +205,10 @@ and `owner` roles safe.
 This table is **normative**: `packages/authz/roles.ts` is generated from it and a
 test asserts they agree. Changing a cell means changing the spec.
 
+*Exports* says who may take data out of the console, not what they may read: a file, a printed list
+or a report by email needs the permission of what is in it as well
+([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue), REP-4 and REP-6).
+
 ## 2.5 Custom roles
 
 `org_owner` / `org_admin` may clone a system role and adjust it. Custom roles:

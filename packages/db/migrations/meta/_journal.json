@@ -274,6 +274,13 @@
       "when": 1798416559731,
       "tag": "0038_one_channex_property",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798423097509,
+      "tag": "0039_report_schedules",
+      "breakpoints": true
     }
   ]
 }

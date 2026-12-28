@@ -32,14 +32,3 @@ export async function dashboardRole(ctx: ActorCtx): Promise<DashboardRole> {
     return "housekeeping";
   return "viewer";
 }
-
-export const monthWindow = (today: string): { from: string; to: string } => {
-  const d = new Date(`${today}T00:00:00Z`);
-  const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))
-    .toISOString()
-    .slice(0, 10);
-  const to = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))
-    .toISOString()
-    .slice(0, 10);
-  return { from, to };
-};

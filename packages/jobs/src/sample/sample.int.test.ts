@@ -183,9 +183,14 @@ describe("sample portfolio", () => {
     const title = (o: { propertyId: string }) => listings.get(o.propertyId)!.title;
     expect(of("closed").map((o) => [title(o), o.nights.length])).toEqual([["Tavira Old Town", 4]]);
     expect([...new Set(of("gap").map(title))]).toEqual(["Tavira Old Town"]);
-    expect(of("channel_missing").map((o) => [title(o), o.facts])).toEqual([
-      ["Foz Beach House", { kind: "channel_missing", channel: "booking_com" }],
-    ]);
+    // most of the houses earn on Booking.com and on Vrbo: one was forgotten there, the small ones here
+    const missing = (channel: string) =>
+      of("channel_missing")
+        .filter((o) => o.facts.kind === "channel_missing" && o.facts.channel === channel)
+        .map(title);
+    expect(missing("booking_com")).toEqual(["Foz Beach House"]);
+    expect(missing("vrbo")).toHaveLength(4);
+    expect(of("channel_missing")).toHaveLength(5);
     // a gap or a closed night that somebody already sleeps in would be nonsense
     const [taken] = await inOrg((tx) =>
       rawRows<{ n: number }>(

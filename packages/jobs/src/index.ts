@@ -130,17 +130,18 @@ export {
   computeAlerts,
   computeAlertsForAll,
   reconcileStatements,
-  REPORT_CATALOGUE,
-  runReport,
-  toCsv,
-  toPdf,
-  sendScheduledReports,
   type AnalyticsDeps,
   type DashboardKpis,
-  type ReportDefinition,
-  type ReportResult,
-  type ReportFilters,
 } from "./analytics.js";
+export { runReport, type ReportQuestion } from "./reports.js";
+export {
+  isReportFormat,
+  reportFile,
+  REPORT_FORMATS,
+  type ReportFileFacts,
+  type ReportFormat,
+} from "./report-files.js";
+export { sendScheduledReports } from "./scheduled-reports.js";
 export {
   enableDirectChannel,
   searchProperty,
@@ -305,7 +306,7 @@ export {
   type TransactionRow,
 } from "./transactions.js";
 export { integrationUsage, type IntegrationUsage } from "./integrations.js";
-export { reportsOverview, type ReportsOverview } from "./reports-overview.js";
+export { reportsOverview, type PropertyNumbers, type ReportsOverview } from "./reports-overview.js";
 export {
   createSampleWorkspace,
   type SampleDeps,

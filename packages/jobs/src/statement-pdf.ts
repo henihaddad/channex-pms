@@ -59,13 +59,38 @@ export function textPdf(
   return latin1(out);
 }
 
+/** What the font's alphabet (WinAnsi) keeps in another place than Unicode, or writes another way. */
+const ELSEWHERE: Readonly<Record<string, string>> = {
+  "(": "\\(",
+  ")": "\\)",
+  "\\": "\\\\",
+  "→": "->",
+  "−": "-",
+  "€": "\\200",
+  "…": "\\205",
+  Š: "\\212",
+  Œ: "\\214",
+  Ž: "\\216",
+  "‘": "\\221",
+  "’": "\\222",
+  "“": "\\223",
+  "”": "\\224",
+  "•": "\\225",
+  "–": "\\226",
+  "—": "\\227",
+  "™": "\\231",
+  š: "\\232",
+  œ: "\\234",
+  ž: "\\236",
+  Ÿ: "\\237",
+};
 function esc(s: string): string {
   return [...s]
     .map((ch) => {
+      if (Object.hasOwn(ELSEWHERE, ch)) return ELSEWHERE[ch];
+      if (/[\u00a0\u2009\u202f]/.test(ch)) return " ";
       const c = ch.charCodeAt(0);
-      if (ch === "(" || ch === ")" || ch === "\\") return `\\${ch}`;
-      if (c < 32 || c > 255) return c === 0x2192 ? "->" : c === 0x20ac ? "\\200" : "?";
-      return ch;
+      return c < 32 || c > 255 || (c > 126 && c < 160) ? "?" : ch;
     })
     .join("");
 }

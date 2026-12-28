@@ -209,6 +209,20 @@ export interface ReviewRow {
 const later = (a: string | undefined, b: string): string => (a !== undefined && a > b ? a : b);
 const preview = (body: string): string => (body.length > 90 ? `${body.slice(0, 90)}…` : body);
 
+/**
+ * A guest's question and the first answer a person gave (spec 09 §9.9): message `i`, answer `r`, in
+ * thread `t` of property `p`. Several messages in a row are one question, asked with the first.
+ */
+export const FIRST_REPLIES = sql`message i
+          join message_thread t on t.id = i.thread_id
+          join property p on p.id = t.property_id
+          join lateral (select m.sent_at, m.author_id from message m where m.thread_id = i.thread_id and m.kind = 'guest_message' and m.direction = 'outbound'
+                          and m.author_type = 'staff' and m.sent_at >= i.sent_at order by m.sent_at asc limit 1) r on true
+          where i.kind = 'guest_message' and i.direction = 'inbound' and i.author_type = 'guest'
+            and not exists (select 1 from message m2 where m2.thread_id = i.thread_id and m2.kind = 'guest_message' and m2.direction = 'inbound'
+                              and m2.sent_at < i.sent_at and m2.sent_at > coalesce((select max(m3.sent_at) from message m3 where m3.thread_id = i.thread_id
+                              and m3.direction = 'outbound' and m3.author_type = 'staff' and m3.sent_at < i.sent_at), '1970-01-01'))`;
+
 /** Threads, messages, templates, automation and reviews (spec 09). Bodies and guest names are sealed. */
 export class DrizzleMessagingRepository {
   constructor(
@@ -610,7 +624,7 @@ export class DrizzleMessagingRepository {
       }>(
         this.tx,
         sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.currency, b.total_amount_minor,
-              ${balanceSql()}::int as balance_minor,
+              ${balanceSql()}::bigint as balance_minor,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
               (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays
@@ -1809,15 +1823,7 @@ export class DrizzleMessagingRepository {
     }>(
       this.tx,
       sql`select t.property_id, p.title as property_title, t.provider, r.author_id as agent_id, i.sent_at::text as inbound_at, r.sent_at::text as replied_at
-          from message i
-          join message_thread t on t.id = i.thread_id
-          join property p on p.id = t.property_id
-          join lateral (select m.sent_at, m.author_id from message m where m.thread_id = i.thread_id and m.kind = 'guest_message' and m.direction = 'outbound'
-                          and m.author_type = 'staff' and m.sent_at >= i.sent_at order by m.sent_at asc limit 1) r on true
-          where i.kind = 'guest_message' and i.direction = 'inbound' and i.author_type = 'guest' and i.sent_at >= ${sinceIso}
-            and not exists (select 1 from message m2 where m2.thread_id = i.thread_id and m2.kind = 'guest_message' and m2.direction = 'inbound'
-                              and m2.sent_at < i.sent_at and m2.sent_at > coalesce((select max(m3.sent_at) from message m3 where m3.thread_id = i.thread_id
-                              and m3.direction = 'outbound' and m3.author_type = 'staff' and m3.sent_at < i.sent_at), '1970-01-01'))`,
+          from ${FIRST_REPLIES} and i.sent_at >= ${sinceIso}`,
     );
     return rows.map((r) => ({
       propertyId: r.property_id,

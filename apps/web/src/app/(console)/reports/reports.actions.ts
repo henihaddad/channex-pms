@@ -1,229 +1,166 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
-import { kpis, KPI_DICTIONARY, type KpiDefinition, type KpiKey } from "@pms/core";
-import { DrizzleMessagingRepository, type AlertRow, type PropertyLeagueRow } from "@pms/db";
-import {
-  dashboardKpis,
-  REPORT_CATALOGUE,
-  reportsOverview,
-  rollup,
-  runReport,
-  type DashboardKpis,
-  type ReportDefinition,
-  type ReportResult,
-  type ReportsOverview,
-} from "@pms/jobs";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { isReportKey, LocalDate } from "@pms/core";
+import type { AlertRow } from "@pms/db";
+import { rollup } from "@pms/jobs";
+import type { Said } from "@/lib/report-address";
+import { analytics } from "@/server/analytics";
+import { readBudgets, writeBudgets, type BudgetAnswer, type BudgetYear } from "@/server/budgets";
 import { container } from "@/server/container";
-import { HttpProblem } from "@/server/errors";
-import { amountIn, percentOf, textOf } from "@/server/fields";
-import { propertyCurrency } from "@/server/property-currency";
-import { analytics, dashboardRole, monthWindow, type DashboardRole } from "@/server/analytics";
+import { HttpProblem, notFound } from "@/server/errors";
+import { currentUserEmail } from "@/server/inbox";
+import { portfolioToday } from "@/server/portfolio-day";
+import {
+  mailedReports,
+  mailPromises,
+  resumeMail,
+  setUpMail,
+  stopMail,
+  type MailAnswer,
+  type MailedReport,
+} from "@/server/report-mails";
+import {
+  listings,
+  readOverview,
+  readReport,
+  type Listing,
+  type OverviewRead,
+  type ReportRead,
+} from "@/server/reports";
+import { withPermission } from "@/server/with-permission";
 
-const org = { scope: "organization" as const, audit: false };
-const today = () => new Date().toISOString().slice(0, 10);
+/**
+ * Reports, budgets and alerts (spec 11; personas: portfolio manager, bookkeeper, revenue manager,
+ * front desk). A report asks for its own permission besides (`readReport`): money needs
+ * `report:read_financial`, and what leaves the console needs `export:execute`.
+ */
 
-/** This month's numbers and the property league (spec 11 §11.2): the top of Reports. */
-export interface MonthData {
-  role: DashboardRole;
-  month: DashboardKpis;
-  league: Array<PropertyLeagueRow & { kpi: ReturnType<typeof kpis>; outlier: boolean }>;
+const reading = { scope: "organization" as const, audit: false };
+const mailing = {
+  scope: "organization" as const,
+  auditInput: (_p: MailAnswer, fd: FormData) => fd,
+  subject: (_p: MailAnswer, fd: FormData) => ({
+    kind: "report_schedule",
+    id: String(fd.get("report")),
+  }),
+};
+const mail = {
+  scope: "organization" as const,
+  subject: (fd: FormData) => ({ kind: "report_schedule", id: String(fd.get("id")) }),
+};
+const reports = () => revalidatePath("/reports", "layout");
+
+export interface OverviewPage extends OverviewRead {
+  /** Null for a reader who may not send anything out. */
+  mails: MailedReport[] | null;
+  /** Budgets are money: not for everybody who may read the numbers. */
+  mayPlan: boolean;
 }
 
-export const loadMonth = withPermission<[{ propertyId?: string | null }], MonthData>(
+export const loadOverview = withPermission<[Said], OverviewPage>(
   "report:read",
-  org,
-  async (ctx, f) => {
-    const repo = analytics(ctx);
-    const t = today();
-    const w = monthWindow(t);
-    const ids = f.propertyId ? [f.propertyId] : null;
-    const month = await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today: t });
-    const lastYear = await repo.daily({ from: shift(w.from, -365), to: shift(w.to, -365) });
-    const league = (await repo.league(w.from, w.to)).map((p) => {
-      const kpi = kpis(p.facts);
-      const before = kpis(lastYear.filter((x) => x.propertyId === p.propertyId)).roomRevenueMinor;
-      return { ...p, kpi, outlier: before > 0 && kpi.roomRevenueMinor < before * 0.9 };
-    });
-    return {
-      role: await dashboardRole(ctx),
-      month,
-      league: league.sort((a, b) => (b.kpi.revparMinor ?? -1) - (a.kpi.revparMinor ?? -1)),
-    };
+  reading,
+  async (ctx, said) => ({
+    ...(await readOverview(ctx, said)),
+    mails: ctx.can("export:execute") ? await mailedReports(ctx) : null,
+    mayPlan: ctx.can("report:read_financial"),
+  }),
+);
+
+export interface ReportPage extends ReportRead {
+  listings: Listing[];
+  /** Files and mails; null for a reader who may not take anything out. */
+  out: { mails: MailedReport[]; promises: Record<string, string>; email: string } | null;
+}
+
+export const loadReport = withPermission<[string, Said], ReportPage>(
+  "report:read",
+  reading,
+  async (ctx, key, said) => {
+    if (!isReportKey(key)) throw notFound();
+    const read = await readReport(ctx, key, said);
+    const out = ctx.can("export:execute")
+      ? {
+          mails: await mailedReports(ctx, key),
+          promises: await mailPromises(ctx, key, read.place),
+          email: (await currentUserEmail(ctx)) ?? "",
+        }
+      : null;
+    return { ...read, listings: await listings(ctx), out };
   },
 );
 
-const shift = (iso: string, days: number) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
+export const setUpMailAction = withPermission<[MailAnswer, FormData], MailAnswer>(
+  "export:execute",
+  mailing,
+  async (ctx, _prev, fd) => {
+    const answer = await setUpMail(ctx, fd);
+    if (answer.ok) reports();
+    return answer;
+  },
+);
 
-/** The Reports overview (design board "Reports"): KPIs for a trailing window, weekly occupancy, channel mix. */
-export const loadReportsOverview = withPermission<
-  [{ days: number; propertyId?: string | null }],
-  ReportsOverview & { dictionary: Record<KpiKey, KpiDefinition> }
->("report:read", org, async (ctx, f) => ({
-  ...(await reportsOverview(ctx.tx, ctx.orgId, {
-    today: today(),
-    days: [7, 30, 90, 365].includes(f.days) ? f.days : 30,
-    propertyIds: f.propertyId ? [f.propertyId] : null,
-  })),
-  dictionary: KPI_DICTIONARY as Record<KpiKey, KpiDefinition>,
-}));
+export const stopMailAction = withPermission<[FormData], void>(
+  "export:execute",
+  mail,
+  async (ctx, fd) => {
+    await stopMail(ctx, fd);
+    reports();
+  },
+);
 
-/** "Refresh now": the rollup for the last 45 days and the horizon, on demand (the nightly job does the same). */
-export const refreshRollupsAction = withPermission<[FormData], void>(
+export const resumeMailAction = withPermission<[FormData], void>(
+  "export:execute",
+  mail,
+  async (ctx, fd) => {
+    await resumeMail(ctx, fd);
+    reports();
+  },
+);
+
+/** "Count again": what the nightly run does, now (spec 11 §11.5). */
+export const recountAction = withPermission<[FormData], void>(
   "report:read",
   { scope: "organization" },
   async (ctx) => {
-    const t = today();
+    const c = await container();
+    const today = LocalDate.parse(await portfolioToday(ctx));
     await rollup(
-      {
-        db: (await container()).db.db,
-        clock: (await container()).clock,
-        crypto: (await container()).crypto,
-        log: ctx.log,
-        mailer: (await container()).mailer,
-      },
+      { db: c.db.db, clock: c.clock, crypto: c.crypto, log: ctx.log, mailer: c.mailer },
       ctx.orgId,
-      shift(t, -45),
-      shift(t, 400),
-      (fn) => fn(ctx.tx),
+      today.minusDays(45).toString(),
+      today.plusDays(400).toString(),
+      (run) => run(ctx.tx),
     );
     revalidatePath("/", "layout");
   },
 );
 
-export const listReports = withPermission<
-  [],
-  {
-    catalogue: ReportDefinition[];
-    schedules: Awaited<ReturnType<ReturnType<typeof analytics>["schedules"]>>;
-    properties: Array<{ id: string; title: string; currency: string }>;
-  }
->("report:read", org, async (ctx) => {
-  const repo = analytics(ctx);
-  const league = await repo.league(today(), today());
-  return {
-    catalogue: REPORT_CATALOGUE,
-    schedules: await repo.schedules(),
-    properties: league.map((p) => ({ id: p.propertyId, title: p.title, currency: p.currency })),
-  };
-});
-
-const filtersSchema = z.object({
-  key: z.string().min(1),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  propertyId: z.string().nullable().optional(),
-  date: z.string().nullable().optional(),
-});
-async function gatedReport(ctx: ActorCtx, key: string): Promise<ReportDefinition> {
-  const def = REPORT_CATALOGUE.find((r) => r.key === key);
-  if (!def) throw new HttpProblem(404, "not_found", "Unknown report");
-  return def;
-}
-
-/** Operational reports; financial ones go through `runFinancialReport` so the matrix's `report:read_financial` gates them. */
-export const runOperationalReport = withPermission<[z.infer<typeof filtersSchema>], ReportResult>(
-  "report:read",
-  { ...org, schema: filtersSchema },
-  async (ctx, f) => {
-    const def = await gatedReport(ctx, f.key);
-    if (def.permission !== "report:read")
-      throw new HttpProblem(403, "financial", "This is a financial report");
-    const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c.crypto, f.key, {
-      from: f.from,
-      to: f.to,
-      propertyId: f.propertyId ?? null,
-      date: f.date ?? null,
-    });
-  },
-);
-
-export const runFinancialReport = withPermission<[z.infer<typeof filtersSchema>], ReportResult>(
+export const loadBudgets = withPermission<[Said], BudgetYear>(
   "report:read_financial",
-  { ...org, schema: filtersSchema },
-  async (ctx, f) => {
-    await gatedReport(ctx, f.key);
-    const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c.crypto, f.key, {
-      from: f.from,
-      to: f.to,
-      propertyId: f.propertyId ?? null,
-      date: f.date ?? null,
-    });
-  },
+  reading,
+  readBudgets,
 );
 
-export const saveScheduleAction = withPermission<[FormData], void>(
-  "report:read",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("reportKey")) }),
-  },
-  async (ctx, fd) => {
-    const recipients = String(fd.get("recipients") ?? "")
-      .split(/[,\s]+/)
-      .map((x) => x.trim())
-      .filter((x) => x.includes("@"));
-    if (recipients.length === 0)
-      throw new HttpProblem(422, "recipients", "Add at least one email address");
-    const cadence = String(fd.get("cadence") ?? "weekly");
-    await analytics(ctx).saveSchedule({
-      reportKey: String(fd.get("reportKey")),
-      name: String(fd.get("name") ?? "") || String(fd.get("reportKey")),
-      filters: fd.get("propertyId") ? { propertyId: String(fd.get("propertyId")) } : {},
-      recipients,
-      cadence: cadence === "daily" ? "daily" : cadence === "monthly" ? "monthly" : "weekly",
-      format: fd.get("format") === "pdf" ? "pdf" : "csv",
-      createdBy: ctx.userId,
-    });
-    revalidatePath("/reports");
-  },
-);
-
-export const deleteScheduleAction = withPermission<[FormData], void>(
-  "report:read",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("id")) }),
-  },
-  async (ctx, fd) => {
-    await analytics(ctx).deleteSchedule(String(fd.get("id")));
-    revalidatePath("/reports");
-  },
-);
-
-export const saveBudgetAction = withPermission<[FormData], void>(
+export const saveBudgetsAction = withPermission<[BudgetAnswer, FormData], BudgetAnswer>(
   "report:read_financial",
   {
     scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    resolveScope: (_p, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    auditInput: (_p, fd) => fd,
   },
-  async (ctx, fd) => {
-    const month = String(fd.get("month") ?? "");
-    if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpProblem(422, "month", "Pick a month");
-    const propertyId = textOf(fd, "propertyId");
-    await analytics(ctx).upsertBudget({
-      propertyId,
-      month: `${month}-01`,
-      roomRevenueMinor: amountIn(fd, "roomRevenue", await propertyCurrency(ctx, propertyId)),
-      occupancyBps: percentOf(fd, "occupancy"),
-      createdBy: ctx.userId,
-    });
-    revalidatePath("/reports");
+  async (ctx, _prev, fd) => {
+    const answer = await writeBudgets(ctx, fd);
+    if (answer.ok) reports();
+    return answer;
   },
 );
 
 export const listAlerts = withPermission<
   [{ state?: string | null }],
   { rows: AlertRow[]; stats: Array<{ type: string; raised: number; actioned: number }> }
->("report:read", org, async (ctx, f) => {
+>("report:read", reading, async (ctx, f) => {
   const repo = analytics(ctx);
   return { rows: await repo.alerts(f.state ?? null, 200), stats: await repo.alertStats() };
 });

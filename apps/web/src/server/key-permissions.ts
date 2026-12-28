@@ -1,6 +1,7 @@
 import { apiKeyPermissions, type ApiKeyAccess } from "@pms/core";
-import { evaluate, PERMISSIONS, type RoleKey } from "@pms/authz";
-import { DrizzleIdentityRepository } from "@pms/db";
+import { PERMISSIONS } from "@pms/authz";
+import { DrizzleIdentityRepository, mayEverywhere } from "@pms/db";
+import { container } from "./container";
 import type { ActorCtx } from "./with-permission";
 
 /**
@@ -13,20 +14,8 @@ export async function permissionsFor(ctx: ActorCtx, access: ApiKeyAccess): Promi
     "user",
     ctx.userId,
   );
-  const graph = { orgId: ctx.orgId, groupProperties: new Map() };
-  const mine = grants.map((g) => ({
-    role: (g.roleKey ?? "viewer") as RoleKey,
-    scope: { kind: g.scopeType, id: g.scopeId },
-    ...(g.overrides ? { overrides: g.overrides as never } : {}),
-    expiresAt: g.expiresAt,
-  }));
-  return apiKeyPermissions(access, PERMISSIONS).filter(
-    (p) =>
-      evaluate({
-        grants: mine,
-        permission: p,
-        target: { kind: "organization", id: ctx.orgId },
-        graph,
-      }).allow,
+  const now = (await container()).clock.now().toString();
+  return apiKeyPermissions(access, PERMISSIONS).filter((p) =>
+    mayEverywhere(grants, ctx.orgId, p, now),
   );
 }

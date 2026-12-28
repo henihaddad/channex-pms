@@ -4,6 +4,7 @@ import { Money } from "../shared/money.js";
 import {
   DEFAULT_PRICING,
   MAX_MARKUP_BPS,
+  channelCode,
   channelComparison,
   channelKey,
   channelName,
@@ -12,6 +13,7 @@ import {
   guestPrice,
   parsePricingDefaults,
   parsePercentBps,
+  usualCommissionBps,
 } from "./defaults.js";
 
 describe("pricing defaults (spec 06 §6.6)", () => {
@@ -65,6 +67,46 @@ describe("pricing defaults (spec 06 §6.6)", () => {
     expect(channelName(null, "Direct")).toBe("Direct");
     expect(channelNameOf("vrbo")).toBe("Vrbo");
   });
+  it("does not take every name with a booking in it for Booking.com", () => {
+    expect(channelKey("BookingButton")).toBe("other");
+    expect(channelKey("Hopper via Booking.com")).toBe("booking_com");
+    expect(channelKey("booking_engine")).toBe("direct");
+    expect(channelKey("Owner")).toBe("direct");
+    expect(channelKey("ضيف")).toBe("other");
+  });
+
+  it("keeps a small channel apart in the numbers, under a name of its own", () => {
+    expect(channelCode("Hopper Homes")).toBe("hopper_homes");
+    expect(channelCode(" Trip.com ")).toBe("trip_com");
+    expect(channelCode("BookingCom")).toBe("booking_com");
+    expect(channelCode("Vrbo")).toBe("vrbo");
+    expect(channelCode("walk-in")).toBe("direct");
+    expect(channelCode(null)).toBe("direct");
+    expect(channelCode(" ضيف ")).toBe("ضيف");
+    expect(channelName(channelCode("HopperHomes"))).toBe("Hopperhomes");
+    expect(channelName("hopper_homes")).toBe("Hopper Homes");
+    // a code is its own code, and its name leads back to the same channel
+    fc.assert(
+      fc.property(fc.string(), (raw) => {
+        const code = channelCode(raw);
+        expect(channelCode(code)).toBe(code);
+        expect(channelKey(code)).toBe(channelKey(raw));
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("knows what a channel usually takes, by the day the booking was made", () => {
+    expect(usualCommissionBps("booking_com", "2026-12-01")).toBe(1500);
+    expect(usualCommissionBps("airbnb", "2026-12-01")).toBe(1550);
+    expect(usualCommissionBps("expedia", "2020-01-01")).toBe(1800);
+    expect(usualCommissionBps("vrbo", "2026-10-28")).toBe(500);
+    expect(usualCommissionBps("vrbo", "2026-10-29")).toBe(1200);
+    // nobody takes any of a direct booking, and an unknown channel is not guessed at
+    for (const c of ["direct", "agoda", "toString"])
+      expect(usualCommissionBps(c, "2026-12-01")).toBe(0);
+  });
+
   it("knows a booking's channel and its connection as one, and two unknown channels as two", () => {
     expect(sameChannel("Booking.com", "BookingCom")).toBe(true);
     expect(sameChannel("AirBNB", "airbnb")).toBe(true);

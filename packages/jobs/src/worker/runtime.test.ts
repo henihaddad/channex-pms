@@ -30,7 +30,9 @@ describe("the scheduler table (spec 04 §4.5)", () => {
     expect(at("2026-12-27T02:45:00Z")).toContain("rollups.nightly");
     expect(at("2026-12-27T14:40:00Z")).toContain("alerts.compute");
     expect(at("2026-12-27T15:35:00Z")).toContain("rollups.changed");
-    expect(at("2026-12-27T06:00:00Z")).toContain("reports.scheduled");
-    expect(at("2026-12-27T07:00:00Z")).not.toContain("reports.scheduled");
+    // six in the morning comes at another hour of the day in every zone
+    for (const hour of ["06", "07", "21"])
+      expect(at(`2026-12-27T${hour}:00:00Z`)).toContain("reports.scheduled");
+    expect(at("2026-12-27T06:30:00Z")).not.toContain("reports.scheduled");
   });
 });

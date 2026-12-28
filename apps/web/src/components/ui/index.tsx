@@ -430,6 +430,7 @@ export function Select({
   options,
   children,
   "aria-label": ariaLabel,
+  "aria-busy": busy,
   testId,
   "data-testid": dataTestId,
   form,
@@ -452,6 +453,8 @@ export function Select({
   options?: OptionLike[];
   children?: ReactNode;
   "aria-label"?: string;
+  /** What was picked is on its way: the page under it still shows the choice before. */
+  "aria-busy"?: boolean;
   testId?: string;
   /** Same as `testId`, for call sites written like a native element. */
   "data-testid"?: string;
@@ -474,6 +477,7 @@ export function Select({
         required={required}
         disabled={disabled}
         aria-label={label ? undefined : (ariaLabel ?? name)}
+        aria-busy={busy || undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={label && selectId ? describedBy(selectId, description, error) : undefined}
         data-testid={testId ?? dataTestId}
@@ -484,7 +488,7 @@ export function Select({
         className={cn(
           controlClasses,
           size === "sm" ? controlHeight.sm : controlHeight.md,
-          "appearance-none pe-9",
+          "appearance-none pe-9 aria-busy:cursor-progress aria-busy:text-muted",
         )}
       >
         {placeholder ? (
@@ -657,7 +661,7 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-col gap-5">
-      {crumb ? <Breadcrumbs items={crumb} className="-mb-2 text-[13px]" /> : null}
+      {crumb ? <Breadcrumbs items={crumb} className="-mb-2 text-[13px] print:hidden" /> : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <PageTitle className={titleOnPhone ? undefined : "sr-only lg:not-sr-only"}>
@@ -671,7 +675,9 @@ export function PageHeader({
             </p>
           ) : null}
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? (
+          <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>
+        ) : null}
       </div>
       {tabs ? <SectionTabsSlot /> : <div className="section-tabs-slot hidden" aria-hidden="true" />}
       {children}

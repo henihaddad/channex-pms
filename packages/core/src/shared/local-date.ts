@@ -52,6 +52,11 @@ export class LocalDate {
     return this.plusDays(-n);
   }
 
+  /** The same day a year earlier; 29 February becomes the 28th. */
+  yearBefore(): LocalDate {
+    return new LocalDate(this.plain.subtract({ years: 1 }));
+  }
+
   /** Signed number of days from this date until `other`. */
   daysUntil(other: LocalDate): number {
     return this.plain.until(other.plain, { largestUnit: "days" }).days;

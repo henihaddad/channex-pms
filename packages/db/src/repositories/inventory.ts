@@ -416,6 +416,15 @@ export const WHOLES = sql`whole(id, rooms) as (
   select whole_id, (sum(units) filter (where not exists (select 1 from room_type_part x where x.whole_id = takes.part_id)))::int
     from takes group by whole_id having bool_and(inside))`;
 
+/**
+ * `rooms_in(n)`: the same as one value, after `WHOLES`, to look a room type up with `roomsIn`. A
+ * join would search the list again for every night of a large portfolio.
+ */
+export const ROOMS_IN = sql`rooms_in as materialized (select coalesce(jsonb_object_agg(id::text, rooms), '{}'::jsonb) as n from whole)`;
+/** How many rooms one night in the room type of this column is. */
+export const roomsIn = (roomTypeId: string) =>
+  sql`coalesce(((select n from rooms_in)->>(${sql.raw(roomTypeId)}::text))::int, 1)`;
+
 /** Reasons a closed unit is not a room to sell; an owner in their own flat is (spec 11 §11.1). */
 const REPAIRS = sql`('maintenance', 'renovation')`;
 

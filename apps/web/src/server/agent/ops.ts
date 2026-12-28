@@ -27,6 +27,7 @@ import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
 import { listOpportunities, takeOpportunity } from "./opportunity-ops";
 import { askGuestToPay, listMoneyDue, moneyFor } from "./money-ops";
+import { listReports, runReport } from "./report-ops";
 import {
   combineListingsOp,
   findOtherPlaces,
@@ -882,6 +883,8 @@ export const OPS: readonly Op[] = [
   getToday,
   listOpportunities,
   takeOpportunity,
+  listReports,
+  runReport,
   listProperties,
   getCalendar,
   setPrices,

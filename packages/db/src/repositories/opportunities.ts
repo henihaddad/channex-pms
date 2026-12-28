@@ -183,7 +183,7 @@ export class DrizzleOpportunityRepository {
     const rows = await rawRows<{ id: string; sold: Array<[number, number]> }>(
       this.tx,
       sql`select id, json_agg(json_build_array(day, price) order by day) as sold from (
-          select f.room_type_id as id, f.date + ${yearDays}::int - l.today as day, round(avg(f.room_revenue_minor))::int as price
+          select f.room_type_id as id, f.date + ${yearDays}::int - l.today as day, round(avg(f.room_revenue_minor))::bigint as price
           from ${days(listings)} join property p on p.id = l.id
             join fact_room_night f on f.property_id = l.id and f.status = 'confirmed' and f.currency = p.currency and f.room_revenue_minor > 0
               and f.date >= l.today - ${yearDays + spread}::int and f.date < l.today - ${yearDays - spread - ahead}::int

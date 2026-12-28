@@ -11,6 +11,7 @@ export {
   MAX_DISCOUNT_BPS,
   parsePricingDefaults,
   parsePercentBps,
+  channelCode,
   channelKey,
   channelName,
   channelNameOf,
@@ -22,6 +23,9 @@ export {
   type PriceRounding,
   type PricingDiscounts,
   type PricingDefaults,
+  OWN_CHANNELS,
+  USUAL_COMMISSION,
+  usualCommissionBps,
 } from "./defaults.js";
 export * from "./rules.js";
 export { matchListings } from "./match.js";

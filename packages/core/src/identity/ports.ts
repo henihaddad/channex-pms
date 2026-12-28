@@ -21,12 +21,23 @@ export interface Crypto {
   open(sealed: string): Promise<string>;
 }
 
+/** A file that goes along with a letter; text is sent as UTF-8. */
+export interface MailFile {
+  name: string;
+  type: string;
+  content: string | Uint8Array;
+}
+
 export interface Mailer {
   send(mail: {
     to: string;
     template: string;
     locale: string;
+    /** A letter that is already written brings its own `subject` and `text`. */
     params: Record<string, string>;
+    /** The same letter with a table or a button in it; `params.text` stays for who reads plain text. */
+    html?: string;
+    files?: readonly MailFile[];
   }): Promise<void>;
 }
 

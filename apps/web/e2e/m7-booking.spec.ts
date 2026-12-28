@@ -169,8 +169,15 @@ test("direct booking → OTA availability → door code → portal → owner sta
     await request.get(
       `/api/v1/test/last-mail?template=booking_confirmation&to=${encodeURIComponent(guestEmail)}`,
     )
-  ).json()) as { mail: { params: { ics: string; portalUrl: string; reference: string } } };
-  expect(mail.mail.params.ics).toContain("BEGIN:VEVENT");
+  ).json()) as {
+    mail: {
+      params: { portalUrl: string; reference: string };
+      files: Array<{ name: string; type: string; content: string }>;
+    };
+  };
+  const [stay] = mail.mail.files;
+  expect(stay?.name).toMatch(/\.ics$/);
+  expect(stay?.content).toContain("BEGIN:VEVENT");
   expect(mail.mail.params.reference).toBe(reference);
   await guest.goto(
     new URL(mail.mail.params.portalUrl).pathname + new URL(mail.mail.params.portalUrl).search,

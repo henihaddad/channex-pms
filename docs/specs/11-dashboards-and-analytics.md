@@ -14,30 +14,32 @@ Two rules keep this module honest:
 
 | KPI | Definition | Notes |
 |---|---|---|
-| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. Room types that are archived, and houses made only of rooms that are counted already ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), are not counted. |
+| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. Room types that are archived, and houses made only of rooms that are counted already ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), are not counted. A property counts from the day it was added, or from its first stay when that was earlier: the months before it are missing, not empty. |
 | **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`, each night where it was slept. Two rooms on one booking are two; a house of seven rooms is seven. |
 | **Occupancy %** | rooms sold ÷ rooms available | The single most-quoted number; must never disagree between screens. |
 | **ADR** | room revenue ÷ rooms sold | Room revenue only — no extras, no taxes. |
 | **RevPAR** | room revenue ÷ rooms available | = occupancy × ADR. |
-| **TRevPAR** | total revenue (incl. extras) ÷ rooms available | |
+| **TRevPAR** | total revenue (incl. extras) ÷ rooms available | Extras are the charges on the folio dated that day. VAT, city tax and deposits are not revenue: they are the state's, the town's or still the guest's. |
 | **Net ADR** | (room revenue − commission − withheld taxes) ÷ rooms sold | The number that tells you whether a channel is worth it. |
 | **ALOS** | room-nights ÷ bookings | |
 | **Booking lead time** | median days between booking and arrival | Per channel; drives yield windows. |
-| **Pickup** | room-nights gained for a target period over the last N days | The pace metric revenue managers actually use. |
-| **Pace / OTB vs STLY** | on-the-books vs the same time last year | Requires snapshotting on-the-books nightly (see §11.5). |
+| **Pickup** | room-nights gained for a target period over the last N days | The pace metric revenue managers actually use. A property that joined within those days is left out: it gained nothing, it arrived. |
+| **Pace / OTB vs STLY** | on-the-books vs the same time last year | From the nightly count of the same day last year, or worked out from the reservations where there is none (see §11.5). |
 | **Cancellation rate** | cancelled bookings ÷ total bookings | Split by channel; correlates strongly with non-refundable mix. |
 | **No-show rate** | no-shows ÷ arrivals | |
 | **Channel mix** | share of room-nights and revenue per channel | Direct is included as a channel. |
-| **Commission cost** | Σ OTA commission | Booking.com and Airbnb report it; others are estimated from a configured rate and **labelled as estimated**. |
+| **Commission cost** | Σ OTA commission | Booking.com and Airbnb report it; others are estimated at the channel's usual rate and **labelled as estimated**: 15 % for Booking.com, 15.5 % for Airbnb ([its single host fee](https://www.airbnb.com/resources/hosting-homes/a/simplifying-airbnb-service-fees-746)), 18 % for Expedia, 12 % for Vrbo and 5 % for a Vrbo booking made before 29 October 2026 ([what changed](https://www.rentalscaleup.com/platform-fees-2027/)). A channel we know nothing about has no estimate. |
 | **Direct share** | direct room-nights ÷ total | The headline metric for the whole product. |
 | **Forecast** | on-the-books + expected pickup − expected cancellations | Simple, explainable model in v1; extension point for better ones. |
 | **Sync health** | pending / failed / drifted cells, unacked bookings | Operational, not commercial, but belongs on the manager dashboard. |
 | **First response time** | median guest-message first reply | Per channel and per agent. |
 | **Review score** | weighted average per channel, plus trend | |
 
-Rules: all money in property currency with an org-level consolidated view at
-snapshotted FX; every KPI carries a tooltip with its formula and data freshness;
-every chart supports "compare to" (previous period, same period last year, budget).
+Rules: all money is in the property's currency, and amounts in two currencies are never added:
+a table has one line of totals for each, and the overview asks which one to read (a consolidated
+view at snapshotted FX is not built). Every number says how it is counted and when; every
+comparison (the period before, the same days last year, budget) is shown only when both sides cover
+the same thing: a month a property joined in, or one that has only begun, is not compared.
 
 ## 11.2 Role dashboards
 
@@ -92,40 +94,102 @@ See [12](./12-platform-admin-and-billing.md).
 
 ### 11.2b The Reports overview
 
-Reports opens (design canvas, November 2026) with the dictionary's occupancy, ADR, RevPAR,
-room revenue and median lead time for a trailing 7, 30, 90 or 365 days, each against the
-window before it; occupancy per ISO week for the last thirteen weeks; and revenue by
-channel. Then the reports a manager reaches for most as cards (KPI summary, channel
-performance, daily revenue, owner statement register, response time, pace, booking window,
-and the full data export), with the rest of the catalogue one click away. A card runs its
-report on the same page with the filters, CSV/PDF export and email schedule. This month's
-overview and the league table follow. All of it reads the rollups through `dashboardKpis`
-(`reportsOverview` in `@pms/jobs`, `weeklyOccupancy` in core), so the tiles agree with the
-exports.
+*Personas: the portfolio manager who asks how it is going, and the bookkeeper who comes for one
+file.*
+
+One page answers the first question and leads to everything else. On top the period (the last 30
+days to begin with, because a month that has just begun looks like a bad one), the property and,
+where there is more than one, the currency. Then:
+
+- occupancy, average nightly rate, revenue per available night, revenue and how early guests book,
+  each against the same number of days before; when a property was not here for all of those days,
+  the number stands alone. Six more numbers (length of stay, direct share, cancellations, extras,
+  rate after fees, commission) are one press away;
+- occupancy week by week, and revenue by channel;
+- **Booked ahead**: the next three months as they are booked now, what the last seven days added,
+  and where the same months stood a year ago;
+- the properties that earned most, against last year and their budget, with "who is behind" one
+  press away;
+- every report the reader may open, by what it is about, each with the question it answers; also in
+  the command palette;
+- the reports that go out by email, with who gets them and when the next one leaves.
+
+All of it reads the rollups through `dashboardKpis` and `reportsOverview` (`@pms/jobs`), so a number
+here is the number in the report behind it and in its files.
+
+**Budgets.** What a property is meant to earn is set for the twelve months of a year on one page
+(`/reports/budgets`), next to what the same month earned the year before and what is booked already;
+"last year plus 5 %" fills them in. Budgets show in *Month by month* and *Properties compared*; for
+part of a month a budget counts for that part. The page needs `report:read_financial`.
 
 ## 11.3 Report catalogue
 
-Every report is filterable, saveable as a view, exportable (CSV/XLSX/PDF), and
-schedulable by email.
+*Personas: portfolio manager, revenue manager, bookkeeper (`finance`), front desk (the lists of a
+day), guest relations.*
 
-**Commercial** — production by day/month · KPI summary · pace & pickup · booking
-window · channel performance (incl. net ADR after commission) · rate plan
-performance · room type performance · market segment · forecast vs actual · budget
-variance · promo code usage.
+Every report has a page of its own with an address that can be kept (`/reports/city_tax?period=
+last_month`), a file (Excel, CSV, PDF) and a letter that brings it every morning, every Monday or
+on the 1st.
 
-**Operational** — arrivals/departures/in-house manifests · housekeeping
-productivity · room utilisation & OOO history · overbooking incidents · sync health
-history · unmapped booking history · staff activity & audit extract.
+| Report (`key`) | What it answers | Needs |
+|---|---|---|
+| **Performance** | | |
+| Month by month (`by_month`) | Nights, occupancy, rates and revenue of every month, next to the year before and the budget | `report:read` |
+| Day by day (`production_by_day`) | The same for every day | `report:read` |
+| Properties compared (`kpi_summary`) | Every property with occupancy, rates, revenue, last year, budget, rate after fees, direct share, cancellations | `report:read` |
+| Room types compared (`room_types`) | Which rooms sell, and at what rate | `report:read` |
+| Channels compared (`channel_performance`) | Revenue, commission and what is left of it, per channel | `report:read` |
+| Booked ahead (`pace_pickup`) | What is booked for the coming months, gained in seven days, and a year ago | `report:read` |
+| How far ahead guests book (`booking_window`) | Days between booking and arrival, per channel | `report:read` |
+| Cancellations (`cancellations`) | Each one: when, how long before arrival, what it was worth | `report:read` |
+| **Money** | | |
+| Revenue per day (`daily_revenue`) | Nights, extras, commission and withheld taxes per day and property | `report:read_financial` |
+| Commission per reservation (`commission_reconciliation`) | What each channel took, reported or estimated | `report:read_financial` |
+| Payments by method (`payments_by_method`) | What came in and went back by card, cash, transfer, channel | `report:read_financial` |
+| City tax to declare (`city_tax`) | Stays, adults, children, their nights and the tax, collected here or by the channel | `report:read_financial` |
+| Invoices (`invoice_register`) | Every invoice and credit note with VAT and city tax | `report:read_financial` |
+| Owner statements (`owner_statement_register`) | Every statement, checked against the revenue in these reports | `report:read_financial` |
+| **Stays and channels** | | |
+| Arrivals, Departures, Guests in house (`arrivals`, `departures`, `in_house`) | The lists of a day or a week | `report:read` |
+| Trouble with channels (`sync_health_history`) | What the channels refused or warned about | `report:read` |
+| Reservations that needed a room (`unmapped_history`) | What came without a matching room or rate, and whether it is solved | `report:read` |
+| **Guests** | | |
+| Returning guests (`guest_repeat`) | Who came back, how often, their first and latest stay | `report:read` |
+| Guests by country (`guest_countries`) | Reservations, guests and guest nights by country, as statistics offices ask | `report:read` |
+| Review scores (`review_scores`) | The average of every month, property and channel | `report:read` |
+| Reply times (`message_response`) | How long guests wait for a first answer by a person | `report:read` |
 
-**Financial** — daily revenue (daily close / night audit) · tax by jurisdiction ·
-payments by method · commission reconciliation · OTA payout reconciliation · aged
-balances · invoice register · **owner statement register with statement-to-report
-reconciliation** (the sum of statement lines for a period must equal the revenue
-report for the same basis — asserted by a scheduled job, alerting on mismatch) ·
-owner profitability per agreement.
+- **REP-1 The days are the ones it says.** A period is two days and both are in it, on the page, in
+  the file and in the letter. Named periods ("last month", "next 30 days") are seen from the day it
+  is where the property is; a file and a letter write their days out, because "last month" moves.
+- **REP-2 It adds up.** Every table ends with its totals, worked out from what the rows are made of
+  and never as an average of averages. Rows in two currencies have two lines of totals. A column that
+  is empty in every row is not drawn, and one line under the table names it.
+- **REP-3 It says how it was counted.** Under every table, on every file and at the end of every
+  letter stands one short paragraph: what counts, on which day, and what is left out.
+- **REP-4 Everybody reads what they may read.** The report's own permission holds on the page, in
+  ⌘K, in the file and for the assistant. Files and letters need `export:execute` as well. Names of
+  guests are left out for a reader without `booking:read_pii`, and the page says so.
+- **REP-5 In the reader's language.** English, French and Arabic: names, columns, countries,
+  payment methods, months, and the way amounts are written. An Excel file holds numbers as numbers
+  and days as days, so it can be added up; the CSV writes plain decimals with the currency in a
+  column of its own.
+- **REP-6 A letter is a promise.** Whoever sets one up is told what the first one will hold and
+  which morning it leaves. It goes out at six where the property is (for all properties: where the
+  oldest is), on Mondays with the week that is over and on the 1st with the month that is over;
+  arrivals, departures and guests in house hold what is to come instead. The letter has the table in
+  it and the file attached, in the language of the person who set it up. It can do no more than that
+  person: when they leave, or may no longer read money, it stops and waits on the Reports page for
+  somebody who may start it again. A refused address does not keep the others from theirs, and a
+  letter that reached nobody is tried again an hour later.
+- **REP-7 On a phone** a row is a card with its main figures; every column is one press away.
+  Printed, a report is a landscape sheet without the console around it.
 
-**Guest** — guest history & repeat rate · nationality/language mix ·
-message response performance · review scores and trends · NPS (if collected).
+Not built: rate plan performance, market segment, forecast against actual, promo code usage,
+housekeeping productivity, room utilisation, OTA payout reconciliation, aged balances, owner
+profitability per agreement, choosing columns, NPS. Staff activity is in the activity log
+(`/settings/audit`). **Owner statements** are checked against the revenue report by a scheduled job
+as well, with an alert when they do not agree (§11.7).
 
 ## 11.4 Alerts and anomalies
 
@@ -174,9 +238,15 @@ Deliberately unfashionable, because a hotel is small data:
   `agg_daily_kpi`, computed in Postgres from operational tables. A 200-property
   portfolio produces a few million rows a year — no warehouse needed.
 - **On-the-books snapshots** written nightly per (property, stay_date,
-  snapshot_date). This is the only way pace and pickup can ever be computed
-  correctly, and it must exist from day one because the data cannot be
-  reconstructed later.
+  snapshot_date), from the first day. Pace and pickup read the count of the night they ask about, or
+  of one a few days before when that night was missed (three days for pickup, six for the year
+  before).
+- **Where there is no count, it is worked out.** A reservation says when it was made and when it was
+  cancelled, also one that a channel sent along when it was connected. So what was booked on a day
+  in the past is every reservation made before it and not cancelled by then. That misses only stays
+  whose dates were changed since, which is why the nightly count is kept and wins. Nobody has to
+  wait a year for the comparison with last year; a month shows it when a property was here on every
+  day of it.
 - **Realtime deltas** for today's numbers straight off operational tables, so the
   dashboard is never stale by a day.
 - **Materialised views** with scheduled refresh for expensive aggregates; every
@@ -251,8 +321,11 @@ expense and payout that needs them, every guest who still owes, and every guest 
 ## 11.6 Acceptance criteria
 
 - Occupancy for any date is identical on every screen and in every export.
-- Pace vs STLY is available after 12 months of snapshots, and clearly marked as
-  unavailable before that rather than silently wrong.
+- Pace vs STLY shows for every month in which a property was here a year ago on all its days, from
+  the nightly count or worked out from the reservations; for any other month the cell is empty
+  rather than silently wrong.
+- A report's page, its files and the letter show the same rows and totals for the same address.
+- Two currencies are never in one sum.
 - Any dashboard widget can be drilled through to the underlying bookings.
 - A monthly owner statement can be produced and emailed without manual work.
 - No dashboard query exceeds 2 s p95 at 200 properties and 3 years of history.
@@ -264,20 +337,29 @@ expense and payout that needs them, every guest who still owes, and every guest 
   screens can be compared for exact equality; money stays in minor units. Property tests cover
   order independence, additivity across ranges and RevPAR = occupancy × ADR within rounding.
 - **Rollups.** `fact_room_night`, `fact_booking` and `agg_daily_kpi` are rebuilt from operational
-  tables per org and date range (`rollups.nightly` at 02:45, last 45 days plus 400 ahead;
-  "Refresh now" on the dashboard). Because the range is recomputed, a cancellation restates its
+  tables per org and date range (`rollups.nightly` at 02:45, last 45 days plus 400 ahead, on the 1st
+  of a month the last 400 as well; "Count again" on Reports). One organization that fails does not
+  keep the others from theirs. Because the range is recomputed, a cancellation restates its
   original stay dates and a no-show stops counting as a sold night. Commission per night is
   allocated by amount; channels without a reported commission carry an estimate at the channel's
-  usual rate, flagged `commission_estimated` and labelled on every report. Between two nights,
+  usual rate (`USUAL_COMMISSION` in core, with the day a rate changed), flagged
+  `commission_estimated` and labelled on every report. The day's sums are in the property's
+  currency: a stay sold in another one adds its nights, not its amount. Between two nights,
   `rollups.changed` (hourly) refreshes the days touched by bookings that changed in the last 65
   minutes, so a morning's bookings are in the reports before noon; `alerts.compute` runs five
   minutes later on those numbers.
 - **Rooms available** = Σ `count_of_rooms` − maintenance/renovation blocks that reduce availability
-  on that night (out of service is not deducted). Total revenue adds folio lines other than room,
-  payment and deposit lines dated that day.
-- **Snapshots.** The nightly on-the-books job now has a real source; `pickup` and `pace` read
-  `otb_snapshot`. Pace reports `available: false` with a reason until a snapshot from the same
-  date last year exists, and the report prints "needs a year of snapshots" rather than a number.
+  on that night (out of service is not deducted). Total revenue adds folio lines dated that day
+  except the room itself, payments, deposits, VAT and city tax.
+- **Snapshots.** `DrizzleAnalyticsRepository.booked` answers "what is booked, a week ago, a year ago"
+  per month and currency; `stoodOn` takes the nightly count where there is one and works it out from
+  `fact_booking` where there is none. An integration test builds the books of two years, counts some
+  nights and not others, and checks both ways against a count by hand.
+- **Speed.** Measured on 201 properties with 20,000 stays: every read of the reports takes 30 to
+  250 ms, a rebuild of 445 days 4 s. The planner knows nothing about how much one organization owns
+  behind row-level security, so the heavy reads look rows up by key (`cross join lateral`) and keep
+  small lookups in one value instead of joining sets; compiling a query (JIT) is off in a tenant
+  transaction, because it took longer than the queries.
 - **Realtime today.** Arrivals, departures, in-house, tonight's occupancy and the last 24 h of
   bookings come straight off operational tables; every KPI card shows the rollup's freshness.
 - **Dashboards.** One layout per persona chosen from the user's highest role in the org; widgets
@@ -302,10 +384,16 @@ expense and payout that needs them, every guest who still owes, and every guest 
   and never added. Until the organization's first booking, and while
   its channel is not connected, Today is the first-run checklist instead. The month's KPIs and the
   league table moved to Reports, where the design puts occupancy, ADR and RevPAR.
-- **Reports.** Seventeen catalogue reports run through one `runReport`, export as CSV or PDF (the
-  dependency-free writer; XLSX deferred) with the basis printed on every file, and can be
-  scheduled daily, weekly or monthly by email. Financial reports need `report:read_financial`;
-  every export is audited under `export:execute`.
+- **Reports.** The catalogue is data (`REPORTS` in core: group, permission, columns, the main ones for
+  a phone, periods, what a letter holds); `runReport` in `@pms/jobs` fills a table of plain values
+  from `DrizzleReportRepository`, and one set of functions in core turns it into the page's text,
+  the CSV, the Excel file (written without a library, `shared/xlsx.ts`) and the letter. The words of
+  each language are one file per language in core, because the worker needs them as well as the web.
+  Every export is audited under `export:execute`. The PDF is still the plain-text writer
+  (main columns, no Arabic letters); it comes with the owner statement's.
+- **For assistants and programs.** `list_reports` and `run_report` ([04 §4.7a](./04-architecture.md))
+  return the same tables with the unit of every column, the totals per currency, how it was counted,
+  and the address of the page to show the host.
 - **Alerts.** Hourly rules (low occupancy within 7 days, a channel quiet for longer than its own rhythm,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,
   statement mismatch) raise one live alert per condition, resolve automatically when the condition

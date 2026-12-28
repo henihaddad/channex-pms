@@ -7,6 +7,7 @@ import {
   FakePaymentProvider,
   Id,
   type Crypto,
+  type Mailer,
   type PaymentIntent,
   type PaymentIntentRequest,
   type PaymentProvider,
@@ -59,7 +60,7 @@ const crypto: Crypto = {
   open: async (p) => p.slice(2),
 };
 const payments = new FakePaymentProvider();
-const mails: Array<{ to: string; template: string; params: Record<string, string> }> = [];
+const mails: Array<Parameters<Mailer["send"]>[0]> = [];
 let deps: EngineDeps;
 let propertyId: string;
 let roomTypeId: string;
@@ -316,8 +317,9 @@ describe("confirm (BE-6, BE-7)", () => {
     ]);
     const mail = mails.find((m) => m.template === "booking_confirmation");
     expect(mail?.to).toBe("ana@example.com");
-    expect(mail?.params.ics).toContain("BEGIN:VEVENT");
-    expect(mail?.params.ics).toContain("DTSTART:20260510T");
+    expect(mail?.files?.map((f) => f.name)).toEqual(["stay.ics"]);
+    expect(mail?.files?.[0]?.content).toContain("BEGIN:VEVENT");
+    expect(mail?.files?.[0]?.content).toContain("DTSTART:20260510T");
     expect(mail?.params.portalUrl).toMatch(/^https:\/\/pms\.example\/guest\?token=/);
     // a letter, not a list of field names, and the calendar file is no part of its text
     expect(mail?.params.subject).toBe("Your stay at Douro Flat is booked");

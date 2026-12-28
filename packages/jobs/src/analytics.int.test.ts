@@ -2,12 +2,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
+  daysBetween,
   FakeClock,
   Id,
   ingestProperty,
   kpis,
   LocalDate,
+  readCsv,
+  type Cell,
+  type ColumnKey,
   type Crypto,
+  type ReportKey,
+  type ReportTable,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
@@ -32,20 +38,18 @@ import {
   dashboardKpis,
   reconcileStatements,
   rollup,
-  runReport,
-  sendScheduledReports,
   snapshotSource,
-  toCsv,
 } from "./analytics.js";
 import { generateStatement, sendStatement } from "./owners.js";
+import { reportFile } from "./report-files.js";
+import { runReport } from "./reports.js";
 import { reportsOverview } from "./reports-overview.js";
 
 /**
  * M6 exit (spec 15, spec 11 §11.6): occupancy is identical from the KPI
- * function, the SQL rollup and the CSV export on random booking sets; pace is
- * marked unavailable without a year of snapshots; the owner statement register
- * reconciles to the revenue report; alerts raise once and resolve; a scheduled
- * report goes out by mail.
+ * function, the SQL rollup and the CSV export on random booking sets; nothing is
+ * said about last year without a year of counts; the owner statement register
+ * reconciles to the revenue report; alerts raise once and resolve.
  */
 let handle: DbHandle;
 const ORG = Id.next();
@@ -60,16 +64,11 @@ const crypto: Crypto = {
 };
 const fake = new FakeProvider({ seed: 3, rules: [] });
 fake.nowSource = () => clock.now().toString();
-const mails: Array<{ to: string; template: string; params: Record<string, string> }> = [];
 const deps = {
   clock,
   crypto,
   log,
-  mailer: {
-    send: async (m: { to: string; template: string; params: Record<string, string> }) => {
-      mails.push(m);
-    },
-  },
+  mailer: { send: async () => undefined },
 };
 const props: Array<{ id: string; roomTypeId: string; ratePlanId: string }> = [];
 const repo = <T>(fn: (r: DrizzleAnalyticsRepository) => Promise<T>) =>
@@ -82,6 +81,24 @@ async function ingest(propertyId: string): Promise<void> {
   });
 }
 const day = (i: number) => `2026-06-${String(i).padStart(2, "0")}`;
+/** A report as the console runs it, both days included. */
+const report = (
+  key: ReportKey,
+  first: string,
+  last: string,
+  about: { propertyId?: string; today?: string } = {},
+) =>
+  asSystem(handle.db, ORG, (tx) =>
+    runReport(tx, ORG, crypto, {
+      key,
+      period: daysBetween(first, last),
+      propertyId: about.propertyId ?? null,
+      today: LocalDate.parse(about.today ?? last),
+      names: true,
+    }),
+  );
+const cellOf = (table: ReportTable, row: { cells: Cell[] }, column: ColumnKey): Cell =>
+  row.cells[table.columns.indexOf(column)] ?? null;
 
 beforeAll(async () => {
   handle = await createTestDb();
@@ -129,7 +146,10 @@ beforeAll(async () => {
       ratePlanId: created.value.ratePlans[0]!.id,
     });
   }
-  await asSystem(handle.db, ORG, (tx) => tx.update(schema.property).set({ state: "live" }));
+  // the real clock wrote when they joined; here it is before that June
+  await asSystem(handle.db, ORG, (tx) =>
+    tx.update(schema.property).set({ state: "live", createdAt: "2026-05-01T00:00:00Z" }),
+  );
   // a random-ish June: 14 bookings across both properties, a cancellation and a no-show
   let seed = 7;
   const rnd = () => {
@@ -224,36 +244,28 @@ describe("KPI engine over the rollups", () => {
       const fromFunction = kpis(facts).occupancyBps;
       const fromSql = await repo((x) => x.occupancyFromSql("2026-06-01", "2026-07-01", scope));
       expect(fromSql).toBe(fromFunction);
-      const report = await asSystem(handle.db, ORG, (tx) =>
-        runReport(tx, ORG, crypto, "kpi_summary", {
-          from: "2026-06-01",
-          to: "2026-07-01",
-          propertyId: scope,
-        }),
-      );
-      const csv = toCsv(report);
-      const exported = csv
-        .split("\n")
-        .slice(2)
-        .filter(Boolean)
-        .map((line) => line.split(",")[3]);
-      const rowsForScope = report.rows.filter((row) => row[1] !== 0);
-      // the export prints the same basis-point occupancy, per property; for the portfolio it prints every property
-      expect(exported).toHaveLength(rowsForScope.length);
-      for (const row of report.rows) {
-        const propId = (
-          await asSystem(handle.db, ORG, (tx) =>
-            rawRows<{ id: string }>(
-              tx,
-              sql`select id from property where title = ${String(row[0])}`,
-            ),
-          )
-        )[0]!.id;
-        const f = await repo((x) =>
-          x.daily({ from: "2026-06-01", to: "2026-07-01", propertyIds: [propId] }),
+      const table = await report("kpi_summary", "2026-06-01", "2026-06-30", {
+        ...(scope ? { propertyId: scope } : {}),
+      });
+      expect(table.rows).toHaveLength(scope ? 1 : 2);
+      expect(cellOf(table, table.totals[0]!, "occupancy")).toBe(fromFunction);
+      const file = reportFile(table, "csv", "en", {
+        period: daysBetween("2026-06-01", "2026-06-30"),
+        property: null,
+        madeOn: "2026-07-03",
+      });
+      const [names, ...printed] = readCsv(String(file.content)).map((r) => r.cells);
+      expect(printed).toHaveLength(table.rows.length);
+      // the export prints the same basis-point occupancy, for every property
+      for (const [i, row] of table.rows.entries()) {
+        const own = await repo((x) =>
+          x.daily({ from: "2026-06-01", to: "2026-07-01", propertyIds: [row.about!.id] }),
         );
-        const bps = kpis(f).occupancyBps;
-        expect(row[3]).toBe(bps === null ? "" : `${(bps / 100).toFixed(1)}%`);
+        const bps = kpis(own).occupancyBps;
+        expect(cellOf(table, row, "occupancy")).toBe(bps);
+        expect(printed[i]![names!.indexOf("Occupancy")]).toBe(
+          bps === null ? "" : `${(bps / 100).toFixed(1)}%`,
+        );
       }
     }
     // a no-show is not a sold night; a cancelled booking restates its stay dates to zero
@@ -285,9 +297,19 @@ describe("KPI engine over the rollups", () => {
 
   it("the Reports overview reads the same rollups: its weeks add back up to the window's nights", async () => {
     const o = await asSystem(handle.db, ORG, (tx) =>
-      reportsOverview(tx, ORG, { today: "2026-06-30", days: 30, propertyIds: null }),
+      reportsOverview(tx, ORG, {
+        today: LocalDate.parse("2026-06-30"),
+        period: daysBetween("2026-06-01", "2026-06-30"),
+        propertyIds: null,
+      }),
     );
-    expect(o.window).toEqual({ from: "2026-06-01", to: "2026-07-01", days: 30 });
+    // every listing's revenue adds up to the tile, the one that earned most first
+    const earned = o.properties.map((p) => p.kpis.roomRevenueMinor);
+    expect(earned).toHaveLength(2);
+    expect(earned[0]).toBeGreaterThanOrEqual(earned[1]!);
+    expect(earned[0]! + earned[1]!).toBe(o.kpis.current.roomRevenueMinor);
+    // they joined in May: there is no year before to compare with
+    expect(o.properties.map((p) => p.changeBps)).toEqual([null, null]);
     const facts = await repo((x) => x.daily({ from: "2026-06-01", to: "2026-07-01" }));
     expect(o.kpis.current.occupancyBps).toBe(kpis(facts).occupancyBps);
     expect(o.weeks.length).toBeLessThanOrEqual(13);
@@ -298,7 +320,7 @@ describe("KPI engine over the rollups", () => {
     );
   });
 
-  it("pace is marked unavailable without a year of snapshots; pickup counts what the snapshots gained", async () => {
+  it("nothing is said about last year without a year of counts; pickup is what the counts gained", async () => {
     // two nightly snapshots a week apart, with a booking in between
     clock.set("2026-05-20T04:00:00Z");
     const src = snapshotSource();
@@ -356,22 +378,15 @@ describe("KPI engine over the rollups", () => {
     }
     await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
     const d = await asSystem(handle.db, ORG, (tx) =>
-      dashboardKpis(tx, ORG, { from: "2026-06-01", to: "2026-07-01", today: "2026-05-27" }),
+      dashboardKpis(tx, ORG, { from: "2026-06-01", to: "2026-07-01" }),
     );
-    expect(d.pace.available).toBe(false);
-    expect(d.pace.reason).toMatch(/last year/);
-    expect(d.pickup7.nights).toBe(1);
-    expect(d.pickup7.baselineDate).toBe("2026-05-20");
     expect(before.roomsSold).toBe(0);
-    expect(d.snapshotMonths).toBe(0);
-    const paceReport = await asSystem(handle.db, ORG, (tx) =>
-      runReport(tx, ORG, crypto, "pace_pickup", {
-        from: "2026-06-01",
-        to: "2026-07-01",
-        date: "2026-05-27",
-      }),
-    );
-    expect(paceReport.rows[0]![3]).toMatch(/needs a year/);
+    const ahead = await report("pace_pickup", "2026-06-01", "2026-06-30", { today: "2026-05-27" });
+    expect(ahead.rows).toHaveLength(1);
+    expect(cellOf(ahead, ahead.rows[0]!, "month")).toBe("2026-06");
+    expect(cellOf(ahead, ahead.rows[0]!, "pickup_7")).toBe(1);
+    expect(cellOf(ahead, ahead.rows[0]!, "last_year_nights")).toBeNull();
+    expect(cellOf(ahead, ahead.rows[0]!, "change")).toBeNull();
     expect(d.channels.map((c) => c.channel)).toContain("direct");
     expect(d.current.directShareBps).toBeGreaterThan(0);
   });
@@ -443,13 +458,9 @@ describe("KPI engine over the rollups", () => {
     );
     const r1 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
     expect(r1).toEqual({ checked: 1, mismatches: 0 });
-    const register = await asSystem(handle.db, ORG, (tx) =>
-      runReport(tx, ORG, crypto, "owner_statement_register", {
-        from: "2026-06-01",
-        to: "2026-07-01",
-      }),
-    );
-    expect(register.rows[0]!.at(-1)).toBe("yes");
+    const register = await report("owner_statement_register", "2026-06-01", "2026-06-30");
+    expect(cellOf(register, register.rows[0]!, "agrees")).toBe("yes");
+    expect(register.rows[0]!.about).toEqual({ kind: "statement", id: st!.id });
     // a booking that lands after the statement was sent (not billed yet) breaks the reconciliation until the next statement restates it
     fake.emitBooking({
       propertyId: props[0]!.id,
@@ -463,6 +474,8 @@ describe("KPI engine over the rollups", () => {
     await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
     const r2 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
     expect(r2.mismatches).toBe(1);
+    const differs = await report("owner_statement_register", "2026-06-01", "2026-06-30");
+    expect(cellOf(differs, differs.rows[0]!, "agrees")).toBe("no");
     const alerts = await repo((x) => x.alerts("open"));
     expect(alerts.some((a) => a.type === "statement_mismatch" && a.severity === "critical")).toBe(
       true,
@@ -521,26 +534,5 @@ describe("KPI engine over the rollups", () => {
           a.key < `${props[1]!.id}:2026-07-04`,
       ),
     ).toHaveLength(0);
-  });
-
-  it("a scheduled report goes out by mail with its CSV", async () => {
-    await repo((x) =>
-      x.saveSchedule({
-        reportKey: "production_by_day",
-        name: "Weekly production",
-        filters: {},
-        recipients: ["boss@example.com"],
-        cadence: "weekly",
-        format: "csv",
-        createdBy: STAFF,
-      }),
-    );
-    expect(await sendScheduledReports({ db: handle.db, ...deps }, ORG)).toBe(1);
-    expect(mails.at(-1)).toMatchObject({ to: "boss@example.com", template: "scheduled_report" });
-    expect(mails.at(-1)!.params.attachment).toMatch(/^data:text\/csv;base64,/);
-    expect(
-      Buffer.from(mails.at(-1)!.params.attachment!.split(",")[1]!, "base64").toString(),
-    ).toContain("date,rooms_available,rooms_sold,occupancy");
-    expect(await sendScheduledReports({ db: handle.db, ...deps }, ORG)).toBe(0);
   });
 });

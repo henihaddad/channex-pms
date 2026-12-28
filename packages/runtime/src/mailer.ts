@@ -13,6 +13,7 @@ export function consoleMailer(log: Logger): Mailer {
             template: mail.template,
             locale: mail.locale,
             params: mail.params,
+            ...(mail.files ? { files: mail.files.map((f) => f.name) } : {}),
           },
         },
         "mail.send",
@@ -82,11 +83,15 @@ export function renderMail(mail: Mail, appUrl: string): { subject: string; text:
 /** A property's name goes into the subject, and a subject is one line. */
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
 
-/** The stay for the guest's own calendar goes along as a file, never as text in the letter. */
+/** Files as Resend takes them: a name and the bytes in Base64. */
 const attachments = (mail: Mail): Array<{ filename: string; content: string }> =>
-  mail.params.ics
-    ? [{ filename: "stay.ics", content: Buffer.from(mail.params.ics, "utf8").toString("base64") }]
-    : [];
+  (mail.files ?? []).map((f) => ({
+    filename: f.name,
+    content: (typeof f.content === "string"
+      ? Buffer.from(f.content, "utf8")
+      : Buffer.from(f.content)
+    ).toString("base64"),
+  }));
 
 /** Resend over HTTPS: the transport that runs anywhere `fetch` does, Cloudflare Workers included. */
 export function resendMailer(opts: {
@@ -109,6 +114,7 @@ export function resendMailer(opts: {
           to: [mail.to],
           subject,
           text,
+          ...(mail.html ? { html: mail.html } : {}),
           ...(files.length ? { attachments: files } : {}),
         }),
       });

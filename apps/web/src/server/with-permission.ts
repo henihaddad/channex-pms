@@ -14,6 +14,7 @@ import { passwordCountsFor, type AuditActor, type Id } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
+  heldGrants,
   rawRows,
   sql,
   withTenant,
@@ -266,30 +267,7 @@ export function withPermission<A extends unknown[], O>(
         const holds: Omit<Parameters<typeof evaluate>[0], "permission" | "target"> = {
           graph: await scopeGraph(tx, orgId),
           now: c.clock.now().toString(),
-          grants: grants.map((g) => ({
-            role: g.roleKey
-              ? (g.roleKey as Parameters<typeof evaluate>[0]["grants"][number]["role"])
-              : {
-                  custom: {
-                    key: "custom",
-                    allow: new Set(),
-                    stepUp: new Set(),
-                    rowFilter: new Map(),
-                    grantable: new Set(),
-                    maxScope: new Map(),
-                  },
-                },
-            scope: { kind: g.scopeType, id: g.scopeId },
-            ...(g.overrides
-              ? {
-                  overrides: {
-                    ...(g.overrides.allow ? { allow: g.overrides.allow as Permission[] } : {}),
-                    ...(g.overrides.deny ? { deny: g.overrides.deny as Permission[] } : {}),
-                  },
-                }
-              : {}),
-            expiresAt: g.expiresAt,
-          })),
+          grants: heldGrants(grants),
         };
         const decision = evaluate({ permission, target, ...holds });
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);

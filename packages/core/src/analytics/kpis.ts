@@ -1,3 +1,5 @@
+import { byText } from "../shared/sort.js";
+
 /**
  * Spec 11 §11.1: every number is defined once, here. Screens, rollups and
  * exports all call these functions; the integration test asserts the SQL rollup
@@ -209,10 +211,15 @@ export interface KpiSet {
   directShareBps: number | null;
 }
 
-const ratioBps = (num: number, den: number): number | null =>
+export const ratioBps = (num: number, den: number): number | null =>
   den > 0 ? Math.round((num * 10_000) / den) : null;
 const perUnit = (minor: number, den: number): number | null =>
   den > 0 ? Math.round(minor / den) : null;
+/** How much more than before, in basis points of what it was; null where it was nothing or unknown. */
+export const changeBps = (now: number | null, before: number | null): number | null =>
+  now === null || before === null || before === 0
+    ? null
+    : Math.round(((now - before) * 10_000) / Math.abs(before));
 const sum = (rows: readonly DailyFact[], k: keyof DailyFact): number =>
   rows.reduce((a, r) => a + Number(r[k]), 0);
 
@@ -262,78 +269,67 @@ export function median(values: readonly number[]): number | null {
   return xs.length % 2 ? xs[mid]! : (xs[mid - 1]! + xs[mid]!) / 2;
 }
 
-export interface Snapshot {
-  stayDate: string;
-  snapshotDate: string;
-  roomsSold: number;
-  roomRevenueMinor: number;
+/**
+ * What is booked for a stretch of nights, now and at two earlier moments. Bookings are counted every
+ * night, and a day without a count is worked out from the dates of the reservations; a comparison is
+ * missing where no property was here yet.
+ */
+export interface OnTheBooks {
+  nights: number;
+  revenueMinor: number;
+  /**
+   * The count of a week ago, and what of the same nights is booked now. A property that joined
+   * since was not counted then: all its nights would look like a gain, so it stays out of both.
+   */
+  weekAgo: {
+    nights: number;
+    revenueMinor: number;
+    nightsNow: number;
+    revenueNowMinor: number;
+  } | null;
+  /** The same nights a year earlier, as they stood on the same day of that year. */
+  yearAgo: { nights: number; revenueMinor: number } | null;
 }
 
-/** Pickup: room-nights for stay dates in [from, to) gained between the snapshot `daysBack` days before `asOf` and the latest one. */
-export function pickup(
-  snapshots: readonly Snapshot[],
-  target: { from: string; to: string },
-  asOf: string,
-  daysBack: number,
-): { nights: number; revenueMinor: number; baselineDate: string | null } {
-  const inTarget = snapshots.filter(
-    (s) => s.stayDate >= target.from && s.stayDate < target.to && s.snapshotDate <= asOf,
-  );
-  if (inTarget.length === 0) return { nights: 0, revenueMinor: 0, baselineDate: null };
-  const latest = inTarget.reduce((a, s) => (s.snapshotDate > a ? s.snapshotDate : a), "");
-  const cutoff = shiftDate(asOf, -daysBack);
-  const baselineDates = inTarget.map((s) => s.snapshotDate).filter((d) => d <= cutoff);
-  const baseline = baselineDates.length
-    ? baselineDates.reduce((a, d) => (d > a ? d : a), "")
-    : null;
-  const total = (date: string | null, k: keyof Snapshot) =>
-    date
-      ? inTarget.filter((s) => s.snapshotDate === date).reduce((a, s) => a + Number(s[k]), 0)
-      : 0;
-  return {
-    nights: total(latest, "roomsSold") - total(baseline, "roomsSold"),
-    revenueMinor: total(latest, "roomRevenueMinor") - total(baseline, "roomRevenueMinor"),
-    baselineDate: baseline,
+/** Pickup: room-nights and revenue gained in a week; null where nothing was here a week ago. */
+export const pickup = (b: OnTheBooks): { nights: number; revenueMinor: number } | null =>
+  b.weekAgo && {
+    nights: b.weekAgo.nightsNow - b.weekAgo.nights,
+    revenueMinor: b.weekAgo.revenueNowMinor - b.weekAgo.revenueMinor,
   };
-}
 
-/** Pace: on-the-books today for a target period against the same snapshot distance last year; unavailable before a year of snapshots (spec 11 §11.6). */
-export function pace(
-  snapshots: readonly Snapshot[],
-  target: { from: string; to: string },
-  asOf: string,
-): {
-  available: boolean;
-  otbNights: number;
-  stlyNights: number | null;
-  deltaBps: number | null;
-  reason?: string;
-} {
-  const now = snapshots.filter(
-    (s) => s.snapshotDate === asOf && s.stayDate >= target.from && s.stayDate < target.to,
-  );
-  const otbNights = now.reduce((a, s) => a + s.roomsSold, 0);
-  const lastYearAsOf = shiftYear(asOf, -1);
-  const stly = snapshots.filter(
-    (s) =>
-      s.snapshotDate === lastYearAsOf &&
-      s.stayDate >= shiftYear(target.from, -1) &&
-      s.stayDate < shiftYear(target.to, -1),
-  );
-  if (stly.length === 0)
-    return {
-      available: false,
-      otbNights,
-      stlyNights: null,
-      deltaBps: null,
-      reason: "no snapshot from the same time last year yet",
-    };
-  const stlyNights = stly.reduce((a, s) => a + s.roomsSold, 0);
+/** Pace: booked now against the same day a year ago; null where nothing was here (spec 11 §11.6). */
+export const pace = (b: OnTheBooks): { lastYearNights: number; deltaBps: number | null } | null =>
+  b.yearAgo && {
+    lastYearNights: b.yearAgo.nights,
+    deltaBps: changeBps(b.nights, b.yearAgo.nights),
+  };
+
+/**
+ * Several months of one currency as one. Last year counts only when every month has it: half of last
+ * year against all of this one would be a gain nobody made.
+ */
+export function addBooks(months: readonly OnTheBooks[]): OnTheBooks {
+  const add = (read: (m: OnTheBooks) => number | undefined): number =>
+    months.reduce((a, m) => a + (read(m) ?? 0), 0);
   return {
-    available: true,
-    otbNights,
-    stlyNights,
-    deltaBps: stlyNights > 0 ? Math.round(((otbNights - stlyNights) * 10_000) / stlyNights) : null,
+    nights: add((m) => m.nights),
+    revenueMinor: add((m) => m.revenueMinor),
+    weekAgo: months.some((m) => m.weekAgo)
+      ? {
+          nights: add((m) => m.weekAgo?.nights),
+          revenueMinor: add((m) => m.weekAgo?.revenueMinor),
+          nightsNow: add((m) => m.weekAgo?.nightsNow),
+          revenueNowMinor: add((m) => m.weekAgo?.revenueNowMinor),
+        }
+      : null,
+    yearAgo:
+      months.length > 0 && months.every((m) => m.yearAgo)
+        ? {
+            nights: add((m) => m.yearAgo?.nights),
+            revenueMinor: add((m) => m.yearAgo?.revenueMinor),
+          }
+        : null,
   };
 }
 
@@ -362,25 +358,35 @@ export interface ChannelRow {
   nights: number;
   revenueMinor: number;
   commissionMinor: number;
+  /** Taxes the channel keeps and pays itself: they are in the price and never ours. */
+  withheldTaxMinor: number;
   commissionEstimated: boolean;
 }
-export function channelMix(rows: readonly ChannelRow[]): Array<
-  ChannelRow & {
+/** The channels of one currency, the busiest first, with their share and what they leave. */
+export function channelMix<T extends ChannelRow>(
+  rows: readonly T[],
+): Array<
+  T & {
     nightShareBps: number | null;
     revenueShareBps: number | null;
+    netRevenueMinor: number;
     netAdrMinor: number | null;
   }
 > {
   const nights = rows.reduce((a, r) => a + r.nights, 0);
   const revenue = rows.reduce((a, r) => a + r.revenueMinor, 0);
   return [...rows]
-    .sort((a, b) => b.nights - a.nights || a.channel.localeCompare(b.channel))
-    .map((r) => ({
-      ...r,
-      nightShareBps: ratioBps(r.nights, nights),
-      revenueShareBps: ratioBps(r.revenueMinor, revenue),
-      netAdrMinor: perUnit(r.revenueMinor - r.commissionMinor, r.nights),
-    }));
+    .sort((a, b) => b.nights - a.nights || byText(a.channel, b.channel))
+    .map((r) => {
+      const netRevenueMinor = r.revenueMinor - r.commissionMinor - r.withheldTaxMinor;
+      return {
+        ...r,
+        nightShareBps: ratioBps(r.nights, nights),
+        revenueShareBps: ratioBps(r.revenueMinor, revenue),
+        netRevenueMinor,
+        netAdrMinor: perUnit(netRevenueMinor, r.nights),
+      };
+    });
 }
 
 /** "Compare to": deltas in basis points of the previous value (null when it was zero or missing). */
@@ -389,22 +395,13 @@ export function compare(
   previous: KpiSet,
 ): Partial<Record<keyof KpiSet, number | null>> {
   const out: Partial<Record<keyof KpiSet, number | null>> = {};
-  for (const k of Object.keys(current) as Array<keyof KpiSet>) {
-    const a = current[k];
-    const b = previous[k];
-    out[k] =
-      a === null || b === null || b === 0 ? null : Math.round(((a - b) * 10_000) / Math.abs(b));
-  }
+  for (const k of Object.keys(current) as Array<keyof KpiSet>)
+    out[k] = changeBps(current[k], previous[k]);
   return out;
 }
 
 export function shiftDate(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-export function shiftYear(iso: string, years: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() + years);
   return d.toISOString().slice(0, 10);
 }

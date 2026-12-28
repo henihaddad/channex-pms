@@ -73,6 +73,21 @@ All notable changes to this project are documented here. The format follows
   `ask_guest_to_pay`; `get_reservation` says what is paid, what is due and when. Taking, recording and
   giving back money stays with people. The SDK has `client.moneyDue` and
   `client.reservations.askToPay`.
+- Reports, rebuilt (personas: the portfolio manager, the revenue manager, finance and the front desk,
+  spec 02; spec 11 §11.2b, §11.3). Twenty-three reports, each with a page of its own: any period, any
+  property, totals per currency, sorting, and one paragraph that says how it was counted. New are
+  Month by month next to last year and the budget, Room types compared, City tax to declare, Guests by
+  country and Commission per reservation. They come as a real Excel file, CSV, PDF or on paper, in
+  English, French or Arabic, and bring themselves by email every morning, every Monday or on the 1st:
+  you are told beforehand what the first one holds and when it leaves.
+- The front page of Reports says how it is going against the days before, what is booked for the next
+  three months against the same day last year, and which properties are behind. The comparison with
+  last year no longer has to be collected for a year first: it is worked out from the days
+  reservations were made and cancelled (spec 11 §11.5).
+- Budgets for the twelve months of a year on one page, next to what each month earned the year before
+  (personas: the portfolio manager, finance; spec 11 §11.2b).
+- Two more tools for the API and AI assistants (spec 04 §4.7a): `list_reports` and `run_report`,
+  which gives the rows, the totals and the unit of every column. The SDK has `client.reports`.
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
@@ -191,6 +206,19 @@ All notable changes to this project are documented here. The format follows
   assistants an amount left empty is refused: a price of `null` used to be a price of zero, and a
   cancellation fee of `null` waived the fee (personas: the owner-operator, the developer; spec 14
   §14.8).
+- Reports say what they claim (personas: the portfolio manager, finance, the owner; spec 11). The last
+  day of the period was left out. Amounts in two currencies were added up. Trouble with channels was
+  always empty, and so was the comparison with last year. Extras counted VAT and city tax as revenue,
+  and sums over 21 million were cut off. A reservation without a reported commission was estimated at
+  3% for Airbnb and 18% for Vrbo, also on owner statements; it is 15.5% and 12% (5% for a Vrbo
+  reservation made before 29 October 2026). Vrbo's reservations were counted as Expedia's. Months before a
+  property joined counted as empty, and a month that had just begun was compared with a whole one.
+- Whoever may export could read the money reports without the permission for them, and a report by
+  email went on after its author had left. A report says who the guests are only to those who may see
+  their names (personas: finance, the front desk; spec 02 §2.4, spec 11 REP-4, REP-6).
+- Reports by email arrive at six in the morning where the property is, with the table in the letter
+  and the file attached. They came as unreadable text, in English, at six in London, and one refused
+  address kept them from everybody else.
 - Reports fit on a phone and name the channels as they are called.
 - An organization can be closed, also during the free trial, and kept after all for 30 days. The
   button in Settings › Billing never worked: the permission behind it was granted to nobody, and in a

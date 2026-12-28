@@ -1,12 +1,12 @@
 "use client";
 
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Select } from "@/components/ui";
 
 /**
- * A filter that lives in the address, so that the page can be shared and "back" undoes it: choosing
- * reads the list under it again and leaves the reader where they are.
+ * A filter that lives in the address, so that the page can be shared: choosing reads the list under
+ * it again and leaves the reader where they are. The control shows the new choice at once.
  */
 export function QuerySelect({
   name,
@@ -25,12 +25,13 @@ export function QuerySelect({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const [shown, show] = useOptimistic(value);
   const [pending, start] = useTransition();
   return (
     <Select
       aria-label={label}
       aria-busy={pending}
-      value={value}
+      value={shown}
       onChange={(v) => {
         const next = new URLSearchParams(params.toString());
         if (v) next.set(name, v);
@@ -38,7 +39,10 @@ export function QuerySelect({
         // another list starts at its top again
         next.delete("limit");
         const query = next.toString();
-        start(() => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }));
+        start(() => {
+          show(v);
+          router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+        });
       }}
       {...(className ? { className } : {})}
     >

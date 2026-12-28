@@ -149,6 +149,18 @@ export interface PortfolioInventory {
 const CHUNK = 500;
 
 /**
+ * "Today" is a property-local date (spec 08), and a portfolio has the one of its oldest listing. RLS
+ * scopes the organization.
+ */
+export async function portfolioZone(tx: Tx): Promise<string> {
+  const [row] = await rawRows<{ timezone: string }>(
+    tx,
+    sql`select timezone from property where archived_at is null order by created_at limit 1`,
+  );
+  return row?.timezone ?? "UTC";
+}
+
+/**
  * Properties, inventory shape and provisioning state. Implements the core
  * PropertyRepository port for creation and adds the reads the console needs.
  */

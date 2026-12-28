@@ -4,8 +4,8 @@ import { asSystem, rawRows, rowsOf, schema, sql, type Db } from "@pms/db";
 /**
  * Nightly on-the-books snapshot (spec 11 §11.5, Q14). Runs hourly; each
  * property is snapshotted once per property-local day, after 02:00 local.
- * Pace and pickup are computed from these rows later (M6); they cannot be
- * backfilled, which is why the job exists before there are bookings.
+ * Pickup and pace read these rows. For a day without them they work the books out from the dates
+ * reservations were made and cancelled; only the count knows a stay that was moved since.
  */
 export interface SnapshotSource {
   /** rooms available and sold per stay date for the horizon; empty until inventory (M2) and bookings (M3) exist. */

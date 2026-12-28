@@ -1267,14 +1267,6 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "deleteScheduleAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "report:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/reports/reports.actions.ts",
     "export": "listAlerts",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1282,28 +1274,28 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "listReports",
+    "export": "loadBudgets",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read_financial"
+  },
+  {
+    "file": "src/app/(console)/reports/reports.actions.ts",
+    "export": "loadOverview",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read"
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "loadMonth",
+    "export": "loadReport",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read"
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "loadReportsOverview",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "report:read"
-  },
-  {
-    "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "refreshRollupsAction",
+    "export": "recountAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read",
@@ -1311,21 +1303,14 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "runFinancialReport",
+    "export": "resumeMailAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read_financial"
+    "permission": "export:execute"
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "runOperationalReport",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "report:read"
-  },
-  {
-    "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "saveBudgetAction",
+    "export": "saveBudgetsAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read_financial",
@@ -1333,11 +1318,17 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "saveScheduleAction",
+    "export": "setUpMailAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
-    "scope": "organization"
+    "permission": "export:execute"
+  },
+  {
+    "file": "src/app/(console)/reports/reports.actions.ts",
+    "export": "stopMailAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "export:execute"
   },
   {
     "file": "src/app/(console)/reservations/[id]/money.actions.ts",
@@ -2506,12 +2497,26 @@
     "scope": "organization"
   },
   {
-    "file": "src/app/api/v1/reports/[key]/route.ts",
+    "file": "src/app/api/v1/reports/[id]/route.ts",
     "export": "GET",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "export:execute",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/reports/[id]/rows/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/api/v1/reports/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "report:read"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/ask-to-pay/route.ts",

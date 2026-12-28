@@ -148,6 +148,8 @@ describe("agent operations", () => {
         "move_reservation",
         "list_money_due",
         "ask_guest_to_pay",
+        "list_reports",
+        "run_report",
         "combine_listings",
         "connect_airbnb",
         "list_airbnb_listings",

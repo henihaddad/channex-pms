@@ -347,7 +347,8 @@ by test.
 | `AuditLog` | `org_id`, `actor`, `action`, `subject`, `before`, `after`, `surface`, `ip`, `request_id`, `occurred_at`. Append-only, hash-chained per org. |
 | `OutboxEvent` | Transactional outbox: domain events written in the same transaction as the state change, then published. How "no silently lost booking" is guaranteed. |
 | `Notification` / `NotificationPreference` | Per user, per channel (in-app, email, push, Slack/webhook), with digests and severity routing. |
-| `Report` / `SavedView` / `ScheduledExport` | User-defined dashboards and reports. |
+| `Budget` | `property_id`, `month`, `room_revenue_minor` | What a property is meant to earn in the nights of a month ([11 §11.2b](./11-dashboards-and-analytics.md#112b-the-reports-overview)). |
+| `ReportSchedule` | `report_key`, `filters` (`propertyId?`), `cadence` (`daily`\|`weekly`\|`monthly`), `format`, `language`, `recipients[]`, `enabled`, `created_by`, `last_sent_at?` | A report that goes out by email. It can do no more than `created_by` ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue) REP-6). |
 | `PluginInstallation` | `plugin_id`, `version`, `scope`, `config`, `granted_permissions[]`, `state`. |
 | `Plan` / `Subscription` / `UsageRecord` | Billing, in v1 ([12](./12-platform-admin-and-billing.md)). |
 

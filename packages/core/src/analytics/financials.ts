@@ -5,6 +5,7 @@
  *
  * Persona: the `finance` manager and the `org_owner` asking "how is money doing".
  */
+import { channelKey } from "../pricing/defaults.js";
 
 /** The three channels the design names, and everything else. */
 export type ChannelBucket = "airbnb" | "booking_com" | "direct" | "other";
@@ -15,25 +16,10 @@ export const CHANNEL_BUCKETS: readonly ChannelBucket[] = [
   "other",
 ];
 
-const DIRECT = new Set([
-  "",
-  "direct",
-  "staff",
-  "phone",
-  "walk_in",
-  "walk-in",
-  "booking_engine",
-  "website",
-  "owner",
-]);
-
 /** Which bucket a channel name falls in: our own sources first, so "booking_engine" is direct. */
 export function channelBucket(channel: string | null | undefined): ChannelBucket {
-  const c = (channel ?? "").trim().toLowerCase();
-  if (DIRECT.has(c)) return "direct";
-  if (c.includes("airbnb")) return "airbnb";
-  if (c.includes("booking")) return "booking_com";
-  return "other";
+  const key = channelKey(channel);
+  return key === "vrbo" || key === "expedia" ? "other" : key;
 }
 
 export interface CurrencyAmount {

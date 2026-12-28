@@ -35,6 +35,11 @@ describe("LocalDate", () => {
     expect(LocalDate.parse("2026-01-01").minusDays(1).toString()).toBe("2025-12-31");
   });
 
+  it("goes back a year to the same day, or to the last one of February", () => {
+    expect(LocalDate.parse("2026-12-28").yearBefore().toString()).toBe("2025-12-28");
+    expect(LocalDate.parse("2028-02-29").yearBefore().toString()).toBe("2027-02-28");
+  });
+
   it("plusDays and daysUntil agree", () => {
     fc.assert(
       fc.property(date, fc.integer({ min: -3000, max: 3000 }), (d, n) => {

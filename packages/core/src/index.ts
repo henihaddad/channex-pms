@@ -11,6 +11,8 @@ export { baseUrl } from "./shared/url.js";
 export { shortName } from "./shared/names.js";
 export { csvText, readCsv, type CsvCell, type CsvRow } from "./shared/csv.js";
 export { byText } from "./shared/sort.js";
+export { amountText, currencyText, textLocale } from "./shared/amount-text.js";
+export { xlsx, XLSX_TYPE, type Workbook, type WorkbookCell } from "./shared/xlsx.js";
 export { latinDigits, parseAmount } from "./shared/typed-amount.js";
 export { SystemClock, FakeClock, type Clock } from "./shared/clock.js";
 export { ok, err, DomainError, type Result } from "./shared/result.js";

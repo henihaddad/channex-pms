@@ -176,10 +176,13 @@ export const reportSchedule = pgTable(
       .references(() => organization.id),
     reportKey: text("report_key").notNull(),
     name: text("name").notNull(),
-    filters: jsonb("filters").notNull().default({}).$type<Record<string, unknown>>(),
+    filters: jsonb("filters").notNull().default({}).$type<{ propertyId?: string }>(),
     recipients: jsonb("recipients").notNull().default([]).$type<string[]>(),
     cadence: text("cadence").notNull(), // daily|weekly|monthly
-    format: text("format").notNull().default("csv"), // csv|pdf
+    format: text("format").notNull().default("csv"), // csv|xlsx|pdf
+    /** The language of whoever set it up: nobody is there to ask when it goes out. */
+    language: text("language").notNull().default("en"),
+    /** False when whoever set it up may no longer see what it says. */
     enabled: boolean("enabled").notNull().default(true),
     lastSentAt: ts("last_sent_at"),
     createdBy: uuid("created_by"),

@@ -88,5 +88,12 @@ describe("sdk client", () => {
     ]);
     expect(JSON.parse(calls[1]!.init.body as string)).toEqual({ propertyId: "p" });
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", feeMinor: 0 });
+    calls.length = 0;
+    await c.reports.list();
+    await c.reports.run("city_tax", { period: "last_month", sort: "city_tax_here.desc" });
+    expect(calls.map((x) => x.url)).toEqual([
+      "https://pms.example/api/v1/reports",
+      "https://pms.example/api/v1/reports/city_tax/rows?period=last_month&sort=city_tax_here.desc",
+    ]);
   });
 });

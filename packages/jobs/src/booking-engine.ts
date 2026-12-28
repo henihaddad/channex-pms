@@ -937,18 +937,25 @@ async function finalize(
         },
         link: portalUrl,
       }),
-      ics: icsFor({
-        uid: `${bookingId}@channex-pms`,
-        propertyTitle: prop?.title ?? "",
-        address,
-        arrivalDate: hold.arrivalDate,
-        departureDate: hold.departureDate,
-        checkInTime: prop?.check_in ?? "15:00",
-        checkOutTime: prop?.check_out ?? "11:00",
-        reference,
-        portalUrl,
-      }),
     },
+    // the stay for the guest's own calendar
+    files: [
+      {
+        name: "stay.ics",
+        type: "text/calendar",
+        content: icsFor({
+          uid: `${bookingId}@channex-pms`,
+          propertyTitle: prop?.title ?? "",
+          address,
+          arrivalDate: hold.arrivalDate,
+          departureDate: hold.departureDate,
+          checkInTime: prop?.check_in ?? "15:00",
+          checkOutTime: prop?.check_out ?? "11:00",
+          reference,
+          portalUrl,
+        }),
+      },
+    ],
   });
   await audit(
     deps,

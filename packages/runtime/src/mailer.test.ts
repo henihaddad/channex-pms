@@ -41,11 +41,11 @@ describe("letters to guests (spec 10 §10.6)", () => {
     params: {
       subject: "A sua estadia está confirmada:\n Casa do Largo",
       text: "Olá Ana,\n\nEsperamos por si.",
-      ics: "BEGIN:VCALENDAR\r\nSUMMARY:Casa do Largo · São João\r\nEND:VCALENDAR",
       portalUrl: "https://pms.example/api/v1/guest/enter?token=t",
       reference: "ABC-123",
     },
   };
+  const stay = "BEGIN:VCALENDAR\r\nSUMMARY:Casa do Largo · São João\r\nEND:VCALENDAR";
 
   it("go out as written, in the guest's language, with a subject on one line", () => {
     expect(renderMail(letter, "https://pms.example")).toEqual({
@@ -67,7 +67,7 @@ describe("letters to guests (spec 10 §10.6)", () => {
     expect(text).not.toContain("token: ");
   });
 
-  it("carry the stay as a calendar file and never as text", async () => {
+  it("carry the stay as a calendar file and never as text, and a table as the same letter", async () => {
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
     const fetchImpl = (async (url: string, init: RequestInit) => {
       calls.push({ url, body: JSON.parse(init.body as string) as Record<string, unknown> });
@@ -80,14 +80,27 @@ describe("letters to guests (spec 10 §10.6)", () => {
       log,
       fetchImpl,
     });
+    await mailer.send({
+      ...letter,
+      html: "<p>Olá Ana</p>",
+      files: [
+        { name: "stay.ics", type: "text/calendar", content: stay },
+        { name: "stay.xlsx", type: "application/zip", content: new Uint8Array([0x50, 0x4b, 0xff]) },
+      ],
+    });
     await mailer.send(letter);
-    const { ics: _file, ...plain } = letter.params;
-    await mailer.send({ ...letter, params: plain });
     const [withFile, without] = calls.map((c) => c.body);
-    expect(withFile).toMatchObject({ to: ["ana@guests.test"], text: letter.params.text });
-    const [file] = withFile!.attachments as Array<{ filename: string; content: string }>;
-    expect(file!.filename).toBe("stay.ics");
-    expect(Buffer.from(file!.content, "base64").toString("utf8")).toBe(letter.params.ics);
+    expect(withFile).toMatchObject({
+      to: ["ana@guests.test"],
+      text: letter.params.text,
+      html: "<p>Olá Ana</p>",
+    });
+    const files = withFile!.attachments as Array<{ filename: string; content: string }>;
+    expect(files.map((f) => f.filename)).toEqual(["stay.ics", "stay.xlsx"]);
+    expect(Buffer.from(files[0]!.content, "base64").toString("utf8")).toBe(stay);
+    // bytes stay bytes: a file that is no text arrives as it was made
+    expect([...Buffer.from(files[1]!.content, "base64")]).toEqual([0x50, 0x4b, 0xff]);
     expect(without).not.toHaveProperty("attachments");
+    expect(without).not.toHaveProperty("html");
   });
 });

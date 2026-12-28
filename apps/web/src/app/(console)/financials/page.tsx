@@ -161,7 +161,7 @@ export default async function FinancialsPage() {
                 : t("touristTaxNone")}
             </p>
             <Link
-              href="/reports?key=daily_revenue"
+              href="/reports/daily_revenue"
               className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
             >
               {t("taxReport")}

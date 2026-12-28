@@ -19,7 +19,6 @@ import {
   computeAlertsForAll,
   nightlyRollups,
   reconcileStatements,
-  sendScheduledReports,
   snapshotSource,
 } from "../analytics.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
@@ -68,6 +67,7 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { sendScheduledReports } from "../scheduled-reports.js";
 import { runDueYieldRules } from "../yield.js";
 import {
   connectivityFor,
@@ -161,7 +161,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // spec 17: statements, PDFs and payouts
     owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
-    analytics: { ...base, mailer: w.mailer },
+    analytics: { ...base, mailer: w.mailer, appUrl: w.appUrl },
     // spec 10: holds expire every minute; abandonment mails (consent, opt-in) hourly
     engine: { ...base, mailer: w.mailer, payments: w.payments, lock: w.lock, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
@@ -714,7 +714,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "rollups.changed", pattern: "35 * * * *" },
   { name: "alerts.compute", pattern: "40 * * * *" },
   { name: "statements.reconcile", pattern: "50 4 * * *" },
-  { name: "reports.scheduled", pattern: "0 6 * * *" },
+  // spec 11 §11.3: every hour, because six in the morning is not at the same time everywhere
+  { name: "reports.scheduled", pattern: "0 * * * *" },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

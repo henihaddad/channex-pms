@@ -1,4 +1,5 @@
 export { DrizzleIdentityRepository } from "./identity.js";
+export { heldGrants, mayEverywhere } from "./held-grants.js";
 export { DrizzleAuditWriter } from "./audit.js";
 export {
   enqueueOutbox,
@@ -55,6 +56,7 @@ export {
 export { BookingRepositoryPerCall, AriStorePerCall } from "./per-call.js";
 export {
   DrizzlePropertyRepository,
+  portfolioZone,
   type PropertySummary,
   type PropertyDetail,
   type PropertyVitals,
@@ -131,10 +133,25 @@ export {
   type PayoutRow,
 } from "./owners.js";
 export {
+  DrizzleReportRepository,
+  type BookingWindowLine,
+  type CancelledLine,
+  type CityTaxLine,
+  type CommissionLine,
+  type InvoiceLine,
+  type ReportSpan,
+  type StayLine,
+} from "./reports.js";
+export { channelCodeSql, usualCommissionSql } from "./channel-sql.js";
+export {
   DrizzleAnalyticsRepository,
+  type ChannelSum,
   type DailyFactRow,
+  type FactScope,
+  type FactSum,
   type PropertyLeagueRow,
   type AlertRow,
+  type ReportScheduleRow,
   type TodayDetails,
   type TodayStay,
 } from "./analytics.js";

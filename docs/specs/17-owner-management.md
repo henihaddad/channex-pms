@@ -175,8 +175,8 @@ Deferred, but the statement data model already supports it.
   and OTA-withheld taxes are allocated over all its nights by amount, so a night's share is the
   same whichever period bills it; the cleaning fee (a service named "clean…") sits on the first
   night. Both are read from the booking's latest revision, in minor units of its currency. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
-  channel's usual rate (Booking.com 15 %, Airbnb 3 %, Expedia 18 %), labelled on the line and
-  counted in the review flags.
+  channel's usual rate ([11 §11.1](./11-dashboards-and-analytics.md#111-kpi-dictionary)), labelled on
+  the line and counted in the review flags. Nothing is taken off for a channel whose rate is unknown.
 - **Basis.** `net_of_tax` uses the taxes the OTA withheld out of the price; a tax the guest paid the
   OTA on top of it was never part of the revenue and is not taken off. Inclusive taxes that nobody
   withheld are not yet separated.
