@@ -638,6 +638,38 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "changeIssueAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "loadRepairs",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "loadReportable",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "reportIssueAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:create",
+    "scope": "property"
+  },
+  {
     "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "addCrewMemberAction",
     "kind": "action",
@@ -687,14 +719,6 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "createIssueAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "maintenance:create",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "loadBlocks",
     "kind": "action",
     "wrapper": "withPermission",
@@ -724,14 +748,6 @@
     "wrapper": "withPermission",
     "permission": "booking:read",
     "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadIssues",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "maintenance:read",
-    "scope": "organization"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
@@ -771,14 +787,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:update",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "updateIssueAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "maintenance:update",
     "scope": "organization"
   },
   {
@@ -1198,7 +1206,7 @@
     "export": "listTemplates",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "template:read",
+    "permission": "property:read",
     "scope": "organization"
   },
   {

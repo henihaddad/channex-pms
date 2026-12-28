@@ -484,7 +484,11 @@ export async function initiatePayout(
   return { payoutId, awaitingApproval, amountMinor: amount };
 }
 
-/** Spec 08 §8.8 hook: a closed maintenance issue flagged for rebill becomes a submitted expense once. */
+/**
+ * What a repair cost becomes an expense of the owner, once, when they pay for it (spec 08 §8.8): it
+ * waits for somebody's approval like any other (EXP-1). When the agreement lets the manager bear
+ * repairs, what was written about this one goes along as the reason.
+ */
 export async function expenseFromIssue(
   tx: Tx,
   orgId: string,
@@ -496,30 +500,33 @@ export async function expenseFromIssue(
     property_id: string;
     unit_id: string | null;
     description: string;
+    outcome: string | null;
     vendor: string | null;
-    cost_minor: number | null;
+    cost_minor: number;
     currency: string;
-    owner_expense_id: string | null;
-    closed_at: string | null;
+    day: string;
   }>(
     tx,
-    sql`select m.property_id, m.unit_id, m.description, m.vendor, m.cost_minor, p.currency, m.owner_expense_id, m.closed_at::text from maintenance_issue m join property p on p.id = m.property_id where m.id = ${issueId} and m.rebill_to_owner`,
+    sql`select m.property_id, m.unit_id, m.description, m.outcome, coalesce(m.vendor, who.name) as vendor, m.cost_minor, p.currency,
+          (coalesce(m.closed_at, now()) at time zone p.timezone)::date::text as day
+        from maintenance_issue m join property p on p.id = m.property_id left join "user" who on who.id = m.assignee_id
+        where m.id = ${issueId} and m.rebill_to_owner and m.cost_minor > 0 and m.owner_expense_id is null`,
   );
-  if (!i || i.owner_expense_id || i.cost_minor === null) return null;
+  if (!i) return null;
   const repo = new DrizzleOwnerRepository(tx, orgId, crypto);
-  const date = (i.closed_at ?? new Date().toISOString()).slice(0, 10);
+  const agreed = await repo.suggestRebillable(i.property_id, "maintenance", i.day);
   return repo.createExpense({
     propertyId: i.property_id,
     unitId: i.unit_id,
-    date,
+    date: i.day,
     category: "maintenance",
     vendor: i.vendor,
     description: i.description,
     amountMinor: Number(i.cost_minor),
     currency: i.currency,
     receiptRef: null,
-    rebillable: await repo.suggestRebillable(i.property_id, "maintenance", date),
-    rebillReason: null,
+    rebillable: true,
+    rebillReason: agreed ? null : i.outcome,
     submittedBy,
     maintenanceIssueId: issueId,
   });

@@ -365,12 +365,23 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 - Issues from cleaners, guests (via portal), owners (via portal) or staff, with
   severity, category, photos.
 - Triage on the coordinator's board: assign to `maintenance_tech` or vendor, block
-  availability if needed (`UnitBlock`, pushed to channels), track cost.
+  availability if needed (`UnitBlock`, pushed to channels; it takes `block:manage`), track cost.
 - Blocks are entered as first and last night (the block is stored half-open, ending the morning
   after) on the unit picked, whose property and room type travel with the choice; removing a
   block asks first.
-- Closing an issue with a cost prompts: **rebill to owner?** → creates an
-  `OwnerExpense` with the receipt attached, flowing to the next statement.
+- **OPS-10 Whose repair it is.** The office gives a repair to one of its people or to
+  a company; giving it away makes an open repair assigned, taking it back opens it
+  again. A contractor (`maintenance_tech`) sees the repairs they were given and
+  nothing else: what is wrong, where, who sleeps there until when and who comes next.
+  They say that they are on it and what they did, never the price and never a step
+  back; anything else answers "not found" (RBAC-10). Whoever hears of a problem from a
+  guest (`reservations_agent`) can write it down without seeing the board.
+- **OPS-11 Who pays.** Closing a repair with a cost that the owner pays makes one
+  `OwnerExpense`, dated by the listing's own day, that waits for an approval like any
+  other ([17 EXP-1](./17-owner-management.md)) and flows to the next statement. When
+  the agreement says that the manager bears repairs, the owner pays only with a
+  reason, which goes along. A repair that is opened and closed again makes no second
+  expense.
 - Recurring preventive tasks (boiler service, filter change) on a schedule. v1.1.
 
 ## 8.9 Folios, charges and invoices

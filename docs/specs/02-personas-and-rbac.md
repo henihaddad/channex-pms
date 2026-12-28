@@ -150,7 +150,7 @@ Never included in any system role; granted deliberately only:
 `turnover:read_own`, `statement:read_own` and `report:read_own` are **row-filtered**
 variants: the subject sees only rows they are the assignee or the owner of. They are
 enforced in the query, never by post-filtering, and they are what make the `cleaner`
-and `owner` roles safe.
+and `owner` roles safe (RBAC-10).
 
 ## 2.4 Role → permission matrix
 
@@ -168,7 +168,7 @@ and `owner` roles safe.
 | Custom roles | ✓ | ✓ | · | · | · | · | · | · | · | · | · | · | · |
 | Room types / units | ✓ | ✓ | ✓ | ✓ | R | R | R | R⊙ | R⊙ | · | R | R⊙ | R |
 | Rate plans | ✓ | ✓ | ✓ | ✓ | ✓ | R | · | · | · | · | R | R⊙ | R |
-| ARI (avail/rates/restrictions) | ✓ | ✓ | ✓ | ✓ | ✓ | ○ avail | · | · | · | · | R | R⊙ | R |
+| ARI (avail/rates/restrictions) | ✓ | ✓ | ✓ | ✓ | ✓ | R ○ avail | · | · | · | · | R | R⊙ | R |
 | Bulk ARI + force resync | ✓ | ✓ | ✓ | ✓ | ✓ | · | · | · | · | · | · | · | · |
 | Yield rules | ✓ | ✓ | ✓ | ✓ | ✓ | · | · | · | · | · | · | · | R |
 | Channel settings & mapping | ✓ | ✓ | ✓ | ✓ | R | · | · | · | · | · | · | · | R |
@@ -186,9 +186,9 @@ and `owner` roles safe.
 | Unit status | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | ⊙ | ⊙ | · | · | · | · |
 | Maintenance | ✓ | ✓ | ✓ | ✓ | · | create | ✓ | create | ⊙ | · | R | R⊙ + create | R |
 | Blocks (incl. owner stays) | ✓ | ✓ | ✓ | ✓ | ○ | ○ | ✓ | · | · | · | · | ⊙ own stays | · |
-| Folios & charges | ✓ | ✓ | ✓ | ✓ | · | ✓ | · | · | · | · | ✓ | · | R⊙ |
+| Folios & charges | ✓ | ✓ | ✓ | ✓ | · | ✓ | · | · | · | · | ✓ | · | · |
 | Capture / refund payment | ! | ! | ○ | ! | · | ○ | · | · | · | · | ! | · | · |
-| Invoices & tax | ✓ | ✓ | R | R | · | R | · | · | · | · | ✓ | R⊙ | R |
+| Invoices & tax | ✓ | ✓ | R | R | · | R | · | · | · | · | ✓ | R⊙ | · |
 | Owners & agreements | ✓ | ✓ | ✓ | R | · | · | · | · | · | · | R | R⊙ own | · |
 | Statements: generate/approve/send | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | ✓ | · | · |
 | Statements: read | ✓ | ✓ | ✓ | ✓ | · | · | · | · | · | · | ✓ | ⊙ | ○ |
@@ -362,3 +362,16 @@ operators to authorise.
 - **RBAC-9** A dedicated test suite MUST prove that an `owner` subject cannot read
   any row belonging to another owner, through any endpoint, action, export or
   report. This is the isolation guarantee the commercial relationship rests on.
+- **RBAC-10** A cell of the matrix that says "own rows" (`⊙`) opens only the handlers that
+  declare that they keep to them (`ownRows` in `withPermission`) and read `ctx.rowFilter`;
+  every other handler that asks for the same permission answers `403` with `own_rows_only`.
+  A cleaner's sign-in opens the cleaner's day, a contractor's the repairs they were given,
+  an owner's the portal, and no list of bookings, guests, homes or other owners. The filter
+  is checked at the one place every handler goes through, so a new page is closed to them
+  until it says otherwise.
+- **RBAC-11** What is drawn around a page fits the person who reads it: the menu, the tabs,
+  the settings, the search's pages and actions, the shortcuts and the phone's bar show what
+  opens for them. Signing in leads to the page their work is on: Today for the office, their
+  day for a cleaner, their repairs for a contractor, the portal for an owner. It all comes
+  from one reading of the same grants (`currentAccess`), which decides nothing: RBAC-2
+  holds.

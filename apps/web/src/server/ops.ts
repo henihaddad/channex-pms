@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { checklistBlockers, stepsTo, type TaskState } from "@pms/core";
-import { DrizzleOperationsRepository, inTurn, rawRows, sql, type TaskRow } from "@pms/db";
+import { DrizzleOperationsRepository, inTurn, type TaskRow } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
 
@@ -23,7 +23,8 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
   const t = await getTranslations("cleaner.errors");
   if (!task || task.state === "cancelled")
     throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
-  if (task.assigneeId !== ctx.userId && !(await isCoordinator(ctx)))
+  // whoever runs the board may help out on anybody's task
+  if (task.assigneeId !== ctx.userId && ctx.rowFilter)
     throw new HttpProblem(403, "not_yours", t("notYours"), t("notYours"));
   // clean is clean: ticks that come after it change nothing
   if (task.state === "done" || task.state === "inspected") return { state: task.state };
@@ -53,14 +54,6 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
       ...(input.notes ? { notes: input.notes } : {}),
     });
   return { state };
-}
-
-async function isCoordinator(ctx: ActorCtx): Promise<boolean> {
-  const [g] = await rawRows<{ n: number }>(
-    ctx.tx,
-    sql`select count(*)::int as n from "grant" where subject_id = ${ctx.userId} and revoked_at is null and role_key in ('org_owner','org_admin','portfolio_manager','property_manager','ops_coordinator')`,
-  );
-  return (g?.n ?? 0) > 0;
 }
 
 export interface MyDay {

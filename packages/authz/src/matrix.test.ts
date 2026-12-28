@@ -105,6 +105,12 @@ describe("generated system roles", () => {
     expect(roles.cleaner.rowFilter.get("booking:read")).toBe("today");
   });
 
+  it("a viewer reads numbers: no booking of its own, no guest, nobody's money", () => {
+    expect(roles.viewer.rowFilter.get("booking:read")).toBe("aggregate");
+    for (const p of ["booking:read_pii", "message:read", "folio:read", "export:execute"] as const)
+      expect(roles.viewer.allow.has(p), p).toBe(false);
+  });
+
   it("org_owner is a superset of org_admin except billing-only differences", () => {
     for (const p of roles.org_admin.allow) expect(roles.org_owner.allow.has(p), p).toBe(true);
     expect(roles.org_owner.allow.has("billing:manage")).toBe(true);
@@ -138,6 +144,8 @@ describe("generated system roles", () => {
   });
 
   it("grantable-by-override cells are not allowed by default", () => {
+    // who sells the nights sees the calendar; opening and closing nights is given on top
+    expect(roles.reservations_agent.allow.has("ari:read")).toBe(true);
     expect(roles.reservations_agent.allow.has("ari:update_availability")).toBe(false);
     expect(roles.reservations_agent.grantable.has("ari:update_availability")).toBe(true);
     expect(roles.reservations_agent.grantable.has("ari:update_rate")).toBe(false);

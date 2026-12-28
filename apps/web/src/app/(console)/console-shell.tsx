@@ -66,7 +66,7 @@ export function ConsoleShell({
   /** The alerts bell, shown in the phone header as well. */
   bell: ReactNode;
   /** The phone's bottom bar (design canvas "Today — phone"); "More" opens the full menu. */
-  phoneTabs: Array<{ href: string; label: string; badge?: number }>;
+  phoneTabs: Array<{ href: string; label: string; badge?: number | undefined }>;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -253,7 +253,7 @@ export function ConsoleShell({
         </main>
         <nav
           aria-label={labels.menu}
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {

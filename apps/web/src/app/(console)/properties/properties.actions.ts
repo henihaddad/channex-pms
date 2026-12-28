@@ -96,7 +96,7 @@ export const loadPortfolio = withPermission<
 });
 
 export const listTemplates = withPermission<[], PropertyTemplate[]>(
-  "template:read",
+  "property:read",
   { scope: "organization", audit: false },
   (ctx) => new DrizzlePropertyRepository(ctx.tx, ctx.orgId).listTemplates(),
 );

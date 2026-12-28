@@ -2,21 +2,11 @@ import type { NextRequest } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError, type ZodType } from "zod";
-import {
-  evaluate,
-  type Permission,
-  type ScopeKind,
-  type ScopeRef,
-  type ScopeGraph,
-  type RowFilter,
-} from "@pms/authz";
+import type { Permission, RowFilter, ScopeKind, ScopeRef } from "@pms/authz";
 import { passwordCountsFor, type AuditActor, type Id } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
-  heldGrants,
-  rawRows,
-  sql,
   withTenant,
   type Tx,
   type Actor,
@@ -32,30 +22,15 @@ import {
   stepUpRequired,
   unauthorized,
 } from "./errors";
+import { closedInSample, closedToOperator, holdsOf } from "./holds";
 import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
 import { currentImpersonation } from "./operator";
-import { consoleAccess, type TenantState } from "@pms/core";
+import { consoleAccess } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { Outside } from "./outside";
 import { currentApiKey } from "./api-key";
 
-/** Permissions that reveal guest PII or message bodies: never available to an impersonating operator (OPCON-1). */
-const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
-  "booking:read_pii",
-  "booking:read_payment_instrument",
-  "message:read",
-  "message:send",
-  "access_credential:read",
-  "channel:read_credentials",
-  "api_key:create",
-  "impersonation:execute",
-  "org:transfer_ownership",
-  "org:delete",
-  "guest:erase",
-]);
-const isReadPermission = (p: string): boolean =>
-  /:(read|read_own|read_financial|read_aggregate)$/.test(p);
 /** What a suspended, expired or closing tenant can still do: reach billing, take its data, leave or stay (§12.3). */
 const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
   "billing:read",
@@ -63,16 +38,6 @@ const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
   "org:read",
   "member:read",
   "export:execute",
-  "org:delete",
-]);
-
-/** Closed in a sample portfolio: what costs money, or opens it to the outside. */
-const SAMPLE_BLOCKED: ReadonlySet<string> = new Set([
-  "billing:manage",
-  "api_key:create",
-  "plugin:install",
-  "webhook:manage",
-  "org:transfer_ownership",
   "org:delete",
 ]);
 
@@ -84,11 +49,14 @@ export interface ActorCtx {
   actor: Actor;
   tx: Tx;
   audit: DrizzleAuditWriter;
-  /** Row filter the repository must honour (`⊙` cells), if any. */
+  /**
+   * Set when the person may see and change their own rows and no others (`⊙`, spec 02 §2.4). Only a
+   * handler that says `ownRows` ever meets it: the others are closed to them.
+   */
   rowFilter?: RowFilter;
   /**
-   * Would the same person get this permission too? For a page that hides a button they may not
-   * press. The button's own action still checks: this only decides what is drawn.
+   * Would the same person get this permission too, and in full? For a page that hides a button they
+   * may not press, or leaves out what is not theirs to see. The button's own action still checks.
    */
   can: (permission: Permission, target?: ScopeRef) => boolean;
   requestId: string;
@@ -111,6 +79,14 @@ export interface PermissionOptions<A extends unknown[]> {
   scope: ScopeKind;
   /** Where the action lands; defaults to the current organization. */
   resolveScope?: (...args: A) => ScopeRef | Promise<ScopeRef>;
+  /**
+   * The handler keeps people to their own rows: the tasks given to them, the listings they own. It
+   * always does, or when `ctx.rowFilter` is set. **A right for own rows only (`⊙`, spec 02 §2.4)
+   * opens no handler that does not say so**, or a cleaner's login would read every booking. Whose
+   * row it is comes from the session, never from the request. Without `resolveScope` it does not
+   * matter where the grant lies: a cleaner of three listings opens their day like any other.
+   */
+  ownRows?: boolean;
   /** Audit subject; defaults to the scope. */
   subject?: (...args: A) => { kind: string; id: string };
   /** Validates the first argument. */
@@ -142,19 +118,6 @@ export interface PermissionOptions<A extends unknown[]> {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const WRAPPED = Symbol.for("pms.wrapped");
-
-async function scopeGraph(tx: Tx, orgId: Id): Promise<ScopeGraph> {
-  const rows = await rawRows<{ group_id: string; property_id: string }>(
-    tx,
-    sql`select group_id, property_id from property_group_membership`,
-  );
-  const groupProperties = new Map<string, Set<string>>();
-  for (const r of rows) {
-    if (!groupProperties.has(r.group_id)) groupProperties.set(r.group_id, new Set());
-    groupProperties.get(r.group_id)!.add(r.property_id);
-  }
-  return { orgId, groupProperties };
-}
 
 /**
  * The single authorization chokepoint (spec 14 §14.3, C2; spec 02 RBAC-1..7).
@@ -201,10 +164,8 @@ export function withPermission<A extends unknown[], O>(
         ? { type: "user", id: subjectId, impersonatedBy: subjectId }
         : { type: "user", id: subjectId };
     if (imp) {
-      if (IMPERSONATION_BLOCKED.has(permission))
-        throw forbidden(permission, "redacted during impersonation (OPCON-1)");
-      if (!imp.writeApproved && !isReadPermission(permission))
-        throw forbidden(permission, "impersonation session is read-only");
+      const closed = closedToOperator(imp, permission);
+      if (closed) throw forbidden(permission, closed);
       await withoutTenant(c.db.db, (tx) =>
         new DrizzleOperatorRepository(tx).transcribe(
           imp.id,
@@ -218,65 +179,50 @@ export function withPermission<A extends unknown[], O>(
     let result: O | GoTo;
     try {
       const inside = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
-        const repo = new DrizzleIdentityRepository(tx);
-        // spec 12 §12.3: the console closes, except billing, when a trial is over, an account is
-        // suspended (both keep syncing) or closing
-        const [orgRow] = await rawRows<{ state: TenantState; sample: boolean }>(
-          tx,
-          sql`select state, coalesce((settings->>'sample')::boolean, false) as sample from organization where id = ${orgId}`,
-        );
+        const holds = await holdsOf(tx, {
+          orgId,
+          subjectId,
+          kind: key ? "service_account" : "user",
+          impersonation: imp,
+          now: c.clock.now().toString(),
+        });
         // spec 12 §12.3b: a sample portfolio has no plan to buy and no key worth handing out
-        if (orgRow?.sample && SAMPLE_BLOCKED.has(permission))
+        if (holds.sample && closedInSample(permission))
           throw new HttpProblem(
             409,
             "sample_portfolio",
             "This is the sample portfolio: switch to your own workspace first",
           );
+        // spec 12 §12.3: the console closes, except billing, when a trial is over, an account is
+        // suspended (both keep syncing) or closing
         if (
-          orgRow &&
-          consoleAccess(orgRow.state) === "billing_only" &&
+          holds.state &&
+          consoleAccess(holds.state) === "billing_only" &&
           !BILLING_ONLY_ALLOWED.has(permission)
         )
           throw new HttpProblem(
             403,
             "tenant_suspended",
-            orgRow.state === "expired"
+            holds.state === "expired"
               ? "Trial ended: choose a plan to continue"
-              : orgRow.state === "offboarding"
+              : holds.state === "offboarding"
                 ? "This account is closing: keep it to continue"
                 : "Account suspended: update the payment method to continue",
           );
-        const grants = imp
-          ? [
-              {
-                id: "impersonation" as never,
-                orgId: orgId,
-                subjectType: "user" as const,
-                subjectId,
-                roleKey: "org_owner",
-                customRoleId: null,
-                scopeType: "organization" as const,
-                scopeId: orgId,
-                overrides: null,
-                expiresAt: imp.expiresAt,
-                createdBy: null,
-              },
-            ]
-          : await repo.listGrantsForSubject(key ? "service_account" : "user", subjectId);
-        const organization = { kind: "organization" as const, id: orgId };
-        const target = opts.resolveScope ? await opts.resolveScope(...args) : organization;
-        const holds: Omit<Parameters<typeof evaluate>[0], "permission" | "target"> = {
-          graph: await scopeGraph(tx, orgId),
-          now: c.clock.now().toString(),
-          grants: heldGrants(grants),
-        };
-        const decision = evaluate({ permission, target, ...holds });
+        const target = opts.resolveScope
+          ? await opts.resolveScope(...args)
+          : { kind: "organization" as const, id: orgId };
+        const decision =
+          opts.ownRows && !opts.resolveScope
+            ? holds.decideOwnRows(permission)
+            : holds.decide(permission, target);
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
+        if (decision.rowFilter && !opts.ownRows) throw forbidden(permission, "own_rows_only");
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
         if (session && (opts.stepUp ?? decision.stepUp) && c.config.PMS_STEP_UP !== "off") {
           // same transaction: a second connection would deadlock a single-connection driver (PGlite)
-          const row = await repo.findSessionById(session.sessionId);
+          const row = await new DrizzleIdentityRepository(tx).findSessionById(session.sessionId);
           if (passwordCountsFor(row?.stepUpAt, Date.now()) === 0) throw stepUpRequired(permission);
         }
         const audit = new DrizzleAuditWriter(tx, c.sha256Hex);
@@ -302,13 +248,7 @@ export function withPermission<A extends unknown[], O>(
           requestId: rid,
           locale,
           log: c.log.child({ requestId: rid, orgId }),
-          can: (other, on = organization) =>
-            !(
-              imp &&
-              (IMPERSONATION_BLOCKED.has(other) || !(imp.writeApproved || isReadPermission(other)))
-            ) &&
-            !(orgRow?.sample && SAMPLE_BLOCKED.has(other)) &&
-            evaluate({ permission: other, target: on, ...holds }).allow,
+          can: holds.can,
         };
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);

@@ -309,7 +309,7 @@ review and a refund.
 | `TurnoverTask` | `unit_id`, `date`, `type` (`changeover`\|`departure`\|`mid_stay`\|`deep`\|`inspection`\|`linen`), `window_from/to`, `is_same_day`, `assignee_id?`, `crew_id?`, `state`, `checklist`, `photos[]`, `notes`, `duration_actual` | Generated from booking diffs. `is_same_day` (departure and arrival on one date) drives priority and the hard time window. |
 | `Crew` | `org_id`, `name`, `members[]`, `service_area`, `skills` | Cleaners and companies serving many properties. |
 | `TaskAssignment` | `task_id`, `assignee_id`, `sequence`, `travel_minutes_estimate`, `accepted_at` | Ordered day route per cleaner — units are spread across a city, not a corridor. |
-| `MaintenanceIssue` | `unit_id`, `reported_by`, `severity`, `category`, `description`, `photos[]`, `state`, `blocks_availability`, `vendor_id?`, `cost` | Raised from a turnover; may create a `UnitBlock` and become an owner-billable expense. |
+| `MaintenanceIssue` | `unit_id`, `reported_by`, `severity`, `category`, `description`, `photos[]`, `state`, `blocks_availability`, `assignee_id?`, `vendor?`, `cost`, `outcome` | Raised from a turnover; may create a `UnitBlock` and become an owner-billable expense, once. `outcome` is what was done, in the words of whoever did it. |
 | `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`), `reduces_availability` | Owner stays are a defining STR case and feed the statement. |
 | `Checklist` | `org_id`, `name`, `items[]`, `requires_photo[]` | Per property type; completion is evidence for owners and for disputes. |
 | `SupplyItem` / `SupplyCount` | `unit_id`, `item`, `par_level`, `counted` | Linen and consumables. v2. |

@@ -330,6 +330,13 @@
       "when": 1798488073836,
       "tag": "0046_tenant_rule",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798490129637,
+      "tag": "0047_issue_outcome",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,7 @@ export {
 } from "./roles.js";
 export {
   evaluate,
+  evaluateOwnRows,
   covers,
   type Decision,
   type EvaluateInput,

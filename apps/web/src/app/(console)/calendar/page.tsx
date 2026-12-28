@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { getLocale, getTranslations } from "next-intl/server";
 import { rawRows, sql, type AlertRow } from "@pms/db";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { currentAccess } from "@/server/access";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { alertWords } from "../alerts/words";
@@ -98,8 +99,10 @@ export default async function CalendarPage({
 }) {
   const sp = await searchParams;
   const t = await getTranslations("calendar");
+  // the calendar is open to people who have no business with groups: they get no choice of one
+  const access = await currentAccess();
   const [groups, ctx, phone] = await Promise.all([
-    guard(() => listGroups()),
+    !access || access.can("group:read") ? guard(() => listGroups()) : [],
     guard(() => loadCalendarContext()),
     looksLikePhone(),
   ]);

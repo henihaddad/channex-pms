@@ -179,12 +179,18 @@ export const maintenanceIssue = pgTable(
     assigneeId: uuid("assignee_id"),
     vendor: text("vendor"),
     costMinor: bigint("cost_minor", { mode: "number" }),
+    /** What was done, in the words of whoever did it. */
+    outcome: text("outcome"),
     rebillToOwner: boolean("rebill_to_owner").notNull().default(false),
     ownerExpenseId: uuid("owner_expense_id"),
     createdAt: ts("created_at").notNull().default(now()),
     closedAt: ts("closed_at"),
   },
-  (t) => [index("maintenance_issue_property_idx").on(t.propertyId, t.state)],
+  (t) => [
+    index("maintenance_issue_property_idx").on(t.propertyId, t.state),
+    // somebody's own jobs
+    index("maintenance_issue_assignee_idx").on(t.assigneeId, t.state),
+  ],
 );
 
 /** Time-boxed, sealed, never logged; revoked on cancellation or moved dates within a minute (INV-14, INV-7). */

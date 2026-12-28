@@ -3,6 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DrizzleBookingEngineRepository, rawRows, sql } from "@pms/db";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import {
@@ -68,7 +69,7 @@ const loadEngine = withPermission<
 );
 
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string) => loadEngine({ propertyId }));
+const load = cache((propertyId: string) => guard(() => loadEngine({ propertyId })));
 
 const GUARANTEES = [
   "pay_at_property",

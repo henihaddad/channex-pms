@@ -36,18 +36,23 @@ export const heldGrants = (records: readonly GrantRecord[]): Grant[] =>
     expiresAt: g.expiresAt,
   }));
 
-/** Whether these grants allow something in the whole organization, not only in one of its listings. */
+/**
+ * Whether these grants allow something in the whole organization: not only in one of its listings,
+ * and not only for the person's own rows.
+ */
 export const mayEverywhere = (
   records: readonly GrantRecord[],
   orgId: string,
   permission: Permission,
   now: string,
-): boolean =>
-  evaluate({
+): boolean => {
+  const d = evaluate({
     grants: heldGrants(records),
     permission,
     target: { kind: "organization", id: orgId },
     // a group never covers the organization, so nobody has to look up what is in it
     graph: { orgId, groupProperties: new Map() },
     now,
-  }).allow;
+  });
+  return d.allow && !d.rowFilter;
+};

@@ -151,6 +151,7 @@ export {
 } from "./calendar.js";
 export { DrizzleSeasonRepository, loadYearNights, type SeasonRow } from "./seasons.js";
 export { DrizzleOperationsRepository, type RecentIssue, type TaskRow } from "./operations.js";
+export { DrizzleMaintenanceRepository, type IssueFilter, type IssueRow } from "./maintenance.js";
 export { DrizzleGuideRepository } from "./guides.js";
 export {
   DrizzleRateImportRepository,

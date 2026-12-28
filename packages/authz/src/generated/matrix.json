@@ -141,7 +141,7 @@
       "portfolio_manager": "✓",
       "property_manager": "✓",
       "revenue_manager": "✓",
-      "reservations_agent": "○ avail",
+      "reservations_agent": "R ○ avail",
       "ops_coordinator": "·",
       "cleaner": "·",
       "maintenance_tech": "·",
@@ -418,7 +418,7 @@
       "guest_relations": "·",
       "finance": "✓",
       "owner": "·",
-      "viewer": "R⊙"
+      "viewer": "·"
     },
     "Capture / refund payment": {
       "org_owner": "!",
@@ -448,7 +448,7 @@
       "guest_relations": "·",
       "finance": "✓",
       "owner": "R⊙",
-      "viewer": "R"
+      "viewer": "·"
     },
     "Owners & agreements": {
       "org_owner": "✓",

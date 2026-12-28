@@ -18,6 +18,7 @@ import {
   DrizzleGuideRepository,
   DrizzleIdentityRepository,
   DrizzleMessagingRepository,
+  DrizzleMaintenanceRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
@@ -696,7 +697,7 @@ export async function createSampleWorkspace(
         category: issue.category,
         description: issue.description,
       });
-      await ops.updateIssue(id, {
+      await new DrizzleMaintenanceRepository(tx).change(id, {
         state: issue.state,
         ...(issue.vendor ? { vendor: issue.vendor } : {}),
         ...(issue.costMinor ? { costMinor: issue.costMinor } : {}),

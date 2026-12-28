@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { forbidden, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "@/components/link";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { elapsed, longDay, percent, roughMoney } from "@/lib/format";
+import { currentAccess } from "@/server/access";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
 import { consoleContext, type OnboardingTrack } from "@/server/console-context";
 import { guard } from "@/server/guard";
@@ -20,6 +22,7 @@ import { todayView, type TodayView } from "@/server/today";
 import { withPermission } from "@/server/with-permission";
 import { alertWords } from "./alerts/words";
 import { FirstRun } from "./first-run";
+import { homeOf } from "./places";
 import { startLabels } from "./start-labels";
 import { Activity } from "./today/activity";
 import { needsOf, type Need, type Say } from "./today/needs";
@@ -51,6 +54,11 @@ export default async function TodayPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
+  // everybody signs in to this address; whose work is on another page goes there (RBAC-11)
+  const access = await currentAccess();
+  const home = access ? homeOf(access) : "/";
+  if (home === null) forbidden();
+  if (home !== "/") redirect(home);
   // independent reads in one round; the session, org and context are cached from the layout
   const [t, d, session, orgId] = await Promise.all([
     getTranslations("dashboard"),

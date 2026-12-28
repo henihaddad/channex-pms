@@ -9,6 +9,7 @@ import { currentOrgId, currentSession } from "@/server/session";
 import { inboxBadge } from "@/server/inbox-badge";
 import { reservationBadges } from "@/server/reservation-badges";
 import { consoleContext } from "@/server/console-context";
+import { currentAccess } from "@/server/access";
 import {
   currentRoleKey,
   currentUserProfile,
@@ -32,6 +33,7 @@ import { paletteSearch } from "./palette.actions";
 import { ConsoleShell, type NavSectionDef } from "./console-shell";
 import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { navIcons } from "./nav-icons";
+import { homeOf, opens, openSections } from "./places";
 import { clock, longDay } from "@/lib/format";
 
 /**
@@ -68,6 +70,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tcal,
     tauth,
     freshFor,
+    access,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { waiting: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
@@ -90,6 +93,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("calendar"),
     getTranslations("auth"),
     passwordFreshFor(),
+    currentAccess(),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -100,7 +104,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         ? await currentRoleKey(session.userId, org.orgId)
         : null;
 
-  const sections: NavSectionDef[] = [
+  // what is drawn around the page fits the person (RBAC-11); with no organization chosen, all of it
+  const may = (href: string) => !access || opens(access, href);
+  const mayBook = !access || access.can("booking:create");
+  const every: NavSectionDef[] = [
     {
       item: { href: "/", label: t("dashboard") },
       tabs: [{ href: "/opportunities", label: t("tabs.opportunities") }],
@@ -203,7 +210,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       ],
     },
   ];
-  const footerSections: NavSectionDef[] = [
+  const sections = access ? openSections(access, every) : every;
+  const settings: NavSectionDef[] = [
     {
       item: {
         href: "/settings",
@@ -214,6 +222,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       tabs: [],
     },
   ];
+  const footerSections = settings.filter((s) => may(s.item.href));
 
   const nameParts = (me?.name ?? "").trim().split(/\s+/).filter(Boolean);
   // "Heni H.": first name and the initial of the last, as the design writes it
@@ -230,7 +239,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const brand = (
     <div className="px-5 pt-5 pb-3">
-      <Link href="/" className="inline-flex text-foreground" aria-label="OTAbridge">
+      <Link
+        href={(access && homeOf(access)) ?? "/"}
+        className="inline-flex text-foreground"
+        aria-label="OTAbridge"
+      >
         <Logo size={28} />
       </Link>
       <div className="bridge-rail mt-4 h-px w-full opacity-60" />
@@ -337,7 +350,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     </form>
   );
 
-  const bell = <BellLink href="/alerts" count={badge.breaching} label={t("activity")} />;
+  const bell = may("/alerts") ? (
+    <BellLink href="/alerts" count={badge.breaching} label={t("activity")} />
+  ) : null;
   const actions = (
     <>
       <HeaderMenu label={t("help")} testId="help-menu">
@@ -348,7 +363,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         >
           {t("operateGuide")}
         </MenuLink>
-        <MenuLink href="/settings/support">{t("contactSupport")}</MenuLink>
+        {may("/settings/support") ? (
+          <MenuLink href="/settings/support">{t("contactSupport")}</MenuLink>
+        ) : null}
         <MenuLink href="/shortcuts" hint="?">
           {t("shortcuts.title")}
         </MenuLink>
@@ -366,7 +383,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           ))}
         </form>
       </HeaderMenu>
-      {cx?.plan && (cx.plan.trialDaysLeft !== null || cx.plan.key === "starter") ? (
+      {cx?.plan &&
+      may("/settings/billing") &&
+      (cx.plan.trialDaysLeft !== null || cx.plan.key === "starter") ? (
         // the upgrade pill: always in view during the trial and on the entry plan (spec 12 §12.5)
         <Link
           href="/settings/billing"
@@ -382,9 +401,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         </Link>
       ) : null}
       {bell}
-      <LinkButton href="/reservations/new" variant="primary" className="hidden sm:inline-flex">
-        + {t("newReservation")}
-      </LinkButton>
+      {mayBook ? (
+        <LinkButton href="/reservations/new" variant="primary" className="hidden sm:inline-flex">
+          + {t("newReservation")}
+        </LinkButton>
+      ) : null}
     </>
   );
 
@@ -487,12 +508,33 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     })),
   ];
   const paletteActions: PaletteItem[] = [
-    { id: "new-reservation", title: t("newReservation"), href: "/reservations/new", hint: "N" },
-    { id: "import", title: t("importAirbnb"), href: "/properties/import" },
-    { id: "block", title: t("blockNights"), href: "/operations/blocks" },
-    { id: "new-property", title: t("addProperty"), href: "/properties/new" },
-  ];
-  const goTo = {
+    {
+      id: "new-reservation",
+      title: t("newReservation"),
+      href: "/reservations/new",
+      hint: "N",
+      may: mayBook,
+    },
+    {
+      id: "import",
+      title: t("importAirbnb"),
+      href: "/properties/import",
+      may: !access || access.can("channel_account:manage"),
+    },
+    {
+      id: "block",
+      title: t("blockNights"),
+      href: "/operations/blocks",
+      may: may("/operations/blocks"),
+    },
+    {
+      id: "new-property",
+      title: t("addProperty"),
+      href: "/properties/new",
+      may: !access || access.can("property:create"),
+    },
+  ].flatMap(({ may: open, ...action }) => (open ? [action] : []));
+  const everyKey = {
     t: "/",
     i: "/inbox",
     c: "/calendar",
@@ -500,6 +542,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     o: "/operations",
     p: "/properties",
     s: "/settings",
+  };
+  const goTo = {
+    ...Object.fromEntries(Object.entries(everyKey).filter(([, href]) => may(href))),
+    ...(mayBook ? { n: "/reservations/new" } : {}),
   };
   const tp = await getTranslations("nav.palette");
   // raw: the palette puts in the name or the day itself, while somebody types
@@ -560,12 +606,12 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           skip: t("skipToContent"),
         }}
         bell={bell}
-        phoneTabs={[
-          { href: "/", label: t("dashboard") },
-          { href: "/inbox", label: t("inbox"), badge: badge.waiting },
-          { href: "/calendar", label: t("calendar") },
-          { href: "/reservations", label: t("bookings") },
-        ]}
+        // four places at most, "More" opens the rest; "Bookings" is the word that fits there
+        phoneTabs={sections.slice(0, 4).map(({ item }) => ({
+          href: item.href,
+          label: item.href === "/reservations" ? t("bookings") : item.label,
+          badge: item.badge,
+        }))}
       >
         <IdentityProvider
           freshFor={freshFor}

@@ -21,10 +21,9 @@ import {
   type TaskRow,
 } from "@pms/db";
 import { recomputeAhead, recomputeAvailability } from "@pms/jobs";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
-import { amountOf } from "@/server/fields";
 import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
 
 export interface Board {
@@ -417,122 +416,6 @@ export const setUnitStatusAction = withPermission<[FormData], void>(
   },
 );
 
-// ---- maintenance (spec 08 §8.8) ------------------------------------------------------------
-
-export const loadIssues = withPermission<
-  [],
-  Awaited<ReturnType<DrizzleOperationsRepository["listIssues"]>>
->("maintenance:read", { scope: "organization", audit: false }, (ctx) =>
-  new DrizzleOperationsRepository(ctx.tx, ctx.orgId).listIssues(),
-);
-
-/** The issue form's unit picker sends "property:unit", so the issue lands on the unit chosen. */
-const issueTarget = (fd: FormData) => {
-  const [propertyId = "", unitId = ""] = parseUnitChoice(String(fd.get("unit") ?? ""), 2);
-  return { propertyId, unitId: unitId || null };
-};
-
-export const createIssueAction = withPermission<[FormData], void>(
-  "maintenance:create",
-  {
-    scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: issueTarget(fd).propertyId }),
-    subject: (fd) => ({ kind: "maintenance_issue", id: issueTarget(fd).unitId ?? "property" }),
-  },
-  async (ctx, fd) => {
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const id = Id.next();
-    const { propertyId, unitId } = issueTarget(fd);
-    if (unitId) {
-      const [unit] = await rawRows<{ id: string }>(
-        ctx.tx,
-        sql`select id from unit where id = ${unitId} and property_id = ${propertyId}`,
-      );
-      if (!unit) {
-        const t = await getTranslations("operations.errors");
-        throw new HttpProblem(422, "unit_mismatch", t("unit"), t("unit"));
-      }
-    }
-    const blocks = fd.get("blocksAvailability") === "on";
-    await ops.insertIssue({
-      id,
-      propertyId,
-      unitId,
-      taskId: String(fd.get("taskId") || "") || undefined,
-      reportedBy: ctx.userId,
-      reportedVia: String(fd.get("reportedVia") || "staff"),
-      severity: String(fd.get("severity") || "normal"),
-      category: String(fd.get("category") || "general"),
-      description: String(fd.get("description")),
-      photos: fd.getAll("photo").map(String).filter(Boolean),
-      blocksAvailability: blocks,
-    });
-    if (blocks && unitId) {
-      const c = await container();
-      const [u] = await rawRows<{ room_type_id: string; timezone: string }>(
-        ctx.tx,
-        sql`select u.room_type_id, p.timezone from unit u join property p on p.id = u.property_id where u.id = ${unitId}`,
-      );
-      if (u) {
-        const today = c.clock.today(u.timezone);
-        await ops.insertBlock({
-          id: Id.next(),
-          propertyId,
-          roomTypeId: u.room_type_id,
-          unitId,
-          dateFrom: today.toString(),
-          dateTo: today.plusDays(Number(fd.get("blockDays") || 3)).toString(),
-          reason: "maintenance",
-          reducesAvailability: true,
-          maintenanceIssueId: id,
-          createdBy: ctx.userId,
-        });
-        await recomputeAvailability(
-          ctx.tx,
-          ctx.orgId,
-          u.room_type_id,
-          today.toString(),
-          today.plusDays(Number(fd.get("blockDays") || 3)).toString(),
-          Date.now(),
-          "maintenance_block",
-        );
-      }
-    }
-    revalidatePath("/maintenance");
-  },
-);
-
-/** What a repair costs is in the currency of the property it was made in. */
-async function issueCurrency(ctx: ActorCtx, issueId: string): Promise<string> {
-  const [p] = await rawRows<{ currency: string }>(
-    ctx.tx,
-    sql`select p.currency from maintenance_issue i join property p on p.id = i.property_id
-        where i.id = ${issueId}`,
-  );
-  if (!p) throw new HttpProblem(404, "not_found", "Issue not found");
-  return p.currency;
-}
-
-export const updateIssueAction = withPermission<[FormData], void>(
-  "maintenance:update",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "maintenance_issue", id: String(fd.get("issueId")) }),
-  },
-  async (ctx, fd) => {
-    const repo = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const cost = amountOf(fd, "cost", await issueCurrency(ctx, String(fd.get("issueId"))));
-    await repo.updateIssue(String(fd.get("issueId")), {
-      state: String(fd.get("state") || "open"),
-      vendor: String(fd.get("vendor") || "") || null,
-      costMinor: cost,
-      rebillToOwner: fd.get("rebillToOwner") === "on",
-      ...(fd.get("assigneeId") ? { assigneeId: String(fd.get("assigneeId")) } : {}),
-    });
-    revalidatePath("/maintenance");
-  },
-);
-
 // ---- cleaner (spec 08 §8.7) ---------------------------------------------------------------
 
 export const reportIssueFromTaskAction = withPermission<
@@ -544,7 +427,8 @@ export const reportIssueFromTaskAction = withPermission<
   async (ctx, input) => {
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
     const task = await ops.task(input.taskId);
-    if (!task) {
+    // a cleaner reports what they found in their own homes, the office anywhere
+    if (!task || !(ctx.can("turnover:read") || task.assigneeId === ctx.userId)) {
       const t = await getTranslations("operations.errors");
       throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
     }

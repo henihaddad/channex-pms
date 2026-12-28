@@ -3,6 +3,7 @@
  * conversations, written to look like a week in a small manager's life. Nobody here exists;
  * every address ends in `.example`, which can never receive mail (RFC 2606).
  */
+import type { IssueState } from "@pms/core";
 
 export interface SampleListing {
   title: string;
@@ -534,7 +535,7 @@ export const SAMPLE_ISSUES: readonly {
   severity: string;
   category: string;
   description: string;
-  state: string;
+  state: IssueState;
   vendor?: string;
   costMinor?: number;
   via: string;

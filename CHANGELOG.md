@@ -228,6 +228,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A cleaner, a contractor or an owner opens only their own work (personas: `cleaner`,
+  `maintenance_tech`, `owner`; spec 02 RBAC-10). A right to "own rows only" opened every page that
+  asked for the same right: a cleaner's sign-in read every booking, every guest and every home, and
+  an owner's the other owners. Such a right now opens only what says that it keeps to those rows.
+  Signing in leads to the page a person's work is on, and the menu, the search and the shortcuts
+  show what opens for them (RBAC-11). Properties open for finance, operations and revenue again, and
+  the calendar for whoever takes bookings by phone.
+- A repair can be given to somebody, and what it cost reaches the owner (personas: the operations
+  coordinator, `maintenance_tech`, the owner; spec 08 OPS-10 and OPS-11). Contractors had no page of
+  their own and the cost of a repair never became an expense. They now see their jobs, who is in the
+  house and who comes next, and say what they did; a cost the owner pays waits as one expense for an
+  approval. Taking a unit off sale needs the right to block nights.
 - A photo or a document a guest sends is shown in the conversation. It came in without its message,
   so nobody ever saw it (personas: guest relations, the reservations agent; spec 09 MSG-7). A photo
   opens in full, anything else is a download, the list of conversations says "Photo" when there were

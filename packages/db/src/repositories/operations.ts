@@ -600,23 +600,6 @@ export class DrizzleOperationsRepository {
       blocksAvailability: i.blocksAvailability ?? false,
     });
   }
-  async updateIssue(
-    id: string,
-    patch: Partial<{
-      state: string;
-      assigneeId: string | null;
-      vendor: string | null;
-      costMinor: number | null;
-      rebillToOwner: boolean;
-      ownerExpenseId: string | null;
-      severity: string;
-    }>,
-  ): Promise<void> {
-    await this.tx
-      .update(s.maintenanceIssue)
-      .set({ ...patch, ...(patch.state === "closed" ? { closedAt: sql`now()` } : {}) })
-      .where(eq(s.maintenanceIssue.id, id));
-  }
   async recentIssues(limit = 20): Promise<RecentIssue[]> {
     return rawRows<RecentIssue>(
       this.tx,
@@ -624,37 +607,6 @@ export class DrizzleOperationsRepository {
         from maintenance_issue i join property p on p.id = i.property_id left join unit u on u.id = i.unit_id left join "user" usr on usr.id = i.assignee_id
         where i.state <> 'closed' or i.closed_at > now() - interval '7 days'
         order by i.state = 'closed', i.created_at desc limit ${limit}`,
-    );
-  }
-  async listIssues(
-    opts: { propertyId?: string; open?: boolean; assigneeId?: string } = {},
-  ): Promise<
-    Array<{
-      id: string;
-      propertyId: string;
-      propertyTitle: string;
-      unitId: string | null;
-      unitName: string | null;
-      severity: string;
-      category: string;
-      description: string;
-      state: string;
-      blocksAvailability: boolean;
-      assigneeId: string | null;
-      vendor: string | null;
-      costMinor: number | null;
-      rebillToOwner: boolean;
-      reportedVia: string;
-      createdAt: string;
-      photos: string[];
-    }>
-  > {
-    return rawRows(
-      this.tx,
-      sql`select i.id, i.property_id as "propertyId", p.title as "propertyTitle", i.unit_id as "unitId", u.name as "unitName", i.severity, i.category, i.description, i.state, i.blocks_availability as "blocksAvailability", i.assignee_id as "assigneeId", i.vendor, i.cost_minor::float8 as "costMinor", i.rebill_to_owner as "rebillToOwner", i.reported_via as "reportedVia", i.created_at as "createdAt", i.photos
-      from maintenance_issue i join property p on p.id = i.property_id left join unit u on u.id = i.unit_id
-      where true ${opts.propertyId ? sql`and i.property_id = ${opts.propertyId}` : sql``} ${opts.open ? sql`and i.state <> 'closed'` : sql``} ${opts.assigneeId ? sql`and i.assignee_id = ${opts.assigneeId}` : sql``}
-      order by case i.severity when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end, i.created_at desc`,
     );
   }
 

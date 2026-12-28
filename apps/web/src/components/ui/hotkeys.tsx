@@ -37,7 +37,7 @@ export function ConsoleHotkeys({
   search: PaletteSearch;
   pages: PaletteItem[];
   actions: PaletteItem[];
-  /** Letter after "g" → href. */
+  /** Letter after "g" → href; "n" alone is where a new reservation is made, for who may make one. */
   goTo: Record<string, string>;
   labels: PaletteLabels;
   onLocale?: (form: FormData) => Promise<void>;
@@ -87,9 +87,9 @@ export function ConsoleHotkeys({
         return;
       }
       // a page with its own single-letter keys (calendar, inbox, a reservation) claims them first
-      if (k === "n" && !document.querySelector("[data-own-keys]")) {
+      if (k === "n" && goTo.n && !document.querySelector("[data-own-keys]")) {
         e.preventDefault();
-        router.push("/reservations/new");
+        router.push(goTo.n);
       }
     };
     const onHash = () => {

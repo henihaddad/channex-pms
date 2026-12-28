@@ -25,6 +25,7 @@ export const PATCH = withPermission.route<TaskUpdate>(
   "turnover:complete",
   {
     scope: "organization",
+    ownRows: true,
     input: async (req, params) => ({
       taskId: String(params.id),
       ...schema.parse(await req.json()),

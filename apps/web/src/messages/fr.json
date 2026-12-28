@@ -2592,7 +2592,6 @@
     "crewsTitle": "Équipes et listes de contrôle",
     "crewsLead": "Qui fait le ménage, et ce qu’il faut cocher. Les membres d’une équipe peuvent recevoir des rotations ; chaque liste s’applique à un type de ménage.",
     "maintenance": "Maintenance",
-    "maintenanceLead": "Problèmes signalés par les voyageurs, le personnel et l’équipe. Bloquez le logement pendant la réparation, notez le coût, refacturez le propriétaire.",
     "cleanerApp": "App ménage",
     "suggestRouting": "Suggérer un itinéraire",
     "escalation": "Rotation le jour même non attribuée, escaladée au {level} : {minutes} minutes restantes",
@@ -2677,28 +2676,6 @@
     "checklistItemsLabel": "Points, un par ligne",
     "checklistItemsHint": "Terminez une ligne par * quand une photo est obligatoire.",
     "checklistDefault": "Lits faits*\nSalle de bain nettoyée*\nPoubelles vidées\nClés dans la boîte",
-    "reportIssue": "Signaler un problème",
-    "severityLabel": "Urgence",
-    "severity": {
-      "low": "Faible",
-      "normal": "Normale",
-      "high": "Élevée",
-      "urgent": "Urgente"
-    },
-    "category": "Catégorie",
-    "categoryDefault": "Général",
-    "blockAvailability": "Retirer le logement de la vente pendant la réparation",
-    "blockDays": "Nuits hors vente",
-    "description": "Quel est le problème ?",
-    "sending": "Envoi…",
-    "noIssuesHint": "Signalez-en un ci-dessus, ou le personnel le fait depuis son téléphone.",
-    "wholeProperty": "tout le bien",
-    "blocksAvailability": "hors vente",
-    "costIs": "coût {amount}",
-    "vendor": "Prestataire",
-    "cost": "Coût",
-    "costIn": "Coût en {currency}",
-    "rebillOwner": "Refacturer au propriétaire",
     "frontDesk": "Réception",
     "property": "Bien",
     "day": "Jour",
@@ -5108,7 +5085,8 @@
     "notFoundBody": "Le lien est peut-être ancien, ou vous n’avez pas accès à ce qu’il désigne.",
     "forbiddenTitle": "Vous n’avez pas accès à cette page",
     "forbiddenBody": "Votre rôle ne comprend pas ce dont cette page a besoin. Demandez l’accès à un administrateur de votre organisation.",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "backToWork": "Retour à votre page"
   },
   "priceRules": {
     "title": "Règles de prix",
@@ -6284,5 +6262,97 @@
     },
     "thisGuest": "ce voyageur",
     "anotherGuest": "un autre voyageur"
+  },
+  "maintenance": {
+    "title": "Maintenance",
+    "lead": "Ce que les voyageurs, l’équipe de ménage, les propriétaires et vos collègues ont signalé. Confiez chaque réparation à quelqu’un ; son coût rejoint les dépenses du propriétaire qui en a la charge.",
+    "leadReport": "Notez ce qu’un voyageur vous signale. Les personnes qui gèrent les opérations le voient aussitôt.",
+    "toDo": "À faire",
+    "done": "Fait ces 30 derniers jours",
+    "none": "Rien à réparer",
+    "noneHint": "L’équipe de ménage signale les problèmes depuis son téléphone, les propriétaires depuis leur espace et vos collègues sur cette page.",
+    "mine": {
+      "title": "Vos interventions",
+      "lead": "Ce qui vous a été confié, le plus urgent d’abord.",
+      "none": "Rien à réparer pour l’instant",
+      "noneHint": "Une intervention s’affiche ici dès qu’on vous la confie.",
+      "start": "J’ai commencé",
+      "finish": "Terminer l’intervention",
+      "finished": "Marquer comme terminé"
+    },
+    "report": {
+      "title": "Signaler un problème",
+      "where": "Où",
+      "what": "Quel est le problème ?",
+      "kind": "Type de problème",
+      "urgency": "Urgence",
+      "off": "Retirer de la vente pendant la réparation",
+      "nights": "Nuits hors vente, à partir de ce soir",
+      "send": "Signaler",
+      "sending": "Envoi…",
+      "sent": "Signalé. L’équipe le voit maintenant."
+    },
+    "kind": {
+      "general": "Autre",
+      "plumbing": "Plomberie",
+      "electricity": "Électricité",
+      "heating": "Chauffage et climatisation",
+      "appliance": "Électroménager",
+      "furniture": "Mobilier",
+      "internet": "Internet et télévision",
+      "locks": "Portes et clés",
+      "pool": "Piscine et jardin"
+    },
+    "severity": {
+      "low": "Faible",
+      "normal": "Normale",
+      "high": "Élevée",
+      "urgent": "Urgente"
+    },
+    "stands": {
+      "label": "Avancement",
+      "waiting": "Pas commencé",
+      "in_progress": "En cours",
+      "closed": "Terminé"
+    },
+    "ago": "il y a {ago}",
+    "off": "hors vente",
+    "directions": "Itinéraire",
+    "guests": {
+      "until": "Occupé jusqu’au {day}",
+      "today": "Des voyageurs arrivent aujourd’hui",
+      "emptyUntil": "Libre jusqu’au {day}",
+      "empty": "Libre, aucune réservation à venir"
+    },
+    "give": {
+      "label": "Qui répare",
+      "nobody": "Personne pour l’instant",
+      "company": "Ou une entreprise",
+      "none": "Pas encore confié"
+    },
+    "outcome": "Ce qui a été fait",
+    "cost": "Coût",
+    "pays": {
+      "owner": "Le propriétaire paie",
+      "agreed": "Comme convenu. Le coût rejoint ses dépenses une fois la réparation terminée.",
+      "notAgreed": "Le contrat met les réparations à votre charge. Ne cochez que si c’est différent ici, et écrivez pourquoi sous « Ce qui a été fait ».",
+      "line": "payé par le propriétaire",
+      "expense": "Voir la dépense"
+    },
+    "update": "Mettre à jour",
+    "updateOf": "Mettre à jour {place}",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "cancel": "Annuler",
+    "saved": "Enregistré.",
+    "reopen": "Rouvrir",
+    "errors": {
+      "unit": "Choisissez un lieu dans la liste, puis réessayez.",
+      "description": "Décrivez le problème.",
+      "person": "Cette personne ne fait plus partie de l’équipe. Choisissez quelqu’un d’autre.",
+      "gone": "Cette réparation n’existe plus.",
+      "whyOwner": "Votre contrat met les réparations à votre charge. Écrivez ici pourquoi le propriétaire paie celle-ci.",
+      "amount": "Ce n’est pas un montant. Écrivez par exemple 85 ou 85,50."
+    }
   }
 }

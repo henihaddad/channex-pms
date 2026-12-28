@@ -2592,7 +2592,6 @@
     "crewsTitle": "Crews & checklists",
     "crewsLead": "Who cleans, and what they tick off. Each crew's members can be assigned turnovers; each checklist applies to one kind of clean.",
     "maintenance": "Maintenance",
-    "maintenanceLead": "Problems reported by guests, cleaners and the team. Block the unit while it is fixed, record the cost, rebill the owner.",
     "cleanerApp": "Cleaner app",
     "suggestRouting": "Suggest routing",
     "escalation": "Unassigned same-day changeover escalated to the {level}: {minutes} minutes left",
@@ -2677,28 +2676,6 @@
     "checklistItemsLabel": "Items, one per line",
     "checklistItemsHint": "End a line with * when the cleaner must add a photo.",
     "checklistDefault": "Beds made*\nBathroom cleaned*\nBins emptied\nKeys in lockbox",
-    "reportIssue": "Report issue",
-    "severityLabel": "How urgent",
-    "severity": {
-      "low": "Low",
-      "normal": "Normal",
-      "high": "High",
-      "urgent": "Urgent"
-    },
-    "category": "Category",
-    "categoryDefault": "General",
-    "blockAvailability": "Take the unit off sale while it is fixed",
-    "blockDays": "Nights off sale",
-    "description": "What is wrong?",
-    "sending": "Sending…",
-    "noIssuesHint": "Report one above, or cleaners report them from their phone.",
-    "wholeProperty": "whole property",
-    "blocksAvailability": "off sale",
-    "costIs": "cost {amount}",
-    "vendor": "Vendor",
-    "cost": "Cost",
-    "costIn": "Cost in {currency}",
-    "rebillOwner": "Rebill to owner",
     "frontDesk": "Front desk",
     "property": "Property",
     "day": "Day",
@@ -5108,7 +5085,8 @@
     "notFoundBody": "The link may be old, or you may not have access to what it points to.",
     "forbiddenTitle": "You don't have access to this page",
     "forbiddenBody": "Your role doesn't include what this page needs. Ask an admin of your organization to give you access.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "backToWork": "Back to your page"
   },
   "priceRules": {
     "title": "Price rules",
@@ -6284,5 +6262,97 @@
     },
     "thisGuest": "this guest",
     "anotherGuest": "another guest"
+  },
+  "maintenance": {
+    "title": "Maintenance",
+    "lead": "What guests, cleaners, owners and your team reported. Give each repair to somebody; what it cost goes to the owner's expenses when they pay for it.",
+    "leadReport": "Write down what a guest tells you. Whoever runs operations sees it at once.",
+    "toDo": "To do",
+    "done": "Done in the last 30 days",
+    "none": "Nothing to repair",
+    "noneHint": "Cleaners report problems from their phone, owners from their portal, and your team on this page.",
+    "mine": {
+      "title": "Your jobs",
+      "lead": "What you were given to repair, most urgent first.",
+      "none": "Nothing to repair right now",
+      "noneHint": "A job shows here as soon as somebody gives it to you.",
+      "start": "I've started",
+      "finish": "Finish this job",
+      "finished": "Mark as done"
+    },
+    "report": {
+      "title": "Report a problem",
+      "where": "Where",
+      "what": "What is wrong?",
+      "kind": "Kind of problem",
+      "urgency": "How urgent",
+      "off": "Take it off sale while it is fixed",
+      "nights": "Nights off sale, from tonight",
+      "send": "Report it",
+      "sending": "Sending…",
+      "sent": "Reported. The team sees it now."
+    },
+    "kind": {
+      "general": "Other",
+      "plumbing": "Plumbing",
+      "electricity": "Electricity",
+      "heating": "Heating and cooling",
+      "appliance": "Appliance",
+      "furniture": "Furniture",
+      "internet": "Internet and TV",
+      "locks": "Doors and keys",
+      "pool": "Pool and garden"
+    },
+    "severity": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "stands": {
+      "label": "Where it stands",
+      "waiting": "Not started",
+      "in_progress": "In progress",
+      "closed": "Done"
+    },
+    "ago": "{ago} ago",
+    "off": "off sale",
+    "directions": "Directions",
+    "guests": {
+      "until": "Guests there until {day}",
+      "today": "Guests arrive today",
+      "emptyUntil": "Empty until {day}",
+      "empty": "Empty, nobody has booked yet"
+    },
+    "give": {
+      "label": "Who repairs it",
+      "nobody": "Nobody yet",
+      "company": "Or a company",
+      "none": "Nobody has it yet"
+    },
+    "outcome": "What was done",
+    "cost": "What it cost",
+    "pays": {
+      "owner": "The owner pays",
+      "agreed": "As agreed with them. It goes to their expenses once the repair is done.",
+      "notAgreed": "The agreement says you pay for repairs. Tick this only if it is different here, and write why under “What was done”.",
+      "line": "the owner pays",
+      "expense": "See the expense"
+    },
+    "update": "Update",
+    "updateOf": "Update {place}",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "Saved.",
+    "reopen": "Open again",
+    "errors": {
+      "unit": "Choose a place from the list, then try again.",
+      "description": "Write what is wrong.",
+      "person": "This person is no longer in your team. Choose somebody else.",
+      "gone": "This repair is not there any more.",
+      "whyOwner": "Your agreement says you pay for repairs. Write here why the owner pays for this one.",
+      "amount": "That is not an amount. Write it like 85 or 85.50."
+    }
   }
 }

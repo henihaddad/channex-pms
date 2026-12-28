@@ -129,6 +129,24 @@ export class DrizzleIdentityRepository implements IdentityRepository {
     return rows.map(toGrant);
   }
 
+  /** Everybody with a grant in the organization of this transaction, and what each of them holds. */
+  async listPeople(): Promise<Array<{ id: string; name: string; grants: GrantRecord[] }>> {
+    const rows = await this.tx
+      .select({ grant: s.grant, name: s.user.name })
+      .from(s.grant)
+      .innerJoin(s.user, eq(s.user.id, s.grant.subjectId))
+      .where(and(eq(s.grant.subjectType, "user"), isNull(s.grant.revokedAt)))
+      .orderBy(s.user.name, s.user.id);
+    const people = new Map<string, { id: string; name: string; grants: GrantRecord[] }>();
+    for (const r of rows) {
+      const id = r.grant.subjectId;
+      const known = people.get(id) ?? { id, name: r.name, grants: [] };
+      known.grants.push(toGrant(r.grant));
+      people.set(id, known);
+    }
+    return [...people.values()];
+  }
+
   async revokeGrant(id: Id, at: string): Promise<void> {
     await this.tx.update(s.grant).set({ revokedAt: at }).where(eq(s.grant.id, id));
   }

@@ -68,6 +68,16 @@ export {
   type DepositSettlement,
 } from "./deposit.js";
 export {
+  ISSUE_SEVERITIES,
+  ISSUE_STATES,
+  isIssueState,
+  issueStands,
+  repairSteps,
+  type CostBearer,
+  type IssueSeverity,
+  type IssueState,
+} from "./maintenance.js";
+export {
   autoAssign,
   type UnitCandidate,
   type AssignmentRequest,

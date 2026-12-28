@@ -1,6 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Id, LocalDate } from "@pms/core";
@@ -20,21 +19,17 @@ import { container } from "@/server/container";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { HttpProblem } from "@/server/errors";
 import { dayMonth } from "@/lib/format";
-import { OWNER_SCOPE_COOKIE } from "@/server/auth-flows";
 import { notifyManager, openDisputeThread, owners, portalOwner } from "@/server/owners";
 
 /**
- * Portal permission checks target the owner's own group (set at magic-link sign-in),
- * so the `owner` role's group-scoped grant satisfies them and nothing wider does.
- * Every handler then narrows again to the owner record linked to this login (OWN-3).
+ * The `owner` role holds everything for its own rows only, on the group of that owner's listings.
+ * `ownRows` is each handler's word that it keeps to them: it starts from the owner this login
+ * belongs to (`portalOwner`, `assertOwnerProperty`), never from an id in the request (OWN-3).
  */
-async function ownerGroupScope(): Promise<{ kind: "group"; id: string }> {
-  const id = (await cookies()).get(OWNER_SCOPE_COOKIE)?.value ?? "";
-  return { kind: "group", id };
-}
-const ownScope = { scope: "group" as const, resolveScope: ownerGroupScope, audit: false };
-const propertyScope = {
+const own = { scope: "organization", ownRows: true, audit: false } as const;
+const ownProperty = {
   scope: "property" as const,
+  ownRows: true,
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
 };
 async function assertOwnerProperty(
@@ -55,7 +50,7 @@ export interface PortalHome {
 }
 export const loadPortalHome = withPermission<[], PortalHome>(
   "statement:read_own",
-  ownScope,
+  own,
   async (ctx) => {
     const o = await portalOwner(ctx);
     const now = new Date();
@@ -76,7 +71,7 @@ export const loadPortalHome = withPermission<[], PortalHome>(
 /** Who is signed in to the portal and whose portal it is, for the header. */
 export const loadPortalWho = withPermission<[], { ownerName: string; orgName: string }>(
   "statement:read_own",
-  ownScope,
+  own,
   async (ctx) => {
     const o = await portalOwner(ctx);
     const [org] = await rawRows<{ name: string }>(
@@ -94,7 +89,7 @@ export const loadPortalCalendar = withPermission<
     blocks: Awaited<ReturnType<Awaited<ReturnType<typeof owners>>["portalBlocks"]>>;
     properties: Array<{ id: string; title: string }>;
   }
->("booking:read", ownScope, async (ctx, w) => {
+>("booking:read", own, async (ctx, w) => {
   const o = await portalOwner(ctx);
   const repo = await owners(ctx);
   return {
@@ -124,6 +119,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
   "block:manage",
   {
     scope: "property",
+    ownRows: true,
     resolveScope: (_prev, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
     subject: () => ({ kind: "unit_block", id: "owner_stay" }),
   },
@@ -185,7 +181,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
 
 export const loadPortalStatements = withPermission<[], StatementRow[]>(
   "statement:read_own",
-  ownScope,
+  own,
   async (ctx) => {
     const o = await portalOwner(ctx);
     return (await (await owners(ctx)).statements({ ownerId: o.id })).filter(
@@ -199,7 +195,7 @@ export const loadPortalStatement = withPermission<
   (StatementRow & { lines: StatementLineRow[]; payouts: PayoutRow[] }) | null
 >(
   "statement:read_own",
-  { ...ownScope, audit: true, subject: (i) => ({ kind: "owner_statement", id: i.id }) },
+  { ...own, audit: true, subject: (i) => ({ kind: "owner_statement", id: i.id }) },
   async (ctx, { id }) => {
     const o = await portalOwner(ctx);
     const st = await (await owners(ctx)).statement(id);
@@ -212,7 +208,7 @@ export const loadPortalStatement = withPermission<
 export const disputeStatementAction = withPermission<[FormData], void>(
   "statement:read_own",
   {
-    ...ownScope,
+    ...own,
     audit: true,
     subject: (fd) => ({ kind: "owner_statement", id: String(fd.get("id")) }),
   },
@@ -236,7 +232,7 @@ export const disputeStatementAction = withPermission<[FormData], void>(
 
 export const loadPortalExpenses = withPermission<[], ExpenseRow[]>(
   "expense:read",
-  ownScope,
+  own,
   async (ctx) => {
     const o = await portalOwner(ctx);
     return (await (await owners(ctx)).listExpenses({ ownerId: o.id, state: "approved" })).filter(
@@ -251,7 +247,7 @@ export const loadPortalIssues = withPermission<
     issues: Awaited<ReturnType<Awaited<ReturnType<typeof owners>>["portalIssues"]>>;
     properties: Array<{ id: string; title: string }>;
   }
->("maintenance:read", ownScope, async (ctx) => {
+>("maintenance:read", own, async (ctx) => {
   const o = await portalOwner(ctx);
   const repo = await owners(ctx);
   return {
@@ -262,7 +258,7 @@ export const loadPortalIssues = withPermission<
 
 export const raiseIssueAction = withPermission<[FormData], void>(
   "maintenance:create",
-  { ...propertyScope, subject: () => ({ kind: "maintenance_issue", id: "owner" }) },
+  { ...ownProperty, subject: () => ({ kind: "maintenance_issue", id: "owner" }) },
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
     const { ownerName } = await assertOwnerProperty(ctx, propertyId);
@@ -286,7 +282,7 @@ export const raiseIssueAction = withPermission<[FormData], void>(
 export const loadPortalReviews = withPermission<
   [],
   Awaited<ReturnType<Awaited<ReturnType<typeof owners>>["portalReviews"]>>
->("review:read", ownScope, async (ctx) =>
+>("review:read", own, async (ctx) =>
   (await owners(ctx)).portalReviews((await portalOwner(ctx)).id),
 );
 
@@ -303,7 +299,7 @@ export const loadPortalDocuments = withPermission<
       model: unknown;
     }>;
   }
->("agreement:read", ownScope, async (ctx) => {
+>("agreement:read", own, async (ctx) => {
   const o = await portalOwner(ctx);
   const repo = await owners(ctx);
   return {
