@@ -1,6 +1,7 @@
 import {
   briefDue,
   briefIsEmpty,
+  clockIn,
   dayIn,
   LocalDate,
   type Brief,
@@ -161,6 +162,20 @@ async function needsOf(
         day: first.key.slice(0, 10),
         path: "/reservations/double-bookings",
       });
+    const requests = await new DrizzleMessagingRepository(tx, orgId, deps.crypto).requestsWaiting(
+      r.nowIso,
+    );
+    const [asked] = requests;
+    if (asked) {
+      const by = asked.respondBy ? new Date(asked.respondBy).toISOString() : null;
+      add({
+        kind: "request",
+        n: requests.length,
+        home: asked.propertyTitle,
+        ...(by ? { day: dayIn(by, r.timezone), at: clockIn(by, r.timezone) } : {}),
+        path: "/reservations/requests",
+      });
+    }
     if (about.unmapped)
       add({
         kind: "unmapped",

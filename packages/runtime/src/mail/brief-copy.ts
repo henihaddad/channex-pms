@@ -35,6 +35,8 @@ export interface BriefCopy {
   owes: string;
   nobody: string;
   fromHour: string;
+  /** Until when an answer counts. */
+  answerBy: string;
   cancelled: string;
   /** Booked without a channel. */
   direct: string;
@@ -83,6 +85,7 @@ export const BRIEF: Record<"en" | "fr" | "ar", BriefCopy> = {
     owes: "{amount} still to pay",
     nobody: "nobody yet",
     fromHour: "from {from}",
+    answerBy: "answer by {at}",
     cancelled: "cancelled",
     direct: "Direct",
     today: "today",
@@ -91,6 +94,10 @@ export const BRIEF: Record<"en" | "fr" | "ar", BriefCopy> = {
       double_booking: {
         title: { one: "{home} is booked twice", other: "{n} double bookings" },
         tail: "somebody needs another bed",
+      },
+      request: {
+        title: { one: "An Airbnb request to answer", other: "{n} Airbnb requests to answer" },
+        tail: "without an answer it lapses",
       },
       unmapped: {
         title: {
@@ -193,6 +200,7 @@ export const BRIEF: Record<"en" | "fr" | "ar", BriefCopy> = {
     owes: "reste {amount} à payer",
     nobody: "personne pour l’instant",
     fromHour: "à partir de {from}",
+    answerBy: "répondre avant {at}",
     cancelled: "annulée",
     direct: "Direct",
     today: "aujourd’hui",
@@ -201,6 +209,13 @@ export const BRIEF: Record<"en" | "fr" | "ar", BriefCopy> = {
       double_booking: {
         title: { one: "{home} est réservé deux fois", other: "{n} doubles réservations" },
         tail: "quelqu’un a besoin d’un autre lit",
+      },
+      request: {
+        title: {
+          one: "Une demande Airbnb attend votre réponse",
+          other: "{n} demandes Airbnb attendent votre réponse",
+        },
+        tail: "sans réponse, elle expire",
       },
       unmapped: {
         title: {
@@ -360,6 +375,7 @@ export const BRIEF: Record<"en" | "fr" | "ar", BriefCopy> = {
     owes: "بقي {amount} للدفع",
     nobody: "لا أحد بعد",
     fromHour: "ابتداءً من {from}",
+    answerBy: "الرد قبل {at}",
     cancelled: "أُلغي",
     direct: "مباشر",
     today: "اليوم",
@@ -374,6 +390,16 @@ export const BRIEF: Record<"en" | "fr" | "ar", BriefCopy> = {
           other: "{n} حجز مزدوج",
         },
         tail: "هناك من يحتاج إلى سرير آخر",
+      },
+      request: {
+        title: {
+          one: "طلب من Airbnb ينتظر ردكم",
+          two: "طلبان من Airbnb ينتظران ردكم",
+          few: "{n} طلبات من Airbnb تنتظر ردكم",
+          many: "{n} طلبًا من Airbnb ينتظر ردكم",
+          other: "{n} طلب من Airbnb ينتظر ردكم",
+        },
+        tail: "ينتهي الطلب دون رد",
       },
       unmapped: {
         title: {

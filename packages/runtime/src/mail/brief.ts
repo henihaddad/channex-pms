@@ -1,6 +1,7 @@
 import {
   channelKey,
   channelTitle,
+  firstOfMonth,
   LocalDate,
   type Brief,
   type BriefNeed,
@@ -38,17 +39,23 @@ export function briefAmount(minor: number, currency: string, lang: Lang): string
 }
 
 const format = (iso: string, lang: Lang, how: Intl.DateTimeFormatOptions): string =>
-  new Intl.DateTimeFormat(localeOf(lang), { ...how, timeZone: "UTC" }).format(
-    new Date(`${iso}T00:00:00Z`),
+  firstOfMonth(
+    new Intl.DateTimeFormat(localeOf(lang), { ...how, timeZone: "UTC" }).format(
+      new Date(`${iso}T00:00:00Z`),
+    ),
+    lang,
   );
 
 /** "4 – 9 January", or both months where a stay goes over into the next. */
 export const briefStay = (from: string, to: string, lang: Lang): string =>
-  new Intl.DateTimeFormat(localeOf(lang), {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`));
+  firstOfMonth(
+    new Intl.DateTimeFormat(localeOf(lang), {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`)),
+    lang,
+  );
 
 /**
  * The morning brief as a mail (spec 11 §11.2a): what needs somebody first, then the day as it
@@ -94,6 +101,7 @@ export function briefContent(b: Brief, lang: Lang, url: (path: string) => string
       more: line([
         !named && x.home,
         x.day && x.kind !== "quote" ? day(x.day) : null,
+        x.at && say(c.answerBy, { at: x.at }),
         x.late ? n(c.count.late, x.late) : null,
         w.tail,
       ]),

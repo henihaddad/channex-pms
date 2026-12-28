@@ -2060,6 +2060,14 @@ export class DrizzleMessagingRepository {
     return Promise.all(rows.map((r) => this.requestRow(r)));
   }
 
+  /** The requests somebody can still answer, the one that lapses first in front. */
+  async requestsWaiting(nowIso: string): Promise<BookingRequestRow[]> {
+    const now = Date.parse(nowIso);
+    return (await this.listRequests()).filter(
+      (r) => r.state === "open" && (r.respondBy === null || Date.parse(r.respondBy) > now),
+    );
+  }
+
   async request(id: string): Promise<BookingRequestRow | null> {
     const [r] = await rawRows<RequestRaw>(
       this.tx,

@@ -14,15 +14,20 @@ import { currentOrgId, currentSession } from "@/server/session";
 import { consoleContext } from "@/server/console-context";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
 import {
+  capital,
   channelLabel,
   clock,
   day as dayLabel,
+  dayClock,
   dayMonth,
+  duration,
   elapsed,
+  instant,
   money,
   percent,
   signed,
   stay,
+  written,
 } from "@/lib/format";
 import { loadCleansForNobody } from "./brief/brief.actions";
 import { FirstRun } from "./first-run";
@@ -31,9 +36,13 @@ import { OpportunityCards } from "./opportunities/opportunity-cards";
 import { loadDashboard } from "./reports/reports.actions";
 import { loadNightsAtRisk } from "./reservations/double-bookings/double-bookings.actions";
 import { loadQuotesEndingToday } from "./reservations/quotes/quotes.actions";
+import { loadRequestsWaiting } from "./reservations/requests/requests.actions";
 import { listReservations } from "./reservations/reservations.actions";
 
 const channelName = (c: string | null | undefined): string => channelLabel(c);
+const nowMs = () => Date.now();
+/** A name or an hour keeps its own direction, whatever the line it stands in. */
+const apart = (text: string): string => `\u2068${text}\u2069`;
 
 const loadWorthDoing = withPermission(
   "report:read",
@@ -81,12 +90,11 @@ export default async function TodayPage({
   const firstRun = Boolean(connect && !connect.done) && !d.details.anyBooking;
   const firstName = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
 
-  const dateLine = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${d.today}T12:00:00Z`));
+  const dateLine = written(
+    new Date(`${d.today}T12:00:00Z`),
+    { weekday: "long", day: "numeric", month: "long" },
+    locale,
+  );
   const place = d.details.city ?? org?.name ?? "";
 
   const header = (
@@ -175,9 +183,10 @@ export default async function TodayPage({
 
   const arrivals = await guard(() => listReservations({ view: "arrivals_today", limit: 8 }));
   const since = shiftDays(d.today, -1);
-  const [atRisk, quotes, homeless, booked, modified, worth, messages, topp, ta] = await Promise.all(
-    [
+  const [atRisk, asked, quotes, homeless, booked, modified, worth, messages, topp, ta] =
+    await Promise.all([
       guard(() => loadNightsAtRisk()),
+      partOf(() => loadRequestsWaiting()),
       partOf(() => loadQuotesEndingToday()),
       partOf(() => loadCleansForNobody(d.today)),
       guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
@@ -186,8 +195,7 @@ export default async function TodayPage({
       getMessages(),
       getTranslations("opportunities"),
       getTranslations("alertWords"),
-    ],
-  );
+    ]);
   const recent = {
     rows: [...new Map([...booked.rows, ...modified.rows].map((r) => [r.id, r])).values()],
   };
@@ -237,6 +245,36 @@ export default async function TodayPage({
       href: "/reservations/double-bookings",
       cta: tt("need.cta.doubleBooking"),
     });
+  // Airbnb drops a request after a day, whatever else waits (spec 09 §9.2)
+  const [request] = asked ?? [];
+  if (request) {
+    const one = asked?.length === 1;
+    const by = request.respondBy ? instant(request.respondBy) : null;
+    const minutes = by ? Math.floor((Date.parse(by) - nowMs()) / 60_000) : null;
+    needs.push({
+      key: "request",
+      title: one
+        ? tt("need.request", {
+            kind: request.kind,
+            guest: apart(request.guestName ?? tt("need.someGuest")),
+            property: apart(request.propertyTitle),
+          })
+        : tt("need.requestMore", { n: asked?.length ?? 0 }),
+      sub: [
+        one ? null : tt("need.requestFirst", { property: request.propertyTitle }),
+        by ? tt("need.requestBy", { when: dayClock(by, request.timezone, locale) }) : null,
+        // a change to a stay in March has no hurry worth a countdown
+        minutes !== null && minutes < 24 * 60
+          ? tt("need.requestLeft", { time: duration(Math.max(1, minutes), locale) })
+          : null,
+      ]
+        .filter((x): x is string => x !== null)
+        .map(apart)
+        .join(" · "),
+      href: "/reservations/requests",
+      cta: tt("need.cta.request"),
+    });
+  }
   if (q.unmapped > 0 && det.unmapped)
     needs.push({
       key: "unmapped",
@@ -495,13 +533,17 @@ export default async function TodayPage({
   const softText =
     softNames.length === 0
       ? tt("softNone")
-      : tt("soft", {
-          days:
-            softNames.length === 1
-              ? softNames[0]!
-              : `${softNames.slice(0, -1).join(", ")} ${tt("and")} ${softNames.at(-1)!}`,
-          n: softNames.length,
-        });
+      : // "Jeudi et vendredi sont calmes": day names are small in French, sentences begin large
+        capital(
+          tt("soft", {
+            days:
+              softNames.length === 1
+                ? softNames[0]!
+                : `${softNames.slice(0, -1).join(", ")} ${tt("and")} ${softNames.at(-1)!}`,
+            n: softNames.length,
+          }),
+          locale,
+        );
 
   const detailsFor = new Map(det.arrivals.map((a) => [a.bookingId, a]));
 

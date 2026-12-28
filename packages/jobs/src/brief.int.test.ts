@@ -11,6 +11,7 @@ import { renderMail } from "@pms/runtime";
 import { briefFor, newSince, sendBriefs } from "./brief.js";
 import { setHomeCleaning } from "./cleaning.js";
 import { openTestHouse, type TestHouse } from "./house.fixtures.js";
+import { syncRequests } from "./messaging.js";
 import { deliverNotice } from "./notifications.js";
 
 /**
@@ -164,6 +165,33 @@ describe("the morning brief", () => {
       { kind: "clean", n: 1, home: "Chiado Loft 3", day: "2026-10-16" },
     ]);
     expect(other.propertyId).not.toBe("");
+  });
+
+  it("names the booking request that Airbnb drops first, and until when on the reader's clock", async () => {
+    const day = "2026-10-08";
+    await h.newListing({ timezone: "Europe/Madrid" });
+    const { propertyId } = h.at;
+    await h.run((tx) =>
+      tx.execute(
+        sql`update property set channex_property_id = ${propertyId} where id = ${propertyId}`,
+      ),
+    );
+    h.clock.set("2026-10-07T17:40:00Z");
+    h.fake.emitBookingRequest({
+      propertyId,
+      kind: "reservation_request",
+      checkIn: "2026-11-20",
+      checkOut: "2026-11-23",
+      guestName: "Johanna Berg",
+    });
+    await syncRequests(h.messagingDeps(), { orgId: h.ORG, propertyId });
+    h.clock.set("2026-10-08T06:00:00Z");
+    const { needs } = await made(day);
+    // 17:40 in UTC is 18:40 for a reader in Lisbon, wherever the home is
+    expect(needs[0]).toMatchObject({ kind: "request", n: 1, day, at: "18:40" });
+    expect(JSON.stringify(needs)).not.toContain("Johanna");
+    h.clock.set("2026-10-08T17:41:00Z");
+    expect((await made(day)).needs.map((n) => n.kind)).not.toContain("request");
   });
 
   it("tells nobody what they may not see, and nothing at all to somebody who has left", async () => {

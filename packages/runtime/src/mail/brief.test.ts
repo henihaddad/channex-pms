@@ -82,6 +82,15 @@ const day: Brief = {
   ],
   done: { answers: 2, messages: 1, nights: 24, paid: [{ currency: "EUR", amountMinor: 20_000 }] },
 };
+const quietDay: Brief = {
+  ...day,
+  needs: [],
+  arrivals: [],
+  departures: [],
+  cleans: [],
+  booked: [],
+  done: { answers: 0, messages: 0, nights: 0, paid: [] },
+};
 const read = (locale: string, brief: Brief = day) =>
   renderMail(
     {
@@ -147,6 +156,29 @@ This comes at the hour you chose, and only when there is something to say.
 
 Change the hour or switch it off: https://pms.example/brief`,
     );
+  });
+
+  it("says until when a booking request can be answered", () => {
+    const asked = (day: string): Brief => ({
+      ...quietDay,
+      needs: [
+        {
+          kind: "request",
+          n: 1,
+          home: "Alfama Terrace",
+          day,
+          at: "18:40",
+          path: "/reservations/requests",
+        },
+      ],
+    });
+    expect(plain(read("en", asked("2026-12-28")).text)).toContain(
+      "- An Airbnb request to answer\n  Alfama Terrace · today · answer by 18:40 · without an answer it lapses\n",
+    );
+    expect(plain(read("fr", asked("2026-12-29")).text)).toContain(
+      "- Une demande Airbnb attend votre réponse\n  Alfama Terrace · demain · répondre avant 18:40 · sans réponse, elle expire\n",
+    );
+    expect(read("en", asked("2026-12-28")).subject).toBe("Today: 1 thing needs you");
   });
 
   it("links every row to where it is put right", () => {

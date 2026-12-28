@@ -395,7 +395,8 @@
           "alert": "فتح التنبيه",
           "doubleBooking": "ابحث عن حل",
           "calendarUnreadable": "تحقق من الرابط",
-          "quote": "فتح العرض"
+          "quote": "فتح العرض",
+          "request": "الرد"
         },
         "doubleBooking": "{property} محجوز مرتين",
         "doubleBookingSub": "ابتداءً من {day} · هناك من يحتاج إلى سرير آخر",
@@ -411,7 +412,13 @@
         "quoteMoreSub": "أولها يخص {home}، {dates}",
         "clean": "{n, plural, one {عملية تنظيف لا يقوم بها أحد} two {عمليتا تنظيف لا يقوم بهما أحد} few {# عمليات تنظيف لا يقوم بها أحد} other {# عملية تنظيف لا يقوم بها أحد}}",
         "cleanToday": "{property} · اليوم",
-        "cleanTomorrow": "{property} · غدًا"
+        "cleanTomorrow": "{property} · غدًا",
+        "request": "{kind, select, inquiry {استفسار من {guest} عن {property}} alteration_request {طلب من {guest} لتعديل حجز في {property}} other {طلب من {guest} لحجز {property}}}",
+        "requestMore": "{n, plural, one {طلب واحد من Airbnb ينتظر ردك} two {طلبان من Airbnb ينتظران ردك} few {# طلبات من Airbnb تنتظر ردك} many {# طلبًا من Airbnb ينتظر ردك} other {# طلب من Airbnb ينتظر ردك}}",
+        "requestFirst": "أولها {property}",
+        "requestBy": "تنتظر Airbnb الرد قبل {when}",
+        "requestLeft": "بقي {time}",
+        "someGuest": "ضيف"
       },
       "adults": "{n, plural, one {# بالغ} other {# بالغين}}",
       "from": "من {time}",

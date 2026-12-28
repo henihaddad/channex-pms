@@ -2020,6 +2020,14 @@
   },
   {
     "file": "src/app/(console)/reservations/requests/requests.actions.ts",
+    "export": "loadRequestsWaiting",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/requests/requests.actions.ts",
     "export": "resolveRequestAction",
     "kind": "action",
     "wrapper": "withPermission",

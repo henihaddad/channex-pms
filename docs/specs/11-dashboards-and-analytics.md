@@ -100,7 +100,8 @@ cancelled, and what the product did without them. Everybody who can open Today c
 *Today → Morning brief*; nobody gets it before they asked for it.
 
 - **DAY-1 The mail and the page say the same.** The things that need somebody are the rows of the
-  Today page: double bookings, bookings without a room, guests waiting for an answer, quotes that end
+  Today page: double bookings, Airbnb requests that wait for a yes or a no (with the hour until which
+  they can be answered, on the home's own clock), bookings without a room, guests waiting for an answer, quotes that end
   today, cleans of today and tomorrow that nobody is down for, arrivals without a unit, stays to
   report to an authority, failed payouts, statements to review, nights a channel refused, calendars
   that cannot be read. They come from the same queries, and each one is a link to where it is
@@ -323,7 +324,9 @@ expense and payout that needs them, and every guest who still owes.
   numbers each carry the line behind them (arrivals with the check-in form done, same-day
   changeovers, units sold tonight, revenue against the same weekday last week); "Needs you" is
   one row per thing that names the booking, owner or property and carries the button that
-  clears it, quotes that end today among them ([10 §10.5b](./10-booking-engine.md#105b-quotes));
+  clears it, quotes that end today among them ([10 §10.5b](./10-booking-engine.md#105b-quotes)). An
+  open Airbnb request stands right below a double booking, with the guest, the home, the hour until
+  which it can be answered and the time that is left, because Airbnb drops it whatever else waits;
   "Arriving today" shows each guest's arrival time, form, balance and door-code
   state; Activity lists new, changed and cancelled bookings and alerts since yesterday; the next
   seven nights end with which nights are soft. Until the organization's first booking, and while

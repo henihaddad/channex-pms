@@ -22,6 +22,13 @@ export const listRequests = withPermission<
   };
 });
 
+/** The requests that lapse without an answer, the most urgent first (Today, spec 11 §11.2). */
+export const loadRequestsWaiting = withPermission<[], BookingRequestRow[]>(
+  "booking:read",
+  { scope: "organization", audit: false },
+  async (ctx) => (await messaging(ctx)).requestsWaiting(new Date().toISOString()),
+);
+
 /** What the guest wrote last about each request: it often decides the answer. */
 export const loadGuestWords = withPermission<[string[]], Record<string, string>>(
   "message:read",

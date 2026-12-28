@@ -395,7 +395,8 @@
           "alert": "Ouvrir l'alerte",
           "doubleBooking": "Trouver une solution",
           "calendarUnreadable": "Vérifier le lien",
-          "quote": "Voir le devis"
+          "quote": "Voir le devis",
+          "request": "Répondre"
         },
         "doubleBooking": "{property} est réservé deux fois",
         "doubleBookingSub": "À partir du {day} · quelqu’un a besoin d’un autre lit",
@@ -411,7 +412,13 @@
         "quoteMoreSub": "Le premier concerne {home}, {dates}",
         "clean": "{n, plural, one {Un ménage que personne ne fait} other {# ménages que personne ne fait}}",
         "cleanToday": "{property} · aujourd’hui",
-        "cleanTomorrow": "{property} · demain"
+        "cleanTomorrow": "{property} · demain",
+        "request": "{kind, select, inquiry {{guest} se renseigne sur {property}} alteration_request {{guest} demande à modifier une réservation à {property}} other {{guest} demande à réserver {property}}}",
+        "requestMore": "{n, plural, one {# demande Airbnb} other {# demandes Airbnb}} à traiter",
+        "requestFirst": "D’abord {property}",
+        "requestBy": "Airbnb attend une réponse avant le {when}",
+        "requestLeft": "encore {time}",
+        "someGuest": "Un voyageur"
       },
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
       "from": "dès {time}",

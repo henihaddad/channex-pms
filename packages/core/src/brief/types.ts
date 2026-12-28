@@ -18,6 +18,7 @@ export interface BriefSetting {
 /** Something a person has to do, in the order of the Today page (spec 11 §11.2). */
 export type BriefNeedKind =
   | "double_booking"
+  | "request"
   | "unmapped"
   | "waiting"
   | "quote"
@@ -36,6 +37,8 @@ export interface BriefNeed {
   home?: string;
   /** ISO date: the night, the arrival, the clean. */
   day?: string;
+  /** The hour on that day until which it can be done, "HH:MM" on the reader's clock. */
+  at?: string;
   /** Of the guests who wait for an answer: how many have waited longer than was promised. */
   late?: number;
   /** The channel or the site it came from. */

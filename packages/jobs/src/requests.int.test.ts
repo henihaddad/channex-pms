@@ -87,6 +87,31 @@ describe("whether the nights are free", () => {
   });
 });
 
+it("lists what can still be answered, the one that lapses first in front", async () => {
+  h.clock.set("2026-10-05T08:00:00Z");
+  const waiting = () =>
+    h.inbox(async (r) =>
+      (await r.requestsWaiting(h.clock.now().toString())).map((x) => x.providerEventId),
+    );
+  const nights = { checkIn: "2026-10-20", checkOut: "2026-10-23" };
+  const inquiry = await ask({ kind: "inquiry", ...nights });
+  h.clock.advance({ hours: 5 });
+  const toBook = await ask({ kind: "reservation_request", ...nights });
+  expect(await waiting()).toEqual([inquiry.providerEventId, toBook.providerEventId]);
+  // a day after it was asked the first is gone, whether or not Airbnb has told us
+  h.clock.set("2026-10-06T08:00:01Z");
+  expect(await waiting()).toEqual([toBook.providerEventId]);
+  // an answer that is on its way needs nobody
+  await h.inbox((r) =>
+    r.markRequestDeciding(toBook.id, {
+      resolution: { kind: "reservation_request", accept: true },
+      byUserId: h.MANAGER,
+      nowIso: h.clock.now().toString(),
+    }),
+  );
+  expect(await waiting()).toEqual([]);
+});
+
 it("shows what the guest wrote last, and nothing of the channel's or ours", async () => {
   const stay = await h.channel("2026-10-10", "2026-10-14");
   const thread = await h.writes(stay.remote, "Could we stay a night longer?", "airbnb");

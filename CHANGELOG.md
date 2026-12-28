@@ -391,6 +391,8 @@ All notable changes to this project are documented here. The format follows
   exports the same rows (persona: finance, spec 02 and 11 FIN-6). Financials names guests, owners and homes
   instead of reservation codes.
 
+- An open Airbnb request stands near the top of *Today* and of the morning brief, with the hour until which
+  it can be answered (personas: the reservations agent and the owner-operator, spec 02 and 11 §11.2).
 
 - **OTAbridge on the phone** (Today → On your phone, spec 09 §9.13; personas: the owner-operator, the
   property manager, guest relations, the operations coordinator, and the cleaner). The console, the
