@@ -180,8 +180,11 @@ async function main() {
       await drain();
       silent = 0;
     } catch (e) {
-      console.error(e.message);
       silent = e.status === undefined ? silent + 1 : 0;
+      // the app answers "Internal error" and writes the reason into its own log
+      console.error(
+        silent ? `No answer from ${base}.` : "The worker's part failed: see the app's log.",
+      );
     }
   }
   throw new Error("The app has stopped.");
