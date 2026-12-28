@@ -144,7 +144,7 @@ async function main() {
     await start();
   }
 
-  const { orgId, email, password } = await step("An account", account);
+  const { orgId, email } = await step("An account", account);
   const drain = (more = {}) => post("drain", { orgId, ...more });
   await step("Ten places in Portugal", async () => {
     await post("showcase", { orgId, step: "places" });
@@ -160,7 +160,8 @@ async function main() {
     return latest;
   });
 
-  console.log(`\nReady: ${base}/login\nEverybody's password: ${password}\n`);
+  // the one the sample gives everybody: `PASSWORD` in apps/web/src/server/showcase
+  console.log(`\nReady: ${base}/login\nEverybody's password: correct horse battery staple\n`);
   for (const p of [{ name: "Maya Costa, who runs it", email }, ...logins])
     console.log(`  ${p.name.padEnd(26)} ${p.email}`);
   console.log(`\n  The booking site           ${base}/book?org=${orgId}`);

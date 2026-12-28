@@ -157,6 +157,10 @@ const mapLink = (address: string, spot: Spot | null): string =>
     ? `https://www.openstreetmap.org/?${new URLSearchParams({ mlat: spot.lat, mlon: spot.lng })}#map=17/${spot.lat}/${spot.lng}`
     : `https://www.openstreetmap.org/search?${new URLSearchParams({ query: address })}`;
 
+/** "… jusqu'au mer. 30 déc." ends with the month's own full stop already. */
+const oneStop = (sentence: string): string =>
+  sentence.endsWith("..") ? sentence.slice(0, -1) : sentence;
+
 const pill =
   "inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors";
 
@@ -219,11 +223,7 @@ export default async function GuestPortalPage({
         : until === 0
           ? t("greetToday", { name: first })
           : today < p.departureDate
-            ? // "… jusqu'au mer. 30 déc." ends with the month's own full stop
-              t("greetStaying", { name: first, date: day(p.departureDate, locale) }).replace(
-                "..",
-                ".",
-              )
+            ? oneStop(t("greetStaying", { name: first, date: day(p.departureDate, locale) }))
             : t("greetAfter", { name: first });
   // who has arrived is only asked for the names that are missing, who has left for nothing
   const arrived = until < 0;
@@ -326,16 +326,8 @@ export default async function GuestPortalPage({
             <WayIn access={p.access} timezone={p.property.timezone} locale={locale} t={t} />
           </section>
 
-          {cancelled ? (
-            <Tile className="border-danger/30 bg-danger-soft">
-              <p data-testid="guest-cancelled" className="text-sm text-danger-soft-foreground">
-                {t("cancelled")}
-              </p>
-            </Tile>
-          ) : null}
-
           {/* before you arrive, then the guide the manager wrote */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 empty:hidden md:grid-cols-2 lg:grid-cols-3">
             {asksForForm ? (
               <Tile
                 title={t(arrived ? "whoStays" : "beforeArrive")}
