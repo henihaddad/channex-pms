@@ -94,6 +94,9 @@ All notable changes to this project are documented here. The format follows
   and are sent when the signal is back, like everything else there, and a yes to all is a yes to the cleans that
   were on the page and not to one that came later.
 
+- `/book` shows the places of the manager its address names (persona: the guest, spec 02 and 10 §10.3), by the
+  short name or the id. Without one it opens only on an installation with a single booking site.
+
 - The tax a channel withholds and the cleaning fee a guest pays reach the owner's statement and the reports
   (personas: the property owner and finance, spec 02 and 17 §17.2). Both were looked up under the wrong number
   and never found, so an owner paid for no tax and an owner who gets the cleaning fee never got it. The next

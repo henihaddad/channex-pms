@@ -95,7 +95,10 @@ Requirements:
   towns and attribute filters (pets, pool, workspace) — an STR manager sells a
   portfolio, not a property. Single-property pages exist per listing beneath it. The towns are
   buttons with the number of places in each, shown when there is more than one; a town that was
-  chosen stays chosen while dates and filters change. (There was a small map without streets or
+  chosen stays chosen while dates and filters change. The address names the manager, by the short name
+  they chose (`/book?org=<name>`) or by the id. **An address without a manager shows nobody's places**: it
+  answers "not found", except where somebody runs OTAbridge for themselves and has the only booking site
+  on it (`storefrontOrg`). (There was a small map without streets or
   names. It said nothing a guest could use, and a real map would load somebody else's script, BE-11.)
 - **The site wears the manager's brand** (organization name in the header) with a
   hero, a search pill (dates, guests, promo code; attribute filters behind a

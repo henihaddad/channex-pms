@@ -14,7 +14,8 @@ const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 export const holdAction = publicAction<[FormData], void>("booking_engine", async (fd) => {
   const propertyId = str(fd, "propertyId");
   const orgId = await orgForProperty(propertyId);
-  if (!orgId) redirect("/book");
+  // its page says that there is nothing to book here
+  if (!orgId) redirect(`/book/${encodeURIComponent(propertyId)}`);
   const deps = await engineDeps();
   const locale = await guestLanguage();
   // the booking card sends its radio choice as "roomTypeId:ratePlanId"

@@ -1,6 +1,7 @@
 import { cache } from "react";
-import { rawRows, sql, withoutTenant } from "@pms/db";
+import { rawRows, sql, storefrontOrg, withoutTenant } from "@pms/db";
 import type { EngineDeps } from "@pms/jobs";
+import { isHosted } from "@pms/runtime";
 import { isId } from "../lib/from-address";
 import { container } from "./container";
 
@@ -17,6 +18,20 @@ export async function engineDeps(): Promise<EngineDeps> {
     lock: c.lock,
     appUrl: c.config.NEXT_PUBLIC_APP_URL,
   };
+}
+
+/**
+ * Whose places `/book` shows (spec 10 §10.3). Without a name in the address it opens where somebody
+ * runs OTAbridge for themselves and has the only booking site on it. Where several do, one page with
+ * everybody's homes would belong to nobody, and would tell each of them who the others are.
+ */
+export async function storefrontAt(
+  named: string | string[] | undefined,
+): Promise<{ id: string; name: string } | null> {
+  const c = await container();
+  const org = [named].flat()[0] || null;
+  if (!org && isHosted(c.config)) return null;
+  return withoutTenant(c.db.db, (tx) => storefrontOrg(tx, org));
 }
 
 /** Public pages know a property id, not a tenant: the storefront resolves the organization first. */

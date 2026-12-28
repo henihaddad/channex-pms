@@ -2,8 +2,9 @@ import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { byCharacter, channelComparison, directDiscountMinor, Money } from "@pms/core";
-import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
+import { asSystem } from "@pms/db";
 import { searchPortfolio, type StorefrontResult } from "@pms/jobs";
+import { storefrontAt } from "@/server/booking-engine";
 import { container } from "@/server/container";
 import { amenityName } from "@/lib/amenities";
 import { money, nightsBetween, townAndCountry } from "@/lib/format";
@@ -25,7 +26,8 @@ export async function generateMetadata() {
  * and came to book direct). The manager's brand, the hero, the search pill, one card per
  * enabled property with its nightly price for the dates (and what it costs on the OTA it
  * is listed on), then why booking direct pays. A manager with homes in several towns shows
- * them as buttons. Server-rendered for SEO; nothing loads from a third party.
+ * them as buttons. Server-rendered for SEO; nothing loads from a third party. The address names the
+ * manager: a page with the homes of all of them would be nobody's.
  */
 export default async function StorefrontPage({
   searchParams,
@@ -33,16 +35,13 @@ export default async function StorefrontPage({
   searchParams: Promise<SearchParams & { org?: string }>;
 }) {
   const sp = await searchParams;
-  const [t, locale] = await Promise.all([getTranslations("book"), getLocale()]);
-  const c = await container();
-  const orgs = await withoutTenant(c.db.db, (tx) =>
-    rawRows<{ org_id: string; name: string }>(
-      tx,
-      // by its id, or by the short name the organization chose for its address
-      sql`select distinct s.org_id, o.name from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and (s.org_id::text = ${sp.org} or o.slug = ${sp.org})` : sql``} order by o.name`,
-    ),
-  );
-  if (sp.org && !orgs.length) notFound();
+  const [t, locale, c, org] = await Promise.all([
+    getTranslations("book"),
+    getLocale(),
+    container(),
+    storefrontAt(sp.org),
+  ]);
+  if (!org) notFound();
   const { arrival, departure, adults, children } = searchOf(sp);
   const q =
     arrival !== null && departure !== null
@@ -58,14 +57,9 @@ export default async function StorefrontPage({
     .concat(sp.attributes ?? [])
     .flatMap((a) => a.split(","))
     .filter(Boolean);
-  // one search per organization, side by side: the page waits for the slowest, not the sum
-  const found: StorefrontResult[] = (
-    await Promise.all(
-      orgs.map((o) =>
-        asSystem(c.db.db, o.org_id, (tx) => searchPortfolio(c, tx, o.org_id, q, { attributes })),
-      ),
-    )
-  ).flat();
+  const found: StorefrontResult[] = await asSystem(c.db.db, org.id, (tx) =>
+    searchPortfolio(c, tx, org.id, q, { attributes }),
+  );
   const allAttributes = [...new Set(found.flatMap((r) => r.property.settings.attributes))].sort(
     byCharacter,
   );
@@ -73,7 +67,6 @@ export default async function StorefrontPage({
   const town = townKey(sp.town);
   const results = town ? found.filter((r) => townKey(r.property.address.city) === town) : found;
   const toPlace = addressWith({ ...sp }, { attributes: null, town: null, error: null });
-  const org = orgs.length === 1 ? { id: orgs[0]!.org_id, name: orgs[0]!.name } : null;
   const embed = Boolean(sp.embed);
   const nights = q ? nightsBetween(q.arrivalDate, q.departureDate) : 0;
   const party = [

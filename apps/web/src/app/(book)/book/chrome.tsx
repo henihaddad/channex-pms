@@ -1,10 +1,9 @@
 import { getTranslations } from "next-intl/server";
-import { Logo, LogoMark } from "@/components/logo";
+import { LogoMark } from "@/components/logo";
 import { Brand, SecureLine, SiteFooter, SiteHeader, SiteLink } from "@/components/site";
 
 /**
- * The booking site's header and footer. With one organization the site wears its
- * name; the cross-tenant storefront wears the product's. Embedded in a manager's own
+ * The booking site's header and footer, which wear the manager's name. Embedded in a manager's own
  * site (`embed=1`) neither is drawn: the host page has its own.
  */
 export async function BookHeader({
@@ -12,16 +11,16 @@ export async function BookHeader({
   embed,
   secure,
 }: {
-  org: { id: string; name: string } | null;
+  org: { id: string; name: string };
   embed?: boolean;
   /** Checkout: a padlock line instead of the site navigation. */
   secure?: boolean;
 }) {
   if (embed) return null;
   const t = await getTranslations("book");
-  const home = org ? `/book?org=${org.id}` : "/book";
+  const home = `/book?org=${org.id}`;
   return (
-    <SiteHeader brand={org ? <Brand name={org.name} href={home} /> : <Logo size={30} />}>
+    <SiteHeader brand={<Brand name={org.name} href={home} />}>
       {secure ? (
         <SecureLine>{t("secureCheckout")}</SecureLine>
       ) : (
@@ -46,7 +45,7 @@ export async function BookFooter({
   org,
   embed,
 }: {
-  org: { id: string; name: string } | null;
+  org: { id: string; name: string };
   embed?: boolean;
 }) {
   const t = await getTranslations("book");
@@ -61,7 +60,7 @@ export async function BookFooter({
       left={
         <>
           <LogoMark size={18} />
-          {org ? <span>© {org.name} · </span> : null}
+          <span>© {org.name} · </span>
           <span>
             {t("engineBy")} <strong className="text-foreground">OTAbridge</strong>
           </span>

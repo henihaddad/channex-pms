@@ -160,6 +160,7 @@ export {
   DrizzleBookingEngineRepository,
   DrizzlePaymentRuleRepository,
   staysWithDuePayments,
+  storefrontOrg,
   type ScheduledBill,
   type ScheduledPayment,
   type EngineSettings,
