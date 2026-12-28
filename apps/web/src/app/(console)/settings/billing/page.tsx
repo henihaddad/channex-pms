@@ -1,4 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import Link from "@/components/link";
 import {
   Alert,
   Card,
@@ -27,6 +28,7 @@ import {
   leavePlatformAction,
   loadBilling,
   requestExportAction,
+  stayAction,
 } from "./billing.actions";
 
 export async function generateMetadata() {
@@ -56,10 +58,28 @@ export default async function BillingPage({
       maximumFractionDigits: 0,
     }).format(bytes / 1024);
   const sub = v.subscription;
+  const leaving = { org: v.leaving.org, date: longDate(v.leaving.until, locale) };
   return (
     <div className="space-y-6">
       <SectionTitle>{t("title")}</SectionTitle>
       {!v.hosted ? <Alert tone="success">{t("selfHosted")}</Alert> : null}
+      {v.state === "offboarding" ? (
+        <Card title={t("leavingTitle")} data-testid="leaving">
+          <p className="text-sm">{t("leavingBody", leaving)}</p>
+          {v.leaving.channels > 0 ? (
+            <p className="text-sm">
+              {t("leavingChannels", { n: v.leaving.channels })}{" "}
+              <Link href="/channels" className="font-medium underline">
+                {t("leavingChannelsLink")}
+              </Link>
+            </p>
+          ) : null}
+          <p className="text-sm text-muted">{t("leavingExport")}</p>
+          <form action={stayAction}>
+            <SubmitButton testId="stay">{t("stay")}</SubmitButton>
+          </form>
+        </Card>
+      ) : null}
       {sub?.paymentFailedOn ? (
         <Alert>
           <span data-testid="dunning-notice">
@@ -345,7 +365,7 @@ export default async function BillingPage({
             <ConfirmSubmit
               size="md"
               title={t("leaveTitle")}
-              body={t("leaveBody")}
+              body={t("leaveBody", leaving)}
               confirmLabel={t("leaveConfirm")}
               cancelLabel={t("leaveCancel")}
               pendingLabel={t("leaving")}

@@ -25,7 +25,7 @@ import { container } from "./container";
 import { badRequest, forbidden, HttpProblem, stepUpRequired, unauthorized } from "./errors";
 import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
 import { currentImpersonation } from "./operator";
-import { consoleAccess, stateHere, type TenantState } from "@pms/core";
+import { consoleAccess, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
@@ -188,13 +188,14 @@ export function withPermission<A extends unknown[], O>(
       const result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
         const repo = new DrizzleIdentityRepository(tx);
         // spec 12 §12.3: a suspended or expired tenant keeps syncing but the console closes, except billing
-        const [orgRow] = await rawRows<{ state: TenantState }>(
+        const [orgRow] = await rawRows<{ state: TenantState; leftFrom: TenantState | null }>(
           tx,
-          sql`select state from organization where id = ${orgId}`,
+          sql`select state, settings->'leaving'->>'from' as "leftFrom" from organization where id = ${orgId}`,
         );
         if (
           orgRow &&
-          consoleAccess(stateHere(orgRow.state, c.hosted)) === "billing_only" &&
+          consoleAccess(orgRow.state, { hosted: c.hosted, leftFrom: orgRow.leftFrom }) ===
+            "billing_only" &&
           !BILLING_ONLY_ALLOWED.has(permission)
         )
           throw new HttpProblem(

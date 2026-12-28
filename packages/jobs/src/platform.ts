@@ -7,6 +7,7 @@ import {
   quotaCheck,
   trialEndsOn,
   DEFAULT_PLUGIN_POLICY,
+  LEAVING_DAYS,
   LocalDate,
   type BillingProvider,
   type CardSetup,
@@ -64,10 +65,13 @@ export async function transitionTenant(
   by: { type: "user" | "system" | "automation"; id: string },
 ): Promise<{ from: string; to: string } | null> {
   const repo = repoFor(deps, tx, orgId);
-  const { state } = await repo.orgState();
-  const to = nextTenantState(state, event);
+  const { state, leaving } = await repo.orgState();
+  const to = nextTenantState(state, event, leaving?.from);
   if (!to) return null;
-  await repo.setOrgState(to);
+  await repo.setOrgState(
+    to,
+    to === "offboarding" ? { from: state, since: deps.clock.now().toString() } : null,
+  );
   await new DrizzleAuditWriter(tx, (x) => deps.crypto.sha256Hex(x)).append({
     orgId: orgId as never,
     actor: by,
@@ -778,28 +782,25 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
   return n;
 }
 
-/** Tenants offboarding for longer than the grace period are purged; the certificate is the audit row on the operator log. */
-export async function purgeOffboardedTenants(deps: PlatformDeps, graceDays = 30): Promise<number> {
+/** Tenants whose time to change their mind is over are purged; the certificate is the audit row on the operator log. */
+export async function purgeOffboardedTenants(deps: PlatformDeps): Promise<number> {
   const cutoff = new Date(
-    Date.parse(deps.clock.now().toString()) - graceDays * 86_400_000,
+    Date.parse(deps.clock.now().toString()) - LEAVING_DAYS * 86_400_000,
   ).toISOString();
-  const rows = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ id: string }>(
-      tx,
-      sql`select id from organization where state = 'offboarding' and archived_at is null and updated_at <= ${cutoff}::timestamptz`,
-    ),
+  const left = await withoutTenant(deps.db, (tx) =>
+    new DrizzleOperatorRepository(tx).leftBefore(cutoff),
   );
   let n = 0;
-  for (const r of rows) {
+  for (const id of left) {
     const done = await withoutTenant(deps.db, (tx) =>
-      new DrizzleOperatorRepository(tx).purgeTenant(r.id),
+      new DrizzleOperatorRepository(tx).purgeTenant(id),
     );
     await withoutTenant(deps.db, (tx) =>
       new DrizzleOperatorRepository(tx).audit({
         operatorId: "00000000-0000-0000-0000-000000000000",
-        orgId: r.id,
+        orgId: id,
         action: "tenant:purged",
-        subject: { kind: "organization", id: r.id },
+        subject: { kind: "organization", id },
         detail: { tables: done.tables, certificate: `deleted ${deps.clock.now().toString()}` },
       }),
     );

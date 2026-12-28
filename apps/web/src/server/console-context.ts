@@ -1,12 +1,21 @@
 import { cache } from "react";
-import { asSystem, DrizzleOperatorRepository, rawRows, sql, withoutTenant } from "@pms/db";
-import { consoleAccess, stateHere, type TenantState } from "@pms/core";
+import {
+  asSystem,
+  DrizzleOperatorRepository,
+  rawRows,
+  sql,
+  withoutTenant,
+  type Leaving,
+} from "@pms/db";
+import { consoleAccess, leavingUntil, stateHere, type TenantState } from "@pms/core";
 import { container } from "./container";
 import { currentImpersonation, currentOperator } from "./operator";
 
 export interface ConsoleContext {
   state: TenantState;
   access: "full" | "billing_only";
+  /** Whoever is leaving: the last day on which nothing is deleted yet (spec 12 §12.3). */
+  leavingUntil: string | null;
   announcements: Array<{ id: string; title: string; body: string; level: string }>;
   impersonation: { orgName: string; expiresAt: string } | null;
   isOperator: boolean;
@@ -41,9 +50,9 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
   const c = await container();
   const orgRead = withoutTenant(c.db.db, async (tx) => {
     // one transaction for the global reads: the org's state, its announcements, its plan
-    const [row] = await rawRows<{ state: TenantState }>(
+    const [row] = await rawRows<{ state: TenantState; leaving: Leaving | null }>(
       tx,
-      sql`select state from organization where id = ${orgId}`,
+      sql`select state, settings->'leaving' as leaving from organization where id = ${orgId}`,
     );
     const announcements = await new DrizzleOperatorRepository(tx).activeAnnouncementsFor(orgId);
     // the trial ends on the subscription's date, or the starter plan's trial length after sign-up
@@ -60,7 +69,7 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
           from organization o left join subscription s on s.org_id = o.id left join plan p on p.id = s.plan_id
           where o.id = ${orgId}`,
     );
-    return { state: stateHere(row?.state ?? "trial", c.hosted), announcements, sub };
+    return { org: row ?? { state: "trial" as const, leaving: null }, announcements, sub };
   });
   const stepsRead = asSystem(c.db.db, orgId, (tx) =>
     rawRows<{
@@ -87,12 +96,13 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
         (select count(*)::int from crew where org_id = ${orgId} and archived_at is null) as crews`,
     ),
   );
-  const [{ state, announcements, sub }, [steps], imp, operator] = await Promise.all([
+  const [{ org, announcements, sub }, [steps], imp, operator] = await Promise.all([
     orgRead,
     stepsRead,
     currentImpersonation(),
     currentOperator(),
   ]);
+  const state = stateHere(org.state, c.hosted);
   const providerConfigured = Boolean(process.env.CHANNEX_API_KEY) || c.fake !== undefined;
   const n = (v: number | undefined) => Number(v ?? 0);
   const tracks: OnboardingTrack[] = [
@@ -153,7 +163,8 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
           ? { key: sub.key, name: sub.name ?? sub.key, trialDaysLeft: null }
           : null,
     state,
-    access: consoleAccess(state),
+    access: consoleAccess(org.state, { hosted: c.hosted, leftFrom: org.leaving?.from }),
+    leavingUntil: org.leaving && leavingUntil(org.leaving.since),
     announcements,
     impersonation: imp ? { orgName: imp.orgName, expiresAt: imp.expiresAt } : null,
     isOperator: operator !== null,

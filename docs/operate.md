@@ -25,7 +25,7 @@ What to watch, what runs when, and where to look when something is off.
 | `horizon.extend`                                                                | 02:15        | Roll the 730-day ARI horizon                               |
 | `usage.meter`                                                                   | 02:45        | Active-unit metering (hosted)                              |
 | `reconcile.nightly`                                                             | 03:30        | Read every cell back and repair drift                      |
-| `tenants.purge`                                                                 | 03:15        | Purge tenants 30 days into offboarding                     |
+| `tenants.purge`                                                                 | 03:15        | Purge tenants 30 days after they decided to leave          |
 | `rollups.nightly`, `statements.sweep`, `statements.autosend`, `retention.purge` | 04:00–04:40  | Analytics, owner statements, retention                     |
 | `billing.close`, `dunning.run`                                                  | 05:00, 05:30 | Period invoices, dunning and trial expiry (hosted)         |
 
@@ -42,8 +42,10 @@ designed to survive. Start with the symptom you see.
 ## Tenant lifecycle (hosted)
 
 `trial → active → past_due → suspended → offboarding`. Suspension closes the console except
-billing; **sync, ingestion and acknowledgements keep running**. Offboarding produces a full
-JSON export and purges after 30 days, leaving the audit chain and an organization tombstone.
+billing; **sync, ingestion and acknowledgements keep running**, also for a tenant that is leaving.
+Offboarding produces a full JSON export and purges after 30 days, leaving the audit chain and an
+organization tombstone; until then the tenant can stay after all from _Settings → Billing_. Trials and
+the closing of the console belong to the hosted service: a self-hosted installation has neither.
 
 ## Security workflow
 

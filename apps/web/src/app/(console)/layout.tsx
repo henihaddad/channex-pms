@@ -21,7 +21,7 @@ import { ConsoleShell, type NavSectionDef } from "./console-shell";
 import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { navIcons } from "./nav-icons";
 import { APP_VIEWPORT, asApp } from "@/lib/as-app";
-import { clock } from "@/lib/format";
+import { clock, longDate } from "@/lib/format";
 import { phoneKey, whoIs } from "@/server/phone";
 
 export const viewport = APP_VIEWPORT;
@@ -458,6 +458,14 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           {t("dunning")}{" "}
           <Link href="/settings/billing" className="font-medium underline">
             {t("billing")}
+          </Link>
+        </Alert>
+      ) : null}
+      {cx?.leavingUntil ? (
+        <Alert tone="warning" live={false} data-testid="tenant-banner" data-state="offboarding">
+          {tb("leavingBanner", { date: longDate(cx.leavingUntil, locale) })}{" "}
+          <Link href="/settings/billing" className="font-medium underline">
+            {tb("leavingChange")}
           </Link>
         </Alert>
       ) : null}

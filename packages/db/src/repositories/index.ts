@@ -177,6 +177,7 @@ export {
   type ImpersonationRow,
   type TenantRow,
   type FleetHealth,
+  type Leaving,
 } from "./platform.js";
 export {
   DrizzleSyncHealthRepository,

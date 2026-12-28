@@ -79,6 +79,14 @@ All notable changes to this project are documented here. The format follows
   hosted service a closed console leads to the billing page instead of "You don't have access to this
   page".
 
+- Nobody could leave the platform (persona: the owner-operator, spec 02 §2.4 and 12 §12.3): no role held
+  the right to press the button, so it ended in an error for everybody, and what it announced was not
+  built. The console would have stayed open, the channels would have gone on selling, and there was no
+  way to "come back" before everything was deleted. The owner of the organization can leave now.
+  Everything keeps working for thirty days, every page says until when, the export is made at once,
+  *Settings → Billing* names the channels that are still connected, and "Stay with OTAbridge" takes it
+  back until the last day.
+
 - The self-hosted worker knew no processor but Stripe (personas: finance and whoever runs OTAbridge
   themselves, spec 02, ADR-0014). With Whop, or with none, it worked with the stand-in of development,
   which says yes to everything: refunds, instalments and invoices were written down as paid, and owner

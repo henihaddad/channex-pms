@@ -141,7 +141,9 @@ Never included in any system role; granted deliberately only:
 - `payout:execute` — moves real money to owners. Step-up auth, and four-eyes where
   the org enables it.
 - `impersonation:execute` — see §2.7.
-- `org:delete` / `property:delete` — irreversible, step-up auth.
+- `org:delete` / `property:delete` — irreversible, step-up auth. The organization's owner holds
+  `org:delete` through its own row (*Leave the platform*): a right that nobody holds is a button
+  that ends in an error for everybody.
 
 ### `*_own` permissions
 
@@ -158,6 +160,7 @@ and `owner` roles safe.
 | Domain | `org_owner` | `org_admin` | `portfolio_manager` | `property_manager` | `revenue_manager` | `reservations_agent` | `ops_coordinator` | `cleaner` | `maintenance_tech` | `guest_relations` | `finance` | `owner` | `viewer` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Organization | ✓ | R+update | R | R | R | · | R | · | · | · | R | · | R |
+| Leave the platform | ! | · | · | · | · | · | · | · | · | · | · | · | · |
 | Groups | ✓ | ✓ | R+update | R | R | · | R | · | · | · | R | · | R |
 | Properties | ✓ | ✓ | ✓ | ✓ | R | R | R | R⊙ | R⊙ | R | R | R⊙ | R |
 | Clone / bulk import property | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | · | · | · |
