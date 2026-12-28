@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { LinkedText } from "@/components/linked-text";
 import { getLocale, getTranslations } from "next-intl/server";
-import { DEFAULT_SLA, type InboxView } from "@pms/core";
+import { DEFAULT_SLA, lastQuestion, saysPicture, type InboxView } from "@pms/core";
 import {
   Alert,
   Button,
@@ -36,6 +36,7 @@ import { guard } from "@/server/guard";
 import { channelName } from "@/lib/channels";
 import { RequestCard } from "../reservations/requests/request-card";
 import { Composer } from "./composer";
+import { SentFile } from "./sent-file";
 import { ShownBeside } from "./shown-beside";
 import { isWritten } from "./written";
 import {
@@ -234,7 +235,8 @@ export default async function InboxPage({
         <ShownBeside href={`/inbox?view=${listing.view}&thread=${first.id}&peek=1${keep}`} />
       ) : null}
       <div className={cn("flex flex-col gap-5", reading && "hidden lg:flex")}>
-        <PageHeader title={t("title")} description={t("lead")} titleOnPhone={false} />
+        {/* no sentence under the title here: the room belongs to the conversation */}
+        <PageHeader title={t("title")} titleOnPhone={false} />
         {gaps.length > 0 ? (
           <Alert tone="warning" data-testid="messages-app-missing">
             {t("messagesAppMissing", { properties: gaps.map((g) => g.title).join(", ") })}
@@ -447,7 +449,7 @@ export default async function InboxPage({
                       )}
                     >
                       {youLast ? `${t("row.you")}${colon(locale)}` : ""}
-                      {r.preview}
+                      {r.preview || (r.previewFile ? t(`file.${r.previewFile}`) : "")}
                     </p>
                     {r.tags.length > 0 ? (
                       <div className="mt-1.5 flex flex-wrap gap-1">
@@ -476,8 +478,8 @@ export default async function InboxPage({
             tabIndex={-1}
             data-inbox-region
           >
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-default px-5 py-4">
-              <div className="min-w-0">
+            <header className="flex flex-wrap items-start justify-between gap-3 border-b border-default px-5 py-4 lg:flex-nowrap lg:py-3.5">
+              <div className="min-w-0 lg:flex-1">
                 <Link
                   href={`/inbox?view=${listing.view}${keep}`}
                   className="mb-1 inline-block text-xs text-muted lg:hidden"
@@ -544,7 +546,7 @@ export default async function InboxPage({
                   </p>
                 ) : null}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {booking ? (
                   <LinkButton href={`/reservations/${booking.id}`} size="sm">
                     {t("reservation")}
@@ -782,13 +784,26 @@ export default async function InboxPage({
                       data-kind={m.kind}
                       data-delivery={m.deliveryState ?? ""}
                     >
-                      <p className="as-written wrap-break-word whitespace-pre-wrap">
-                        <LinkedText>{m.body}</LinkedText>
-                      </p>
-                      {m.attachments.map((a) => (
-                        <p key={a.id} className="text-xs underline">
-                          📎 {a.filename}
+                      {m.body.trim() ? (
+                        <p className="as-written wrap-break-word whitespace-pre-wrap">
+                          <LinkedText>{m.body}</LinkedText>
                         </p>
+                      ) : null}
+                      {m.attachments.map((a) => (
+                        <SentFile
+                          key={a.id}
+                          id={a.id}
+                          name={a.filename}
+                          photo={saysPicture(a.contentType)}
+                          labels={{
+                            photo: out
+                              ? t("file.photoSent")
+                              : t("file.photoFrom", { name: author }),
+                            file: t("file.file"),
+                            failed: t("file.failed"),
+                            again: t("file.again"),
+                          }}
+                        />
                       ))}
                       <span
                         className={cn(
@@ -858,9 +873,7 @@ export default async function InboxPage({
                   provider={open.detail.provider}
                   templates={open.templates}
                   canSend={open.capabilities.messaging && open.detail.state !== "closed"}
-                  canSuggest={open.detail.messages.some(
-                    (m) => m.kind === "guest_message" && m.direction === "inbound",
-                  )}
+                  canSuggest={lastQuestion(open.detail.messages) !== null}
                   replyPhrases={{
                     greeting: t("draftGreeting", {
                       name: firstName,

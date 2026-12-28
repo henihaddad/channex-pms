@@ -321,6 +321,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/combined-listings` (`dryRun` by default, [06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)) | `room_type:update` | `combine_listings` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
+  | `GET /api/v1/attachments/{id}`, a photo or a document out of a conversation | `message:read` | |
   | `POST /api/v1/reservations/{id}/conversation` (a guest who has not written yet) | `message:send` | `start_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |

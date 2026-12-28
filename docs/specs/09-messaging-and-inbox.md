@@ -76,8 +76,15 @@ OTA references.
   accepts for that kind: pre-approve or send a special offer, accept or decline with a reason,
   accept, decline or cancel an alteration. The same cards form the requests queue under
   Reservations, oldest deadline first.
-- Attachments inline (images previewed, documents downloadable), stored in our
-  object store and pushed to the provider.
+- **MSG-7** A photo a guest sends stands in the conversation as a picture and opens
+  in full beside it; anything else is a download under its own name. The list says
+  "Photo" or "File" when the last message had no words. The file stays with the
+  channel manager and is asked for when somebody looks at it, for whoever may read
+  the conversation: our key goes to the channel manager and nowhere else, and there
+  is no copy to forget when the guest is. What a file is, its first bytes say and
+  not its name: only a JPEG, PNG, GIF or WebP is ever shown, so nothing a guest
+  sends can run as a page of the console. When the channel does not hand it over,
+  its name stays, with a way to try again.
 - Delivery states per message: `queued`, `sent`, `failed` with a retry button. A
   failed OTA send is shown as failed. We never render an undelivered message as
   delivered.
@@ -238,7 +245,8 @@ reputation feed [11](./11-dashboards-and-analytics.md).
 - Above a conversation stands who it is with: which of their stays this is, what the team
   noted about them, and whether they are not wanted back, with the reason ([08
   §8.12](./08-operations-and-turnover.md#812-guests)).
-- Attachment scanning for malware before staff download.
+- Attachments are not scanned for malware yet: nothing but a picture opens in the
+  browser, the rest is a download (MSG-7).
 - A guest's copy of their data holds every message in both directions ([08
   GST-7](./08-operations-and-turnover.md#812-guests)).
 
@@ -263,7 +271,9 @@ What the code does, where it refines the text above:
   paginated) and hands it over oldest first; an Airbnb thread's `title` is the guest's name and
   its booking, when there is one, sits under `relationships.booking` (an inquiry has none).
   Guest names and bodies are sealed with the org key; the thread row keeps only counts and
-  timestamps in the clear.
+  timestamps in the clear. A file is kept under its message. Those that came in before migration
+  0045 were not: while a property has one, its next poll reads every conversation from the start,
+  once, and a file whose message is no longer there is given up (`scan_state` `lost`).
 - **Delivery.** The console never calls the provider inside a transaction (ADR-0007). A reply is
   stored `queued`, an outbox event `message.deliver` wakes the worker, and the worker marks the row
   `sent` with the provider id or `failed` with the error after five transient attempts. A failed
@@ -335,8 +345,8 @@ What the code does, where it refines the text above:
 - **Suggested replies (§9.3).** `packages/core/src/replies` holds the keyword intents (English,
   French, Arabic, Spanish and Portuguese, with accents and Arabic diacritics folded before
   matching), the draft composition and the `LlmProvider` port with `NoLlmProvider` as the
-  default. `suggestThreadReply` in `packages/jobs` reads the thread's last inbound message, the
-  property's published guides and the same access window the portal uses, and returns text for
+  default. `suggestThreadReply` in `packages/jobs` reads what the guest wrote last (a photo by
+  itself asks nothing, the words before it do), the property's published guides and the same access window the portal uses, and returns text for
   the composer. Glue phrases are passed in from the web layer's i18n, so core holds no copy.
   *Deferred:* a concrete model adapter (it is a plugin, per the bullet above), ranking by past
   replies, and drafting for a thread with no inbound message.

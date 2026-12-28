@@ -335,7 +335,7 @@ erDiagram
 | `Message` | `thread_id`, `direction`, `author_type` (`guest`\|`staff`\|`system`\|`automation`), `author_id?`, `body`, `sent_at`, `provider_message_id`, `delivery_state`, `template_id?` | `delivery_state`: `queued`\|`sent`\|`failed`. OTA sends do fail. |
 | `MessageTemplate` | `name`, `locale`, `channel_scope`, `body`, `category` | **Org-scoped**, not property-scoped: 200 listings cannot each own a copy. Variables resolve per property/unit/booking. |
 | `AutomationRule` | `trigger`, `conditions`, `action`, `quiet_hours`, `scope`, `enabled` | Org- or group-scoped, overridable per property ([09](./09-messaging-and-inbox.md)). |
-| `Attachment` | `message_id`, `filename`, `mime`, `size`, `storage_key`, `provider_ref` | Mirrored in our object store. |
+| `Attachment` | `message_id`, `filename`, `content_type`, `provider_ref`, `scan_state` | The file stays with the provider and is read through `provider_ref` when somebody looks ([09 MSG-7](./09-messaging-and-inbox.md#92-conversation-view)). |
 
 ## 3.8 Owner management
 

@@ -3220,7 +3220,15 @@
     "automationPayments": "المدفوعات",
     "direct": "مباشر",
     "arrivesAbout": "الوصول حوالي {time}",
-    "asksFor": "الطلبات: {list}"
+    "asksFor": "الطلبات: {list}",
+    "file": {
+      "photo": "صورة",
+      "file": "ملف",
+      "photoFrom": "صورة من {name}",
+      "photoSent": "صورة أُرسلت إلى الضيف",
+      "failed": "لم تُسلّم القناة هذه الصورة.",
+      "again": "إعادة المحاولة"
+    }
   },
   "owners": {
     "title": "المالكون",

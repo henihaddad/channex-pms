@@ -3220,7 +3220,15 @@
     "automationPayments": "Paiements",
     "direct": "Direct",
     "arrivesAbout": "arrivée vers {time}",
-    "asksFor": "Demande : {list}"
+    "asksFor": "Demande : {list}",
+    "file": {
+      "photo": "Photo",
+      "file": "Fichier",
+      "photoFrom": "Photo de {name}",
+      "photoSent": "Photo envoyée au voyageur",
+      "failed": "Le canal n’a pas transmis cette photo.",
+      "again": "Réessayer"
+    }
   },
   "owners": {
     "title": "Propriétaires",

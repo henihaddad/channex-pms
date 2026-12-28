@@ -8,6 +8,7 @@ import {
   matchesView,
   normaliseSections,
   providerCode,
+  saysPicture,
   slaState,
   type AutomationRule,
   type AutomationTrigger,
@@ -50,6 +51,8 @@ export interface ThreadRow {
   guestName: string;
   guestLanguage: string | null;
   preview: string;
+  /** What was sent last when it had no words: a photo or another file (MSG-7). */
+  previewFile: "photo" | "file" | null;
   unreadCount: number;
   lastMessageAt: string | null;
   lastInboundAt: string | null;
@@ -88,7 +91,15 @@ export interface MessageRow {
   automationRuleName: string | null;
   automationRuleVersion: number | null;
   templateId: string | null;
-  attachments: Array<{ id: string; filename: string; contentType: string; storageRef: string }>;
+  attachments: MessageFile[];
+}
+
+/** A file in a conversation. The channel manager keeps it; we ask for it when somebody looks (MSG-7). */
+export interface MessageFile {
+  id: string;
+  filename: string;
+  /** What it says it is, and so how it is announced. What it is shows when it is read. */
+  contentType: string;
 }
 
 export interface ThreadDetail extends ThreadRow {
@@ -255,13 +266,59 @@ export class DrizzleMessagingRepository {
 
   // ---- sync (CXMSG-2, CXMSG-3) ------------------------------------------------------------
 
-  /** Latest provider change we have seen for a property; the poll asks for everything since then. */
+  /**
+   * Latest provider change we have seen for a property; the poll asks for everything since then.
+   * Null asks for everything there is: at first, and once more for files without their message.
+   */
   async syncCursor(propertyId: string): Promise<string | null> {
     const [r] = await rawRows<{ at: string | null }>(
       this.tx,
-      sql`select max(provider_updated_at)::text as at from message_thread where property_id = ${propertyId}`,
+      sql`select max(provider_updated_at)::text as at from message_thread
+          where property_id = ${propertyId} and not exists (${this.looseFiles(propertyId)})`,
     );
     return r?.at ?? null;
+  }
+
+  private looseFiles(propertyId: string): SQL {
+    return sql`select 1 from message_thread lt join attachment a on a.thread_id = lt.id
+      where lt.property_id = ${propertyId} and a.message_id is null and a.scan_state = 'pending'`;
+  }
+
+  /** Every conversation was read, and the messages of these files were not in them any more. */
+  async giveUpLooseFiles(propertyId: string): Promise<void> {
+    await this.tx.execute(sql`
+      update attachment set scan_state = 'lost' where message_id is null and scan_state = 'pending'
+        and thread_id in (select id from message_thread where property_id = ${propertyId})`);
+  }
+
+  /** The files a message of the provider carries, each once and under its message. */
+  private async keepFiles(
+    threadId: string,
+    messageId: string,
+    files: NonNullable<ThreadPage["threads"][number]["messages"][number]["attachments"]>,
+    kept: Map<string, string | null>,
+  ): Promise<void> {
+    for (const f of files) {
+      if (kept.get(f.id)) continue;
+      if (kept.has(f.id))
+        await this.tx
+          .update(s.attachment)
+          .set({ messageId, scanState: "pending" })
+          .where(and(eq(s.attachment.threadId, threadId), eq(s.attachment.providerRef, f.id)));
+      else
+        await this.tx.insert(s.attachment).values({
+          id: Id.next(),
+          orgId: this.orgId,
+          threadId,
+          messageId,
+          filename: f.filename,
+          contentType: f.contentType,
+          storageRef: `provider:${f.id}`,
+          providerRef: f.id,
+          scanState: "pending",
+        });
+      kept.set(f.id, messageId);
+    }
   }
 
   /**
@@ -338,13 +395,23 @@ export class DrizzleMessagingRepository {
         erasedAt: forgotten ? new Date(forgotten).toISOString() : null,
       });
     }
-    const known = new Set(
+    const known = new Map(
       (
-        await rawRows<{ pid: string }>(
+        await rawRows<{ pid: string; id: string }>(
           this.tx,
-          sql`select provider_message_id as pid from message where thread_id = ${threadId} and provider_message_id is not null`,
+          sql`select provider_message_id as pid, id from message where thread_id = ${threadId} and provider_message_id is not null`,
         )
-      ).map((r) => r.pid),
+      ).map((r) => [r.pid, r.id]),
+    );
+    const kept = new Map(
+      said.some((m) => m.attachments?.length)
+        ? (
+            await rawRows<{ ref: string; at: string | null }>(
+              this.tx,
+              sql`select provider_ref as ref, message_id as at from attachment where thread_id = ${threadId} and provider_ref is not null`,
+            )
+          ).map((r) => [r.ref, r.at])
+        : [],
     );
     let newInbound = 0;
     let lastInbound: string | undefined;
@@ -354,7 +421,11 @@ export class DrizzleMessagingRepository {
       // every outbound message the provider shows us, stored already or not: a thread whose
       // reply we recorded before we tracked this still heals itself on the next poll
       if (m.direction === "outbound") lastOutbound = later(lastOutbound, m.sentAt);
-      if (known.has(m.id)) continue;
+      const stored = known.get(m.id);
+      if (stored) {
+        await this.keepFiles(threadId, stored, m.attachments ?? [], kept);
+        continue;
+      }
       if (m.direction === "outbound") {
         // one of ours, sent while the answer got lost?
         const ours = await this.ourMessage(threadId, m.body);
@@ -362,12 +433,13 @@ export class DrizzleMessagingRepository {
           await this.tx.execute(
             sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent', delivery_error = null where id = ${ours}`,
           );
-          known.add(m.id);
+          known.set(m.id, ours);
           continue;
         }
       }
+      const id = Id.next();
       await this.tx.insert(s.message).values({
-        id: Id.next(),
+        id,
         orgId: this.orgId,
         threadId,
         kind: "guest_message",
@@ -379,18 +451,8 @@ export class DrizzleMessagingRepository {
         deliveryState: m.direction === "inbound" ? "received" : "sent",
         sentAt: m.sentAt || nowIso,
       });
-      known.add(m.id);
-      for (const a of m.attachments ?? [])
-        await this.tx.insert(s.attachment).values({
-          id: Id.next(),
-          orgId: this.orgId,
-          threadId,
-          filename: a.filename,
-          contentType: a.contentType,
-          storageRef: `provider:${a.id}`,
-          providerRef: a.id,
-          scanState: "pending",
-        });
+      known.set(m.id, id);
+      await this.keepFiles(threadId, id, m.attachments ?? [], kept);
       lastAny = later(lastAny, m.sentAt);
       if (m.direction === "inbound") {
         newInbound += 1;
@@ -490,7 +552,7 @@ export class DrizzleMessagingRepository {
                 or (coalesce(ss.state, 'expected') = 'expected'
                   and (${nowIso}::timestamptz at time zone p.timezone)::date > b.arrival_date
                   and (${nowIso}::timestamptz at time zone p.timezone)::date < b.departure_date))) as in_house,
-            (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' order by m.sent_at desc limit 1) as preview_enc
+            (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' order by m.sent_at desc, m.id desc limit 1) as preview_enc
           from message_thread t
           join property p on p.id = t.property_id
           left join "user" u on u.id = t.assignee_id
@@ -513,6 +575,7 @@ export class DrizzleMessagingRepository {
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "",
         guestLanguage: r.guest_language,
         preview: r.preview_enc ? preview(await this.crypto.open(r.preview_enc)) : "",
+        previewFile: null,
         unreadCount: r.unread_count,
         lastMessageAt: r.last_message_at,
         lastInboundAt: r.last_inbound_at,
@@ -533,7 +596,45 @@ export class DrizzleMessagingRepository {
       };
       out.push({ ...base, sla: slaState(toThread(base), nowIso) });
     }
+    const wordless = out.filter((r) => r.preview === "" && r.lastMessageAt !== null);
+    const files = await this.lastFiles(wordless.map((r) => r.id));
+    for (const r of wordless) r.previewFile = files.get(r.id) ?? null;
     return out;
+  }
+
+  /** What the last message of these conversations carried. Which have no words only shows once opened. */
+  private async lastFiles(threadIds: string[]): Promise<Map<string, "photo" | "file">> {
+    if (threadIds.length === 0) return new Map();
+    const rows = await rawRows<{ thread_id: string; content_type: string }>(
+      this.tx,
+      sql`select a.thread_id, a.content_type
+          from unnest(${`{${threadIds.join(",")}}`}::uuid[]) as t(id)
+          cross join lateral (select m.id from message m where m.thread_id = t.id and m.kind = 'guest_message' order by m.sent_at desc, m.id desc limit 1) m
+          join attachment a on a.message_id = m.id
+          order by a.created_at, a.id`,
+    );
+    return new Map(
+      rows.reverse().map((r) => [r.thread_id, saysPicture(r.content_type) ? "photo" : "file"]),
+    );
+  }
+
+  /** A file of a conversation that can still be read, with what the provider calls it. */
+  async file(id: string): Promise<(MessageFile & { providerRef: string }) | null> {
+    const [r] = await rawRows<{ filename: string; content_type: string; provider_ref: string }>(
+      this.tx,
+      sql`select a.filename, a.content_type, a.provider_ref
+          from attachment a join message m on m.id = a.message_id join message_thread t on t.id = a.thread_id
+          where a.id = ${id} and a.provider_ref is not null and a.scan_state <> 'blocked'
+            and m.sent_at > coalesce(t.erased_at, '-infinity')`,
+    );
+    return r
+      ? {
+          id,
+          filename: r.filename,
+          contentType: r.content_type,
+          providerRef: r.provider_ref,
+        }
+      : null;
   }
 
   async list(f: {
@@ -625,15 +726,15 @@ export class DrizzleMessagingRepository {
           from message m left join "user" u on u.id = m.author_id
           where m.thread_id = ${threadId} and m.sent_at > coalesce(${row.erasedAt}::timestamptz, '-infinity') order by m.sent_at asc, m.created_at asc`,
     );
-    const atts = await rawRows<{
+    const files = await rawRows<{
       id: string;
-      message_id: string | null;
+      message_id: string;
       filename: string;
       content_type: string;
-      storage_ref: string;
     }>(
       this.tx,
-      sql`select id, message_id, filename, content_type, storage_ref from attachment where thread_id = ${threadId}`,
+      sql`select id, message_id, filename, content_type from attachment
+          where thread_id = ${threadId} and message_id is not null order by created_at, id`,
     );
     const messages: MessageRow[] = [];
     for (const m of ms)
@@ -652,14 +753,9 @@ export class DrizzleMessagingRepository {
         automationRuleName: m.automation_rule_name,
         automationRuleVersion: m.automation_rule_version,
         templateId: m.template_id,
-        attachments: atts
-          .filter((a) => a.message_id === m.id)
-          .map((a) => ({
-            id: a.id,
-            filename: a.filename,
-            contentType: a.content_type,
-            storageRef: a.storage_ref,
-          })),
+        attachments: files
+          .filter((f) => f.message_id === m.id)
+          .map((f) => ({ id: f.id, filename: f.filename, contentType: f.content_type })),
       });
     let booking: ThreadDetail["booking"] = null;
     if (row.bookingId) {

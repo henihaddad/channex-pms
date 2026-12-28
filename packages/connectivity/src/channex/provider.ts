@@ -48,6 +48,7 @@ import {
   type RemoteBooking,
   type RemoteBookingPage,
   type RemoteChannel,
+  type RemoteFile,
   type UnreadableRevision,
   type AirbnbConnectionLinkSpec,
   type RemoteListing,
@@ -1297,6 +1298,23 @@ export class ChannexProvider implements ConnectivityProvider {
   }
 
   /**
+   * The file behind a message's link (MSG-7). Only a link into Channex's own API is followed:
+   * our key goes along.
+   */
+  async downloadAttachment(ref: ProviderRef, meta: CallMeta): Promise<RemoteFile> {
+    const link = attachmentLink(ref.id, this.baseUrl);
+    if (!link?.href.startsWith(`${this.baseUrl}/api/v1/`))
+      throw new ValidationError("attachments.read: the link leads away from Channex");
+    // docs: messages-collection (Get Message for Message Thread: a relative URL under /api/v1/)
+    const file = await this.call(
+      "attachments.read",
+      { method: "GET", path: link.pathname + link.search, file: true },
+      meta,
+    );
+    return file as RemoteFile;
+  }
+
+  /**
    * Two different calls: `close` ends the conversation; `no_reply_needed` (Booking.com only)
    * keeps it open and tells Booking.com not to count it against the response time.
    */
@@ -1963,13 +1981,14 @@ function parseAttachment(
   baseUrl: string,
 ): NonNullable<ThreadPage["threads"][number]["messages"][number]["attachments"]>[number] {
   if (typeof x === "string") {
-    const url = /^https?:\/\//.test(x)
-      ? x
-      : x.startsWith("/api/")
-        ? `${baseUrl}${x}`
-        : `${baseUrl}/api/v1/${x.replace(/^\/+/, "")}`;
-    const filename = decodeURIComponent(x.split("?")[0]!.split("/").filter(Boolean).at(-1) ?? "");
-    return { id: x, filename, contentType: contentTypeOf(filename), url };
+    const url = attachmentLink(x, baseUrl);
+    const filename = readable(url?.pathname.split("/").filter(Boolean).at(-1) ?? "");
+    return {
+      id: x,
+      filename,
+      contentType: contentTypeOf(filename),
+      ...(url ? { url: url.href } : {}),
+    };
   }
   const o = obj(x);
   const id = String(o.id ?? o.url ?? "");
@@ -1979,6 +1998,23 @@ function parseAttachment(
     contentType: String(o.content_type ?? o.file_type ?? contentTypeOf(String(o.filename ?? ""))),
     ...(typeof o.url === "string" ? { url: o.url } : {}),
   };
+}
+
+/** A link as Channex gives it: relative to `/api/v1/`, or, as nothing forbids, a whole address. */
+function attachmentLink(link: string, baseUrl: string): URL | null {
+  const relative = link.startsWith("/api/") ? link : link.replace(/^\/+/, "");
+  return URL.canParse(relative, `${baseUrl}/api/v1/`)
+    ? new URL(relative, `${baseUrl}/api/v1/`)
+    : null;
+}
+
+/** A name out of an address; a lone "%" in it is a percent sign. */
+function readable(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
 }
 
 const CONTENT_TYPES: Record<string, string> = {

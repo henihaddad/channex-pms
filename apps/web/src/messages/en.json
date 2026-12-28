@@ -3220,7 +3220,15 @@
     "automationPayments": "Payments",
     "direct": "Direct",
     "arrivesAbout": "arrives about {time}",
-    "asksFor": "Asks for: {list}"
+    "asksFor": "Asks for: {list}",
+    "file": {
+      "photo": "Photo",
+      "file": "File",
+      "photoFrom": "Photo from {name}",
+      "photoSent": "Photo sent to the guest",
+      "failed": "The channel did not hand over this photo.",
+      "again": "Try again"
+    }
   },
   "owners": {
     "title": "Owners",

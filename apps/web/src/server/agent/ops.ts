@@ -663,7 +663,7 @@ export const listConversations = op({
         kind: t.kind,
         state: t.state,
         unread: t.unreadCount,
-        lastMessage: t.preview,
+        lastMessage: t.preview || (t.previewFile ? `[${t.previewFile}]` : ""),
         lastMessageAt: t.lastMessageAt,
         replyDueAt: t.firstResponseDueAt,
         reservationId: t.bookingId,
@@ -678,7 +678,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes), with the photos and documents sent along, plus the reservation it belongs to. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -703,6 +703,15 @@ export const readConversation = op({
         from: m.kind === "note" ? "note" : m.direction === "inbound" ? "guest" : m.authorType,
         author: m.authorName,
         text: m.body,
+        ...(m.attachments.length > 0
+          ? {
+              files: m.attachments.map((a) => ({
+                name: a.filename,
+                type: a.contentType,
+                url: `/api/v1/attachments/${a.id}`,
+              })),
+            }
+          : {}),
         ...(m.deliveryState ? { delivery: m.deliveryState } : {}),
       })),
     };

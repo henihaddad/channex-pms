@@ -11,7 +11,9 @@ export {
 } from "./channex/provider.js";
 export {
   FetchTransport,
+  LARGEST_FILE,
   queryString,
+  type HttpFile,
   type HttpRequest,
   type HttpResponse,
   type HttpTransport,

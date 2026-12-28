@@ -54,6 +54,7 @@ import {
   type WebhookSpec,
   type ImportedProperty,
   type RemoteBookingPage,
+  type RemoteFile,
   type Told,
   type UnreadableRevision,
 } from "@pms/core";
@@ -299,6 +300,8 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly threads = new Map<string, FakeThread>();
   private readonly reviews = new Map<string, FakeReview>();
   private readonly attachments = new Map<string, AttachmentUpload>();
+  /** What guests sent, under the link their message carries. */
+  private readonly files = new Map<string, RemoteFile>();
   /** Channex reports our own pushes back to us as well (docs: webhook-collection, ARI); off unless asked. */
   reportsPushes = false;
   /** Harness hook: message and review timestamps come from here (defaults to the synthetic clock). */
@@ -1126,6 +1129,8 @@ export class FakeProvider implements ConnectivityProvider {
     guestLanguage?: string;
     authorType?: "guest" | "system";
     kind?: "booking" | "inquiry";
+    /** Photos and documents they send along; a message may be nothing else. */
+    files?: Array<{ filename: string; contentType: string; bytes: Uint8Array }>;
   }): { threadId: string; messageId: string } {
     const at = this.stamp();
     let thread = input.threadId ? this.threads.get(input.threadId) : undefined;
@@ -1152,7 +1157,11 @@ export class FakeProvider implements ConnectivityProvider {
       authorType: input.authorType ?? "guest",
       body: input.body,
       sentAt: at,
-      attachments: [],
+      attachments: (input.files ?? []).map(({ filename, contentType, bytes }) => {
+        const id = `attachments/${Id.next()}/${encodeURIComponent(filename)}`;
+        this.files.set(id, { bytes, contentType });
+        return { id, filename, contentType };
+      }),
     };
     thread.messages.push(message);
     thread.state = "open";
@@ -1428,6 +1437,12 @@ export class FakeProvider implements ConnectivityProvider {
     const id = Id.next();
     this.attachments.set(id, a);
     return { id };
+  }
+  async downloadAttachment(ref: ProviderRef, meta: CallMeta): Promise<RemoteFile> {
+    this.guard("attachments.read", meta);
+    const file = this.files.get(ref.id) ?? this.attachments.get(ref.id);
+    if (!file) throw new ValidationError("attachments.read: not found", { id: ref.id });
+    return { bytes: file.bytes, contentType: file.contentType };
   }
   async closeThread(ref: ProviderRef, _reason: CloseReason, meta: CallMeta): Promise<void> {
     this.guard("threads.close", meta);

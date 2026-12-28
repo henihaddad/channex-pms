@@ -817,6 +817,17 @@ export async function createSampleWorkspace(
             authorType: t.from === "guest" ? "guest" : "staff",
             body: t.body,
             sentAt: hoursAgo(t.hoursAgo),
+            ...(t.photo
+              ? {
+                  attachments: [
+                    {
+                      id: t.photo,
+                      filename: t.photo.split("/").at(-1)!,
+                      contentType: "image/webp",
+                    },
+                  ],
+                }
+              : {}),
           })),
         },
         nowIso,

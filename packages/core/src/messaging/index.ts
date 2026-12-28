@@ -20,6 +20,8 @@ export {
 } from "./automation.js";
 export { parseInquiry, type InquiryCard } from "./inquiry.js";
 export { channelCapabilities, providerCode } from "./capabilities.js";
+export { pictureTypeOf, saysPicture, type PictureType } from "./files.js";
+export { lastQuestion } from "./question.js";
 export {
   GUEST_LANGUAGES,
   guestDay,

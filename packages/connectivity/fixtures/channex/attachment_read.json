@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs: Messages Collection › Get Message for Message Thread: \"In that case you will get a relative URL. To get full URL for attachment append it by https://app.channex.io/api/v1/\". The page does not show the answer: a file is what a link to a file gives."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/attachments/2f1c3e4d-0000-4000-8000-0000000000aa/plan.pdf"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "base64": "JVBERi0xLjQ=",
+      "contentType": "application/pdf"
+    }
+  }
+}

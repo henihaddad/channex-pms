@@ -228,6 +228,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A photo or a document a guest sends is shown in the conversation. It came in without its message,
+  so nobody ever saw it (personas: guest relations, the reservations agent; spec 09 MSG-7). A photo
+  opens in full, anything else is a download, the list of conversations says "Photo" when there were
+  no words, and a drafted reply answers what they wrote before it. What came in earlier appears with
+  the first poll after the upgrade. The API and the SDK name the files of a message, and
+  `GET /api/v1/attachments/{id}` hands them over.
+- One file with a percent sign in its name ("100%.jpg") kept every message of that property from
+  coming in (persona: guest relations; spec 05 CXMSG-3).
+- The inbox leaves more room for the conversation on a laptop: the buttons stand beside the guest's
+  name instead of under it, and the box to write in grows with the text (persona: guest relations;
+  spec 09 §9.1).
 - The quick start in the README works on a fresh copy of the repository. `pnpm dev` stopped because
   nothing had built the packages, nobody read the `.env` you had just made, an empty variable in it
   counted as a wrong one, and the step that makes the tables was missing (persona: whoever installs

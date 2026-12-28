@@ -1128,6 +1128,59 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
     ]);
   });
 
+  it("reads the file behind a message's link, and nothing that lies elsewhere (MSG-7)", async () => {
+    const { p, http } = provider();
+    const page = await p.listThreads({ propertyId: PROPERTY }, meta);
+    const [plan] = page.threads[0]!.messages[0]!.attachments!;
+    http.calls.length = 0;
+    const file = await p.downloadAttachment({ id: plan!.id }, meta);
+    expect(new TextDecoder().decode(file.bytes)).toBe("%PDF-1.4");
+    expect(file.contentType).toBe("application/pdf");
+    expect(http.calls).toEqual([
+      expect.objectContaining({
+        method: "GET",
+        path: "/api/v1/attachments/2f1c3e4d-0000-4000-8000-0000000000aa/plan.pdf",
+        file: true,
+      }),
+    ]);
+    // our key goes along with the call: a link to anybody else is not followed
+    http.calls.length = 0;
+    for (const id of [
+      "https://files.example.com/a.jpg",
+      "http://app.channex.io/api/v1/a.jpg",
+      "https://app.channex.io@files.example.com/api/v1/a.jpg",
+      "//files.example.com/../../a.jpg",
+    ])
+      await expect(p.downloadAttachment({ id }, meta), id).rejects.toThrow(/leads away/);
+    expect(http.calls).toEqual([]);
+  });
+
+  it("a file may be called anything", async () => {
+    const [key, said] = [...fixtures].find(([k]) => k.includes("b77ae4d8") && /messages/.test(k))!;
+    const sent = structuredClone(said);
+    const { data } = sent.response.body as { data: Array<{ attributes: Record<string, unknown> }> };
+    data[1]!.attributes.attachments = [
+      "attachments/1/100%.jpg",
+      "attachments/2/fuite%20d%E2%80%99eau.png?x=1",
+      "https://files.example.com/photo.webp",
+      "attachments/3/",
+    ];
+    const p = new ChannexProvider(new ReplayTransport(new Map([...fixtures, [key, sent]])));
+    const page = await p.listThreads({ propertyId: PROPERTY }, meta);
+    expect(
+      page.threads[0]!.messages[0]!.attachments!.map((a) => [a.filename, a.contentType, a.url]),
+    ).toEqual([
+      ["100%.jpg", "image/jpeg", "https://app.channex.io/api/v1/attachments/1/100%.jpg"],
+      [
+        "fuite d’eau.png",
+        "image/png",
+        "https://app.channex.io/api/v1/attachments/2/fuite%20d%E2%80%99eau.png?x=1",
+      ],
+      ["photo.webp", "image/webp", "https://files.example.com/photo.webp"],
+      ["3", "application/octet-stream", "https://app.channex.io/api/v1/attachments/3/"],
+    ]);
+  });
+
   it("closes a thread with no payload and marks Booking.com 'no reply needed' on its own endpoint", async () => {
     const { p, http } = provider();
     await p.closeThread({ id: THREAD }, "resolved", meta);

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AuthorizationError,
   createProperty,
@@ -966,6 +966,141 @@ describe("what a guest leaves empty", () => {
     expect((await messages(mine.id)).map((m) => m.body)).toEqual([""]);
     const open = await repo((r) => r.detail(mine.id, clock.now().toString()));
     expect(open!.messages.map((m) => m.body)).toEqual([""]);
+  });
+});
+
+describe("what a guest sends along (MSG-7)", () => {
+  const PHOTO = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const photo = { filename: "caldeira 2.jpg", contentType: "image/jpeg", bytes: PHOTO };
+  const manual = {
+    filename: "manual.pdf",
+    contentType: "application/pdf",
+    bytes: new TextEncoder().encode("%PDF-1.7 how it works"),
+  };
+  const sync = () => syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
+  const open = (id: string) => repo((r) => r.detail(id, clock.now().toString()));
+  const inbox = () =>
+    repo((r) =>
+      r.list({
+        view: "all",
+        userId: STAFF,
+        nowIso: clock.now().toString(),
+        today: "2026-10-01",
+      }),
+    );
+  let threadId: string;
+  let remoteThreadId: string;
+
+  beforeAll(async () => {
+    clock.advance({ hours: 1 });
+    remoteThreadId = fake.emitGuestMessage({
+      propertyId: remotePropertyId,
+      provider: "airbnb",
+      body: "Look at this",
+      guestName: "Rosa",
+      files: [photo, manual],
+    }).threadId;
+    await sync();
+    threadId = (await inbox()).find((r) => r.guestName === "Rosa")!.id;
+  });
+
+  it("stands under its message, and can be read from the channel manager", async () => {
+    const [m] = (await open(threadId))!.messages;
+    expect(m!.body).toBe("Look at this");
+    expect(m!.attachments.map((a) => [a.filename, a.contentType])).toEqual([
+      ["caldeira 2.jpg", "image/jpeg"],
+      ["manual.pdf", "application/pdf"],
+    ]);
+    const kept = await repo((r) => r.file(m!.attachments[0]!.id));
+    expect(kept).toMatchObject({ filename: "caldeira 2.jpg", contentType: "image/jpeg" });
+    const file = await fake.downloadAttachment(
+      { id: kept!.providerRef },
+      { dedupeKey: "t", requestId: "t" },
+    );
+    expect(file.bytes).toEqual(PHOTO);
+    expect(await repo((r) => r.file(Id.next()))).toBeNull();
+  });
+
+  it("the list says that somebody sent a photo when they wrote nothing", async () => {
+    const row = async () => (await inbox()).find((r) => r.id === threadId)!;
+    expect(await row()).toMatchObject({ preview: "Look at this", previewFile: null });
+    for (const [file, says] of [
+      [photo, "photo"],
+      [manual, "file"],
+    ] as const) {
+      clock.advance({ minutes: 1 });
+      fake.emitGuestMessage({
+        propertyId: remotePropertyId,
+        threadId: remoteThreadId,
+        body: "",
+        files: [file],
+      });
+      await sync();
+      expect(await row()).toMatchObject({ preview: "", previewFile: says });
+    }
+    // read twice, it is there once
+    await sync();
+    const all = (await open(threadId))!.messages.flatMap((m) => m.attachments);
+    expect(all.map((a) => a.filename)).toEqual([
+      "caldeira 2.jpg",
+      "manual.pdf",
+      "caldeira 2.jpg",
+      "manual.pdf",
+    ]);
+  });
+
+  it("the question stays what they wrote before the photo", async () => {
+    const draft = await asSystem(handle.db, ORG, (tx) =>
+      suggestThreadReply(
+        tx,
+        ORG,
+        crypto,
+        threadId,
+        { greeting: "Hi,", closing: "Bye", fieldLabels: {} },
+        clock.now().toString(),
+      ),
+    );
+    expect(draft?.question).toBe("Look at this");
+  });
+
+  it("a file kept before files knew their message finds it, and one that cannot is given up", async () => {
+    const before = (await open(threadId))!.messages.map((m) => m.attachments.length);
+    await asSystem(handle.db, ORG, async (tx) => {
+      await tx.execute(sql`update attachment set message_id = null where thread_id = ${threadId}`);
+      await tx.insert(schema.attachment).values({
+        id: Id.next(),
+        orgId: ORG,
+        threadId,
+        filename: "gone.jpg",
+        contentType: "image/jpeg",
+        storageRef: "provider:attachments/1/gone.jpg",
+        providerRef: "attachments/1/gone.jpg",
+      });
+    });
+    expect((await open(threadId))!.messages.flatMap((m) => m.attachments)).toEqual([]);
+    const listed = vi.spyOn(fake, "listThreads");
+    // nothing new was written, and still everything is read once
+    clock.advance({ hours: 2 });
+    await sync();
+    expect((await open(threadId))!.messages.map((m) => m.attachments.length)).toEqual(before);
+    clock.advance({ minutes: 2 });
+    await sync();
+    expect(listed.mock.calls.map(([q]) => q.updatedSince)).toEqual([undefined, expect.any(String)]);
+    listed.mockRestore();
+  });
+
+  it("is gone with what the guest wrote when their data is erased", async () => {
+    const [m] = (await open(threadId))!.messages;
+    const { id } = m!.attachments[0]!;
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`update message_thread set erased_at = ${clock.now().toString()} where id = ${threadId}`,
+      ),
+    );
+    expect(await repo((r) => r.file(id))).toBeNull();
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(sql`update message_thread set erased_at = null where id = ${threadId}`),
+    );
   });
 });
 

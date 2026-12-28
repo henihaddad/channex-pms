@@ -272,6 +272,8 @@ export interface SampleTurn {
   from: "guest" | "host";
   hoursAgo: number;
   body: string;
+  /** A photo they send along: its link in `files.ts`. */
+  photo?: string;
 }
 export interface SampleConversation {
   /** Which stay it hangs on. */
@@ -302,6 +304,7 @@ export const SAMPLE_CONVERSATIONS: readonly SampleConversation[] = [
         from: "guest",
         hoursAgo: 1.3,
         body: "Sorry to bother you, the hot water stopped working this morning. Could someone take a look?",
+        photo: "sample/boiler/IMG_2047.webp",
       },
     ],
   },

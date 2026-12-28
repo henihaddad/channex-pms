@@ -15,6 +15,7 @@ import {
   type Readiness,
   type RemoteBookingPage,
   type RemoteChannel,
+  type RemoteFile,
   type RemoteListing,
   type RemoteListingCalendar,
   type RemoteListingDetails,
@@ -22,6 +23,7 @@ import {
   type TestResult,
   type ThreadPage,
 } from "@pms/core";
+import { sampleFile } from "./files.js";
 
 /** What every screen says when a sample portfolio is asked to reach a real channel. */
 export const SAMPLE_REFUSAL =
@@ -36,7 +38,8 @@ const refuse = (): Promise<never> =>
  *
  * - what a person says (messages, review replies, that a guest never came) is accepted and goes
  *   nowhere, so the product behaves the way it will with a real guest;
- * - what the outside world would tell us (bookings, threads, reviews, requests) is always empty;
+ * - what the outside world would tell us (bookings, threads, reviews, requests) is always empty,
+ *   and a photo a sample guest "sent" comes from here;
  * - anything that would create or change something at Channex or on a channel is refused.
  */
 export class SampleProvider implements ConnectivityProvider {
@@ -76,6 +79,10 @@ export class SampleProvider implements ConnectivityProvider {
   }
   listThreads(): Promise<ThreadPage> {
     return Promise.resolve({ threads: [] });
+  }
+  downloadAttachment(ref: ProviderRef): Promise<RemoteFile> {
+    const file = sampleFile(ref.id);
+    return file ? Promise.resolve(file) : refuse();
   }
   listReviews(): Promise<ReviewPage> {
     return Promise.resolve({ reviews: [] });

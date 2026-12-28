@@ -571,7 +571,10 @@ of it works.
 - **CXMSG-3** Inbound: `message` webhook triggers a thread pull; a 2-minute poll
   backstops it. Channex lists a message's attachments as relative links, completed
   with the environment's `/api/v1/` base; the link is kept as the provider
-  reference and the file is fetched into our object store from that URL.
+  reference, and the file is read through it when somebody opens it ([09
+  MSG-7](./09-messaging-and-inbox.md#92-conversation-view)). Since November 2025 that
+  address leads on to a temporary one on Channex's CDN: it is followed over https to a
+  public host only, and without our key.
 - **CXMSG-4** Outbound sends are queued with `delivery_state`; failures are retried
   and, if terminal, surfaced in-thread as a failed bubble with a retry button. We
   never show a message as delivered when it was not.

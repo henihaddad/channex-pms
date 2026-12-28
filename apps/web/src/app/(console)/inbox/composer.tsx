@@ -279,7 +279,7 @@ export function Composer(p: Props) {
             onKeyDown={submitOnModEnter}
             rows={p.written ? 7 : 4}
             // as tall as what is written, so a phone still shows the conversation above it
-            className="field-sizing-content max-h-64 min-h-[4.5rem] lg:min-h-28"
+            className="field-sizing-content max-h-64 min-h-[4.5rem] lg:min-h-20"
             // the host came here to send exactly this
             autoFocus={p.written !== null}
             required

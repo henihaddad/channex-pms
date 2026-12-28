@@ -10,6 +10,7 @@ import {
   Id,
   inQuietHours,
   interpolate,
+  lastQuestion,
   medianFirstResponseMinutes,
   pickVariant,
   ruleApplies,
@@ -127,6 +128,7 @@ export async function syncThreads(
       const r = await repo.upsertFromProvider(job.propertyId, t, now, deps.sla);
       newInbound += r.newInbound;
     }
+    if (!updatedSince) await repo.giveUpLooseFiles(job.propertyId);
   });
   if (newInbound > 0)
     deps.log.info({ propertyId: job.propertyId, newInbound }, "messages.sync.inbound");
@@ -871,9 +873,7 @@ export async function suggestThreadReply(
   const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
   const detail = await repo.detail(threadId, nowIso);
   if (!detail) return null;
-  const question = [...detail.messages]
-    .reverse()
-    .find((m) => m.kind === "guest_message" && m.direction === "inbound")?.body;
+  const question = lastQuestion(detail.messages);
   if (!question) return null;
   const guides = await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId);
   // GUIDE-2: the same window the portal uses, so a draft never quotes what the portal hides

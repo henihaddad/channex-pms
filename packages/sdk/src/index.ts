@@ -532,7 +532,10 @@ export interface Conversation {
     at: string;
     from: "guest" | "staff" | "automation" | "system" | "note";
     author: string | null;
+    /** Empty when somebody sent nothing but a file. */
     text: string;
+    /** Photos and documents sent along; `url` is a path of this API and takes the same key. */
+    files?: Array<{ name: string; type: string; url: string }>;
     delivery?: string;
   }>;
 }
