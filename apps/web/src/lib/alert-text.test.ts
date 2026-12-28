@@ -144,6 +144,16 @@ describe("an alert in the reader's words", () => {
     for (const { alertsPage } of Object.values(LANGUAGES))
       for (const type of ALERT_TYPES) expect(alertsPage.types).toHaveProperty(type);
   });
+  it("says of a stay that changed after the statement went out that the next one puts it right", () => {
+    const changed = { ...FACTS["statement_mismatch"], nextMinor: -1_950 };
+    expect(words("statement_mismatch", "en", changed)).toEqual({
+      title: "Casa do Largo, 2026-11: a stay has changed since the owner statement went out",
+      detail:
+        "Statement: €1,200. The same nights are worth €1,180.50 now. The next statement to the owner carries the difference.",
+    });
+    expect(words("statement_mismatch", "fr", changed).title).toContain("a changé depuis");
+    expect(words("statement_mismatch", "ar", changed).detail).toContain("كشف المالك التالي");
+  });
   it("says of a place with one room which nights are free, never 'under 40 %'", () => {
     const one = { ...FACTS["low_occupancy"], count: 3, rooms: 1 };
     expect(words("low_occupancy", "en", one)).toEqual({

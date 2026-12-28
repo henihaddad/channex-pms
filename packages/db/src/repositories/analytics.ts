@@ -648,8 +648,13 @@ export class DrizzleAnalyticsRepository {
     }));
   }
 
-  /** Statement-to-report reconciliation input (spec 11 §11.3): billed nights net of later restatements vs the report's confirmed revenue. */
-  async statementReconciliation(): Promise<
+  /**
+   * Statement-to-report reconciliation input (spec 11 §11.3): billed nights net of later restatements
+   * against the report's confirmed revenue, over the days that the agreement covered. Statements for
+   * periods from `since` on. Where the two differ, `follows` says that the next statement carries all
+   * of the difference.
+   */
+  async statementReconciliation(since: string): Promise<
     Array<{
       statementId: string;
       propertyId: string;
@@ -658,6 +663,7 @@ export class DrizzleAnalyticsRepository {
       currency: string;
       statementMinor: number;
       reportMinor: number;
+      follows: boolean;
     }>
   > {
     const rows = await rawRows<{
@@ -674,11 +680,14 @@ export class DrizzleAnalyticsRepository {
       sql`select st.id, st.property_id, p.title, st.currency, st.period_from::text,
              coalesce((select sum(l.amount_minor) from owner_statement_line l where l.statement_id = st.id and l.kind = 'booking_revenue'), 0) as billed,
              coalesce((select sum(l.amount_minor) from owner_statement_line l join owner_statement st2 on st2.id = l.statement_id where st2.agreement_key = st.agreement_key and st2.state <> 'void' and l.kind = 'adjustment' and l.basis->>'originStatementId' = st.id::text), 0) as restated,
-             coalesce((select sum(f.room_revenue_minor) from fact_room_night f where f.property_id = st.property_id and f.status = 'confirmed' and f.date >= st.period_from and f.date < st.period_to), 0) as report
+             coalesce((select sum(f.room_revenue_minor) from jsonb_array_elements(st.segments) seg join fact_room_night f
+               on f.property_id = st.property_id and f.status = 'confirmed' and f.date >= (seg->>'from')::date and f.date < (seg->>'to')::date), 0) as report
           from owner_statement st join property p on p.id = st.property_id
           join owner_agreement a on a.agreement_key = st.agreement_key and a.version = 1
-          where st.org_id = ${this.orgId} and st.state in ('sent', 'paid') and a.unit_ids is null`,
+          where st.org_id = ${this.orgId} and st.state in ('sent', 'paid') and a.unit_ids is null and st.period_from >= ${since}`,
     );
+    const differ = rows.filter((r) => num(r.billed) + num(r.restated) !== num(r.report));
+    const next = differ.length ? await this.nextStatements(differ.map((r) => r.id)) : [];
     return rows.map((r) => ({
       statementId: r.id,
       propertyId: r.property_id,
@@ -687,7 +696,38 @@ export class DrizzleAnalyticsRepository {
       currency: r.currency,
       statementMinor: num(r.billed) + num(r.restated),
       reportMinor: num(r.report),
+      follows: next.some(
+        (n) => n.id === r.id && n.more && num(r.billed) + num(n.restated) === num(r.report),
+      ),
     }));
+  }
+
+  /**
+   * What will have been put right on a statement when the next one of its agreement has gone out, and
+   * whether one will come. The rule is the one of `restatementAdjustments`: every night that was billed
+   * is put right once, and a draft is written anew until somebody approves it.
+   */
+  private nextStatements(
+    ids: readonly string[],
+  ): Promise<Array<{ id: string; restated: number; more: boolean }>> {
+    return rawRows(
+      this.tx,
+      sql`select st.id, coalesce(sum(coalesce(done.amount_minor, today.amount_minor - n.amount_minor)), 0) as restated,
+             exists (select 1 from owner_agreement v where v.agreement_key = st.agreement_key and (v.effective_to is null or v.effective_to > st.period_to)) as more
+          from owner_statement st
+          left join owner_statement_night n on n.statement_id = st.id
+          left join lateral (
+            select coalesce(sum(d.amount_minor), 0) as amount_minor from booking b
+              join booking_room br on br.booking_id = b.id
+              join booking_room_day d on d.booking_room_id = br.id and d.date = n.date and d.status = 'confirmed' and d.property_id = st.property_id
+            where b.id = n.booking_id and b.status <> 'cancelled') today on true
+          left join lateral (
+            select l.amount_minor from owner_statement_line l join owner_statement later on later.id = l.statement_id
+            where later.agreement_key = st.agreement_key and later.state not in ('draft', 'void')
+              and l.adjustment_id = concat_ws(':', 'restate', st.id, n.room_key, n.date) limit 1) done on true
+          where st.org_id = ${this.orgId} and st.id = any(${uuids(ids)})
+          group by st.id`,
+    );
   }
 
   // ---- alerts -------------------------------------------------------------------------------------------

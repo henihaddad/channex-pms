@@ -358,6 +358,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A guest who changes a stay after the owner's statement went out is news, not an alarm** (persona:
+  finance). The daily check of owner statements against the revenue report raised a critical alert
+  for every difference, also for the ordinary one that the next statement puts right by itself. That
+  one is information now, and the owner statement register says "On the next statement". The check
+  also compares the days that the agreement covered, so an agreement that begins in the middle of a
+  month no longer looks wrong for the days before it (spec 11 §11.7).
 - The figures behind the reports keep up during the day (personas: the owner-operator, the revenue
   manager; spec 11 §11.5). A booking of this morning was in them the next day; it is there within a
   quarter of an hour now, and so are a no-show, an extra on the bill and a room that is closed. Stays

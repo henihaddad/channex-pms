@@ -425,6 +425,11 @@ export function reviewScoreDrop(i: {
   };
 }
 
+/**
+ * An owner statement and the revenue report must agree (spec 11 §11.3). They stop agreeing in the most
+ * ordinary way when a stay changes after its statement went out: the next statement puts that right
+ * (17 STMT-4), so it is a piece of news. Anything else is wrong, and may cost an owner money.
+ */
 export function statementMismatch(i: {
   statementId: string;
   propertyId: string;
@@ -432,6 +437,8 @@ export function statementMismatch(i: {
   period: string;
   statementMinor: number;
   reportMinor: number;
+  /** The next statement carries the whole difference. */
+  follows: boolean;
   currency?: string;
 }): AlertCandidate | null {
   if (i.statementMinor === i.reportMinor) return null;
@@ -439,10 +446,11 @@ export function statementMismatch(i: {
     type: "statement_mismatch",
     propertyId: i.propertyId,
     key: i.statementId,
-    severity: "critical",
+    severity: i.follows ? "info" : "critical",
     title: `${i.propertyTitle} ${i.period}: statement revenue ${String(i.statementMinor)} ≠ report ${String(i.reportMinor)}`,
-    detail:
-      "The sum of statement booking-revenue lines must equal the revenue report on the same basis (spec 11 §11.3).",
+    detail: i.follows
+      ? "A stay changed after the statement went out. The next statement to the owner carries the difference."
+      : "The sum of statement booking-revenue lines must equal the revenue report on the same basis (spec 11 §11.3).",
     link: `/owners/statements/${i.statementId}`,
     params: {
       place: i.propertyTitle,
@@ -450,6 +458,7 @@ export function statementMismatch(i: {
       statementMinor: i.statementMinor,
       reportMinor: i.reportMinor,
       ...(i.currency ? { currency: i.currency } : {}),
+      ...(i.follows ? { nextMinor: i.reportMinor - i.statementMinor } : {}),
     },
   };
 }

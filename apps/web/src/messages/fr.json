@@ -3739,6 +3739,7 @@
       "not_applicable": "—",
       "yes": "Oui",
       "no": "Non",
+      "next_statement": "Au prochain relevé",
       "overall": "Ensemble",
       "property": "Hébergement",
       "channel": "Canal",
@@ -3866,7 +3867,9 @@
       },
       "statement_mismatch": {
         "title": "{place}, {period} : le relevé ne correspond pas au rapport de revenus",
-        "detail": "Relevé {statement}, rapport {report}."
+        "detail": "Relevé {statement}, rapport {report}.",
+        "changed": "{place}, {period} : un séjour a changé depuis l'envoi du relevé au propriétaire",
+        "changedDetail": "Relevé : {statement}. Les mêmes nuits valent maintenant {report}. Le prochain relevé du propriétaire reprendra la différence."
       },
       "price_tips": {
         "title": "{place} : {count, plural, one {# conseil de prix} other {# conseils de prix}}",

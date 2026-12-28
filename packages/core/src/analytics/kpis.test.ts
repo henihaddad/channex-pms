@@ -225,8 +225,27 @@ describe("KPI dictionary as code", () => {
         period: "2026-04",
         statementMinor: 100,
         reportMinor: 100,
+        follows: false,
       }),
     ).toBeNull();
+    const differ = {
+      statementId: "s",
+      propertyId: "p",
+      propertyTitle: "P",
+      period: "2026-04",
+      statementMinor: 12050,
+      reportMinor: 100,
+      currency: "EUR",
+    };
+    const facts = { statementMinor: 12050, reportMinor: 100, currency: "EUR" };
+    const wrong = statementMismatch({ ...differ, follows: false });
+    expect(wrong).toMatchObject({ severity: "critical", params: facts });
+    expect(wrong?.params).not.toHaveProperty("nextMinor");
+    // a stay that changed after the statement went out is put right by the next one
+    expect(statementMismatch({ ...differ, follows: true })).toMatchObject({
+      severity: "info",
+      params: { ...facts, nextMinor: -11950 },
+    });
     expect(
       noisyTypes([
         { type: "low_occupancy", raised: 20, actioned: 1 },

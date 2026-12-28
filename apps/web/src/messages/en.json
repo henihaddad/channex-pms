@@ -3739,6 +3739,7 @@
       "not_applicable": "—",
       "yes": "Yes",
       "no": "No",
+      "next_statement": "On the next statement",
       "overall": "All together",
       "property": "Property",
       "channel": "Channel",
@@ -3866,7 +3867,9 @@
       },
       "statement_mismatch": {
         "title": "{place}, {period}: the statement does not match the revenue report",
-        "detail": "Statement {statement}, report {report}."
+        "detail": "Statement {statement}, report {report}.",
+        "changed": "{place}, {period}: a stay has changed since the owner statement went out",
+        "changedDetail": "Statement: {statement}. The same nights are worth {report} now. The next statement to the owner carries the difference."
       },
       "price_tips": {
         "title": "{place}: {count, plural, one {# price tip} other {# price tips}}",

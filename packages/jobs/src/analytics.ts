@@ -73,6 +73,8 @@ export async function rollup(
 const WINDOW = { pastDays: 45, futureDays: 400 };
 /** Reports look back three years, so nothing older is worked out. */
 const HISTORY_DAYS = 1_100;
+/** An owner statement is held against the figures for a little more than a year. */
+const STATEMENT_DAYS = 400;
 /** Where a day begins first: a day that has begun there has begun, or is about to, at every place. */
 const FIRST_CLOCK = "Pacific/Kiritimati";
 
@@ -262,7 +264,7 @@ export async function computeAlerts(
       const c = reviewScoreDrop(r);
       if (c) candidates.push(c);
     }
-    for (const r of await repo.statementReconciliation()) {
+    for (const r of await repo.statementReconciliation(shiftDate(today, -STATEMENT_DAYS))) {
       const c = statementMismatch(r);
       if (c) candidates.push(c);
     }
@@ -303,20 +305,24 @@ export async function computeAlertsForAll(
   return out;
 }
 
-/** The statement-to-report reconciliation job (spec 11 §11.3): mismatches become critical alerts. */
+/**
+ * The statement-to-report reconciliation job (spec 11 §11.3): a mismatch becomes a critical alert, a
+ * stay that `changed` after its statement went out a piece of news.
+ */
 export async function reconcileStatements(
   deps: AnalyticsDeps,
   orgId: string,
-): Promise<{ checked: number; mismatches: number }> {
+): Promise<{ checked: number; mismatches: number; changed: number }> {
   const today = deps.clock.today("UTC").toString();
   return asSystem(deps.db, orgId, async (tx) => {
     const repo = repoFor(tx, orgId);
-    const rows = await repo.statementReconciliation();
-    const bad = rows
+    const rows = await repo.statementReconciliation(shiftDate(today, -STATEMENT_DAYS));
+    const differ = rows
       .map((r) => statementMismatch(r))
       .filter((c): c is AlertCandidate => c !== null);
-    await repo.raise(bad, today);
-    return { checked: rows.length, mismatches: bad.length };
+    await repo.raise(differ, today);
+    const mismatches = differ.filter((c) => c.severity === "critical").length;
+    return { checked: rows.length, mismatches, changed: differ.length - mismatches };
   });
 }
 
@@ -510,6 +516,7 @@ export interface ReportResult {
 const WORDS: Record<string, string> = {
   needs_a_year: "n/a (needs a year of snapshots)",
   not_applicable: "n/a",
+  next_statement: "next statement",
   no: "NO",
 };
 
@@ -919,7 +926,7 @@ export async function runReport(
       };
     }
     case "owner_statement_register": {
-      const rec = await repo.statementReconciliation();
+      const rec = await repo.statementReconciliation(f.from);
       const rows = await rawRows<{
         id: string;
         owner: string;
@@ -948,6 +955,13 @@ export async function runReport(
         ],
         rows: rows.map((r) => {
           const x = rec.find((y) => y.statementId === r.id);
+          const agree = !x
+            ? "not_applicable"
+            : x.statementMinor === x.reportMinor
+              ? "yes"
+              : x.follows
+                ? "next_statement"
+                : "no";
           return [
             { on: r.period.slice(0, 7) },
             r.owner,
@@ -956,7 +970,7 @@ export async function runReport(
             money(Number(r.net), r.currency),
             x ? money(x.statementMinor, r.currency) : null,
             x ? money(x.reportMinor, r.currency) : null,
-            { word: x ? (x.statementMinor === x.reportMinor ? "yes" : "no") : "not_applicable" },
+            { word: agree },
           ];
         }),
       };

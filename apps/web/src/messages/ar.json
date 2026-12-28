@@ -3739,6 +3739,7 @@
       "not_applicable": "—",
       "yes": "نعم",
       "no": "لا",
+      "next_statement": "في الكشف التالي",
       "overall": "الكل معًا",
       "property": "العقار",
       "channel": "القناة",
@@ -3866,7 +3867,9 @@
       },
       "statement_mismatch": {
         "title": "{place}، {period}: الكشف لا يطابق تقرير الإيرادات",
-        "detail": "الكشف {statement}، التقرير {report}."
+        "detail": "الكشف {statement}، التقرير {report}.",
+        "changed": "{place}، {period}: تغيّرت إقامة بعد إرسال كشف المالك",
+        "changedDetail": "الكشف: {statement}. قيمة الليالي نفسها الآن: {report}. سيتضمن كشف المالك التالي الفرق."
       },
       "price_tips": {
         "title": "{place}: {count, plural, zero {لا اقتراحات أسعار} one {اقتراح سعر واحد} two {اقتراحا سعر} few {# اقتراحات أسعار} many {# اقتراح سعر} other {# اقتراح سعر}}",

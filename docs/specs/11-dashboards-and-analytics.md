@@ -173,8 +173,8 @@ history · unmapped booking history · staff activity & audit extract.
 payments by method · commission reconciliation · OTA payout reconciliation · aged
 balances · invoice register · **owner statement register with statement-to-report
 reconciliation** (the sum of statement lines for a period must equal the revenue
-report for the same basis — asserted by a scheduled job, alerting on mismatch) ·
-owner profitability per agreement.
+report for the same basis, over the days the agreement covered — asserted by a
+scheduled job, alerting on mismatch) · owner profitability per agreement.
 
 **Guest** — guest history & repeat rate · nationality/language mix ·
 message response performance · review scores and trends · NPS (if collected).
@@ -366,8 +366,12 @@ expense and payout that needs them, and every guest who still owes.
   nobody has also reaches people on their devices (09 §9.11). The nightly figures are made at 02:50
   (`rollups.nightly`), scheduled reports leave from 06:00.
 - **Reconciliation.** `statements.reconcile` (daily) compares each sent statement's booking-revenue
-  lines net of later restatements with the confirmed room revenue of the same property and period;
-  a mismatch is a critical alert and shows on the owner statement register. Unit-scoped
+  lines net of later restatements with the confirmed room revenue of the same property over the days
+  that the agreement covered. When a stay on it has changed since and the next statement carries all of
+  the difference ([17 STMT-4](./17-owner-management.md#172-statement-generation)), this is a piece of
+  news, and the owner statement register says "next statement". Any other difference is a critical
+  alert: a stay that came in late is on no statement, a night is put right once, and an agreement that
+  has ended has no next statement. Statements of the last 400 days are looked at; unit-scoped
   agreements are skipped.
 - **BI extension point.** Migration 0015 creates the read-only `reporting` schema
   (`daily_kpi`, `room_night`, `booking` views) for Metabase or Superset.

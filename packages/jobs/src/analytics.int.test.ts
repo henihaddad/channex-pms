@@ -529,7 +529,7 @@ describe("KPI engine over the rollups", () => {
       st!.id,
     );
     const r1 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
-    expect(r1).toEqual({ checked: 1, mismatches: 0 });
+    expect(r1).toEqual({ checked: 1, mismatches: 0, changed: 0 });
     const register = await asSystem(handle.db, ORG, (tx) =>
       runReport(tx, ORG, crypto, "owner_statement_register", {
         from: "2026-06-01",
@@ -537,7 +537,7 @@ describe("KPI engine over the rollups", () => {
       }),
     );
     expect(register.rows[0]!.at(-1)).toEqual({ word: "yes" });
-    // a booking that lands after the statement was sent (not billed yet) breaks the reconciliation until the next statement restates it
+    // a booking that lands after the statement was sent is on none: only nights that were billed are put right later
     fake.emitBooking({
       propertyId: props[0]!.id,
       roomTypeId: props[0]!.roomTypeId,
@@ -549,7 +549,7 @@ describe("KPI engine over the rollups", () => {
     await ingest(props[0]!.id);
     await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
     const r2 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
-    expect(r2.mismatches).toBe(1);
+    expect(r2).toEqual({ checked: 1, mismatches: 1, changed: 0 });
     const alerts = await repo((x) => x.alerts("open"));
     expect(alerts.some((a) => a.type === "statement_mismatch" && a.severity === "critical")).toBe(
       true,

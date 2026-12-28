@@ -8,6 +8,7 @@ import {
   BookingRepositoryPerCall,
   DrizzleAnalyticsRepository,
   DrizzleOperationsRepository,
+  DrizzleOwnerRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   rawRows,
@@ -17,10 +18,17 @@ import {
   type DbHandle,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
-import { freshRollups, nightlyRollups, type AnalyticsDeps } from "./analytics.js";
+import {
+  freshRollups,
+  nightlyRollups,
+  reconcileStatements,
+  runReport,
+  type AnalyticsDeps,
+} from "./analytics.js";
 import { recomputeAvailability } from "./availability.js";
 import { combineListings } from "./combine.js";
 import { moveStay } from "./moves.js";
+import { generateStatement, sendStatement } from "./owners.js";
 
 /**
  * The figures behind every report keep up by themselves (spec 11 §11.5): during the day the places
@@ -379,5 +387,111 @@ describe("figures that keep up by themselves", () => {
       "2026-12-20",
       "2026-12-21",
     ]);
+  });
+});
+
+describe("an owner statement and the figures", () => {
+  it("a stay that changes after the statement went out is news while the next one puts it right", async () => {
+    const STAFF = Id.next();
+    const owners = <T>(fn: (r: DrizzleOwnerRepository) => Promise<T>) =>
+      run((tx) => fn(new DrizzleOwnerRepository(tx, ORG, crypto)));
+    const paying = {
+      ...deps,
+      payouts: {
+        kind: "fake" as const,
+        createTransfer: async () => ({ providerRef: "", state: "paid" as const }),
+        getTransfer: async () => ({ providerRef: "", state: "paid" as const }),
+      },
+    };
+    const { id: ownerId } = await owners((r) =>
+      r.createOwner({
+        type: "individual",
+        name: "Ana Owner",
+        email: "ana@example.com",
+        phone: null,
+        address: {},
+        taxId: null,
+        locale: "en",
+        notes: null,
+      }),
+    );
+    const { agreementKey } = await owners((r) =>
+      r.saveAgreement({
+        ownerId,
+        propertyId: studio.id,
+        unitIds: null,
+        model: { kind: "commission_pct", rateBps: 2000 },
+        commissionBasis: "gross",
+        deductibles: {},
+        cleaningFees: { kind: "kept" },
+        ownerStays: { kind: "free" },
+        ownerStayAllowanceNights: null,
+        payout: { frequency: "monthly", dayOfMonth: 1, minimumMinor: 0, holdBackBps: 0 },
+        vat: { onFee: false, rateBps: 0 },
+        currency: "EUR",
+        effectiveFrom: "2026-11-16",
+        effectiveTo: null,
+        createdBy: STAFF,
+      }),
+    );
+    const draft = async (from: string, to: string) =>
+      (await generateStatement(paying, ORG, agreementKey, { from, to }))!.id;
+    const december = () => draft("2026-12-01", "2027-01-01");
+    const send = async (id: string) => {
+      await owners((r) => r.approve(id, STAFF));
+      await sendStatement(paying, ORG, id);
+    };
+    const check = () => reconcileStatements(deps, ORG);
+    const told = async () => {
+      const alerts = await run((tx) => new DrizzleAnalyticsRepository(tx, ORG).alerts("open"));
+      const register = await run((tx) =>
+        runReport(tx, ORG, crypto, "owner_statement_register", {
+          from: "2026-11-01",
+          to: "2026-12-01",
+        }),
+      );
+      const about = alerts.filter((a) => a.type === "statement_mismatch");
+      return [about.map((a) => [a.severity, a.params?.["nextMinor"]]), register.rows[0]!.at(-1)];
+    };
+
+    // the first of them was there before the owner's agreement, so it is on no statement
+    await stay(studio, "2026-11-10", "2026-11-12");
+    const kept = await stay(studio, "2026-11-20", "2026-11-23");
+    const leaves = async (departureDate: string) => {
+      const days: Record<string, number> = {};
+      for (let d = "2026-11-20"; d < departureDate; d = shiftDate(d, 1)) days[d] = 10_000;
+      fake.modifyBooking(kept, { departureDate, days });
+      await arrive(studio);
+      await nightlyRollups(deps, ORG);
+    };
+    await nightlyRollups(deps, ORG);
+    await send(await draft("2026-11-01", "2026-12-01"));
+    expect(await check()).toEqual({ checked: 1, mismatches: 0, changed: 0 });
+    expect(await told()).toEqual([[], { word: "yes" }]);
+
+    await leaves("2026-11-22");
+    expect(await check()).toEqual({ checked: 1, mismatches: 0, changed: 1 });
+    expect(await told()).toEqual([[["info", -10_000]], { word: "next_statement" }]);
+    // without another statement to come nobody would put it right
+    const ends = (day: string | null) =>
+      query(
+        sql`update owner_agreement set effective_to = ${day} where agreement_key = ${agreementKey}`,
+      );
+    await ends("2026-12-01");
+    expect(await check()).toEqual({ checked: 1, mismatches: 1, changed: 0 });
+    expect(await told()).toEqual([[["critical", undefined]], { word: "no" }]);
+    await ends(null);
+
+    // a draft carries it, and is written anew when the stay changes once more
+    const next = await december();
+    expect(await check()).toEqual({ checked: 1, mismatches: 0, changed: 0 });
+    await leaves("2026-11-21");
+    expect(await check()).toEqual({ checked: 1, mismatches: 0, changed: 1 });
+    expect(await december()).toBe(next);
+    expect(await check()).toEqual({ checked: 1, mismatches: 0, changed: 0 });
+    await send(next);
+    // a night is put right once: one that comes back after that is an alarm
+    await leaves("2026-11-22");
+    expect(await check()).toEqual({ checked: 2, mismatches: 1, changed: 0 });
   });
 });

@@ -46,6 +46,7 @@ export function alertText(
     const currency = String(p["currency"] ?? "");
     values["statement"] = money(n("statementMinor"), currency, locale);
     values["report"] = money(n("reportMinor"), currency, locale);
+    if (p["nextMinor"] !== undefined) [title, detail] = ["changed", "changedDetail"];
   }
   // what of it could be read: often that is no more than that there is one
   if (a.type === "booking_not_taken") {
