@@ -87,6 +87,22 @@ export class Money {
     return Money.of(sign ? -minor : minor, currency);
   }
 
+  /**
+   * A decimal string of somebody else's system, which may carry more places than the currency has
+   * ("12000.00" yen, "33.3333" euros): the nearest minor unit, half a unit away from zero. What a
+   * person types goes through `parse`, which refuses what it would have to round.
+   */
+  static nearest(text: string, currency: string): Money {
+    const m = /^(-)?(\d+)(?:\.(\d+))?$/.exec(text.trim());
+    if (!m) throw new TypeError(`Cannot parse money: "${text}"`);
+    const [, sign, whole = "0", frac = ""] = m;
+    const exp = Money.exponent(currency);
+    const up = (frac[exp] ?? "0") >= "5" ? 1 : 0;
+    const minor =
+      Number(whole) * 10 ** exp + Number(frac.slice(0, exp).padEnd(exp, "0") || "0") + up;
+    return Money.of(sign && minor !== 0 ? -minor : minor, currency);
+  }
+
   isZero(): boolean {
     return this.minor === 0;
   }

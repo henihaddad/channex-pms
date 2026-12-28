@@ -8,6 +8,7 @@ import {
   hasCheckInLink,
   Id,
   matchesView,
+  Money,
   normaliseSections,
   providerCode,
   slaState,
@@ -1567,7 +1568,7 @@ export class DrizzleMessagingRepository {
     const nights = Math.round(
       (Date.parse(b.departure_date) - Date.parse(b.arrival_date)) / 86_400_000,
     );
-    const money = (minor: number) => `${(minor / 100).toFixed(2)} ${b.currency}`;
+    const money = (minor: number) => Money.of(minor, b.currency).toString();
     // what we owe the guest is not a balance to pay
     const dueMinor = Math.max(0, Number(b.due_minor));
     const access = b.unit_access ?? {};

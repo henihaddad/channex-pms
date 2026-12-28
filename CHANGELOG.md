@@ -89,6 +89,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Prices in currencies without cents or with three places (persona: the owner-operator in Japan or Tunisia,
+  spec 02 and 05 BK-9). Adding a listing by hand, from a file or from Airbnb, a price plan that adds a fixed
+  amount and the amounts in automatic messages all counted in hundredths: 250 dinars became 25, and 18,000 yen
+  1,800,000. Every amount is read in its currency's own places now, a price that cannot be read says so on the
+  form instead of becoming 0, and a booking with more places than its currency has is no longer refused.
+
 - The figures behind the reports, the alerts, the reports by e-mail and the check of owner statements against
   the revenue report run by themselves (personas: the owner-operator, the revenue manager and finance, spec 02
   and 11 §11.5). The worker knew how, and its timetable listed none of the four: figures were only as new as the

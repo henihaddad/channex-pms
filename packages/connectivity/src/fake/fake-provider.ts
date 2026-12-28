@@ -181,6 +181,10 @@ export interface BookingSpec {
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
+  /** What the channel says besides the price of the nights, in minor units. */
+  taxes?: BookingRevisionPayload["taxes"];
+  services?: BookingRevisionPayload["services"];
+  otaCommission?: number;
 }
 
 /**
@@ -748,7 +752,7 @@ export class FakeProvider implements ConnectivityProvider {
       days.push({
         date: iso,
         available: iso.slice(8, 10) !== "15",
-        price: weekend ? base + 20 : base,
+        priceMinor: (weekend ? base + 20 : base) * 100,
         minNights: 2,
         maxNights: 30,
         closedToArrival: false,
@@ -824,8 +828,9 @@ export class FakeProvider implements ConnectivityProvider {
           surname: bookingId.slice(-4),
           email: `guest-${bookingId.slice(-6)}@example.com`,
         },
-        services: [],
-        taxes: [],
+        services: spec.services ?? [],
+        taxes: spec.taxes ?? [],
+        ...(spec.otaCommission === undefined ? {} : { otaCommission: spec.otaCommission }),
         raw: { fake: true },
       },
       "booking_new",

@@ -6,8 +6,11 @@ import {
   averageDailyRateMinor,
   guideCompleteness,
   Id,
+  Money,
   normaliseSections,
   occupancyBps,
+  parseMinor,
+  parsePercentBps,
   propertyAttention,
   sectionWritten,
   type GuideSection,
@@ -38,6 +41,7 @@ import {
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { propertyCurrency } from "@/server/owners";
 
 /** The plan of a home that smart pricing works on, or its first one while it is switched off. */
 function smartAt(
@@ -204,7 +208,7 @@ const derivedSchema = z.object({
   title: z.string().min(1),
   kind: z.enum(["percent", "amount"]),
   direction: z.enum(["increase", "decrease"]),
-  value: z.coerce.number().min(0),
+  value: z.string().trim().min(1).max(20),
 });
 
 /** Derived rate plan (spec 06 §6.1, INV-6): seeded from the parent for the whole horizon, then follows every parent edit. */
@@ -219,18 +223,20 @@ export const addDerivedPlanAction = withPermission<[FormData], void>(
     const p = derivedSchema.safeParse(Object.fromEntries(fd.entries()));
     if (!p.success)
       throw new HttpProblem(422, "invalid", p.error.issues.map((i) => i.message).join("; "));
+    // typed as a percentage or an amount in the property's currency; kept in basis points or minor units
+    const value =
+      p.data.kind === "percent"
+        ? parsePercentBps(p.data.value)
+        : parseMinor(p.data.value, Money.exponent(await propertyCurrency(ctx, p.data.propertyId)));
+    if (value === null)
+      throw new HttpProblem(422, "invalid", "The percentage or amount is unreadable");
     try {
       await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).addDerivedRatePlan({
         id: Id.next(),
         propertyId: p.data.propertyId,
         parentRatePlanId: p.data.parentRatePlanId,
         title: p.data.title,
-        // typed as a percentage or an amount in the property's currency; stored in basis points or minor units
-        option: {
-          kind: p.data.kind,
-          direction: p.data.direction,
-          value: Math.round(p.data.value * 100),
-        },
+        option: { kind: p.data.kind, direction: p.data.direction, value },
       });
     } catch (e) {
       if (e instanceof RangeError) throw new HttpProblem(422, "derivation", e.message);

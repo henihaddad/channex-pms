@@ -802,10 +802,10 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
       meta,
     );
     expect(cal.currency).toBe("EUR");
-    expect(cal.days.map((d) => [d.date, d.available, d.price, d.minNights])).toEqual([
-      ["2026-10-01", true, 140, 2],
-      ["2026-10-02", false, 140, 2],
-      ["2026-10-03", true, 160, 2],
+    expect(cal.days.map((d) => [d.date, d.available, d.priceMinor, d.minNights])).toEqual([
+      ["2026-10-01", true, 14000, 2],
+      ["2026-10-02", false, 14000, 2],
+      ["2026-10-03", true, 16000, 2],
     ]);
     await p.removeMapping({ id: CHANNEL }, "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e", meta);
     expect(http.calls[5]).toMatchObject({

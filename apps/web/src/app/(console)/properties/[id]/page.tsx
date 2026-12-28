@@ -903,7 +903,7 @@ function RoomsAndPlans({
                 name="value"
                 type="number"
                 min={0}
-                step="0.01"
+                step="any"
                 defaultValue={10}
                 aria-label={t("value")}
               />

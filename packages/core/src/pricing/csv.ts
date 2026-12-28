@@ -52,22 +52,25 @@ export function splitCsvLine(line: string): string[] {
 
 /**
  * Money as minor units, from whatever the export wrote: `120`, `120.50`, `"1,200.00"`,
- * `€120,50`. Floats are banned for money (rule 4), so the decimal part is read as digits
- * and never multiplied.
+ * `€120,50`, and `250.000` in a currency of three decimals. Floats are banned for money
+ * (rule 4), so the decimal part is read as digits and never multiplied.
  */
 export function parseMinor(raw: string, minorDigits = 2): number | null {
   const cleaned = raw.replace(/[^\d.,-]/g, "").trim();
   if (cleaned === "" || cleaned === "-") return null;
   const negative = cleaned.startsWith("-");
   const digitsOnly = cleaned.replace(/^-/, "");
-  // the last separator with 1–2 trailing digits is the decimal point; others are thousands
-  const m = /^(.*?)([.,])(\d{1,2})$/.exec(digitsOnly);
-  const wholeRaw = m ? m[1]! : digitsOnly;
+  // the last separator with 1–2 trailing digits is the decimal point, with three where the
+  // currency has three (dinars); others are thousands
+  const mark = Math.max(digitsOnly.lastIndexOf("."), digitsOnly.lastIndexOf(","));
+  const places = mark < 0 ? 0 : digitsOnly.length - mark - 1;
+  const decimals = places >= 1 && places <= Math.max(2, minorDigits);
+  const wholeRaw = decimals ? digitsOnly.slice(0, mark) : digitsOnly;
   // A separator left of the decimals can only be a thousands group of exactly three
   // digits, so "1.005" is the European 1 005 while "1.0056" and "12.34.56" are not prices.
   if (/[.,]/.test(wholeRaw) && !/^\d{1,3}([.,]\d{3})+$/.test(wholeRaw)) return null;
   const whole = wholeRaw.replace(/[.,]/g, "");
-  const frac = m ? m[3]! : "";
+  const frac = decimals ? digitsOnly.slice(mark + 1) : "";
   if (whole === "" && frac === "") return null;
   if (!/^\d*$/.test(whole)) return null;
   const scaled = `${whole || "0"}${frac.padEnd(minorDigits, "0").slice(0, minorDigits)}`;

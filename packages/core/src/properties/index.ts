@@ -2,6 +2,7 @@ export type * from "./types.js";
 export type { PropertyRepository } from "./ports.js";
 export {
   createProperty,
+  startingRate,
   fromTemplate,
   cloneInput,
   fromCsvRow,

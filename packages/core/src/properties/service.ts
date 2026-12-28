@@ -1,7 +1,9 @@
 import type { Clock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
+import { Money } from "../shared/money.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
 import { DEFAULT_HORIZON_DAYS, seedHorizon } from "../inventory/horizon.js";
+import { parseMinor } from "../pricing/csv.js";
 import type { PropertyRepository } from "./ports.js";
 import type {
   PropertyInput,
@@ -35,6 +37,13 @@ export interface CreatedProperty {
  * invisible in the UI; multi_unit and hotel get what the wizard specified.
  * Rate plans are seeded for the horizon so the calendar is never empty.
  */
+/**
+ * What a night costs until somebody says so: 100 of a currency with cents or millimes, 10,000 of one
+ * without. It is there to be changed, and no trifle in any currency until it is.
+ */
+export const startingRate = (currency: string): number =>
+  10 ** Math.max(4, Money.exponent(currency) + 2);
+
 /** A single rental sleeps 1–50 guests; anything else (or nothing) falls back to two. */
 function singleUnitSleeps(sleeps: number | undefined): number {
   return sleeps !== undefined && Number.isInteger(sleeps) && sleeps >= 1 && sleeps <= 50
@@ -131,7 +140,7 @@ export async function createProperty(
   const today = deps.clock.today(input.timezone);
   const planSpecs = input.ratePlans?.length
     ? input.ratePlans
-    : [{ title: "Standard", baseRateMinor: 10000, minStay: 1 }];
+    : [{ title: "Standard", baseRateMinor: startingRate(input.currency), minStay: 1 }];
   for (const spec of planSpecs) {
     const rt = spec.roomTypeTitle
       ? roomTypes.find((r) => r.title === spec.roomTypeTitle)
@@ -199,13 +208,15 @@ export function fromCsvRow(
   const kind = (row.kind?.trim() || "single_unit") as PropertyInput["kind"];
   if (!["single_unit", "multi_unit", "hotel"].includes(kind))
     return err(new DomainError("import.kind", `unknown kind ${kind}`));
-  const rate = row.base_rate ? Math.round(Number(row.base_rate) * 100) : 10000;
-  if (!Number.isFinite(rate) || rate < 0)
-    return err(new DomainError("import.base_rate", `invalid base_rate ${row.base_rate ?? ""}`));
+  const currency = (row.currency?.trim() || defaults.currency).toUpperCase();
+  const typed = row.base_rate?.trim() ?? "";
+  const rate = typed ? parseMinor(typed, Money.exponent(currency)) : startingRate(currency);
+  if (rate === null || rate <= 0)
+    return err(new DomainError("import.base_rate", `invalid base_rate ${typed}`));
   return ok({
     title,
     kind,
-    currency: (row.currency?.trim() || defaults.currency).toUpperCase(),
+    currency,
     timezone: row.timezone?.trim() || defaults.timezone,
     address: { city: row.city ?? "", country: row.country ?? "" },
     ratePlans: [

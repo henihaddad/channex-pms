@@ -10,6 +10,7 @@ import {
   LocalDate,
   nameSimilarity,
   normaliseAmenities,
+  startingRate,
   withoutMarkup,
   type ImportNight,
   type ImportPreview,
@@ -66,7 +67,7 @@ async function airbnbChannel(ctx: ActorCtx, connectionId: string) {
   return { channelId: conn.channexChannelId, mapped };
 }
 
-/** Airbnb's listing as the preview compares it, prices turned into minor units once, here. */
+/** Airbnb's listing as the preview compares it. */
 async function readListing(ctx: ActorCtx, channelId: string, listingId: string, today: LocalDate) {
   const c = await container();
   const details = await c.provider.getChannelListingDetails(
@@ -80,7 +81,6 @@ async function readListing(ctx: ActorCtx, channelId: string, listingId: string, 
     { from: today.toString(), to: today.plusDays(HORIZON_DAYS).toString() },
     meta(ctx, `airbnb.calendar:${listingId}`),
   );
-  const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
   const snapshot: ListingSnapshot = {
     title: details.title,
     ...(details.city ? { city: details.city } : {}),
@@ -90,11 +90,11 @@ async function readListing(ctx: ActorCtx, channelId: string, listingId: string, 
     ...(details.summary ? { summary: details.summary } : {}),
     amenities: details.amenities,
     photos: details.photos,
-    currency,
+    currency: calendar.currency,
     nights: calendar.days.map((d) => ({
       date: d.date,
       available: d.available,
-      priceMinor: d.price === null ? null : Math.round(d.price * 100),
+      priceMinor: d.priceMinor,
       ...(d.minNights !== undefined ? { minNights: d.minNights } : {}),
     })),
   };
@@ -327,7 +327,9 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
             {
               title: "Standard",
               baseRateMinor:
-                apply.has("prices") && prices?.kind === "prices" ? prices.medianMinor : 10000,
+                apply.has("prices") && prices?.kind === "prices"
+                  ? prices.medianMinor
+                  : startingRate(snapshot.currency),
               minStay: apply.has("minStay") && minStay?.kind === "nights" ? minStay.value : 1,
             },
           ],

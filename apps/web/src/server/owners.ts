@@ -112,9 +112,6 @@ export async function notifyManager(
   });
 }
 
-export const money = (minor: number, currency: string): string =>
-  `${(minor / 100).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
-
 /** Test hooks and the drain: run a queued payout now. */
 export async function runPayoutNow(orgId: string, payoutId: string): Promise<void> {
   const c = await container();

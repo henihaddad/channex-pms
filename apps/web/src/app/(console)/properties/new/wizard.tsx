@@ -2,8 +2,20 @@
 
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
+import { startingRate } from "@pms/core";
+import { parsePrice, priceInput } from "@/components/calendar-price";
 import { createPropertyAction, saveTemplateAction } from "../properties.actions";
-import { Alert, Button, Card, Field, Input, Label, LinkButton, Select } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  FieldError,
+  Input,
+  Label,
+  LinkButton,
+  Select,
+} from "@/components/ui";
 
 type Kind = "single_unit" | "multi_unit" | "hotel";
 type Room = { title: string; units: number; sleeps: number; price: string; minStay: number };
@@ -30,6 +42,7 @@ export interface WizardLabels {
   sleeps: string;
   baseRate: string;
   baseRateHint: string;
+  priceWrong: string;
   minStay: string;
   addRoomType: string;
   remove: string;
@@ -146,8 +159,8 @@ const TIMEZONES = [
   "Africa/Johannesburg",
 ];
 
-/** A price typed in the property's currency ("110", "110.50", "110,50") as integer minor units. */
-const toMinor = (price: string) => Math.round((Number(price.replace(",", ".")) || 0) * 100);
+/** What the price field holds until somebody types: a hundred, or ten thousand without cents. */
+const firstPrice = (currency: string) => priceInput(startingRate(currency), currency, "en");
 
 /**
  * "Add a property" (spec 03 §3.2, design "Add a property"): the basics, then the first room
@@ -170,8 +183,15 @@ export function PropertyWizard({
   const [kind, setKind] = useState<Kind>("single_unit");
   const [currency, setCurrency] = useState(defaults.currency);
   const [rooms, setRooms] = useState<Room[]>([
-    { title: "Entire apartment", units: 1, sleeps: 2, price: "100", minStay: 1 },
+    {
+      title: "Entire apartment",
+      units: 1,
+      sleeps: 2,
+      price: firstPrice(defaults.currency),
+      minStay: 1,
+    },
   ]);
+  const [asked, setAsked] = useState(false);
   const [state, action, pending] = useActionState(createPropertyAction, {});
   if (state.createdId) router.push(`/properties/${state.createdId}`);
   const single = kind === "single_unit";
@@ -190,15 +210,34 @@ export function PropertyWizard({
     shown.map((r) => ({
       title: "Standard",
       minStay: r.minStay,
-      baseRateMinor: toMinor(r.price),
+      baseRateMinor: parsePrice(r.price, currency) ?? 0,
       roomTypeTitle: single ? undefined : r.title,
     })),
   );
   const edit = (i: number, patch: Partial<Room>) =>
     setRooms(rooms.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const sym = SYMBOLS[currency] ?? currency;
+  /** A price nobody can read, or none: a night is not given away because of a slip. */
+  const unpriced = (r: Room) => !parsePrice(r.price, currency);
+  const changeCurrency = (next: string) => {
+    setRooms((all) =>
+      all.map((r) => (r.price === firstPrice(currency) ? { ...r, price: firstPrice(next) } : r)),
+    );
+    setCurrency(next);
+  };
   return (
-    <form action={action} className="flex flex-col gap-5" data-testid="property-wizard">
+    <form
+      action={action}
+      onSubmit={(e) => {
+        const wrong = shown.findIndex(unpriced);
+        if (wrong < 0) return;
+        e.preventDefault();
+        setAsked(true);
+        document.getElementById(`price-${String(wrong)}`)?.focus();
+      }}
+      className="flex flex-col gap-5"
+      data-testid="property-wizard"
+    >
       {state.error ? <Alert>{state.error}</Alert> : null}
 
       <Card id="basics" title={L.basics} className="grid gap-4 sm:grid-cols-2">
@@ -226,7 +265,7 @@ export function PropertyWizard({
         <Field label={L.city} name="city" required={false} placeholder={L.cityPlaceholder} />
         <Field label={L.street} name="street" required={false} placeholder={L.streetPlaceholder} />
         <Field label={L.postcode} name="postcode" required={false} placeholder="1100-446" />
-        <Select label={L.currency} name="currency" value={currency} onChange={setCurrency}>
+        <Select label={L.currency} name="currency" value={currency} onChange={changeCurrency}>
           {CURRENCIES.map((c) => (
             <option key={c} value={c}>
               {SYMBOLS[c] ? `${c} ${SYMBOLS[c]}` : c}
@@ -294,13 +333,19 @@ export function PropertyWizard({
                     value={r.price}
                     data-testid={`price-${String(i)}`}
                     onChange={(e) => edit(i, { price: e.target.value })}
+                    aria-invalid={asked && unpriced(r) ? true : undefined}
+                    aria-describedby={asked && unpriced(r) ? `price-${String(i)}-err` : undefined}
                     className="pe-12"
                   />
                   <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-muted">
                     {sym}
                   </span>
                 </div>
-                {i === 0 ? <p className="text-xs text-muted">{L.baseRateHint}</p> : null}
+                {asked && unpriced(r) ? (
+                  <FieldError id={`price-${String(i)}-err`}>{L.priceWrong}</FieldError>
+                ) : i === 0 ? (
+                  <p className="text-xs text-muted">{L.baseRateHint}</p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`minstay-${String(i)}`}>{L.minStay}</Label>
@@ -339,7 +384,7 @@ export function PropertyWizard({
                       title: `Room type ${String(rooms.length + 1)}`,
                       units: 1,
                       sleeps: 2,
-                      price: rooms[0]?.price ?? "100",
+                      price: rooms[0]?.price ?? firstPrice(currency),
                       minStay: rooms[0]?.minStay ?? 1,
                     },
                   ])

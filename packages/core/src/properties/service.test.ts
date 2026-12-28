@@ -173,6 +173,17 @@ describe("createProperty", () => {
       { currency: "EUR", timezone: "Europe/Lisbon" },
     );
     expect(row.ok && row.value.ratePlans?.[0]?.baseRateMinor).toBe(15050);
+    const rate = (currency: string, base_rate: string) => {
+      const r = fromCsvRow({ title: "Villa", currency, base_rate }, { currency, timezone: "UTC" });
+      return r.ok ? r.value.ratePlans?.[0]?.baseRateMinor : r.error.code;
+    };
+    expect(rate("tnd", "250")).toBe(250_000);
+    expect(rate("JPY", "18000")).toBe(18_000);
+    expect(rate("EUR", "")).toBe(10_000);
+    expect(rate("TND", "")).toBe(100_000);
+    expect(rate("JPY", "")).toBe(10_000);
+    expect(rate("EUR", "cheap")).toBe("import.base_rate");
+    expect(rate("EUR", "-20")).toBe("import.base_rate");
     expect(fromCsvRow({ title: "" }, { currency: "EUR", timezone: "UTC" }).ok).toBe(false);
   });
 });

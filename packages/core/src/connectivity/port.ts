@@ -206,6 +206,7 @@ export interface BookingServiceLine {
 /** A tax line of a booking room (docs: Bookings Collection › Taxes, Collected Taxes). */
 export interface BookingTaxLine {
   name: string;
+  /** Minor units of the booking currency. */
   amount: number;
   isInclusive: boolean;
   /** Collected by the OTA and never paid to the property (`collected_taxes[].is_withheld`). */
@@ -356,8 +357,8 @@ export interface RemoteListingDetails {
 export interface RemoteCalendarDay {
   date: string;
   available: boolean;
-  /** Price in major units of `currency`. */
-  price: number | null;
+  /** The price of the night in minor units of the calendar's currency. */
+  priceMinor: number | null;
   minNights?: number;
   maxNights?: number;
   closedToArrival?: boolean;
@@ -365,6 +366,7 @@ export interface RemoteCalendarDay {
 }
 
 export interface RemoteListingCalendar {
+  /** ISO 4217 code; EUR where the listing names none. */
   currency: string;
   days: RemoteCalendarDay[];
 }

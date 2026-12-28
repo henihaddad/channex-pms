@@ -4,6 +4,7 @@ import {
   listingConflictMessage,
   listingConflicts,
   nameSimilarity,
+  startingRate,
   type ListingClaim,
 } from "@pms/core";
 import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
@@ -224,10 +225,10 @@ export async function importAirbnbListing(
       range,
       meta(ctx, `airbnb.calendar:${input.listingId}`),
     );
+    const { currency } = calendar;
     const prices = calendar.days
-      .map((x) => x.price)
+      .map((x) => x.priceMinor)
       .filter((p): p is number => p !== null && p > 0);
-    const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
     const country = details.countryCode ?? "DE";
     const r = await createProperty(
       {
@@ -248,7 +249,7 @@ export async function importAirbnbListing(
         ratePlans: [
           {
             title: "Standard",
-            baseRateMinor: Math.round(median(prices) * 100) || 10000,
+            baseRateMinor: median(prices) || startingRate(currency),
             minStay: mode(calendar.days.map((x) => x.minNights ?? 1)) ?? 1,
           },
         ],
@@ -279,14 +280,14 @@ export async function importAirbnbListing(
   const cells =
     calendar && plan
       ? calendar.days.flatMap((day) =>
-          day.price === null || day.price <= 0
+          day.priceMinor === null || day.priceMinor <= 0
             ? []
             : [
                 {
                   ratePlanId: plan.id,
                   date: day.date,
                   values: {
-                    rate: Math.round(day.price * 100),
+                    rate: day.priceMinor,
                     ...(day.minNights !== undefined ? { minStay: day.minNights } : {}),
                     ...(day.maxNights !== undefined ? { maxStay: day.maxNights } : {}),
                     ...(day.closedToArrival !== undefined

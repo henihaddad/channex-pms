@@ -12,6 +12,7 @@ import {
   occupancyBps,
   propertyAttention,
   sectionWritten,
+  startingRate,
   type ContentCompleteness,
   type GuideSection,
   type Id as IdT,
@@ -324,7 +325,7 @@ export const clonePropertyAction = withPermission<[FormData], { createdId: strin
       ratePlans: base.map((r) => ({
         title: r.title,
         roomTypeTitle: src.roomTypes.find((t) => t.id === r.roomTypeId)?.title ?? "",
-        baseRateMinor: 10000,
+        baseRateMinor: startingRate(src.property.currency),
       })),
     });
     revalidatePath("/properties");
@@ -376,7 +377,7 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
           return {
             title: localRatePlanTitle(r.title, roomTypeTitle),
             roomTypeTitle,
-            baseRateMinor: 10000,
+            baseRateMinor: startingRate(imp.property.currency),
           };
         }),
     });
