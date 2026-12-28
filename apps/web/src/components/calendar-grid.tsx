@@ -16,7 +16,7 @@ import type { HistoryOf } from "@/components/night-history";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
-import { guestPrice, Money } from "@pms/core";
+import { byCharacter, guestPrice, Money } from "@pms/core";
 import { type CalendarLabels } from "@/components/calendar-labels";
 import {
   addDays,
@@ -425,7 +425,7 @@ export function CalendarGrid({
   const selectedDates = useMemo(() => {
     const s = new Set<string>();
     for (const sel of rects) for (let c = sel.c1; c <= sel.c2; c++) s.add(dates[c]!);
-    return [...s].sort();
+    return [...s].sort(byCharacter);
   }, [rects, dates]);
   const derivedOnly = useMemo(() => {
     if (rects.length === 0 || selected.length > 0) return false;
@@ -1906,6 +1906,13 @@ export function CalendarGrid({
       {history ? (
         <NightHistory
           of={history}
+          versionOf={(night) => {
+            const plan = data
+              .find((p) => p.id === history.propertyId)
+              ?.roomTypes.flatMap((rt) => rt.ratePlans)
+              .find((rp) => rp.id === history.ratePlanId);
+            return plan && cellOn(plan.cells, night)?.[3];
+          }}
           onClose={() => {
             setHistory(null);
             parentRef.current?.focus({ preventScroll: true });

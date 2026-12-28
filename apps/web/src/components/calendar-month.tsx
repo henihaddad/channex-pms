@@ -608,6 +608,7 @@ export function CalendarMonth({
       {history ? (
         <NightHistory
           of={history}
+          versionOf={(night) => cellOf(night)?.[3]}
           onClose={() => setHistory(null)}
           onPutBack={(undo) => {
             // the sheet still shows the price it was opened with

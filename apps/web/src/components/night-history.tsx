@@ -50,10 +50,13 @@ const STARTED = ["seed", "horizon", "derived"];
  */
 export function NightHistory({
   of,
+  versionOf,
   onClose,
   onPutBack,
 }: {
   of: HistoryOf;
+  /** What the calendar behind it knows of a night: a new version is a new line in the history. */
+  versionOf: (night: string) => number | undefined;
   onClose: () => void;
   onPutBack: (undo: { id: string; propertyId: string }) => void;
 }) {
@@ -62,7 +65,7 @@ export function NightHistory({
   const locale = useLocale();
   const edits = useMay()("ari:update_rate");
   const dialog = useRef<HTMLDialogElement>(null);
-  const asked = useRef("");
+  const asked = useRef(0);
   const [night, setNight] = useState(of.night);
   const [data, setData] = useState<History | null>(null);
   const [failed, setFailed] = useState(false);
@@ -72,9 +75,9 @@ export function NightHistory({
   const { propertyId, ratePlanId } = of;
   const load = useCallback(
     async (of: string) => {
-      asked.current = of;
+      const mine = ++asked.current;
       const h = await nightHistoryAction({ propertyId, ratePlanId, night: of }).catch(() => null);
-      if (asked.current !== of) return;
+      if (asked.current !== mine) return;
       setData(h);
       setFailed(h === null);
     },
@@ -83,9 +86,10 @@ export function NightHistory({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+  const version = versionOf(night);
   useEffect(() => {
     void load(night);
-  }, [load, night]);
+  }, [load, night, version]);
 
   const go = (days: 1 | -1) => {
     setNotice("");

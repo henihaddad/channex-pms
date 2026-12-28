@@ -127,7 +127,8 @@ grouped by `PropertyGroup`, filterable, and virtualised.
 - **CAL-8** Every night has a **price history** (personas: the revenue manager, and the
   owner-operator who wonders why a price moved): who or what changed it, when, what it was and
   what it became, whether the channels have the price it holds now, and one press to put an old
-  price back. It opens from the panel, the menu, the key `H` and the phone's sheet.
+  price back. It opens from the panel, the menu, the key `H` and the phone's sheet, and while it is
+  open it follows the calendar: a change that is saved or comes in is in the list.
   - It has a record of its own, `rate_change`, written where every price is written
     (`applyRateCells`): by hand, in bulk, by undo, put-back, smart pricing, an opportunity, a price
     import, the import of an Airbnb listing, and for the plans that follow another. The audit log
