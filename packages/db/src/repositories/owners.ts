@@ -683,7 +683,7 @@ export class DrizzleOwnerRepository {
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
-          left join booking_revision r on r.channex_revision_id = b.last_revision_id::text
+          left join booking_revision r on r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text
           where b.id in (select r2.booking_id from booking_room_day x join booking_room r2 on r2.id = x.booking_room_id
               where x.property_id = ${terms.propertyId} and x.date >= ${period.from} and x.date < ${period.to})
             and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
