@@ -4,6 +4,7 @@ import type { DomainEvent } from "@pms/core";
 import type { OutboxPublisher } from "@pms/db";
 import { CONSUMED_QUEUES, routeEvent, type Enqueue, type JobControl } from "@pms/jobs";
 import type { Logger, QueueName } from "@pms/runtime";
+import { KEPT } from "./schedule.js";
 
 export type Queues = Record<QueueName, Queue>;
 
@@ -22,8 +23,7 @@ export function bullEnqueue(queues: Queues): Enqueue {
       ...(opts.attempts
         ? { attempts: opts.attempts, backoff: { type: "exponential", delay: 5_000 } }
         : {}),
-      removeOnComplete: 500,
-      removeOnFail: 500,
+      ...KEPT,
     });
   };
 }

@@ -17,6 +17,7 @@ import {
 import { buildContainer } from "./container.js";
 import { startOutboxPublisher } from "./jobs/outbox-publisher.js";
 import { bullEnqueue, bullPublisher, bullWorkers } from "./jobs/queues.js";
+import { keepSchedule, tidy } from "./jobs/schedule.js";
 import { redisLease } from "./lease.js";
 
 /**
@@ -86,12 +87,9 @@ const stopOutbox = startOutboxPublisher(c.db.db, bullPublisher(c.queues, log), {
 
 async function main(): Promise<void> {
   const system = c.queues[QUEUES.system];
-  for (const s of SCHEDULE)
-    await system.upsertJobScheduler(
-      s.name,
-      s.pattern ? { pattern: s.pattern } : { every: s.every ?? 60_000 },
-      { name: s.name },
-    );
+  const gone = await tidy(system);
+  if (gone > 0) log.info({ jobs: gone }, "worker.tidied");
+  await keepSchedule(system, SCHEDULE);
   log.info(
     {
       queues: Object.values(QUEUES),

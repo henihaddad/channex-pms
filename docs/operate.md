@@ -37,7 +37,8 @@ What to watch, what runs when, and where to look when something is off.
 
 A job that works for every organization goes through them one after the other: what goes wrong at one
 is tried once more at the end, then logged with its `orgId` as `<job>.failed`, and holds up nobody
-else. Only when it went wrong at every one of them does the job itself fail.
+else. Only when it went wrong at every one of them does the job itself fail. One with a time of day is
+then tried again after 1, 2, 4, 8 and 16 minutes, so a database that restarts at night costs no night.
 
 On Cloudflare (ADR-0008) the same table applies with one difference: the worker has a single
 Cron Trigger every minute and `dueJobs()` decides what is due, so anything scheduled more often

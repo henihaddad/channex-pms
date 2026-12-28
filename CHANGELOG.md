@@ -329,6 +329,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The self-hosted worker (docs/operate.md; persona: the operator): a job of the night that failed is
+  tried again for half an hour, where it used to be lost until the next night. Jobs that are over no
+  longer pile up in Redis, some twenty thousand a day. An installation that has run for months is
+  cleared when it starts, and a job that is no longer on the timetable leaves it.
 - Trouble at one organization holds up nobody else, in every one of the worker's jobs (spec 04 §4.5;
   persona: the operator). One listing with a time zone that does not exist kept the calendars, the
   night audit and the picture of the day from everybody whose turn came after it. Where something goes
