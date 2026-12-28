@@ -25,11 +25,10 @@ import {
   keptRepairs,
   newId,
   repairPath,
+  takenSoFar,
   taskPath,
   useOnline,
   useOutbox,
-  withUnsentRepairs,
-  withUnsentTasks,
   type Task,
 } from "./kept";
 import { FOCUS, TAP } from "./phone";
@@ -39,6 +38,19 @@ import { RepairCard } from "./repair-card";
 const LOOK_AGAIN_MS = 3 * 60_000;
 const plus = (iso: string, days: number) => LocalDate.parse(iso).plusDays(days).toString();
 const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Answers overtake each other: one that comes after the answer to a later question is old news. */
+function useNewest() {
+  const turns = useRef({ asked: 0, answered: 0 });
+  return useCallback(() => {
+    const turn = ++turns.current.asked;
+    return (): boolean => {
+      if (turn < turns.current.answered) return false;
+      turns.current.answered = turn;
+      return true;
+    };
+  }, []);
+}
 
 /**
  * Somebody's own cleans of a day and their open repairs (spec 08 §8.7). OPS-6: both are kept on
@@ -63,31 +75,39 @@ export function MyDayApp({ work }: { work: MyWork }) {
     shown.current = date;
   }, [date]);
 
+  const dayAsked = useNewest();
   const loadDay = useCallback(async () => {
     if (!work.cleans) return;
+    const isNews = dayAsked();
+    const since = takenSoFar();
     try {
       const { tasks: got } = await ask<MyDay>(`/api/v1/cleaner/day?date=${date}`);
-      keepDay(me, date, got);
+      if (!isNews()) return;
+      keepDay(me, date, got, since);
       if (shown.current !== date) return;
-      setTasks(withUnsentTasks(me, got));
+      setTasks(keptDay(me, date));
       setStatus("");
     } catch {
-      if (shown.current !== date) return;
+      if (!isNews() || shown.current !== date) return;
       const kept = keptDay(me, date);
       setTasks(kept);
       setStatus(kept ? t("cachedDay") : t("notLoaded"));
     }
-  }, [date, me, t, work.cleans]);
+  }, [date, dayAsked, me, t, work.cleans]);
+  const repairsAsked = useNewest();
   const loadRepairs = useCallback(async () => {
     if (!work.repairs) return;
+    const isNews = repairsAsked();
+    const since = takenSoFar();
     try {
       const { repairs: got } = await ask<{ repairs: MyRepair[] }>("/api/v1/cleaner/repairs");
-      keepRepairs(me, got);
-      setRepairs(withUnsentRepairs(me, got));
+      if (!isNews()) return;
+      keepRepairs(me, got, since);
+      setRepairs(keptRepairs(me));
     } catch {
       setRepairs((was) => was ?? keptRepairs(me) ?? []);
     }
-  }, [me, work.repairs]);
+  }, [me, repairsAsked, work.repairs]);
   const refresh = useCallback(async () => {
     await Promise.all([loadDay(), loadRepairs()]);
   }, [loadDay, loadRepairs]);
@@ -112,8 +132,9 @@ export function MyDayApp({ work }: { work: MyWork }) {
   useEffect(() => {
     if (!work.cleans || !online) return;
     const next = plus(today, 1);
+    const since = takenSoFar();
     void ask<MyDay>(`/api/v1/cleaner/day?date=${next}`).then(
-      (d) => keepDay(me, next, d.tasks),
+      (d) => keepDay(me, next, d.tasks, since),
       () => undefined,
     );
   }, [me, today, online, work.cleans]);

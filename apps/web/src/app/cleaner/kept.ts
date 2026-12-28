@@ -31,19 +31,23 @@ const KEY = {
 /** The day before for a late finish, today, tomorrow, and one that was looked up. */
 const KEEP_DAYS = 4;
 
+/** What the browser would not store (it is full, or keeps nothing): kept until the page closes. */
+const unstored = new Map<string, string>();
 const read = <T>(k: string, fallback: T): T => {
   try {
-    const v = localStorage.getItem(k);
+    const v = unstored.get(k) ?? localStorage.getItem(k);
     return v ? (JSON.parse(v) as T) : fallback;
   } catch {
     return fallback;
   }
 };
 const write = (k: string, v: unknown) => {
+  const text = JSON.stringify(v);
   try {
-    localStorage.setItem(k, JSON.stringify(v));
+    localStorage.setItem(k, text);
+    unstored.delete(k);
   } catch {
-    /* storage unavailable */
+    unstored.set(k, text);
   }
 };
 
@@ -66,19 +70,24 @@ const waiting = (): Sent[] =>
   );
 const mine = (me: string) => (i: Sent) => i.by === undefined || i.by === me;
 
-/** What the office last said, with what this phone has not sent yet on top. */
+/**
+ * Updates the office took since this page was opened, in order. An answer to a question that was
+ * asked before one of them may not know of it yet, so whoever asks remembers how many there were.
+ */
+const taken: Sent[] = [];
+export const takenSoFar = (): number => taken.length;
+
+/** What the office said, with updates it may not know of on top. */
 const onTop = <T extends { id: string }>(
   rows: readonly T[],
   path: (id: string) => string,
-  me: string,
-): T[] => {
-  const q = waiting().filter(mine(me));
-  return rows.map((r) =>
-    q
+  updates: readonly Sent[],
+): T[] =>
+  rows.map((r) =>
+    updates
       .filter((i) => i.path === path(r.id) && i.method === "PATCH")
       .reduce<T>((was, i) => ({ ...was, ...i.body }), r),
   );
-};
 
 interface Ticks {
   by: string;
@@ -105,31 +114,51 @@ const keptDays = (me: string): Days => {
   const d = read<Days | null>(KEY.days, null);
   return d?.by === me ? d : { by: me, days: [] };
 };
-export const keepDay = (me: string, date: string, tasks: Task[]) => {
+/** A day as the office told it; `since` is `takenSoFar()` from before it was asked. */
+export const keepDay = (me: string, date: string, tasks: Task[], since: number) => {
   const { days } = keptDays(me);
+  const day = { date, tasks: onTop(tasks, taskPath, taken.slice(since).filter(mine(me))) };
   write(KEY.days, {
     by: me,
-    days: [{ date, tasks }, ...days.filter((d) => d.date !== date)].slice(0, KEEP_DAYS),
+    days: [day, ...days.filter((d) => d.date !== date)].slice(0, KEEP_DAYS),
   });
 };
-export const withUnsentTasks = (me: string, tasks: Task[]): Task[] => {
+/** The kept day as it is now, with what still waits on this phone. */
+export const keptDay = (me: string, date: string): Task[] | null => {
+  const day = keptDays(me).days.find((d) => d.date === date);
+  if (!day) return null;
   const ticks = ticksOf(me);
-  return onTop(tasks, taskPath, me).map((t) =>
+  return onTop(day.tasks, taskPath, waiting().filter(mine(me))).map((t) =>
     t.state === "on_site" && ticks[t.id] ? { ...t, progress: ticks[t.id]! } : t,
   );
 };
-export const keptDay = (me: string, date: string): Task[] | null => {
-  const day = keptDays(me).days.find((d) => d.date === date);
-  return day ? withUnsentTasks(me, day.tasks) : null;
-};
-export const keepRepairs = (me: string, repairs: MyRepair[]) =>
-  write(KEY.repairs, { by: me, repairs });
-export const keptRepairs = (me: string): MyRepair[] | null => {
+const repairsOf = (me: string): MyRepair[] | null => {
   const r = read<{ by: string; repairs: MyRepair[] } | null>(KEY.repairs, null);
-  return r?.by === me ? onTop(r.repairs, repairPath, me) : null;
+  return r?.by === me ? r.repairs : null;
 };
-export const withUnsentRepairs = (me: string, repairs: MyRepair[]) =>
-  onTop(repairs, repairPath, me);
+export const keepRepairs = (me: string, repairs: MyRepair[], since: number) =>
+  write(KEY.repairs, {
+    by: me,
+    repairs: onTop(repairs, repairPath, taken.slice(since).filter(mine(me))),
+  });
+export const keptRepairs = (me: string): MyRepair[] | null => {
+  const kept = repairsOf(me);
+  return kept && onTop(kept, repairPath, waiting().filter(mine(me)));
+};
+/**
+ * The office has it. What is kept on the phone has it from now on too: when the signal goes in
+ * the same moment, before anything was loaded again, the work done is still shown as done.
+ */
+export const markTaken = (me: string, update: Sent) => {
+  taken.push(update);
+  const { days } = keptDays(me);
+  write(KEY.days, {
+    by: me,
+    days: days.map((d) => ({ ...d, tasks: onTop(d.tasks, taskPath, [update]) })),
+  });
+  const repairs = repairsOf(me);
+  if (repairs) write(KEY.repairs, { by: me, repairs: onTop(repairs, repairPath, [update]) });
+};
 
 const subscribeOnline = (cb: () => void) => {
   window.addEventListener("online", cb);
@@ -206,6 +235,7 @@ export function useOutbox(
       const a = await deliver(item, (why) => then.current.onRefused(why));
       setSignedOut(a === "signed_out");
       if (a === "signed_out") break;
+      if (a === "taken") markTaken(me, item);
       if (a === "later") held.add(item.path);
       else gone.add(item.id);
     }

@@ -110,9 +110,13 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(page.getByTestId("cleaner-task")).toHaveCount(1);
   await page.getByTestId("accept").click();
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "accepted");
+  // the signal goes the moment the office has the step, before the day could be loaded again
+  await page.route("**/api/v1/cleaner/day?*", (r) => r.abort());
   await page.getByTestId("on-site").click();
-  await expect(page.getByTestId("item-beds_made")).toBeVisible();
+  await expect(page.getByTestId("cleaner-app")).toHaveAttribute("data-queued", "0");
   await context.setOffline(true);
+  await expect(page.getByTestId("item-beds_made")).toBeVisible();
+  await page.unroute("**/api/v1/cleaner/day?*");
   await expect(page.getByTestId("online-state")).toHaveText("Offline");
   for (const key of ["beds_made", "bathroom_cleaned", "bins_emptied", "keys_in_lockbox"])
     await page.getByTestId(`item-${key}`).check();
