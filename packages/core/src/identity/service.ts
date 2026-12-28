@@ -7,7 +7,6 @@ import type {
   GrantRecord,
   Invitation,
   IssuedTokens,
-  MagicLink,
   RefreshedSession,
   Organization,
   Session,
@@ -68,6 +67,9 @@ export interface InvitationLetter {
   /** Who asks. */
   by?: string;
 }
+
+/** Where a way in leads: the console, or an owner's portal. */
+export type SignInPurpose = "login" | "owner_portal";
 
 export type LoginResult =
   | { kind: "session"; tokens: IssuedTokens; user: User }
@@ -183,9 +185,13 @@ export class IdentityService {
 
   /**
    * Past the password, or a link that stands in for it: signed in, or asked for the second factor
-   * by somebody who set one up. Nothing gets around that one (spec 02 §2.6).
+   * by somebody who set one up. Nothing gets around that one, whatever the link was for (RBAC-12).
    */
-  private async enter(user: User, deviceFingerprint: string): Promise<LoginResult> {
+  private async enter(
+    user: User,
+    deviceFingerprint: string,
+    purpose: SignInPurpose = "login",
+  ): Promise<LoginResult> {
     if (!user.totpEnabled)
       return {
         kind: "session",
@@ -198,17 +204,18 @@ export class IdentityService {
       email: user.email,
       purpose: "login",
       tokenHash: this.deps.crypto.sha256Hex(challengeToken),
-      payload: { userId: user.id, stage: "totp", deviceFingerprint },
+      payload: { userId: user.id, stage: "totp", deviceFingerprint, for: purpose },
       expiresAt: this.plus({ minutes: 5 }),
       usedAt: null,
     });
     return { kind: "totp_required", challengeToken, userId: user.id };
   }
 
+  /** The code after a password or a link; `purpose` is what that was for, so they get where they were going. */
   async completeTotpLogin(
     challengeToken: string,
     code: string,
-  ): Promise<Result<{ tokens: IssuedTokens; user: User }>> {
+  ): Promise<Result<{ tokens: IssuedTokens; user: User; purpose: SignInPurpose }>> {
     const link = await this.deps.repo.consumeMagicLink(
       this.deps.crypto.sha256Hex(challengeToken),
       this.now(),
@@ -225,6 +232,7 @@ export class IdentityService {
     return ok({
       tokens: await this.issueSession(user.id, String(link.payload.deviceFingerprint)),
       user,
+      purpose: link.payload.for === "owner_portal" ? "owner_portal" : "login",
     });
   }
 
@@ -581,7 +589,7 @@ export class IdentityService {
   /** Passwordless login for owners and cleaners (spec 02 §2.6). Always answers the same way to avoid enumeration. */
   async requestMagicLink(
     email: string,
-    purpose: MagicLink["purpose"],
+    purpose: SignInPurpose,
     locale: string,
   ): Promise<{ token: string | null }> {
     const user = await this.deps.repo.findUserByEmail(normaliseEmail(email));
@@ -600,21 +608,21 @@ export class IdentityService {
       to: user.email,
       template: "magic_link",
       locale,
-      params: { token, minutes: String(this.cfg.magicLinkTtlMinutes) },
+      params: { token, purpose, minutes: String(this.cfg.magicLinkTtlMinutes) },
     });
     return { token };
   }
 
   /**
    * Consume a sign-in link. A TOTP challenge is stored as a `login` link too, but it is
-   * not a sign-in link: it only completes a password login. A console sign-in link
-   * (`login`) stands in for the password, never for the second factor, so a user with
-   * TOTP enabled gets the same challenge a password login gives (spec 02 §2.6).
+   * not a sign-in link: it only completes a sign-in that was begun. A link stands in for the
+   * password, never for the second factor, so a user with TOTP enabled gets the same
+   * challenge a password login gives (spec 02 §2.6).
    */
   async consumeMagicLink(
     token: string,
     deviceFingerprint: string,
-  ): Promise<Result<LoginResult & { purpose: MagicLink["purpose"] }>> {
+  ): Promise<Result<LoginResult & { purpose: SignInPurpose }>> {
     const link = await this.deps.repo.consumeMagicLink(
       this.deps.crypto.sha256Hex(token),
       this.now(),
@@ -624,15 +632,9 @@ export class IdentityService {
       return err(invalid);
     const user = await this.deps.repo.findUserById(link.payload.userId as Id);
     if (!user) return err(invalid);
-    if (link.purpose === "login" && user.totpEnabled)
-      return ok({ ...(await this.enter(user, deviceFingerprint)), purpose: link.purpose });
+    const purpose: SignInPurpose = link.purpose === "owner_portal" ? "owner_portal" : "login";
     await this.deps.repo.updateUser(user.id, { lastLoginAt: this.now() });
-    return ok({
-      kind: "session",
-      tokens: await this.issueSession(user.id, deviceFingerprint),
-      user,
-      purpose: link.purpose,
-    });
+    return ok({ ...(await this.enter(user, deviceFingerprint, purpose)), purpose });
   }
 
   private async issueSession(userId: Id, deviceFingerprint: string): Promise<IssuedTokens> {

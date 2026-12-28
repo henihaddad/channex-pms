@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { getTranslations } from "next-intl/server";
+import { Alert } from "@/components/ui";
 import { AuthCard, AuthFootnote, authLinkClass } from "../auth-card";
 import { LoginForm } from "./login-form";
 
@@ -19,7 +20,7 @@ export async function generateMetadata({
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ link?: string; next?: string }>;
+  searchParams: Promise<{ link?: string; next?: string; error?: string }>;
 }) {
   const sp = await searchParams;
   // the action checks it is a same-site path before following it
@@ -28,6 +29,7 @@ export default async function LoginPage({
   const linkOnly = sp.link === "1";
   return (
     <AuthCard title={linkOnly ? t("linkTitle") : t("signIn")}>
+      {sp.error === "invalid" ? <Alert>{t("linkInvalid")}</Alert> : null}
       {linkOnly ? <p className="-mt-2 text-sm text-muted">{t("linkHint")}</p> : null}
       <LoginForm
         linkOnly={linkOnly}

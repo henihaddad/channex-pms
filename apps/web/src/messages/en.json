@@ -220,6 +220,7 @@
     "backToPassword": "Sign in with your password instead",
     "linkSent": "If that address has an account, a sign-in link is on its way.",
     "linkEmailInvalid": "Enter the email address you sign in with.",
+    "linkInvalid": "That link has been used or has expired. Ask for a new one here.",
     "namePlaceholder": "Heni Haddad",
     "emailPlaceholder": "you@company.com",
     "passwordHint": "At least 12 characters.",

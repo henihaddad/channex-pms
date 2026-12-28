@@ -358,6 +358,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Every way in asks for the second factor** of whoever has switched one on, an owner's link as well, and
+  leads to where they were going (spec 02 §2.6, RBAC-12; personas: the property owner who also works for a
+  manager, everybody of the team).
+- **A sign-in link for the console that was used or ran out** leads to the page that sends another one, not
+  to the property owners' sign-in (spec 02 §2.6; persona: everybody who works in the console).
 - **Mails and notices to the team come in the language they read the console in** (spec 13 §13.8, 09
   NOTIFY-9; persona: everybody of the team, spec 02). The account keeps the language somebody signs up or
   signs in with, and the one they pick in the header later; until now sign-up set English and the choice

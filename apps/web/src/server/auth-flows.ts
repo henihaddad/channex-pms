@@ -1,6 +1,13 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { Id, IdentityService, signsInByLink } from "@pms/core";
+import {
+  Id,
+  IdentityService,
+  signsInByLink,
+  type IssuedTokens,
+  type SignInPurpose,
+  type User,
+} from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
@@ -131,16 +138,36 @@ export async function loginFlow(email: string, password: string): Promise<LoginO
     await askForCode(r.value.challengeToken);
     return { kind: "totp_required" };
   }
-  const orgId = await pickOrg(r.value.user.id);
-  await keepLanguage(r.value.user, await resolveLocale());
+  return { kind: "session", orgId: await signedIn(r.value, "login") };
+}
+
+/** Everything that goes with being signed in, however somebody did it. */
+async function signedIn(
+  { user, tokens }: { user: User; tokens: IssuedTokens },
+  purpose: SignInPurpose,
+): Promise<Id | null> {
+  const c = await container();
+  // somebody may own places with one manager and work for another: an owner's link is for their places
+  const [home] =
+    purpose === "owner_portal"
+      ? await withoutTenant(c.db.db, (tx) =>
+          rawRows<{ org_id: string }>(
+            tx,
+            sql`select org_id from owner where user_id = ${user.id} and archived_at is null order by created_at limit 1`,
+          ),
+        )
+      : [];
+  const orgId = (home?.org_id as Id | undefined) ?? (await pickOrg(user.id));
+  // an owner's language was chosen by whoever looks after their homes, statements included
+  if (purpose === "login") await keepLanguage(user, await resolveLocale());
   await setSessionCookies({
-    userId: r.value.user.id,
-    sessionId: r.value.tokens.sessionId,
-    refreshToken: r.value.tokens.refreshToken,
-    refreshExpiresAt: r.value.tokens.refreshExpiresAt,
+    userId: user.id,
+    sessionId: tokens.sessionId,
+    refreshToken: tokens.refreshToken,
+    refreshExpiresAt: tokens.refreshExpiresAt,
     ...(orgId ? { orgId } : {}),
   });
-  return { kind: "session", orgId };
+  return orgId;
 }
 
 /**
@@ -164,7 +191,7 @@ export async function keepLanguage(user: { id: Id; locale?: string }, locale: st
 export async function requestMagicLinkFlow(
   email: string,
   locale: string,
-  purpose: "owner_portal" | "login" = "owner_portal",
+  purpose: SignInPurpose = "owner_portal",
 ): Promise<void> {
   const c = await container();
   await withoutTenant(c.db.db, async (tx) =>
@@ -172,43 +199,26 @@ export async function requestMagicLinkFlow(
   );
 }
 
+const LEADS_TO: Record<SignInPurpose, string> = { login: "/", owner_portal: "/owner" };
+
 /**
- * Consume a sign-in link and say where to go next: the owner portal for an owner link,
- * the console for a console link, the TOTP step when the user has a second factor.
+ * Consume a sign-in link and say where to go next: the owner portal for an owner link, the
+ * console for a console link, and there by way of the TOTP step when the user has a second factor.
  */
-export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "/" | "/totp" }> {
+export async function magicLinkFlow(token: string): Promise<{ next: string }> {
   const c = await container();
   const fp = await deviceFingerprint();
   const r = await withoutTenant(c.db.db, async (tx) =>
     (await identity(tx)).consumeMagicLink(token, fp),
   );
   if (!r.ok) fail(r.error.code, r.error.message, 401);
-  const v = r.value;
-  if (v.kind === "totp_required") {
-    await askForCode(v.challengeToken);
-    return { next: "/totp" };
+  const next = LEADS_TO[r.value.purpose];
+  if (r.value.kind === "totp_required") {
+    await askForCode(r.value.challengeToken);
+    return { next: next === "/" ? "/totp" : `/totp?next=${encodeURIComponent(next)}` };
   }
-  const ownerLink = v.purpose === "owner_portal";
-  // somebody may own places with one manager and work for another: this link is for their places
-  const [ownerRow] = ownerLink
-    ? await withoutTenant(c.db.db, (tx) =>
-        rawRows<{ org_id: string }>(
-          tx,
-          sql`select org_id from owner where user_id = ${v.user.id} and archived_at is null order by created_at limit 1`,
-        ),
-      )
-    : [];
-  const orgId = (ownerRow?.org_id as Id | undefined) ?? (await pickOrg(v.user.id));
-  // an owner's language was chosen by whoever looks after their homes, statements included
-  if (!ownerLink) await keepLanguage(v.user, await resolveLocale());
-  await setSessionCookies({
-    userId: v.user.id,
-    sessionId: v.tokens.sessionId,
-    refreshToken: v.tokens.refreshToken,
-    refreshExpiresAt: v.tokens.refreshExpiresAt,
-    ...(orgId ? { orgId } : {}),
-  });
-  return { next: ownerLink ? "/owner" : "/" };
+  await signedIn(r.value, r.value.purpose);
+  return { next };
 }
 
 export async function totpFlow(code: string): Promise<{ orgId: Id | null }> {
@@ -221,16 +231,7 @@ export async function totpFlow(code: string): Promise<{ orgId: Id | null }> {
   );
   if (!r.ok) fail(r.error.code, r.error.message, 401);
   jar.delete("pms_totp");
-  const orgId = await pickOrg(r.value.user.id);
-  await keepLanguage(r.value.user, await resolveLocale());
-  await setSessionCookies({
-    userId: r.value.user.id,
-    sessionId: r.value.tokens.sessionId,
-    refreshToken: r.value.tokens.refreshToken,
-    refreshExpiresAt: r.value.tokens.refreshExpiresAt,
-    ...(orgId ? { orgId } : {}),
-  });
-  return { orgId };
+  return { orgId: await signedIn(r.value, r.value.purpose) };
 }
 
 export async function refreshFlow(): Promise<boolean> {

@@ -270,10 +270,13 @@ access).
   one it was in last. An organization somebody has left is no longer offered.
 - Console users can ask for a **sign-in link** instead of typing the password ("Email
   me a sign-in link"; "Forgot?" opens the link-only form). The answer never says
-  whether the address has an account. The link replaces the password, never the
-  second factor: a user with TOTP enabled lands on the TOTP step. A TOTP challenge
-  token is never accepted as a sign-in link. An owner-portal link lands in the owner
-  portal, a console link in the console.
+  whether the address has an account. An owner-portal link lands in the owner
+  portal, a console link in the console, and a link that was used or ran out on the
+  page that sends another one of its kind.
+- **The second factor stands behind every way in.** A password, a console link, an
+  owner-portal link and an invitation each lead a user with TOTP enabled to the TOTP
+  step, and from there to where they were going (RBAC-12). A TOTP challenge token is
+  never accepted as a sign-in link.
 - Sign-up asks for the country and currency from ISO lists named in the visitor's
   language (country guessed from the browser's language region, currency following
   it), and derives the URL slug (shown as the "web address") from the organization name,
@@ -396,3 +399,5 @@ operators to authorise.
 - **RBAC-11** Nobody may give, change or take away a role that can do more than their own: an
   `org_admin` can neither make somebody an `org_owner` nor remove one, in the page and in the action
   behind it (`mayGive` in `packages/authz`).
+- **RBAC-12** No link opens an account that asks for more than a link: with a second factor enabled,
+  every way in MUST ask for it, whatever the link was for.

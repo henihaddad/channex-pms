@@ -384,6 +384,15 @@ describe("writeMail", () => {
       house,
     );
     expect(signIn.text).toContain("https://app.example.com/api/v1/auth/magic?token=t0k");
+    // whoever holds an old link gets to the page that sends another one of its kind
+    const leads = (purpose: string) =>
+      writeMail(
+        { template: "magic_link", locale: "en", params: { ...PARAMS.magic_link!, purpose } },
+        house,
+      );
+    expect(leads("login").text).toContain("magic?token=t0k&from=login");
+    expect(leads("login").html).toContain("magic?token=t0k&amp;from=login");
+    expect(leads("owner_portal").text).not.toContain("from=");
     const invited = writeMail(
       { template: "invitation", locale: "ar", params: PARAMS.invitation! },
       house,

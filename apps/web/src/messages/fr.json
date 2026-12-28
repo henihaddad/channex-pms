@@ -220,6 +220,7 @@
     "backToPassword": "Se connecter avec le mot de passe",
     "linkSent": "Si cette adresse a un compte, un lien de connexion est en route.",
     "linkEmailInvalid": "Saisissez l'adresse e-mail avec laquelle vous vous connectez.",
+    "linkInvalid": "Ce lien a déjà servi ou a expiré. Demandez-en un nouveau ici.",
     "namePlaceholder": "Heni Haddad",
     "emailPlaceholder": "vous@entreprise.com",
     "passwordHint": "Au moins 12 caractères.",

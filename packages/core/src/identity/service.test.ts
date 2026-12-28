@@ -460,10 +460,31 @@ describe("IdentityService", () => {
     if (!r.ok || r.value.kind !== "totp_required") throw new Error("expected totp challenge");
     expect(r.value.purpose).toBe("login");
     expect((await svc.completeTotpLogin(r.value.challengeToken, "123456")).ok).toBe(true);
-    // an owner-portal link signs in directly: the owner role has no TOTP requirement
-    const { token: owner } = await svc.requestMagicLink(signup.email, "owner_portal", "en");
-    const o = await svc.consumeMagicLink(owner!, "dev-4");
-    expect(o.ok && o.value.kind).toBe("session");
-    expect(o.ok && o.value.purpose).toBe("owner_portal");
+  });
+
+  it("an owner-portal link asks for it as well, and still leads to the portal (RBAC-12)", async () => {
+    const { svc } = setup();
+    const su = await svc.signUp(signup);
+    if (!su.ok) throw new Error();
+    const link = async () => {
+      const { token } = await svc.requestMagicLink(signup.email, "owner_portal", "en");
+      const r = await svc.consumeMagicLink(token!, "dev-4");
+      if (!r.ok) throw new Error(r.error.code);
+      expect(r.value.purpose).toBe("owner_portal");
+      return r.value;
+    };
+    expect((await link()).kind).toBe("session");
+    // somebody who has places with one manager and works for another set a second factor up
+    await svc.beginTotpEnrolment(su.value.user.id);
+    await svc.confirmTotpEnrolment(su.value.user.id, "123456");
+    const asked = await link();
+    if (asked.kind !== "totp_required") throw new Error("expected totp challenge");
+    const done = await svc.completeTotpLogin(asked.challengeToken, "123456");
+    expect(done.ok && done.value.purpose).toBe("owner_portal");
+    // a password was for the console
+    const login = await svc.login(signup.email, signup.password, "dev-4");
+    if (!login.ok || login.value.kind !== "totp_required") throw new Error();
+    const console_ = await svc.completeTotpLogin(login.value.challengeToken, "123456");
+    expect(console_.ok && console_.value.purpose).toBe("login");
   });
 });

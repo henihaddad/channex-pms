@@ -64,6 +64,27 @@ test("sign up, invite a colleague, accept, and see it audited", async ({
   const res = await bob.goto("/settings/audit");
   expect(res?.status()).toBe(403);
   await ctx.close();
+
+  // on another device Bob asks for a link instead of typing the password
+  const elsewhere = await browser.newContext();
+  const phone = await elsewhere.newPage();
+  await phone.goto("/login?link=1");
+  await phone.getByLabel("Email").fill(`bob-${stamp}@example.com`);
+  await phone.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(phone.locator(".alert")).toContainText("a sign-in link is on its way");
+  const letter = await request.get("/api/v1/test/last-mail", {
+    params: { template: "magic_link", to: `bob-${stamp}@example.com` },
+  });
+  const { mail } = (await letter.json()) as { mail: { params: { token: string } } };
+  const link = `/api/v1/auth/magic?token=${mail.params.token}&from=login`;
+  await phone.goto(link);
+  await expect(phone.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  // it works once; after that it leads to the page that sends another one
+  await phone.goto(link);
+  await expect(phone).toHaveURL(/\/login\?link=1/);
+  await expect(phone.locator(".alert")).toContainText("has been used or has expired");
+  await expect(phone.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+  await elsewhere.close();
 });
 
 test("cross-tenant: a user cannot act inside an organization they hold no grant in", async ({

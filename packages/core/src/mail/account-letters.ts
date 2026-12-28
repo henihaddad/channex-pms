@@ -94,7 +94,8 @@ export function accountLetter(
         lead: [say(w.signIn.lead)],
         button: {
           label: w.signIn.button,
-          url: `${s.appUrl}/api/v1/auth/magic?token=${encodeURIComponent(p.token ?? "")}`,
+          // a link that ran out leads to the page that sends another one of its kind
+          url: `${s.appUrl}/api/v1/auth/magic?token=${encodeURIComponent(p.token ?? "")}${p.purpose === "login" ? "&from=login" : ""}`,
         },
         after: [w.signIn.ignore],
         footer: [],
