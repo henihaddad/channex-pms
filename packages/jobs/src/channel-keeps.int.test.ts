@@ -117,7 +117,7 @@ describe("what a channel keeps of a stay", () => {
 
   it("is in the reports to the cent", async () => {
     await rollup(
-      { ...house.deps(), db: house.handle.db, log: house.log },
+      { ...house.deps(), db: house.handle.db, log: house.log, mailer: { send: async () => {} } },
       house.ORG,
       "2026-10-01",
       "2026-10-31",
