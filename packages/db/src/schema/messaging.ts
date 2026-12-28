@@ -287,8 +287,9 @@ export const bookingRequest = pgTable(
     bookingId: uuid("booking_id").references(() => booking.id),
     /** open, or the outcome: accepted|declined|preapproved|special_offer|cancelled|resolved_elsewhere|expired */
     state: text("state").notNull().default("open"),
-    /** The stay as the guest asked for it: dates, guests, payout, listing (no PII beyond a first name). */
+    /** The stay as the guest asked for it: dates, how many people, payout, listing. Who asks is not in it. */
     details: jsonb("details").notNull().default({}),
+    guestNameEnc: text("guest_name_enc"),
     resolution: jsonb("resolution"),
     resolvedAt: ts("resolved_at"),
     resolvedBy: uuid("resolved_by").references(() => user.id),

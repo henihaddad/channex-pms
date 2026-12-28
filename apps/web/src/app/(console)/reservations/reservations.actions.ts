@@ -12,13 +12,13 @@ import {
   parseAmount,
   splitFullName,
   spreadTotal,
-  type BookingRevisionPayload,
   type StayChoices,
   type StayEnding,
 } from "@pms/core";
 import {
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleBookingRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzlePropertyRepository,
@@ -916,10 +916,17 @@ export interface ReturningGuest {
   stays: number;
 }
 
-/** "Start typing to find a returning guest": opens sealed names, so `booking:read_pii`, audited. */
+/**
+ * "Start typing to find a returning guest": opens sealed names, so `booking:read_pii`, audited. The
+ * log says that somebody looked, not for whom: it is never erased, and a guest may ask to be.
+ */
 export const findReturningGuestsAction = withPermission<[{ q: string }], ReturningGuest[]>(
   "booking:read_pii",
-  { scope: "organization", subject: () => ({ kind: "guest", id: "search" }) },
+  {
+    scope: "organization",
+    subject: () => ({ kind: "guest", id: "search" }),
+    auditInput: () => null,
+  },
   async (ctx, { q }) => {
     const c = await container();
     return new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).findGuests(q, 6);
@@ -987,23 +994,19 @@ export const changeDatesAction = withPermission<[ChangeDatesState, FormData], Ch
     const kept = Object.fromEntries(
       room.days.filter((x) => x.date in check.nightly).map((x) => [x.date, Number(x.amountMinor)]),
     );
-    const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-      ctx.tx,
-      sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
+    const last = await new DrizzleBookingRepository(ctx.tx, ctx.orgId, c.crypto).lastRevision(
+      bookingId,
     );
     await applyDirect(
       ctx,
-      directBookingChange(
-        { ...last[0]!.normalised, raw: {} },
-        {
-          status: "modified",
-          arrivalDate,
-          departureDate,
-          nightly: { ...check.nightly, ...kept },
-          nowIso: c.clock.now().toString(),
-          sequence: last[0]!.n + 1,
-        },
-      ),
+      directBookingChange(last!.revision, {
+        status: "modified",
+        arrivalDate,
+        departureDate,
+        nightly: { ...check.nightly, ...kept },
+        nowIso: c.clock.now().toString(),
+        sequence: last!.count + 1,
+      }),
     );
     revalidatePath(`/reservations/${bookingId}`);
     return { ok: true };

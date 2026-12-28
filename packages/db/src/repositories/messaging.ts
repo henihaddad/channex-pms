@@ -147,7 +147,7 @@ function requestOutcome(word: string | undefined): string {
 const REQUEST_SELECT = sql`select r.id, r.property_id, p.title as property_title, r.provider_event_id, r.kind,
       r.provider, r.thread_id, r.booking_id, r.state, r.details, r.resolution,
       r.resolved_at::text as resolved_at, r.resolved_by, r.respond_by::text as respond_by,
-      r.provider_inserted_at::text as provider_inserted_at, t.guest_name_enc
+      r.provider_inserted_at::text as provider_inserted_at, coalesce(r.guest_name_enc, t.guest_name_enc) as guest_name_enc
     from booking_request r
     join property p on p.id = r.property_id
     left join message_thread t on t.id = r.thread_id`;
@@ -1876,6 +1876,8 @@ export class DrizzleMessagingRepository {
     const respondBy =
       e.details.respondBy ?? (e.details.checkIn ? `${e.details.checkIn}T23:59:59.000Z` : null);
     const remoteState = e.resolved ? requestOutcome(e.resolution ?? e.status) : "open";
+    const { guestName, ...details } = e.details;
+    const guestNameEnc = guestName ? await this.crypto.seal(guestName) : null;
     const rows = await this.tx
       .insert(s.bookingRequest)
       .values({
@@ -1888,7 +1890,8 @@ export class DrizzleMessagingRepository {
         threadId: thread?.id ?? null,
         bookingId: booking?.id ?? thread?.booking_id ?? null,
         state: remoteState,
-        details: e.details,
+        details,
+        guestNameEnc,
         resolution: e.resolved ? { remote: e.resolution ?? e.status ?? null } : null,
         resolvedAt: e.resolved ? nowIso : null,
         respondBy,
@@ -1897,7 +1900,8 @@ export class DrizzleMessagingRepository {
       .onConflictDoUpdate({
         target: [s.bookingRequest.propertyId, s.bookingRequest.providerEventId],
         set: {
-          details: e.details,
+          details,
+          ...(guestNameEnc ? { guestNameEnc } : {}),
           respondBy,
           threadId: sql`coalesce(${s.bookingRequest.threadId}, ${thread?.id ?? null})`,
           bookingId: sql`coalesce(${s.bookingRequest.bookingId}, ${booking?.id ?? thread?.booking_id ?? null})`,
@@ -1990,6 +1994,19 @@ export class DrizzleMessagingRepository {
       .where(and(eq(s.bookingRequest.orgId, this.orgId), eq(s.bookingRequest.id, id)));
   }
 
+  /** Requests from before 0040 with the name they carried in the open sealed: at most `limit`. */
+  async sealOldRequests(limit: number): Promise<number> {
+    const old = await rawRows<{ id: string; name: string }>(
+      this.tx,
+      sql`select id, details->>'guestName' as name from booking_request where details ? 'guestName' limit ${limit} for update skip locked`,
+    );
+    for (const r of old)
+      await this.tx.execute(
+        sql`update booking_request set details = details - 'guestName', guest_name_enc = ${await this.crypto.seal(r.name)} where id = ${r.id}`,
+      );
+    return old.length;
+  }
+
   private async requestRow(r: RequestRaw): Promise<BookingRequestRow> {
     return {
       id: r.id,
@@ -2008,6 +2025,7 @@ export class DrizzleMessagingRepository {
       respondBy: r.respond_by,
       providerInsertedAt: r.provider_inserted_at,
       guestName:
+        // a request from before 0040, until the night job has been there
         r.details?.guestName ??
         (r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : null),
     };

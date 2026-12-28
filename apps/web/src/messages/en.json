@@ -4048,11 +4048,10 @@
     "cancelling": "Cancelling…",
     "cancelled": "Subscription ends on {date}",
     "export": "Export all data",
-    "exportHint": "A documented JSON bundle: reservations, guests, price and availability history, messages, invoices, statements and the audit log. Ready within a minute, kept for 30 days.",
+    "exportHint": "One JSON file with everything: properties, prices, reservations, guests, messages, payments, invoices, owners, tasks and the activity log. It is ready within a minute, can be downloaded for 30 days and is then deleted.",
     "requestExport": "Request export",
     "download": "Download",
     "downloadSize": "Download ({size})",
-    "exportReady": "ready",
     "exportRequested": "preparing",
     "leave": "Close this account",
     "leaveHint": "Your team can no longer work here, your channels get no prices or availability from us, and you are not charged any more. Everything is deleted {days, plural, one {# day} other {# days}} later. Until then you can come back, or take your data with you.",
@@ -4084,7 +4083,9 @@
       "suspended": "suspended",
       "expired": "trial over",
       "offboarding": "closing"
-    }
+    },
+    "exportUntil": "until {day}",
+    "exportExpired": "deleted, its 30 days are over"
   },
   "plugins": {
     "title": "Plugins",

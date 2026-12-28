@@ -20,7 +20,7 @@ import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
 import { CloseAccount, ClosingNotice } from "./closing";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
-import { arrow, colon, exactMoney, percent } from "@/lib/format";
+import { arrow, colon, dayMonth, dayThere, exactMoney, moment, percent } from "@/lib/format";
 import {
   attachCardAction,
   cancelSubscriptionAction,
@@ -308,18 +308,29 @@ export default async function BillingPage({
         </form>
         <ul className="mt-2 text-sm" data-testid="exports">
           {v.exports.map((e) => (
-            <li key={e.id} data-testid="export-row" data-state={e.state}>
-              {e.createdAt.slice(0, 16)} ·{" "}
-              {e.state === "ready" ? t("exportReady") : t("exportRequested")}
+            <li
+              key={e.id}
+              data-testid="export-row"
+              data-state={e.state}
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1"
+            >
+              <span>{moment(e.createdAt, v.timezone, locale)}</span>
               {e.state === "ready" ? (
                 <a
-                  className="ms-2 underline"
+                  className="underline"
                   href={`/api/v1/exports/${e.id}`}
                   data-testid="download-export"
                 >
                   {t("downloadSize", { size: kb(e.bytes ?? 0) })}
                 </a>
               ) : null}
+              <span className="text-muted">
+                {e.state === "ready" && e.expiresAt
+                  ? t("exportUntil", {
+                      day: dayMonth(dayThere(new Date(e.expiresAt), v.timezone), locale),
+                    })
+                  : t(e.state === "expired" ? "exportExpired" : "exportRequested")}
+              </span>
             </li>
           ))}
         </ul>

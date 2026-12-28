@@ -17,7 +17,8 @@
    no concept of "Apartment 3B" or "room 214". `Unit` is native and never leaves for
    the connectivity layer.
 5. **Bookings are append-only.** A `Booking` is a projection of its ordered
-   `BookingRevision`s. We never overwrite revision history.
+   `BookingRevision`s. We never overwrite revision history; the one thing that can be taken out of it
+   is the person it names ([13 §13.3](./13-nfr-security-compliance.md#133-privacy-gdpr-and-equivalents)).
 6. **UUIDv7 primary keys** — time-sortable, safe to expose, no cross-tenant
    sequence contention.
 7. **Money is integer minor units + ISO-4217 currency.** No floats, ever. We always
@@ -214,7 +215,7 @@ erDiagram
 | `ChannelMapping` | `connection_id`, `rate_plan_id`, `ota_room_code`, `ota_rate_code`, `occupancy`, `rate_type`, `derived_option`, `status` | One row per mapped pair, mirroring the Channex mapping item. |
 | `ChannelEvent` | `connection_id`, `type`, `severity`, `payload`, `acknowledged_at` | Feeds the health board from `sync_error`, `rate_error`, `disconnect_channel`, etc. |
 | `SyncOperation` | `property_id`, `kind`, `payload_hash`, `date_range`, `state`, `attempts`, `dedupe_key` | The outbound ARI unit of work, coalescable. |
-| `InboundWebhook` | `event`, `channex_property_id`, `payload`, `received_at`, `processed_at`, `dedupe_key`, `state` | Persist first, process second. Always. |
+| `InboundWebhook` | `event`, `channex_property_id`, `payload`, `received_at`, `processed_at`, `dedupe_key`, `state` | Persist first, process second. Always. `payload` is what says where to look (event, time, ids), not the words of a guest ([05 HOOK-1](./05-channex-integration.md#552-handling-contract)). |
 
 ## 3.5 Reservations
 
@@ -241,13 +242,13 @@ erDiagram
 | Entity | Key fields | Notes |
 |---|---|---|
 | `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at`, `ops_state` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. |
-| `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_payload` (immutable), `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only. `system_id` is Channex's idempotency key. Raw payload retained verbatim for disputes. |
+| `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_sealed`, `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only, held by a trigger. `system_id` is Channex's idempotency key. `raw_sealed` is what the channel sent, encrypted and without the card, kept for disputes; `normalised` is what we read in it (rooms, nights, prices, taxes) without the guest. |
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?`, `placement?`, `here_since?` | Nullable inventory refs — Channex sends `null` when unmapped. `placement` is what the channel sold when a person put the guest somewhere else; `here_since` the first night there for a guest who was moved mid-stay ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `BookingRoomDay` | `booking_room_id`, `date`, `property_id`, `room_type_id`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. Each night names where it was slept, which need not be where the guest is now. |
 | `StayMove` | `booking_id`, `booking_room_id`, `from_room_type_id`, `from_rate_plan_id?`, `from_unit_id?`, `to_room_type_id`, `block_id?`, `moved_by`, `moved_at` | Each time a person moved a stay ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)); what "Move back" restores. `block_id` is the block that keeps the old place closed. |
 | `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash. `language` follows the latest booking that names one: it is the language we write to them in. |
 | `AccessCredential` | `booking_id`, `unit_id`, `type` (`door_code`\|`lockbox`\|`smart_lock`\|`key_handover`), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `revoke_after?`, `revoked_at`, `provider_ref` | **STR-critical.** Generated per booking, time-boxed by the house's own hours, revoked on cancellation, delivered by automated message. `revoke_after` ends the code of a place the guest is still leaving. Never logged. |
-| `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider`, `customer_ref`, `provider_token_ref`, `consent_at` | **Never a raw PAN.** Metadata plus a provider token reference. A row with a `customer_ref` is a card the guest let us keep for the rest of what they owe, and `consent_at` says when; the others came with the booking from a channel. |
+| `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `vcc_balance`, `vcc_effective_from/to`, `provider`, `customer_ref`, `provider_token_ref`, `consent_at` | **Never a raw PAN.** Metadata plus a provider token reference. A row with a `customer_ref` is a card the guest let us keep for the rest of what they owe, and `consent_at` says when; the others came with the booking from a channel. |
 | `PaymentPlan` | `name`, `parts[]` (what: share, fixed or rest; when: at booking, days before arrival, on arrival, days after), `keep_card`, `deposit?`, `property_ids[]`, `channels[]`, `currency?`, `position`, `enabled` | What guests pay and when, for the stays it covers ([10 §10.4c](./10-booking-engine.md#104c-payment-plans)). |
 | `PaymentSchedule` | `booking_id`, `name`, `due_on`, `amount_minor`, `state` (`scheduled`\|`paid`\|`failed`\|`cancelled`), the terms it came from | The agreement of one booking: written when it is booked, so a plan that changes later changes nothing for it. |
 | `PaymentAttempt` | `booking_id`, `purpose` (`stay`\|`deposit`), `amount_minor`, `provider`, `intent_ref`, `state` (`open`\|`paid`\|`failed`\|`dropped`), `source` (`guest`\|`auto`\|`staff`), `keep_card` | One try at taking money, written before the processor is asked, so that nothing is lost and nothing is taken twice. |

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
 import {
   createProperty,
   FakeBillingProvider,
@@ -7,7 +7,6 @@ import {
   Id,
   QUOTA_EXEMPT,
   type BillingProvider,
-  type Crypto,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
 import {
@@ -16,6 +15,7 @@ import {
   DrizzlePlatformRepository,
   DrizzlePropertyRepository,
   enqueueOutbox,
+  EXPORTED,
   rawRows,
   schema,
   sql,
@@ -23,7 +23,7 @@ import {
   withTenant,
   type DbHandle,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
 import { integrationUsage } from "./integrations.js";
 import { recomputeAvailability } from "./availability.js";
@@ -58,12 +58,7 @@ const ORG = Id.next();
 const USER = Id.next();
 const log = createLogger({ level: "silent", service: "test" });
 const clock = new FakeClock("2026-06-30T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const billing = new FakeBillingProvider();
 const mails: Array<{ to: string; template: string }> = [];
 const received: Array<{ headers: Record<string, string>; body: string }> = [];
@@ -126,6 +121,7 @@ beforeAll(async () => {
       scopeType: "organization",
       scopeId: ORG,
     });
+    await tx.insert(schema.orgMembership).values({ userId: USER, orgId: ORG });
   });
   const created = await withTenant(
     handle.db,
@@ -553,10 +549,14 @@ describe("plugins (§12.7, ADR-0004)", () => {
 });
 
 describe("offboarding (§12.3)", () => {
-  it("exports everything the tenant owns, readable, then purges to a tombstone after the grace period", async () => {
-    const exportId = await repo((r) => r.requestExport(USER));
+  it("exports everything the tenant owns, readable for them and sealed here, for thirty days", async () => {
+    const id = await repo((r) => r.requestExport(USER));
     expect(await runExports(deps, ORG)).toBe(1);
-    const bundle = JSON.parse((await repo((r) => r.exportBundle(exportId)))!) as {
+    const read = () => repo((r) => r.exportBundle(id, clock.now().toString()));
+    const listed = async () =>
+      (await repo((r) => r.exports(clock.now().toString()))).find((e) => e.id === id);
+    const text = (await read())!;
+    const bundle = JSON.parse(text) as {
       format: string;
       counts: Record<string, number>;
       tables: Record<string, unknown[]>;
@@ -564,15 +564,31 @@ describe("offboarding (§12.3)", () => {
     expect(bundle.format).toBe("channex-pms-export/1");
     expect(bundle.counts.properties).toBe(2);
     expect(bundle.counts.audit_log).toBeGreaterThan(0);
-    expect(Object.keys(bundle.tables)).toEqual(
-      expect.arrayContaining([
-        "bookings",
-        "guests",
-        "messages",
-        "invoices",
-        "availability_history",
-      ]),
+    expect(Object.keys(bundle.tables)).toEqual([
+      ...["organization", "team"],
+      ...Object.keys(EXPORTED),
+    ]);
+    expect(bundle.tables.team).toEqual([
+      {
+        ...{ id: USER, name: "Mia", email: "owner@example.com" },
+        roles: [{ role: "org_owner", scope: "organization", scope_id: ORG }],
+      },
+    ]);
+    // it holds all there is about every guest: nobody reads it in the database
+    const [row] = await run((tx) =>
+      rawRows<{ bundle: string }>(tx, sql`select bundle from data_export where id = ${id}`),
     );
+    expect(row?.bundle).toMatch(/^v1\./);
+    expect(await listed()).toMatchObject({ state: "ready", bytes: Buffer.byteLength(text) });
+
+    const start = clock.now().toString();
+    clock.advance({ hours: 24 * 31 });
+    expect(await read()).toBeNull();
+    expect(await listed()).toMatchObject({ state: "expired" });
+    clock.set(start);
+  });
+
+  it("closes an account with a way back, then purges it to a tombstone", async () => {
     const by = { type: "user" as const, id: USER };
     const before = await repo((r) => r.orgState());
     const syncing = () =>

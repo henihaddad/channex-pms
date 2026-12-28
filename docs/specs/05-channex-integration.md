@@ -324,7 +324,7 @@ Channex does **not** HMAC-sign webhooks, so we layer our own defences:
   API before acting.
 
 Channex redelivers on 5xx only, so an authenticated delivery is never refused: a
-body over the size limit is stored as its event name alone (which still triggers
+body over 256 KB is stored as its event name and size alone (which still triggers
 the pull the event asks for) and answered `200`; an unknown token or a bad secret
 is a `404`/`401` logged as an alert, since that delivery is lost until the poll
 catches up.
@@ -332,10 +332,16 @@ catches up.
 ### 5.5.2 Handling contract
 
 - **HOOK-1** Respond `200` in under 100 ms after a single durable insert into
-  `inbound_webhook`. All processing is asynchronous.
+  `inbound_webhook`. All processing is asynchronous. What is inserted is what says where to look: the
+  event, its time and the ids it names (`readNotice` in `packages/core`). Channex sends a guest's
+  message, name and e-mail along; a notice is a trigger and never the truth (HOOK-3), so they are not
+  kept a second time here. Notices about a connection or a listing keep their text, which is the news
+  and speaks of nobody, and an `ari` notice keeps its list of nights until it has been held against
+  ours.
 - **HOOK-2** Deduplicate on `dedupe_key = hash(event, property_id, entity_id,
   timestamp)`. An `ari` notice has no entity: its list of changes stands in, because
-  two notices about different nights can carry the same second. Channex retries failed deliveries up to 11 times over ~24 h
+  two notices about different nights can carry the same second, and for one too large to take apart its
+  whole text. Channex retries failed deliveries up to 11 times over ~24 h
   (1 m → 2 m → 4 m → 8 m → 15 m → 30 m → 1 h → 2 h → 4 h → 6 h → 10 h), so
   duplicates are normal traffic, not an anomaly.
 - **HOOK-3** Never trust ordering. Channex explicitly warns that webhooks may
@@ -410,15 +416,16 @@ flowchart TD
 - **BK-3** Unacked revisions older than **5 minutes** are swept and re-acked; older
   than **10 minutes** raises an internal alert — well inside Channex's 30-minute
   warning, so we find our own bugs before our users do.
-- **BK-4** The raw payload is stored verbatim, immutably. Normalisation bugs are
-  then replayable rather than fatal.
+- **BK-4** What the channel sent is stored word for word, encrypted (`raw_sealed`), without the card,
+  and never rewritten: a trigger refuses it. Normalisation bugs are then replayable rather than
+  fatal. What we read in it (`normalised`) names no guest: who they are stands in `guest`, once.
 - **BK-5** Out-of-order revisions are ordered by `(inserted_at, system_id)`; a
   stale revision updates history without regressing the projection.
 - **BK-6** Cancellations keep the booking row and may carry a cancellation-fee
   service line; availability is released and revenue reporting keeps the
   cancellation visible.
-- **BK-7** Card data is metadata-only: masked number, type, expiry, cardholder,
-  plus virtual-card balance and effective window. Channex enforces a retention
+- **BK-7** Card data is metadata-only: masked number, type, expiry, plus virtual-card balance and
+  effective window. Whose card it is is not stored: no screen needs it. Channex enforces a retention
   window on card data; we never copy it beyond that, and never store a PAN
   ([13](./13-nfr-security-compliance.md)).
 - **BK-8** OTA commission (available for Booking.com and Airbnb) and *collected*

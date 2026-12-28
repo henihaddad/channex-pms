@@ -152,7 +152,6 @@ describe("DrizzleBookingRepository", () => {
       cardType: "VI",
       maskedNumber: "411111******1111",
       expiry: "10/2030",
-      cardholder: "Ana Silva",
     },
     raw: { fake: true },
     ...over,

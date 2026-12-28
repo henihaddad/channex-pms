@@ -8,6 +8,6 @@
 
 **Immediate mitigation.** Run the erasure: pseudonymise the guest row, delete message bodies and attachments, revoke portal sessions, keep aggregates. Record the request id and completion date in the audit log. Add the request to the restore checklist (spec 13 §13.4).
 
-**Root cause.** Check exports taken after the request (`data_export` rows) and ask the tenant to delete their copies.
+**Root cause.** An account export made before the request holds the guest. Ours is encrypted and deleted 30 days after it was made; ask the tenant to delete the copies they downloaded (Settings › Billing lists when each was made).
 
 **Who to tell.** The requester within 30 days; the DPO.

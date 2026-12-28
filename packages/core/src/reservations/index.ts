@@ -44,6 +44,14 @@ export {
   type CheckinFormState,
   type RevisionEvent,
 } from "./front-office.js";
+export {
+  asKeptToday,
+  channelCodes,
+  withGuest,
+  withoutCard,
+  withoutGuest,
+  type StoredRevision,
+} from "./at-rest.js";
 export { rankPlaces, type FreePlace, type StayNeeds } from "./places.js";
 export { stayMovedMessage, type StayMoved } from "./moved-message.js";
 export { keptMinor, priceMakeup, type NamedAmount, type PriceMakeup } from "./price-makeup.js";

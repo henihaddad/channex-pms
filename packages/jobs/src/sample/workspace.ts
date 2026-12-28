@@ -4,6 +4,7 @@ import {
   LocalDate,
   localToInstant,
   projectRevision,
+  withoutGuest,
   type BookingRevisionPayload,
   type Clock,
   type Crypto,
@@ -1002,7 +1003,7 @@ async function insertStays(
         : {}),
       paymentCollect: s.channel.collect,
       paymentType: s.channel.collect === "ota" ? "bank_transfer" : "credit_card",
-      raw: { sample: true },
+      raw: null,
     };
     const p = projectRevision(rev, id);
     guests.push({
@@ -1049,8 +1050,7 @@ async function insertStays(
       channexRevisionId: rev.revisionId,
       systemId: rev.systemId,
       revisionType: rev.status,
-      rawPayload: rev.raw,
-      normalised: { ...rev, raw: undefined },
+      normalised: withoutGuest(rev),
       diffFromPrevious: null,
       insertedAt,
       receivedAt: insertedAt,

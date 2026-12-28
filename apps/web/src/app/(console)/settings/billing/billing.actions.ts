@@ -1,7 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DrizzlePlatformRepository, type InvoiceRow, type SubscriptionRow } from "@pms/db";
+import {
+  DrizzlePlatformRepository,
+  portfolioZone,
+  type ExportRow,
+  type InvoiceRow,
+  type SubscriptionRow,
+} from "@pms/db";
 import {
   attachPaymentMethod,
   choosePlan,
@@ -27,13 +33,9 @@ export interface BillingView {
   usage: { activeUnits: number; properties: number; users: number };
   peak: number;
   invoices: InvoiceRow[];
-  exports: Array<{
-    id: string;
-    state: string;
-    bytes: number | null;
-    readyAt: string | null;
-    createdAt: string;
-  }>;
+  exports: ExportRow[];
+  /** Where the times on the page are. */
+  timezone: string;
   quota: { warnings: string[]; exceeded: string | null };
 }
 
@@ -72,7 +74,8 @@ export const loadBilling = withPermission<[], BillingView>(
       usage: { activeUnits: usage.activeUnits, properties: usage.properties, users: usage.users },
       peak,
       invoices: await repo.invoices(),
-      exports: await repo.exports(),
+      exports: await repo.exports(c.clock.now().toString()),
+      timezone: await portfolioZone(ctx.tx),
       quota: { warnings: q.warnings, exceeded: q.allow ? null : q.reason },
     };
   },

@@ -481,7 +481,6 @@ describe("the card on file (BK-7)", () => {
     cardType: "VI",
     maskedNumber: "411111******1111",
     expiry: "10/2028",
-    cardholder: "Booking.com",
     isVirtual: true,
     virtualCard: {
       currency: "EUR",
@@ -537,7 +536,6 @@ describe("the card on file (BK-7)", () => {
             cardType: "MC",
             maskedNumber: "",
             expiry: "",
-            cardholder: "",
             isVirtual: false,
           },
         },

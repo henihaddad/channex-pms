@@ -9,6 +9,7 @@ import {
   FakePaymentProvider,
   FakePayoutProvider,
   Id,
+  readNotice,
   SystemClock,
   type Crypto,
 } from "@pms/core";
@@ -17,17 +18,15 @@ import {
   asSystem,
   DrizzleAriStore,
   DrizzlePropertyRepository,
-  enqueueOutbox,
   rawRows,
   schema,
   sql,
-  storeInboundWebhook,
   withoutTenant,
   withTenant,
   type DbHandle,
 } from "@pms/db";
 import { createTestDb } from "@pms/db/testing";
-import { memoryLease, queueAriPush, runProvisioning } from "@pms/jobs";
+import { memoryLease, queueAriPush, receiveWebhook, runProvisioning } from "@pms/jobs";
 import { createLogger } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import { queuesOn } from "./container.js";
@@ -110,22 +109,10 @@ describe.runIf(url)("the whole worker, over a real queue", () => {
       new DrizzlePropertyRepository(tx, ORG).idMap(propertyId),
     );
     // what the web app does with a webhook (apps/web, webhooks/channex)
-    fake.webhookSink = (w) =>
-      asSystem(handle.db, ORG, async (tx) => {
-        const stored = await storeInboundWebhook(tx, {
-          ...{ orgId: ORG, propertyId, event: w.event, payload: w },
-          dedupeKey: crypto.sha256Hex(JSON.stringify(w)),
-        });
-        if (stored.fresh)
-          await enqueueOutbox(tx, {
-            type: "webhook.received",
-            orgId: ORG,
-            aggregate: { kind: "property", id: propertyId as Id },
-            payload: { webhookId: stored.id, propertyId, event: w.event },
-            occurredAt: clock.now().toString(),
-            dedupeKey: `webhook.received:${crypto.sha256Hex(JSON.stringify(w))}`,
-          });
-      });
+    fake.webhookSink = async (w) => {
+      const body = JSON.stringify(w);
+      await receiveWebhook({ db: handle.db, clock, crypto }, at, readNotice(body, body.length)!);
+    };
   });
   afterAll(async () => {
     await stop();

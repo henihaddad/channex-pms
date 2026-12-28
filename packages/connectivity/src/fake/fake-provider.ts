@@ -169,13 +169,34 @@ export interface BookingSpec {
   days: Record<string, number>;
   currency?: string;
   adults?: number;
-  guest?: { name: string; surname: string };
+  /** Everybody gets an e-mail address of their own unless it says otherwise. */
+  guest?: BookingRevisionPayload["customer"];
+  guarantee?: BookingRevisionPayload["guarantee"];
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
   /** What the channel lists beside the nights, in minor units like them. */
   services?: BookingServiceLine[];
   taxes?: BookingTaxLine[];
+}
+
+/** The message a revision comes in, guest and card and all (docs: bookings-collection). */
+function asChannexWrites(rev: BookingRevisionPayload) {
+  const { customer, rooms, guarantee } = rev;
+  const { email, ...who } = customer;
+  return {
+    ...{ type: "booking_revision", id: rev.revisionId },
+    attributes: {
+      ...{ booking_id: rev.bookingId, status: rev.status, ota_name: rev.otaName },
+      ...{ arrival_date: rev.arrivalDate, departure_date: rev.departureDate },
+      customer: { ...who, mail: email },
+      rooms: rooms.map(({ guests, occupancy, meta }) => ({
+        ...{ guests, occupancy },
+        meta: { room_type_code: meta?.roomTypeCode, rate_plan_code: meta?.ratePlanCode },
+      })),
+      ...(guarantee ? { guarantee: { card_number: guarantee.maskedNumber } } : {}),
+    },
+  };
 }
 
 /** Lists come ten at a time here, so whoever forgets to turn the page finds out. */
@@ -518,10 +539,14 @@ export class FakeProvider implements ConnectivityProvider {
 
   /** The `ari` webhook: one entry per night with what changed (docs: webhook-collection, ARI). */
   private reportAri(nights: Array<Record<string, unknown>>): void {
-    if (nights.length === 0) return;
+    const [first] = nights;
+    if (!first) return;
+    const of = this.made(first.rate_plan_id ? "rate_plan" : "room_type").find(
+      ({ id }) => id === (first.rate_plan_id ?? first.room_type_id),
+    );
     this.queueWebhook({
       event: "ari",
-      property_id: "*",
+      property_id: of ? (of.spec as { propertyId: string }).propertyId : "",
       timestamp: this.now(),
       user_id: null,
       payload: nights,
@@ -860,16 +885,14 @@ export class FakeProvider implements ConnectivityProvider {
             checkoutDate: spec.departureDate,
             days: spec.days,
             occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
-            guests: [guest],
+            guests: [{ name: guest.name, surname: guest.surname }],
           },
         ],
-        customer: {
-          ...guest,
-          email: `guest-${bookingId.slice(-6)}@example.com`,
-        },
+        customer: { email: `guest-${bookingId.slice(-6)}@example.com`, ...guest },
+        ...(spec.guarantee ? { guarantee: spec.guarantee } : {}),
         services: spec.services ?? [],
         taxes: spec.taxes ?? [],
-        raw: { fake: true },
+        raw: null,
       },
       "booking_new",
     );
@@ -913,7 +936,8 @@ export class FakeProvider implements ConnectivityProvider {
     );
   }
 
-  private emitRevision(rev: BookingRevisionPayload, event: string): BookingRevisionPayload {
+  private emitRevision(said: BookingRevisionPayload, event: string): BookingRevisionPayload {
+    const rev = { ...said, raw: asChannexWrites(said) };
     this.bookings.set(rev.bookingId, rev);
     this.unacked.set(rev.revisionId, rev);
     this.ledger.emitted.push(rev);

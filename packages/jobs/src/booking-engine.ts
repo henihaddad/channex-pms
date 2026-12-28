@@ -1354,16 +1354,12 @@ export async function guestCancel(
     if (!portal) throw new EngineError("not_found", "Booking not found");
     if (!portal.cancellation.allowed)
       throw new EngineError("not_cancellable", "This booking can no longer be cancelled online");
-    const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-      tx,
-      sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n
-          from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-    );
-    const prev = last[0]!.normalised;
-    const cancel = directBookingChange(
-      { ...prev, raw: {} },
-      { status: "cancelled", nowIso, sequence: last[0]!.n + 1 },
-    );
+    const last = await new DrizzleBookingRepository(tx, orgId, deps.crypto).lastRevision(bookingId);
+    const cancel = directBookingChange(last!.revision, {
+      status: "cancelled",
+      nowIso,
+      sequence: last!.count + 1,
+    });
     await applyDirectRevision(deps, tx, orgId, cancel, "direct_cancel");
     const fee = portal.cancellation.feeNowMinor;
     await audit(

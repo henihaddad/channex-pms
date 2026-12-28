@@ -420,21 +420,3 @@ export async function runDailyCloses(
   deps.log.info({ closed }, "daily_close.run");
   return { closed };
 }
-
-/**
- * PCI-4: card metadata is purged after the retention window, and with it the right to charge a kept
- * card; the sweep is monitored and its failure is a P1. When the guest agreed to it stays on record:
- * that is no card data, and a bank may ask for it months later.
- */
-export async function purgeCardMetadata(
-  deps: Pick<OpsDeps, "db" | "clock" | "log">,
-  retentionDays = 30,
-): Promise<{ purged: number }> {
-  const r = await withoutTenant(deps.db, (tx) =>
-    tx.execute(sql`update payment_instrument set masked_number = null, expiry = null, cardholder = null, provider_token_ref = null, provider = null, customer_ref = null, vcc_balance_minor = null, purge_after = now()
-    where purge_after is null and created_at < now() - make_interval(days => ${retentionDays}::int) and booking_id in (select id from booking where departure_date < current_date - ${retentionDays}::int)`),
-  );
-  const purged = Number((r as { rowCount?: number }).rowCount ?? 0);
-  deps.log.info({ purged }, "retention.card_metadata");
-  return { purged };
-}

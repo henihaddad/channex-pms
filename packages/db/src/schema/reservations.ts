@@ -37,7 +37,13 @@ export const inboundWebhook = pgTable(
     receivedAt: ts("received_at").notNull().default(now()),
     processedAt: ts("processed_at"),
   },
-  (t) => [index("inbound_webhook_state_idx").on(t.state, t.receivedAt)],
+  (t) => [
+    index("inbound_webhook_state_idx").on(t.state, t.receivedAt),
+    // notices from before 0040, kept whole then and holding what they say about a guest
+    index("inbound_webhook_open_idx")
+      .on(t.orgId)
+      .where(sql`${t.payload} ? 'property_id'`),
+  ],
 );
 
 /** Guest PII: sealed columns, hashed lookup key, erasable (spec 03 §3.5). */
@@ -118,7 +124,11 @@ export const bookingRevision = pgTable(
     channexRevisionId: text("channex_revision_id").notNull().unique(),
     systemId: text("system_id").notNull().unique(),
     revisionType: text("revision_type").notNull(), // new|modified|cancelled
-    rawPayload: jsonb("raw_payload").notNull(),
+    /** Only rows from before 0040 have it, until the night job has made them like the others. */
+    rawPayload: jsonb("raw_payload"),
+    /** The channel's message as it came, without the card: sealed, for a dispute. Null for our own. */
+    rawSealed: text("raw_sealed"),
+    /** What was read from it, without the guest (`StoredRevision`): the name must be forgettable. */
     normalised: jsonb("normalised").notNull(),
     diffFromPrevious: jsonb("diff_from_previous"),
     insertedAt: text("inserted_at").notNull(),
@@ -129,6 +139,9 @@ export const bookingRevision = pgTable(
   (t) => [
     index("booking_revision_booking_idx").on(t.bookingId, t.insertedAt),
     index("booking_revision_unacked_idx").on(t.orgId, t.ackedAt),
+    index("booking_revision_open_idx")
+      .on(t.orgId)
+      .where(sql`${t.rawPayload} is not null`),
   ],
 );
 
@@ -260,6 +273,7 @@ export const paymentInstrument = pgTable("payment_instrument", {
   cardType: text("card_type"),
   maskedNumber: text("masked_number"),
   expiry: text("expiry"),
+  /** Not written since 0040: nobody was ever shown whose card it is. */
   cardholder: text("cardholder"),
   /** The card processor's names for a card the guest let us keep (spec 10 §10.4d), never a number. */
   provider: text("provider"),

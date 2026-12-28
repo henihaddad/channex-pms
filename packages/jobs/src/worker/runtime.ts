@@ -44,12 +44,12 @@ import {
 } from "../messaging.js";
 import {
   escalateTurnovers,
-  purgeCardMetadata,
   replanNightly,
   replanOperations,
   revokeEndedCredentials,
   runDailyCloses,
 } from "../operations.js";
+import { purgeWhatIsOver } from "../retention.js";
 import { autoSendStatements, generateDueStatements, pollPayouts } from "../owners.js";
 import {
   closeBillingPeriods,
@@ -677,9 +677,7 @@ export async function runSystemJob(
           rollups: await nightlyRollups(d.analytics, orgId ?? undefined),
         }),
         daily_close: async () => ({ ...(await runDailyCloses({ db, clock: w.clock, log })) }),
-        "retention.purge": async () => ({
-          ...(await purgeCardMetadata({ db, clock: w.clock, log })),
-        }),
+        "retention.purge": async () => ({ ...(await purgeWhatIsOver(d.platform)) }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
         }),
@@ -691,8 +689,7 @@ export async function runSystemJob(
       return;
     }
     case "retention.purge": {
-      const r = await purgeCardMetadata({ db, clock: w.clock, log });
-      log.info(r, "retention.purge.run");
+      await purgeWhatIsOver(d.platform);
       return;
     }
     case "audit.verify": {

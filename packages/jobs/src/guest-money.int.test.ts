@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
@@ -10,7 +10,6 @@ import {
   LocalDate,
   READY_PLANS,
   UnconfiguredPaymentProvider,
-  type Crypto,
   type DomainEvent,
   type KeptCardCharge,
   type PaymentIntent,
@@ -18,7 +17,7 @@ import {
   type PaymentPlan,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
-import { createTestDb } from "@pms/db/testing";
+import { columnsWith, createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
@@ -38,7 +37,7 @@ import {
   type DbHandle,
   type Tx,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import {
   addGuestExtra,
   confirmBooking,
@@ -132,12 +131,7 @@ const ORG = Id.next();
 const STAFF: MoneyActor = { type: "user", id: Id.next() };
 const log = createLogger({ level: process.env.TEST_LOG ?? "silent", service: "test" });
 const clock = new FakeClock("2026-01-10T10:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const channel = new FakeProvider({ seed: 21, rules: [] });
 channel.nowSource = () => clock.now().toString();
 let payments = new Processor();
@@ -288,15 +282,17 @@ const pay = (bookingId: string, more: Partial<PayRequest> = {}) =>
     },
     run,
   );
-const messages = (bookingId: string) =>
-  run((tx) =>
-    rawRows<{ body: string; rule: string | null; author: string }>(
+const messages = async (bookingId: string) => {
+  const sent = await run((tx) =>
+    rawRows<{ sealed: string; rule: string | null; author: string }>(
       tx,
-      sql`select substr(m.body_enc, 3) as body, m.automation_rule_name as rule, m.author_type as author from message m
+      sql`select m.body_enc as sealed, m.automation_rule_name as rule, m.author_type as author from message m
           join message_thread t on t.id = m.thread_id
           where t.booking_id = ${bookingId} and m.direction = 'outbound' order by m.sent_at, m.id`,
     ),
   );
+  return Promise.all(sent.map(async (m) => ({ ...m, body: await crypto.open(m.sealed) })));
+};
 const lastMessage = async (bookingId: string) => (await messages(bookingId)).at(-1)?.body ?? "";
 const lines = async (bookingId: string) =>
   (await view(bookingId)).owed.lines.map((l) => [l.dueOn, l.amountMinor, l.state]);
@@ -434,7 +430,7 @@ describe("the checkout agrees a plan and keeps the card (spec 10 §10.4c)", () =
     expect(await collectPayments(deps)).toEqual(only({}));
     expect(await lastMessage(id)).toMatch(/Visa •••• 4242/);
     expect(await lastMessage(id)).toMatch(/€210/);
-    expect(await lastMessage(id)).toMatch(/https:\/\/pms\.example\/guest\?token=\w+&to=pay/);
+    expect(await lastMessage(id)).toMatch(/https:\/\/pms\.example\/guest\?token=[\w-]+&to=pay/);
     at("2026-03-11T10:00:00Z");
     expect(await collectPayments(deps)).toEqual(only({ charged: 1 }));
     expect(await collectPayments(deps)).toEqual(only({}));
@@ -1547,5 +1543,17 @@ describe("the payment plans page (spec 10 §10.4c)", () => {
     await book("2026-05-10");
     expect((await page()).usual).toEqual({ totalMinor: 30_000, nights: 3, leadDays: 90 });
     expect((await page()).processor).toMatchObject({ keeps: true, holds: true });
+  });
+});
+
+describe("who the guests are, at rest (spec 13 PRIV-1)", () => {
+  it("is readable nowhere but where a room says who sleeps in it, after letters and refusals too", async () => {
+    await usePlan({});
+    const id = await book("2026-04-10", { token: "tok_once" });
+    at("2026-03-11T10:00:00Z");
+    expect(await collectPayments(deps)).toEqual(only({ refused: 1 }));
+    expect(await lastMessage(id)).toContain("Ana");
+    const names = ["Silva", "ana@example.com"];
+    expect(await columnsWith(handle.db, names)).toEqual(["booking_room.guest_names"]);
   });
 });

@@ -1,18 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
   FakeLockProvider,
   FakePaymentProvider,
   Id,
-  type Crypto,
   type Mailer,
   type PaymentIntent,
   type PaymentIntentRequest,
   type PaymentProvider,
 } from "@pms/core";
-import { createTestDb } from "@pms/db/testing";
+import { columnsWith, createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   DrizzleBookingEngineRepository,
@@ -26,7 +24,7 @@ import {
   withTenant,
   type DbHandle,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import {
   confirmBooking,
   createHold,
@@ -53,12 +51,7 @@ let handle: DbHandle;
 const ORG = Id.next();
 const log = createLogger({ level: "silent", service: "test" });
 const clock = new FakeClock("2026-05-03T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const payments = new FakePaymentProvider();
 const mails: Array<Parameters<Mailer["send"]>[0]> = [];
 let deps: EngineDeps;
@@ -601,5 +594,12 @@ describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
     } finally {
       clock.set(start);
     }
+  });
+});
+
+describe("who the guests are, at rest (spec 13 PRIV-1)", () => {
+  it("is readable nowhere but where a room says who sleeps in it", async () => {
+    const names = ["Silva", "ana@example.com"];
+    expect(await columnsWith(handle.db, names)).toEqual(["booking_room.guest_names"]);
   });
 });

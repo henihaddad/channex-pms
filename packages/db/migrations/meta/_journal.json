@@ -281,6 +281,13 @@
       "when": 1798423097509,
       "tag": "0039_report_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798437039481,
+      "tag": "0040_guests_at_rest",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ import {
 } from "@pms/core";
 import {
   DrizzleBillingRepository,
+  DrizzleBookingRepository,
   DrizzleOperationsRepository,
   DrizzlePaymentPlanRepository,
   DrizzlePropertyRepository,
@@ -295,20 +296,16 @@ export async function cancelDirectBooking(
   const feeMinor = i.feeMinor ?? terms.feeMinor;
   if (feeMinor > terms.mostMinor)
     throw new HttpProblem(422, "fee_too_high", "The fee cannot be more than the stay costs");
-  const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-    ctx.tx,
-    sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
+  const last = await new DrizzleBookingRepository(ctx.tx, ctx.orgId, deps.crypto).lastRevision(
+    bookingId,
   );
   await applyDirect(
     ctx,
-    directBookingChange(
-      { ...last[0]!.normalised, raw: {} },
-      {
-        status: "cancelled",
-        nowIso: deps.clock.now().toString(),
-        sequence: last[0]!.n + 1,
-      },
-    ),
+    directBookingChange(last!.revision, {
+      status: "cancelled",
+      nowIso: deps.clock.now().toString(),
+      sequence: last!.count + 1,
+    }),
   );
   const by = moneyActor(ctx);
   const written = await writeCancellation(deps, ctx.tx, ctx.orgId, { bookingId, feeMinor, by });

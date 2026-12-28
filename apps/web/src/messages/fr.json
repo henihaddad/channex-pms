@@ -4048,11 +4048,10 @@
     "cancelling": "Résiliation…",
     "cancelled": "L’abonnement se termine le {date}",
     "export": "Exporter toutes les données",
-    "exportHint": "Un paquet JSON documenté : réservations, voyageurs, historique des prix et disponibilités, messages, factures, relevés et journal d’audit. Prêt en une minute, conservé 30 jours.",
+    "exportHint": "Un seul fichier JSON avec tout : hébergements, prix, réservations, voyageurs, messages, paiements, factures, propriétaires, tâches et journal d’activité. Il est prêt en une minute, téléchargeable pendant 30 jours, puis supprimé.",
     "requestExport": "Demander l’export",
     "download": "Télécharger",
     "downloadSize": "Télécharger ({size})",
-    "exportReady": "prêt",
     "exportRequested": "en préparation",
     "leave": "Fermer ce compte",
     "leaveHint": "Votre équipe ne peut plus travailler ici, vos canaux ne reçoivent plus de nous ni prix ni disponibilités, et vous ne payez plus rien. Tout est supprimé {days, plural, one {# jour} other {# jours}} plus tard. D’ici là, vous pouvez revenir ou emporter vos données.",
@@ -4084,7 +4083,9 @@
       "suspended": "suspendu",
       "expired": "essai terminé",
       "offboarding": "en cours de fermeture"
-    }
+    },
+    "exportUntil": "jusqu’au {day}",
+    "exportExpired": "supprimé, ses 30 jours sont passés"
   },
   "plugins": {
     "title": "Extensions",

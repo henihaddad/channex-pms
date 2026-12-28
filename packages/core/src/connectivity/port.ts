@@ -161,7 +161,13 @@ export interface BookingRevisionPayload {
     services?: BookingServiceLine[];
     /** Taxes of this room, including the ones the OTA collected (`collected_taxes`, withheld). */
     taxes?: BookingTaxLine[];
-    meta?: { parentRatePlanId?: string; paymentInstruction?: string };
+    meta?: {
+      parentRatePlanId?: string;
+      paymentInstruction?: string;
+      /** What the channel calls the room and the rate it sold; all there is to go by when unmapped. */
+      roomTypeCode?: string;
+      ratePlanCode?: string;
+    };
   }>;
   customer: {
     name: string;
@@ -183,12 +189,11 @@ export interface BookingRevisionPayload {
   paymentCollect?: "property" | "ota";
   /** How: a card on the booking, or a bank transfer from the OTA. */
   paymentType?: "credit_card" | "bank_transfer";
-  /** Masked card metadata only, never a PAN (BK-7). */
+  /** Masked card metadata only, never a PAN and not whose it is (BK-7). */
   guarantee?: {
     cardType: string;
     maskedNumber: string;
     expiry: string;
-    cardholder: string;
     /** A virtual card issued by the OTA (Booking.com, some Expedia bookings). */
     isVirtual?: boolean;
     /** docs: Bookings Collection › Guarantee › meta — when and how much the virtual card pays. */
@@ -199,6 +204,7 @@ export interface BookingRevisionPayload {
       expirationDate?: string;
     };
   };
+  /** The channel's message as it came; null for a booking made here. */
   raw: unknown;
 }
 

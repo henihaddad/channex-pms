@@ -29,10 +29,10 @@ import { createLogger } from "@pms/runtime";
 import {
   escalateTurnovers,
   issueCredential,
-  purgeCardMetadata,
   replanOperations,
   runDailyCloses,
 } from "./operations.js";
+import { purgeCardMetadata } from "./retention.js";
 
 /**
  * M3 exit (spec 15): a simulated week with FakeClock: arrivals, departures, a
@@ -312,6 +312,6 @@ describe("a simulated week of operations", () => {
       return new DrizzleBillingRepository(tx, ORG).foliosForBooking(b!.id);
     });
     expect(f[0]?.lines.map((l) => l.amountMinor)).toEqual([9000]);
-    expect(await purgeCardMetadata({ db: handle.db, clock, log }, 30)).toEqual({ purged: 0 });
+    expect(await purgeCardMetadata({ db: handle.db }, 30)).toEqual({ purged: 0 });
   });
 });

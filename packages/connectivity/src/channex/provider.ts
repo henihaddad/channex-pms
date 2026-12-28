@@ -2,6 +2,7 @@ import {
   AuthError,
   AuthorizationError,
   byText,
+  channelCodes,
   ContractError,
   Money,
   ThrottleError,
@@ -1726,6 +1727,13 @@ export function parseRevision(
       ...arr(o.collected_taxes).map((t) => ({ withheldByOta: true, ...tax(t) })),
     ];
     const services = arr(o.services).map(service);
+    const known = {
+      ...(meta.parent_rate_plan_id ? { parentRatePlanId: String(meta.parent_rate_plan_id) } : {}),
+      ...(typeof meta.payment_instruction === "string"
+        ? { paymentInstruction: meta.payment_instruction }
+        : {}),
+      ...channelCodes(meta),
+    };
     return {
       roomTypeId: o.room_type_id ? String(o.room_type_id) : null,
       ratePlanId: o.rate_plan_id ? String(o.rate_plan_id) : null,
@@ -1744,18 +1752,7 @@ export function parseRevision(
       })),
       ...(services.length ? { services } : {}),
       ...(taxes.length ? { taxes } : {}),
-      ...(meta.parent_rate_plan_id || typeof meta.payment_instruction === "string"
-        ? {
-            meta: {
-              ...(meta.parent_rate_plan_id
-                ? { parentRatePlanId: String(meta.parent_rate_plan_id) }
-                : {}),
-              ...(typeof meta.payment_instruction === "string"
-                ? { paymentInstruction: meta.payment_instruction }
-                : {}),
-            },
-          }
-        : {}),
+      ...(Object.keys(known).length ? { meta: known } : {}),
     };
   });
   const nights = {
@@ -1810,7 +1807,6 @@ export function parseRevision(
             cardType: String(guarantee.card_type ?? ""),
             maskedNumber: maskPan(String(guarantee.card_number ?? "")),
             expiry: String(guarantee.expiration_date ?? ""),
-            cardholder: String(guarantee.cardholder_name ?? ""),
             ...(guarantee.is_virtual !== undefined
               ? { isVirtual: Boolean(guarantee.is_virtual) }
               : {}),

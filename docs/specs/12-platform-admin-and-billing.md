@@ -21,12 +21,12 @@ audited into both the operator log and the affected tenant's log.
 | **Tenants** | Search, plan, property count, state, connectivity provider and environment, last activity, open incidents. |
 | **Sync inspector** | Per property: recent provider calls with redacted payloads, response codes, timings; retry, force-resync, replay-webhook actions. This is the tool that resolves 80% of support tickets. |
 | **DLQ management** | Inspect, requeue, bulk-replay, discard with a reason. |
-| **Webhook explorer** | Inbound webhooks with dedupe keys and processing state; replay individual events. |
+| **Webhook explorer** | Inbound webhooks of the last 90 days with dedupe keys and processing state; replay individual events. A replayed `ari` notice has given up its list of nights, so it compares the calendar as a whole. |
 | **Provider status** | Circuit-breaker state per org, adaptive rate-limit level, credential validity. |
 | **Feature flags** | Per-tenant and percentage rollout, with an audit of who flipped what. |
 | **Announcements** | In-app banners for maintenance and incidents, targetable by tenant. |
 | **Impersonation** | Request, approval state, active sessions, full transcript ([02 §2.7](./02-personas-and-rbac.md#27-impersonation-and-break-glass)). |
-| **Jobs** | Manually trigger reconciliation, rollups, night audit, retention purges. |
+| **Jobs** | Manually trigger reconciliation, rollups, night audit, retention purges ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)). |
 
 **OPCON-1** No operator screen may display guest PII or message bodies by default.
 Reaching that data requires an approved impersonation session, and the screens are
@@ -77,10 +77,17 @@ stateDiagram-v2
 - **A closed console leads to the page that opens it.** When a trial is over, an account is suspended
   or closing, every page goes to Settings › Billing, which says why and has the button, instead of
   "You don't have access to this page".
-- **Offboarding** — full data export (bookings, guests, ARI history, messages,
-  invoices) in documented JSON + CSV, a 30-day grace period, then hard purge with a
+- **Offboarding** — a full data export, a 30-day grace period, then hard purge with a
   certificate of deletion. **No hostage data, ever** — it is the reason to choose an
   open platform.
+
+  The export (Settings › Billing) is one JSON file with a list per kind of record: everything the
+  host made or received, from properties, prices and bookings to guests, messages, folios, payments,
+  owners, tasks and the activity log. Encrypted columns come out readable, because the host takes them
+  somewhere else. What stays behind, and why, stands beside the list in `account-export.ts`: what signs
+  somebody in, opens a door or charges a card; what is worked out from the rest; how this product does
+  its work. A table in neither list fails a test. The file is kept encrypted, can be downloaded for
+  30 days, and is then deleted.
 
   "Close this account" (Settings › Billing, the owner only, with their password) works in every state,
   the free trial and an unpaid account included. It says what follows before it is pressed: the

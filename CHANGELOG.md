@@ -123,6 +123,9 @@ All notable changes to this project are documented here. The format follows
 - Expenses say in words what waits, who bears each and whether there is a receipt, and take cents
   (personas: finance, the owner; spec 17 §17.3). "Who bears it" follows the agreement unless you
   choose otherwise and say why.
+- Every night, notices from Channex older than 90 days, events that went out more than 30 days ago
+  and what somebody typed into a booking they did not finish are deleted, as the retention schedule
+  says (persona: the platform operator; spec 13 §13.4).
 - When a trial is over or an account is suspended, every page leads to the one that opens it again,
   not to "You don't have access to this page" (persona: the owner-operator; spec 12 §12.3).
 - Forms keep what you filled in when something is wrong with it (every persona; spec 14 §14.4).
@@ -206,6 +209,21 @@ All notable changes to this project are documented here. The format follows
 - When the database refused something, the log line carried the values of the statement: e-mail
   addresses, reservation codes, password hashes. They are taken out where every query ends
   (persona: the platform operator; spec 13 PRIV-2).
+- Who a guest is stood readable in six places beside the encrypted one: the channel's messages about
+  every booking, the notices it sends, the names on booking requests, account exports, searches in
+  the activity log, and the holder of a card. Now a name, an e-mail address and a phone number are
+  stored encrypted, once, and what was stored before is converted by the night job (personas: the
+  guest, the platform operator; spec 13 PRIV-1). Migration `0040_guests_at_rest` takes under a second;
+  converting 28,000 bookings took two.
+- The masked number, expiry and holder of a card stayed in the channel's message for ever, although
+  card details are to go 30 days after the stay. The message is kept without them (persona: the
+  guest; spec 13 PCI-3).
+- The account export holds everything the host made or received: 49 of its 65 lists were missing,
+  among them payments, reviews, owners, expenses, guides and tasks. An export is encrypted and gone
+  after 30 days; it used to stay in the database, readable, for as long as the account did (persona:
+  the owner-operator; spec 12 §12.3).
+- A notice from Channex over 256 KB was taken for a repetition of the first one of its kind, and
+  dropped (spec 05 HOOK-2).
 - Amounts in currencies that do not have two decimals (personas: finance, the owner, the
   owner-operator; spec 14 §14.8). Dinars came out wrong by a factor of ten and yen by a hundred in
   price files, new properties, listings read from Airbnb, billing mails and the guest's portal.

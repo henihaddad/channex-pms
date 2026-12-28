@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
 import {
   AuthorizationError,
   createProperty,
@@ -10,10 +9,9 @@ import {
   ingestProperty,
   NoteNeverSentError,
   assertSendable,
-  type Crypto,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
-import { createTestDb } from "@pms/db/testing";
+import { columnsWith, createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
@@ -29,7 +27,7 @@ import {
   withTenant,
   type DbHandle,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import { issueCredential } from "./operations.js";
 import {
   deliverOutbound,
@@ -56,12 +54,7 @@ const ORG = Id.next();
 const STAFF = Id.next();
 const log = createLogger({ level: "silent", service: "test" });
 const clock = new FakeClock("2026-10-01T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const fake = new FakeProvider({
   seed: 7,
   // the third send to the provider fails hard (a 5xx that keeps failing until attempts run out)
@@ -95,20 +88,22 @@ async function ingest(): Promise<void> {
     requestId: "t",
   });
 }
-const messages = (threadId: string) =>
-  asSystem(handle.db, ORG, (tx) =>
+const messages = async (threadId: string) => {
+  const all = await asSystem(handle.db, ORG, (tx) =>
     rawRows<{
       kind: string;
       direction: string | null;
       author_type: string;
       delivery_state: string | null;
-      body_enc: string;
+      sealed: string;
       automation_rule_name: string | null;
     }>(
       tx,
-      sql`select kind, direction, author_type, delivery_state, body_enc, automation_rule_name from message where thread_id = ${threadId} order by sent_at, created_at`,
+      sql`select kind, direction, author_type, delivery_state, body_enc as sealed, automation_rule_name from message where thread_id = ${threadId} order by sent_at, created_at`,
     ),
   );
+  return Promise.all(all.map(async (m) => ({ ...m, body: await crypto.open(m.sealed) })));
+};
 
 beforeAll(async () => {
   handle = await createTestDb();
@@ -419,7 +414,7 @@ describe("thread sync (CXMSG-2/3)", () => {
           direction: "outbound",
           authorType: "staff",
           authorId: STAFF,
-          bodyEnc: "s:leak",
+          bodyEnc: "sealed",
           deliveryState: "queued",
           sentAt: clock.now().toString(),
         }),
@@ -534,7 +529,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       delivery_state: "sent",
       automation_rule_name: "Thank you on booking",
     });
-    expect(ms[0]!.body_enc).toContain("thanks for booking Alfama Loft from 2026-10-12");
+    expect(ms[0]!.body).toContain("thanks for booking Alfama Loft from 2026-10-12");
     // the provider opened a thread for the booking-addressed send and the next sync adopts it
     await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
     expect((await repo((r) => r.threadForBooking(b2!.id)))!.providerThreadId).not.toMatch(
@@ -572,7 +567,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       failed: 0,
     });
     ms = await messages(t2.id);
-    expect(ms.at(-1)!.body_enc).toMatch(/Your door code is \d{6}/);
+    expect(ms.at(-1)!.body).toMatch(/Your door code is \d{6}/);
     const [cred] = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ delivery_state: string }>(
         tx,
@@ -876,5 +871,12 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect((await repo((r) => r.listReviews({}))).find((r) => r.id === mine!.id)!.hidden).toBe(
       false,
     );
+  });
+});
+
+describe("who the guests are and what they write, at rest (spec 13 PRIV-1)", () => {
+  it("is readable nowhere", async () => {
+    const said = ["Ana Guest", "Bo Guest", "Can we check in early"];
+    expect(await columnsWith(handle.db, said)).toEqual([]);
   });
 });

@@ -63,7 +63,6 @@ export {
   replanNightly,
   revokeEndedCredentials,
   runDailyCloses,
-  purgeCardMetadata,
   PLAN_WINDOW_DAYS,
   type OpsDeps,
 } from "./operations.js";
@@ -205,6 +204,13 @@ export {
 } from "./worker/booking-process.js";
 export { reconcileProperty, RECONCILE_HORIZON_DAYS } from "./worker/reconcile.js";
 export { processWebhook } from "./worker/webhook-ingest.js";
+export { receiveWebhook } from "./receive-webhook.js";
+export {
+  purgeCardMetadata,
+  purgeWhatIsOver,
+  type Purged,
+  type RetentionDeps,
+} from "./retention.js";
 export { verifyAllAuditChains } from "./worker/audit-verify.js";
 export {
   runOtbSnapshots,
