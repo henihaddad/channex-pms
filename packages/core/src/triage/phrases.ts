@@ -28,7 +28,8 @@ function compile(phrases: readonly string[]): RegExp {
       .map((w) =>
         w === "*"
           ? "(?:\\S+ ){0,4}?"
-          : `${normaliseQuestion(w.replace("*", ""))}${w.endsWith("*") ? "\\S* " : " "}`,
+          : // the star goes with the other signs
+            `${normaliseQuestion(w)}${w.endsWith("*") ? "\\S* " : " "}`,
       )
       .join("");
   return new RegExp(`(?<= )(?:${phrases.map(one).join("|")})`, "u");
