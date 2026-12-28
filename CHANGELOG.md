@@ -102,6 +102,11 @@ All notable changes to this project are documented here. The format follows
   more at the end, then logged with the organization. A hold that cannot be settled keeps no other guest from
   their booking, and what is purged at night is purged kind by kind.
 
+- OTAbridge runs on the Postgres of a hosting provider whose database role is not a superuser, such as RDS or
+  Cloud SQL (persona: the operator, spec 02 and docs/install.md). Nobody could sign up there: the role was not
+  allowed to take on `pms_app`, and the policies that keep organizations apart held it back as well. The migrate
+  step gives it the rights it needs. The database tests pass on such a server.
+
 - A query that fails is written into the log with its statement, code and constraint, and without the values it
   was given (persona: the operator, spec 02 and 13 PRIV-2).
 

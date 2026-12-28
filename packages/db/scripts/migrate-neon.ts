@@ -10,6 +10,7 @@ import { drizzle } from "drizzle-orm/neon-serverless";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import WebSocket from "ws";
 import { migrationsFolder } from "../src/client.js";
+import { giveRights } from "../src/rights.js";
 import * as schema from "../src/schema/index.js";
 
 const url = process.env.NEON_DIRECT_URL ?? process.env.DATABASE_URL;
@@ -36,12 +37,7 @@ const pool = new Pool({ connectionString: url });
 const db = drizzle(pool, { schema, casing: "snake_case" });
 console.log("db: migrating (neon over websocket)");
 await migrate(db, { migrationsFolder: await migrationsFolder() });
-// `set local role pms_app` (packages/db/src/tenant.ts) needs membership WITH SET: Postgres 16 gives
-// the creator only ADMIN OPTION, which cannot SET ROLE.
-const member = await pool.query("select pg_has_role(current_user, 'pms_app', 'set') as ok");
-if (!(member.rows[0] as { ok: boolean }).ok) {
-  await pool.query("grant pms_app to current_user with set true");
-  console.log("db: granted pms_app to the connecting role");
-}
+// Postgres 16 lets the owner make `pms_app` and not take it on
+if (await giveRights(db)) console.log("db: the app has the rights it needs on this server");
 await pool.end();
 console.log("db: migrations applied");

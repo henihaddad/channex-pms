@@ -77,6 +77,12 @@ describe("tenancy registry (INV-10)", () => {
         sql`select relname, relrowsecurity, relforcerowsecurity from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`,
       ),
     );
+    // an owner that the policies hold is let off by `rights.sql`, or it could sign nobody up
+    const [owner] = await rows<{ free: boolean }>(
+      handle.db.execute(
+        sql`select rolsuper or rolbypassrls as free from pg_roles where rolname = current_user`,
+      ),
+    );
     const policies = await rows<{ tablename: string }>(
       handle.db.execute(sql`select tablename from pg_policies where schemaname='public'`),
     );
@@ -88,7 +94,7 @@ describe("tenancy registry (INV-10)", () => {
       }
       const r = rls.find((x) => x.relname === name);
       expect(r?.relrowsecurity, `${name} rls`).toBe(true);
-      expect(r?.relforcerowsecurity, `${name} force rls`).toBe(true);
+      expect(r?.relforcerowsecurity, `${name} force rls`).toBe(owner!.free);
       expect(
         policies.some((p) => p.tablename === name),
         `${name} policy`,
