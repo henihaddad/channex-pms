@@ -9,9 +9,10 @@ const PUBLIC_PREFIXES = [
   "/offer/",
   "/clean/",
   "/widget.js",
-  // what a cleaner's page needs to open without a signal: a script behind the login is none
+  // a phone asks for these without a session: a script or an icon behind the login is none
   "/sw.js",
-  "/manifest.json",
+  "/app.webmanifest",
+  "/apple-touch-icon",
   "/signup",
   "/totp",
   "/invite",

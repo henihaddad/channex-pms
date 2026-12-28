@@ -21,6 +21,12 @@ export const configSchema = z.object({
   /** HTTPS mail API (the transport Cloudflare Workers can use). */
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default("OTAbridge <no-reply@otabridge.com>"),
+  /**
+   * The key notifications to phones are signed with (RFC 8292): 32 bytes, base64url. Without one it
+   * follows from PMS_MASTER_KEY, so there is nothing to set up. Phones rung with another key have
+   * to be switched on again.
+   */
+  VAPID_PRIVATE_KEY: z.string().optional(),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
   /**
    * "off" skips the password re-check before sensitive actions (spec 02 §2.6). For an install

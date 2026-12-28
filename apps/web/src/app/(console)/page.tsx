@@ -3,10 +3,12 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { alertText } from "@/components/alert-text";
 import { Dots } from "@/components/dots";
+import { PhoneInvite } from "@/components/phone-invite";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { guard, partOf } from "@/server/guard";
 import { topOpportunities } from "@/server/opportunities";
+import { whoIs } from "@/server/phone";
 import { withPermission } from "@/server/with-permission";
 import { currentOrgId, currentSession } from "@/server/session";
 import { consoleContext } from "@/server/console-context";
@@ -57,10 +59,11 @@ export default async function TodayPage({
 }) {
   const sp = await searchParams;
   // independent reads in one round; the session, org and context are cached from the layout
-  const [t, tt, tn, locale, d, session, orgId] = await Promise.all([
+  const [t, tt, tn, tp, locale, d, session, orgId] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("dashboard.t"),
     getTranslations("nav"),
+    getTranslations("phone.invite"),
     getLocale(),
     guard(() => loadDashboard({ propertyId: sp.property ?? null })),
     currentSession(),
@@ -505,6 +508,12 @@ export default async function TodayPage({
   return (
     <div className="flex flex-col gap-5" data-testid="dashboard" data-role={d.role}>
       {header}
+      {orgId ? (
+        <PhoneInvite
+          who={whoIs(orgId, session.userId)}
+          words={{ title: tp("title"), line: tp("line"), go: tp("go"), later: tp("later") }}
+        />
+      ) : null}
 
       {showOps ? (
         <section

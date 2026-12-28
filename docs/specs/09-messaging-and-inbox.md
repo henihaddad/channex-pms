@@ -1,6 +1,6 @@
 # 09 — Messaging & the Unified Inbox
 
-**Status:** `accepted` — implemented in M4 (v0.3, 2026-09-02); see §9.10 for what shipped and what is deferred. Revised 2026-08-21: templates and automation are org-scoped; access-code delivery is a core automation. Revised 2026-12-27: the inbox autopilot (§9.11) and team notices (§9.12).
+**Status:** `accepted` — implemented in M4 (v0.3, 2026-09-02); see §9.10 for what shipped and what is deferred. Revised 2026-08-21: templates and automation are org-scoped; access-code delivery is a core automation. Revised 2026-12-27: the inbox autopilot (§9.11) and team notices (§9.12). Revised 2026-12-28: notifications on the phone (§9.13).
 
 **Primary personas:** `guest_relations`, `reservations_agent`, `property_manager`.
 
@@ -547,3 +547,63 @@ be read ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-t
   link to their own page, and an answer goes to the property's address
   (`settings.content.email`). Every mail has a plain-text version, and an idempotency key so that a
   retry does not send it twice.
+
+## 9.13 On the phone
+
+*Personas: `owner_operator`, `property_manager`, `guest_relations`, `ops_coordinator`, and the
+`cleaner` with or without an account.*
+
+OTAbridge can be put on the Home Screen of a phone and opens there like any other app; there is
+nothing to fetch from a store. A manifest for the console, one for the cleaner app and one for each
+cleaner's own page name the app in the reader's language and open it where they work. Without a
+signal it says so and offers to try again. **Today → On your phone** switches notifications on for
+the browser somebody holds, and shows a code to scan for the phone beside the computer.
+
+A phone that rings for everything is soon switched off, so the rules are about silence:
+
+- **RING-1 Each person chooses.** New bookings; changes and cancellations; guests who wait for an
+  answer; everything else the product writes to them about (§9.12, the morning brief included). They
+  also choose whether names and words may stand on a locked screen. Nobody hears of what they did
+  themselves, of a booking older than a day by the channel's own time, or of anything from before
+  the phone was switched on. Whoever switches one on hears a first message at once, or reads why
+  not.
+- **RING-2 A guest rings only when a person is needed.** Not when the autopilot has answered, is
+  about to answer, or saw that "Thank you!" asks for nothing (§9.11). Where it is on, it has the first
+  word, for three minutes at most; where it holds a message back, or has only a draft, the phone
+  rings and says so. Somebody answered in the meantime: silence. A conversation that is assigned rings
+  for the one it is assigned to. An Airbnb request to
+  book or to change (§9.2) rings with the hour until which the channel waits.
+- **RING-3 Quiet hours**, 22:00 to 07:00 unless changed, on the clock of whoever switched the first
+  phone on. What comes in then is told when they end, if it still matters. Five things ring all the
+  same: a guest who is in the home or arrives today, a booking that arrives today, a request that
+  would lapse before morning, an urgent problem, and the morning brief, whose hour somebody chose.
+- **RING-4 Never a storm.** More than three at once for one person become one sentence with numbers
+  ("5 new bookings, 2 guests waiting").
+- **RING-5 One thing, one notification.** Something new about the same page takes the place of what
+  stood there, and rings again after two minutes at the earliest.
+- **RING-6 Rights are asked again at every ring**, as for the brief: `booking:read` for a stay,
+  `folio:read` for its amount, `message:read` for a guest's words. A role that was taken away an hour
+  ago hears nothing.
+- **RING-7 Nobody in between can read it.** The text is worded when it leaves and encrypted for that
+  one browser (RFC 8291), so the push services of Google, Apple, Mozilla and Microsoft see that
+  something came, not what. No queue, table or log holds a guest's name or words: `phone_notice` has
+  ids, and for a notice what its mail has. Signing out makes that browser silent, and so does
+  somebody else who signs in on it; an address that is gone is taken off; a new link for a cleaner
+  (CLN-1) ends the notifications of the old one.
+- **RING-8 It says why it was silent.** The page lists what the phone was asked about last: what rang
+  and when, what waits and until when, and what stayed silent, with the reason.
+
+A cleaner has one switch and no settings: a clean that is new, changed, called off or given to
+somebody else, in the language of their page (CLN-3).
+
+*How it is built.* Web push without a library (`packages/runtime/src/web-push.ts`): the key that
+names our server (RFC 8292) is worked out from `PMS_MASTER_KEY`, so there is nothing to configure;
+`VAPID_PRIVATE_KEY` replaces it for who moves from another installation. `phone_notice` is a list of
+what to ring for, `push_device` of the browsers (addresses sealed; at most ten for one person), and
+`phone.ring` works through the list after every event and once a minute. Only addresses at the four
+push services are ever called. The message has the fields of declarative web push, which newer
+versions of Safari show without a script. On an iPhone or iPad only an app on the Home Screen can ring (iOS 16.4
+and later), and the page says how to put it there.
+
+*Not in this version:* answering from the notification, a sound for each kind, and apps in the
+stores ([16 Q13](./16-open-questions.md#q13--mobile)).

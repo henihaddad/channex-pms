@@ -14,6 +14,8 @@ export type PublicReason =
   | "stay_quote"
   /** A cleaner's page: the token in the address names one person who cleans for one host. */
   | "cleaner_link"
+  /** What a phone reads to put us on its Home Screen: a name, icons and the first page. */
+  | "app_manifest"
   | "catalogue"
   | "calendar_export"
   | "test_hook"

@@ -12,8 +12,15 @@ import { RTL_LOCALES } from "@/i18n/request";
 import { day } from "@/lib/format";
 import { cleanPageAt, fromTheTeam } from "@/server/clean-link";
 import { container } from "@/server/container";
-import { CLEAN_WORDS, cleanWords, LANGUAGE_NAMES } from "@/components/clean-words";
-import { CleanerJobs, Language, Opened, type Group } from "./cleaner-page";
+import { asApp } from "@/lib/as-app";
+import { phoneKey } from "@/server/phone";
+import {
+  CLEAN_WORDS,
+  cleanerPhoneWords,
+  cleanWords,
+  LANGUAGE_NAMES,
+} from "@/components/clean-words";
+import { CleanerJobs, Language, OnThisPhone, Opened, type Group } from "./cleaner-page";
 
 type Params = { params: Promise<{ token: string }> };
 
@@ -29,9 +36,11 @@ async function theirLanguage(): Promise<CleanerLanguage> {
 
 /** A link in a chat unfolds with the host's name and nothing about the homes. */
 export async function generateMetadata({ params }: Params) {
-  const page = await cleanPageAt((await params).token);
+  const { token } = await params;
+  const page = await cleanPageAt(token);
   const t = cleanWords(page ? cleanerLanguage(page.cleaner.language) : await theirLanguage());
   return {
+    ...(page ? asApp(`/clean/${token}/app.webmanifest`, t("title")) : {}),
     title: page ? { absolute: `${t("title")} · ${page.host}` } : t("invalid.title"),
     robots: { index: false, follow: false },
     // the address is the key to the page: no other site is told it
@@ -71,7 +80,7 @@ export default async function CleanPage({ params }: Params) {
   const { cleaner, host, jobs } = page;
   const locale = cleanerLanguage(cleaner.language);
   const t = cleanWords(locale);
-  const [c, team] = await Promise.all([container(), fromTheTeam()]);
+  const [c, team, publicKey] = await Promise.all([container(), fromTheTeam(), phoneKey()]);
   const groups: Record<Group, CleanerJob[]> = { late: [], today: [], tomorrow: [], later: [] };
   for (const j of jobs) groups[groupOf(j)].push(j);
   const next = [...groups.tomorrow, ...groups.later][0];
@@ -110,6 +119,15 @@ export default async function CleanPage({ params }: Params) {
           testId="clean-hero"
         />
         <CleanerJobs token={token} host={host} groups={groups} />
+        {team ? null : (
+          <OnThisPhone
+            token={token}
+            who={cleaner.id}
+            publicKey={publicKey}
+            title={t("phone.title")}
+            words={cleanerPhoneWords(CLEAN_WORDS[locale])}
+          />
+        )}
         <Sheet>
           <div>
             <h2 className="text-[15px] font-bold">{t("calendar.title")}</h2>

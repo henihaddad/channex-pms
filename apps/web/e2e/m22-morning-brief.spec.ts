@@ -75,8 +75,9 @@ test("a host sees this morning's brief, starts it, and gets it in the language t
   await expect(page.getByTestId("brief-next")).toContainText(email);
 
   // the language of the header is the language of the mails, this one included
-  await page.getByTestId("language-menu").locator("summary").click();
-  await page.locator('button[name="locale"][value="fr"]').click();
+  const languages = page.getByTestId("language-menu");
+  await languages.locator("summary").click();
+  await languages.locator('button[value="fr"]').click();
   await expect(page.getByTestId("brief-subject")).toContainText("1 arrivée");
   await page.getByTestId("brief-now").click();
   await expect(page.getByTestId("brief-sent")).toContainText(email);

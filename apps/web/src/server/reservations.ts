@@ -92,7 +92,7 @@ async function keptNights(
 /** One apply path for staff, phone, walk-in and direct bookings (spec 08 §8.11); the engine uses the same function. */
 export async function applyDirect(ctx: ActorCtx, rev: BookingRevisionPayload): Promise<string> {
   const c = await container();
-  return applyDirectRevision(c, ctx.tx, ctx.orgId, rev, "direct_booking");
+  return applyDirectRevision(c, ctx.tx, ctx.orgId, rev, "direct_booking", ctx.userId);
 }
 
 export interface StaffBookingInput {

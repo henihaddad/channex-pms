@@ -352,7 +352,7 @@ async function confirm(
   if (o.kind === "extra_night") {
     // a channel's booking is changed on the channel, and comes back from there
     if (row.stay.channel === null) {
-      await addNights(deps, tx, orgId, o);
+      await addNights(deps, tx, orgId, o, userId);
       // the nights are part of the booking's total; its taxes are lines of their own
       await bill(tx, orgId, o, { date, sign: 1, userId });
     }
@@ -489,6 +489,7 @@ async function addNights(
   tx: Tx,
   orgId: string,
   o: StayExtraRow,
+  userId: string | null,
 ): Promise<void> {
   const [last] = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
     tx,
@@ -529,6 +530,7 @@ async function addNights(
       },
     ),
     "extra_night",
+    userId,
   );
 }
 

@@ -10,6 +10,7 @@ import {
   loadConfig,
   nodeCalendarReader,
   selectMailer,
+  selectPushSender,
   totpVerifier,
   DEV_MASTER_KEY,
   DEV_SESSION_KEY,
@@ -31,12 +32,13 @@ import {
   type LockProvider,
   type Mailer,
   type PasswordHasher,
+  type PushSender,
   type TotpVerifier,
 } from "@pms/core";
 import { selectMoneyProviders, whopKeyFrom, type FakeProvider } from "@pms/connectivity";
 import { selectProvider } from "@pms/jobs";
 import { Redis } from "ioredis";
-import { recordingMailer, testHooksEnabled } from "./test-hooks";
+import { recordingMailer, recordingPush, testHooksEnabled } from "./test-hooks";
 import { cfContext } from "./cf-context";
 
 export interface WebContainer {
@@ -73,6 +75,8 @@ export interface WebContainer {
   calendars: CalendarReader;
   /** The same reader when it is the one in memory, for the test hook that fills it. */
   fakeCalendars?: FakeCalendarReader;
+  /** Rings the phones of the team (spec 09 §9.13); its public key is what a browser registers with. */
+  push: PushSender;
   /** Hosted mode has plans and quotas; self-hosted has neither (parity guarantee). */
   hosted: boolean;
 }
@@ -134,6 +138,7 @@ async function build(): Promise<WebContainer> {
     llm: new NoLlmProvider(),
     calendars: fakeCalendars ?? (cfContext() ? fetchCalendarReader() : nodeCalendarReader()),
     ...(fakeCalendars ? { fakeCalendars } : {}),
+    push: selectPushSender(config, log, testHooksEnabled() ? recordingPush : undefined),
     hosted: process.env.PMS_MODE === "hosted" || testHooksEnabled(),
     crypto: createCrypto(config.PMS_MASTER_KEY ?? DEV_MASTER_KEY),
     hasher: argon2Hasher,

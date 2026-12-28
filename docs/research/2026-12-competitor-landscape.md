@@ -96,6 +96,8 @@ what was read · – not offered. "Before" is OTAbridge as it was on 27 December
 | Cleaners without an account                                    |   –    |     ●      |   ?    |    ?     |     ●      |    ?     |    ?    |   ?    |   ?    |   ?    |
 | Photos as proof of a clean                                     |   –    |     ●      |   ◐    |    ?     |     ?      |    ?     |    ◐    |   ?    |   ?    |   ?    |
 | One e-mail in the morning with what the day needs              |   –    |     ●      |   ◐    |    ?     |     ◐      |    –     |    ?    |   ?    |   ?    |   ?    |
+| Rings on the phone                                             |   –    |     ●      |   ●    |    ◐     |     ●      |    ●     |    ●    |   ●    |   ◐    |   ?    |
+| Quiet at night, and for what is answered already               |   –    |     ●      |   ?    |    ?     |     ?      |    ?     |    ?    |   ?    |   ?    |   ?    |
 | Owner statements and portal                                    |   ●    |     ●      |   ●    |    ●     |     ◐      |    ●     |    ◐    |   ?    |   ◐    |   ◐    |
 | An assistant can work with it (MCP)                            |   ●    |     ●      |   ?    |    ?     |     ●      |    ?     |    ◐    |   ?    |   ?    |   ?    |
 | Prices published                                               |   ●    |     ●      |   –    |    –     |     ●      |    ?     |    ?    |   ●    |   ●    |   ●    |
@@ -122,6 +124,21 @@ Repull is an interface for building such products.
   cleaning and what is new, at the hour and in the language each person chooses, and none on a quiet
   day. Hospitable's digest lists the arrivals and departures of the week with guests' names, "every day
   at 8 AM"; Guesty mails reports one builds; OwnerRez users have asked for one since 2023.
+- **On the phone** (spec 09 §9.13). The web app goes on the Home Screen and rings there: for bookings,
+  changes, requests with the hour until which the channel waits, and guests who wait. It stays silent
+  for a "thank you", for what the autopilot has answered and at night, unless a guest is in the home,
+  and lists what stayed silent and why. The others have apps from the stores, which ours is not.
+  [Lodgify](https://www.lodgify.com/mobile-app/) rings for bookings and messages;
+  [Smoobu](https://www.smoobu.com/en/blog/7-booking-notifications-every-host-should-configure/) for
+  bookings and changes ("The settings apply to your whole account."), but "doesn't send its own alerts
+  for Airbnb and Booking.com messages";
+  [Guesty](https://help.guesty.com/hc/en-gb/articles/10133503690781-Mobile-app-Enabling-notifications)
+  lets one choose the events and leaves silence to the phone;
+  [Hospitable](https://help.hospitable.com/en/articles/9029324-push-notifications) rings for messages
+  and requests, and its users ask to be spared a
+  ["Thanks"](https://feedback.hospitable.com/p/filter-push-notifications-by-message-type-with-custom-alert-tones).
+  [OwnerRez](https://www.ownerrez.com/support/articles/my-account-alerts-overview) does it with a web
+  app, as we do. Quiet hours were found in none of them.
 - **Opportunities** (spec 11 §11.8). What to fix today, what each thing is worth, the fix in one
   click and an undo.
 - **Autopilot** (spec 09 §9.11). No model decides: it reads word lists, answers in the host's own
@@ -263,6 +280,11 @@ and remind once.
   [inbox AI](https://community.hospitable.com/hospitable-changelog-3/more-advanced-settings-for-dynamic-pricing-and-inbox-ai-are-here-january-16-2026-1090),
   [free plan](https://community.hospitable.com/hospitable-changelog-3/introducing-the-essentials-plan-and-hospitable-mcp-april-3-2026-1434),
   [daily digest](https://help.hospitable.com/en/articles/18442256-daily-digest-email).
+- **Phones**: what a web app may do on an iPhone, by WebKit
+  ([Home Screen apps](https://webkit.org/?p=13878), [declarative push](https://webkit.org/?p=16535)) and
+  [firt.dev](https://firt.dev/notes/pwa-ios/);
+  [Hostaway's app](https://stayfi.com/vrm-insider/2025/10/28/hostaway-app-review/) in a review;
+  [Beds24](https://beds24.com/en/apple-notifications) through Make.
 - **OwnerRez**: updates of
   [January](https://www.ownerrez.com/blog/january-product-update-rezzy-ai-task-management-wide-releases-template-trigger-library-rate-change-history-more),
   [March](https://www.ownerrez.com/blog/march-product-update-quality-center-expanded-booking-com-channel-integration-pm-owner-dashboard-revenue-payout-filters),

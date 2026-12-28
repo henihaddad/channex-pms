@@ -1,10 +1,10 @@
-import { evaluate, PERMISSIONS, type Grant, type Permission, type RoleKey } from "@pms/authz";
-import type { BriefBooked, BriefDone, BriefSetting, Id } from "@pms/core";
+import type { Permission } from "@pms/authz";
+import type { BriefBooked, BriefDone, BriefSetting } from "@pms/core";
 import { sql } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { BOOKING_DUE } from "./booking-money.js";
-import { DrizzleIdentityRepository } from "./identity.js";
+import { rightsEverywhere } from "./rights.js";
 import { AGREED_TIME } from "./upsells.js";
 
 /** A stay that begins or ends on a day, without anything about the person. */
@@ -94,27 +94,8 @@ export class DrizzleBriefRepository {
    * somebody who left the team, or whose role changed, would tell them what the console no
    * longer does.
    */
-  async may(userId: string, nowIso: string): Promise<ReadonlySet<Permission>> {
-    const grants = (
-      await new DrizzleIdentityRepository(this.tx).listGrantsForSubject("user", userId as Id)
-    ).map((g): Grant => ({
-      role: (g.roleKey ?? "viewer") as RoleKey,
-      scope: { kind: g.scopeType, id: g.scopeId },
-      ...(g.overrides ? { overrides: g.overrides as never } : {}),
-      expiresAt: g.expiresAt,
-    }));
-    const at = {
-      grants,
-      target: { kind: "organization" as const, id: this.orgId },
-      graph: { orgId: this.orgId, groupProperties: new Map<string, Set<string>>() },
-      now: nowIso,
-    };
-    return new Set(
-      PERMISSIONS.filter((permission) => {
-        const d = evaluate({ ...at, permission });
-        return d.allow && d.rowFilter === undefined;
-      }),
-    );
+  may(userId: string, nowIso: string): Promise<ReadonlySet<Permission>> {
+    return rightsEverywhere(this.tx, this.orgId, userId, nowIso);
   }
 
   // ---- the facts ----------------------------------------------------------------------

@@ -424,7 +424,10 @@ export async function stepQuote(
     if (step.do === "send") await sendQuote(deps, tx, ctx.orgId, i.id);
     else if (step.do === "extend") await extendQuote(deps, tx, ctx.orgId, i.id, step.days);
     else if (step.do === "withdraw") await withdrawQuote(deps, tx, ctx.orgId, i.id);
-    else return { bookingId: await bookQuote(deps, tx, ctx.orgId, i.id, { mail: step.mail }) };
+    else
+      return {
+        bookingId: await bookQuote(deps, tx, ctx.orgId, i.id, { mail: step.mail, by: ctx.userId }),
+      };
     return { bookingId: null };
   });
 }

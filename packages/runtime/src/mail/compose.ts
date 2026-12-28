@@ -266,11 +266,11 @@ function attachmentsOf(mail: Mail): MailAttachment[] {
   return out;
 }
 
-/**
- * Turns "send this template with these values" into the mail a person reads: HTML and plain
- * text, in their language, with the files attached. The one place mail is worded.
- */
-export function renderMail(mail: Mail, appUrl: string): RenderedMail {
+/** What a mail says, before it is a mail: a phone that rings for the same thing says the same. */
+export function contentOf(
+  mail: Mail,
+  appUrl: string,
+): { content: MailContent; lang: string; linkHint: string } {
   const lang = language(mail.locale);
   const forGuest = GUEST_TEMPLATES.has(mail.template);
   const guest = GUEST[lang as keyof typeof GUEST] ? (lang as keyof typeof GUEST) : "en";
@@ -291,25 +291,35 @@ export function renderMail(mail: Mail, appUrl: string): RenderedMail {
         : forCleaner
           ? cleanerContent(mail, CLEANER[guest], values)
           : teamContent(mail, TEAM[team], values, appUrl);
-  const c = content ?? {
-    subject: mail.template.replace(/_/g, " "),
-    heading: mail.template.replace(/_/g, " "),
-    paragraphs: [],
-    facts: [],
-    button: null,
-    notes: [],
+  return {
+    content: content ?? {
+      subject: mail.template.replace(/_/g, " "),
+      heading: mail.template.replace(/_/g, " "),
+      paragraphs: [],
+      facts: [],
+      button: null,
+      notes: [],
+    },
+    lang: used,
+    linkHint: (forGuest ? GUEST[guest] : forCleaner ? CLEANER[guest] : TEAM[team]).linkHint,
   };
-  const sender = (forGuest && mail.params.property) || (forCleaner && mail.params.host) || PRODUCT;
+}
+
+/**
+ * Turns "send this template with these values" into the mail a person reads: HTML and plain
+ * text, in their language, with the files attached. The one place mail is worded.
+ */
+export function renderMail(mail: Mail, appUrl: string): RenderedMail {
+  const { content: c, lang, linkHint } = contentOf(mail, appUrl);
+  const sender =
+    (GUEST_TEMPLATES.has(mail.template) && mail.params.property) ||
+    (mail.template === "cleaner_notice" && mail.params.host) ||
+    PRODUCT;
   return {
     // a header is one line, whatever a guest put in their name
     subject: c.subject.replace(/[\r\n]+/g, " ").slice(0, 200),
     text: toText(c),
-    html: toHtml(c, {
-      sender,
-      lang: used,
-      rtl: used === "ar",
-      linkHint: (forGuest ? GUEST[guest] : forCleaner ? CLEANER[guest] : TEAM[team]).linkHint,
-    }),
+    html: toHtml(c, { sender, lang, rtl: lang === "ar", linkHint }),
     sender,
     attachments: attachmentsOf(mail),
   };

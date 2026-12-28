@@ -48,6 +48,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- On a phone the language could not be changed, because its menu is only in the header of the desktop
+  (persona: everybody who works from a phone, spec 02); it is in the account menu now. The logo in the
+  phone's menu is painted again. The cleaner app could not be installed as an app: no page named its
+  manifest, and it had no icons (persona: the cleaner, spec 02).
+
 - The receipt of an owner's expense was never kept, only its file name, although the owner was told
   "receipt attached" (personas: finance and the property owner, spec 02 and 17 §17.3). It is kept now,
   a photo or a PDF, can be added later, and the owner opens it beside the line of their statement.
@@ -296,6 +301,18 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **OTAbridge on the phone** (Today → On your phone, spec 09 §9.13; personas: the owner-operator, the
+  property manager, guest relations, the operations coordinator, and the cleaner). The console, the
+  cleaner app and each cleaner's page can be put on the Home Screen, and ring there: for new bookings,
+  changes and cancellations, guests who wait, Airbnb requests with the hour until which they can be
+  answered, and everything the team gets a mail about. Until now nobody was told about a booking or a
+  guest's message at all. It rings only when somebody is needed: not for a "thank you", not for what
+  the autopilot has answered or a colleague takes care of, and not in quiet hours unless a guest is in
+  the home or arrives today. Each person chooses what rings and whether names may stand on a locked
+  screen, and sees what stayed silent and why. What is sent is encrypted for that one browser. A code
+  to scan hands the console, or their link, to a phone. Nothing to configure (`VAPID_PRIVATE_KEY` is
+  optional). Migration `0049_phones`.
 
 - **Morning brief** (personas: the owner-operator, the property manager and the operations coordinator,
   spec 02 and 11 §11.2a): one e-mail a day with what waits for you, who comes and goes, the cleaning, the

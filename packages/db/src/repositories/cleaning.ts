@@ -178,8 +178,12 @@ export class DrizzleCleaningRepository {
     return r ? this.crypto.open(r.token_enc) : null;
   }
 
-  /** A new address for the page: the old one stops working at once. */
+  /**
+   * A new address for the page: the old one stops working at once, and a phone that opened it no
+   * longer rings, because it may be a stranger's.
+   */
   async renewLink(id: string): Promise<void> {
+    await this.silence(id);
     const token = this.crypto.randomToken(32);
     await this.tx
       .update(s.cleaner)
@@ -192,6 +196,12 @@ export class DrizzleCleaningRepository {
       .where(and(eq(s.cleaner.id, id), isNull(s.cleaner.archivedAt)));
   }
 
+  private async silence(id: string): Promise<void> {
+    await this.tx
+      .delete(s.pushDevice)
+      .where(and(eq(s.pushDevice.orgId, this.orgId), eq(s.pushDevice.personId, id)));
+  }
+
   async seen(id: string, nowIso: string): Promise<void> {
     await this.tx.update(s.cleaner).set({ seenAt: nowIso }).where(eq(s.cleaner.id, id));
   }
@@ -201,6 +211,7 @@ export class DrizzleCleaningRepository {
    * again and no home is theirs any more. What they did stays theirs. Returns the open jobs.
    */
   async remove(id: string, today: string): Promise<{ id: string; date: string }[]> {
+    await this.silence(id);
     await this.tx
       .update(s.cleaner)
       .set({ archivedAt: sql`now()`, updatedAt: sql`now()` })

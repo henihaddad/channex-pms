@@ -25,3 +25,4 @@ export * from "./stay-quotes.js";
 export * from "./cleaning.js";
 export * from "./price-history.js";
 export * from "./brief.js";
+export * from "./phone.js";

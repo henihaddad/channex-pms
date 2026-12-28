@@ -63,6 +63,12 @@ export async function deviceFingerprint(): Promise<string> {
     .digest("hex");
 }
 
+/** This browser, whatever version it is by now: its own cookie, hashed. Null before the first sign-in. */
+export async function thisBrowser(): Promise<string | null> {
+  const dev = (await cookies()).get(COOKIES.device)?.value;
+  return dev ? createHash("sha256").update(dev).digest("hex") : null;
+}
+
 /**
  * The access token. The cookie lapses a minute before the token does, so a request that
  * carries it never meets an expired token; with the cookie gone the proxy refreshes first.

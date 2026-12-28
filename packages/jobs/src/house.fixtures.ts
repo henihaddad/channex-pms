@@ -36,6 +36,7 @@ import { followBill } from "./instalments.js";
 import { deriveAvailability } from "./worker/availability-derive.js";
 import { syncThreads } from "./messaging.js";
 import { issueCredential, replanForExtra, replanOperations } from "./operations.js";
+import { tellOfBooking } from "./phone.js";
 import { tellOfUnmappedBooking } from "./unmapped.js";
 
 export interface Listing {
@@ -111,6 +112,7 @@ export async function openTestHouse(slug: string) {
         const d = { db: handle.db, clock, crypto, lock, log };
         if (e.type === "booking.revision_applied") {
           await deriveAvailability(handle.db, e, log, clock.now().epochMilliseconds);
+          await tellOfBooking(d, e);
           await replanOperations(d, e);
           await judgeCalendarsAgain(d, e);
           await watchDoubleBookings(d, ORG);
@@ -265,6 +267,7 @@ export async function openTestHouse(slug: string) {
   async function change(
     bookingId: string,
     to: { status: "modified" | "cancelled"; arrivalDate: string; departureDate: string },
+    by: string | null = null,
   ): Promise<void> {
     const [last] = await query<{ normalised: BookingRevisionPayload; n: number }>(
       sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n
@@ -285,6 +288,7 @@ export async function openTestHouse(slug: string) {
           },
         ),
         "test",
+        by,
       ),
     );
   }

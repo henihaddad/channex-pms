@@ -10,5 +10,13 @@ export { argon2Hasher, totpVerifier, createCrypto, timingSafeEqualStrings } from
 export { createTokenService, type TokenService, type AccessClaims } from "./tokens.js";
 export { consoleMailer, fromLine, memoryMailer, resendMailer, selectMailer } from "./mailer.js";
 export { renderMail, type RenderedMail } from "./mail/compose.js";
+export {
+  cleanerPhoneText,
+  phoneText,
+  type PhoneNews,
+  type PhoneStay,
+  type PhoneText,
+} from "./mail/phone.js";
 export { QUEUES, PRIORITY, type QueueName, type JobEnvelope } from "./queues.js";
 export { fetchCalendarReader, nodeCalendarReader } from "./calendar-reader.js";
+export { selectPushSender, webPushSender, type WebPushOptions } from "./web-push.js";

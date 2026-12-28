@@ -1,9 +1,13 @@
+import { useId } from "react";
+
 /**
  * The OTAbridge mark: the tile grid of the landing site (an availability grid
  * seen from above) on the mint-to-sky gradient. The wordmark sets "OTA" in the
  * same gradient and "bridge" in the surrounding text colour.
  */
 export function LogoMark({ size = 28, className }: { size?: number; className?: string }) {
+  // one gradient for each: borrowed from a copy that is hidden, it would not be painted
+  const gradient = useId();
   return (
     <svg
       width={size}
@@ -14,12 +18,12 @@ export function LogoMark({ size = 28, className }: { size?: number; className?: 
       focusable="false"
     >
       <defs>
-        <linearGradient id="otab-g" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#34d399" />
           <stop offset="1" stopColor="#22d3ee" />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="14" fill="url(#otab-g)" />
+      <rect width="64" height="64" rx="14" fill={`url(#${gradient})`} />
       <g fill="#0b1020">
         <rect x="12" y="13" width="11" height="11" rx="3" />
         <rect x="26.5" y="13" width="11" height="11" rx="3" />

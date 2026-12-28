@@ -9,6 +9,7 @@ import type {
   Mailer,
   PaymentProvider,
   PayoutProvider,
+  PushSender,
   RateImportProvider,
 } from "@pms/core";
 import { withIdMap } from "@pms/connectivity";
@@ -56,6 +57,7 @@ import {
 } from "../messaging.js";
 import { forgetCleanPhotos, tellOfTomorrow } from "../cleaning.js";
 import { deliverNotice } from "../notifications.js";
+import { forgetOldRings, ringPhones, tellOfBooking } from "../phone.js";
 import {
   escalateTurnovers,
   purgeCardMetadata,
@@ -118,6 +120,8 @@ export interface WorkerWiring {
   billing: BillingProvider;
   /** Reads the calendars of sites without a connection (spec 06 §6.7a). */
   calendars: CalendarReader;
+  /** Rings the phones of the team (spec 09 §9.13). */
+  push: PushSender;
   limiter: RateLimiter;
   breaker: CircuitBreaker;
   lease: Lease;
@@ -190,6 +194,8 @@ export function buildWorkerDeps(w: WorkerWiring) {
       mailer: w.mailer,
       appUrl: w.appUrl,
     },
+    // and by a ring on the phone of whoever wants one
+    phone: { ...base, push: w.push, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
     owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
@@ -222,6 +228,10 @@ async function mappedProvider(
   );
   return withIdMap(w.provider, idMap);
 }
+
+/** Something is new that may need somebody: not in a minute, with the next look around, but now. */
+const ringNow = (enqueue: Enqueue, orgId: string): Promise<void> =>
+  enqueue(QUEUES.system, "phone.ring", { orgId });
 
 /**
  * One job from one queue (spec 04 §4.5). The same function serves BullMQ in
@@ -270,6 +280,8 @@ export async function handleQueueJob(
         if (ev.type === "booking.revision_applied") {
           const r = await deriveAvailability(w.db, ev, log, Date.now());
           log.debug({ ...r, dedupeKey: ev.dedupeKey }, "availability.derived");
+          // RING-1: whoever wants to hear about bookings hears about it
+          if ((await tellOfBooking(d.phone, ev)) > 0) await ringNow(enqueue, ev.orgId);
           // RES-4, OPS-1, OPS-3, INV-14: turnover tasks and access credentials follow the revision
           await replanOperations(d.ops, ev);
           // LINK-4, DBL-1: what other sites' calendars say about these nights may mean
@@ -339,11 +351,13 @@ export async function handleQueueJob(
       };
       switch (e.type) {
         case "message.sync":
-          if (p.propertyId)
-            await syncThreads(
+          if (p.propertyId) {
+            const { newInbound } = await syncThreads(
               { ...d.messaging, provider: await mappedProvider(w, e.orgId, p.propertyId) },
               { orgId: e.orgId, propertyId: p.propertyId },
             );
+            if (newInbound > 0) await ringNow(enqueue, e.orgId);
+          }
           break;
         case "review.sync":
           if (p.propertyId)
@@ -353,11 +367,13 @@ export async function handleQueueJob(
             );
           break;
         case "requests.sync":
-          if (p.propertyId)
-            await syncRequests(
+          if (p.propertyId) {
+            const { created } = await syncRequests(
               { ...d.messaging, provider: await mappedProvider(w, e.orgId, p.propertyId) },
               { orgId: e.orgId, propertyId: p.propertyId },
             );
+            if (created > 0) await ringNow(enqueue, e.orgId);
+          }
           break;
         case "message.deliver":
           await deliverOutbound(d.messaging, e.orgId);
@@ -391,11 +407,15 @@ export async function handleQueueJob(
       // AP-1: what guests wrote, answered in the host's own words or passed on with a reason
       const a = await runAutopilot(d.messaging, orgId);
       if (a.read + a.sent > 0) log.info({ orgId, ...a }, "autopilot.run.done");
+      if (a.read > 0) await ringNow(enqueue, orgId);
       return;
     }
-    case QUEUES.notifyDeliver:
-      await deliverNotice(d.notice, data as DomainEvent);
+    case QUEUES.notifyDeliver: {
+      const notice = data as DomainEvent;
+      await deliverNotice(d.notice, notice);
+      await ringNow(enqueue, notice.orgId);
       return;
+    }
     case QUEUES.system:
       await runSystemJob(w, d, name, data, ctl, enqueue);
       return;
@@ -543,6 +563,12 @@ export async function runSystemJob(
     case "ops.tomorrow": {
       const told = await tellOfTomorrow({ db, clock: w.clock, crypto: w.crypto, log });
       if (told > 0) log.info({ told }, "ops.tomorrow.run");
+      return;
+    }
+    case "phone.ring": {
+      // after something happened (one organization), and every minute (all of them)
+      const r = await ringPhones(d.phone, (data as { orgId?: string }).orgId);
+      if (r.rung + r.dropped > 0) log.info(r, "phone.ring.run");
       return;
     }
     case "daily_close":
@@ -722,6 +748,7 @@ export async function runSystemJob(
           quotes: await forgetOldQuotes({ db, clock: w.clock }),
           photos: await forgetCleanPhotos({ db, clock: w.clock }),
           priceChanges: await forgetPriceHistory({ db, clock: w.clock }),
+          rings: await forgetOldRings({ db, clock: w.clock }),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -740,8 +767,9 @@ export async function runSystemJob(
       const quotes = await forgetOldQuotes({ db, clock: w.clock });
       const photos = await forgetCleanPhotos({ db, clock: w.clock });
       const priceChanges = await forgetPriceHistory({ db, clock: w.clock });
+      const rings = await forgetOldRings({ db, clock: w.clock });
       log.info(
-        { ...r, ...answers, calendarEntries, quotes, photos, priceChanges },
+        { ...r, ...answers, calendarEntries, quotes, photos, priceChanges, rings },
         "retention.purge.run",
       );
       return;
@@ -779,6 +807,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "ops.tomorrow", pattern: "20 * * * *" },
   // DAY-2: every quarter of an hour, because some clocks are half an hour or three quarters off
   { name: "brief.morning", every: 900_000 },
+  // RING-2: a guest whose message was fetched by the poll, quiet hours that end, a second attempt
+  { name: "phone.ring", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },
   { name: "statements.sweep", pattern: "0 4 * * *" },

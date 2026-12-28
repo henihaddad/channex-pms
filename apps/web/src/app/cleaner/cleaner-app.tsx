@@ -1,11 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { PhoneSwitch, type PhoneWords } from "@/components/phone-switch";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { clock, day } from "@/lib/format";
 import { dropPhoto, isWaiting, photoFrom, shelvePhoto } from "@/lib/photo-shelf";
 import { shrinkPhoto } from "@/lib/shrink-photo";
+import { keepMyPhoneAction, myPhoneOffAction, myPhoneOnAction } from "./phone.actions";
 
 type Progress = { key: string; done: boolean; photoRef?: string };
 interface Task {
@@ -130,7 +139,7 @@ const save = (k: string, v: unknown) => {
  * reconnect with a visible pending state. Nothing here needs a signal to work.
  * Persona: the cleaner (spec 02), on a phone in a stairwell, in their own language.
  */
-export function CleanerApp({ today }: { today: string }) {
+export function CleanerApp({ today, children }: { today: string; children?: ReactNode }) {
   const t = useTranslations("cleaner");
   const locale = useLocale();
   const [date, setDate] = useState(today);
@@ -340,7 +349,11 @@ export function CleanerApp({ today }: { today: string }) {
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className={cn(TAP, FOCUS, "rounded-input border border-border-control bg-surface px-2")}
+            className={cn(
+              TAP,
+              FOCUS,
+              "rounded-control border border-border-control bg-surface px-2",
+            )}
             aria-label={t("day")}
           />
           <span
@@ -575,7 +588,7 @@ export function CleanerApp({ today }: { today: string }) {
                           className={cn(
                             TAP,
                             FOCUS,
-                            "min-w-0 flex-1 rounded-input border border-border-control bg-surface px-2 text-sm",
+                            "min-w-0 flex-1 rounded-control border border-border-control bg-surface px-2 text-sm",
                           )}
                         />
                         <Button type="submit" variant="secondary" size="lg">
@@ -636,7 +649,26 @@ export function CleanerApp({ today }: { today: string }) {
           </section>
         );
       })}
+      {children}
     </main>
+  );
+}
+
+/** Hears at once about a clean that is new, changed or called off (spec 09 §9.13). */
+export function MyPhone(props: {
+  who: string;
+  publicKey: string;
+  title: string;
+  words: PhoneWords;
+}) {
+  return (
+    <PhoneSwitch
+      {...props}
+      register={myPhoneOnAction}
+      keep={keepMyPhoneAction}
+      stop={myPhoneOffAction}
+      className="rounded-card border border-border bg-surface p-4"
+    />
   );
 }
 

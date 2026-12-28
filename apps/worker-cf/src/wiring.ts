@@ -16,6 +16,7 @@ import {
   fetchCalendarReader,
   loadConfig,
   selectMailer,
+  selectPushSender,
   type Config,
   type Logger,
 } from "@pms/runtime";
@@ -78,6 +79,7 @@ export function runtime(env: Env): Runtime {
     payouts: money.payouts,
     billing: money.billing,
     calendars: fetchCalendarReader(),
+    push: selectPushSender(config, log),
     // Channex: 10 restriction and 10 availability calls a minute per property (docs: Rate Limits)
     limiter: new TokenBucket(clock, { baseRatePerSecond: 10 / 60, burst: 10 }),
     breaker: new MemoryCircuitBreaker(clock, { failureThreshold: 5, cooldownMs: 60_000 }),

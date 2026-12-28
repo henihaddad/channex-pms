@@ -35,10 +35,16 @@ console tracks the five steps to the first pushed rate.
 | `CHANNEX_API_KEY`, `CHANNEX_ENV` | Provider credentials; without a key the in-memory FakeProvider runs (development only)              |
 | `NEXT_PUBLIC_APP_URL`            | Public base URL used in mails and the booking widget                                                |
 | `MAIL_TRANSPORT`, `SMTP_URL`     | `console` or `smtp`                                                                                 |
+| `VAPID_PRIVATE_KEY`              | Optional: the key notifications are signed with; without it one is made from `PMS_MASTER_KEY`       |
 | `STRIPE_SECRET_KEY`              | Enables Stripe for guest payments, owner payouts and (hosted mode) billing                          |
 | `WHOP_API_KEY`                   | Whop company key: guest payments and billing through Whop instead of Stripe (ADR-0014)              |
 | `PMS_MODE`                       | `hosted` turns on plans, quotas and billing; unset means self-hosted with everything included       |
 | `PMS_SELLER_COUNTRY`             | Hosted mode: the operator's VAT country                                                             |
+
+Notifications on phones need no account anywhere. The worker calls the push services of the browsers
+(`fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`), so
+allow those when outgoing traffic is filtered, and serve the app over HTTPS: browsers refuse
+notifications without it.
 
 ## Vercel (fallback, ADR-0009)
 

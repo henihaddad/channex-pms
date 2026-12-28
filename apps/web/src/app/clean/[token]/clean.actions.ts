@@ -12,7 +12,9 @@ import {
   tickClean,
   type CleanOutcome,
 } from "@pms/jobs";
+import type { BrowserSubscription } from "@/lib/phone-browser";
 import { asCleaner, fromTheTeam, type AtWork } from "@/server/clean-link";
+import { keepOn, subscriptionShape, switchOff, switchOn, type SwitchedOn } from "@/server/phone";
 import { publicAction } from "@/server/public";
 
 /**
@@ -121,3 +123,29 @@ export const cleanerOpenedAction = publicAction<[string], void>("cleaner_link", 
   if (await fromTheTeam()) return;
   await asCleaner(token, (at) => repo(at).seen(at.cleaner.id, at.deps.clock.now().toString()));
 });
+
+/** Their phone rings from now on: when a clean is new, changed or called off (spec 09 §9.13). */
+export const cleanerPhoneOnAction = publicAction<[string, BrowserSubscription], SwitchedOn>(
+  "cleaner_link",
+  async (token, raw) =>
+    (await asCleaner(token, ({ tx, orgId, cleaner }) =>
+      switchOn(tx, orgId, { kind: "cleaner", id: cleaner.id }, subscriptionShape.parse(raw)),
+    )) ?? { on: false },
+);
+
+/** A phone that was on says where it is now, on the page's new address as well. */
+export const keepCleanerPhoneAction = publicAction<[string, BrowserSubscription], boolean>(
+  "cleaner_link",
+  async (token, raw) =>
+    (await asCleaner(token, ({ tx, orgId, cleaner }) =>
+      keepOn(tx, orgId, { kind: "cleaner", id: cleaner.id }, subscriptionShape.parse(raw)),
+    )) ?? false,
+);
+
+export const cleanerPhoneOffAction = publicAction<[string, string], void>(
+  "cleaner_link",
+  async (token, raw) => {
+    const endpoint = z.string().max(2_000).parse(raw);
+    await asCleaner(token, ({ tx, orgId, cleaner }) => switchOff(tx, orgId, cleaner.id, endpoint));
+  },
+);

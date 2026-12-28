@@ -155,7 +155,8 @@ export function ConsoleShell({
   );
 
   return (
-    <div className="flex min-h-screen">
+    // clear of the camera and the round corners of a phone held sideways
+    <div className="flex min-h-screen pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[60] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-float"

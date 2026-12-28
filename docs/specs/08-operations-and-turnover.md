@@ -1,6 +1,6 @@
 # 08 — Reservations, Turnover & Field Operations
 
-**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Revised 2026-12-28: cleaners without an account, and photos that are really kept (§8.7, §8.7a). Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1), automated code delivery (M4 automation).
+**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Revised 2026-12-28: cleaners without an account, photos that are really kept, and notifications on their phone (§8.7, §8.7a). Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1), automated code delivery (M4 automation).
 
 **Primary personas:** `ops_coordinator`, `cleaner`, `maintenance_tech`,
 `reservations_agent`, `property_manager`.
@@ -232,7 +232,9 @@ account; who has none uses their link (§8.7a) and sees the same things.
 - **OPS-6** Fully offline-tolerant: the day's tasks are cached; state updates,
   photos and issues queue locally and sync on reconnect with visible pending state. The service
   worker keeps the two pages for cleaners and what they are built from, and nothing else: no page of
-  the console, no photo and no calendar stays on a phone.
+  the console, no photo and no calendar stays on a phone. The page can be put on the Home Screen, and
+  tells at once about a job that is new, moved or gone
+  ([09 §9.13](./09-messaging-and-inbox.md#913-on-the-phone)).
 - **OPS-7** Completing a changeover task flips unit status and can trigger the
   "your place is ready" guest message automatically.
 - **OPS-8** Photo evidence is timestamped and stored per task — it is the manager's defence in
@@ -253,7 +255,7 @@ password. **Operations → Cleaners** gives them a page behind a personal link.
 - **CLN-1 The link is all it takes.** A cleaner is a name, a language (English, French, Spanish,
   Portuguese, Arabic) and, if there is one, a phone number and an e-mail address. The host sends the
   link in WhatsApp or by SMS with a sentence that is already written in the cleaner's language, by
-  e-mail, or copied. Whoever has the link has the page, so a lost phone is answered with a new link,
+  e-mail, or copied; to somebody who stands beside them they show it as a code to scan. Whoever has the link has the page, so a lost phone is answered with a new link,
   which ends the old one at once. The address holds a random key; the database keeps its hash, and
   the key itself sealed, so that the host can send the same link again. No search engine and no
   other site gets to see it. The host sees when it was last opened; their own look does not count.
@@ -261,11 +263,13 @@ password. **Operations → Cleaners** gives them a page behind a personal link.
   person with a link, or somebody of the team. New cleans there are theirs by themselves, and so are
   the open ones nobody has when the name is saved. Any single clean can still go to somebody else.
   How many cleans of the next two weeks have nobody stands next to each home.
-- **CLN-3 Who hears what, by mail.** A job for the next 14 days is told at once; later ones are on
+- **CLN-3 Who hears what, by mail and on the phone.** A job for the next 14 days is told at once; later ones are on
   the page and in the calendar. A change, a cancellation, a job that went to somebody else, and
   guests who left early are told too. In the evening before (17:00 to 20:00 where the home is) one
   mail lists everything for tomorrow, in order. When a home gets a regular cleaner, only the jobs of
   today and tomorrow are worth a mail each. Who takes a clean for themselves is not told about it.
+  One button on the page brings the same news as a notification, for who has no address or reads no
+  mail ([09 §9.13](./09-messaging-and-inbox.md#913-on-the-phone)).
 - **CLN-4 The page.** Today's jobs first, then tomorrow's as cards; what is later is one line each.
   A job says from when until when, the address with the way there, when the guests left, when the
   next ones arrive and how many they are, the host's note, and **how to get in**: from the day before

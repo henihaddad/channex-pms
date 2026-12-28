@@ -2,9 +2,12 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { Id, IdentityService, type Invitation } from "@pms/core";
 import {
+  asSystem,
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
+  orgsOfBrowser,
   rawRows,
+  silenceBrowser,
   sql,
   withoutTenant,
   withTenant,
@@ -21,6 +24,7 @@ import {
   requestId,
   setAccessCookie,
   setSessionCookies,
+  thisBrowser,
   COOKIES,
 } from "./session";
 
@@ -126,6 +130,7 @@ export async function loginFlow(email: string, password: string): Promise<LoginO
   }
   const orgId = await pickOrg(r.value.user.id);
   await keepLanguage(r.value.user, await resolveLocale());
+  await ringsOnlyFor(r.value.user.id);
   await setSessionCookies({
     userId: r.value.user.id,
     sessionId: r.value.tokens.sessionId,
@@ -134,6 +139,18 @@ export async function loginFlow(email: string, password: string): Promise<LoginO
     ...(orgId ? { orgId } : {}),
   });
   return { kind: "session", orgId };
+}
+
+/**
+ * A phone or a shared tablet changes hands: whoever holds it now reads nothing on it that was
+ * meant for the one before (spec 09 §9.13 RING-7).
+ */
+async function ringsOnlyFor(userId: string | null): Promise<void> {
+  const [c, browser] = await Promise.all([container(), thisBrowser()]);
+  if (!browser) return;
+  const nowIso = c.clock.now().toString();
+  for (const orgId of await withoutTenant(c.db.db, (tx) => orgsOfBrowser(tx, browser)))
+    await asSystem(c.db.db, orgId, (tx) => silenceBrowser(tx, orgId, browser, nowIso, userId));
 }
 
 /**
@@ -201,6 +218,7 @@ export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "
   const orgId = (ownerRow?.org_id as Id | undefined) ?? (await pickOrg(v.user.id));
   // an owner's language was chosen by whoever looks after their homes, statements included
   if (!ownerLink) await keepLanguage(v.user, await resolveLocale());
+  await ringsOnlyFor(v.user.id);
   await setSessionCookies({
     userId: v.user.id,
     sessionId: v.tokens.sessionId,
@@ -232,6 +250,7 @@ export async function totpFlow(code: string): Promise<{ orgId: Id | null }> {
   jar.delete("pms_totp");
   const orgId = await pickOrg(r.value.user.id);
   await keepLanguage(r.value.user, await resolveLocale());
+  await ringsOnlyFor(r.value.user.id);
   await setSessionCookies({
     userId: r.value.user.id,
     sessionId: r.value.tokens.sessionId,
@@ -276,6 +295,7 @@ export async function logoutFlow(): Promise<void> {
   const s = await currentSession();
   if (s)
     await withoutTenant(c.db.db, async (tx) => (await identity(tx)).revokeSession(s.sessionId));
+  await ringsOnlyFor(null);
   await clearSessionCookies();
 }
 

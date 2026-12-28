@@ -417,7 +417,7 @@ export async function bookQuote(
   tx: Tx,
   orgId: string,
   id: string,
-  o: { mail: boolean },
+  o: { mail: boolean; by: string | null },
 ): Promise<string> {
   const q = await openToChange(deps, tx, orgId, id);
   if (!q.guest) throw new StayQuoteError("guest", "Say who it is for");
@@ -425,7 +425,7 @@ export async function bookQuote(
   const holdId = await holdForAnswer(deps, tx, orgId, q);
   const hold = holdId ? await engineOf(deps, tx, orgId).hold(holdId) : null;
   if (!hold) throw new StayQuoteError("taken", "Somebody else has the nights by now");
-  return (await finalize(deps, tx, orgId, hold, null, nowIso, { mail: o.mail })).bookingId;
+  return (await finalize(deps, tx, orgId, hold, null, nowIso, o)).bookingId;
 }
 
 // ---- what the guest does with it -------------------------------------------------------------------

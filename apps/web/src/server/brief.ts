@@ -79,7 +79,7 @@ export async function briefPage(ctx: ActorCtx): Promise<BriefPage> {
 }
 
 /** Mails to the team come in the language of the account, which is the one they read this in. */
-async function keepLanguage(ctx: ActorCtx): Promise<void> {
+export async function keepLanguage(ctx: ActorCtx): Promise<void> {
   const locale = await getLocale();
   if ((await personOf(ctx)).locale !== locale)
     await new DrizzleIdentityRepository(ctx.tx).updateUser(ctx.userId, { locale });

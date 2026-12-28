@@ -47,9 +47,11 @@ import {
   readDueCalendars,
   replanForExtra,
   replanOperations,
+  ringPhones,
   runDailyCloses,
   runProvisioning,
   runSmartPricing,
+  tellOfBooking,
   tellOfUnmappedBooking,
   watchDoubleBookings,
 } from "@pms/jobs";
@@ -122,6 +124,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       await replanOperations(opsDeps, e);
       await judgeCalendarsAgain(calendarDeps, e);
       await followBill(opsDeps, e);
+      await tellOfBooking(opsDeps, e);
       replanned++;
     } else if (e.type === "booking.unmapped") await tellOfUnmappedBooking(opsDeps, e);
     else if (e.type === "booking.extra_agreed") await replanForExtra(opsDeps, e);
@@ -194,6 +197,10 @@ export const POST = publicRoute("test_hook", async (req) => {
   for (const e of [...events, ...later])
     if (e.type.startsWith("notify.")) await deliverNotice(messagingDeps, e);
     else if (e.type === "quote.send") await deliverQuote(messagingDeps, e);
+  // spec 09 §9.13: and whoever wants to hear it on their phone does
+  const phones = body.orgId
+    ? await ringPhones({ ...messagingDeps, push: c.push }, body.orgId)
+    : null;
   const delivered = body.orgId ? await deliverOutbound(messagingDeps, body.orgId) : null;
   // spec 17: payouts queued by the console run here in tests; statements sweep on request
   const ownerDeps = {
@@ -306,6 +313,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     payments,
     automation,
     autopilot,
+    phones,
     delivered,
     payouts,
     payoutPoll,

@@ -1,3 +1,4 @@
+import { PhoneKeeper } from "@/components/phone-keeper";
 import { SessionKeepAlive } from "@/components/session-keep-alive";
 import type React from "react";
 import Link from "@/components/link";
@@ -19,7 +20,15 @@ import { ConfirmedNotice } from "./confirmed-notice";
 import { ConsoleShell, type NavSectionDef } from "./console-shell";
 import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { navIcons } from "./nav-icons";
+import { APP_VIEWPORT, asApp } from "@/lib/as-app";
 import { clock } from "@/lib/format";
+import { phoneKey, whoIs } from "@/server/phone";
+
+export const viewport = APP_VIEWPORT;
+
+export async function generateMetadata() {
+  return asApp(`/app.webmanifest?lang=${await getLocale()}`);
+}
 
 /**
  * The console shell (design canvas, November 2026). Ten destinations in one
@@ -60,7 +69,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tdb,
     tq,
     tbrief,
+    tphone,
     tauth,
+    publicKey,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
     reservationBadges(orgId),
@@ -88,7 +99,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("doubleBookings"),
     getTranslations("quotes"),
     getTranslations("brief"),
+    getTranslations("phone"),
     getTranslations("auth"),
+    phoneKey(),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -105,6 +118,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       tabs: [
         { href: "/opportunities", label: topp("title") },
         { href: "/brief", label: tbrief("title") },
+        { href: "/phone", label: tphone("title") },
       ],
     },
     {
@@ -309,6 +323,27 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
             {t("switchOrg")}
           </Link>
         ) : null}
+        {/* the header that has the languages is not there on a phone */}
+        <form
+          action={setLocaleAction}
+          className="flex flex-wrap gap-1 px-2 py-1.5 lg:hidden"
+          aria-label={t("language")}
+          data-testid="drawer-languages"
+        >
+          {LOCALES.map((l) => (
+            <button
+              key={l}
+              type="submit"
+              name="locale"
+              value={l}
+              lang={l}
+              aria-pressed={l === locale}
+              className="min-h-10 rounded-full border border-border-control px-3 text-foreground hover:bg-default aria-pressed:border-accent aria-pressed:font-semibold aria-pressed:text-accent"
+            >
+              {t(`languages.${l}`)}
+            </button>
+          ))}
+        </form>
         <form action={logoutAction}>
           <button
             type="submit"
@@ -512,6 +547,13 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         onLocale={setLocaleAction}
       />
       <SessionKeepAlive />
+      {org ? (
+        <PhoneKeeper
+          who={whoIs(org.orgId, session.userId)}
+          publicKey={publicKey}
+          waiting={badge.unread}
+        />
+      ) : null}
       <ConsoleShell
         sections={sections}
         footerSections={footerSections}

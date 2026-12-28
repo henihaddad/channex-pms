@@ -4,6 +4,7 @@
 
 export { addressLine } from "./shared/address.js";
 export { csvCell, csvLine } from "./shared/csv.js";
+export { qrCode, qrPath } from "./shared/qr.js";
 export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
 export { dayIn, dayNumber, LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
@@ -34,6 +35,7 @@ export * from "./check-in/index.js";
 export * from "./owners/index.js";
 export * from "./analytics/index.js";
 export * from "./brief/index.js";
+export * from "./phone/index.js";
 export * from "./booking-engine/index.js";
 export * from "./platform/index.js";
 export * from "./agent/index.js";

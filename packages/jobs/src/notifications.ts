@@ -8,6 +8,7 @@ import {
 } from "@pms/core";
 import { asSystem, claimEvent, enqueueOutbox, rawRows, sql, type Db, type Tx } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { ringNotice } from "./phone.js";
 
 export interface NoticeDeps {
   db: Db;
@@ -57,7 +58,8 @@ export async function notifyTeam(
 
 export interface Colleague {
   id: string;
-  email: string;
+  /** A cleaner with a link may have none. */
+  email: string | null;
   name: string;
   locale: string;
   role: string | null;
@@ -133,7 +135,7 @@ async function recipients(
       sql`select id, email, name, locale, null as role, 'person' as scope, null as link from "user" where id = ${to}
           union all
           select id, email, name, language, null, 'person', token_enc from cleaner
-          where id = ${to} and archived_at is null and email is not null`,
+          where id = ${to} and archived_at is null`,
     );
   const rows = await rawRows<Colleague>(
     tx,
@@ -157,8 +159,9 @@ const STALE_BRIEF_MS = 6 * 3_600_000;
 
 /**
  * Consumer of `notify.*` (spec 09 §9.12: OPS-3, OPS-4, PORT-2, AP-7): one mail per person, in their
- * language. A failed send is retried by the queue, and nobody who already got it gets it
- * again: the claim is per person, and the mail carries its own key.
+ * language, and a ring for whoever has a phone that rings (§9.13). A failed send is retried by the
+ * queue, and nobody who already got it gets it again: the claim is per person, and the mail
+ * carries its own key.
  */
 export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promise<number> {
   const n = event.payload as Partial<Omit<TeamNotice, "dedupeKey">>;
@@ -169,7 +172,7 @@ export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promi
     deps.log.warn({ kind, orgId: event.orgId, occurredAt: event.occurredAt }, "notice.stale");
     return 0;
   }
-  const { people, property, host } = await asSystem(deps.db, event.orgId, async (tx) => {
+  const { people, template, params } = await asSystem(deps.db, event.orgId, async (tx) => {
     const propertyId =
       n.propertyId ?? (typeof n.ref?.propertyId === "string" ? n.ref.propertyId : null);
     const [p] = propertyId
@@ -184,15 +187,40 @@ export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promi
           sql`select name from organization where id = ${event.orgId}`,
         )
       : [];
-    return {
+    const told = {
       people: await recipients(tx, deps.clock.now().toString(), kind, n.to ?? null, propertyId),
-      property: p?.title,
-      host: org?.name,
+      // a mail of lists is worded on its own (spec 11 §11.2a)
+      template: brief ? "morning_brief" : org ? "cleaner_notice" : "staff_notice",
+      params: {
+        ...(p ? { property: p.title } : {}),
+        ...(org ? { host: org.name } : {}),
+        ...n.params,
+        kind,
+        ...(n.text ? { text: n.text } : {}),
+      },
     };
+    // queued before any mail goes out: a mail service that is down does not silence the phones.
+    // The address of a cleaner's page is for whoever has none yet
+    if (kind !== "link")
+      for (const person of told.people)
+        await ringNotice(
+          deps,
+          tx,
+          event.orgId,
+          { kind: person.link ? "cleaner" : "user", id: person.id },
+          {
+            key: event.dedupeKey,
+            propertyId,
+            path: n.path ?? "/",
+            mail: { template: told.template, params: told.params },
+          },
+        );
+    return told;
   });
   if (people.length === 0) deps.log.warn({ kind, orgId: event.orgId }, "notice.nobody");
   let sent = 0;
   for (const person of people) {
+    if (person.email === null) continue;
     const consumer = `notify.mail:${person.id}`;
     const done = await asSystem(deps.db, event.orgId, (tx) =>
       rawRows(
@@ -205,15 +233,10 @@ export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promi
     const path = person.link ? `/clean/${await deps.crypto.open(person.link)}` : n.path;
     await deps.mailer.send({
       to: person.email,
-      // a mail of lists, worded on its own (spec 11 §11.2a)
-      template: brief ? "morning_brief" : host === undefined ? "staff_notice" : "cleaner_notice",
+      template,
       locale: person.link ? cleanerLanguage(person.locale) : person.locale,
       params: {
-        ...(property ? { property } : {}),
-        ...(host ? { host } : {}),
-        ...n.params,
-        kind,
-        ...(n.text ? { text: n.text } : {}),
+        ...params,
         ...(path && deps.appUrl ? { url: `${deps.appUrl}${path}` } : {}),
       },
       key: `${event.dedupeKey}:${person.id}`,

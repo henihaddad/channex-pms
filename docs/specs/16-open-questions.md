@@ -155,6 +155,10 @@ accounted for, and uses no model.
 PWA-only for v1 (assumed), including the cleaner app. Native shells post-v1 if
 offline/push limits bite. Confirm.
 
+Since 2026-12-28 the web app can be installed and rings on Android, on computers and, from the Home
+Screen, on iPhones ([09 §9.13](./09-messaging-and-inbox.md#913-on-the-phone)). What only a native app
+could add: being found in a store, answering from the notification, and a sound of its own.
+
 ### Q14 — Small technical items
 
 - ✅ On-the-books snapshots start at **M0** (decided with D2 — cannot be backfilled).

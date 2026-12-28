@@ -762,6 +762,8 @@ async function bookingRef(tx: Tx, bookingId: string): Promise<string> {
 export interface ByTeam {
   /** Whether the guest gets the confirmation mail. */
   mail: boolean;
+  /** Who books: they need not be told. */
+  by: string | null;
 }
 
 /** Makes the booking of a hold that owns its room, at the price that the guest saw. */
@@ -825,7 +827,14 @@ export async function finalize(
     },
   );
   if (!rev.ok) throw new EngineError("booking_invalid", rev.error.message);
-  const bookingId = await applyDirectRevision(deps, tx, orgId, rev.value, "direct_booking");
+  const bookingId = await applyDirectRevision(
+    deps,
+    tx,
+    orgId,
+    rev.value,
+    "direct_booking",
+    team?.by,
+  );
   await repo.convertHold(hold.id, bookingId);
   await recomputeAvailability(
     tx,
@@ -1009,7 +1018,8 @@ function applyDiscount(
 
 /**
  * Staff, phone, walk-in and direct bookings are revisions like any other (spec 08 §8.11):
- * projection, diff, outbox event, availability and push, exactly as an OTA revision.
+ * projection, diff, outbox event, availability and push, exactly as an OTA revision. `by` is the
+ * colleague who did it, so that everybody else can be told (spec 09 §9.13).
  */
 export async function applyDirectRevision(
   deps: { clock: Clock; crypto: Crypto },
@@ -1017,6 +1027,7 @@ export async function applyDirectRevision(
   orgId: string,
   rev: BookingRevisionPayload,
   source: string,
+  by: string | null = null,
 ): Promise<string> {
   const bookings = new DrizzleBookingRepository(tx, orgId, deps.crypto);
   const prev = await bookings.loadProjection(rev.bookingId);
@@ -1032,6 +1043,7 @@ export async function applyDirectRevision(
       bookingId: next.bookingId,
       diff,
       revisionId: rev.revisionId,
+      ...(by ? { by } : {}),
     },
     occurredAt: now,
     dedupeKey: `booking.revision_applied:${rev.systemId}`,

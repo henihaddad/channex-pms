@@ -7266,7 +7266,11 @@
       "copy": "Copier le lien",
       "copied": "Copié",
       "mail": "Envoyer par e-mail",
-      "mailing": "Envoi…"
+      "mailing": "Envoi…",
+      "code": "Afficher le code",
+      "codeLine": "Visez-le avec l’appareil photo de son téléphone : sa page s’ouvre.",
+      "codeOf": "Code de la page de {name}",
+      "close": "Fermer"
     },
     "form": {
       "change": "Modifier {name}",
@@ -7567,6 +7571,114 @@
       "billed": "Selon le mandat, ce type de dépense est facturé au propriétaire. Cochez la case, ou dites pourquoi vous la prenez en charge.",
       "not_billed": "Selon le mandat, ce type de dépense est à votre charge. Décochez la case, ou dites pourquoi le propriétaire la paie cette fois.",
       "failed": "La dépense n'a pas été enregistrée. Veuillez réessayer."
+    }
+  },
+  "phone": {
+    "title": "Sur votre téléphone",
+    "lead": "Des notifications qui sonnent quand on a besoin de quelqu’un, et se taisent sinon.",
+    "here": {
+      "title": "Cet appareil",
+      "off": "Rien ne sonne ici pour l’instant.",
+      "offLine": "Une fois activées, elles annoncent les nouvelles réservations, les changements et les voyageurs qui attendent une réponse. Les nuits restent calmes, et ce que le pilote automatique a réglé reste silencieux.",
+      "start": "Activer les notifications",
+      "on": "Les notifications sont activées ici.",
+      "onLine": "Elles arrivent aussi quand OTAbridge est fermé.",
+      "stop": "Désactiver ici",
+      "blocked": "Les notifications de ce site sont bloquées.",
+      "blockedLine": "Autorisez-les à nouveau dans les réglages de votre navigateur ou de votre téléphone, sous « Notifications », puis revenez sur cette page.",
+      "none": "Ce navigateur ne peut pas afficher de notifications.",
+      "noneLine": "Ouvrez cette page dans Chrome, Edge, Firefox ou Safari : pas en navigation privée, ni à l’intérieur d’une autre application.",
+      "install": "Sur un iPhone ou un iPad, seule une application de l’écran d’accueil peut sonner.",
+      "step1": "Touchez « Partager » dans la barre de votre navigateur",
+      "step2": "Choisissez « Sur l’écran d’accueil »",
+      "step3": "Ouvrez OTAbridge avec sa nouvelle icône, connectez-vous et revenez sur cette page",
+      "asked": "Le navigateur a posé la question et n’a pas eu de réponse. Appuyez encore sur le bouton et choisissez « Autoriser ».",
+      "unreachable": "Ce navigateur n’est pas joignable : nous ne connaissons pas son service de notifications. Chrome, Edge, Firefox et Safari fonctionnent.",
+      "silent": "C’est activé, mais le premier message n’a pas été accepté. Envoyez un test dans une minute.",
+      "failed": "Cela n’a pas fonctionné. Vérifiez votre connexion et réessayez.",
+      "installApp": "Installer l’application"
+    },
+    "scan": {
+      "title": "Mettez-le sur votre téléphone",
+      "code": "Code QR avec l’adresse de cette page",
+      "step1": "Visez le code avec l’appareil photo de votre téléphone",
+      "step2": "Connectez-vous",
+      "step3": "Activez-y les notifications"
+    },
+    "what": {
+      "title": "Ce qui sonne",
+      "bookings": {
+        "title": "Nouvelles réservations",
+        "line": "De tous les canaux et de votre propre site. Jamais celles que vous saisissez vous-même."
+      },
+      "changes": {
+        "title": "Changements et annulations",
+        "line": "De nouvelles dates, un autre prix, un séjour annulé."
+      },
+      "messages": {
+        "title": "Voyageurs qui attendent une réponse",
+        "line": "Et les demandes de réservation, avec l’heure limite fixée par le canal. Un « merci » ne sonne pas, ni ce dont le pilote automatique ou un collègue s’occupe."
+      },
+      "notices": {
+        "title": "Tout ce que nous vous écrivons d’autre",
+        "line": "Un ménage que personne ne peut faire, un paiement reçu, une double réservation, votre point du matin."
+      },
+      "names": {
+        "title": "Noms et messages sur l’écran verrouillé",
+        "line": "Sans cette option, une notification dit de quel logement il s’agit, et rien de plus."
+      },
+      "quiet": {
+        "title": "Heures calmes",
+        "line": "Ce qui arrive pendant ces heures est annoncé quand elles se terminent. Sonnent quand même : un voyageur qui est dans le logement ou arrive aujourd’hui, une réservation pour aujourd’hui, une demande qui expire avant le matin, un problème urgent."
+      },
+      "from": "De",
+      "to": "À",
+      "clock": "À l’heure de",
+      "sameHour": "Choisissez deux heures différentes.",
+      "save": "Enregistrer",
+      "saved": "Enregistré"
+    },
+    "devices": {
+      "title": "Vos appareils",
+      "here": "Celui-ci",
+      "rang": "A sonné il y a {ago}",
+      "notYet": "N’a pas encore sonné",
+      "test": "Envoyer un test",
+      "remove": "Retirer",
+      "sent": "C’est parti : il sonne dans quelques secondes.",
+      "gone": "Ce navigateur n’existe plus. Réactivez les notifications sur l’appareil lui-même.",
+      "later": "Son service de notifications n’a pas pris le message. Réessayez dans une minute."
+    },
+    "lately": {
+      "title": "Dernièrement",
+      "line": "Ce qui aurait pu sonner, et pourquoi une partie est restée silencieuse.",
+      "none": "Rien pour l’instant. Dès qu’un appareil est activé, ce qui a sonné s’affiche ici, et ce qui est resté silencieux aussi.",
+      "rung": "A sonné le {time}",
+      "held": "Retenu jusqu’au {time}",
+      "autopilotFirst": "En attente : le pilote automatique passe en premier",
+      "soon": "Va sonner",
+      "silent": {
+        "answered": "Silencieux : quelqu’un avait déjà répondu",
+        "autopilot": "Silencieux : le pilote automatique s’en est occupé",
+        "assigned": "Silencieux : un collègue suit cette conversation",
+        "quiet": "Silencieux : c’était pendant les heures calmes",
+        "newer": "Silencieux : du plus récent a sonné",
+        "off": "Silencieux : vous avez désactivé ce type",
+        "gone": "Silencieux : c’était réglé avant de sonner",
+        "nowhere": "Pas arrivé : aucun appareil ne l’a pris"
+      },
+      "kinds": {
+        "booking": "Nouvelle réservation",
+        "change": "Changement",
+        "message": "Voyageur en attente",
+        "notice": "À savoir"
+      }
+    },
+    "invite": {
+      "title": "Soyez prévenu sur ce téléphone",
+      "line": "Nouvelles réservations et voyageurs qui attendent une réponse. Les nuits restent calmes.",
+      "go": "Configurer",
+      "later": "Pas maintenant"
     }
   }
 }

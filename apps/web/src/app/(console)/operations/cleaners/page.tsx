@@ -29,7 +29,7 @@ import {
   removeCleanerAction,
   saveHomeAction,
 } from "./cleaners.actions";
-import { ShareLink } from "./share";
+import { LinkCode, ShareLink } from "./share";
 
 export async function generateMetadata() {
   const t = await getTranslations("cleaners");
@@ -266,6 +266,7 @@ async function Cleaner({ cleaner: c }: { cleaner: Entry }) {
       </div>
       <div className="mt-auto flex flex-wrap items-center gap-2">
         <ShareLink share={c.share} strong={!c.seenAt} />
+        <LinkCode id={c.id} name={c.name} url={c.share.url} />
         {c.email ? (
           <form action={mailLinkAction}>
             <input type="hidden" name="cleanerId" value={c.id} />

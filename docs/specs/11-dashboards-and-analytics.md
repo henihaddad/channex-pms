@@ -320,7 +320,9 @@ expense and payout that needs them, and every guest who still owes.
   booking, [08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out), and a linked calendar that
   cannot be read), raise one live alert per condition, resolve automatically when the condition
   clears, and track the action rate per type; types under 20 % are flagged noisy (ALRT-1).
-  Delivery is in-app; email, push and Slack channels come with the notification transport.
+  Delivery is in-app; what is also a team notice (a double booking, a calendar that cannot be read)
+  comes by mail and on the phone ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails),
+  [§9.13](./09-messaging-and-inbox.md#913-on-the-phone)). Slack comes later.
 - **Reconciliation.** `statements.reconcile` (daily) compares each sent statement's booking-revenue
   lines net of later restatements with the confirmed room revenue of the same property and period;
   a mismatch is a critical alert and shows on the owner statement register. Unit-scoped

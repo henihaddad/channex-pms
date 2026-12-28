@@ -7266,7 +7266,11 @@
       "copy": "Copy link",
       "copied": "Copied",
       "mail": "Send by e-mail",
-      "mailing": "Sending…"
+      "mailing": "Sending…",
+      "code": "Show code",
+      "codeLine": "Point the camera of their phone at it: their page opens.",
+      "codeOf": "Code for the page of {name}",
+      "close": "Close"
     },
     "form": {
       "change": "Change {name}",
@@ -7567,6 +7571,114 @@
       "billed": "The agreement bills this kind of expense to the owner. Tick the box, or say why you pay it yourself.",
       "not_billed": "By the agreement you pay this kind of expense yourself. Untick the box, or say why the owner pays it this time.",
       "failed": "The expense was not saved. Please try again."
+    }
+  },
+  "phone": {
+    "title": "On your phone",
+    "lead": "Notifications that ring when somebody is needed, and stay silent when nobody is.",
+    "here": {
+      "title": "This device",
+      "off": "Nothing rings here yet.",
+      "offLine": "Switched on, it tells you about new bookings, changes, and guests who wait for an answer. Nights stay quiet, and what the autopilot has answered stays silent.",
+      "start": "Switch on notifications",
+      "on": "Notifications are on here.",
+      "onLine": "They arrive with OTAbridge closed, too.",
+      "stop": "Switch off here",
+      "blocked": "Notifications from this site are blocked.",
+      "blockedLine": "Allow them again in the settings of your browser or phone, under notifications, and come back to this page.",
+      "none": "This browser can’t show notifications.",
+      "noneLine": "Open this page in Chrome, Edge, Firefox or Safari: not in a private window, and not inside another app.",
+      "install": "On an iPhone or iPad, only an app on the Home Screen can ring.",
+      "step1": "Press Share in the bar of your browser",
+      "step2": "Choose “Add to Home Screen”",
+      "step3": "Open OTAbridge from its new icon, sign in, and come back to this page",
+      "asked": "The browser asked and got no answer. Press the button again and choose “Allow”.",
+      "unreachable": "This browser can’t be reached: we don’t know its notification service. Chrome, Edge, Firefox and Safari work.",
+      "silent": "It is switched on, but the first message was not taken. Send a test in a minute.",
+      "failed": "That did not work. Check your connection and try again.",
+      "installApp": "Install the app"
+    },
+    "scan": {
+      "title": "Put it on your phone",
+      "code": "QR code with the address of this page",
+      "step1": "Point the camera of your phone at the code",
+      "step2": "Sign in",
+      "step3": "Switch on notifications there"
+    },
+    "what": {
+      "title": "What rings",
+      "bookings": {
+        "title": "New bookings",
+        "line": "From every channel and your own site. Never the ones you enter yourself."
+      },
+      "changes": {
+        "title": "Changes and cancellations",
+        "line": "New dates, another price, a stay that is called off."
+      },
+      "messages": {
+        "title": "Guests who wait for an answer",
+        "line": "And requests to book, with the hour the channel wants an answer by. A “thank you” does not ring, nor does anything the autopilot or a colleague takes care of."
+      },
+      "notices": {
+        "title": "Everything else we write to you about",
+        "line": "A clean nobody can do, money that came in, a double booking, your morning brief."
+      },
+      "names": {
+        "title": "Names and messages on the locked screen",
+        "line": "Switched off, a notification says which home it is about and no more."
+      },
+      "quiet": {
+        "title": "Quiet hours",
+        "line": "What comes in then is told when they end. Some things ring all the same: a guest who is in the home or arrives today, a booking for today, a request that runs out before morning, an urgent problem."
+      },
+      "from": "From",
+      "to": "Until",
+      "clock": "On the clock of",
+      "sameHour": "Choose two different hours.",
+      "save": "Save changes",
+      "saved": "Saved"
+    },
+    "devices": {
+      "title": "Your devices",
+      "here": "This one",
+      "rang": "Rang {ago} ago",
+      "notYet": "Has not rung yet",
+      "test": "Send a test",
+      "remove": "Remove",
+      "sent": "On its way: it rings in a few seconds.",
+      "gone": "That browser is not there any more. Switch it on again on the device itself.",
+      "later": "Its notification service did not take the message. Try again in a minute."
+    },
+    "lately": {
+      "title": "Lately",
+      "line": "What could have rung, and why some of it stayed silent.",
+      "none": "Nothing yet. Once a device is on, what rang is listed here, and what stayed silent too.",
+      "rung": "Rang {time}",
+      "held": "Held back until {time}",
+      "autopilotFirst": "Waits: the autopilot has the first word",
+      "soon": "About to ring",
+      "silent": {
+        "answered": "Silent: somebody had answered already",
+        "autopilot": "Silent: the autopilot took care of it",
+        "assigned": "Silent: a colleague looks after this conversation",
+        "quiet": "Silent: it was in the quiet hours",
+        "newer": "Silent: something newer about it rang",
+        "off": "Silent: you switched these off",
+        "gone": "Silent: it was settled before it could ring",
+        "nowhere": "Did not arrive: no device took it"
+      },
+      "kinds": {
+        "booking": "New booking",
+        "change": "Change",
+        "message": "Guest waiting",
+        "notice": "Notice"
+      }
+    },
+    "invite": {
+      "title": "Hear it on this phone",
+      "line": "New bookings, and guests who wait for an answer. Quiet at night.",
+      "go": "Set it up",
+      "later": "Not now"
     }
   }
 }

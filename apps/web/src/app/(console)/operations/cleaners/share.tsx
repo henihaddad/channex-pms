@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { CopyButton } from "@/components/copy-button";
-import { AnchorButton } from "@/components/ui";
+import { QrCode } from "@/components/qr-code";
+import { AnchorButton, Button } from "@/components/ui";
 import type { Share } from "@/server/cleaning";
 
 /**
@@ -40,6 +41,34 @@ export async function ShareLink({ share, strong }: { share: Share; strong: boole
         copied={t("copied")}
         testId="copy-cleaner-link"
       />
+    </>
+  );
+}
+
+/** For somebody who stands beside you: their camera opens the page, with nothing to type. */
+export async function LinkCode({ id, name, url }: { id: string; name: string; url: string }) {
+  const t = await getTranslations("cleaners.send");
+  const box = `code-${id}`;
+  return (
+    <>
+      <Button size="sm" variant="secondary" popoverTarget={box} data-testid="show-code">
+        {t("code")}
+      </Button>
+      <div
+        id={box}
+        popover="auto"
+        className="m-auto w-80 max-w-[calc(100vw-2rem)] rounded-card border border-border bg-surface p-6 text-center shadow-float backdrop:bg-black/40"
+        data-testid="link-code"
+      >
+        <p className="text-lg font-bold">
+          <bdi>{name}</bdi>
+        </p>
+        <p className="mt-1 text-sm leading-relaxed text-muted">{t("codeLine")}</p>
+        <QrCode text={url} label={t("codeOf", { name })} className="mx-auto my-4 h-60 w-60" />
+        <Button variant="secondary" popoverTarget={box} popoverTargetAction="hide">
+          {t("close")}
+        </Button>
+      </div>
     </>
   );
 }

@@ -3,8 +3,16 @@
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import type { CleanerJob } from "@pms/jobs";
+import { PhoneSwitch, type PhoneWords } from "@/components/phone-switch";
 import { Alert, Button, Select } from "@/components/ui";
-import { acceptAllAction, cleanerLanguageAction, cleanerOpenedAction } from "./clean.actions";
+import {
+  acceptAllAction,
+  cleanerLanguageAction,
+  cleanerOpenedAction,
+  cleanerPhoneOffAction,
+  cleanerPhoneOnAction,
+  keepCleanerPhoneAction,
+} from "./clean.actions";
 import { JobCard } from "./job-card";
 import { useOutbox } from "./use-outbox";
 
@@ -108,6 +116,28 @@ export function Language({
           await cleanerLanguageAction(token, v);
         })
       }
+    />
+  );
+}
+
+/** Their phone says at once when a clean is new, changed or called off (spec 09 §9.13). */
+export function OnThisPhone({
+  token,
+  ...rest
+}: {
+  token: string;
+  who: string;
+  publicKey: string;
+  title: string;
+  words: PhoneWords;
+}) {
+  return (
+    <PhoneSwitch
+      {...rest}
+      register={(subscription) => cleanerPhoneOnAction(token, subscription)}
+      keep={(subscription) => keepCleanerPhoneAction(token, subscription)}
+      stop={(endpoint) => cleanerPhoneOffAction(token, endpoint)}
+      className="rounded-2xl border border-border bg-surface p-5"
     />
   );
 }

@@ -1,6 +1,7 @@
 import Link from "@/components/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { AuthCard, AuthFootnote, authLinkClass } from "../auth-card";
+import { asApp } from "@/lib/as-app";
 import { LoginForm } from "./login-form";
 
 export async function generateMetadata({
@@ -8,8 +9,12 @@ export async function generateMetadata({
 }: {
   searchParams: Promise<{ link?: string }>;
 }) {
-  const [t, sp] = await Promise.all([getTranslations("auth"), searchParams]);
-  return { title: sp.link === "1" ? t("linkTitle") : t("signIn") };
+  const [t, sp, locale] = await Promise.all([getTranslations("auth"), searchParams, getLocale()]);
+  return {
+    title: sp.link === "1" ? t("linkTitle") : t("signIn"),
+    // a phone that came here from the code on a computer can be set up before it is signed in
+    ...asApp(`/app.webmanifest?lang=${locale}`),
+  };
 }
 
 /**

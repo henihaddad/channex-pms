@@ -106,6 +106,23 @@ const en = {
       "For Google Calendar, copy the address and add it on a computer, under “Other calendars”, “From URL”.",
     name: "Cleans for {host}",
   },
+  phone: {
+    title: "On this phone",
+    off: "Hear it at once",
+    line: "When a clean is new, changed or called off.",
+    start: "Tell me on this phone",
+    on: "This phone tells you at once",
+    stop: "Stop",
+    blocked: "Notifications are blocked",
+    blockedLine: "Allow them in the settings of your phone, then open this page again.",
+    install: "On an iPhone, this page has to be on the Home Screen first.",
+    step1: "Press Share in the bar of the browser",
+    step2: "Choose “Add to Home Screen”",
+    step3: "Open the page from its new icon, and press the button here",
+    asked: "Press the button again and choose “Allow”.",
+    unreachable: "This browser cannot do that. Try Chrome, Firefox or Safari.",
+    silent: "It is switched on, but the first message did not arrive. Open this page again later.",
+  },
   invalid: {
     title: "This page is no longer there",
     line: "The address is wrong, or it was replaced by a new one. Ask whoever sent it to you.",
@@ -219,6 +236,23 @@ const fr: CleanWords = {
       "Pour Google Agenda, copiez l’adresse et ajoutez-la sur un ordinateur, sous « Autres agendas », « À partir de l’URL ».",
     name: "Ménages pour {host}",
   },
+  phone: {
+    title: "Sur ce téléphone",
+    off: "Être prévenu tout de suite",
+    line: "Quand un ménage est nouveau, changé ou annulé.",
+    start: "Me prévenir sur ce téléphone",
+    on: "Ce téléphone vous prévient tout de suite",
+    stop: "Arrêter",
+    blocked: "Les notifications sont bloquées",
+    blockedLine: "Autorisez-les dans les réglages de votre téléphone, puis rouvrez cette page.",
+    install: "Sur un iPhone, cette page doit d’abord être sur l’écran d’accueil.",
+    step1: "Touchez « Partager » dans la barre du navigateur",
+    step2: "Choisissez « Sur l’écran d’accueil »",
+    step3: "Ouvrez la page avec sa nouvelle icône et appuyez ici sur le bouton",
+    asked: "Appuyez encore sur le bouton et choisissez « Autoriser ».",
+    unreachable: "Ce navigateur ne peut pas le faire. Essayez Chrome, Firefox ou Safari.",
+    silent: "C’est activé, mais le premier message n’est pas arrivé. Rouvrez cette page plus tard.",
+  },
   invalid: {
     title: "Cette page n’existe plus",
     line: "L’adresse est fausse, ou elle a été remplacée. Demandez à la personne qui vous l’a envoyée.",
@@ -325,6 +359,24 @@ const es: CleanWords = {
       "Para Google Calendar, copie la dirección y añádala en un ordenador, en «Otros calendarios», «Desde URL».",
     name: "Limpiezas para {host}",
   },
+  phone: {
+    title: "En este teléfono",
+    off: "Saberlo al momento",
+    line: "Cuando una limpieza es nueva, cambia o se anula.",
+    start: "Avisarme en este teléfono",
+    on: "Este teléfono le avisa al momento",
+    stop: "Parar",
+    blocked: "Las notificaciones están bloqueadas",
+    blockedLine: "Permítalas en los ajustes de su teléfono y vuelva a abrir esta página.",
+    install: "En un iPhone, esta página tiene que estar antes en la pantalla de inicio.",
+    step1: "Pulse «Compartir» en la barra del navegador",
+    step2: "Elija «Añadir a pantalla de inicio»",
+    step3: "Abra la página desde su nuevo icono y pulse aquí el botón",
+    asked: "Pulse otra vez el botón y elija «Permitir».",
+    unreachable: "Este navegador no puede hacerlo. Pruebe con Chrome, Firefox o Safari.",
+    silent:
+      "Está activado, pero el primer mensaje no ha llegado. Vuelva a abrir esta página más tarde.",
+  },
   invalid: {
     title: "Esta página ya no existe",
     line: "La dirección no es correcta o se ha cambiado por otra. Pregunte a quien se la envió.",
@@ -430,6 +482,25 @@ const pt: CleanWords = {
     google:
       "Para o Google Calendar, copie o endereço e junte-o num computador, em “Outros calendários”, “A partir do URL”.",
     name: "Limpezas para {host}",
+  },
+  phone: {
+    title: "Neste telemóvel",
+    off: "Saber na hora",
+    line: "Quando uma limpeza é nova, muda ou é cancelada.",
+    start: "Avisar-me neste telemóvel",
+    on: "Este telemóvel avisa na hora",
+    stop: "Parar",
+    blocked: "As notificações estão bloqueadas",
+    blockedLine: "Permita-as nas definições do seu telemóvel e volte a abrir esta página.",
+    install: "Num iPhone, esta página tem de estar primeiro no ecrã principal.",
+    step1: "Toque em “Partilhar” na barra do navegador",
+    step2: "Escolha “Adicionar ao ecrã principal”",
+    step3: "Abra a página pelo novo ícone e toque aqui no botão",
+    asked: "Toque outra vez no botão e escolha “Permitir”.",
+    unreachable:
+      "Este navegador não consegue fazê-lo. Experimente o Chrome, o Firefox ou o Safari.",
+    silent:
+      "Está ligado, mas a primeira mensagem não chegou. Volte a abrir esta página mais tarde.",
   },
   invalid: {
     title: "Esta página já não existe",
@@ -540,6 +611,23 @@ const ar: CleanWords = {
       "بالنسبة إلى تقويم Google، انسخوا العنوان وأضيفوه من جهاز كمبيوتر، ضمن «تقاويم أخرى» ثم «من عنوان URL».",
     name: "مهام التنظيف لدى {host}",
   },
+  phone: {
+    title: "على هذا الهاتف",
+    off: "ليصلكم الخبر فورًا",
+    line: "حين تكون هناك مهمة جديدة أو تتغير أو تُلغى.",
+    start: "أخبروني على هذا الهاتف",
+    on: "هذا الهاتف يخبركم فورًا",
+    stop: "إيقاف",
+    blocked: "الإشعارات محظورة",
+    blockedLine: "اسمحوا بها في إعدادات هاتفكم، ثم افتحوا هذه الصفحة من جديد.",
+    install: "على iPhone يجب أن تكون هذه الصفحة أولًا على الشاشة الرئيسية.",
+    step1: "اضغطوا «مشاركة» في شريط المتصفح",
+    step2: "اختاروا «إضافة إلى الشاشة الرئيسية»",
+    step3: "افتحوا الصفحة من أيقونتها الجديدة، ثم اضغطوا الزر هنا",
+    asked: "اضغطوا الزر مرة أخرى واختاروا «السماح».",
+    unreachable: "لا يستطيع هذا المتصفح ذلك. جرّبوا Chrome أو Firefox أو Safari.",
+    silent: "تم التفعيل، لكن الرسالة الأولى لم تصل. افتحوا هذه الصفحة لاحقًا من جديد.",
+  },
   invalid: {
     title: "لم تعد هذه الصفحة موجودة",
     line: "العنوان غير صحيح أو استُبدل بعنوان جديد. اسألوا من أرسله إليكم.",
@@ -562,6 +650,20 @@ export const CLEAN_WORDS: Record<CleanerLanguage, CleanWords> = {
   ar,
 };
 export type SayClean = (key: string, values?: Record<string, string | number>) => string;
+/** The switch for notifications in the words of whoever cleans, on both of their pages. */
+export const cleanerPhoneWords = ({ phone: p, failed }: CleanWords) => ({
+  off: p.off,
+  offLine: p.line,
+  start: p.start,
+  on: p.on,
+  onLine: p.line,
+  stop: p.stop,
+  blocked: p.blocked,
+  blockedLine: p.blockedLine,
+  install: p.install,
+  steps: [p.step1, p.step2, p.step3] as const,
+  problems: { asked: p.asked, unreachable: p.unreachable, silent: p.silent, failed },
+});
 /** The words in one language, for the server. */
 export const cleanWords = (locale: CleanerLanguage): SayClean =>
   createTranslator({ locale, messages: CLEAN_WORDS[locale] }) as unknown as SayClean;

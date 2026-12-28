@@ -83,6 +83,7 @@ export {
   type NoticeDeps,
   type TeamNotice,
 } from "./notifications.js";
+export { forgetOldRings, ringOnce, ringPhones, tellOfBooking, type PhoneDeps } from "./phone.js";
 export {
   syncThreads,
   pollThreads,

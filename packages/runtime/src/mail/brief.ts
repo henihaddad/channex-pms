@@ -25,7 +25,7 @@ const line = (parts: readonly (string | null | undefined | false)[]): string =>
     .join(" · ");
 const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-function money(minor: number, currency: string, lang: Lang): string {
+export function briefAmount(minor: number, currency: string, lang: Lang): string {
   const digits =
     new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
       .maximumFractionDigits ?? 2;
@@ -43,7 +43,7 @@ const format = (iso: string, lang: Lang, how: Intl.DateTimeFormatOptions): strin
   );
 
 /** "4 – 9 January", or both months where a stay goes over into the next. */
-const stay = (from: string, to: string, lang: Lang): string =>
+export const briefStay = (from: string, to: string, lang: Lang): string =>
   new Intl.DateTimeFormat(localeOf(lang), {
     day: "numeric",
     month: "short",
@@ -109,7 +109,7 @@ export function briefContent(b: Brief, lang: Lang, url: (path: string) => string
       arriving ? channel(s.channel) : null,
       s.at && say(arriving ? c.comes : c.leaves, { at: s.at }),
       s.formOpen && c.form,
-      s.dueMinor > 0 && say(c.owes, { amount: money(s.dueMinor, s.currency, lang) }),
+      s.dueMinor > 0 && say(c.owes, { amount: briefAmount(s.dueMinor, s.currency, lang) }),
     ]),
     url: url(s.path),
   });
@@ -125,7 +125,7 @@ export function briefContent(b: Brief, lang: Lang, url: (path: string) => string
       .filter((k) => b.done[k] > 0)
       .map((k) => ({ what: n(c.done[k], b.done[k]), quiet: true })),
     ...b.done.paid.map((p) => ({
-      what: say(c.done.paid, { amount: money(p.amountMinor, p.currency, lang) }),
+      what: say(c.done.paid, { amount: briefAmount(p.amountMinor, p.currency, lang) }),
       quiet: true,
     })),
   ];
@@ -184,9 +184,9 @@ export function briefContent(b: Brief, lang: Lang, url: (path: string) => string
           what: apart(x.home),
           more: line([
             x.cancelled && c.cancelled,
-            stay(x.arrival, x.departure, lang),
+            briefStay(x.arrival, x.departure, lang),
             channel(x.channel),
-            x.totalMinor !== null && !x.cancelled && money(x.totalMinor, x.currency, lang),
+            x.totalMinor !== null && !x.cancelled && briefAmount(x.totalMinor, x.currency, lang),
           ]),
           url: url(x.path),
         })),

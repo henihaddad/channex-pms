@@ -379,7 +379,7 @@ describe("a quote and its guest (spec 10 §10.5b)", () => {
       payNow: "all",
       guest: { name: "Nina", surname: "Holm", email: null, phone: "+47 900 00 000" },
     });
-    const bookingId = await h.run((tx) => bookQuote(deps, tx, h.ORG, id, { mail: true }));
+    const bookingId = await h.run((tx) => bookQuote(deps, tx, h.ORG, id, { mail: true, by: null }));
     const events = await h.work();
     // nothing was paid, nobody without an address is written to, and nobody is told what they did
     expect(mails).toEqual([]);

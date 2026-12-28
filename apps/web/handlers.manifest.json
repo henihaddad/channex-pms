@@ -1240,6 +1240,55 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "forgetPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "keepPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "loadPhone",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "savePhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "switchOffAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "switchOnAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "tryPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
     "file": "src/app/(console)/properties/[id]/booking-engine/booking-engine.actions.ts",
     "export": "saveEngineSettingsAction",
     "kind": "action",
@@ -3393,6 +3442,13 @@
     "publicReason": "test_hook"
   },
   {
+    "file": "src/app/api/v1/test/push/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
     "file": "src/app/api/v1/test/request/route.ts",
     "export": "POST",
     "kind": "route",
@@ -3428,6 +3484,20 @@
     "permission": "booking:read"
   },
   {
+    "file": "src/app/app.webmanifest/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "app_manifest"
+  },
+  {
+    "file": "src/app/clean/[token]/app.webmanifest/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
+  },
+  {
     "file": "src/app/clean/[token]/calendar.ics/route.ts",
     "export": "GET",
     "kind": "route",
@@ -3457,7 +3527,28 @@
   },
   {
     "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerPhoneOffAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerPhoneOnAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
     "export": "declineCleanAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "keepCleanerPhoneAction",
     "kind": "action",
     "wrapper": "publicAction",
     "publicReason": "cleaner_link"
@@ -3496,6 +3587,28 @@
     "kind": "route",
     "wrapper": "publicRoute",
     "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/cleaner/phone.actions.ts",
+    "export": "keepMyPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read_own",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/cleaner/phone.actions.ts",
+    "export": "myPhoneOffAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read_own"
+  },
+  {
+    "file": "src/app/cleaner/phone.actions.ts",
+    "export": "myPhoneOnAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read_own"
   },
   {
     "file": "src/app/oauth/metadata/resource/route.ts",

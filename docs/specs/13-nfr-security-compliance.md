@@ -83,6 +83,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
 | ARI history (`rate_change`, the price history of a night) | 13 months | Enough for YoY comparison. |
+| What a phone rang for (`phone_notice`), and browsers that were signed out | 30 days | Ids, never a guest's name or words ([09 §9.13](./09-messaging-and-inbox.md#913-on-the-phone), RING-7). |
 | Inbound webhook payloads | 90 days | Debugging window. |
 | Provider call logs (redacted) | 30 days | |
 | Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task. |

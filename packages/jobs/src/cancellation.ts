@@ -63,6 +63,7 @@ export async function cancelStay(
       { status: "cancelled", nowIso, sequence: last.n + 1 },
     ),
     "direct_cancel",
+    how.by.type === "team" ? how.by.userId : null,
   );
   // what was agreed for the stay goes first, so that nothing comes off the bill twice
   await lapseStayExtras(deps, tx, orgId, bookingId);
