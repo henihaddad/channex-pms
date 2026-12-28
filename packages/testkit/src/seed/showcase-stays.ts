@@ -484,10 +484,10 @@ export async function seedOwnerPortal(k: Kit): Promise<void> {
 
 // ---- pages to look at ----------------------------------------------------------------------------------------
 
-/** Links to the pages of a guest and of a cleaner, for whoever tries the showcase. */
+/** Links to the pages of a guest, a cleaner and an owner, for whoever tries the showcase. */
 export async function pagesToTry(
   k: Kit,
-): Promise<{ guest: string | null; cleaner: string | null }> {
+): Promise<Record<"guest" | "cleaner" | "owner", string | null>> {
   return asSystem(k.db, k.orgId, async (tx) => {
     const engine = new DrizzleBookingEngineRepository(tx, k.orgId, k.crypto);
     const soon = staysOf(k, (b) => b.channel === "direct" && b.arrival > dayFrom(k, 0))[0];
@@ -498,9 +498,30 @@ export async function pagesToTry(
     );
     const page =
       rosa && (await new DrizzleCleaningRepository(tx, k.orgId, k.crypto).token(rosa.id));
+    // owners sign in with a link from a mail; this one works once, within thirty days
+    const [helena] = await rawRows<{ userId: string; email: string }>(
+      tx,
+      sql`select u.id as "userId", u.email from owner o join "user" u on u.id = o.user_id
+          where o.org_id = ${k.orgId} limit 1`,
+    );
+    const signIn = k.crypto.randomToken(32);
+    if (helena)
+      await new DrizzleIdentityRepository(tx).createMagicLink({
+        id: Id.next(),
+        email: helena.email,
+        purpose: "owner_portal",
+        tokenHash: k.crypto.sha256Hex(signIn),
+        payload: { userId: helena.userId },
+        expiresAt: k.clock
+          .now()
+          .add({ hours: 30 * 24 })
+          .toString(),
+        usedAt: null,
+      });
     return {
       guest: token ? `${k.appUrl}/guest?token=${token}` : null,
       cleaner: page ? `${k.appUrl}/clean/${page}` : null,
+      owner: helena ? `${k.appUrl}/api/v1/auth/magic?token=${signIn}` : null,
     };
   });
 }

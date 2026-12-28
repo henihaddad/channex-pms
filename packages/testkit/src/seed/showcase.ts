@@ -95,8 +95,8 @@ export interface ShowcaseSeed {
   team: Record<string, { id: string; email: string }>;
   propertyIds: Record<string, string>;
   bookings: number;
-  /** Pages outside the console: the booking site, and what a guest, a payer and a cleaner get. */
-  pages: Record<"bookingSite" | "guest" | "offer" | "payment" | "cleaner", string | null>;
+  /** Pages outside the console: the booking site, and what a guest, a payer, a cleaner and an owner get. */
+  pages: Record<"bookingSite" | "guest" | "offer" | "payment" | "cleaner" | "owner", string | null>;
 }
 
 /** Mulberry32: a small deterministic generator, so a screenshot taken twice matches. */

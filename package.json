@@ -20,7 +20,7 @@
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "test:integration": "turbo run test:integration",
-    "db:migrate": "node scripts/with-env.mjs turbo run db:migrate",
+    "db:migrate": "node scripts/with-env.mjs turbo run db:migrate --env-mode=loose",
     "showcase": "node scripts/with-env.mjs turbo run showcase --filter=@pms/testkit --env-mode=loose --ui=stream --output-logs=new-only --log-prefix=none --"
   },
   "devDependencies": {
