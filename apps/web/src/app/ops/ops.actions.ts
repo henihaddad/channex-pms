@@ -82,8 +82,9 @@ export const forceResyncAction = withOperator<[FormData], void>(
       sql`select org_id from property where id = ${propertyId}`,
     );
     if (!p) throw new HttpProblem(404, "not_found", "property not found");
-    await markAllPending(ctx.tx, propertyId);
-    await queueAriPush(ctx.tx, p.org_id, propertyId, Date.now(), "operator_force_resync");
+    const now = Date.now();
+    await markAllPending(ctx.tx, propertyId, now);
+    await queueAriPush(ctx.tx, p.org_id, propertyId, now, "operator_force_resync");
     await ctx.audit("sync.force_resync", { kind: "property", id: propertyId }, p.org_id);
     await tenantAudit(ctx.tx, p.org_id, ctx.operatorId, "ari:force_resync", {
       kind: "property",

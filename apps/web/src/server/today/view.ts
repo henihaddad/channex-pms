@@ -58,8 +58,9 @@ export interface SyncNeed {
 }
 
 export async function sendAgain(ctx: ActorCtx, propertyId: string): Promise<number> {
-  const n = await markBrokenPending(ctx.tx, propertyId);
-  if (n > 0) await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "send_again");
+  const now = Date.now();
+  const n = await markBrokenPending(ctx.tx, propertyId, now);
+  if (n > 0) await queueAriPush(ctx.tx, ctx.orgId, propertyId, now, "send_again");
   return n;
 }
 

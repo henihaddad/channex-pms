@@ -1366,6 +1366,7 @@
     "status": "État",
     "sync": "Canaux",
     "syncSynced": "Envoyé",
+    "syncPast": "Cette nuit est passée",
     "syncPending": "En attente d'envoi",
     "syncConflicted": "À vérifier",
     "hoverHint": "Cliquez pour modifier · glissez pour en sélectionner plus · clic droit pour les actions",

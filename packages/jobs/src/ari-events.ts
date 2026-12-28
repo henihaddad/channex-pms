@@ -92,42 +92,68 @@ export async function sweepAri(deps: { db: Db; clock: Clock }): Promise<number> 
   return places.length;
 }
 
-/**
- * CH-6 / provisioning / force resync: every cell back to pending so the next push covers the
- * whole horizon. Cells that failed validation are included: the person asking for a resync
- * has fixed or accepted them, and a cell kept out of the pipeline forever helps nobody.
- */
-export async function markAllPending(tx: Tx, propertyId: string): Promise<number> {
-  const a = await tx.execute(
-    sql`update rate_day set sync_state = 'pending', last_error = null, attempts = 0, version = version + 1, updated_at = now() where property_id = ${propertyId} and (sync_state <> 'pending' or last_error is not null)`,
-  );
-  const b = await tx.execute(
-    sql`update availability_day set sync_state = 'pending', last_error = null, attempts = 0, version = version + 1, updated_at = now() where property_id = ${propertyId} and (sync_state <> 'pending' or last_error is not null)`,
-  );
-  return (
-    Number((a as { rowCount?: number }).rowCount ?? 0) +
-    Number((b as { rowCount?: number }).rowCount ?? 0)
-  );
+/** Nights from the property's today on wait for a push again. No channel takes one that is over (docs: ari). */
+async function backToPending(
+  tx: Tx,
+  propertyId: string,
+  nowMs: number,
+  which: SQL,
+): Promise<number> {
+  const now = new Date(nowMs).toISOString();
+  let marked = 0;
+  for (const table of [sql`rate_day`, sql`availability_day`]) {
+    const [row] = await rawRows<{ n: number }>(
+      tx,
+      sql`with marked as (
+            update ${table} d
+            set sync_state = 'pending', last_error = null, attempts = 0, version = d.version + 1, updated_at = now()
+            from property p
+            where d.property_id = ${propertyId} and p.id = d.property_id
+              and d.date >= (${now}::timestamptz at time zone p.timezone)::date and ${which}
+            returning 1)
+          select count(*)::int as n from marked`,
+    );
+    marked += row?.n ?? 0;
+  }
+  return marked;
 }
+
+/**
+ * CH-6 / provisioning / force resync: the whole horizon goes out with the next push. Cells that
+ * failed validation are included: the person asking for a resync has fixed or accepted them, and a
+ * cell kept out of the pipeline forever helps nobody.
+ */
+export const markAllPending = (tx: Tx, propertyId: string, nowMs: number): Promise<number> =>
+  backToPending(
+    tx,
+    propertyId,
+    nowMs,
+    sql`(d.sync_state <> 'pending' or d.last_error is not null)`,
+  );
 
 /**
  * "Send again" for the nights a channel refused or shows differently, and only those. A refused
  * night otherwise waits until somebody edits it; the person asking has seen the reason.
  */
-export async function markBrokenPending(tx: Tx, propertyId: string): Promise<number> {
-  const again = (table: "rate_day" | "availability_day") =>
-    tx.execute(
-      sql`update ${sql.identifier(table)} set sync_state = 'pending', last_error = null, attempts = 0, version = version + 1, updated_at = now() where property_id = ${propertyId} and sync_state in ('failed', 'conflicted')`,
-    );
-  const done = [await again("rate_day"), await again("availability_day")];
-  return done.reduce((n, r) => n + Number((r as { rowCount?: number }).rowCount ?? 0), 0);
-}
+export const markBrokenPending = (tx: Tx, propertyId: string, nowMs: number): Promise<number> =>
+  backToPending(tx, propertyId, nowMs, sql`d.sync_state in ('failed', 'conflicted')`);
 
+/** Cells that still have to reach the channels. Nights that are over do not (`past`). */
 export async function pendingCellCount(tx: Tx, propertyId: string): Promise<number> {
   const [r] = await rawRows<{ n: number }>(
     tx,
     sql`select ((select count(*) from rate_day where property_id = ${propertyId} and sync_state in ('pending','in_flight','failed','conflicted'))
       + (select count(*) from availability_day where property_id = ${propertyId} and sync_state in ('pending','in_flight','failed','conflicted')))::int as n`,
+  );
+  return r?.n ?? 0;
+}
+
+/** Every night of a property's calendar, sent or not. */
+export async function cellCount(tx: Tx, propertyId: string): Promise<number> {
+  const [r] = await rawRows<{ n: number }>(
+    tx,
+    sql`select ((select count(*) from rate_day where property_id = ${propertyId})
+      + (select count(*) from availability_day where property_id = ${propertyId}))::int as n`,
   );
   return r?.n ?? 0;
 }

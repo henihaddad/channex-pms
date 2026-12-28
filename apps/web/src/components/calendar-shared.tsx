@@ -10,7 +10,7 @@ export type Values = {
   closedToDeparture?: boolean;
   stopSell?: boolean;
 };
-export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
+export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted" | "past";
 export type RateCell = [string, Values, SyncState, number];
 /** Free rooms that guests are not offered, and why (spec 06 §6.4). */
 export interface Kept {
@@ -189,6 +189,7 @@ export function syncWord(
     legendSending: string;
     legendFailed: string;
     legendConflicted: string;
+    syncPast: string;
   },
 ): string {
   return {
@@ -197,15 +198,18 @@ export function syncWord(
     in_flight: L.legendSending,
     failed: L.legendFailed,
     conflicted: L.legendConflicted,
+    past: L.syncPast,
   }[state];
 }
 
 /**
  * A night's sync state as a shape as well as a colour (WCAG 1.4.1): a filled dot once sent,
  * a ring while waiting, an arrow while sending, "!" when it failed, "?" when it needs a look.
+ * A night that was over before it was sent has none: there is nothing left to do about it.
  */
 export function SyncMark({ state, className }: { state: SyncState; className?: string }) {
   const base = `inline-grid size-2.5 shrink-0 place-items-center text-[10px] leading-none font-bold ${className ?? ""}`;
+  if (state === "past") return <span aria-hidden="true" className={base} />;
   if (state === "synced")
     return (
       <span aria-hidden="true" className={base}>

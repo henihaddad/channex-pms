@@ -647,7 +647,10 @@ describe("KPI engine over the rollups", () => {
       { sync_state: "failed", n: 1 },
       { sync_state: "synced", n: 2 },
     ]);
-    const again = () => asSystem(handle.db, ORG, (tx) => markBrokenPending(tx, props[0]!.id));
+    const again = () =>
+      asSystem(handle.db, ORG, (tx) =>
+        markBrokenPending(tx, props[0]!.id, clock.now().epochMilliseconds),
+      );
     expect(await again()).toBe(2);
     expect(await state()).toEqual([
       { sync_state: "pending", n: 2 },

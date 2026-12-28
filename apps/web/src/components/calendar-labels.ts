@@ -146,6 +146,7 @@ export const CALENDAR_LABEL_KEYS = [
   "stopSold",
   "sync",
   "syncConflicted",
+  "syncPast",
   "syncPending",
   "syncSynced",
   "takenBy",

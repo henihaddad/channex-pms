@@ -148,7 +148,7 @@ export async function activateConnection(
       lastError: null,
     });
     await askForEarlier(deps, tx, orgId, connectionId);
-    await markAllPending(tx, conn.propertyId);
+    await markAllPending(tx, conn.propertyId, now);
     await queueAriPush(tx, orgId, conn.propertyId, now, "channel.activate");
   });
   return { activated: true, readiness };
@@ -373,7 +373,7 @@ export async function pauseConnection(
     if (!paused) {
       // what was sold there meanwhile never reached us
       await askForEarlier(deps, tx, orgId, connectionId);
-      await markAllPending(tx, conn.propertyId);
+      await markAllPending(tx, conn.propertyId, now);
       await queueAriPush(tx, orgId, conn.propertyId, now, "channel.resume");
     }
   });

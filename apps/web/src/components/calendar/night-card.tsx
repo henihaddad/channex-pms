@@ -26,6 +26,7 @@ const TONE: Record<SyncState, string> = {
   in_flight: "text-info",
   failed: "text-danger",
   conflicted: "text-warning-soft-foreground",
+  past: "text-muted",
 };
 const isWeekend = (iso: string): boolean => mondayIndex(iso) >= 4 && mondayIndex(iso) <= 5;
 

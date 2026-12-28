@@ -15,6 +15,11 @@ export interface PendingAri {
 
 /** The ARI cell store the push pipeline drives (spec 05 §5.4.5). Implemented over Drizzle and in memory. */
 export interface AriCellStore {
+  /**
+   * Settles what still waits for nights before `today`, or was refused for them, as `past`
+   * (docs: ari, past dates are not allowed). Says how many cells that were.
+   */
+  settlePast(propertyId: string, today: string): Promise<number>;
   loadPending(propertyId: string): Promise<PendingAri>;
   markInFlight(propertyId: string, cells: Array<CellRef & { version: number }>): Promise<void>;
   /** Applies outcomes only where the cell's version is unchanged; cells edited mid-flight stay pending. */

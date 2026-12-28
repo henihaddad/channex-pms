@@ -1366,6 +1366,7 @@
     "status": "Status",
     "sync": "Channels",
     "syncSynced": "Sent",
+    "syncPast": "This night is over",
     "syncPending": "Waiting to send",
     "syncConflicted": "Needs a look",
     "hoverHint": "Click to edit · drag to select more · right-click for actions",

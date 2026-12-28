@@ -208,8 +208,10 @@ same payload. Our builder exploits that.
   `days` for rates and restrictions only; on availability it is undocumented but
   honoured (verified on staging 2026-09-17), so both endpoints use it.
 - **Past dates.** Channex refuses dates before today on `/restrictions` (on staging
-  it moves `date_from` forward and warns). Pending cells before the property-local
-  today are failed with that reason and never sent.
+  it moves `date_from` forward and warns). Each push first settles what still waits for
+  a night before the property-local today, or was refused for it, as `past`: it is never
+  sent, and it counts neither as waiting nor as refused. Whatever marks a whole calendar
+  for sending (an activated channel, a new rate plan, a forced resync) starts with today.
 - **Warnings.** A 200 lists only the entries Channex rejected and echoes each one
   (rate plan or room type, dates, `days`) with no index; a warning is matched back
   to the sent entry by those keys, never by position.
@@ -249,6 +251,7 @@ same payload. Our builder exploits that.
 pending → in_flight → synced
                 ↘ failed → (retry) → in_flight
                 ↘ conflicted (drift detected) → pending
+anything but synced → past, once the night is over
 ```
 
 Every ARI cell carries `sync_state`, `synced_at`, `attempts`, `last_error`, and

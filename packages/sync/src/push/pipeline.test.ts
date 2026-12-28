@@ -181,7 +181,7 @@ describe("pushProperty", () => {
     expect(row.version).toBe(2);
   });
 
-  it("cells before the property's today are failed with a reason and never sent (docs: ari, past dates)", async () => {
+  it("nights before the property's today are never sent, and are nobody's problem (docs: ari, past dates)", async () => {
     const sent: string[] = [];
     const { store, ctx } = harness({
       pushAvailability: okPush,
@@ -191,15 +191,26 @@ describe("pushProperty", () => {
       },
     });
     ctx.today = "2026-10-02";
-    store.setRate("rp", "2026-10-01", { rate: 100 });
-    store.setRate("rp", "2026-10-02", { rate: 100 });
-    store.setRate("rp", "2026-10-03", { rate: 100 });
+    for (const night of ["2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03"])
+      store.setRate("rp", night, { rate: 100 });
+    store.setAvailability("rt", "2026-10-01", 1);
+    // one had gone out in time, one was refused and nobody changed it before it was over
+    store.rate.get("rate|rp|2026-09-29")!.state = "synced";
+    Object.assign(store.rate.get("rate|rp|2026-09-30")!, {
+      state: "failed",
+      lastError: "validation",
+    });
     const s = await pushProperty(ctx);
     expect(sent).toEqual(["2026-10-02..2026-10-03"]);
     expect(s).toMatchObject({ accepted: 1, rejected: 0 });
-    expect(store.rate.get("rate|rp|2026-10-01")).toMatchObject({
-      state: "failed",
-      lastError: "validation",
+    expect(store.rate.get("rate|rp|2026-09-29")?.state).toBe("synced");
+    expect(store.states()).toEqual({
+      synced: 3,
+      past: 3,
+      pending: 0,
+      in_flight: 0,
+      failed: 0,
+      conflicted: 0,
     });
     expect((await pushProperty(ctx)).skipped).toBe("nothing_pending");
   });

@@ -351,6 +351,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Nights that are over no longer count as refused by the channels.** (Whoever watches the channels; spec 05 §5.4.1, §5.4.5.)
+  A channel that was switched on or resumed, a new rate plan or "Send everything again" queued the whole calendar, the nights
+  behind us with it. No channel takes those, so they stayed on Today, Sync health and the alerts for good, and a listing whose
+  first push came after midnight never went live. They are left alone now, and the ones that count today are settled with the
+  next push of their listing. Setting a listing up again no longer stops because its calendar was sent before.
 - **Only a tax that a channel takes out of the price comes off an owner's money.** (Owner, manager.) A city tax that
   Booking.com collects on top and pays itself was taken off the statement, the net figures of the reports and the expected
   payout, though it was never in them. The reservation says such a tax, and the one inside the price, in a sentence each.

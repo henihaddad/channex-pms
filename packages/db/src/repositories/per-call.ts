@@ -64,6 +64,9 @@ export class AriStorePerCall implements AriCellStore {
   private run<T>(fn: (s: DrizzleAriStore) => Promise<T>): Promise<T> {
     return asSystem(this.db, this.orgId, (tx) => fn(new DrizzleAriStore(tx)));
   }
+  settlePast(propertyId: string, today: string): Promise<number> {
+    return this.run((s) => s.settlePast(propertyId, today));
+  }
   loadPending(propertyId: string): Promise<PendingAri> {
     return this.run((s) => s.loadPending(propertyId));
   }
