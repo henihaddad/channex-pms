@@ -14,6 +14,7 @@ import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleChannelRepository } from "./channels.js";
+import { DrizzleAnalyticsRepository } from "./analytics.js";
 import { DrizzleAriStore } from "./ari.js";
 import { checkCellVersions, cellStatesSince, loadGrid, medianRate } from "./calendar.js";
 
@@ -365,5 +366,30 @@ describe("channels repository", () => {
       ready: false,
     });
     expect(health[0]!.pendingCells).toBeGreaterThan(0);
+
+    // the booking site is a connection too, but no channel that could be late, miss a room or fall
+    // silent without anybody noticing
+    const siteId = Id.next();
+    await run((tx) =>
+      new DrizzleChannelRepository(tx, ORG).insertConnection({
+        id: siteId,
+        propertyId,
+        adapterCode: "direct",
+        settings: { kind: "booking_engine" },
+      }),
+    );
+    const again = await run(async (tx) => {
+      const ch = new DrizzleChannelRepository(tx, ORG);
+      for (const id of [connId, siteId]) await ch.updateConnection(id, { state: "active" });
+      return {
+        health: await ch.health(),
+        rooms: await ch.roomsPerChannel(),
+        silence: await new DrizzleAnalyticsRepository(tx, ORG).channelSilence(),
+      };
+    });
+    expect(again.health.map((c) => c.adapterCode)).toEqual(["BookingCom"]);
+    expect(again.silence.map((c) => c.channel)).toEqual(["BookingCom"]);
+    const mine = again.rooms.filter((r) => r.propertyId === propertyId);
+    expect(new Set(mine.map((r) => r.adapterCode))).toEqual(new Set(["BookingCom"]));
   });
 });

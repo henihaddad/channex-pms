@@ -351,6 +351,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The booking site is no broken channel** (spec 07 §7.1, spec 11 §11.4; persona: the `property_manager`).
+  Channels showed it as "Other · Needs attention · Assign rooms" and counted its rooms as not assigned,
+  the public API listed it among the channels, a property listed "Direct" twice, and "no booking for 14
+  days, usually a connectivity failure" was said about it. It has its own card and column and is in none
+  of these any more. A connected Expedia or Vrbo says what it does instead of how to connect it.
 - **A longest stay can be taken away again** (spec 06 §6.4; persona: the `property_manager`). Emptying
   the field on the calendar, clearing it for many nights at once, or undoing the first maximum a night
   ever had now says "no maximum" to the channels (`max_stay: 0`), which keep what they are not told

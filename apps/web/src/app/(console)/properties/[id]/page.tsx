@@ -74,8 +74,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const state = d.property.state;
   const policy = d.policies[0];
   const settingUp = state === "syncing" || state === "draft";
-  // the booking page is a connection too, with a line of its own
-  const otas = d.connections.filter((c) => c.adapterCode !== "direct");
+  // the booking site has a line of its own
+  const channels = d.connections.filter((c) => c.adapterCode !== "direct");
   return (
     <div className="space-y-5">
       <PageHeader
@@ -110,7 +110,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         }
       />
 
-      {state === "live" && otas.length === 0 ? (
+      {state === "live" && channels.length === 0 ? (
         <Alert tone="success" title={t("whatsNext")}>
           {t("nextLive")}{" "}
           <Link href="/channels" className="font-medium underline">
@@ -382,7 +382,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
           <Card title={t("channels")} data-testid="property-channels-card">
             <ul className="flex flex-col gap-2.5 text-sm">
-              {otas.map((c) => (
+              {channels.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-3">
                   <Link href={`/channels/${c.id}`} className="hover:underline">
                     <ChannelDot code={c.adapterCode} />
@@ -406,7 +406,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 )}
               </li>
               {(["AirBNB", "BookingCom"] as const)
-                .filter((code) => !otas.some((c) => c.adapterCode === code))
+                .filter((code) => !channels.some((c) => c.adapterCode === code))
                 .map((code) => (
                   <li key={code} className="flex items-center justify-between gap-3">
                     <ChannelDot code={code} />

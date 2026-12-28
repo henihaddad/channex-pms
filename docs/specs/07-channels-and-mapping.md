@@ -17,6 +17,11 @@ capabilities (rates, availability, restrictions, content, messaging, reviews,
 virtual cards), what credentials are needed, expected setup time, and a link to
 the channel-specific guide. Filter by "already connected", region, or capability.
 
+The booking site is stored as a connection too (`adapter_code` `direct`, [10 §10.1](./10-booking-engine.md#101-architectural-stance))
+so that channel mix and prices need no special case. On screen it is no channel to look after: it has
+a card and a column of its own, and is in none of the numbers of connections, health or rooms still
+to assign, nor in `GET /api/v1/channels`.
+
 ## 7.2 Connection wizard
 
 Mirrors the documented Channex connection flow, one screen per step, resumable,

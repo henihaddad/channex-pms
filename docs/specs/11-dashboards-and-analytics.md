@@ -190,7 +190,7 @@ notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a
 - cancellation spike on a channel;
 - a channel producing zero bookings for N days after previously producing them —
   usually a silent mapping or connectivity failure, and the alert that saves the
-  most money;
+  most money (not the booking site: it has no connection that could break unnoticed);
 - sync degradation, drift growth, unacked bookings;
 - the same rooms sold twice, or a night booked while it was closed
   ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)): critical, raised with the booking

@@ -405,6 +405,7 @@ export class DrizzleAnalyticsRepository {
     }));
   }
 
+  /** Connections that sold before. Not the booking site: it has none that could break unnoticed. */
   async channelSilence(): Promise<
     Array<{
       connectionId: string;
@@ -425,7 +426,8 @@ export class DrizzleAnalyticsRepository {
     }>(
       this.tx,
       sql`select c.id, c.property_id, p.title, c.adapter_code, c.created_at::text, (select max(b.created_at)::text from booking b where b.property_id = c.property_id and (b.channel_connection_id = c.id or lower(b.ota_name) like '%' || lower(split_part(c.adapter_code, '_', 1)) || '%')) as last
-          from channel_connection c join property p on p.id = c.property_id where c.org_id = ${this.orgId} and c.state = 'active' and c.archived_at is null`,
+          from channel_connection c join property p on p.id = c.property_id where c.org_id = ${this.orgId} and c.state = 'active' and c.archived_at is null
+            and c.adapter_code <> 'direct'`,
     );
     return rows.map((r) => ({
       connectionId: r.id,
