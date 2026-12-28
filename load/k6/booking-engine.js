@@ -1,7 +1,10 @@
 // The booking funnel: search → hold, mobile-sized pages, LCP proxy through TTFB.
 import http from "k6/http";
 import { check, sleep } from "k6";
-import { BASE } from "./common.js";
+import { BASE, inDays, ORG } from "./common.js";
+
+// the site of one manager, as its guests open it
+const STAY = `org=${ORG}&arrival=${inDays(30)}&departure=${inDays(32)}&adults=2`;
 
 export const options = {
   scenarios: {
@@ -21,19 +24,12 @@ export const options = {
   },
 };
 export default function () {
-  check(
-    http.get(`${BASE}/book?arrival=2026-10-10&departure=2026-10-12&adults=2`, {
-      tags: { name: "storefront" },
-    }),
-    { "storefront 200": (r) => r.status === 200 },
-  );
+  check(http.get(`${BASE}/book?${STAY}`, { tags: { name: "storefront" } }), {
+    "storefront 200": (r) => r.status === 200,
+  });
   if (__ENV.PROPERTY_ID)
-    check(
-      http.get(
-        `${BASE}/book/${__ENV.PROPERTY_ID}?arrival=2026-10-10&departure=2026-10-12&adults=2`,
-        { tags: { name: "property" } },
-      ),
-      { "property 200": (r) => r.status === 200 },
-    );
+    check(http.get(`${BASE}/book/${__ENV.PROPERTY_ID}?${STAY}`, { tags: { name: "property" } }), {
+      "property 200": (r) => r.status === 200,
+    });
   sleep(2);
 }

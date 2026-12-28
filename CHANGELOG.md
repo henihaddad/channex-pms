@@ -358,6 +358,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The weekly load test measures the app** (persona: whoever works on OTAbridge, CONTRIBUTING, spec 13
+  §13.7). Its tenant was refused, its session was never sent, its listing took no bookings and its dates
+  had passed, so what it measured was how fast the app says no.
 - **OTAbridge runs on the Postgres of a hosting provider** whose database role is not a superuser, such
   as RDS or Cloud SQL (persona: whoever runs OTAbridge themselves, spec 02 and docs/install.md). Nobody
   could sign up there: the role was not allowed to take on `pms_app`, and the policies that keep

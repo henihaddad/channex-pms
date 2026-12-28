@@ -41,11 +41,18 @@ jobs:
           (cd apps/web && pnpm exec next start -p 3100 > /tmp/web.log 2>&1 &)
           for i in $(seq 1 60); do curl -sf http://localhost:3100/api/health && break; sleep 2; done
           node load/seed.mjs > /tmp/seed.json
-          cat /tmp/seed.json
+          # a line for each value, for the steps below: the password has spaces in it
+          node -e 'const s = require("/tmp/seed.json"); console.log(`EMAIL=${s.email}\nPASSWORD=${s.password}\nORG_ID=${s.orgId}\nPROPERTY_ID=${s.propertyId}\nWEBHOOK_TOKEN=${s.token}`)' >> "$GITHUB_ENV"
       - uses: grafana/setup-k6-action@v1
+      # k6 hands the environment to its scripts; each scenario is measured even when another one is over its budget
       - name: Reads
-        run: |
-          export $(node -e 'const s=require("/tmp/seed.json");console.log(`EMAIL=${s.email} PASSWORD=${s.password} ORG_ID=${s.orgId} PROPERTY_ID=${s.propertyId} WEBHOOK_TOKEN=${s.token}`)')
-          k6 run -e BASE_URL=http://localhost:3100 -e EMAIL=$EMAIL -e PASSWORD=$PASSWORD -e ORG_ID=$ORG_ID -e DURATION=${{ github.event.inputs.duration || '10m' }} load/k6/reads.js
-          k6 run -e BASE_URL=http://localhost:3100 -e WEBHOOK_TOKEN=$WEBHOOK_TOKEN -e DURATION=2m load/k6/webhooks.js
-          k6 run -e BASE_URL=http://localhost:3100 -e PROPERTY_ID=$PROPERTY_ID -e DURATION=2m load/k6/booking-engine.js
+        run: k6 run load/k6/reads.js
+        env: { DURATION: "${{ github.event.inputs.duration || '10m' }}" }
+      - name: Webhooks
+        if: ${{ !cancelled() }}
+        run: k6 run load/k6/webhooks.js
+        env: { DURATION: 2m }
+      - name: Booking site
+        if: ${{ !cancelled() }}
+        run: k6 run load/k6/booking-engine.js
+        env: { DURATION: 2m }
