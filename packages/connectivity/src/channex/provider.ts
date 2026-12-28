@@ -1737,12 +1737,15 @@ export function parseRevision(
       ...(typeof o.type === "string" ? { type: o.type } : {}),
     };
   };
+  // docs: Changelog › 2026-08-20: an Airbnb booking carries what is paid out, so the tax Airbnb
+  // withheld from it is no part of its amounts any more
+  const paidOut = /airbnb/i.test(String(a.ota_name ?? ""));
   const tax = (t: unknown): BookingTaxLine => {
     const o = obj(t);
     return {
       name: String(o.name ?? ""),
       amount: money(o.total_price ?? o.amount),
-      isInclusive: Boolean(o.is_inclusive),
+      isInclusive: Boolean(o.is_inclusive) && !(paidOut && Boolean(o.is_withheld)),
       ...(o.is_withheld !== undefined ? { withheldByOta: Boolean(o.is_withheld) } : {}),
       ...(typeof o.type === "string" ? { type: o.type } : {}),
     };

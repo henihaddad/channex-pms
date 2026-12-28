@@ -329,6 +329,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Only a tax that a channel takes out of the price comes off an owner's money.** (Owner, manager.) A city tax that
+  Booking.com collects on top and pays itself was taken off the statement, the net figures of the reports and the expected
+  payout, though it was never in them. The reservation says such a tax, and the one inside the price, in a sentence each.
+  A tax that Airbnb withheld is gone from what Airbnb pays out already and is not taken off a second time (spec 05 BK-8).
+  The next statement of a period that was sent carries the difference as a restatement.
 - The checkout (spec 10 BE-5, BE-6; persona: the guest who books on the host's own site).
   - A card was charged before anybody looked whether the room of a hold that had run out was still
     free. It is looked at first now: a room that is gone is said to be gone and nothing is charged, and

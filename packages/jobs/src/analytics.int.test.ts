@@ -748,3 +748,36 @@ describe("KPI engine over the rollups", () => {
     expect(await sendScheduledReports({ db: handle.db, ...deps }, ORG)).toBe(0);
   });
 });
+
+/** ANL-1, STMT-1: the net figures of a channel leave out what it takes from the price, and only that. */
+describe("a tax that a channel withholds", () => {
+  it("is in the rollup to the cent, without the tax the channel pays itself", async () => {
+    const p = props[0]!;
+    fake.emitBooking({
+      propertyId: p.id,
+      roomTypeId: p.roomTypeId,
+      ratePlanId: p.ratePlanId,
+      arrivalDate: "2026-09-05",
+      departureDate: "2026-09-08",
+      days: { "2026-09-05": 10_000, "2026-09-06": 10_000, "2026-09-07": 10_000 },
+      otaName: "Booking.com",
+      otaCommission: 4_500,
+      taxes: [
+        { name: "Withholding tax", amount: 600, isInclusive: true, withheldByOta: true },
+        { name: "City tax", amount: 900, isInclusive: false, withheldByOta: true },
+        { name: "VAT", amount: 1_100, isInclusive: true },
+      ],
+      services: [{ name: "Cleaning fee", amount: 5_000, isInclusive: false }],
+    });
+    await ingest(p.id);
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-09-01", "2026-09-30");
+    const [total] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ withheld: string; revenue: string }>(
+        tx,
+        sql`select sum(withheld_tax_minor)::text as withheld, sum(room_revenue_minor)::text as revenue
+            from agg_daily_kpi where property_id = ${p.id} and date between '2026-09-01' and '2026-09-30'`,
+      ),
+    );
+    expect(total).toEqual({ withheld: "600", revenue: "30000" });
+  });
+});

@@ -114,7 +114,9 @@ export function Bill({
         <dl className="flex flex-col text-sm" data-testid="money">
           <BillRow label={t("nights", { n: nights })} amount={cur(f.roomRevenueMinor)} />
           {f.extrasMinor > 0 ? <BillRow label={t("extras")} amount={cur(f.extrasMinor)} /> : null}
-          {f.taxesMinor > 0 ? <BillRow label={t("taxes")} amount={cur(f.taxesMinor)} /> : null}
+          {f.taxOnTopMinor > 0 ? (
+            <BillRow label={t("taxes")} amount={cur(f.taxOnTopMinor)} />
+          ) : null}
           {f.otaCommissionMinor > 0 ? (
             <BillRow
               muted
@@ -122,19 +124,27 @@ export function Bill({
               amount={cur(-f.otaCommissionMinor)}
             />
           ) : null}
-          {f.withheldTaxesMinor > 0 ? (
-            <BillRow
-              muted
-              label={t("withheldTaxes", { channel })}
-              amount={cur(-f.withheldTaxesMinor)}
-            />
+          {f.withheldMinor > 0 ? (
+            <BillRow muted label={t("withheldTaxes", { channel })} amount={cur(-f.withheldMinor)} />
           ) : null}
           <BillRow
             strong
             label={collected ? t("expectedPayout") : t("money.youKeep")}
-            amount={cur(d.totalAmountMinor - f.withheldTaxesMinor - f.otaCommissionMinor)}
+            amount={cur(d.totalAmountMinor - f.withheldMinor - f.otaCommissionMinor)}
           />
         </dl>
+      ) : null}
+      {asBooked && (f.taxInPriceMinor > 0 || f.channelPaysMinor > 0) ? (
+        <div className="flex flex-col gap-1 text-xs text-muted">
+          {f.taxInPriceMinor > 0 ? (
+            <p>{t("money.taxInPrice", { amount: cur(f.taxInPriceMinor) })}</p>
+          ) : null}
+          {f.channelPaysMinor > 0 ? (
+            <p data-testid="channel-pays-tax">
+              {t("money.channelPays", { channel, amount: cur(f.channelPaysMinor) })}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {here ? (
         <div>

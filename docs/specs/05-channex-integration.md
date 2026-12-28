@@ -391,7 +391,14 @@ flowchart TD
 - **BK-8** OTA commission (available for Booking.com and Airbnb) and *collected*
   taxes withheld by the OTA are stored distinctly from ordinary taxes — the payout
   reconciliation in [11](./11-dashboards-and-analytics.md) depends on that
-  distinction.
+  distinction. `channelCharges` in `core/reservations` is the one place that says what a
+  reported line does to the money:
+  - `is_inclusive` means that the price of the nights holds it. Only a withheld tax that is
+    in the price comes off it: we never see it. One the channel collects on top and pays
+    itself (Booking.com's city tax) was never in any amount of ours, and nothing comes off.
+  - An Airbnb booking carries what Airbnb pays out, so what it withheld is gone from the
+    amounts already, whatever the line's `is_inclusive` says.
+  - A line of type `fee` among the taxes (an extra guest, the cleaning) is an extra and ours.
 
 ## 5.7 Unmapped bookings
 

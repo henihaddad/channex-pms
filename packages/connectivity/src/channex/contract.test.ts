@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
 import { AuthError, ThrottleError, TransientError, ValidationError } from "@pms/core";
-import { ChannexProvider, maskPan, parseTestResult, pushResult } from "./provider.js";
+import {
+  ChannexProvider,
+  maskPan,
+  parseRevision,
+  parseTestResult,
+  pushResult,
+} from "./provider.js";
 import { loadFixtures, ReplayTransport } from "../transport/fixtures.js";
 
 const fixtures = loadFixtures(resolve(import.meta.dirname, "../../fixtures/channex"));
@@ -259,6 +265,52 @@ describe("ChannexProvider contract (fixtures)", () => {
     expect(http.calls.at(-1)?.path).toBe(
       "/api/v1/booking_revisions/03dd7198-c5b7-493c-a889-74d0c2211de7/ack",
     );
+  });
+
+  it("tells a tax inside the price from one that never was in it (docs: Collected Taxes)", () => {
+    const taxes = (ota_name: string, room: Record<string, unknown>) =>
+      parseRevision({
+        id: "r1",
+        attributes: {
+          id: "r1",
+          booking_id: "b1",
+          property_id: PROPERTY,
+          status: "new",
+          currency: "EUR",
+          amount: "200.00",
+          ota_name,
+          rooms: [
+            {
+              checkin_date: "2026-10-01",
+              checkout_date: "2026-10-02",
+              days: { "2026-10-01": "200.00" },
+              occupancy: { adults: 2 },
+              ...room,
+            },
+          ],
+        },
+      }).taxes?.map((t) => [t.name, t.amount, t.isInclusive, t.withheldByOta ?? false]);
+    const line = (name: string, total_price: string, more: Record<string, unknown>) => ({
+      name,
+      total_price,
+      type: "tax",
+      ...more,
+    });
+    expect(
+      taxes("Booking.com", {
+        taxes: [line("VAT", "18.00", { is_inclusive: true })],
+        collected_taxes: [line("City tax", "4.00", { is_inclusive: false, is_withheld: true })],
+      }),
+    ).toEqual([
+      ["VAT", 1800, true, false],
+      ["City tax", 400, false, true],
+    ]);
+    // Airbnb pays out what is left after it: nobody may take it off a second time
+    expect(
+      taxes("Airbnb", {
+        taxes: [line("Withholding", "9.00", { is_inclusive: true, is_withheld: true })],
+      }),
+    ).toEqual([["Withholding", 900, false, true]]);
   });
 
   it("reads a Booking by id as its latest revision, and a revision by its own id (docs shapes)", async () => {

@@ -1836,6 +1836,8 @@
     "money": {
       "title": "Money",
       "commission": "{channel} commission",
+      "taxInPrice": "The price of the nights includes {amount} of tax.",
+      "channelPays": "{channel} pays {amount} of tax itself. It is not part of these amounts.",
       "total": "Total",
       "collected": "Collected so far: {paid}.",
       "datesChanged": "Dates changed {when} ({from} → {to}).",

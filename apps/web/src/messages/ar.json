@@ -1836,6 +1836,8 @@
     "money": {
       "title": "المال",
       "commission": "عمولة {channel}",
+      "taxInPrice": "يشمل سعر الليالي ضريبة قدرها {amount}.",
+      "channelPays": "تسدد {channel} بنفسها ضريبة قدرها {amount}، وهي غير مشمولة في هذه المبالغ.",
       "total": "الإجمالي",
       "collected": "المحصَّل حتى الآن: {paid}.",
       "datesChanged": "تغيّرت التواريخ {when} ({from} ← {to}).",

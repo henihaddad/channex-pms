@@ -760,12 +760,14 @@ describe("fees and taxes beside the nights", () => {
     });
     const theirs = fake.emitBooking({
       ...stay("2026-06-10", "2026-06-12", ["2026-06-10", "2026-06-11"]),
-      otaName: "Airbnb",
+      otaName: "Booking.com",
       taxes: [
         { name: "Cleaning fee", amount: 5_000, isInclusive: false },
         // a fee that is already inside the price of the nights is not money on top of them
         { name: "Cleaning (included)", amount: 1_000, isInclusive: true },
-        { name: "Occupancy tax", amount: 401, isInclusive: false, withheldByOta: true },
+        { name: "Withholding tax", amount: 401, isInclusive: true, withheldByOta: true },
+        // on top of the price and paid by the channel itself: it was never in the owner's money
+        { name: "City tax", amount: 900, isInclusive: false, withheldByOta: true },
       ],
     });
     const ours = fake.emitBooking(stay("2026-06-20", "2026-06-21", ["2026-06-20"]));
@@ -785,7 +787,7 @@ describe("fees and taxes beside the nights", () => {
     });
     const nights = await repo((r) => r.nightsFor({ ...terms(), id: "x", version: 1 }, JUNE));
     const of = (date: string) => nights.find((n) => n.date === date)!;
-    expect(of("2026-06-10")).toMatchObject({ cleaningFeeMinor: 5_000, channel: "airbnb" });
+    expect(of("2026-06-10")).toMatchObject({ cleaningFeeMinor: 5_000, channel: "booking_com" });
     expect(of("2026-06-11").cleaningFeeMinor).toBe(0);
     expect(of("2026-06-10").withheldTaxMinor + of("2026-06-11").withheldTaxMinor).toBe(401);
     expect(of("2026-06-20")).toMatchObject({ cleaningFeeMinor: 6_000, withheldTaxMinor: 0 });
