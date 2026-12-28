@@ -35,6 +35,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { organizationVoice } from "./account-mail.js";
+import { eachOrg } from "./each-org.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface AnalyticsDeps {
@@ -64,33 +65,32 @@ export async function rollup(
   return run((tx) => repoFor(tx, orgId).rebuild(from, to));
 }
 
+const orgsWithPlaces = async (db: Db): Promise<string[]> =>
+  (
+    await withoutTenant(db, (tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select distinct org_id as id from property where archived_at is null`,
+      ),
+    )
+  ).map((r) => r.id);
+
 /** The nightly run (spec 11 §11.5): the last 45 days restated, the next 400 drafted, for every org. */
 export async function nightlyRollups(
   deps: AnalyticsDeps,
   orgId?: string,
   window: { pastDays: number; futureDays: number } = { pastDays: 45, futureDays: 400 },
 ): Promise<{ orgs: number; days: number }> {
-  const orgs = orgId
-    ? [orgId]
-    : (
-        await withoutTenant(deps.db, (tx) =>
-          rawRows<{ id: string }>(
-            tx,
-            sql`select distinct org_id as id from property where archived_at is null`,
-          ),
-        )
-      ).map((r) => r.id);
   const today = deps.clock.today("UTC").toString();
+  const build = (org: string) =>
+    rollup(deps, org, shiftDate(today, -window.pastDays), shiftDate(today, window.futureDays));
+  // one that was asked for says what went wrong to whoever asked
+  if (orgId) return { orgs: 1, days: (await build(orgId)).days };
+  const orgs = await orgsWithPlaces(deps.db);
   let days = 0;
-  for (const org of orgs) {
-    const r = await rollup(
-      deps,
-      org,
-      shiftDate(today, -window.pastDays),
-      shiftDate(today, window.futureDays),
-    );
-    days += r.days;
-  }
+  await eachOrg(deps.log, "rollups.nightly", orgs, async (org) => {
+    days += (await build(org)).days;
+  });
   return { orgs: orgs.length, days };
 }
 
@@ -248,20 +248,12 @@ export async function computeAlerts(
 export async function computeAlertsForAll(
   deps: AnalyticsDeps,
 ): Promise<{ raised: number; resolved: number }> {
-  const orgs = (
-    await withoutTenant(deps.db, (tx) =>
-      rawRows<{ id: string }>(
-        tx,
-        sql`select distinct org_id as id from property where archived_at is null`,
-      ),
-    )
-  ).map((r) => r.id);
   const out = { raised: 0, resolved: 0 };
-  for (const org of orgs) {
+  await eachOrg(deps.log, "alerts.compute", await orgsWithPlaces(deps.db), async (org) => {
     const r = await computeAlerts(deps, org);
     out.raised += r.raised;
     out.resolved += r.resolved;
-  }
+  });
   return out;
 }
 
@@ -952,7 +944,7 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
       ).map((r) => r.id);
   const today = deps.clock.today("UTC").toString();
   let sent = 0;
-  for (const org of orgs) {
+  await eachOrg(deps.log, "reports.scheduled", orgs, async (org) => {
     const due = await asSystem(deps.db, org, async (tx) =>
       (await repoFor(tx, org).schedules()).filter(
         (s) => s.enabled && isDue(s.cadence, s.lastSentAt, today),
@@ -1003,7 +995,7 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
       await asSystem(deps.db, org, (tx) => repoFor(tx, org).markScheduleSent(sch.id));
       sent++;
     }
-  }
+  });
   return sent;
 }
 

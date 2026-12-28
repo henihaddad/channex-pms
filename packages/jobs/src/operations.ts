@@ -12,10 +12,10 @@ import {
 } from "@pms/core";
 import {
   asSystem,
+  askNews,
   claimEvent,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
-  enqueueOutbox,
   rawRows,
   sql,
   withoutTenant,
@@ -31,37 +31,15 @@ export interface OpsDeps {
   crypto: Crypto;
   lock: LockProvider;
   log: Logger;
-  /** Where notifications go (OPS-3, OPS-4); the outbox carries them to notify.deliver. */
-  notify?: (
-    tx: Tx,
-    orgId: string,
-    n: { kind: string; to: string | null; text: string; ref: Record<string, unknown> },
-  ) => Promise<void>;
 }
 
 export const PLAN_WINDOW_DAYS = 400;
 
-async function notify(
-  deps: OpsDeps,
-  tx: Tx,
-  orgId: string,
-  n: { kind: string; to: string | null; text: string; ref: Record<string, unknown> },
-): Promise<void> {
-  if (deps.notify) return deps.notify(tx, orgId, n);
-  await enqueueOutbox(tx, {
-    type: `notify.${n.kind}`,
-    orgId: orgId as Id,
-    aggregate: { kind: "notification", id: Id.next() },
-    payload: n,
-    occurredAt: deps.clock.now().toString(),
-    dedupeKey: `notify:${n.kind}:${JSON.stringify(n.ref)}:${String(deps.clock.now().epochMilliseconds)}`,
-  });
-}
-
 /**
  * Consumer of booking.revision_applied for operations (RES-4, OPS-1, OPS-3, INV-14):
- * re-plan the property's turnover tasks, tell assignees what changed, and revoke
- * or reissue access credentials when the stay was cancelled or its dates moved.
+ * re-plan the property's turnover tasks, have everybody told who has to hear of the booking and
+ * of cleans that moved (spec 09 §9.11), and revoke or reissue access credentials when the stay
+ * was cancelled or its dates moved.
  */
 export async function replanOperations(
   deps: OpsDeps,
@@ -82,14 +60,7 @@ export async function replanOperations(
       today.minusDays(1).toString(),
       today.plusDays(PLAN_WINDOW_DAYS).toString(),
     );
-    for (const c of r.changed)
-      if (c.assigneeId)
-        await notify(deps, tx, event.orgId, {
-          kind: "task_changed",
-          to: c.assigneeId,
-          text: `A turnover you are assigned to changed: ${c.change}`,
-          ref: { taskId: c.id },
-        });
+    await askNews(tx, event.orgId);
     // INV-14: the credential follows the stay
     let credentials = "none";
     const bookingId = payload.bookingId ?? (await bookingIdFromEvent(tx, event));
@@ -339,7 +310,7 @@ export async function issueCredential(
   return { id, value: issued.value, ...window };
 }
 
-/** OPS-4 every minute: escalate unassigned same-day changeovers; each level notifies once. */
+/** OPS-4 every minute: escalate unassigned same-day changeovers; each level is told once. */
 export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: number }> {
   const today = deps.clock.now().toString().slice(0, 10);
   const orgs = await withoutTenant(deps.db, (tx) =>
@@ -356,13 +327,8 @@ export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: num
       for (const e of dueEscalations(open, deps.clock.now().toString())) {
         const cur = (e.task as (typeof open)[number]).escalatedLevel;
         if (cur === e.level || cur === "property_manager") continue;
+        // which asks for the people in charge to be told
         await ops.markEscalated(e.task.id, e.level);
-        await notify(deps, tx, orgId, {
-          kind: "turnover_escalation",
-          to: null,
-          text: `Same-day changeover on ${e.task.date} has no cleaner; ${String(Math.max(0, e.minutesLeft))} minutes left in its window (${e.level.replace("_", " ")})`,
-          ref: { taskId: e.task.id, level: e.level },
-        });
         escalated++;
       }
     });

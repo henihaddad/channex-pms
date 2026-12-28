@@ -45,6 +45,16 @@ export {
   type OpsDeps,
 } from "./operations.js";
 export {
+  forgetOldNotices,
+  lookForNews,
+  orgsToTell,
+  pushesFor,
+  sendNoticeMails,
+  sendPushes,
+  tellPeople,
+  type NoticeDeps,
+} from "./notices.js";
+export {
   freeForGuest,
   moveBookingRules,
   recomputeAvailability,
@@ -99,10 +109,12 @@ export {
   renderStatementText,
   sendStatement,
   autoSendStatements,
+  askPayout,
   executePayout,
   pollPayouts,
   initiatePayout,
-  expenseFromIssue,
+  followRepairCost,
+  type RepairCharge,
   type OwnerDeps,
 } from "./owners.js";
 export { textPdf, pdfDataUri } from "./statement-pdf.js";
@@ -207,7 +219,7 @@ export {
   type SnapshotSource,
 } from "./worker/otb-snapshot.js";
 export { memoryLease, type Lease } from "./worker/lease.js";
-export { routeEvent } from "./worker/route.js";
+export { CONSUMED_QUEUES, routeEvent, TRIES } from "./worker/route.js";
 export {
   buildWorkerDeps,
   handleQueueJob,

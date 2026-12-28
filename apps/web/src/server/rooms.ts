@@ -301,6 +301,8 @@ export interface BlockInput {
   lastNight: string;
   reason: "maintenance" | "owner_stay" | "staff" | "renovation";
   note?: string | undefined;
+  /** The repair it is kept free for. */
+  issueId?: string | undefined;
 }
 
 /** Keep a room free of guests for some nights. Refused while a stay sleeps in it on one of them. */
@@ -330,6 +332,7 @@ export async function blockRoom(
     reason: i.reason,
     reducesAvailability: true,
     note: i.note?.trim() || undefined,
+    ...(i.issueId ? { maintenanceIssueId: i.issueId } : {}),
     createdBy: ctx.userId,
   });
   await recomputeAvailability(

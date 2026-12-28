@@ -3,8 +3,6 @@ import {
   DrizzleReservationRepository,
   DrizzleSmartPricingRepository,
   DrizzleTodayRepository,
-  rawRows,
-  sql,
   type AlertRow,
   type BookingChange,
   type LoneRepair,
@@ -15,15 +13,15 @@ import { markBrokenPending, queueAriPush } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
 import { dashboardRole, type DashboardRole } from "../analytics";
 import { container } from "../container";
-import { HttpProblem } from "../errors";
 import { portfolioZone } from "../portfolio-day";
+import { repairPeople } from "../repairs";
 import { rightsOf } from "../rights";
 import { previewWaiting, type RoomPreview } from "../rooms";
 import { cleanersNeed, type CleanersNeed } from "./cleans";
 import { guestsNeed, type GuestsNeed } from "./guests";
 import { pricesNeed, type PricesNeed } from "./prices";
 import { todayStays, type TodayStays } from "./stays";
-import { DAYS, plus, whoAmI, type Person } from "./week";
+import { DAYS, plus, type Person } from "./week";
 
 // ---- guests without a room (spec 08 §8.4) ------------------------------------------------------
 
@@ -68,23 +66,6 @@ export interface RepairsNeed {
   repairs: LoneRepair[];
   people: Person[];
   me: string;
-}
-
-export async function giveRepair(
-  ctx: ActorCtx,
-  i: { issueId: string; to: string | null; from: string | null },
-): Promise<boolean> {
-  if (i.to !== null) await assertMember(ctx, i.to);
-  const repo = new DrizzleTodayRepository(ctx.tx, ctx.orgId);
-  return (await repo.giveRepair(i.issueId, i.to, i.from)) !== null;
-}
-
-async function assertMember(ctx: ActorCtx, userId: string): Promise<void> {
-  const [m] = await rawRows<{ ok: number }>(
-    ctx.tx,
-    sql`select 1 as ok from org_membership where org_id = ${ctx.orgId} and user_id = ${userId} limit 1`,
-  );
-  if (!m) throw new HttpProblem(422, "not_a_member", "Only a member of the team can be given this");
 }
 
 // ---- bookings without a rate (spec 08 §8.5) ------------------------------------------------------
@@ -237,9 +218,7 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
     guests: may("message:read") ? await guestsNeed(ctx, today) : null,
     sync: broken.length > 0 ? { places: broken } : null,
     repairs:
-      repairs.length > 0
-        ? { repairs, people: cleaners?.people ?? [await whoAmI(ctx)], me: ctx.userId }
-        : null,
+      repairs.length > 0 ? { repairs, people: await repairPeople(ctx), me: ctx.userId } : null,
     unmapped: may("booking:read") ? await unmappedNeed(reservations) : null,
     tips: tips ? [...tips.values()].reduce((n, t) => n + t.open, 0) : 0,
     // an owner's money is for those who may open the owner's page
@@ -261,7 +240,7 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
       prices: may("ari:update_rate"),
       answer: may("message:send"),
       resend: may("ari:force_resync"),
-      repair: may("maintenance:update"),
+      repair: may("maintenance:assign"),
       map: may("booking:resolve_unmapped"),
       checkIn: may("booking:check_in_out"),
     },

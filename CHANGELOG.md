@@ -83,6 +83,30 @@ All notable changes to this project are documented here. The format follows
     `get_calendar` answers what guests can book in `available`, and `heldBack` with the reason.
   Migration 0044.
 
+- **Everybody sees what their work needs, and nothing else** (spec 02 §2.2, RBAC-10, RBAC-11;
+  personas: every role of spec 02). Signing in opens the page your work is on: Today, your own places
+  for an owner, your day on the phone for cleaners and technicians. The menu, the search, the
+  shortcuts and the phone's bar offer only what opens for you.
+  - Settings → Team & roles says in words what each role can do, changes a role in place, sends an
+    invitation again or takes it back, and chooses its language. When somebody leaves, their open
+    cleans, repairs and conversations go back to nobody instead of staying with a person who cannot
+    sign in.
+  - An invitation says who invites, to which team and as what. Cleaners and technicians need no
+    password: they sign in with a link. Whoever has an account joins with it.
+  - One login for several companies: a button for each in the account menu and the owner portal.
+
+- **Repairs, from the report to the owner's statement** (spec 08 §8.8, OPS-10, spec 17 §17.3;
+  personas `ops_coordinator`, `maintenance_tech` and `owner`). One page for what is to be repaired and
+  what was: who repairs it (chosen on the line, with undo), who is in the room and until when, what it
+  cost and whether the owner pays, as their agreement says. The cost becomes an expense that waits
+  for an approval and then stands on the statement. A room kept free for a repair goes back on sale
+  when it is done, or says that it is still off sale.
+
+- **One phone page for cleaners and technicians** (spec 08 §8.7, OPS-6; personas `cleaner` and
+  `maintenance_tech`). Their cleans in the best order and the repairs given to them, with when the
+  guests leave and when the next ones really come. Everything works without a signal and goes out
+  when it is back, also after signing in again.
+
 ### Changed
 
 - "Prices & rules" is called "Base prices": the rules have a page of their own. Its "availability
@@ -131,6 +155,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- A login that may see its own work only sees its own work only. The right "own rows only", which
+  cleaners, technicians and owners have in many places, was handed to the pages and read by none of
+  them, so a cleaner's login could open every reservation, the guest list and every property by
+  typing the address or asking the API. Such a right is refused now unless the page says that it
+  filters by the person, the build lists the pages that say so, and a browser test asks for every
+  page and address as each role.
+
+- Nobody can give, change or take away a role that can do more than their own. An `org_admin` could
+  invite somebody, or themselves under another address, as the organization's owner, and remove an
+  owner.
+
+- An invitation opened by somebody who already has an account asks for their second factor. It signed
+  them in without it.
+
+- The cleaner page's service worker keeps nothing but that page. It kept a copy of every console page
+  opened on the same browser, after signing out too.
+
 - Two organizations with a property of the same name can no longer share one Channex property
   (spec 05 PROV-3). An installation uses one Channex account, and provisioning adopted any
   property there with the same title, so the second "Sea View" was linked to the first one's:
@@ -141,6 +182,45 @@ All notable changes to this project are documented here. The format follows
   channex_property_id is not null group by 1 having count(*) > 1`.
 
 ### Fixed
+
+- On a self-hosted installation most events never reached the background worker: the queue refused
+  every one whose name did not have exactly three parts, and nobody was told. A booking did
+  not close the other channels, and after a hundred refused events nothing else got through. Events
+  are tried several times now (they had one try), a refused one is logged and no longer holds up the
+  others, and a lost connection to the database no longer ends the process.
+  *After upgrading:* the worker works through what has piled up. An order to pay an owner that is
+  older than two days is not carried out: the payout says it was never sent (spec 17 PAY-4).
+
+- The nightly figures, the alerts, the check of the statements and the scheduled reports ran only
+  when a test asked for them. They run by themselves now, one customer after the other, and a failure
+  for one stops nobody else's.
+
+- A repair's cost reaches the owner. "Rebill to owner" did nothing; saving a repair without typing
+  its cost again deleted the cost; in yen or dinar it was a hundred times too high or ten times too
+  low.
+
+- An owner who is still signed in sees their places after closing the browser. The portal answered
+  "no access" until they asked for a new sign-in link.
+
+- Finance, revenue managers and coordinators open the properties page, and finance and viewers the
+  repairs: both pages also loaded something those roles may not read, and refused altogether.
+
+- The cleaner page shows the day of the places instead of the day in London, says when the next guest
+  arrives only when one does, and keeps an update that meets a lapsed sign-in instead of dropping it.
+
+- The menu names the company you are in. With several, it could show the name and role of another one.
+
+- An address asked for without what it needs answers 400 and says what is missing; several answered
+  500 (`/api/v1/ari/grid`, `/ari/night`, `/ari/rates`, `/ari/restrictions`, `/ari/bulk`, `/properties`).
+
+- A payout that failed is no longer asked about after another one has paid the statement, and a
+  statement whose transfer is on its way is no longer listed as unpaid.
+
+- Typing the password again, or signing in after a while, brings you back to the page you asked for.
+  It left you on Today, so the payouts page took two attempts.
+
+- The menu highlights the section you are in: payouts and expenses lit up Owners instead of
+  Financials, and repairs, reviews and alerts nothing at all.
 
 - Two guests who pressed "Book" at the same moment, or a guest and you on the phone, could both get
   the last room. Everything that takes a room now waits for its turn at that place.

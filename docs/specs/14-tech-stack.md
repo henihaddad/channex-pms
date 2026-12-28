@@ -80,7 +80,10 @@ records the audit entry, and opens the tenant-scoped transaction (setting the RL
 session variable). A build-time check enumerates every exported action and route
 handler and **fails the build** on any that is not wrapped — this is how
 [RBAC-1](./02-personas-and-rbac.md#29-requirements) ("a route with no declaration
-fails closed") is satisfied without a framework.
+fails closed") is satisfied without a framework. The same check writes `handlers.manifest.json`
+(permission, scope, reason of every public one) and holds the list of handlers that serve a right to
+one's own rows, each with the reason it is safe (RBAC-10). A route whose input cannot be read
+answers 400 with the fields that are wrong, before anything else happens.
 
 An action that has to call somebody else's server (a model, today) must not hold a database
 transaction open while it waits ([ADR-0007](../adr/0007-single-connection-transactions.md)).

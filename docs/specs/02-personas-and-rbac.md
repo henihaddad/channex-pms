@@ -76,6 +76,22 @@ had to be a graph rather than a tree.
 | `viewer` | Investor, asset manager, analyst | any | Read-only dashboards and reports. No guest PII by default. |
 | `service_account` | Integration / script, or the host's AI assistant | organization | API-key or OAuth identity. Permissions always explicitly enumerated — no role defaults. |
 
+**Where each role lands.** Signing in opens the page a person's work is on (`server/home.ts`):
+Today for everybody whose role reads reports, the owner portal for an owner, the day on the phone
+(`/cleaner`, [08 §8.7](./08-operations-and-turnover.md#87-the-phone-page-of-cleaners-and-technicians)) for cleaners and
+technicians. The menu, the search, the keyboard shortcuts and the phone's bar offer only what opens
+for the person looking: `PAGE_NEEDS` in `(console)/nav.ts` names the permission of every page, a
+section leads to its first page that opens, and a section without one is not shown. A unit test pins
+which pages are closed to which role, so a changed cell in §2.4 is seen as a changed menu. The page
+that says "no access" names who to ask and leads back to the person's own page.
+
+**The team page** (Settings → Team & roles, for `org_owner` and `org_admin`) lists who can sign in,
+says in words what each role can do, and changes a role in place after a question that repeats those
+words. Nobody changes their own role. Property owners are invited from the owners' page together with
+their places and are not listed with the team. Whoever loses access leaves nothing behind: their open
+cleans, repairs and conversations go back to nobody, where the boards show them as open, and they
+leave their crews.
+
 **Persona without a role of its own: the host who runs the business through Claude.** An
 independent host or a small manager (one to twenty listings, often the `org_owner` themselves)
 who would rather say "raise the weekends in December by 15 %", "who arrives tomorrow?", "answer
@@ -148,12 +164,15 @@ Never included in any system role; granted deliberately only:
 `turnover:read_own`, `statement:read_own` and `report:read_own` are **row-filtered**
 variants: the subject sees only rows they are the assignee or the owner of. They are
 enforced in the query, never by post-filtering, and they are what make the `cleaner`
-and `owner` roles safe.
+and `owner` roles safe. The same holds for every `⊙` cell of §2.4: a cleaner's `booking:read` is a
+right to their own rows, not to the reservation list. `withPermission` therefore refuses such a right
+unless the handler says that it filters by the person (`ownRows: true`, RBAC-10); with it, the
+handler finds the filter in `ctx.rowFilter` and the person in `ctx.userId`.
 
 ## 2.4 Role → permission matrix
 
 `✓` full · `R` read only · `·` none · `!` granted but requires step-up auth ·
-`○` off by default, grantable via override · `⊙` own rows only · a `✓` cell is a superset of the row's `⊙` permissions (a coordinator can open the cleaner app for their own tasks)
+`○` off by default, grantable via override · `⊙` own rows only, and so is what follows a `+` in the same cell · a `✓` cell is a superset of the row's `⊙` permissions (a coordinator can open the cleaner app for their own tasks)
 
 | Domain | `org_owner` | `org_admin` | `portfolio_manager` | `property_manager` | `revenue_manager` | `reservations_agent` | `ops_coordinator` | `cleaner` | `maintenance_tech` | `guest_relations` | `finance` | `owner` | `viewer` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -180,7 +199,7 @@ and `owner` roles safe.
 | Turnover board | ✓ | ✓ | ✓ | ✓ | · | R | ✓ | ⊙ | · | · | · | R⊙ | R |
 | Assign crews / tasks | ✓ | ✓ | ✓ | ✓ | · | · | ✓ | · | · | · | · | · | · |
 | Unit status | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | ⊙ | ⊙ | · | · | · | · |
-| Maintenance | ✓ | ✓ | ✓ | ✓ | · | create | ✓ | create | ⊙ | · | R | R⊙ + create | R |
+| Maintenance | ✓ | ✓ | ✓ | ✓ | · | create | ✓ | ⊙ + create | ⊙ | · | R | R⊙ + create | R |
 | Blocks (incl. owner stays) | ✓ | ✓ | ✓ | ✓ | ○ | ○ | ✓ | · | · | · | · | ⊙ own stays | · |
 | Folios & charges | ✓ | ✓ | ✓ | ✓ | · | ✓ | · | · | · | · | ✓ | · | R⊙ |
 | Capture / refund payment | ! | ! | ○ | ! | · | ○ | · | · | · | · | ! | · | · |
@@ -229,6 +248,16 @@ access).
   claims may map to grants.
 - Owners and cleaners get **passwordless magic-link login** by default — they log in
   rarely, and a forgotten password is the main reason an owner portal goes unused.
+- **Invitations.** One link for one address and one role, good for a week, in the language the
+  inviter picks. Sending it again makes a new link and ends the old one; it can be taken back until
+  somebody has used it, and one that ran out stays on the list for a month so that it can be sent
+  again. The page it opens says who invites, to which team and as what. A new colleague gives a name
+  and a password; cleaners and technicians may leave the password empty and sign in by link from then
+  on. Somebody who already has an account joins with it: no second password to choose, and their
+  second factor is asked as at every sign-in.
+- **Several organizations.** One account can belong to any number of them. The account menu, the
+  owner portal's header and the "no access" page have one button for each, and the browser opens the
+  one it was in last. An organization somebody has left is no longer offered.
 - Console users can ask for a **sign-in link** instead of typing the password ("Email
   me a sign-in link"; "Forgot?" opens the link-only form). The answer never says
   whether the address has an account. The link replaces the password, never the
@@ -344,3 +373,11 @@ operators to authorise.
 - **RBAC-9** A dedicated test suite MUST prove that an `owner` subject cannot read
   any row belonging to another owner, through any endpoint, action, export or
   report. This is the isolation guarantee the commercial relationship rests on.
+- **RBAC-10** A right to one's own rows only (`⊙`) MUST be refused by the wrapper unless the
+  handler declares `ownRows`. The build MUST fail on a handler that declares it without being listed,
+  with the reason it is safe, in `scripts/check-handlers.ts`. A browser test MUST ask for every page
+  and every address that reads without naming something, as each role, and compare the answers with
+  §2.4 (`e2e/m10-roles.spec.ts`).
+- **RBAC-11** Nobody may give, change or take away a role that can do more than their own: an
+  `org_admin` can neither make somebody an `org_owner` nor remove one, in the page and in the action
+  behind it (`mayGive` in `packages/authz`).

@@ -281,7 +281,7 @@ export function NeedsYou({
         {...(can.repair ? { onToggle: () => toggle(key) } : {})}
         actions={
           can.repair ? null : (
-            <LinkButton href="/maintenance" size="sm">
+            <LinkButton href={`/maintenance?issue=${r.id}`} size="sm">
               {t("repairs.see")}
             </LinkButton>
           )

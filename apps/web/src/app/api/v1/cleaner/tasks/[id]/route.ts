@@ -25,6 +25,8 @@ export const PATCH = withPermission.route<TaskUpdate>(
   "turnover:complete",
   {
     scope: "organization",
+    // the task's own cleaner, or whoever plans the cleans (`updateTask`)
+    ownRows: true,
     input: async (req, params) => ({
       taskId: String(params.id),
       ...schema.parse(await req.json()),

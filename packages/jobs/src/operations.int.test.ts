@@ -53,20 +53,22 @@ const crypto: Crypto = {
 };
 const fake = new FakeProvider({ seed: 11, rules: [] });
 const lock = new FakeLockProvider(() => 0.42);
-const notifications: Array<{ kind: string; to: string | null; text: string }> = [];
+/** How often the people in charge were to be told of something (spec 09 §9.11). */
+const looksAsked = async (): Promise<number> => {
+  const [r] = await withoutTenant(handle.db, (tx) =>
+    rawRows<{ n: number }>(
+      tx,
+      sql`select count(*)::int as n from outbox_event where type = 'notify.look'`,
+    ),
+  );
+  return r!.n;
+};
 const deps = {
   provider: fake,
   clock,
   crypto,
   lock,
   log,
-  notify: async (
-    _tx: unknown,
-    _org: string,
-    n: { kind: string; to: string | null; text: string },
-  ) => {
-    notifications.push(n);
-  },
 };
 let propertyId: string;
 let roomTypeId: string;
@@ -223,9 +225,6 @@ describe("a simulated week of operations", () => {
       "cancelled",
     );
     expect(after.some((x) => x.date === "2026-10-07" && x.state !== "cancelled")).toBe(true);
-    expect(
-      notifications.some((n) => n.kind === "task_changed" || n.kind === "turnover_escalation"),
-    ).toBe(false);
     const creds = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ revoked_at: string | null; revoke_reason: string | null }>(
         tx,
@@ -265,13 +264,21 @@ describe("a simulated week of operations", () => {
       ["2026-10-07", "changeover", true],
       ["2026-10-09", "departure", false],
     ]);
+    const before = await looksAsked();
     clock.set("2026-10-07T08:00:00Z"); // 10:00 Lisbon, window ends 14:30 → 5.5 h left → coordinator
     expect(await escalateTurnovers({ db: handle.db, ...deps })).toEqual({ escalated: 1 });
-    expect(notifications.at(-1)?.kind).toBe("turnover_escalation");
+    expect(await looksAsked()).toBe(before + 1);
     expect(await escalateTurnovers({ db: handle.db, ...deps })).toEqual({ escalated: 0 });
     clock.set("2026-10-07T11:00:00Z"); // 2.5 h left → property manager
     expect(await escalateTurnovers({ db: handle.db, ...deps })).toEqual({ escalated: 1 });
-    expect(notifications.at(-1)?.text).toContain("property manager");
+    const [task] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ level: string }>(
+        tx,
+        sql`select escalated_level as level from turnover_task where date = '2026-10-07' and is_same_day and state = 'planned'`,
+      ),
+    );
+    expect(task!.level).toBe("property_manager");
+    expect(await looksAsked()).toBe(before + 2);
   });
 
   it("Friday: the cleaner completes the changeover with photos; the unit flips to clean and daily close posts each night once", async () => {

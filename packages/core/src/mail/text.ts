@@ -11,6 +11,7 @@ export function letterText(l: Letter): string {
     ...(l.quote ? [l.quote.replace(/\r\n?/g, "\n")] : []),
     ...(l.days ? [l.days.map((d) => `${d.label}: ${d.day}, ${d.time}`).join("\n")] : []),
     ...(l.facts?.length ? [l.facts.map((f) => `${f.label}: ${f.value}`).join("\n")] : []),
+    ...(l.items ?? []).map((i) => [i.title, ...(i.text ? [i.text] : []), i.url].join("\n")),
     ...(l.button ? [`${l.button.label}:\n${l.button.url}`] : []),
     ...(l.after ?? []),
     ...(l.regards

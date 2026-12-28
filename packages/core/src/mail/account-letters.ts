@@ -1,8 +1,9 @@
 import { ACCOUNT_WORDS } from "./account-words.js";
+import { NOTICE_WORDS } from "../notify/words.js";
 import { accountLanguage, filler, monthName, plainDay } from "./fill.js";
-import type { Letter, LetterFile } from "./types.js";
+import type { Letter, LetterFile, LetterItem } from "./types.js";
 
-/** The letters of the product itself: signing in, invitations, statements, reports, billing. */
+/** The letters of the product itself: signing in, invitations, statements, news, reports, billing. */
 
 type Params = Readonly<Record<string, string | undefined>>;
 
@@ -16,6 +17,7 @@ export const ACCOUNT_TEMPLATES = [
   "billing_suspended",
   "break_glass_notice",
   "automation_test",
+  "notices",
 ] as const;
 export type AccountTemplate = (typeof ACCOUNT_TEMPLATES)[number];
 
@@ -37,6 +39,23 @@ function reportFile(p: Params): LetterFile[] {
       content: m[2]!,
     },
   ];
+}
+
+/** What is new, as the sender put it into one parameter (spec 09 §9.11). */
+function newsItems(raw: string | undefined): LetterItem[] {
+  try {
+    const list: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(list)
+      ? list.flatMap((x: unknown) => {
+          const { title, text, url } = (x ?? {}) as Partial<Record<keyof LetterItem, unknown>>;
+          return typeof title === "string" && typeof url === "string"
+            ? [{ title, url, text: typeof text === "string" ? text : "" }]
+            : [];
+        })
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 export function accountLetter(
@@ -85,6 +104,10 @@ export function accountLetter(
         subject: say(w.invitation.subject),
         title: say(w.invitation.title),
         lead: [say(w.invitation.lead)],
+        facts: [
+          ...(p.role ? [{ label: w.invitation.role, value: p.role }] : []),
+          ...(p.by ? [{ label: w.invitation.by, value: p.by }] : []),
+        ],
         button: {
           label: w.invitation.button,
           url: `${s.appUrl}/invite/${p.orgId ?? ""}/${p.token ?? ""}`,
@@ -148,6 +171,29 @@ export function accountLetter(
         ...(p.reason ? { facts: [{ label: w.breakGlass.reason, value: p.reason }] } : {}),
         footer: mine,
       });
+    case "notices": {
+      const n = NOTICE_WORDS[language].mail;
+      const items = newsItems(p.items);
+      const [only] = items.length === 1 ? items : [];
+      return letter({
+        subject: p.subject ?? n.title,
+        ...(p.org ? { about: p.org } : {}),
+        title: only?.title ?? n.title,
+        // one piece of news is the letter itself; several are a list
+        lead: only ? (only.text ? [only.text] : []) : [n.lead],
+        preview: items.map((i) => (only ? i.text : i.title)).join(" · "),
+        ...(only ? {} : { items }),
+        ...(p.url
+          ? { button: { label: only ? n.open : say(n.see), url: only?.url ?? p.url } }
+          : {}),
+        footer: [
+          {
+            text: say(n.why),
+            ...(p.choose ? { link: { label: n.choose, url: p.choose } } : {}),
+          },
+        ],
+      });
+    }
     case "automation_test":
       return letter({
         subject: say(w.test.subject),

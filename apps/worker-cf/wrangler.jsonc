@@ -80,6 +80,12 @@
         "dead_letter_queue": "otabridge-dlq",
       },
       {
+        "queue": "otabridge-notify-deliver",
+        "max_batch_size": 5,
+        "max_retries": 5,
+        "dead_letter_queue": "otabridge-dlq",
+      },
+      {
         "queue": "otabridge-system",
         "max_batch_size": 5,
         // refunds, payouts and letters wait here for a bank or a mail server that does not answer:

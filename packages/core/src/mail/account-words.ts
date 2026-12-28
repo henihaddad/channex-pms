@@ -7,7 +7,15 @@ import type { AccountLanguage } from "./types.js";
 export interface AccountWords {
   hello: string;
   signIn: { subject: string; title: string; lead: string; button: string; ignore: string };
-  invitation: { subject: string; title: string; lead: string; button: string; valid: string };
+  invitation: {
+    subject: string;
+    title: string;
+    lead: string;
+    role: string;
+    by: string;
+    button: string;
+    valid: string;
+  };
   statement: {
     subject: string;
     title: string;
@@ -40,7 +48,9 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
     invitation: {
       subject: "{org} invites you",
       title: "Join {org}",
-      lead: "{org} looks after its places with {product} and wants you there too. Accept the invitation to choose a password and start.",
+      lead: "{org} looks after its places with {product} and wants you there too. Accept the invitation and you can start.",
+      role: "Your role",
+      by: "Invited by",
       button: "Accept the invitation",
       valid: "The invitation can be used until {date}.",
     },
@@ -107,7 +117,9 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
     invitation: {
       subject: "Invitation de {org}",
       title: "Rejoindre {org}",
-      lead: "{org} gère ses logements avec {product} et vous invite à y participer. Acceptez l'invitation pour choisir un mot de passe et commencer.",
+      lead: "{org} gère ses logements avec {product} et vous invite à y participer. Acceptez l'invitation pour commencer.",
+      role: "Votre rôle",
+      by: "Invitation de",
       button: "Accepter l'invitation",
       valid: "L'invitation peut être utilisée jusqu'au {date}.",
     },
@@ -173,7 +185,9 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
     invitation: {
       subject: "دعوة من {org}",
       title: "انضم إلى {org}",
-      lead: "تُدار أماكن {org} باستخدام {product}، ووصلتك دعوة للمشاركة. اقبل الدعوة لاختيار كلمة مرور والبدء.",
+      lead: "تُدار أماكن {org} باستخدام {product}، ووصلتك دعوة للمشاركة. اقبل الدعوة للبدء.",
+      role: "دورك",
+      by: "الدعوة من",
       button: "قبول الدعوة",
       valid: "يمكن استخدام الدعوة حتى {date}.",
     },

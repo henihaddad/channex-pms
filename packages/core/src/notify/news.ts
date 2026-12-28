@@ -1,0 +1,860 @@
+import { channelKey } from "../pricing/defaults.js";
+import type { CleanTime, Notice, NoticeFacts, NoticeKind, NoticeTopic } from "./types.js";
+import { topicOf } from "./types.js";
+import { localTime } from "./when.js";
+
+/**
+ * Which of the things that were written since the last look are worth telling, and to whom
+ * (spec 09 §9.11). Pure: the worker reads the rows, these functions decide.
+ */
+
+/** One thing to tell. */
+export interface News extends Notice {
+  propertyId: string | null;
+  /** It cannot wait for the morning, nor for its turn among others. */
+  urgent: boolean;
+  /** The same thing has the same key however often it is looked at. */
+  key: string;
+  atMs: number;
+  /** Only these people; null for everybody who can act on it. */
+  only: readonly string[] | null;
+  /** Whoever did it knows already; null when nobody of the team did. */
+  by: string | null;
+  /** First the people who coordinate; everybody later, when nobody has done anything. */
+  coordinatorsFirst?: boolean;
+}
+
+const HOUR = 3_600_000;
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** Arrivals of today and tomorrow cannot wait. */
+const soon = (date: string, zone: string, nowMs: number): boolean =>
+  date <= localTime(nowMs + 24 * HOUR, zone).date;
+
+// ---- bookings --------------------------------------------------------------------------------
+
+/** A revision of a booking that nobody in the console wrote, with the booking as it is now. */
+export interface WrittenBooking {
+  revisionId: string;
+  bookingId: string;
+  type: "new" | "modified" | "cancelled";
+  atMs: number;
+  propertyId: string;
+  zone: string;
+  channel: string | null;
+  from: string;
+  to: string;
+  /** What the guest pays; null when nobody knows. */
+  minor: number | null;
+  currency: string;
+  /** The channel's room and rate are linked to ours. */
+  placed: boolean;
+  was: { from: string; to: string; minor: number | null } | null;
+}
+
+export function bookingNews(rows: readonly WrittenBooking[], nowMs: number): News[] {
+  // a stay that is over changes nothing any more
+  const live = rows.filter((r) => r.to >= localTime(nowMs, r.zone).date);
+  const each = new Map<string, WrittenBooking[]>();
+  for (const r of live) each.set(r.bookingId, [...(each.get(r.bookingId) ?? []), r]);
+  return [...each.values()].flatMap((own): News[] => {
+    const r = own.at(-1)!;
+    const isNew = own.some((x) => x.type === "new");
+    // booked and cancelled before anybody heard of it: nothing happened
+    if (r.type === "cancelled" && isNew) return [];
+    const near = soon(r.from, r.zone, nowMs);
+    const news = (kind: NoticeKind, urgent: boolean, more: NoticeFacts = {}): News[] => [
+      {
+        kind,
+        subjectId: r.bookingId,
+        facts: {
+          bookingId: r.bookingId,
+          channel: channelKey(r.channel) === "direct" ? null : r.channel,
+          from: r.from,
+          to: r.to,
+          ...(r.minor === null ? {} : { minor: r.minor }),
+          currency: r.currency,
+          ...more,
+        },
+        propertyId: r.propertyId,
+        urgent,
+        // one notice for a booking that nobody can hold a room for, however often it is changed
+        key: `${kind}:${kind === "booking_unplaced" ? r.bookingId : r.revisionId}`,
+        atMs: r.atMs,
+        only: null,
+        by: null,
+      },
+    ];
+    if (r.type === "cancelled") return news("booking_cancelled", near);
+    if (!r.placed) return news("booking_unplaced", true);
+    // changed before anybody heard of it: what is told is the booking as it is now
+    if (isNew) return news("booking_new", near);
+    // changed twice in a row is one change, from what people know to what is true now
+    const { was } = own[0]!;
+    if (!was) return [];
+    const moved = was.from !== r.from || was.to !== r.to;
+    const priced = was.minor !== null && r.minor !== null && was.minor !== r.minor;
+    if (!moved && !priced) return [];
+    return news("booking_changed", near || (moved && soon(was.from, r.zone, nowMs)), {
+      ...(moved ? { wasFrom: was.from, wasTo: was.to } : {}),
+      ...(priced ? { wasMinor: was.minor! } : {}),
+    });
+  });
+}
+
+// ---- requests --------------------------------------------------------------------------------
+
+export interface OpenRequest {
+  id: string;
+  kind: string;
+  propertyId: string;
+  bookingId: string | null;
+  threadId: string | null;
+  from: string | null;
+  to: string | null;
+  atMs: number;
+  /** When the channel stops waiting. */
+  untilMs: number | null;
+}
+
+/** So long before a request ends unanswered, it is said once more. */
+export const REQUEST_ENDS_MS = 3 * HOUR;
+
+export function requestNews(rows: readonly OpenRequest[], sinceMs: number, nowMs: number): News[] {
+  return rows.flatMap((r) => {
+    const left = r.untilMs === null ? Infinity : r.untilMs - nowMs;
+    if (left <= 0) return [];
+    const base = {
+      subjectId: r.id,
+      propertyId: r.propertyId,
+      only: null,
+      by: null,
+      facts: {
+        bookingId: r.bookingId,
+        threadId: r.threadId,
+        channel: "AirBNB",
+        why: r.kind,
+        ...(r.from && r.to ? { from: r.from, to: r.to } : {}),
+        ...(r.untilMs === null ? {} : { at: iso(r.untilMs) }),
+      },
+    };
+    const out: News[] = [];
+    if (r.atMs > sinceMs)
+      out.push({
+        ...base,
+        kind: "request_new",
+        urgent: left <= REQUEST_ENDS_MS,
+        key: `request_new:${r.id}`,
+        atMs: r.atMs,
+      });
+    else if (left <= REQUEST_ENDS_MS)
+      out.push({
+        ...base,
+        kind: "request_ending",
+        urgent: true,
+        key: `request_ending:${r.id}`,
+        atMs: nowMs,
+      });
+    return out;
+  });
+}
+
+// ---- messages --------------------------------------------------------------------------------
+
+/** A conversation whose guest waits for an answer. */
+export interface WaitingThread {
+  threadId: string;
+  propertyId: string;
+  bookingId: string | null;
+  channel: string;
+  /** The guest's last message, when it came in since the last look. */
+  message: { id: string; atMs: number } | null;
+  sinceMs: number;
+  dueMs: number | null;
+  urgent: boolean;
+  /** Somebody answers for it: the others are not disturbed. */
+  assigneeId: string | null;
+}
+
+export function messageNews(
+  rows: readonly WaitingThread[],
+  sinceMs: number,
+  nowMs: number,
+): News[] {
+  return rows.flatMap((r) => {
+    const base = {
+      subjectId: r.threadId,
+      propertyId: r.propertyId,
+      by: null,
+    };
+    const facts: NoticeFacts = {
+      threadId: r.threadId,
+      bookingId: r.bookingId,
+      channel: channelKey(r.channel) === "direct" ? null : r.channel,
+    };
+    const out: News[] = [];
+    if (r.message)
+      out.push({
+        ...base,
+        kind: "message_new",
+        facts: { ...facts, messageId: r.message.id, at: iso(r.message.atMs) },
+        urgent: r.urgent,
+        key: `message:${r.message.id}`,
+        atMs: nowMs,
+        only: r.assigneeId ? [r.assigneeId] : null,
+      });
+    else if (r.dueMs !== null && r.dueMs > sinceMs && r.dueMs <= nowMs)
+      // whoever had it did not answer in time, so everybody hears of it
+      out.push({
+        ...base,
+        kind: "message_waiting",
+        facts: { ...facts, at: iso(r.sinceMs) },
+        urgent: r.urgent,
+        key: `waiting:${r.threadId}:${String(r.dueMs)}`,
+        atMs: nowMs,
+        only: null,
+      });
+    return out;
+  });
+}
+
+// ---- reviews ---------------------------------------------------------------------------------
+
+export interface WrittenReview {
+  id: string;
+  propertyId: string;
+  bookingId: string | null;
+  channel: string;
+  rating: number;
+  hidden: boolean;
+  atMs: number;
+  /** When the guest wrote it: an import brings years of them. */
+  writtenMs: number;
+}
+
+const REVIEW_IS_NEWS_MS = 14 * 24 * HOUR;
+
+export const reviewNews = (rows: readonly WrittenReview[], nowMs: number): News[] =>
+  rows
+    .filter((r) => nowMs - r.writtenMs < REVIEW_IS_NEWS_MS)
+    .map((r) => ({
+      kind: "review_new",
+      subjectId: r.id,
+      propertyId: r.propertyId,
+      facts: {
+        bookingId: r.bookingId,
+        channel: r.channel,
+        ...(r.hidden ? { why: "hidden" } : { rating: r.rating }),
+      },
+      urgent: false,
+      key: `review:${r.id}`,
+      atMs: r.atMs,
+      only: null,
+      by: null,
+    }));
+
+// ---- money -----------------------------------------------------------------------------------
+
+export interface MoneyWritten {
+  id: string;
+  /** null for a payout: it is about an owner, not a booking. */
+  bookingId: string | null;
+  propertyId: string | null;
+  from: string | null;
+  to: string | null;
+  minor: number;
+  currency: string;
+  atMs: number;
+}
+export interface RefusedCard extends MoneyWritten {
+  tries: number;
+  /** It is not tried again: the guest has to act, or somebody has to ask. */
+  final: boolean;
+  /** The guest was sent a link to pay on. */
+  link: boolean;
+}
+
+/** A booking pays its first instalment as it is made: the notice of the booking says enough. */
+export const PAID_AT_BOOKING_MS = 15 * 60_000;
+
+const stayFacts = (r: MoneyWritten): NoticeFacts => ({
+  bookingId: r.bookingId,
+  ...(r.from && r.to ? { from: r.from, to: r.to } : {}),
+  minor: r.minor,
+  currency: r.currency,
+});
+
+export const paymentNews = (rows: ReadonlyArray<MoneyWritten & { bookedMs: number }>): News[] =>
+  rows
+    .filter((r) => r.minor > 0 && r.atMs - r.bookedMs > PAID_AT_BOOKING_MS)
+    .map((r) => ({
+      kind: "payment_in",
+      subjectId: r.bookingId ?? r.id,
+      propertyId: r.propertyId,
+      facts: stayFacts(r),
+      urgent: false,
+      key: `payment:${r.id}`,
+      atMs: r.atMs,
+      only: null,
+      by: null,
+    }));
+
+/** The first refusal and the last: what happens in between is being taken care of. */
+export const refusedCardNews = (rows: readonly RefusedCard[]): News[] =>
+  rows
+    .filter((r) => r.tries === 1 || r.final)
+    .map((r) => ({
+      kind: "card_refused",
+      subjectId: r.id,
+      propertyId: r.propertyId,
+      facts: {
+        ...stayFacts(r),
+        tries: r.tries,
+        why: r.final && r.tries > 1 ? "last" : r.link ? "link" : r.final ? "last" : "again",
+      },
+      urgent: false,
+      key: `card:${r.id}:${r.final ? "last" : "first"}`,
+      atMs: r.atMs,
+      only: null,
+      by: null,
+    }));
+
+export const payoutNews = (rows: ReadonlyArray<MoneyWritten & { statementId: string }>): News[] =>
+  rows.map((r) => ({
+    kind: "payout_failed",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: { statementId: r.statementId, minor: r.minor, currency: r.currency },
+    urgent: false,
+    key: `payout:${r.id}:${String(r.atMs)}`,
+    atMs: r.atMs,
+    only: null,
+    by: null,
+  }));
+
+// ---- channels --------------------------------------------------------------------------------
+
+export interface ChannelTrouble {
+  id: string;
+  type: string;
+  connectionId: string | null;
+  propertyId: string;
+  channel: string | null;
+  /** The day it ends, where the channel manager named one. */
+  endsOn: string | null;
+  atMs: number;
+}
+
+const STOPPED: Readonly<Record<string, string>> = {
+  disconnect_channel: "off",
+  disconnect_listing: "listing",
+  credentials_invalid: "refused",
+  oauth_expired: "refused",
+  channel_removed: "gone",
+};
+
+export function channelNews(rows: readonly ChannelTrouble[]): News[] {
+  return rows.flatMap((r): News[] => {
+    const base = {
+      propertyId: r.propertyId,
+      urgent: false,
+      atMs: r.atMs,
+      only: null,
+      by: null,
+    };
+    const day = String(Math.floor(r.atMs / (24 * HOUR)));
+    const why = STOPPED[r.type];
+    if (why)
+      return [
+        {
+          ...base,
+          kind: "channel_stopped",
+          subjectId: r.connectionId ?? r.propertyId,
+          facts: { channel: r.channel, why },
+          key: `channel:${r.connectionId ?? r.propertyId}:${why}:${day}`,
+        },
+      ];
+    if (r.type === "channel_removal_warning" || r.type === "property_removal_warning") {
+      const place = r.type === "property_removal_warning";
+      return [
+        {
+          ...base,
+          kind: "channel_ending",
+          subjectId: (place ? null : r.connectionId) ?? r.propertyId,
+          facts: {
+            channel: r.channel,
+            why: place ? "place" : "channel",
+            ...(r.endsOn ? { at: r.endsOn } : {}),
+          },
+          key: `ending:${(place ? null : r.connectionId) ?? r.propertyId}:${r.endsOn ?? day}`,
+        },
+      ];
+    }
+    return [];
+  });
+}
+
+export const syncNews = (
+  rows: ReadonlyArray<{ alertId: string; propertyId: string; failed: number; atMs: number }>,
+): News[] =>
+  rows
+    .filter((r) => r.failed > 0)
+    .map((r) => ({
+      kind: "sync_refused",
+      subjectId: r.alertId,
+      propertyId: r.propertyId,
+      facts: { count: r.failed },
+      urgent: false,
+      key: `sync:${r.alertId}`,
+      atMs: r.atMs,
+      only: null,
+      by: null,
+    }));
+
+// ---- cleaning --------------------------------------------------------------------------------
+
+export interface CleanRow {
+  id: string;
+  propertyId: string;
+  unitId: string;
+  clean: CleanTime;
+  sameDay: boolean;
+}
+
+/** A changeover of today that nobody has, and how far it has been escalated (OPS-4). */
+export const openCleanNews = (
+  rows: ReadonlyArray<CleanRow & { level: string; arrives: string }>,
+  nowMs: number,
+): News[] =>
+  rows.map((r) => ({
+    kind: "changeover_open",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: { unitId: r.unitId, clean: r.clean, time: r.arrives },
+    urgent: true,
+    key: `open:${r.id}:${r.level}`,
+    atMs: nowMs,
+    only: null,
+    by: null,
+    coordinatorsFirst: r.level === "coordinator",
+  }));
+
+/** A place somebody arrives at today: the guest can be told that they may come. */
+export const readyNews = (
+  rows: ReadonlyArray<
+    CleanRow & {
+      zone: string;
+      doneMs: number;
+      doneBy: string | null;
+      next: { date: string; time: string } | null;
+    }
+  >,
+): News[] =>
+  rows
+    .filter((r) => r.next !== null && r.next.date === localTime(r.doneMs, r.zone).date)
+    .map((r) => ({
+      kind: "place_ready",
+      subjectId: r.id,
+      propertyId: r.propertyId,
+      facts: { unitId: r.unitId, clean: r.clean, at: iso(r.doneMs), next: r.next, by: r.doneBy },
+      urgent: false,
+      key: `ready:${r.id}`,
+      atMs: r.doneMs,
+      only: null,
+      by: r.doneBy,
+    }));
+
+// ---- somebody's own work ---------------------------------------------------------------------
+
+/** What a person was last told about a clean. */
+export interface Told extends CleanTime {
+  who: string;
+  sameDay: boolean;
+}
+export interface GivenClean extends CleanRow {
+  state: string;
+  assigneeId: string | null;
+  /** Who gave it last, or took it away. */
+  assignedBy: string | null;
+  told: Told | null;
+  zone: string;
+}
+
+/** A clean that starts within this time cannot wait for the morning. */
+const CLEAN_IS_NEAR_MS = 10 * HOUR;
+/**
+ * What the people who clean have to know, and what they know after it: a clean that is theirs, one
+ * that moved, one that is no longer theirs. Compared with what they were told, so nothing is said
+ * twice and nothing gets lost, whoever changed it and however often.
+ */
+export function ownCleanNews(
+  rows: readonly GivenClean[],
+  nowMs: number,
+): { news: News[]; told: Array<{ id: string; told: Told | null }> } {
+  const news: News[] = [];
+  const told: Array<{ id: string; told: Told | null }> = [];
+  for (const r of rows) {
+    const theirs =
+      (r.state === "assigned" || r.state === "accepted") && r.assigneeId !== null
+        ? { who: r.assigneeId, ...r.clean, sameDay: r.sameDay }
+        : null;
+    const was = r.told;
+    const same =
+      theirs !== null &&
+      was !== null &&
+      theirs.who === was.who &&
+      theirs.date === was.date &&
+      theirs.from === was.from &&
+      theirs.to === was.to &&
+      theirs.sameDay === was.sameDay;
+    if (same || (theirs === null && was === null)) continue;
+    told.push({ id: r.id, told: theirs });
+    const today = localTime(nowMs, r.zone);
+    const over = (c: CleanTime): boolean => c.date < today.date;
+    const near = (c: CleanTime): boolean => {
+      const soonest = localTime(nowMs + CLEAN_IS_NEAR_MS, r.zone);
+      return c.date < soonest.date || (c.date === soonest.date && c.from <= soonest.time);
+    };
+    const one = (
+      kind: NoticeKind,
+      who: string,
+      facts: NoticeFacts,
+      urgent: boolean,
+      by: string | null,
+    ): News => ({
+      kind,
+      subjectId: r.id,
+      propertyId: r.propertyId,
+      facts: { unitId: r.unitId, ...facts },
+      urgent,
+      key: `${kind}:${r.id}:${String(nowMs)}`,
+      atMs: nowMs,
+      only: [who],
+      by,
+    });
+    const time = (c: CleanTime): CleanTime => ({ date: c.date, from: c.from, to: c.to });
+    if (was && (theirs === null || theirs.who !== was.who) && !over(was)) {
+      // a booking that went away takes the clean with it: that is nobody's doing
+      const unneeded = r.state === "cancelled";
+      news.push(
+        one(
+          "clean_gone",
+          was.who,
+          { clean: time(was), why: unneeded ? "unneeded" : theirs ? "other" : "taken" },
+          near(was),
+          unneeded ? null : r.assignedBy,
+        ),
+      );
+    }
+    if (theirs && !over(theirs)) {
+      if (was?.who !== theirs.who)
+        news.push(
+          one(
+            "clean_given",
+            theirs.who,
+            { clean: r.clean, sameDay: r.sameDay },
+            near(theirs),
+            r.assignedBy,
+          ),
+        );
+      else if (was.date !== theirs.date || was.from !== theirs.from || was.to !== theirs.to)
+        news.push(
+          one(
+            "clean_changed",
+            theirs.who,
+            { clean: r.clean, wasClean: time(was), sameDay: r.sameDay },
+            near(theirs) || near(was),
+            null,
+          ),
+        );
+    }
+  }
+  return { news, told };
+}
+
+export interface GivenRepair {
+  id: string;
+  propertyId: string;
+  unitId: string | null;
+  assigneeId: string;
+  assignedBy: string | null;
+  severity: string;
+}
+const pressing = (severity: string): boolean => severity === "urgent" || severity === "high";
+
+export const repairNews = (rows: readonly GivenRepair[], nowMs: number): News[] =>
+  rows.map((r) => ({
+    kind: "repair_given",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: r.unitId ? { unitId: r.unitId } : {},
+    urgent: pressing(r.severity),
+    key: `repair:${r.id}:${r.assigneeId}:${String(nowMs)}`,
+    atMs: nowMs,
+    only: [r.assigneeId],
+    by: r.assignedBy,
+  }));
+
+/** Its own person says that it is fixed: whoever gave it to them can put the room back on sale. */
+export const doneRepairNews = (
+  rows: ReadonlyArray<{
+    id: string;
+    propertyId: string;
+    unitId: string | null;
+    by: string;
+    minor: number | null;
+    currency: string;
+    atMs: number;
+  }>,
+): News[] =>
+  rows.map((r) => ({
+    kind: "repair_done",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: {
+      by: r.by,
+      ...(r.unitId ? { unitId: r.unitId } : {}),
+      ...(r.minor === null ? {} : { minor: r.minor, currency: r.currency }),
+    },
+    urgent: false,
+    // opened again and repaired again: that is news again
+    key: `repaired:${r.id}:${String(r.atMs)}`,
+    atMs: r.atMs,
+    only: null,
+    by: r.by,
+  }));
+
+// ---- problems and owners ---------------------------------------------------------------------
+
+export const problemNews = (
+  rows: ReadonlyArray<{
+    id: string;
+    propertyId: string;
+    unitId: string | null;
+    via: string;
+    severity: string;
+    reportedBy: string | null;
+    bookingId: string | null;
+    threadId: string | null;
+    atMs: number;
+  }>,
+): News[] =>
+  rows.map((r) => ({
+    kind: "problem_reported",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: {
+      why: r.via,
+      by: r.reportedBy,
+      bookingId: r.bookingId,
+      threadId: r.threadId,
+      ...(r.unitId ? { unitId: r.unitId } : {}),
+    },
+    urgent: pressing(r.severity),
+    key: `problem:${r.id}`,
+    atMs: r.atMs,
+    only: null,
+    by: r.reportedBy,
+  }));
+
+export const ownerBlockNews = (
+  rows: ReadonlyArray<{
+    id: string;
+    propertyId: string;
+    unitId: string | null;
+    from: string;
+    to: string;
+    atMs: number;
+    by: string | null;
+  }>,
+): News[] =>
+  rows.map((r) => ({
+    kind: "owner_blocked",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: { from: r.from, to: r.to, ...(r.unitId ? { unitId: r.unitId } : {}) },
+    urgent: false,
+    key: `owner_block:${r.id}`,
+    atMs: r.atMs,
+    only: null,
+    by: r.by,
+  }));
+
+export const disputeNews = (
+  rows: ReadonlyArray<{ statementId: string; propertyId: string; from: string; atMs: number }>,
+): News[] =>
+  rows.map((r) => ({
+    kind: "owner_dispute",
+    subjectId: r.statementId,
+    propertyId: r.propertyId,
+    facts: { from: r.from },
+    urgent: false,
+    // questioned again after it was settled: that is news again
+    key: `dispute:${r.statementId}:${String(r.atMs)}`,
+    atMs: r.atMs,
+    only: null,
+    by: null,
+  }));
+
+// ---- all of it -------------------------------------------------------------------------------
+
+/** Everything written since the last look, as the worker reads it. */
+export interface WrittenSince {
+  bookings: WrittenBooking[];
+  requests: OpenRequest[];
+  threads: WaitingThread[];
+  reviews: WrittenReview[];
+  payments: Parameters<typeof paymentNews>[0][number][];
+  refusedCards: RefusedCard[];
+  payouts: Parameters<typeof payoutNews>[0][number][];
+  channels: ChannelTrouble[];
+  syncs: Parameters<typeof syncNews>[0][number][];
+  openCleans: Parameters<typeof openCleanNews>[0][number][];
+  readyCleans: Parameters<typeof readyNews>[0][number][];
+  givenCleans: GivenClean[];
+  repairs: GivenRepair[];
+  doneRepairs: Parameters<typeof doneRepairNews>[0][number][];
+  problems: Parameters<typeof problemNews>[0][number][];
+  ownerBlocks: Parameters<typeof ownerBlockNews>[0][number][];
+  disputes: Parameters<typeof disputeNews>[0][number][];
+}
+
+/** What of it is news, the oldest first, and what people know about their cleans from now on. */
+export function newsIn(
+  w: WrittenSince,
+  sinceMs: number,
+  nowMs: number,
+): { news: News[]; told: Array<{ id: string; told: Told | null }> } {
+  const own = ownCleanNews(w.givenCleans, nowMs);
+  const news = [
+    ...bookingNews(w.bookings, nowMs),
+    ...requestNews(w.requests, sinceMs, nowMs),
+    ...messageNews(w.threads, sinceMs, nowMs),
+    ...reviewNews(w.reviews, nowMs),
+    ...paymentNews(w.payments),
+    ...refusedCardNews(w.refusedCards),
+    ...payoutNews(w.payouts),
+    ...channelNews(w.channels),
+    ...syncNews(w.syncs),
+    ...openCleanNews(w.openCleans, nowMs),
+    ...readyNews(w.readyCleans),
+    ...own.news,
+    ...repairNews(w.repairs, nowMs),
+    ...doneRepairNews(w.doneRepairs),
+    ...problemNews(w.problems),
+    ...ownerBlockNews(w.ownerBlocks),
+    ...disputeNews(w.disputes),
+  ];
+  return { news: news.sort((a, b) => a.atMs - b.atMs), told: own.told };
+}
+
+// ---- who hears it ----------------------------------------------------------------------------
+
+/** The right to act on a topic: whoever holds it for the place is told. Null: only who it names. */
+export const TOPIC_RIGHTS: Readonly<Record<NoticeTopic, string | null>> = {
+  bookings: "booking:modify",
+  requests: "booking:modify",
+  messages: "message:send",
+  reviews: "review:respond",
+  money: "folio:update",
+  channels: "channel:update_settings",
+  cleaning: "turnover:assign",
+  ready: "booking:check_in_out",
+  problems: "maintenance:assign",
+  owners: "block:manage",
+  my_work: null,
+};
+/** Kinds whose next step needs another right than their topic's. */
+const KIND_RIGHTS: Partial<Record<NoticeKind, string>> = {
+  payout_failed: "payout:execute",
+  owner_dispute: "statement:approve",
+};
+export const rightFor = (kind: NoticeKind): string | null =>
+  KIND_RIGHTS[kind] ?? TOPIC_RIGHTS[topicOf(kind)];
+
+export interface NoticePerson {
+  id: string;
+  /** Whether they hold a right for a place, or for the whole organization when there is none. */
+  can: (right: string, propertyId: string | null) => boolean;
+}
+
+/** The people one piece of news is for. */
+function peopleFor<P extends NoticePerson>(n: News, people: readonly P[]): P[] {
+  if (n.only)
+    return people.filter((p) => {
+      if (!n.only!.includes(p.id) || p.id === n.by) return false;
+      const right = rightFor(n.kind);
+      return right === null || p.can(right, n.propertyId);
+    });
+  const right = rightFor(n.kind);
+  if (right === null) return [];
+  const able = people.filter((p) => p.id !== n.by && p.can(right, n.propertyId));
+  if (!n.coordinatorsFirst) return able;
+  // the people whose job it is, unless everybody who can is also in charge of the place
+  const coordinators = able.filter((p) => !p.can("property:update", n.propertyId));
+  return coordinators.length > 0 ? coordinators : able;
+}
+
+/** So many new bookings in one look are an import, and one line is enough. */
+export const BOOKINGS_TOGETHER = 4;
+/** So many cleans given at once are one line. */
+export const CLEANS_TOGETHER = 3;
+
+const firstOf = (news: readonly News[]): News =>
+  [...news].sort((a, b) => {
+    const day = (n: News): string =>
+      n.facts.clean ? `${n.facts.clean.date} ${n.facts.clean.from}` : (n.facts.from ?? "");
+    return day(a).localeCompare(day(b));
+  })[0]!;
+
+/** Many of a kind at once are one line for the person who hears of them. */
+function together(mine: readonly News[]): News[] {
+  const bookings = mine.filter((n) => n.kind === "booking_new");
+  const cleans = mine.filter((n) => n.kind === "clean_given");
+  const out = mine.filter(
+    (n) =>
+      !(n.kind === "booking_new" && bookings.length >= BOOKINGS_TOGETHER) &&
+      !(n.kind === "clean_given" && cleans.length >= CLEANS_TOGETHER),
+  );
+  if (bookings.length >= BOOKINGS_TOGETHER) {
+    const each = new Map<string | null, number>();
+    for (const n of bookings) {
+      const channel = n.facts.channel ?? null;
+      each.set(channel, (each.get(channel) ?? 0) + 1);
+    }
+    const last = bookings.at(-1)!;
+    out.push({
+      ...last,
+      kind: "bookings_new",
+      facts: { count: bookings.length, each: [...each].sort((a, b) => b[1] - a[1]) },
+      propertyId: bookings.every((n) => n.propertyId === last.propertyId) ? last.propertyId : null,
+      urgent: bookings.some((n) => n.urgent),
+      key: `bookings_new:${last.key}`,
+    });
+  }
+  if (cleans.length >= CLEANS_TOGETHER) {
+    const first = firstOf(cleans);
+    out.push({
+      ...first,
+      kind: "cleans_given",
+      facts: { ...first.facts, count: cleans.length },
+      urgent: cleans.some((n) => n.urgent),
+      key: `cleans_given:${first.key}`,
+    });
+  }
+  return out;
+}
+
+/** Who is told what: each person their own list, with nothing in it they cannot act on. */
+export function tellings<P extends NoticePerson>(
+  news: readonly News[],
+  people: readonly P[],
+): Array<{ person: P; news: News[] }> {
+  const mine = new Map<string, News[]>();
+  for (const n of news)
+    for (const p of peopleFor(n, people)) mine.set(p.id, [...(mine.get(p.id) ?? []), n]);
+  return people.flatMap((person) => {
+    const own = mine.get(person.id);
+    return own ? [{ person, news: together(own) }] : [];
+  });
+}

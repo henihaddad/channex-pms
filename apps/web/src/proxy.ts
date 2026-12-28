@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ASKED_HEADER, askedOf } from "@/lib/asked";
 
 /** A path and everything below it: `/book` covers `/book/…`, never `/booking-engine`. */
 const PUBLIC_PATHS = [
@@ -9,6 +10,8 @@ const PUBLIC_PATHS = [
   // what a guest is asked to pay, opened from a message or an email
   "/pay",
   "/widget.js",
+  // the service worker of the cleaners' page: a browser refuses one that answers with a redirect
+  "/sw.js",
   "/signup",
   "/totp",
   "/invite",
@@ -40,6 +43,7 @@ export const isPublicPath = (pathname: string): boolean =>
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (isPublicPath(pathname)) return NextResponse.next();
+  const asked = askedOf(pathname, search);
   const access = request.cookies.get("pms_at");
   const refresh = request.cookies.get("pms_rt");
   if (!access && !refresh) {
@@ -47,9 +51,7 @@ export function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search =
-      request.method === "GET" && pathname !== "/"
-        ? `?next=${encodeURIComponent(pathname + search)}`
-        : "";
+      request.method === "GET" && asked !== "/" ? `?next=${encodeURIComponent(asked)}` : "";
     return NextResponse.redirect(url);
   }
   // prefetches and form posts are left alone: the first would rotate the token behind the
@@ -62,10 +64,13 @@ export function proxy(request: NextRequest) {
   if (!access && refresh && request.method === "GET" && !prefetch) {
     const url = request.nextUrl.clone();
     url.pathname = "/api/v1/auth/refresh";
-    url.search = `?next=${encodeURIComponent(pathname + search)}`;
+    url.search = `?next=${encodeURIComponent(asked)}`;
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+  // a page cannot see its own address, and has to name it when it sends somebody to sign in
+  const headers = new Headers(request.headers);
+  headers.set(ASKED_HEADER, asked);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };

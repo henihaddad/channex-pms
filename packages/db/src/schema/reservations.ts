@@ -129,10 +129,13 @@ export const bookingRevision = pgTable(
     receivedAt: ts("received_at").notNull().default(now()),
     appliedAt: ts("applied_at"),
     ackedAt: ts("acked_at"),
+    /** Who wrote it, from the transaction itself: a channel, a guest, or somebody in the console. */
+    actorType: text("actor_type").default(sql`nullif(current_setting('app.actor_type', true), '')`),
   },
   (t) => [
     index("booking_revision_booking_idx").on(t.bookingId, t.insertedAt),
     index("booking_revision_unacked_idx").on(t.orgId, t.ackedAt),
+    index("booking_revision_received_idx").on(t.orgId, t.receivedAt),
   ],
 );
 

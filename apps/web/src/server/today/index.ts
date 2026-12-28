@@ -20,7 +20,6 @@ export {
 } from "./prices";
 export { markStay, restoreStay, type StayStep, type TodayStay, type TodayStays } from "./stays";
 export {
-  giveRepair,
   loadTodayView,
   sendAgain,
   type RepairsNeed,

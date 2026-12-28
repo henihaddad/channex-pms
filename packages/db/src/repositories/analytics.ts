@@ -10,6 +10,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -611,6 +612,9 @@ export class DrizzleAnalyticsRepository {
         .returning({ id: s.alert.id });
       raised += rows.length;
     }
+    // nights a channel refused are told; the other conditions wait on the alerts page
+    if (candidates.some((c) => c.type === "sync_degraded" && c.severity === "critical"))
+      await askNews(this.tx, this.orgId);
     return raised;
   }
 

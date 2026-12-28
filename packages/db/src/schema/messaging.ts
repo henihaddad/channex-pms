@@ -69,6 +69,9 @@ export const messageThread = pgTable(
     uniqueIndex("message_thread_provider_idx").on(t.propertyId, t.providerThreadId),
     index("message_thread_inbox_idx").on(t.orgId, t.state, t.lastInboundAt),
     index("message_thread_booking_idx").on(t.bookingId),
+    index("message_thread_due_idx")
+      .on(t.firstResponseDueAt)
+      .where(sql`first_response_due_at is not null`),
   ],
 );
 
@@ -376,5 +379,8 @@ export const bookingRequest = pgTable(
   (t) => [
     uniqueIndex("booking_request_provider_idx").on(t.propertyId, t.providerEventId),
     index("booking_request_org_idx").on(t.orgId, t.state, t.respondBy),
+    index("booking_request_open_idx")
+      .on(t.respondBy)
+      .where(sql`state = 'open'`),
   ],
 );

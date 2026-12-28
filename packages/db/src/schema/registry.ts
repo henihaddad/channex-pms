@@ -131,6 +131,12 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   oauth_grant: "org",
   oauth_code: "global",
   oauth_refresh_token: "global",
+  // What people are told of (spec 09 §9.11). A device belongs to a person, not to an organization.
+  notification: "org",
+  notification_settings: "org",
+  notification_watch: "org",
+  push_device: "global",
+  push_key: "global",
 };
 
 export const ORG_TABLES = Object.entries(TENANCY)

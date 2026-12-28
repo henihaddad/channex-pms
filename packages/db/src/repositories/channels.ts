@@ -9,6 +9,7 @@ import type {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 export interface ChannelAccountRow {
   id: string;
@@ -294,6 +295,7 @@ export class DrizzleChannelRepository {
       payload: e.payload ?? {},
       ...(e.occurredAt ? { occurredAt: e.occurredAt } : {}),
     });
+    if (e.severity === "p1") await askNews(this.tx, this.orgId);
   }
   async listEvents(
     opts: { connectionId?: string; propertyId?: string; limit?: number; openOnly?: boolean } = {},

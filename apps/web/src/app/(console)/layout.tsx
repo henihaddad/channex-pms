@@ -4,19 +4,24 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LOCALES } from "@/i18n/request";
+import { askedPath, via } from "@/server/asked";
 import { currentOrgId, currentSession } from "@/server/session";
 import { inboxBadge } from "@/server/inbox-badge";
 import { reservationBadges } from "@/server/reservation-badges";
 import { consoleContext } from "@/server/console-context";
 import { currentRoleKey, currentUserProfile, memberships } from "@/server/auth-flows";
+import { homeOf } from "@/server/home";
+import { myRights } from "@/server/my-rights";
 import { logoutAction } from "../(auth)/auth.actions";
 import { setLocaleAction } from "./shell.actions";
 import { Logo } from "@/components/logo";
+import { OtherOrgs } from "@/components/other-orgs";
 import { Alert, LinkButton, type PaletteItem } from "@/components/ui";
 import { ConsoleHotkeys } from "@/components/ui/hotkeys";
 import { paletteSearch } from "./palette.actions";
 import { ConsoleShell, type NavSectionDef } from "./console-shell";
 import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
+import { openSections, opens } from "./nav";
 import { navIcons } from "./nav-icons";
 import { clock } from "@/lib/format";
 
@@ -25,17 +30,18 @@ import { clock } from "@/lib/format";
  * flat list that never folds, Settings and the account at the foot of the
  * rail, the pages inside a section as tabs, and the one search a manager
  * reaches for in the header. The bridge rail along the top is the brand's one
- * device.
+ * device. Everything on it is what the person in front of it can open (RBAC-2).
  */
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
   const session = await currentSession();
-  if (!session) redirect("/login");
+  if (!session) redirect(via("/login", await askedPath()));
   const orgId = await currentOrgId();
   // every read below is independent of the others: one round of parallel transactions
   const [
     badge,
     resBadges,
     cx,
+    rights,
     orgs,
     me,
     ownRole,
@@ -55,6 +61,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
     orgId ? consoleContext(orgId) : null,
+    myRights(),
     memberships(session.userId),
     currentUserProfile(session.userId),
     orgId ? currentRoleKey(session.userId, orgId) : null,
@@ -71,16 +78,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("properties"),
     getTranslations("financials"),
   ]);
-  const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
-  // the role in the org from the cookie came with the rest; only a fallback org needs its own read
-  const roleKey =
-    org && org.orgId === orgId
-      ? ownRole
-      : org
-        ? await currentRoleKey(session.userId, org.orgId)
-        : null;
+  // somebody who left this organization, or an operator visiting it, has no name and no role in it
+  const orgName = orgs.find((o) => o.orgId === orgId)?.name ?? cx?.impersonation?.orgName;
 
-  const sections: NavSectionDef[] = [
+  const { may } = rights;
+  const allSections: NavSectionDef[] = [
     { item: { href: "/", label: t("dashboard") }, tabs: [] },
     {
       item: {
@@ -178,6 +180,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       tabs: [{ href: "/alerts", label: t("alerts") }],
     },
   ];
+  const sections = openSections(allSections, may);
   const footerSections: NavSectionDef[] = [
     {
       item: {
@@ -205,19 +208,19 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const brand = (
     <div className="px-5 pt-5 pb-3">
-      <Link href="/" className="inline-flex text-foreground" aria-label="OTAbridge">
+      <Link href={homeOf(rights)} className="inline-flex text-foreground" aria-label="OTAbridge">
         <Logo size={28} />
       </Link>
       <div className="bridge-rail mt-4 h-px w-full opacity-60" />
-      {org ? (
+      {orgName ? (
         <p className="mt-3 truncate text-xs font-semibold text-muted" data-testid="org-name">
-          {org.name}
+          {orgName}
         </p>
       ) : null}
     </div>
   );
 
-  const roleLabel = roleKey ? t(`roles.${roleKey}` as never) : null;
+  const roleLabel = ownRole ? t(`roles.${ownRole}` as never) : null;
   const footer = (
     <details className="group relative" data-menu>
       <summary
@@ -230,7 +233,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         <span className="min-w-0 flex-1 text-sm leading-tight font-medium">
           <span className="block truncate">{shortName}</span>
           <span className="block truncate text-[11px] font-normal text-muted">
-            {[roleLabel, org?.name].filter(Boolean).join(" · ")}
+            {[roleLabel, orgName].filter(Boolean).join(" · ")}
           </span>
         </span>
       </summary>
@@ -244,14 +247,12 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
             {to("title")}
           </Link>
         ) : null}
-        {orgs.length > 1 ? (
-          <Link
-            href="/settings/organization"
-            className="rounded-lg px-3 py-2 text-foreground hover:bg-default"
-          >
-            {t("switchOrg")}
-          </Link>
-        ) : null}
+        <OtherOrgs
+          orgs={orgs}
+          current={orgId}
+          label={(name) => t("openOrg", { name })}
+          className="w-full rounded-lg px-3 py-2 text-start text-foreground hover:bg-default"
+        />
         <form action={logoutAction}>
           <button
             type="submit"
@@ -265,7 +266,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     </details>
   );
 
-  const search = (
+  const search = may("booking:read") ? (
     <form
       action="/reservations"
       method="get"
@@ -290,7 +291,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         {t("searchHint")}
       </kbd>
     </form>
-  );
+  ) : null;
 
   const bell = <BellLink href="/alerts" count={badge.breaching} label={t("activity")} />;
   const actions = (
@@ -303,7 +304,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         >
           {t("operateGuide")}
         </MenuLink>
-        <MenuLink href="/settings/support">{t("contactSupport")}</MenuLink>
+        {opens("/settings/support", may) ? (
+          <MenuLink href="/settings/support">{t("contactSupport")}</MenuLink>
+        ) : null}
         <MenuLink href="/shortcuts" hint="?">
           {t("shortcuts.title")}
         </MenuLink>
@@ -321,8 +324,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           ))}
         </form>
       </HeaderMenu>
-      {cx?.plan && (cx.plan.trialDaysLeft !== null || cx.plan.key === "starter") ? (
-        // the upgrade pill: always in view during the trial and on the entry plan (spec 12 §12.5)
+      {cx?.plan &&
+      opens("/settings/billing", may) &&
+      (cx.plan.trialDaysLeft !== null || cx.plan.key === "starter") ? (
+        // the upgrade pill: always in view during the trial and on the entry plan (spec 12 §12.5),
+        // for the people who can choose one
         <Link
           href="/settings/billing"
           className="hidden shrink-0 items-center gap-2 rounded-full border border-badge/50 bg-warning-soft py-1 ps-1 pe-1 text-[13px] font-medium whitespace-nowrap text-warning-soft-foreground min-[72rem]:ps-3 hover:border-badge sm:inline-flex"
@@ -346,9 +352,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         </Link>
       ) : null}
       {bell}
-      <LinkButton href="/reservations/new" variant="primary" className="hidden sm:inline-flex">
-        + {t("newReservation")}
-      </LinkButton>
+      {may("booking:create") ? (
+        <LinkButton href="/reservations/new" variant="primary" className="hidden sm:inline-flex">
+          + {t("newReservation")}
+        </LinkButton>
+      ) : null}
     </>
   );
 
@@ -405,20 +413,37 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     })),
   ]);
   const paletteActions: PaletteItem[] = [
-    { id: "new-reservation", title: t("newReservation"), href: "/reservations/new", hint: "N" },
-    { id: "import", title: t("importAirbnb"), href: "/properties/import" },
-    { id: "block", title: t("blockNights"), href: "/operations/blocks" },
-    { id: "new-property", title: t("addProperty"), href: "/properties/new" },
+    ...(may("booking:create")
+      ? [
+          {
+            id: "new-reservation",
+            title: t("newReservation"),
+            href: "/reservations/new",
+            hint: "N",
+          },
+        ]
+      : []),
+    ...(may("channel_account:manage")
+      ? [{ id: "import", title: t("importAirbnb"), href: "/properties/import" }]
+      : []),
+    ...(may("block:manage")
+      ? [{ id: "block", title: t("blockNights"), href: "/operations/blocks" }]
+      : []),
+    ...(may("property:create")
+      ? [{ id: "new-property", title: t("addProperty"), href: "/properties/new" }]
+      : []),
   ];
-  const goTo = {
-    t: "/",
-    i: "/inbox",
-    c: "/calendar",
-    r: "/reservations",
-    o: "/operations",
-    p: "/properties",
-    s: "/settings",
-  };
+  const goTo = Object.fromEntries(
+    Object.entries({
+      t: "/",
+      i: "/inbox",
+      c: "/calendar",
+      r: "/reservations",
+      o: "/operations",
+      p: "/properties",
+      s: "/settings",
+    }).filter(([, href]) => opens(href, may)),
+  );
   const tp = await getTranslations("nav.palette");
   // filled in the browser with what the host types ("Reply to {name}"): sent as they are written
   const raw = (key: string) => tp.raw(key) as string;
@@ -458,6 +483,14 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         pages={pages}
         actions={paletteActions}
         goTo={goTo}
+        can={{
+          search: may("booking:read"),
+          book: may("booking:create"),
+          reply: opens("/inbox", may),
+          calendar: opens("/calendar", may),
+          block: may("block:manage"),
+          price: opens("/calendar/settings", may),
+        }}
         labels={paletteLabels}
         onLocale={setLocaleAction}
       />
@@ -479,12 +512,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           skip: t("skipToContent"),
         }}
         bell={bell}
-        phoneTabs={[
-          { href: "/", label: t("dashboard") },
-          { href: "/inbox", label: t("inbox"), badge: badge.unread },
-          { href: "/calendar", label: t("calendar") },
-          { href: "/reservations", label: t("bookings") },
-        ]}
+        phoneTabs={sections
+          .slice(0, 4)
+          .map(({ item }) => ({ href: item.href, label: item.label, badge: item.badge }))}
       >
         {children}
       </ConsoleShell>

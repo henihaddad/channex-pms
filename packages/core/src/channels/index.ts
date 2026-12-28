@@ -19,3 +19,4 @@ export {
   type EventContext,
   type ConnectionHealth,
 } from "./health.js";
+export { channelTitle } from "./names.js";

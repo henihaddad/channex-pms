@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeClock, Id, IdentityService, type DomainEvent } from "@pms/core";
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
-import { asSystem, withoutTenant, withTenant } from "../tenant.js";
+import { asSystem, withoutTenant, withTenant, type Tx } from "../tenant.js";
 import { DrizzleAuditWriter } from "./audit.js";
 import { DrizzleIdentityRepository } from "./identity.js";
 import { claimEvent, drainOutbox, enqueueOutbox, pendingOutboxCount } from "./outbox.js";
@@ -190,8 +190,7 @@ describe("identity repository", () => {
           orgId,
           email: "bob@example.com",
           invitedBy: ana.id,
-          locale: "en",
-          orgName: "Coastal",
+          letter: { locale: "en", orgName: "Coastal" },
           grant: {
             roleKey: "property_manager",
             customRoleId: null,
@@ -214,8 +213,8 @@ describe("identity repository", () => {
           deviceFingerprint: "d2",
         }),
     );
-    expect(accept.ok).toBe(true);
-    if (!accept.ok) return;
+    if (!accept.ok || accept.value.entry.kind !== "session") throw new Error("not signed in");
+    const { tokens } = accept.value.entry;
 
     const grants = await withTenant(
       handle.db,
@@ -238,18 +237,76 @@ describe("identity repository", () => {
     expect(foreign).toEqual([]);
 
     // refresh rotation works through the real session table
-    const r = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d2"),
-    );
+    const r = await withoutTenant(handle.db, (tx) => svcFor(tx).refresh(tokens.refreshToken, "d2"));
     expect(r.ok && typeof r.value.refreshToken).toBe("string");
     // the token just replaced still works for a moment (another tab), without rotating again
     const reuse = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d2"),
+      svcFor(tx).refresh(tokens.refreshToken, "d2"),
     );
     expect(reuse.ok && reuse.value.refreshToken).toBe(null);
     const elsewhere = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d3"),
+      svcFor(tx).refresh(tokens.refreshToken, "d3"),
     );
     expect(elsewhere.ok).toBe(false);
+
+    // the invitations nobody accepted: renewed, withdrawn, and never those of somebody else
+    const as = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> =>
+      withTenant(handle.db, { orgId, actor: { type: "user", id: ana.id } }, fn);
+    const ask = (email: string) =>
+      as((tx) =>
+        svcFor(tx).invite({
+          orgId,
+          email,
+          invitedBy: ana.id,
+          letter: { locale: "en", orgName: "Coastal" },
+          grant: {
+            roleKey: "cleaner",
+            customRoleId: null,
+            scopeType: "organization",
+            scopeId: orgId,
+            overrides: null,
+            expiresAt: null,
+          },
+        }),
+      );
+    const open = () => as((tx) => new DrizzleIdentityRepository(tx).openInvitations(orgId));
+    await ask("ines@example.com");
+    await ask("rui@example.com");
+    expect((await open()).map((i) => i.email)).toEqual(["rui@example.com", "ines@example.com"]);
+    const [rui, ines] = await open();
+    const { token } = await as((tx) =>
+      svcFor(tx).inviteAgain(rui!, ana.id, { locale: "en", orgName: "Coastal" }),
+    );
+    await as((tx) => new DrizzleIdentityRepository(tx).withdrawInvitation(ines!.id));
+    await as((tx) =>
+      new DrizzleIdentityRepository(tx).withdrawInvitation(invite.value.invitation.id),
+    );
+    expect((await open()).map((i) => [i.email, i.tokenHash === rui!.tokenHash])).toEqual([
+      ["rui@example.com", false],
+    ]);
+    expect((await as((tx) => svcFor(tx).invitationFor(token)))?.invitation.id).toBe(rui!.id);
+
+    // somebody belongs where they have access today, the team they joined last first
+    const bob = accept.value.user.id;
+    const teams = () =>
+      withoutTenant(handle.db, (tx) => new DrizzleIdentityRepository(tx).listMemberships(bob));
+    expect((await teams()).map((m) => m.name)).toEqual(["Coastal"]);
+    const access = { roleKey: "viewer", customRoleId: null, overrides: null, expiresAt: null };
+    const there = Id.next();
+    await withoutTenant(handle.db, (tx) =>
+      new DrizzleIdentityRepository(tx).createGrant({
+        id: there,
+        orgId: other,
+        subjectType: "user",
+        subjectId: bob,
+        scopeType: "organization",
+        scopeId: other,
+        createdBy: null,
+        ...access,
+      }),
+    );
+    expect((await teams()).map((m) => m.name)).toEqual(["Other", "Coastal"]);
+    await as((tx) => svcFor(tx).revokeGrant(grants[0]!, ana.id));
+    expect((await teams()).map((m) => m.name)).toEqual(["Other"]);
   });
 });

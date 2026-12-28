@@ -1,5 +1,13 @@
 import type { Clock, Crypto } from "@pms/core";
-import { DrizzleOwnerRepository, moneyInSql, rawRows, sql, type Tx, inTurn } from "@pms/db";
+import {
+  DrizzleOwnerRepository,
+  inTurn,
+  moneyInSql,
+  rawRows,
+  sql,
+  type PayoutRow,
+  type Tx,
+} from "@pms/db";
 
 /**
  * Everything about money that is waiting on a person (spec 11 §11.5b).
@@ -78,20 +86,27 @@ export async function moneyQueue(
 ): Promise<MoneyQueue> {
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
   const today = deps.clock.today("UTC").toString();
-  const [drafts, approved, sent, expenses, paidPayouts] = await inTurn([
+  const [drafts, approved, sent, expenses] = await inTurn([
     () => owners.statements({ state: "draft" }),
     () => owners.statements({ state: "approved" }),
     () => owners.statements({ state: "sent" }),
     () => owners.listExpenses({ state: "submitted" }),
-    () => owners.payouts({ state: "paid" }),
   ]);
-  const openPayouts = (
+  const payouts = (
     await inTurn(
-      ["pending", "awaiting_approval", "failed"].map((state) => () => owners.payouts({ state })),
+      ["paid", "in_transit", "pending", "awaiting_approval", "failed"].map(
+        (state) => () => owners.payouts({ state }),
+      ),
     )
   ).flat();
+  // one that failed needs somebody until another one has taken its place
+  const replaced = (p: PayoutRow) =>
+    payouts.some((q) => q.statementId === p.statementId && q.createdAt > p.createdAt);
+  const openPayouts = payouts.filter((p) =>
+    p.state === "failed" ? !replaced(p) : p.state !== "paid" && p.state !== "in_transit",
+  );
   // a statement the owner has seen with no payout row at all is owed money just as loudly
-  const settled = new Set([...paidPayouts, ...openPayouts].map((p) => p.statementId));
+  const settled = new Set(payouts.map((p) => p.statementId));
   return {
     statementsToApprove: drafts.map(summarise),
     statementsToSend: approved.map(summarise),

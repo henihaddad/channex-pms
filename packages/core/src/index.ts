@@ -4,6 +4,7 @@
 
 export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
 export { addressLine, type PostalAddress } from "./shared/address.js";
+export { placeName } from "./shared/place-name.js";
 export { amountText } from "./shared/amount-text.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
@@ -33,3 +34,4 @@ export * from "./booking-engine/index.js";
 export * from "./platform/index.js";
 export * from "./agent/index.js";
 export * from "./mail/index.js";
+export * from "./notify/index.js";

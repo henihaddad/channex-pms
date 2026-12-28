@@ -18,4 +18,5 @@ export {
   sendsMail,
   smtpMailer,
 } from "./mailer.js";
+export { webPush } from "./push.js";
 export { QUEUES, PRIORITY, type QueueName, type JobEnvelope } from "./queues.js";

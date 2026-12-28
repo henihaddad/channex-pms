@@ -181,8 +181,6 @@
       "fees": "Fees & discounts",
       "bookingRules": "Booking rules"
     },
-    "switchOrg": "Switch organization",
-    "bookings": "Reservations",
     "upgrade": "Upgrade",
     "trialLeft": "{n, plural, =0 {Trial ends today} one {# day left in trial} other {# days left in trial}}",
     "skipToContent": "Skip to content",
@@ -190,7 +188,8 @@
     "dunning": "Your last payment failed. We'll retry on days 3, 5 and 7; after 14 days the console is suspended. Your channels keep syncing.",
     "inboxBadge": "{unread, plural, one {# unread conversation} other {# unread conversations}}",
     "inboxBadgeLate": "{unread, plural, one {# unread conversation} other {# unread conversations}}, {late} past the reply target",
-    "trialShort": "{n, plural, =0 {Last day} one {# day left} other {# days left}}"
+    "trialShort": "{n, plural, =0 {Last day} one {# day left} other {# days left}}",
+    "openOrg": "Open {name}"
   },
   "auth": {
     "signIn": "Sign in",
@@ -209,8 +208,6 @@
     "totpHint": "Enter the 6-digit code from your authenticator app.",
     "code": "Code",
     "continue": "Continue",
-    "acceptInvite": "Accept invitation",
-    "setPassword": "Choose a password (new accounts only)",
     "stepUpTitle": "Confirm it is you",
     "stepUpHint": "This action is sensitive. Enter your password again to continue; you will not be asked again for five minutes.",
     "stepUpSubmit": "Confirm",
@@ -250,7 +247,19 @@
       "codeInvalid": "That code didn't work. Enter the current 6-digit code from your app.",
       "invitationInvalid": "This invitation is invalid or has expired. Ask the person who invited you for a new one.",
       "sessionExpired": "Your session has ended. Sign in again."
-    }
+    },
+    "joinTitle": "Join {org}",
+    "joinBy": "<b>{name}</b> invites you to the team of <b>{org}</b>.",
+    "joinByNobody": "You are invited to the team of <b>{org}</b>.",
+    "joinRole": "Your role",
+    "joinEmail": "You sign in as",
+    "joinKnown": "This address has an account already, so there is nothing to fill in.",
+    "joinSubmit": "Join the team",
+    "joinPassword": "Choose a password",
+    "joinPasswordOptional": "Password, if you want one",
+    "joinPasswordOptionalHint": "At least 12 characters. Without one, you sign in with a link we email you.",
+    "joinOverTitle": "This invitation can't be used any more",
+    "joinOver": "It was used already, replaced by a newer one, or is more than a week old. Ask the person who invited you to send it again."
   },
   "dashboard": {
     "welcome": "Welcome, {name}",
@@ -425,22 +434,16 @@
     "title": "Team & roles",
     "invite": "Invite a colleague",
     "email": "Email",
-    "inviting": "Sending invitation…",
     "role": "Role",
     "pending": "Pending invitations",
     "revoke": "Remove",
     "removeLabel": "Remove {name} from the team",
     "removeTitle": "Remove {name} from the team?",
-    "removeBody": "{name} is signed out and can no longer open this organization. Invite them again to give access back.",
+    "removeBody": "From now on {name} can no longer open this organization. Cleans, repairs and conversations given to them go back to nobody. You can invite them again.",
     "removeConfirm": "Remove from team",
     "removeCancel": "Keep in team",
     "removing": "Removing…",
-    "sent": "Invitation sent to {email}",
-    "empty": "Only you so far. Invite a colleague.",
-    "emptyHint": "Give each person the role that matches their work: cleaners see only their own tasks, owners only their own properties.",
-    "colName": "Name",
-    "colEmail": "Email",
-    "colActions": "Actions",
+    "sent": "The invitation is on its way to {email}. It can be used for a week.",
     "roles": {
       "org_owner": "Organization owner",
       "org_admin": "Admin",
@@ -460,13 +463,61 @@
     },
     "errors": {
       "email": "Enter an email address, like name@example.com.",
-      "role": "Choose a role for this person.",
+      "role": "The role was not changed. Reload the page and try again.",
       "invite": "The invitation was not sent. Check the address and try again.",
       "notFound": "This person is no longer on the team. Reload the page.",
       "lastOwner": "An organization needs at least one owner. Make someone else an owner first.",
       "selfLockout": "You cannot remove your own last access. Ask another admin to do it.",
-      "remove": "This person could not be removed. Try again."
-    }
+      "remove": "This person could not be removed. Try again.",
+      "already": "{name} has this role already.",
+      "mayNot": "This role can do more than yours, so somebody with more rights has to give it.",
+      "ownRole": "Nobody changes their own role. Ask another admin.",
+      "gone": "This invitation was already used or taken back. Reload the page.",
+      "pick": "Choose a role for this person."
+    },
+    "intro": "Everybody who can sign in, and what they can open. A role is enough: nobody sees more than their work needs.",
+    "people": "People",
+    "you": "You",
+    "language": "Language of the invitation",
+    "send": "Send the invitation",
+    "ownersHint": "Somebody whose places you manage gets their own page, with their bookings and statements: invite them under <link>Owners</link>.",
+    "ownerLogins": "{count, plural, one {# owner signs in to see their own places. You find them under <link>Owners</link>.} other {# owners sign in to see their own places. You find them under <link>Owners</link>.}}",
+    "roleOf": "Role of {name}",
+    "changeTitle": "Give {name} the role {role}?",
+    "changeConfirm": "Change the role",
+    "changing": "Changing…",
+    "workBack": "Cleans, repairs and conversations that this role cannot do go back to nobody, so you can give them to somebody else.",
+    "changed": "{name}: {role}",
+    "removed": "{name} can no longer open this organization.",
+    "left": {
+      "cleans": "{count, plural, one {# clean} other {# cleans}}",
+      "repairs": "{count, plural, one {# repair} other {# repairs}}",
+      "conversations": "{count, plural, one {# conversation} other {# conversations}}",
+      "now": "With nobody now: {work}.",
+      "open": "Open the cleans"
+    },
+    "until": "Can be used until {date}",
+    "over": "Ran out on {date}",
+    "again": "Send again",
+    "againLabel": "Send {email} the invitation again",
+    "withdraw": "Take back",
+    "withdrawLabel": "Take back the invitation to {email}",
+    "withdrawn": "The invitation to {email} no longer works.",
+    "about": {
+      "org_owner": "Everything, with the billing and the closing of the account.",
+      "org_admin": "Everything but the billing. Cannot make anybody an organization owner.",
+      "portfolio_manager": "Runs the places: prices, channels, guests, cleaning, owners and their statements. Sends no payouts and refunds no cards.",
+      "property_manager": "Runs the places: prices, channels, guests, refunds and cleaning. Approves no statements and sends no payouts.",
+      "revenue_manager": "Prices, minimum stays and open nights, with the reports. Sees bookings without the guests' contact details.",
+      "reservations_agent": "Bookings, guest messages and check-in. Changes no prices and no channels.",
+      "ops_coordinator": "Cleaning, repairs, blocked nights and check-in. No prices, no guest messages.",
+      "cleaner": "Only the cleans and repairs given to them, on their phone.",
+      "maintenance_tech": "Only the repairs given to them, on their phone.",
+      "guest_relations": "Guest messages, templates and reviews. No prices and no payments.",
+      "finance": "Payments, invoices, owner statements, payouts and reports. Changes no bookings and no prices.",
+      "viewer": "Reads the calendar, the places and the reports. Sees no guests and changes nothing."
+    },
+    "keepRole": "Keep the role"
   },
   "org": {
     "title": "Organization",
@@ -1965,7 +2016,8 @@
         "lead": "Guests who booked on Airbnb or Booking.com and said yes to news can get one email after check-out with a direct-booking offer. Set it up in Automation; this page only shows who it would reach.",
         "open": "Open Automation",
         "audience": "{n, plural, =0 {Nobody to reach yet} one {# guest it would reach} other {# guests it would reach}}"
-      }
+      },
+      "direct": "Direct"
     },
     "pay": {
       "title": "Payments",
@@ -2157,7 +2209,6 @@
     "crewsTitle": "Crews & checklists",
     "crewsLead": "Who cleans, and what they tick off. Each crew's members can be assigned turnovers; each checklist applies to one kind of clean.",
     "maintenance": "Maintenance",
-    "maintenanceLead": "Problems reported by guests, cleaners and the team. Block the unit while it is fixed, record the cost, rebill the owner.",
     "cleanerApp": "Cleaner app",
     "escalation": "{place}: a guest arrives today and nobody is cleaning it. {minutes, plural, =0 {The time for it has passed} one {# minute left} other {# minutes left}}, and the {level} has been told.",
     "escalationLevel": {
@@ -2235,28 +2286,18 @@
     "checklistItemsLabel": "Items, one per line",
     "checklistItemsHint": "End a line with * when the cleaner must add a photo.",
     "checklistDefault": "Beds made*\nBathroom cleaned*\nBins emptied\nKeys in lockbox",
-    "reportIssue": "Report issue",
-    "severityLabel": "How urgent",
     "severity": {
       "low": "Low",
       "normal": "Normal",
       "high": "High",
       "urgent": "Urgent"
     },
-    "category": "Category",
-    "categoryDefault": "General",
-    "blockAvailability": "Take the unit off sale while it is fixed",
-    "blockDays": "Nights off sale",
     "description": "What is wrong?",
     "sending": "Sending…",
-    "noIssuesHint": "Report one above, or cleaners report them from their phone.",
-    "wholeProperty": "whole property",
-    "blocksAvailability": "off sale",
     "costIs": "cost {amount}",
     "vendor": "Vendor",
     "cost": "Cost",
     "costIn": "Cost in {currency}",
-    "rebillOwner": "Rebill to owner",
     "frontDesk": "Front desk",
     "property": "Property",
     "day": "Day",
@@ -2275,12 +2316,12 @@
     "noTurnovers": "No turnovers this day.",
     "board": {
       "title": "Operations",
-      "lead": "Turnovers, inspections and issues, assigned to the people who do them.",
+      "lead": "Turnovers, inspections and repairs, assigned to the people who do them.",
       "week": "Turnovers this week",
       "weekUnassigned": "{n} unassigned",
       "allAssigned": "all assigned",
-      "issuesOpen": "Issues open",
-      "noIssues": "No issues reported.",
+      "issuesOpen": "Repairs open",
+      "noIssues": "Nothing to repair.",
       "inspections": "Inspections",
       "allPassed": "all passed",
       "toDo": "{n} to do",
@@ -2315,8 +2356,7 @@
         "inspection": "Inspection",
         "linen": "Linen change"
       },
-      "issuesTitle": "Issues",
-      "reportIssue": "+ Report an issue",
+      "issuesTitle": "Repairs",
       "col": {
         "day": "Day",
         "task": "Property",
@@ -2335,9 +2375,9 @@
         "open": "Open",
         "assigned": "Assigned",
         "in_progress": "In progress",
-        "closed": "Resolved"
+        "closed": "Repaired"
       },
-      "tabIssues": "Issues",
+      "tabIssues": "Repairs",
       "tabTeam": "Crews & checklists",
       "restock": "Restock: {items}",
       "nobodyYet": "Nobody yet",
@@ -2345,7 +2385,8 @@
       "given": "{place}, {day}: {who}.",
       "tooLate": "This clean has already begun, or somebody changed it a moment ago. You now see how it stands.",
       "way": "about {n} min on the way",
-      "tooFull": "{n, plural, one {Too much for one day: # clean would be ready too late.} other {Too much for one day: # cleans would be ready too late.}}"
+      "tooFull": "{n, plural, one {Too much for one day: # clean would be ready too late.} other {Too much for one day: # cleans would be ready too late.}}",
+      "allRepairs": "All repairs"
     },
     "errors": {
       "unit": "Choose a unit from the list, then try again.",
@@ -2398,9 +2439,7 @@
     "issueLabel": "What is wrong?",
     "issueHint": "Add photos to the checklist items above; the office sees them with this report.",
     "sendIssue": "Send problem",
-    "sendingIssue": "Sending…",
     "issueSent": "Problem sent to the office.",
-    "issueFailed": "The problem was not sent. Check the signal and try again.",
     "markClean": "Mark clean",
     "markCleanLeft": "Mark clean · {left} of {total} left",
     "restockList": "Restock: {items}",
@@ -2424,7 +2463,41 @@
       "notYours": "This task is assigned to someone else now.",
       "checklist": "Still to do: {items}."
     },
-    "way": "about {n} min from the place before"
+    "way": "about {n} min from the place before",
+    "dayBefore": "The day before",
+    "dayAfter": "The day after",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "backToToday": "Back to today",
+    "loading": "Loading your day…",
+    "notLoaded": "No signal, and this day is not on the phone yet. It appears as soon as you are back online.",
+    "cleans": "Cleans",
+    "repairs": "Repairs",
+    "noRepairs": "No repairs for you right now.",
+    "signedOut": "Your sign-in has ended. What you did is safe on this phone.",
+    "signIn": "Sign in to send it",
+    "issueKept": "Kept on this phone. The office gets it when the signal is back.",
+    "repair": {
+      "state": {
+        "open": "New",
+        "assigned": "Given to you",
+        "in_progress": "In progress",
+        "closed": "Repaired"
+      },
+      "askRoom": "Ask the office which room it is, and whether guests are there.",
+      "reported": "reported {ago} ago",
+      "start": "I'm on it",
+      "fixed": "It is repaired",
+      "outcome": "What did you do?",
+      "cost": "What did it cost? ({currency})",
+      "costHint": "Parts or your bill. Leave it empty if there is nothing to pay.",
+      "costBad": "Write an amount, such as {example}.",
+      "send": "Done, tell the office",
+      "notYet": "Not yet"
+    },
+    "nextArrivesOn": "next guest arrives {day}, {time}",
+    "nextNobody": "nobody booked after",
+    "from": "from {time}"
   },
   "inbox": {
     "title": "Inbox",
@@ -3037,7 +3110,15 @@
     "noPrevious": "This is the first statement for this agreement.",
     "compareWith": "Every total, next to {period}",
     "allTotals": "Every total",
-    "flags": "{n, plural, one {# flag} other {# flags}}"
+    "flags": "{n, plural, one {# flag} other {# flags}}",
+    "payoutReasons": {
+      "never_sent": "This transfer was never sent, so nothing was paid. Pay it again from the statement, or record the transfer you made.",
+      "no_destination": "There are no bank details for this owner. Add them on the owner's page, then pay again.",
+      "account_closed": "The owner's bank account is closed. Add another one on their page, then pay again.",
+      "reversed": "The transfer came back, so nothing was paid.",
+      "balance_insufficient": "There is not enough money in your payment account yet.",
+      "other": "The payment provider refused it ({code})."
+    }
   },
   "owner": {
     "loginTitle": "Owner sign-in",
@@ -3060,7 +3141,8 @@
       "portal": "Owner",
       "portalLong": "Owner portal",
       "poweredBy": "Powered by",
-      "skip": "Skip to content"
+      "skip": "Skip to content",
+      "openOrg": "Open {name}"
     },
     "welcome": "Hello, {name}",
     "thisMonth": "This month",
@@ -4730,7 +4812,15 @@
       "confirm": "Confirm",
       "cancel": "Not now",
       "failed": "That did not work. Try again."
-    }
+    },
+    "backToPlaces": "Back to my places",
+    "backToDay": "Back to my day",
+    "toBilling": "Go to billing",
+    "toSettings": "Go to settings",
+    "noAccessTitle": "There is nothing here for you any more",
+    "noAccessBody": "Your access to this organization has ended. If that is a mistake, ask the person who runs it to invite you again.",
+    "signOut": "Sign out",
+    "openOrg": "Open {name}"
   },
   "smartPricing": {
     "title": "Smart pricing",
@@ -6428,6 +6518,87 @@
       "keep": "{rooms, plural, one {# room for direct guests only} other {# rooms for direct guests only}}",
       "keepToday": "{rooms, plural, one {# room for direct guests only} other {# rooms for direct guests only}}, until the day itself",
       "keepUntil": "{rooms, plural, one {# room for direct guests only} other {# rooms for direct guests only}}, {days, plural, one {until # day before} other {until # days before}}"
+    }
+  },
+  "repairs": {
+    "title": "Repairs",
+    "lead": "What guests, cleaners and the team report: who repairs it, what it costs, and whether the owner pays.",
+    "report": "Report a problem",
+    "toFix": "To repair",
+    "nothing": "Nothing to repair",
+    "nothingHint": "What a cleaner reports from their phone, or a guest writes to you about, lands here.",
+    "lately": "Repaired in the last 30 days",
+    "stillOff": "Repaired, but still off sale",
+    "offUntil": "off sale until {day}",
+    "putBack": "Put back on sale",
+    "putBackLabel": "Put {place} back on sale",
+    "putBackDone": "{place} is for sale again from tonight.",
+    "putBackGone": "These nights are for sale already.",
+    "open": "Open: {what}, {place}",
+    "who": "Who repairs it: {what}, {place}",
+    "given": "{place}: {who} has this repair now.",
+    "takenBack": "{place}: nobody has this repair now.",
+    "tooLate": "This repair is finished already. You now see how it stands.",
+    "vendor": "Outside company",
+    "vendorHint": "Plumber, electrician, appliance service…",
+    "outcome": "What was done",
+    "cost": "What it cost",
+    "costIn": "What it cost, in {currency}",
+    "costBad": "Write an amount, such as {example}, or leave it empty.",
+    "charge": "The owner pays for it",
+    "chargeHint": "Once it is repaired, the amount waits with the owner expenses until somebody approves it, then goes on the owner's next statement.",
+    "yours": "Under the owner's agreement, repairs here are on you.",
+    "expense": {
+      "submitted": "The owner pays: waiting for approval",
+      "approved": "The owner pays: approved for the next statement",
+      "billed": "The owner pays: on their statement",
+      "rejected": "Refused as an owner expense. Another amount asks again."
+    },
+    "settledHint": "The amount can no longer be changed here: it is approved, or on a statement.",
+    "openExpenses": "Open the owner expenses",
+    "openThread": "Open the conversation",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "fixed": "Mark as repaired",
+    "fixedDone": "{place}: repaired.",
+    "fixedOnSale": "{place}: repaired, and for sale again from tonight.",
+    "reopen": "Not repaired after all",
+    "reopened": "{place}: open again.",
+    "backOnSale": "Put the room back on sale from tonight",
+    "backOnSaleHint": "It is off sale until {day}.",
+    "where": "Where",
+    "room": "Room",
+    "whole": "The whole place",
+    "what": "What is wrong?",
+    "whatMissing": "Say what is wrong.",
+    "urgency": "How urgent",
+    "give": "Who repairs it",
+    "offSale": "Keep the room free of guests while it is repaired",
+    "offSaleHint": "These nights come off every channel.",
+    "offSaleRoom": "Choose the room to take it off sale.",
+    "from": "First night",
+    "lastNight": "Last night",
+    "lastNightEarly": "The last night comes on or after the first.",
+    "reported": "{place}: reported.",
+    "cancel": "Cancel",
+    "close": "Close",
+    "errors": {
+      "gone": "This repair no longer exists. Reload the page.",
+      "settled": "This cost is approved as an owner expense, or on a statement already, so it stays as it is. Everything else can still be saved.",
+      "person": "This person cannot be given a repair any more. Choose somebody else.",
+      "notYours": "This repair is with somebody else now.",
+      "taken": "{guest} has {room} on one of these nights. Move them to another room first, or report the problem without taking the room off sale.",
+      "failed": "That did not go through. Try again."
+    },
+    "there": {
+      "until": "Guests are there until {day}, {time}",
+      "after": "The next ones come {day}, {time}",
+      "empty": "Empty now. The next guests come {day}, {time}",
+      "emptyLong": "Empty now, and no guests are booked.",
+      "shortUntil": "guests until {day}, {time}",
+      "shortEmpty": "empty until {day}, {time}",
+      "shortFree": "empty, nobody booked"
     }
   }
 }

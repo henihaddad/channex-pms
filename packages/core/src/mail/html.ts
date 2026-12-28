@@ -1,5 +1,5 @@
 import { inkOn, readableOnWhite } from "./colour.js";
-import type { Letter, LetterDay, LetterFact, LetterNote } from "./types.js";
+import type { Letter, LetterDay, LetterFact, LetterItem, LetterNote } from "./types.js";
 
 /**
  * A letter as HTML that mailboxes show the same: tables for the layout, styles on the elements,
@@ -78,6 +78,21 @@ function factRow(f: LetterFact, start: "left" | "right", first: boolean): string
 </tr>`;
 }
 
+function itemRow(i: LetterItem, start: "left" | "right", first: boolean): string {
+  const line = first ? "" : `border-top:1px solid ${LINE};`;
+  const href = webAddress(i.url);
+  const title = href
+    ? `<a class="ink" href="${escapeHtml(href)}" style="color:${INK};text-decoration:underline">${words(i.title)}</a>`
+    : words(i.title);
+  const text = i.text
+    ? `<div class="muted" style="padding-top:2px;font-size:15px;line-height:1.5;color:${MUTED}" dir="auto">${words(i.text)}</div>`
+    : "";
+  return `<tr><td class="line" align="${start}" style="${line}padding:13px 0;text-align:${start}">
+<div class="ink" style="font-size:16px;line-height:1.4;font-weight:700;color:${INK}">${title}</div>
+${text}
+</td></tr>`;
+}
+
 function note(n: LetterNote): string {
   const href = webAddress(n.link?.url);
   const link =
@@ -108,6 +123,10 @@ export function letterHtml(l: Letter): string {
   if (l.facts?.length)
     blocks.push(
       `<table role="presentation" class="line" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 12px;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${l.facts.map((f, i) => factRow(f, start, i === 0)).join("")}</table>`,
+    );
+  if (l.items?.length)
+    blocks.push(
+      `<table role="presentation" class="line" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 12px;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${l.items.map((x, i) => itemRow(x, start, i === 0)).join("")}</table>`,
     );
   if (l.button && href)
     blocks.push(

@@ -2,10 +2,19 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { FakeClock, Id, LocalDate, type DomainEvent } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
-import { enqueueOutbox, schema, sql, withoutTenant, withTenant, type DbHandle } from "@pms/db";
-import { runOtbSnapshots, type SnapshotSource } from "@pms/jobs";
-import { routeEvent, startOutboxPublisher } from "./jobs/outbox-publisher.js";
-import { verifyAllAuditChains } from "@pms/jobs";
+import {
+  drainOutbox,
+  enqueueOutbox,
+  rawRows,
+  schema,
+  sql,
+  withoutTenant,
+  withTenant,
+  type DbHandle,
+  type OutboxPublisher,
+} from "@pms/db";
+import { runOtbSnapshots, verifyAllAuditChains, type SnapshotSource } from "@pms/jobs";
+import { startOutboxPublisher } from "./jobs/outbox-publisher.js";
 
 let handle: DbHandle;
 const ORG = Id.next();
@@ -67,13 +76,7 @@ describe("otb snapshot job", () => {
 });
 
 describe("outbox publisher", () => {
-  it("routes by event type and drains through the publisher", async () => {
-    expect(routeEvent("ari.changed").queue).toBe("ari.push");
-    expect(routeEvent("booking.revision_applied").queue).toBe("booking.process");
-    expect(routeEvent("whatever").queue).toBe("system");
-    // money on its way out is tried again when the processor cannot be reached
-    expect(routeEvent("payment.refund")).toEqual({ queue: "system", priority: 3, attempts: 8 });
-    expect(routeEvent("payout.execute").attempts).toBe(8);
+  it("drains through the publisher", async () => {
     const ev: Omit<DomainEvent, "id"> = {
       orgId: ORG,
       type: "ari.changed",
@@ -107,6 +110,48 @@ describe("outbox publisher", () => {
       sql`select count(*)::int as n from outbox_event where published_at is null`,
     );
     expect((Array.isArray(pending) ? pending : pending.rows)[0]).toMatchObject({ n: 0 });
+  });
+});
+
+describe("an event the queue will not take", () => {
+  it("is reported, stays in the outbox and holds nobody up", async () => {
+    const event = (n: number, type = "ari.changed"): Omit<DomainEvent, "id"> => ({
+      orgId: ORG,
+      type,
+      aggregate: { kind: "property", id: PROP },
+      payload: {},
+      dedupeKey: `${type}:${String(n)}`,
+      occurredAt: new Date(Date.UTC(2026, 8, 2, 8, 0, n)).toISOString(),
+    });
+    await withTenant(handle.db, { orgId: ORG, actor: { type: "system", id: "t" } }, async (tx) => {
+      // more of them than one batch, and all older than the good one
+      for (let i = 0; i < 5; i++) await enqueueOutbox(tx, event(i, "bad.event"));
+      await enqueueOutbox(tx, event(50));
+    });
+    const got: string[] = [];
+    const refused: Array<[string, number]> = [];
+    const publisher: OutboxPublisher = {
+      publish: async (e) => {
+        if (e.type === "bad.event") throw new Error("no");
+        got.push(e.dedupeKey);
+      },
+      refused: (e, _error, tries) => {
+        refused.push([e.dedupeKey, tries]);
+      },
+    };
+    await drainOutbox(handle.db, publisher, 5);
+    expect(got).toEqual([]);
+    expect(refused).toHaveLength(5);
+    expect(await drainOutbox(handle.db, publisher, 5)).toBe(1);
+    expect(got).toEqual(["ari.changed:50"]);
+    expect(Math.max(...refused.map(([, tries]) => tries))).toBe(2);
+    const [left] = await withoutTenant(handle.db, (tx) =>
+      rawRows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from outbox_event where published_at is null`,
+      ),
+    );
+    expect(left!.n).toBe(5);
   });
 });
 

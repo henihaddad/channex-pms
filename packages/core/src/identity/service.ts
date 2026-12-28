@@ -59,6 +59,16 @@ export interface SignUpInput {
   deviceFingerprint: string;
 }
 
+/** What an invitation says around its link, in the language of whoever gets it. */
+export interface InvitationLetter {
+  locale: string;
+  orgName: string;
+  /** The name of the role, already in that language. */
+  role?: string;
+  /** Who asks. */
+  by?: string;
+}
+
 export type LoginResult =
   | { kind: "session"; tokens: IssuedTokens; user: User }
   | { kind: "totp_required"; challengeToken: string; userId: Id };
@@ -168,24 +178,31 @@ export class IdentityService {
       lockedUntil: null,
       lastLoginAt: this.now(),
     });
-    if (user.totpEnabled) {
-      const challengeToken = this.deps.crypto.randomToken(32);
-      await this.deps.repo.createMagicLink({
-        id: Id.next(),
-        email: user.email,
-        purpose: "login",
-        tokenHash: this.deps.crypto.sha256Hex(challengeToken),
-        payload: { userId: user.id, stage: "totp", deviceFingerprint },
-        expiresAt: this.plus({ minutes: 5 }),
-        usedAt: null,
-      });
-      return ok({ kind: "totp_required", challengeToken, userId: user.id });
-    }
-    return ok({
-      kind: "session",
-      tokens: await this.issueSession(user.id, deviceFingerprint),
-      user,
+    return ok(await this.enter(user, deviceFingerprint));
+  }
+
+  /**
+   * Past the password, or a link that stands in for it: signed in, or asked for the second factor
+   * by somebody who set one up. Nothing gets around that one (spec 02 §2.6).
+   */
+  private async enter(user: User, deviceFingerprint: string): Promise<LoginResult> {
+    if (!user.totpEnabled)
+      return {
+        kind: "session",
+        tokens: await this.issueSession(user.id, deviceFingerprint),
+        user,
+      };
+    const challengeToken = this.deps.crypto.randomToken(32);
+    await this.deps.repo.createMagicLink({
+      id: Id.next(),
+      email: user.email,
+      purpose: "login",
+      tokenHash: this.deps.crypto.sha256Hex(challengeToken),
+      payload: { userId: user.id, stage: "totp", deviceFingerprint },
+      expiresAt: this.plus({ minutes: 5 }),
+      usedAt: null,
     });
+    return { kind: "totp_required", challengeToken, userId: user.id };
   }
 
   async completeTotpLogin(
@@ -318,56 +335,112 @@ export class IdentityService {
     );
   }
 
+  /**
+   * Ask somebody to the team. A second invitation for the same work takes the place of the first,
+   * so one person never holds two links for it.
+   */
   async invite(input: {
     orgId: Id;
     email: string;
     grant: Invitation["intendedGrant"];
     invitedBy: Id;
-    locale: string;
-    orgName: string;
+    letter: InvitationLetter;
   }): Promise<Result<{ invitation: Invitation; token: string }>> {
+    const email = normaliseEmail(input.email);
+    const known = await this.deps.repo.findUserByEmail(email);
+    if (known && (await this.heldBy(known.id, input.orgId, input.grant)))
+      return err(
+        new DomainError("identity.already_member", "This person has this access already", {
+          name: known.name,
+        }),
+      );
+    for (const old of await this.deps.repo.openInvitations(input.orgId))
+      if (old.email === email && sameAccess(old.intendedGrant, input.grant))
+        await this.deps.repo.withdrawInvitation(old.id);
     const token = this.deps.crypto.randomToken(32);
     const invitation: Invitation = {
       id: Id.next(),
       orgId: input.orgId,
-      email: normaliseEmail(input.email),
+      email,
       intendedGrant: input.grant,
       tokenHash: this.deps.crypto.sha256Hex(token),
+      locale: input.letter.locale,
       expiresAt: this.plus({ days: this.cfg.invitationTtlDays }),
       acceptedAt: null,
       createdBy: input.invitedBy,
     };
     await this.deps.repo.createInvitation(invitation);
-    await this.deps.mailer.send({
-      to: invitation.email,
-      template: "invitation",
-      locale: input.locale,
-      params: {
-        org: input.orgName,
-        token,
-        orgId: input.orgId,
-        until: invitation.expiresAt.slice(0, 10),
-      },
-    });
+    await this.sendInvitation(invitation, token, input.letter);
     return ok({ invitation, token });
   }
 
-  /** Accept as an existing or new user; the intended grant is created for the accepting user. */
-  async acceptInvitation(
+  /** The same invitation again, with a new link for another week; the link sent before stops working. */
+  async inviteAgain(
+    invitation: Invitation,
+    invitedBy: Id,
+    letter: InvitationLetter,
+  ): Promise<{ token: string }> {
+    const token = this.deps.crypto.randomToken(32);
+    const link = {
+      tokenHash: this.deps.crypto.sha256Hex(token),
+      expiresAt: this.plus({ days: this.cfg.invitationTtlDays }),
+      createdBy: invitedBy,
+    };
+    await this.deps.repo.renewInvitation(invitation.id, link);
+    await this.sendInvitation({ ...invitation, ...link }, token, letter);
+    return { token };
+  }
+
+  private async sendInvitation(
+    invitation: Invitation,
     token: string,
-    acceptor: { name: string; password?: string; deviceFingerprint: string },
-  ): Promise<Result<{ user: User; grant: GrantRecord; tokens: IssuedTokens }>> {
+    letter: InvitationLetter,
+  ): Promise<void> {
+    await this.deps.mailer.send({
+      to: invitation.email,
+      template: "invitation",
+      locale: letter.locale,
+      params: {
+        org: letter.orgName,
+        token,
+        orgId: invitation.orgId,
+        until: invitation.expiresAt.slice(0, 10),
+        ...(letter.role ? { role: letter.role } : {}),
+        ...(letter.by ? { by: letter.by } : {}),
+      },
+    });
+  }
+
+  /** What a link leads to, for whoever holds it: null once it was used, replaced, withdrawn or ran out. */
+  async invitationFor(
+    token: string,
+  ): Promise<{ invitation: Invitation; user: User | null } | null> {
     const invitation = await this.deps.repo.findInvitationByTokenHash(
       this.deps.crypto.sha256Hex(token),
     );
-    if (!invitation || invitation.acceptedAt || invitation.expiresAt <= this.now()) {
+    if (!invitation || invitation.acceptedAt || invitation.expiresAt <= this.now()) return null;
+    return { invitation, user: await this.deps.repo.findUserByEmail(invitation.email) };
+  }
+
+  /**
+   * Accept as somebody new or as the person who has this address already. The link was sent to that
+   * address, so it stands in for the password; like every link it never replaces the second factor.
+   */
+  async acceptInvitation(
+    token: string,
+    acceptor: { name: string; password?: string; locale?: string; deviceFingerprint: string },
+  ): Promise<Result<{ user: User; grant: GrantRecord; entry: LoginResult }>> {
+    const found = await this.invitationFor(token);
+    if (!found)
       return err(
         new DomainError("identity.invitation_invalid", "Invitation is invalid or expired"),
       );
-    }
-    let user = await this.deps.repo.findUserByEmail(invitation.email);
+    const { invitation } = found;
+    let user = found.user;
     if (!user) {
-      if (!acceptor.password || acceptor.password.length < MIN_PASSWORD) {
+      const password = acceptor.password ?? "";
+      const byLink = password === "" && signsInByLink(invitation.intendedGrant.roleKey);
+      if (!byLink && password.length < MIN_PASSWORD) {
         return err(
           new DomainError(
             "identity.weak_password",
@@ -375,12 +448,14 @@ export class IdentityService {
           ),
         );
       }
+      if (!acceptor.name.trim())
+        return err(new DomainError("identity.name_required", "A name is required"));
       user = {
         id: Id.next(),
         email: invitation.email,
-        name: acceptor.name,
-        locale: "en",
-        passwordHash: await this.deps.hasher.hash(acceptor.password),
+        name: acceptor.name.trim(),
+        locale: acceptor.locale ?? "en",
+        passwordHash: byLink ? null : await this.deps.hasher.hash(password),
         totpSecretSealed: null,
         totpEnabled: false,
         failedLoginCount: 0,
@@ -389,7 +464,7 @@ export class IdentityService {
       };
       await this.deps.repo.createUser(user);
     }
-    const grant: GrantRecord = {
+    const wanted: GrantRecord = {
       id: Id.next(),
       orgId: invitation.orgId,
       subjectType: "user",
@@ -397,28 +472,71 @@ export class IdentityService {
       ...invitation.intendedGrant,
       createdBy: invitation.createdBy,
     };
-    await this.deps.repo.createGrant(grant);
+    const held = await this.heldBy(user.id, invitation.orgId, invitation.intendedGrant);
+    if (!held) await this.deps.repo.createGrant(wanted);
     await this.deps.repo.markInvitationAccepted(invitation.id, this.now());
     return ok({
       user,
-      grant,
-      tokens: await this.issueSession(user.id, acceptor.deviceFingerprint),
+      grant: held ?? wanted,
+      entry: await this.enter(user, acceptor.deviceFingerprint),
     });
+  }
+
+  /** The grant somebody already has for this very access, if any. */
+  private async heldBy(
+    userId: Id,
+    orgId: Id,
+    access: Invitation["intendedGrant"],
+  ): Promise<GrantRecord | null> {
+    const mine = await this.deps.repo.listGrantsForSubject("user", userId);
+    return (
+      mine.find(
+        (g) =>
+          g.orgId === orgId &&
+          sameAccess(g, access) &&
+          (g.expiresAt === null || g.expiresAt > this.now()),
+      ) ?? null
+    );
+  }
+
+  /**
+   * Another role for somebody on the team: the old access ends and a new one starts, so the record
+   * keeps who could do what and when. Nobody changes their own (RBAC-5), and an organization keeps
+   * an owner (RBAC-4).
+   */
+  async changeRole(
+    grant: GrantRecord,
+    roleKey: string,
+    actorUserId: Id,
+  ): Promise<Result<GrantRecord>> {
+    if (grant.subjectType === "user" && grant.subjectId === actorUserId)
+      return err(new DomainError("identity.own_role", "Nobody changes their own role (RBAC-5)"));
+    if (grant.roleKey === roleKey) return ok(grant);
+    if (await this.lastOwner(grant)) return err(lastOwnerError());
+    const next: GrantRecord = {
+      ...grant,
+      id: Id.next(),
+      roleKey,
+      customRoleId: null,
+      overrides: null,
+      createdBy: actorUserId,
+    };
+    const held = await this.heldBy(grant.subjectId, grant.orgId, next);
+    await this.deps.repo.revokeGrant(grant.id, this.now());
+    if (!held) await this.deps.repo.createGrant(next);
+    return ok(held ?? next);
+  }
+
+  private async lastOwner(grant: GrantRecord): Promise<boolean> {
+    return (
+      grant.roleKey === "org_owner" &&
+      (await this.deps.repo.countActiveOrgOwners(grant.orgId, grant.id)) === 0
+    );
   }
 
   /** RBAC-4 and RBAC-5: an organization keeps at least one org_owner; nobody removes their own last grant. */
   async revokeGrant(grant: GrantRecord, actorUserId: Id): Promise<Result<void>> {
-    if (
-      grant.roleKey === "org_owner" &&
-      (await this.deps.repo.countActiveOrgOwners(grant.orgId, grant.id)) === 0
-    ) {
-      return err(
-        new DomainError(
-          "identity.last_org_owner",
-          "An organization must keep at least one owner (RBAC-4)",
-        ),
-      );
-    }
+    if (await this.lastOwner(grant)) return err(lastOwnerError());
     if (grant.subjectType === "user" && grant.subjectId === actorUserId) {
       const others = (await this.deps.repo.listGrantsForSubject("user", actorUserId)).filter(
         (g) => g.id !== grant.id && g.orgId === grant.orgId,
@@ -506,19 +624,8 @@ export class IdentityService {
       return err(invalid);
     const user = await this.deps.repo.findUserById(link.payload.userId as Id);
     if (!user) return err(invalid);
-    if (link.purpose === "login" && user.totpEnabled) {
-      const challengeToken = this.deps.crypto.randomToken(32);
-      await this.deps.repo.createMagicLink({
-        id: Id.next(),
-        email: user.email,
-        purpose: "login",
-        tokenHash: this.deps.crypto.sha256Hex(challengeToken),
-        payload: { userId: user.id, stage: "totp", deviceFingerprint },
-        expiresAt: this.plus({ minutes: 5 }),
-        usedAt: null,
-      });
-      return ok({ kind: "totp_required", challengeToken, userId: user.id, purpose: link.purpose });
-    }
+    if (link.purpose === "login" && user.totpEnabled)
+      return ok({ ...(await this.enter(user, deviceFingerprint)), purpose: link.purpose });
     await this.deps.repo.updateUser(user.id, { lastLoginAt: this.now() });
     return ok({
       kind: "session",
@@ -549,3 +656,20 @@ export class IdentityService {
 export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
 }
+
+/** Those who come rarely, and from a phone, need no password: a link by email opens it (spec 02 §2.6). */
+const BY_LINK: ReadonlySet<string | null> = new Set(["cleaner", "maintenance_tech", "owner"]);
+export const signsInByLink = (roleKey: string | null): boolean => BY_LINK.has(roleKey);
+
+type Access = Pick<GrantRecord, "roleKey" | "customRoleId" | "scopeType" | "scopeId">;
+const sameAccess = (a: Access, b: Access): boolean =>
+  a.roleKey === b.roleKey &&
+  a.customRoleId === b.customRoleId &&
+  a.scopeType === b.scopeType &&
+  a.scopeId === b.scopeId;
+
+const lastOwnerError = () =>
+  new DomainError(
+    "identity.last_org_owner",
+    "An organization must keep at least one owner (RBAC-4)",
+  );

@@ -247,12 +247,21 @@ reservation lists (Arrivals, Departures) rather than on this board.
   taken back. A crew's towns are ticked from the towns the portfolio has; none ticked
   means anywhere. Persona `ops_coordinator` ([02](./02-personas-and-permissions.md)).
 
-## 8.7 The cleaner app
+## 8.7 The phone page of cleaners and technicians
 
-A PWA designed for a phone in a stairwell, in the cleaner's language.
+One page (`/cleaner`) designed for a phone in a stairwell, in the person's language, for `cleaner`
+and `maintenance_tech`: their cleans of the day and the repairs given to them.
 
 - **My day**: an ordered route of tasks (OPS-2) with addresses, access instructions,
-  time windows and the minutes from the place before. One tap to navigate.
+  time windows and the minutes from the place before. One tap to navigate. The day is the places'
+  day, whatever the phone's clock says; a step back or forward leads to the next one. A clean says
+  when the next guest really comes ("next guest arrives 16:00", "… Wed 30 Dec, 16:00") or that
+  nobody is booked after.
+- **My repairs**: what is wrong and since when, how urgent, and whether somebody is in the room
+  ("Guests are there until Thu 31 Dec, 11:00", "Empty until …"), so that nobody knocks at the wrong
+  hour. "I'm on it" and "It is repaired", the latter with what was done and what it cost. Urgent
+  repairs stand above the cleans. A cost typed here goes to the owner where the agreement lets it,
+  and still needs an approval (§8.8).
 - Per task: a header with the place, the window and the next arrival, the manager's note,
   big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
   `restock:<item>`, the item in the words the cleaner saw, and shown on the coordinator's card),
@@ -265,8 +274,12 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
   beyond first name).
 - State flow: `assigned` → `accepted` → `on_site` → `done` → `inspected`
   (inspection optional per org).
-- **OPS-6** Fully offline-tolerant: the day's tasks are cached; state updates,
-  photos and issues queue locally and sync on reconnect with visible pending state.
+- **OPS-6** Fully offline-tolerant: the day's tasks and repairs are cached; every step shows at
+  once, waits on the phone under the person's own name, and goes out when the signal is back, with the
+  number of waiting updates in sight. Ticks survive the phone closing the page. An update that is
+  refused is said so and holds up only later ones of the same task; one that meets a lapsed sign-in
+  is kept and goes out after signing in again. The service worker serves this page only and keeps
+  nothing of the rest of the site.
 - **OPS-7** Completing a changeover task flips unit status and can trigger the
   "your place is ready" guest message automatically.
 - **OPS-8** Photo evidence is timestamped, geotagged (opt-in), stored per task, and
@@ -276,7 +289,10 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 ## 8.8 Maintenance
 
 - Issues from cleaners, guests (via portal), owners (via portal) or staff, with
-  severity, category, photos.
+  severity and photos. The product calls them repairs everywhere.
+- **The repairs page** (`/maintenance`) lists what is to be done, the most urgent first, then what
+  was repaired in the last 30 days. Every line says where, who reported it, since when and who is in
+  the room; who repairs it is chosen on the line, saved at once, with undo.
 - From a conversation (MSG-12): the job carries the thread and the booking, the conversation shows
   its state, and closing it offers the guest a "it is fixed" in their language.
 - Triage on the coordinator's board: assign to `maintenance_tech` or vendor, block
@@ -284,8 +300,17 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 - Blocks are entered as first and last night (the block is stored half-open, ending the morning
   after) on the unit picked, whose property and room type travel with the choice; removing a
   block asks first.
-- Closing an issue with a cost prompts: **rebill to owner?** → creates an
-  `OwnerExpense` with the receipt attached, flowing to the next statement.
+- A room kept off sale for a repair is never blocked over a guest: the page says who is in it. When
+  the repair is done, the nights that are left go back on sale (a tick, on by default), and a repair
+  that is done while its room is still off sale is shown at the top of the page until somebody
+  decides.
+- **A cost follows the owner's agreement.** Where repairs are deducted from the owner, saving a cost
+  asks whether the owner pays and submits an `OwnerExpense`
+  ([17 §17.3](./17-owner-management.md#173-expenses)); it reaches the statement after an approval.
+  Another cost corrects the same expense, no cost or "we pay" withdraws it, and once it was approved
+  or rejected the repair no longer touches it. Where the agreement leaves repairs to the manager, the
+  page says so instead of asking.
+- **OPS-10** A repair's cost, outcome and vendor MUST survive every later change of the repair.
 - Recurring preventive tasks (boiler service, filter change) on a schedule. v1.1.
 
 ## 8.9 Folios, charges and invoices

@@ -43,6 +43,12 @@ export async function withTenant<T>(
   });
 }
 
+/**
+ * The person at work in this transaction, or null when it is the worker, a guest, an owner or an
+ * API key. For columns that say who did something, so that nobody is told of what they did.
+ */
+export const ACTING_USER: SQL = sql`(case when current_setting('app.actor_type', true) = 'user' then current_setting('app.actor_id', true)::uuid end)`;
+
 /** Worker-side variant: same isolation, system actor. */
 export function asSystem<T>(
   db: Db,

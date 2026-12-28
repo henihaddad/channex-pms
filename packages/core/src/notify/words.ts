@@ -1,0 +1,433 @@
+import type { AccountLanguage } from "../mail/types.js";
+import type { NoticeTopic } from "./types.js";
+
+/** One form per plural of a language; Arabic has six. */
+export type Plural = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
+
+/** What notices say, in the languages of the console: on the bell, on a phone and in a mail. */
+export interface NoticeWords {
+  /** A guest nobody can name here. */
+  someone: string;
+  direct: string;
+  nights: Plural;
+  bookingNew: string;
+  bookingsNew: Plural;
+  bookingChanged: { title: string; dates: string; amount: string };
+  bookingCancelled: { title: string; free: string };
+  bookingUnplaced: { title: string; act: string };
+  requestNew: { inquiry: string; request: string; change: string; until: string };
+  requestEnding: { title: string; body: string };
+  message: { title: string; file: string };
+  waiting: { title: string; since: string };
+  review: { hidden: string; hiddenBody: string };
+  paymentIn: string;
+  cardRefused: { title: string; link: string; again: string; last: string };
+  payoutFailed: string;
+  channelStopped: { title: string; off: string; listing: string; refused: string; gone: string };
+  channelEnding: { channel: string; channelBody: string; place: string; placeBody: string };
+  syncRefused: { title: string; body: string };
+  changeoverOpen: { title: string; body: string };
+  placeReady: { title: string; done: string; next: string };
+  problem: { title: string; said: string };
+  repairDone: string;
+  ownerBlocked: { title: string; body: string };
+  ownerDispute: string;
+  cleanGiven: { title: string; sameDay: string };
+  cleansGiven: Plural;
+  cleansFirst: string;
+  cleanChanged: { title: string; body: string };
+  cleanGone: { title: string; unneeded: string; other: string };
+  repairGiven: string;
+  topics: Record<NoticeTopic, string>;
+  /** Several at once: on a phone, and in the subject of a mail. */
+  many: Plural;
+  more: Plural;
+  mail: { title: string; lead: string; open: string; see: string; why: string; choose: string };
+  test: { title: string; body: string };
+}
+
+export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
+  en: {
+    someone: "A guest",
+    direct: "direct",
+    nights: { one: "{n} night", other: "{n} nights" },
+    bookingNew: "New booking: {place}",
+    bookingsNew: { one: "{n} new booking", other: "{n} new bookings" },
+    bookingChanged: {
+      title: "Booking changed: {place}",
+      dates: "{dates} instead of {was}",
+      amount: "{amount} instead of {was}",
+    },
+    bookingCancelled: {
+      title: "Booking cancelled: {place}",
+      free: "These nights are free again.",
+    },
+    bookingUnplaced: {
+      title: "Booking without a room: {place}",
+      act: "Choose its room, or these nights can be sold twice.",
+    },
+    requestNew: {
+      inquiry: "Question before booking: {place}",
+      request: "Booking request: {place}",
+      change: "Wants to change a booking: {place}",
+      until: "Answer by {until}.",
+    },
+    requestEnding: {
+      title: "Answer by {time}: {place}",
+      body: "{guest}, {dates}. After that the request is lost.",
+    },
+    message: { title: "{guest} · {place}", file: "Sent a picture or a file." },
+    waiting: {
+      title: "{guest} is still waiting for an answer",
+      since: "{place}, since {time}",
+    },
+    review: {
+      hidden: "{guest} reviewed {place}",
+      hiddenBody: "You can read it once you have written your own review of the guest.",
+    },
+    paymentIn: "{amount} paid",
+    cardRefused: {
+      title: "Card refused: {amount}",
+      link: "The guest has a link to pay with another card.",
+      again: "We try again tomorrow.",
+      last: "That was the third try. Ask for another card.",
+    },
+    payoutFailed: "The payout to {who} failed",
+    channelStopped: {
+      title: "{place} is not selling on {channel}",
+      off: "The connection was switched off there. Connect it again to take bookings.",
+      listing: "The listing was disconnected. Connect it again to take bookings.",
+      refused:
+        "{channel} refuses our sign-in, so prices and free nights no longer arrive there. Connect it again.",
+      gone: "The connection no longer exists on the channel manager. Connect it again.",
+    },
+    channelEnding: {
+      channel: "{place}: the connection to {channel} ends on {day}",
+      channelBody:
+        "It has been off for weeks and will be deleted. Switch it on if you still sell there.",
+      place: "{place} leaves the channel manager on {day}",
+      placeBody: "No channel is on for it. Connect one, or archive the place.",
+    },
+    syncRefused: {
+      title: "Not up to date on the channels: {place}",
+      body: "Refused changes: {n}. Sync health shows which nights and why.",
+    },
+    changeoverOpen: {
+      title: "Nobody to clean {place}",
+      body: "{day}: one guest leaves, the next comes at {time}.",
+    },
+    placeReady: {
+      title: "{place} is ready",
+      done: "{who} finished at {time}",
+      next: "next guest {day}, {time}",
+    },
+    problem: { title: "Problem: {place}", said: "{who}: {words}" },
+    repairDone: "Repaired: {place}",
+    ownerBlocked: {
+      title: "{who} blocked nights: {place}",
+      body: "{dates}. They are off sale.",
+    },
+    ownerDispute: "{who} questions a statement",
+    cleanGiven: { title: "New clean: {place}", sameDay: "The next guest comes the same day." },
+    cleansGiven: { one: "{n} new clean", other: "{n} new cleans" },
+    cleansFirst: "First: {place}, {when}",
+    cleanChanged: { title: "Clean changed: {place}", body: "Now {now}. It was {was}." },
+    cleanGone: {
+      title: "No longer yours: {place}",
+      unneeded: "{when}. This clean is not needed any more.",
+      other: "{when}. Somebody else does this clean.",
+    },
+    repairGiven: "Repair for you: {place}",
+    topics: {
+      bookings: "Bookings",
+      requests: "Requests",
+      messages: "Messages",
+      reviews: "Reviews",
+      money: "Money",
+      channels: "Channels",
+      cleaning: "Cleaning",
+      ready: "Places ready",
+      problems: "Problems",
+      owners: "Owners",
+      my_work: "Your work",
+    },
+    many: { one: "{n} new thing", other: "{n} new things" },
+    more: { other: "{first}, and {n} more" },
+    mail: {
+      title: "New for you",
+      lead: "You have not opened these yet.",
+      open: "Open",
+      see: "Open {product}",
+      why: "You get this email because you had not seen this in {product} yet.",
+      choose: "Choose what reaches you",
+    },
+    test: {
+      title: "It works",
+      body: "New bookings, messages and problems will show up like this.",
+    },
+  },
+  fr: {
+    someone: "Un client",
+    direct: "en direct",
+    nights: { one: "{n} nuit", other: "{n} nuits" },
+    bookingNew: "Nouvelle réservation : {place}",
+    bookingsNew: { one: "{n} nouvelle réservation", other: "{n} nouvelles réservations" },
+    bookingChanged: {
+      title: "Réservation modifiée : {place}",
+      dates: "{dates} au lieu de {was}",
+      amount: "{amount} au lieu de {was}",
+    },
+    bookingCancelled: {
+      title: "Réservation annulée : {place}",
+      free: "Ces nuits sont de nouveau libres.",
+    },
+    bookingUnplaced: {
+      title: "Réservation sans chambre : {place}",
+      act: "Choisissez sa chambre, sinon ces nuits peuvent être vendues deux fois.",
+    },
+    requestNew: {
+      inquiry: "Question avant de réserver : {place}",
+      request: "Demande de réservation : {place}",
+      change: "Demande de modification : {place}",
+      until: "Répondez avant : {until}.",
+    },
+    requestEnding: {
+      title: "Répondre avant {time} : {place}",
+      body: "{guest}, {dates}. Après, la demande est perdue.",
+    },
+    message: { title: "{guest} · {place}", file: "Une photo ou un fichier." },
+    waiting: {
+      title: "{guest} attend toujours une réponse",
+      since: "{place}, depuis {time}",
+    },
+    review: {
+      hidden: "Nouvel avis de {guest} : {place}",
+      hiddenBody: "Vous pourrez le lire après avoir écrit votre propre avis sur ce client.",
+    },
+    paymentIn: "Paiement reçu : {amount}",
+    cardRefused: {
+      title: "Carte refusée : {amount}",
+      link: "Le client a un lien pour payer avec une autre carte.",
+      again: "Nous réessayons demain.",
+      last: "C'était le troisième essai. Demandez une autre carte.",
+    },
+    payoutFailed: "Le versement à {who} a échoué",
+    channelStopped: {
+      title: "{place} n'est plus en vente sur {channel}",
+      off: "La connexion y a été coupée. Reconnectez-la pour recevoir des réservations.",
+      listing: "L'annonce a été déconnectée. Reconnectez-la pour recevoir des réservations.",
+      refused:
+        "{channel} refuse notre connexion : les prix et les nuits libres n'y arrivent plus. Reconnectez le compte.",
+      gone: "La connexion n'existe plus dans le gestionnaire de canaux. Refaites-la.",
+    },
+    channelEnding: {
+      channel: "{place} : la connexion à {channel} prend fin le {day}",
+      channelBody:
+        "Elle est coupée depuis des semaines et sera supprimée. Réactivez-la si vous vendez encore là-bas.",
+      place: "{place} quitte le gestionnaire de canaux le {day}",
+      placeBody: "Aucun canal n'y est actif. Connectez-en un, ou archivez le logement.",
+    },
+    syncRefused: {
+      title: "Pas à jour sur les canaux : {place}",
+      body: "Changements refusés : {n}. La page « Santé de la synchro » montre les nuits et la raison.",
+    },
+    changeoverOpen: {
+      title: "Personne pour le ménage : {place}",
+      body: "{day} : un client part, le suivant arrive à {time}.",
+    },
+    placeReady: {
+      title: "C'est prêt : {place}",
+      done: "{who} a terminé à {time}",
+      next: "client suivant {day}, {time}",
+    },
+    problem: { title: "Problème : {place}", said: "{who} : {words}" },
+    repairDone: "Réparé : {place}",
+    ownerBlocked: {
+      title: "{who} a bloqué des nuits : {place}",
+      body: "{dates}. Elles ne sont plus en vente.",
+    },
+    ownerDispute: "{who} conteste un relevé",
+    cleanGiven: {
+      title: "Nouveau ménage : {place}",
+      sameDay: "Le client suivant arrive le jour même.",
+    },
+    cleansGiven: { one: "{n} nouveau ménage", other: "{n} nouveaux ménages" },
+    cleansFirst: "D'abord : {place}, {when}",
+    cleanChanged: {
+      title: "Ménage modifié : {place}",
+      body: "Maintenant {now}, au lieu de {was}.",
+    },
+    cleanGone: {
+      title: "Ce ménage n'est plus pour vous : {place}",
+      unneeded: "{when}. Il n'est plus nécessaire.",
+      other: "{when}. Une autre personne s'en charge.",
+    },
+    repairGiven: "Réparation pour vous : {place}",
+    topics: {
+      bookings: "Réservations",
+      requests: "Demandes",
+      messages: "Messages",
+      reviews: "Avis",
+      money: "Argent",
+      channels: "Canaux",
+      cleaning: "Ménage",
+      ready: "Logements prêts",
+      problems: "Problèmes",
+      owners: "Propriétaires",
+      my_work: "Votre travail",
+    },
+    many: { one: "{n} nouveauté", other: "{n} nouveautés" },
+    more: { one: "{first}, et {n} autre", other: "{first}, et {n} autres" },
+    mail: {
+      title: "Du nouveau pour vous",
+      lead: "Vous ne les avez pas encore ouverts.",
+      open: "Ouvrir",
+      see: "Ouvrir {product}",
+      why: "Vous recevez cet e-mail parce que vous ne l'aviez pas encore vu dans {product}.",
+      choose: "Choisir ce qui vous parvient",
+    },
+    test: {
+      title: "Ça marche",
+      body: "Les réservations, les messages et les problèmes apparaîtront ainsi.",
+    },
+  },
+  ar: {
+    someone: "ضيف",
+    direct: "مباشر",
+    nights: {
+      one: "ليلة واحدة",
+      two: "ليلتان",
+      few: "{n} ليالٍ",
+      many: "{n} ليلة",
+      other: "{n} ليلة",
+    },
+    bookingNew: "حجز جديد: {place}",
+    bookingsNew: {
+      one: "حجز جديد",
+      two: "حجزان جديدان",
+      few: "{n} حجوزات جديدة",
+      many: "{n} حجزًا جديدًا",
+      other: "{n} حجز جديد",
+    },
+    bookingChanged: {
+      title: "تغيّر حجز: {place}",
+      dates: "{dates} بدلًا من {was}",
+      amount: "{amount} بدلًا من {was}",
+    },
+    bookingCancelled: { title: "أُلغي حجز: {place}", free: "عادت هذه الليالي متاحة." },
+    bookingUnplaced: {
+      title: "حجز بلا غرفة: {place}",
+      act: "اختر غرفته، وإلا فقد تُباع هذه الليالي مرتين.",
+    },
+    requestNew: {
+      inquiry: "سؤال قبل الحجز: {place}",
+      request: "طلب حجز: {place}",
+      change: "طلب تعديل حجز: {place}",
+      until: "آخر موعد للرد: {until}.",
+    },
+    requestEnding: {
+      title: "آخر موعد للرد {time}: {place}",
+      body: "{guest}، {dates}. بعد ذلك يضيع الطلب.",
+    },
+    message: { title: "{guest} · {place}", file: "صورة أو ملف." },
+    waiting: { title: "{guest}: لا رد بعد", since: "{place}، منذ {time}" },
+    review: {
+      hidden: "تقييم جديد من {guest}: {place}",
+      hiddenBody: "يمكنك قراءته بعد أن تكتب تقييمك للضيف.",
+    },
+    paymentIn: "وصلت دفعة: {amount}",
+    cardRefused: {
+      title: "رُفضت بطاقة: {amount}",
+      link: "لدى الضيف رابط للدفع ببطاقة أخرى.",
+      again: "سنحاول مجددًا غدًا.",
+      last: "كانت هذه المحاولة الثالثة. اطلب بطاقة أخرى.",
+    },
+    payoutFailed: "فشل تحويل المبلغ إلى {who}",
+    channelStopped: {
+      title: "{place}: توقف البيع على {channel}",
+      off: "أُوقف الاتصال هناك. أعد ربطه لتصلك الحجوزات.",
+      listing: "فُصل الإعلان. أعد ربطه لتصلك الحجوزات.",
+      refused:
+        "ترفض {channel} تسجيل دخولنا، فلم تعد الأسعار والليالي المتاحة تصل إليها. أعد ربط الحساب.",
+      gone: "لم يعد الاتصال موجودًا في مدير القنوات. أعد ربطه.",
+    },
+    channelEnding: {
+      channel: "{place}: ينتهي الاتصال مع {channel} في {day}",
+      channelBody: "الاتصال متوقف منذ أسابيع وسيُحذف. أعد تشغيله إن كنت لا تزال تبيع هناك.",
+      place: "{place}: الخروج من مدير القنوات في {day}",
+      placeBody: "لا توجد قناة مفعّلة له. اربط قناة أو أرشف المكان.",
+    },
+    syncRefused: {
+      title: "غير محدّث على القنوات: {place}",
+      body: "تغييرات مرفوضة: {n}. صفحة «حالة المزامنة» تبيّن الليالي والسبب.",
+    },
+    changeoverOpen: {
+      title: "لا أحد لتنظيف {place}",
+      body: "{day}: يغادر ضيف ويصل التالي الساعة {time}.",
+    },
+    placeReady: {
+      title: "المكان جاهز: {place}",
+      done: "انتهى التنظيف الساعة {time} ({who})",
+      next: "الضيف التالي {day}، {time}",
+    },
+    problem: { title: "مشكلة: {place}", said: "{who}: {words}" },
+    repairDone: "تم الإصلاح: {place}",
+    ownerBlocked: {
+      title: "ليالٍ محجوبة من المالك {who}: {place}",
+      body: "{dates}. لم تعد معروضة للبيع.",
+    },
+    ownerDispute: "اعتراض على كشف من {who}",
+    cleanGiven: { title: "مهمة تنظيف جديدة: {place}", sameDay: "يصل الضيف التالي في اليوم نفسه." },
+    cleansGiven: {
+      one: "مهمة تنظيف جديدة",
+      two: "مهمتا تنظيف جديدتان",
+      few: "{n} مهام تنظيف جديدة",
+      many: "{n} مهمة تنظيف جديدة",
+      other: "{n} مهمة تنظيف جديدة",
+    },
+    cleansFirst: "أولها: {place}، {when}",
+    cleanChanged: { title: "تغيّرت مهمة تنظيف: {place}", body: "الآن {now}، وكانت {was}." },
+    cleanGone: {
+      title: "لم تعد هذه المهمة لك: {place}",
+      unneeded: "{when}. لم تعد لازمة.",
+      other: "{when}. سيتولاها شخص آخر.",
+    },
+    repairGiven: "إصلاح مطلوب منك: {place}",
+    topics: {
+      bookings: "الحجوزات",
+      requests: "الطلبات",
+      messages: "الرسائل",
+      reviews: "التقييمات",
+      money: "المال",
+      channels: "القنوات",
+      cleaning: "التنظيف",
+      ready: "أماكن جاهزة",
+      problems: "المشاكل",
+      owners: "المالكون",
+      my_work: "عملك",
+    },
+    many: {
+      one: "شيء جديد",
+      two: "شيئان جديدان",
+      few: "{n} أشياء جديدة",
+      many: "{n} شيئًا جديدًا",
+      other: "{n} شيء جديد",
+    },
+    more: {
+      one: "{first}، وشيء آخر",
+      two: "{first}، وشيئان آخران",
+      few: "{first}، و{n} أشياء أخرى",
+      many: "{first}، و{n} شيئًا آخر",
+      other: "{first}، و{n} شيء آخر",
+    },
+    mail: {
+      title: "جديد لم تطّلع عليه",
+      lead: "لم تفتح هذه بعد.",
+      open: "فتح",
+      see: "فتح {product}",
+      why: "تصلك هذه الرسالة لأنك لم ترَ هذا بعد في {product}.",
+      choose: "اختر ما يصلك",
+    },
+    test: { title: "يعمل", body: "هكذا ستظهر الحجوزات والرسائل والمشاكل الجديدة." },
+  },
+};

@@ -54,6 +54,18 @@ class MemoryRepo implements IdentityRepository {
   async findInvitationByTokenHash(h: string) {
     return this.invitations.find((i) => i.tokenHash === h) ?? null;
   }
+  async openInvitations(orgId: string) {
+    return this.invitations.filter((i) => i.orgId === orgId && !i.acceptedAt).reverse();
+  }
+  async renewInvitation(id: string, link: Partial<Invitation>) {
+    Object.assign(
+      this.invitations.find((x) => x.id === id)!,
+      link,
+    );
+  }
+  async withdrawInvitation(id: string) {
+    this.invitations = this.invitations.filter((x) => x.id !== id);
+  }
   async markInvitationAccepted(id: string, at: string) {
     const i = this.invitations.find((x) => x.id === id)!;
     i.acceptedAt = at;
@@ -102,7 +114,7 @@ const crypto: Crypto = {
   seal: async (p) => `sealed:${p}`,
   open: async (s) => s.replace("sealed:", ""),
 };
-const sent: { to: string; template: string }[] = [];
+const sent: { to: string; template: string; params: Record<string, string> }[] = [];
 const mailer: Mailer = {
   send: async (m) => {
     sent.push(m);
@@ -115,6 +127,15 @@ function setup() {
   const svc = new IdentityService({ repo, hasher, totp, crypto, mailer, clock });
   return { repo, clock, svc };
 }
+
+const as = (roleKey: string, orgId: Id) => ({
+  roleKey,
+  customRoleId: null,
+  scopeType: "organization" as const,
+  scopeId: orgId,
+  overrides: null,
+  expiresAt: null,
+});
 
 const signup = {
   orgId: Id.next(),
@@ -205,19 +226,15 @@ describe("IdentityService", () => {
       orgId,
       email: "bob@example.com",
       invitedBy: su.value.user.id,
-      locale: "en",
-      orgName: "Coastal",
-      grant: {
-        roleKey: "property_manager",
-        customRoleId: null,
-        scopeType: "organization",
-        scopeId: orgId,
-        overrides: null,
-        expiresAt: null,
-      },
+      letter: { locale: "en", orgName: "Coastal", role: "Property manager", by: "Ana" },
+      grant: as("property_manager", orgId),
     });
     if (!inv.ok) throw new Error();
-    expect(sent.at(-1)).toMatchObject({ to: "bob@example.com", template: "invitation" });
+    expect(sent.at(-1)).toMatchObject({
+      to: "bob@example.com",
+      template: "invitation",
+      params: { org: "Coastal", role: "Property manager", by: "Ana", until: "2026-09-09" },
+    });
     expect(
       (
         await svc.acceptInvitation(inv.value.token, {
@@ -239,6 +256,164 @@ describe("IdentityService", () => {
     expect(
       (await svc.acceptInvitation(inv.value.token, { name: "Bob", deviceFingerprint: "d" })).ok,
     ).toBe(false);
+  });
+
+  /** An organization with its owner, and a way to ask people to it. */
+  async function team() {
+    const all = setup();
+    const su = await all.svc.signUp(signup);
+    if (!su.ok) throw new Error();
+    const orgId = su.value.organization.id;
+    const ask = (email: string, role: string) =>
+      all.svc.invite({
+        orgId,
+        email,
+        invitedBy: su.value.user.id,
+        letter: { locale: "en", orgName: "Coastal" },
+        grant: as(role, orgId),
+      });
+    const join = async (email: string, role: string, password?: string) => {
+      const inv = await ask(email, role);
+      if (!inv.ok) throw new Error(inv.error.code);
+      const acc = await all.svc.acceptInvitation(inv.value.token, {
+        name: "Somebody",
+        ...(password ? { password } : {}),
+        deviceFingerprint: "d",
+      });
+      if (!acc.ok) throw new Error(acc.error.code);
+      return acc.value;
+    };
+    return { ...all, orgId, owner: su.value.user, ask, join };
+  }
+
+  it("lets a cleaner start without a password and everybody else choose one", async () => {
+    const { svc, ask } = await team();
+    for (const role of ["cleaner", "maintenance_tech"]) {
+      const inv = await ask(`${role}@example.com`, role);
+      if (!inv.ok) throw new Error();
+      const acc = await svc.acceptInvitation(inv.value.token, {
+        name: " Inês ",
+        locale: "fr",
+        deviceFingerprint: "d",
+      });
+      if (!acc.ok) throw new Error(acc.error.code);
+      expect(acc.value.user).toMatchObject({ name: "Inês", locale: "fr", passwordHash: null });
+      expect(acc.value.entry.kind).toBe("session");
+    }
+    const viewer = await ask("viewer@example.com", "viewer");
+    if (!viewer.ok) throw new Error();
+    const refused = await svc.acceptInvitation(viewer.value.token, {
+      name: "Vic",
+      deviceFingerprint: "d",
+    });
+    expect(!refused.ok && refused.error.code).toBe("identity.weak_password");
+    // a password that is there is still held to the rule
+    const weak = await ask("another@example.com", "cleaner");
+    if (!weak.ok) throw new Error();
+    const short = await svc.acceptInvitation(weak.value.token, {
+      name: "Ana",
+      password: "short",
+      deviceFingerprint: "d",
+    });
+    expect(!short.ok && short.error.code).toBe("identity.weak_password");
+    const nameless = await svc.acceptInvitation(weak.value.token, {
+      name: " ",
+      deviceFingerprint: "d",
+    });
+    expect(!nameless.ok && nameless.error.code).toBe("identity.name_required");
+  });
+
+  it("never lets an invitation get around the second factor", async () => {
+    const { svc, owner, orgId } = await team();
+    await svc.beginTotpEnrolment(owner.id);
+    await svc.confirmTotpEnrolment(owner.id, "123456");
+    // another company asks the same address: its link opens nothing but the question for the code
+    const elsewhere = await svc.invite({
+      orgId: Id.next(),
+      email: owner.email,
+      invitedBy: Id.next(),
+      letter: { locale: "en", orgName: "Elsewhere" },
+      grant: as("viewer", orgId),
+    });
+    if (!elsewhere.ok) throw new Error();
+    const acc = await svc.acceptInvitation(elsewhere.value.token, {
+      name: "",
+      deviceFingerprint: "d",
+    });
+    if (!acc.ok || acc.value.entry.kind !== "totp_required") throw new Error("expected the code");
+    expect((await svc.completeTotpLogin(acc.value.entry.challengeToken, "123456")).ok).toBe(true);
+  });
+
+  it("keeps one link per person and role: asked again or withdrawn, the old one is dead", async () => {
+    const { svc, repo, ask, owner } = await team();
+    const first = await ask("bob@example.com", "viewer");
+    const other = await ask("bob@example.com", "finance");
+    const second = await ask("Bob@Example.com", "viewer");
+    if (!first.ok || !second.ok || !other.ok) throw new Error();
+    expect(await svc.invitationFor(first.value.token)).toBeNull();
+    expect(await svc.invitationFor(other.value.token)).not.toBeNull();
+    expect((await svc.invitationFor(second.value.token))?.user).toBeNull();
+
+    const letter = { locale: second.value.invitation.locale, orgName: "Coastal" };
+    const { token } = await svc.inviteAgain(second.value.invitation, owner.id, letter);
+    expect(await svc.invitationFor(second.value.token)).toBeNull();
+    expect(await svc.invitationFor(token)).not.toBeNull();
+
+    await repo.withdrawInvitation(second.value.invitation.id);
+    const late = await svc.acceptInvitation(token, { name: "Bob", deviceFingerprint: "d" });
+    expect(!late.ok && late.error.code).toBe("identity.invitation_invalid");
+  });
+
+  it("sends an invitation that ran out again, for another week", async () => {
+    const { svc, clock, ask, owner } = await team();
+    const inv = await ask("bob@example.com", "cleaner");
+    if (!inv.ok) throw new Error();
+    clock.advance({ hours: 24 * 8 });
+    expect(await svc.invitationFor(inv.value.token)).toBeNull();
+    const letter = { locale: "en", orgName: "Coastal" };
+    const { token } = await svc.inviteAgain(inv.value.invitation, owner.id, letter);
+    expect((await svc.invitationFor(token))?.invitation.expiresAt).toBe("2026-09-17T10:00:00Z");
+  });
+
+  it("does not invite somebody to what they have already", async () => {
+    const { ask, join, repo, orgId } = await team();
+    const joined = await join("bob@example.com", "viewer", "a strong password!");
+    const again = await ask("bob@example.com", "viewer");
+    expect(!again.ok && again.error.code).toBe("identity.already_member");
+    expect(!again.ok && again.error.details).toEqual({ name: "Somebody" });
+    // another kind of work is another matter
+    await join("bob@example.com", "finance");
+    const mine = repo.grants.filter((g) => g.subjectId === joined.user.id && g.orgId === orgId);
+    expect(mine.map((g) => g.roleKey)).toEqual(["viewer", "finance"]);
+  });
+
+  it("gives another role by ending the old access and starting a new one", async () => {
+    const { svc, repo, join, owner } = await team();
+    const { grant, user } = await join("bob@example.com", "viewer", "a strong password!");
+    const r = await svc.changeRole(grant, "ops_coordinator", owner.id);
+    if (!r.ok) throw new Error(r.error.code);
+    expect(r.value.id).not.toBe(grant.id);
+    expect(r.value.createdBy).toBe(owner.id);
+    const mine = await repo.listGrantsForSubject("user", user.id);
+    expect(mine.map((g) => g.roleKey)).toEqual(["ops_coordinator"]);
+
+    // twice the same is once, and a role they have through another grant is not given twice
+    expect((await svc.changeRole(r.value, "ops_coordinator", owner.id)).ok).toBe(true);
+    const second = await join("bob@example.com", "viewer");
+    await svc.changeRole(second.grant, "ops_coordinator", owner.id);
+    expect(await repo.listGrantsForSubject("user", user.id)).toHaveLength(1);
+  });
+
+  it("lets nobody change their own role, nor the last owner's (RBAC-4, RBAC-5)", async () => {
+    const { svc, repo, join, owner } = await team();
+    const ownerGrant = repo.grants[0]!;
+    const own = await svc.changeRole(ownerGrant, "viewer", owner.id);
+    expect(!own.ok && own.error.code).toBe("identity.own_role");
+    const admin = await join("bob@example.com", "org_admin", "a strong password!");
+    const last = await svc.changeRole(ownerGrant, "viewer", admin.user.id);
+    expect(!last.ok && last.error.code).toBe("identity.last_org_owner");
+    const { grant } = await join("eve@example.com", "org_owner", "a strong password!");
+    expect((await svc.changeRole(grant, "viewer", owner.id)).ok).toBe(true);
   });
 
   it("protects the last org_owner and a subject's own last grant (RBAC-4, RBAC-5)", async () => {

@@ -66,6 +66,9 @@ Every line is in the product, tested, in English, French and Arabic, and usable 
 | Your own AI        | Hostaway CoHost                            | Bring your own Claude key: drafts, tone, translation, with a list of exactly what leaves and nothing sent alone (09 §9.3a)                                                                                                                                                                       |
 | Today              | A task list everywhere                     | What needs somebody, each with the button that fixes it, and undo (11 §11.2a)                                                                                                                                                                                                                    |
 | Cleaning           | OwnerRez, Turno                            | Who should take which clean and why, everyone's day in the best order, late arrivals and early departures seen before they hurt (08 OPS-2, OPS-9)                                                                                                                                                |
+| Repairs            | Task lists (Avantio, OwnerRez)             | From a guest's message or a cleaner's phone to the owner's statement on one line: who repairs it, who is in the room and until when, what it cost, and whether the agreement lets the owner pay (08 §8.8)                                                                                        |
+| In the stairwell   | A cleaning app                             | Cleans in the best order and repairs on one phone page that works without a signal, in the person's language, with no password to remember (08 §8.7)                                                                                                                                             |
+| Team               | Fine-grained permissions (Avantio, Guesty) | Every role explained in words; each person's menu, search and first page show only what opens for them; tested page by page and address by address for every role; work goes back to the team when somebody leaves (02 §2.2)                                                                     |
 | Fees and discounts | A page per listing                         | One page for all places with a worked example, the same fees kept on Airbnb, taxes inside every total (10 §10.2b)                                                                                                                                                                                |
 | Channel markup     | A percentage (Uplisting, Hostaway)         | The exact figure that covers what each channel really kept on your bookings, sent, confirmed and shown per night (06 §6.6)                                                                                                                                                                       |
 | Direct bookings    | Lodgify, Hostfully                         | The host's own colour, all-in price from the first card, nearest free dates instead of a dead end, a card kept for the balance, payments that follow every change, refunds to the card (10)                                                                                                      |
@@ -104,8 +107,20 @@ merged, these should come along:
   `{{…}}`; addresses were printed in the order the database keeps their parts.
 - `/booking-engine` opened without signing in as far as the router was concerned, because its name
   starts like `/book`.
+- **A cleaner's, technician's or owner's login could read everything.** The right "own rows only" was
+  worked out and read by nothing. This matters for `main` whatever is merged.
+- An `org_admin` could make somebody the organization's owner, or remove one. An invitation signed
+  somebody with an account in without their second factor.
+- On a self-hosted installation the queue refused most events and the error was swallowed: bookings
+  did not close the other channels. The hosted service is not affected.
+- Nightly figures, alerts, the statement check and the scheduled reports were never scheduled.
+- A repair's cost never reached the owner, and saving a repair wiped it.
+- Cleaners, technicians and owners landed on a page they may not open; the owner portal lost its owner
+  when the browser closed.
+- A payout whose order was lost waited for ever; with the queue repaired, an old order would have paid
+  an owner days or months late. It fails after two days instead.
 
-**Merging.** Migrations 0032 to 0044 will clash by number with the other versions': renumber, they do
+**Merging.** Migrations 0032 to 0045 will clash by number with the other versions': renumber, they do
 not depend on each other beyond their order here. The pieces are separate folders and can be taken one
 by one. In `packages/core/src`: `pricing/smart`, `replies`, `triage`, `assistant`, `mail`,
 `booking-engine` (`stay-price`, `stay-lines`, `payment-rules`, `other-dates`, `listing-fees`) and

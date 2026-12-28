@@ -28,6 +28,14 @@ export interface LetterFact {
   ltr?: boolean;
 }
 
+/** One piece of news among several, with the page it leads to. */
+export interface LetterItem {
+  title: string;
+  /** What it is about, or somebody's own first words: shown in the direction they are written in. */
+  text: string;
+  url: string;
+}
+
 /** A line of the small print, with the page it speaks of. */
 export interface LetterNote {
   text: string;
@@ -62,6 +70,7 @@ export interface Letter {
   quote?: string;
   days?: [LetterDay, LetterDay];
   facts?: LetterFact[];
+  items?: LetterItem[];
   button?: { label: string; url: string };
   after?: string[];
   /** The end of a letter from one person to another: "Kind regards," and the name under it. */

@@ -12,6 +12,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 export interface OwnerRow {
   id: string;
@@ -116,6 +117,12 @@ export interface PayoutRow {
   paidAt: string | null;
   createdAt: string;
 }
+
+/** A payout that failed and that no later one for the same statement has replaced: the owner still waits. */
+export const payoutStillFailed = (alias: string) => {
+  const p = sql.raw(alias);
+  return sql`(${p}.state = 'failed' and not exists (select 1 from owner_payout later where later.statement_id = ${p}.statement_id and later.created_at > ${p}.created_at))`;
+};
 
 const mask = (v: string): string => (v.length <= 4 ? "••••" : `••••${v.slice(-4)}`);
 const num = (v: unknown): number => Number(v ?? 0);
@@ -492,6 +499,39 @@ export class DrizzleOwnerRepository {
         sql`update maintenance_issue set owner_expense_id = ${id} where id = ${e.maintenanceIssueId}`,
       );
     return id;
+  }
+
+  /** Only while nobody has answered it. */
+  async reviseExpense(
+    id: string,
+    to: { amountMinor: number; description: string; vendor: string | null; date: string },
+  ): Promise<void> {
+    await this.tx
+      .update(s.ownerExpense)
+      .set(to)
+      .where(
+        and(
+          eq(s.ownerExpense.id, id),
+          eq(s.ownerExpense.orgId, this.orgId),
+          eq(s.ownerExpense.state, "submitted"),
+        ),
+      );
+  }
+
+  /** Taken back by those who asked for it, before anybody answered it. */
+  async withdrawExpense(id: string): Promise<void> {
+    await this.tx.execute(
+      sql`update maintenance_issue set owner_expense_id = null where owner_expense_id = ${id} and org_id = ${this.orgId}`,
+    );
+    await this.tx
+      .delete(s.ownerExpense)
+      .where(
+        and(
+          eq(s.ownerExpense.id, id),
+          eq(s.ownerExpense.orgId, this.orgId),
+          eq(s.ownerExpense.state, "submitted"),
+        ),
+      );
   }
 
   /** The agreement's deductible rule suggests `rebillable`; an override needs a reason. */
@@ -1129,6 +1169,7 @@ export class DrizzleOwnerRepository {
     await this.tx.execute(
       sql`update owner_statement set dispute_state = ${state}, dispute_thread_id = coalesce(${threadId}, dispute_thread_id), updated_at = now() where id = ${id} and org_id = ${this.orgId}`,
     );
+    if (state === "open") await askNews(this.tx, this.orgId);
   }
 
   // ---- payouts (PAY-1..3) --------------------------------------------------------------------
@@ -1181,6 +1222,7 @@ export class DrizzleOwnerRepository {
     await this.tx
       .execute(sql`update owner_payout set state = ${patch.state}, provider_ref = coalesce(${patch.providerRef ?? null}, provider_ref), failure_reason = ${patch.failureReason ?? null},
       paid_at = case when ${patch.state === "paid"} then now() else paid_at end, updated_at = now() where id = ${id} and org_id = ${this.orgId}`);
+    if (patch.state === "failed") await askNews(this.tx, this.orgId);
     if (patch.state === "paid")
       await this.tx.execute(
         sql`update owner_statement set state = 'paid', paid_at = now(), updated_at = now() where id = (select statement_id from owner_payout where id = ${id}) and state = 'sent'`,

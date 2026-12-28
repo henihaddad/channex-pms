@@ -115,8 +115,7 @@ export async function seedDemo(
         orgId: orgA,
         email: `${role}${stamp}@coastal.example`,
         invitedBy: users.org_owner.id,
-        locale: "en",
-        orgName: "Coastal Stays",
+        letter: { locale: "en", orgName: "Coastal Stays" },
         grant: { roleKey: role, customRoleId: null, overrides: null, expiresAt: null, ...scope },
       });
       if (!inv.ok) throw new Error(inv.error.message);

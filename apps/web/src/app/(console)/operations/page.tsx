@@ -208,7 +208,7 @@ export default async function OperationsPage({
         title={tb("issuesTitle")}
         actions={
           <LinkButton href="/maintenance" size="sm" variant="secondary">
-            {tb("reportIssue")}
+            {tb("allRepairs")}
           </LinkButton>
         }
       >
@@ -221,7 +221,7 @@ export default async function OperationsPage({
                 key={i.id}
                 className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_9rem_7rem]"
               >
-                <Link href="/maintenance" className="font-medium hover:underline">
+                <Link href={`/maintenance?issue=${i.id}`} className="font-medium hover:underline">
                   <bdi>{i.description}</bdi>
                 </Link>
                 <span className="col-start-1 row-start-2 text-xs text-muted">

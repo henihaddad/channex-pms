@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { giveRepair } from "@/server/repairs";
 import { withPermission } from "@/server/with-permission";
 import {
   answerGuest,
   emptyNightPrices,
   giveCleans,
-  giveRepair,
   loadTodayView,
   markStay,
   restoreStay,
@@ -140,16 +140,16 @@ const repair = z.object({ issueId: uuid, to: uuid.nullable(), from: uuid.nullabl
 
 /** Give a repair to a person; the same call with the two swapped takes it back. */
 export const giveRepairAction = withPermission<[z.infer<typeof repair>], boolean>(
-  "maintenance:update",
+  "maintenance:assign",
   {
     ...everywhere,
     schema: repair,
     subject: (i) => ({ kind: "maintenance_issue", id: i.issueId }),
   },
   async (ctx, i) => {
-    const done = await giveRepair(ctx, i);
+    const given = await giveRepair(ctx, i);
     revalidatePath("/operations");
-    return done;
+    return given !== null;
   },
 );
 

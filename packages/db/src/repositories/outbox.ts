@@ -26,9 +26,23 @@ export async function enqueueOutbox(
   return full;
 }
 
+/**
+ * Something was written here that somebody may have to hear of (spec 09 §9.11): once the
+ * transaction is committed, the worker looks. One event for a transaction, however much it wrote.
+ */
+export async function askNews(tx: Tx, orgId: string): Promise<void> {
+  await tx.execute(sql`
+    insert into outbox_event (id, org_id, type, aggregate, payload, dedupe_key, occurred_at)
+    values (${Id.next()}, ${orgId}, 'notify.look', jsonb_build_object('kind', 'organization', 'id', ${orgId}::text), jsonb_build_object('orgId', ${orgId}::text),
+      'notify.look:' || ${orgId}::text || ':' || pg_current_xact_id()::text, now())
+    on conflict (dedupe_key) do nothing`);
+}
+
 export interface OutboxPublisher {
   /** Deliver the event to the queue. Must be idempotent on dedupeKey. */
   publish(event: DomainEvent): Promise<void>;
+  /** The queue did not take it, for the `tries`th time. It stays in the outbox. */
+  refused?(event: DomainEvent, error: unknown, tries: number): void;
 }
 
 /**
@@ -45,9 +59,9 @@ export async function drainOutbox(
   return db.transaction(async (tx) => {
     const list = rowsOf(
       await tx.execute(sql`
-      select id, org_id, type, aggregate, payload, dedupe_key, request_id, occurred_at
+      select id, org_id, type, aggregate, payload, dedupe_key, request_id, occurred_at, attempts
       from outbox_event where published_at is null
-      order by occurred_at limit ${batch} for update skip locked`),
+      order by attempts, occurred_at limit ${batch} for update skip locked`),
     );
     let published = 0;
     for (const r of list) {
@@ -67,7 +81,9 @@ export async function drainOutbox(
           sql`update outbox_event set published_at = now(), attempts = attempts + 1 where id = ${event.id}`,
         );
         published += 1;
-      } catch {
+      } catch (e) {
+        // tried again behind the others, so what the queue will not take holds nobody up
+        publisher.refused?.(event, e, Number(r.attempts) + 1);
         await tx.execute(
           sql`update outbox_event set attempts = attempts + 1 where id = ${event.id}`,
         );

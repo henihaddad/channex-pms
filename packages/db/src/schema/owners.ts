@@ -278,5 +278,10 @@ export const ownerPayout = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
   },
-  (t) => [index("owner_payout_statement_idx").on(t.statementId)],
+  (t) => [
+    index("owner_payout_statement_idx").on(t.statementId),
+    index("owner_payout_failed_idx")
+      .on(t.orgId, t.updatedAt)
+      .where(sql`state = 'failed'`),
+  ],
 );

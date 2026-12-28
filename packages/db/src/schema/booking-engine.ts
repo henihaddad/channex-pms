@@ -239,6 +239,8 @@ export const paymentSchedule = pgTable(
     intentId: text("intent_id"),
     intentMinor: integer("intent_minor"),
     intentAt: ts("intent_at"),
+    /** Who tried the card by hand last, and saw what came of it; null when the worker did. */
+    triedBy: uuid("tried_by"),
     /** When the guest was last asked, and how many times. */
     askedAt: ts("asked_at"),
     asks: integer("asks").notNull().default(0),
@@ -248,6 +250,9 @@ export const paymentSchedule = pgTable(
   (t) => [
     index("payment_schedule_due_idx").on(t.state, t.dueOn),
     index("payment_schedule_booking_idx").on(t.bookingId),
+    index("payment_schedule_refused_idx")
+      .on(t.orgId, t.askedAt)
+      .where(sql`attempts > 0`),
     // one open instalment per rule and day; the paid ones stay as they are when the plan moves on
     uniqueIndex("payment_schedule_open_rule_idx")
       .on(t.bookingId, t.ruleId, t.dueOn)

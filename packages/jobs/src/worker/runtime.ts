@@ -9,6 +9,7 @@ import {
   type Mailer,
   type PaymentProvider,
   type PayoutProvider,
+  type PushSender,
   type RateImportProvider,
 } from "@pms/core";
 import { withIdMap } from "@pms/connectivity";
@@ -27,6 +28,7 @@ import { moveBookingRules } from "../availability.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
+import { eachOrg } from "../each-org.js";
 import { sendAccountMail } from "../account-mail.js";
 import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
@@ -45,6 +47,7 @@ import {
   deliverRequestDecision,
   pollRequests,
 } from "../messaging.js";
+import { forgetOldNotices, orgsToTell, tellPeople } from "../notices.js";
 import {
   escalateTurnovers,
   purgeCardMetadata,
@@ -102,6 +105,8 @@ export interface WorkerWiring {
   crypto: Crypto;
   log: Logger;
   mailer: Mailer;
+  /** Messages to people's phones and computers (spec 09 §9.11). */
+  push: PushSender;
   lock: LockProvider;
   payments: PaymentProvider;
   payouts: PayoutProvider;
@@ -162,6 +167,8 @@ export function buildWorkerDeps(w: WorkerWiring) {
     ops: { ...base, lock: w.lock },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
     messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
+    // spec 09 §9.11: who has to hear of what, on their phone or by mail
+    notices: { ...base, mailer: w.mailer, push: w.push, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
     owner: { ...base, payouts: w.payouts },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
@@ -355,6 +362,22 @@ export async function handleQueueJob(
       if (inbox.released + inbox.answered > 0) log.info({ orgId, ...inbox }, "inbox.run.done");
       return;
     }
+    case QUEUES.notifyDeliver: {
+      // an outbox event (something was written that may be news) or the minute tick
+      const { orgId } = data as { orgId: string };
+      const { nextMs, ...r } = await tellPeople(d.notices, orgId);
+      if (r.told + r.pushed + r.mailed > 0) log.info({ orgId, ...r }, "notices.run");
+      // a push that waits a few seconds is not left to the tick
+      const wait = nextMs === null ? 0 : nextMs - w.clock.now().epochMilliseconds;
+      if (nextMs !== null && wait > 0 && wait <= 120_000)
+        await enqueue(
+          QUEUES.notifyDeliver,
+          "notify.due",
+          { orgId },
+          { jobId: `notify.due:${orgId}:${String(Math.ceil(nextMs / 1000))}`, delayMs: wait },
+        );
+      return;
+    }
     case QUEUES.system:
       await runSystemJob(w, d, name, data, ctl, enqueue);
       return;
@@ -472,6 +495,16 @@ export async function runSystemJob(
       await deliverOutbox(w, d);
       return;
     }
+    case "notify.tick": {
+      for (const orgId of await orgsToTell(db, w.clock.now().toString()))
+        await enqueue(
+          QUEUES.notifyDeliver,
+          "notify.look",
+          { orgId },
+          { jobId: `notify.look:${orgId}:${String(Math.floor(Date.now() / 60_000))}` },
+        );
+      return;
+    }
     case "automation.tick": {
       for (const orgId of new Set([
         ...(await orgsWithAutomation(db)),
@@ -509,7 +542,7 @@ export async function runSystemJob(
       const e = data as DomainEvent;
       const { payoutId } = e.payload as { payoutId: string };
       log.info(
-        { payoutId, ...(await executePayout(d.owner, e.orgId, payoutId)) },
+        { payoutId, ...(await executePayout(d.owner, e.orgId, payoutId, e.occurredAt)) },
         "payout.execute.run",
       );
       return;
@@ -556,13 +589,19 @@ export async function runSystemJob(
       return;
     }
     case "statements.reconcile": {
-      for (const o of await rawRows<{ org_id: string }>(
+      const orgs = await rawRows<{ id: string }>(
         db,
-        sql`select distinct org_id from owner_statement where state in ('sent', 'paid')`,
-      )) {
-        const r = await reconcileStatements(d.analytics, o.org_id);
-        if (r.mismatches > 0) log.error({ orgId: o.org_id, ...r }, "statements.reconcile.mismatch");
-      }
+        sql`select distinct org_id as id from owner_statement where state in ('sent', 'paid')`,
+      );
+      await eachOrg(
+        log,
+        name,
+        orgs.map((o) => o.id),
+        async (orgId) => {
+          const r = await reconcileStatements(d.analytics, orgId);
+          if (r.mismatches > 0) log.error({ orgId, ...r }, "statements.reconcile.mismatch");
+        },
+      );
       return;
     }
     case "reports.scheduled": {
@@ -668,7 +707,8 @@ export async function runSystemJob(
     }
     case "retention.purge": {
       const r = await purgeCardMetadata({ db, clock: w.clock, log });
-      log.info(r, "retention.purge.run");
+      const notices = await forgetOldNotices(d.notices);
+      log.info({ ...r, notices }, "retention.purge.run");
       return;
     }
     case "audit.verify": {
@@ -692,14 +732,21 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "rates.import", pattern: "40 2 * * *" },
   // after the imports, so a night an outside engine priced is not priced twice
   { name: "smart_pricing.nightly", pattern: "55 2 * * *" },
+  // spec 11 §11.1: the nightly figures, then what they show (alerts), then the reports made of them
+  { name: "rollups.nightly", pattern: "50 2 * * *" },
+  { name: "alerts.compute", pattern: "7,22,37,52 * * * *" },
+  { name: "reports.scheduled", pattern: "0 6-10 * * *" },
   { name: "channel.health_poll", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },
   { name: "statements.sweep", pattern: "0 4 * * *" },
   { name: "statements.autosend", pattern: "30 4 * * *" },
+  // STMT-4: what was sent is checked against the books once more
+  { name: "statements.reconcile", pattern: "45 4 * * *" },
   { name: "payouts.poll", pattern: "10 * * * *" },
   { name: "automation.tick", every: 60_000 },
+  { name: "notify.tick", every: 60_000 },
   { name: "reviews.sweep", pattern: "50 * * * *" },
   { name: "daily_close", pattern: "20 * * * *" },
   { name: "retention.purge", pattern: "40 4 * * *" },

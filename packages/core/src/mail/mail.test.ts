@@ -64,7 +64,14 @@ const PARAMS: Record<string, Record<string, string>> = {
   },
   guest_message: { ...booking, body: "Hi Clara,\nthe key is under the mat." },
   magic_link: { token: "t0k", minutes: "15" },
-  invitation: { org: "Saudade Stays", orgId: "o1", token: "t0k", until: "2027-01-03" },
+  invitation: {
+    org: "Saudade Stays",
+    orgId: "o1",
+    token: "t0k",
+    until: "2027-01-03",
+    role: "Cleaner",
+    by: "Maya Costa",
+  },
   owner_statement: {
     brand: "Saudade Stays",
     period: "2027-04",
@@ -84,6 +91,24 @@ const PARAMS: Record<string, Record<string, string>> = {
   billing_suspended: { url: "https://app.example.com/settings/billing" },
   break_glass_notice: { reason: "Calendar shows yesterday" },
   automation_test: { rule: "Before arrival", body: "Hi Clara", missing: "guest.phone" },
+  notices: {
+    org: "Saudade Stays",
+    subject: "New booking: Alfama Loft, and 1 more",
+    items: JSON.stringify([
+      {
+        title: "New booking: Alfama Loft",
+        text: "Camille L. · 4–8 January · 4 nights · €540 · Airbnb",
+        url: "https://app.example.com/n/1",
+      },
+      {
+        title: "Marc D. wrote to you",
+        text: "Is there a cot?",
+        url: "https://app.example.com/n/2",
+      },
+    ]),
+    url: "https://app.example.com/n",
+    choose: "https://app.example.com/settings/notifications",
+  },
 };
 
 const holes = (o: unknown, path = ""): Array<[string, string]> =>
@@ -220,6 +245,55 @@ describe("writeMail", () => {
         content: btoa("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"),
       },
     ]);
+  });
+
+  it("news is a list with a page for each, and one piece of news is the letter itself", () => {
+    const send = (items: unknown, subject: string) =>
+      writeMail(
+        {
+          template: "notices",
+          locale: "en",
+          params: { ...PARAMS.notices!, subject, items: JSON.stringify(items) },
+        },
+        house,
+      );
+    const two = writeMail({ template: "notices", locale: "en", params: PARAMS.notices! }, house);
+    expect(two.subject).toBe("New booking: Alfama Loft, and 1 more");
+    expect(two.text).toContain("OTAbridge · Saudade Stays\n\nNew for you");
+    expect(two.text).toContain(
+      "Marc D. wrote to you\nIs there a cot?\nhttps://app.example.com/n/2",
+    );
+    expect(two.text).toContain("Open OTAbridge:\nhttps://app.example.com/n\n");
+    expect(two.html).toContain('href="https://app.example.com/n/1"');
+    expect(two.html).toContain('href="https://app.example.com/settings/notifications"');
+
+    const one = send(
+      [
+        {
+          title: "Marc D. wrote to you",
+          text: '<img src=x onerror="alert(1)"> hello',
+          url: "https://app.example.com/n/2",
+        },
+      ],
+      "Marc D. wrote to you",
+    );
+    expect(one.text).toContain("Marc D. wrote to you\n\n");
+    expect(one.text).toContain("Open:\nhttps://app.example.com/n/2");
+    expect(one.text).not.toContain("New for you");
+    expect(one.html).not.toContain("<img src=x");
+    // what a list may hold is titles and addresses; the rest is left out, and no address runs a script
+    const odd = send(
+      [
+        null,
+        3,
+        { title: "x" },
+        { title: "Two", url: "javascript:alert(1)" },
+        { title: "a", url: 1 },
+      ],
+      "s",
+    );
+    expect(odd.html).not.toContain("javascript:");
+    expect(send("nonsense", "s").text).toContain("New for you");
   });
 
   it("changed dates are not told as a new booking", () => {

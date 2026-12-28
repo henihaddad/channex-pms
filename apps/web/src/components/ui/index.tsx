@@ -574,16 +574,22 @@ export function Card({
     transparent: "",
   }[variant];
   return (
-    <section className={cn("flex flex-col gap-4 rounded-card p-5", frame, own.join(" "))} {...rest}>
+    // min-w-0: in a grid, a wide table inside scrolls in the card instead of widening the page
+    <section
+      className={cn("flex min-w-0 flex-col gap-4 rounded-card p-5", frame, own.join(" "))}
+      {...rest}
+    >
       {title || actions ? (
-        <header className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-1 basis-40">
             {title ? (
               <h2 className="font-sans text-base font-bold text-foreground">{title}</h2>
             ) : null}
             {description ? <p className="mt-0.5 text-sm text-muted">{description}</p> : null}
           </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {actions ? (
+            <div className="flex max-w-full shrink-0 items-center gap-2">{actions}</div>
+          ) : null}
         </header>
       ) : null}
       <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
@@ -1011,11 +1017,16 @@ export function Facts({
   className?: string;
 }) {
   return (
-    <dl className={cn("grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm", className)}>
+    <dl
+      className={cn(
+        "grid grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm",
+        className,
+      )}
+    >
       {items.map(([k, v], i) => (
         <div key={i} className="contents">
           <dt className="text-muted">{k}</dt>
-          <dd className="min-w-0 text-foreground">{v}</dd>
+          <dd className="min-w-0 wrap-anywhere text-foreground">{v}</dd>
         </div>
       ))}
     </dl>

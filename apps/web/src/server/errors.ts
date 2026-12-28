@@ -27,6 +27,21 @@ export class HttpProblem extends Error {
   }
 }
 
+/**
+ * A no with its reason in the words of the person who asked. An action that declares `refused`
+ * shows it where they stand; everywhere else it is a problem like the others.
+ */
+export class Refusal extends HttpProblem {
+  constructor(
+    status: number,
+    code: string,
+    readonly words: string,
+  ) {
+    super(status, code, words, words);
+    this.name = "Refusal";
+  }
+}
+
 export const unauthorized = () => new HttpProblem(401, "unauthenticated", "Sign in required");
 export const forbidden = (missing: string, reason: string) =>
   new HttpProblem(403, "forbidden", "Permission denied", `Missing permission ${missing}`, {

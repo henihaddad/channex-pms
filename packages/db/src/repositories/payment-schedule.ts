@@ -1,7 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Id, type Instalment } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { ACTING_USER, rawRows, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 export type ScheduleKind = "rule" | "request";
 export type ScheduleState = "scheduled" | "paid" | "failed" | "cancelled";
@@ -153,10 +154,12 @@ export class DrizzlePaymentScheduleRepository {
       .set({
         attempts: sql`${s.paymentSchedule.attempts} + 1`,
         lastError: reason,
+        triedBy: ACTING_USER,
         askedAt: at,
         ...(final ? { state: "failed" } : {}),
       })
       .where(eq(s.paymentSchedule.id, id));
+    await askNews(this.tx, this.orgId);
   }
 
   async asked(id: string, at: string): Promise<void> {

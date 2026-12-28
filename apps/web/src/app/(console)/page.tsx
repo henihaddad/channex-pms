@@ -6,13 +6,16 @@ import { NeedsYou, type LinkNeed } from "@/components/today/needs-you";
 import { GuestsToday } from "@/components/today/stays";
 import { Week } from "@/components/today/week";
 import { Card, Chip, LinkButton, PageHeader, Stat } from "@/components/ui";
+import { redirect } from "next/navigation";
 import { guard } from "@/server/guard";
+import { myHome } from "@/server/home";
 import { currentOrgId, currentSession } from "@/server/session";
 import { consoleContext } from "@/server/console-context";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
 import type { TodayView } from "@/server/today";
 import { alertText } from "@/lib/alert-text";
 import { elapsed, money, percent } from "@/lib/format";
+import { payoutReason } from "@/lib/payout-reason";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
 import { loadTodayAction } from "./today.actions";
@@ -29,6 +32,10 @@ export async function generateMetadata() {
 }
 
 export default async function TodayPage() {
+  // signing in, an accepted invitation and a pasted address all come here: a cleaner's work, an
+  // owner's places are elsewhere (spec 02 §2.2)
+  const home = await myHome();
+  if (home !== "/") redirect(home);
   // independent reads in one round; the session, org and context are cached from the layout
   const [t, tt, tn, locale, d, session, orgId] = await Promise.all([
     getTranslations("dashboard"),
@@ -239,9 +246,10 @@ const weekday = (iso: string, locale: string) =>
 
 /** What is settled on a page of its own, each saying which owner, card or place it means. */
 async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
-  const [tn, ta] = await Promise.all([
+  const [tn, ta, to] = await Promise.all([
     getTranslations("dashboard.t.need"),
     getTranslations("alertsPage"),
+    getTranslations("owners"),
   ]);
   const { payouts, statements, unacked, disputes, expiringCards } = d.elsewhere;
   const needs: LinkNeed[] = [];
@@ -254,7 +262,9 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
           : tn("payoutMore", { n: payouts.count }),
       sub: tn("payoutSub", {
         amount: money(payouts.first.amountMinor, payouts.first.currency, locale),
-        reason: payouts.first.reason ?? tn("payoutNoReason"),
+        reason: payouts.first.reason
+          ? payoutReason(payouts.first.reason, to)
+          : tn("payoutNoReason"),
       }),
       href: "/owners/payouts",
       cta: tn("cta.payout"),

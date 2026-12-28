@@ -487,6 +487,46 @@ describe("closing April for one owner", () => {
     expect(payouts.transfers.size).toBe(1);
   });
 
+  it("an order to pay that waited for days pays nobody: the owner may have their money already", async () => {
+    const owner = { db: handle.db, ...deps };
+    const now = clock.now().epochMilliseconds;
+    const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
+    const [april] = await repo((r) => r.statements({ agreementKey, before: "2026-05-01" }));
+    /** A payout as it stands when its order was given `days` ago and nobody came for it. */
+    const order = async (method: "fake" | "manual", days: number): Promise<string> => {
+      const id = Id.next();
+      await asSystem(handle.db, ORG, (tx) =>
+        tx.execute(sql`insert into owner_payout (id, org_id, statement_id, owner_id, amount_minor, currency, method, state, reference, updated_at)
+          values (${id}, ${ORG}, ${april!.id}, ${ownerId}, 1000, 'EUR', ${method}, 'pending', ${method === "manual" ? "SEPA 77" : null}, ${ago(days)})`),
+      );
+      return id;
+    };
+    const stands = async (id: string) => {
+      const p = (await repo((r) => r.payouts({}))).find((x) => x.id === id)!;
+      return [p.state, p.failureReason];
+    };
+    const before = payouts.transfers.size;
+
+    const late = await order("fake", 3);
+    expect(await executePayout(owner, ORG, late, ago(3))).toMatchObject({ state: "failed" });
+    expect(await stands(late)).toEqual(["failed", "never_sent"]);
+
+    // an order that was lost: nothing comes for it, and the hourly look says so. What somebody paid
+    // by hand is written down as they said.
+    const lost = await order("fake", 3);
+    const byHand = await order("manual", 9);
+    const fresh = await order("fake", 1);
+    expect(await pollPayouts(owner, ORG)).toEqual({ paid: 1, failed: 1 });
+    expect(await stands(lost)).toEqual(["failed", "never_sent"]);
+    expect(await stands(byHand)).toEqual(["paid", null]);
+    expect(await stands(fresh)).toEqual(["pending", null]);
+    expect(payouts.transfers.size).toBe(before);
+    expect(await executePayout(owner, ORG, fresh, ago(1))).toMatchObject({ state: "in_transit" });
+    expect(payouts.transfers.size).toBe(before + 1);
+    payouts.settle();
+    await pollPayouts(owner, ORG);
+  });
+
   it("RBAC-9 / OWN-3: portal reads are scoped to the owner; another owner sees nothing of theirs", async () => {
     const mine = await repo((r) => r.statements({ ownerId }));
     const theirs = await repo((r) => r.statements({ ownerId: otherOwnerId }));

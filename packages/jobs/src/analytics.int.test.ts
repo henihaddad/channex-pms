@@ -20,6 +20,7 @@ import {
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
   DrizzleTodayRepository,
+  inTurn,
   rawRows,
   schema,
   sql,
@@ -177,10 +178,10 @@ afterAll(() => handle.close());
 describe("KPI engine over the rollups", () => {
   it("sync health and rooms per channel read the same inventory", async () => {
     const [summary, differing, rooms] = await asSystem(handle.db, ORG, (tx) =>
-      Promise.all([
-        new DrizzleSyncHealthRepository(tx, ORG).summary(clock.now().toString()),
-        new DrizzleSyncHealthRepository(tx, ORG).differing(),
-        new DrizzleChannelRepository(tx, ORG).roomsPerChannel(),
+      inTurn([
+        () => new DrizzleSyncHealthRepository(tx, ORG).summary(clock.now().toString()),
+        () => new DrizzleSyncHealthRepository(tx, ORG).differing(),
+        () => new DrizzleChannelRepository(tx, ORG).roomsPerChannel(),
       ]),
     );
     expect(summary.perHour).toHaveLength(24);

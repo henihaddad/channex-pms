@@ -22,6 +22,15 @@ import { booking, bookingRoom } from "./reservations.js";
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
 const now = () => sql`now()`;
 
+/** A clean as its cleaner knows it. */
+export interface ToldClean {
+  who: string;
+  date: string;
+  from: string;
+  to: string;
+  sameDay: boolean;
+}
+
 /** Blocks: maintenance, owner stays, staff, renovation (spec 03 §3.6). Owner stays feed the statement. */
 export const unitBlock = pgTable(
   "unit_block",
@@ -49,7 +58,12 @@ export const unitBlock = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     cancelledAt: ts("cancelled_at"),
   },
-  (t) => [index("unit_block_property_dates_idx").on(t.propertyId, t.dateFrom, t.dateTo)],
+  (t) => [
+    index("unit_block_property_dates_idx").on(t.propertyId, t.dateFrom, t.dateTo),
+    index("unit_block_owner_idx")
+      .on(t.orgId, t.createdAt)
+      .where(sql`owner_id is not null`),
+  ],
 );
 
 export const crew = pgTable("crew", {
@@ -122,6 +136,10 @@ export const turnoverTask = pgTable(
     arrivingBookingId: uuid("arriving_booking_id"),
     state: text("state").notNull().default("planned"),
     assigneeId: uuid("assignee_id"),
+    /** Who gave it last, or took it away: people are not told of what they did themselves. */
+    assignedBy: uuid("assigned_by"),
+    /** What the person was last told about this clean (spec 09 §9.11); null when nobody was. */
+    told: jsonb("told").$type<ToldClean | null>(),
     crewId: uuid("crew_id"),
     /** Not used any more: the order of a day is worked out when it is read (OPS-2). */
     sequence: integer("sequence"),
@@ -142,6 +160,7 @@ export const turnoverTask = pgTable(
     acceptedAt: ts("accepted_at"),
     startedAt: ts("started_at"),
     doneAt: ts("done_at"),
+    doneBy: uuid("done_by"),
     inspectedAt: ts("inspected_at"),
     cancelledAt: ts("cancelled_at"),
     createdAt: ts("created_at").notNull().default(now()),
@@ -151,6 +170,7 @@ export const turnoverTask = pgTable(
     uniqueIndex("turnover_task_key_idx").on(t.unitId, t.date, t.type),
     index("turnover_task_property_date_idx").on(t.propertyId, t.date),
     index("turnover_task_assignee_idx").on(t.assigneeId, t.date),
+    index("turnover_task_org_date_idx").on(t.orgId, t.date),
   ],
 );
 
@@ -175,7 +195,12 @@ export const maintenanceIssue = pgTable(
     state: text("state").notNull().default("open"), // open|assigned|in_progress|closed
     blocksAvailability: boolean("blocks_availability").notNull().default(false),
     assigneeId: uuid("assignee_id"),
+    assignedBy: uuid("assigned_by"),
+    /** Who was told that it is theirs (spec 09 §9.11). */
+    toldAssigneeId: uuid("told_assignee_id"),
     vendor: text("vendor"),
+    /** What was done about it, in the words of whoever did it. */
+    outcome: text("outcome"),
     costMinor: bigint("cost_minor", { mode: "number" }),
     rebillToOwner: boolean("rebill_to_owner").notNull().default(false),
     ownerExpenseId: uuid("owner_expense_id"),
@@ -185,10 +210,15 @@ export const maintenanceIssue = pgTable(
     messageId: uuid("message_id"),
     createdAt: ts("created_at").notNull().default(now()),
     closedAt: ts("closed_at"),
+    closedBy: uuid("closed_by"),
   },
   (t) => [
     index("maintenance_issue_property_idx").on(t.propertyId, t.state),
     index("maintenance_issue_thread_idx").on(t.threadId),
+    index("maintenance_issue_assignee_idx")
+      .on(t.assigneeId)
+      .where(sql`assignee_id is not null`),
+    index("maintenance_issue_org_idx").on(t.orgId, t.createdAt),
   ],
 );
 
@@ -306,9 +336,12 @@ export const payment = pgTable(
     refundOf: uuid("refund_of").references((): AnyPgColumn => payment.id),
     receivedAt: ts("received_at").notNull().default(now()),
     createdBy: text("created_by"),
+    /** Who wrote it, from the transaction itself: a guest who pays on a page, the worker, or staff. */
+    actorType: text("actor_type").default(sql`nullif(current_setting('app.actor_type', true), '')`),
   },
   (t) => [
     index("payment_folio_idx").on(t.folioId),
+    index("payment_received_idx").on(t.orgId, t.receivedAt),
     index("payment_refund_of_idx")
       .on(t.refundOf)
       .where(sql`refund_of is not null`),

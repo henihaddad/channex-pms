@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
-import type { Id } from "@pms/core";
+import { Id } from "@pms/core";
 import { publicAction } from "@/server/public";
 import {
   acceptInviteFlow,
@@ -124,14 +124,20 @@ export const totpAction = publicAction<[FormState, FormData], FormState>(
 export const acceptInviteAction = publicAction<[FormState, FormData], FormState>(
   "auth",
   async (_prev, fd) => {
-    const state = await guarded(() =>
-      acceptInviteFlow(field(fd, "orgId") as Id, field(fd, "token"), {
+    let next = "/";
+    const state = await guarded(async () => {
+      const orgId = field(fd, "orgId");
+      if (!Id.is(orgId))
+        throw new HttpProblem(422, "identity.invitation_invalid", "Invitation is invalid");
+      const r = await acceptInviteFlow(orgId, field(fd, "token"), {
         name: field(fd, "name"),
+        locale: await getLocale(),
         ...(field(fd, "password") ? { password: field(fd, "password") } : {}),
-      }),
-    );
+      });
+      next = r.next;
+    });
     if (failed(state)) return { ...state, values: { name: field(fd, "name") } };
-    redirect("/");
+    redirect(next);
   },
 );
 

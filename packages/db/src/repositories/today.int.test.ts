@@ -18,6 +18,7 @@ import * as s from "../schema/index.js";
 import { DrizzleBookingRepository } from "./bookings.js";
 import { DrizzleOperationsRepository } from "./operations.js";
 import { DrizzlePropertyRepository } from "./properties.js";
+import { DrizzleRepairRepository } from "./repairs.js";
 import { DrizzleTodayRepository } from "./today.js";
 
 /** What Today asks across the portfolio, and the cleaning plan behind its first fix (spec 11 §11.2a). */
@@ -257,7 +258,7 @@ describe("what somebody has to do", () => {
     ]);
   });
 
-  it("offers a repair only while nobody has it", async () => {
+  it("offers a repair only while nobody has it, the pressing first", async () => {
     const issue = async (severity: string, via: string) => {
       const id = Id.next();
       await ops((r) =>
@@ -279,11 +280,11 @@ describe("what somebody has to do", () => {
     const fromGuest = await issue("normal", "guest");
     const urgent = await issue("urgent", "staff");
     expect((await today((r) => r.loneRepairs())).map((i) => i.id)).toEqual([urgent, fromGuest]);
-    expect(await today((r) => r.giveRepair(urgent, ana, null))).toEqual({ propertyId: loft.id });
-    // somebody else pressing the same button a moment later does not take it from Ana
-    expect(await today((r) => r.giveRepair(urgent, rui, null))).toBeNull();
+    const repair = (to: { assigneeId: string | null; state: "open" | "assigned" }) =>
+      run((tx) => new DrizzleRepairRepository(tx, ORG).change(urgent, to));
+    await repair({ assigneeId: ana, state: "assigned" });
     expect((await today((r) => r.loneRepairs())).map((i) => i.id)).toEqual([fromGuest]);
-    expect(await today((r) => r.giveRepair(urgent, null, ana))).toEqual({ propertyId: loft.id });
+    await repair({ assigneeId: null, state: "open" });
     expect(await today((r) => r.loneRepairs())).toHaveLength(2);
   });
 

@@ -2,6 +2,7 @@ import { AUTOMATED_RATE_SOURCES } from "@pms/core";
 import { sql } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
 import { HOUSE_TIMES } from "./operations.js";
+import { payoutStillFailed } from "./owners.js";
 
 /** What Today says about a stay beside its name: rooms, hours, cleaning, code, form (spec 11 §11.2a). */
 export interface StayDetail {
@@ -196,7 +197,7 @@ export class DrizzleTodayRepository {
     }>(
       this.tx,
       sql`select
-        (select count(*) from owner_payout where org_id = ${this.orgId} and state = 'failed')::int as payouts,
+        (select count(*) from owner_payout o where o.org_id = ${this.orgId} and ${payoutStillFailed("o")})::int as payouts,
         (select count(*) from owner_statement where org_id = ${this.orgId} and state = 'draft')::int as statements,
         (select count(*) from owner_statement where org_id = ${this.orgId} and dispute_state = 'open')::int as disputes,
         (select count(*) from booking_revision where org_id = ${this.orgId} and acked_at is null and received_at < now() - interval '15 minutes')::int as unacked,
@@ -380,21 +381,5 @@ export class DrizzleTodayRepository {
           and (i.severity in ('urgent', 'high') or i.reported_via = 'guest')
         order by case i.severity when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end, i.created_at limit ${limit}`,
     );
-  }
-
-  /** Give a repair to a person, or back to nobody. Only one that is still open, or still theirs. */
-  async giveRepair(
-    issueId: string,
-    to: string | null,
-    from: string | null,
-  ): Promise<{ propertyId: string } | null> {
-    const [r] = await rawRows<{ propertyId: string }>(
-      this.tx,
-      sql`update maintenance_issue set assignee_id = ${to}::uuid, state = ${to === null ? "open" : "assigned"}
-        where id = ${issueId} and org_id = ${this.orgId} and assignee_id is not distinct from ${from}::uuid
-          and state = ${from === null ? "open" : "assigned"}
-        returning property_id as "propertyId"`,
-    );
-    return r ?? null;
   }
 }

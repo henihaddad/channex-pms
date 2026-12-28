@@ -6,6 +6,7 @@ import {
   restatementAdjustments,
   type Clock,
   type Crypto,
+  type Id,
   type PayoutProvider,
   type StatementInput,
   type StatementResult,
@@ -13,6 +14,7 @@ import {
 import {
   asSystem,
   DrizzleOwnerRepository,
+  enqueueOutbox,
   rawRows,
   sql,
   withoutTenant,
@@ -349,6 +351,30 @@ export async function autoSendStatements(deps: OwnerDeps, orgId?: string): Promi
 }
 
 /**
+ * How long an order to pay somebody stands. One that nobody carried out in two days (a worker that
+ * was off, an order that was lost) is not carried out later by itself: the owner may have been paid
+ * another way by then. The payout says that it was never sent and can be paid again.
+ */
+const PAYOUT_STANDS_MS = 2 * 86_400_000;
+
+/** Asks the worker to carry a payout out, once the change that allows it is written (ADR-0007). */
+export async function askPayout(
+  tx: Tx,
+  orgId: string,
+  payoutId: string,
+  nowIso: string,
+): Promise<void> {
+  await enqueueOutbox(tx, {
+    type: "payout.execute",
+    orgId: orgId as Id,
+    aggregate: { kind: "owner_payout", id: payoutId as Id },
+    payload: { payoutId },
+    occurredAt: nowIso,
+    dedupeKey: `payout.execute:${payoutId}`,
+  });
+}
+
+/**
  * PAY-1/2: a payout moves money through the port (or records a manual transfer).
  * The provider call happens outside the transaction; the state lands afterwards.
  */
@@ -356,6 +382,7 @@ export async function executePayout(
   deps: OwnerDeps,
   orgId: string,
   payoutId: string,
+  askedAt: string | null = null,
 ): Promise<{ state: string; providerRef: string | null }> {
   const p = await asSystem(deps.db, orgId, async (tx) => {
     const repo = repoFor(deps, tx, orgId);
@@ -372,13 +399,14 @@ export async function executePayout(
     );
     return { state: "paid", providerRef: p.reference };
   }
-  if (!p.destination) {
+  const late =
+    askedAt !== null && deps.clock.now().epochMilliseconds - Date.parse(askedAt) > PAYOUT_STANDS_MS;
+  if (late || !p.destination) {
+    const failureReason = late ? "never_sent" : "no_destination";
     await asSystem(deps.db, orgId, (tx) =>
-      repoFor(deps, tx, orgId).updatePayout(payoutId, {
-        state: "failed",
-        failureReason: "owner has no payout destination",
-      }),
+      repoFor(deps, tx, orgId).updatePayout(payoutId, { state: "failed", failureReason }),
     );
+    deps.log.warn({ orgId, payoutId, askedAt, failureReason }, "payout.not_sent");
     return { state: "failed", providerRef: null };
   }
   const outcome = await deps.payouts.createTransfer({
@@ -402,7 +430,10 @@ export async function executePayout(
   return { state: outcome.state, providerRef: outcome.providerRef };
 }
 
-/** PAY-2: in-transit payouts are polled until the provider settles or fails them. */
+/**
+ * PAY-2: in-transit payouts are polled until the provider settles or fails them. One whose order
+ * was lost says so after two days instead of waiting for ever.
+ */
 export async function pollPayouts(
   deps: OwnerDeps,
   orgId?: string,
@@ -414,6 +445,18 @@ export async function pollPayouts(
     ),
   );
   const out = { paid: 0, failed: 0 };
+  const since = new Date(deps.clock.now().epochMilliseconds - PAYOUT_STANDS_MS).toISOString();
+  const lost = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ id: string; org_id: string; asked: string }>(
+      tx,
+      sql`select id, org_id, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as asked from owner_payout where state = 'pending' and updated_at < ${since} ${orgId ? sql`and org_id = ${orgId}` : sql``}`,
+    ),
+  );
+  for (const r of lost) {
+    const { state } = await executePayout(deps, r.org_id, r.id, r.asked);
+    if (state === "paid") out.paid++;
+    else out.failed++;
+  }
   for (const r of rows) {
     const o = await deps.payouts.getTransfer(r.provider_ref);
     if (o.state === "in_transit" || o.state === "pending") continue;
@@ -465,43 +508,87 @@ export async function initiatePayout(
   return { payoutId, awaitingApproval, amountMinor: amount };
 }
 
-/** Spec 08 §8.8 hook: a closed maintenance issue flagged for rebill becomes a submitted expense once. */
-export async function expenseFromIssue(
+export type RepairCharge =
+  /** The owner's expense says what the repair says; somebody approves it on the expenses page. */
+  | "submitted"
+  /** The owner is not asked to pay for it, or no longer. */
+  | "none"
+  /** Approved, or on a statement already: the cost is no longer the repair's to change. */
+  | "settled";
+
+/**
+ * What a fixed repair costs its owner (spec 08 §8.8, spec 17 EXP-1): one submitted expense, which
+ * follows the repair for as long as nobody has approved it. It goes away when the repair is opened
+ * again or the owner is not to pay after all. One that was refused stays as it is; another amount
+ * asks again.
+ */
+export async function followRepairCost(
   tx: Tx,
   orgId: string,
   crypto: Crypto,
   issueId: string,
-  submittedBy: string | null,
-): Promise<string | null> {
+  by: string | null,
+): Promise<RepairCharge> {
   const [i] = await rawRows<{
-    property_id: string;
-    unit_id: string | null;
-    description: string;
+    propertyId: string;
+    unitId: string | null;
+    words: string;
     vendor: string | null;
-    cost_minor: number | null;
+    cost: string | null;
     currency: string;
-    owner_expense_id: string | null;
-    closed_at: string | null;
+    /** On the place's own calendar: the statement it lands on goes by it. */
+    fixedOn: string | null;
+    /** Fixed, with a cost, ticked for the owner, and the agreement lets the owner pay for repairs. */
+    charge: boolean;
+    expenseId: string | null;
+    expense: string | null;
+    asked: string | null;
   }>(
     tx,
-    sql`select m.property_id, m.unit_id, m.description, m.vendor, m.cost_minor, p.currency, m.owner_expense_id, m.closed_at::text from maintenance_issue m join property p on p.id = m.property_id where m.id = ${issueId} and m.rebill_to_owner`,
+    sql`select m.property_id as "propertyId", m.unit_id as "unitId", coalesce(nullif(trim(m.outcome), ''), m.description) as words, m.vendor, m.cost_minor::text as cost, p.currency,
+        (m.closed_at at time zone p.timezone)::date::text as "fixedOn", x.id as "expenseId", x.amount_minor::text as asked,
+        case when x.statement_id is not null then 'billed' else x.state end as expense,
+        m.state = 'closed' and m.rebill_to_owner and coalesce(m.cost_minor, 0) > 0 and coalesce(a.pays, false) as charge
+      from maintenance_issue m join property p on p.id = m.property_id left join owner_expense x on x.id = m.owner_expense_id
+        left join lateral (
+          select coalesce(deductibles->'maintenance'->>'kind', '') <> 'absorbed' as pays from owner_agreement
+          where property_id = p.id and effective_from <= (coalesce(m.closed_at, now()) at time zone p.timezone)::date
+            and (effective_to is null or effective_to > (coalesce(m.closed_at, now()) at time zone p.timezone)::date) order by effective_from desc limit 1
+        ) a on true
+      where m.id = ${issueId} and m.org_id = ${orgId}`,
   );
-  if (!i || i.owner_expense_id || i.cost_minor === null) return null;
+  if (!i) return "none";
+  if (i.expense === "approved" || i.expense === "billed") return "settled";
   const repo = new DrizzleOwnerRepository(tx, orgId, crypto);
-  const date = (i.closed_at ?? new Date().toISOString()).slice(0, 10);
-  return repo.createExpense({
-    propertyId: i.property_id,
-    unitId: i.unit_id,
-    date,
+  if (!i.charge || i.cost === null || i.fixedOn === null) {
+    if (i.expenseId && i.expense === "submitted") await repo.withdrawExpense(i.expenseId);
+    return "none";
+  }
+  const amountMinor = Number(i.cost);
+  if (i.expenseId && i.expense === "submitted") {
+    await repo.reviseExpense(i.expenseId, {
+      amountMinor,
+      description: i.words,
+      vendor: i.vendor,
+      date: i.fixedOn,
+    });
+    return "submitted";
+  }
+  if (i.expense === "rejected" && Number(i.asked) === amountMinor) return "none";
+  await repo.createExpense({
+    propertyId: i.propertyId,
+    unitId: i.unitId,
+    date: i.fixedOn,
     category: "maintenance",
     vendor: i.vendor,
-    description: i.description,
-    amountMinor: Number(i.cost_minor),
+    description: i.words,
+    amountMinor,
     currency: i.currency,
     receiptRef: null,
-    rebillable: await repo.suggestRebillable(i.property_id, "maintenance", date),
+    rebillable: true,
     rebillReason: null,
-    submittedBy,
+    submittedBy: by,
     maintenanceIssueId: issueId,
   });
+  return "submitted";
 }

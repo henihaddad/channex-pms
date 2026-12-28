@@ -168,7 +168,8 @@ export const POST = publicRoute("test_hook", async (req) => {
   let payouts = 0;
   for (const e of events)
     if (e.type === "payout.execute") {
-      await executePayout(ownerDeps, e.orgId, (e.payload as { payoutId: string }).payoutId);
+      const { payoutId } = e.payload as { payoutId: string };
+      await executePayout(ownerDeps, e.orgId, payoutId, e.occurredAt);
       payouts++;
     }
   if (c.payouts instanceof FakePayoutProvider) c.payouts.settle();

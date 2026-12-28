@@ -1,0 +1,681 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  createProperty,
+  FakeClock,
+  FakeLockProvider,
+  Id,
+  ingestProperty,
+  type Crypto,
+  type DomainEvent,
+  type Mailer,
+  type NoticePush,
+  type PushMessage,
+  type PushOutcome,
+  type PushTarget,
+} from "@pms/core";
+import { FakeProvider } from "@pms/connectivity";
+import { createTestDb } from "@pms/db/testing";
+import {
+  asSystem,
+  BookingRepositoryPerCall,
+  drainOutbox,
+  DrizzleMessagingRepository,
+  DrizzleNoticeRepository,
+  DrizzleOperationsRepository,
+  DrizzlePropertyRepository,
+  DrizzlePushRepository,
+  DrizzleRepairRepository,
+  rawRows,
+  schema,
+  sql,
+  withoutTenant,
+  withTenant,
+  type DbHandle,
+  type Tx,
+} from "@pms/db";
+import { createLogger } from "@pms/runtime";
+import {
+  forgetOldNotices,
+  lookForNews,
+  orgsToTell,
+  sendNoticeMails,
+  sendPushes,
+  tellPeople,
+  type NoticeDeps,
+} from "./notices.js";
+import { replanOperations } from "./operations.js";
+
+/**
+ * Notices (spec 09 §9.11), from what is written to what a phone shows. The clock starts at the
+ * real hour, because the rows a look reads carry the database's own time.
+ */
+let handle: DbHandle;
+const ORG = Id.next();
+const log = createLogger({ level: "silent", service: "test" });
+const clock = new FakeClock(new Date().toISOString());
+const crypto: Crypto = {
+  randomToken: () => randomBytes(8).toString("hex"),
+  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  seal: async (p) => `s:${p}`,
+  open: async (p) => p.slice(2),
+};
+const fake = new FakeProvider({ seed: 5, rules: [] });
+fake.nowSource = () => clock.now().toString();
+
+const mails: Array<Parameters<Mailer["send"]>[0]> = [];
+const pushed: Array<{ to: string; urgent: boolean; push: NoticePush }> = [];
+let answer: (to: PushTarget) => PushOutcome = () => "sent";
+let deps: NoticeDeps;
+
+/** Who works here. */
+const MAYA = Id.next(); // owner
+const TOM = Id.next(); // reservations, the first place only
+const RUI = Id.next(); // cleaner
+const INES = Id.next(); // coordinates the cleaning
+const NAMES: Record<string, string> = {
+  [MAYA]: "Maya",
+  [TOM]: "Tom",
+  [RUI]: "Rui",
+  [INES]: "Ines",
+};
+const LOUD = { quiet: { on: false, from: "21:00", to: "07:00" } };
+
+let loft: { id: string; roomTypeId: string; ratePlanId: string; unitId: string };
+let flat: typeof loft;
+
+const org = <T>(fn: (tx: Tx) => Promise<T>) => asSystem(handle.db, ORG, fn);
+const as = <T>(userId: string, fn: (tx: Tx) => Promise<T>) =>
+  withTenant(handle.db, { orgId: ORG, actor: { type: "user", id: userId } }, fn);
+const day = (plus: number): string => clock.today("Europe/Lisbon").plusDays(plus).toString();
+
+/** What stands in everybody's list: "Maya booking_new". */
+const told = async (): Promise<string[]> =>
+  (
+    await org((tx) =>
+      rawRows<{ user_id: string; kind: string }>(
+        tx,
+        sql`select user_id, kind from notification where settled_at is null order by created_at, id`,
+      ),
+    )
+  )
+    .map((r) => `${NAMES[r.user_id]!} ${r.kind}`)
+    .sort();
+const clear = (): Promise<unknown> =>
+  org(async (tx) => {
+    // kept, so that what was told is not told again
+    await tx.execute(
+      sql`update notification set seen_at = now(), settled_at = now(), push_at = null, mail_at = null, mailed_at = null`,
+    );
+    mails.length = 0;
+    pushed.length = 0;
+  });
+
+/** Everything the channel has is taken in, and the cleaning plan follows. */
+async function ingest(propertyId: string): Promise<void> {
+  await ingestProperty(
+    {
+      provider: fake,
+      repo: new BookingRepositoryPerCall(handle.db, ORG, crypto),
+      clock,
+      orgId: ORG,
+      log,
+    },
+    propertyId,
+    { dedupeKey: `t:${Id.next()}`, requestId: "t" },
+  );
+  const events: DomainEvent[] = [];
+  await withoutTenant(handle.db, (tx) =>
+    drainOutbox(tx, { publish: async (e) => void events.push(e) }, 500),
+  );
+  for (const e of events)
+    if (e.type === "booking.revision_applied")
+      await replanOperations(
+        { db: handle.db, clock, crypto, lock: new FakeLockProvider(), log },
+        e,
+      );
+}
+
+async function book(
+  place: typeof loft,
+  from: number,
+  nights: number,
+  guest = "Clara",
+): Promise<string> {
+  const sent = fake.emitBooking({
+    propertyId: place.id,
+    roomTypeId: place.roomTypeId,
+    ratePlanId: place.ratePlanId,
+    arrivalDate: day(from),
+    departureDate: day(from + nights),
+    days: Object.fromEntries(Array.from({ length: nights }, (_, i) => [day(from + i), 12_000])),
+    customer: { name: guest, surname: "Vidal", email: `${guest.toLowerCase()}@example.com` },
+  });
+  await ingest(place.id);
+  const [b] = await org((tx) =>
+    rawRows<{ id: string }>(
+      tx,
+      sql`select id from booking where channex_booking_id = ${sent.bookingId}`,
+    ),
+  );
+  return b!.id;
+}
+
+async function place(title: string): Promise<typeof loft> {
+  const r = await org((tx) =>
+    createProperty(
+      {
+        repo: new DrizzlePropertyRepository(tx, ORG),
+        clock,
+        orgId: ORG,
+        horizonDays: 60,
+        webhookCredentials: async () => ({ token: `tok-${title}`, secretSealed: "s:x" }),
+      },
+      { title, kind: "single_unit", currency: "EUR", timezone: "Europe/Lisbon" },
+    ),
+  );
+  if (!r.ok) throw r.error;
+  const { property, roomTypes, ratePlans, units } = r.value;
+  await org((tx) =>
+    tx.execute(
+      sql`update property set state = 'live', channex_property_id = id where id = ${property.id}`,
+    ),
+  );
+  return {
+    id: property.id,
+    roomTypeId: roomTypes[0]!.id,
+    ratePlanId: ratePlans[0]!.id,
+    unitId: units[0]!.id,
+  };
+}
+
+/** A phone of theirs, signed in now. */
+const phone = async (userId: string, name: string): Promise<void> =>
+  withoutTenant(handle.db, async (tx) => {
+    const sessionId = Id.next();
+    await tx.insert(schema.session).values({
+      id: sessionId,
+      userId,
+      refreshHash: `r-${name}`,
+      deviceFingerprint: name,
+      expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    });
+    await new DrizzlePushRepository(tx, crypto).add({
+      userId,
+      sessionId,
+      target: { endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, p256dh: "k", auth: "a" },
+      name,
+    });
+  });
+
+beforeAll(async () => {
+  handle = await createTestDb();
+  deps = {
+    db: handle.db,
+    clock,
+    crypto,
+    log,
+    appUrl: "https://app.example.com",
+    mailer: {
+      send: async (m) => {
+        mails.push(m);
+      },
+    },
+    push: {
+      newKey: async () => ({ publicKey: "pub", privateKey: "priv" }),
+      send: async (to: PushTarget, m: PushMessage) => {
+        const outcome = answer(to);
+        if (outcome === "sent")
+          pushed.push({
+            to: to.endpoint.split("/").at(-1)!,
+            urgent: m.urgent,
+            push: JSON.parse(m.payload) as NoticePush,
+          });
+        return outcome;
+      },
+    },
+  };
+  await withoutTenant(handle.db, async (tx) => {
+    await tx.insert(schema.organization).values({
+      id: ORG,
+      name: "Saudade Stays",
+      slug: "o-notices",
+      country: "PT",
+      defaultCurrency: "EUR",
+      // not a new customer: its past is no news
+      createdAt: "2026-01-01T00:00:00Z",
+    });
+    for (const [id, name] of Object.entries(NAMES))
+      await tx.insert(schema.user).values({
+        id,
+        email: `${name.toLowerCase()}@example.com`,
+        name,
+        locale: name === "Rui" ? "fr" : "en",
+      });
+  });
+  loft = await place("Alfama Loft");
+  flat = await place("Foz Beach Flat");
+  await org(async (tx) => {
+    const grant = (subjectId: string, roleKey: string, on?: string) => ({
+      id: Id.next(),
+      orgId: ORG,
+      subjectType: "user",
+      subjectId,
+      roleKey,
+      scopeType: on ? "property" : "organization",
+      scopeId: on ?? ORG,
+    });
+    await tx
+      .insert(schema.grant)
+      .values([
+        grant(MAYA, "org_owner"),
+        grant(TOM, "reservations_agent", loft.id),
+        grant(RUI, "cleaner"),
+        grant(INES, "ops_coordinator"),
+      ]);
+    const repo = new DrizzleNoticeRepository(tx, ORG, crypto);
+    for (const id of Object.keys(NAMES)) await repo.saveSettings(id, LOUD as never);
+  });
+  // the first look starts the watch
+  expect(await lookForNews(deps, ORG)).toBe(0);
+});
+afterAll(() => handle.close());
+/** Each case starts with nothing new and nobody told of anything. */
+afterEach(async () => {
+  answer = () => "sent";
+  await lookForNews(deps, ORG);
+  await clear();
+});
+
+describe("a look", () => {
+  it("tells a booking from a channel to the people who look after bookings there, once", async () => {
+    await book(loft, 20, 3);
+    expect(await lookForNews(deps, ORG)).toBe(2);
+    expect(await told()).toEqual(["Maya booking_new", "Tom booking_new"]);
+    // a second look, or the same event delivered twice, says nothing new
+    expect(await lookForNews(deps, ORG)).toBe(0);
+    await clear();
+    await book(flat, 20, 3);
+    await lookForNews(deps, ORG);
+    // Tom works at the loft only
+    expect(await told()).toEqual(["Maya booking_new"]);
+  });
+
+  it("hears two looks at the same moment as one", async () => {
+    await book(loft, 30, 2);
+    const both = await Promise.all([lookForNews(deps, ORG), lookForNews(deps, ORG)]);
+    expect(both.sort()).toEqual([0, 2]);
+  });
+
+  it("puts many bookings of one look on one line", async () => {
+    for (let i = 0; i < 4; i++) await book(flat, 24 + 4 * i, 2, `Guest${String(i)}`);
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Maya bookings_new"]);
+    const [n] = await org((tx) =>
+      rawRows<{ facts: { count: number } }>(
+        tx,
+        sql`select facts from notification where settled_at is null`,
+      ),
+    );
+    expect(n!.facts.count).toBe(4);
+    // told as one of four, they are not told again on their own
+    expect(await lookForNews(deps, ORG)).toBe(0);
+  });
+
+  it("asks for an answer to a guest, and stops when somebody has given it", async () => {
+    const guest = fake.emitGuestMessage({
+      propertyId: loft.id,
+      body: "Where can we park the car?",
+      guestName: "Bo Lind",
+      provider: "airbnb",
+    });
+    const { syncThreads } = await import("./messaging.js");
+    await syncThreads(
+      { provider: fake, db: handle.db, clock, crypto, log, mailer: deps.mailer },
+      { orgId: ORG, propertyId: loft.id },
+    );
+    await lookForNews(deps, ORG);
+    // the coordinator and the cleaner do not read guests' messages
+    expect(await told()).toEqual(["Maya message_new", "Tom message_new"]);
+
+    // she writes on: one line, about the last one
+    const [t] = await org((tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select id from message_thread where provider_thread_id = ${guest.threadId}`,
+      ),
+    );
+    clock.advance({ seconds: 20 });
+    await org((tx) =>
+      new DrizzleMessagingRepository(tx, ORG, crypto).addInboundGuestMessage(
+        t!.id,
+        "It is a van, by the way",
+        clock.now().toString(),
+      ),
+    );
+    const before = await org((tx) =>
+      rawRows<{ mail: string }>(
+        tx,
+        sql`select mail_at::text as mail from notification where user_id = ${MAYA} and settled_at is null`,
+      ),
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Maya message_new", "Tom message_new"]);
+    const list = await org(async (tx) => {
+      const repo = new DrizzleNoticeRepository(tx, ORG, crypto);
+      const [maya] = await repo.people([MAYA]);
+      return repo.list(maya!, { limit: 10 });
+    });
+    const open = list.filter((n) => n.settledAt === null);
+    expect(open.map((n) => [n.kind, n.names.guest, n.names.words])).toEqual([
+      ["message_new", "Bo L.", "It is a van, by the way"],
+    ]);
+    // the second message does not make the first one wait longer
+    const after = await org((tx) =>
+      rawRows<{ mail: string }>(
+        tx,
+        sql`select mail_at::text as mail from notification where user_id = ${MAYA} and settled_at is null`,
+      ),
+    );
+    expect(after).toEqual(before);
+
+    await as(TOM, (tx) =>
+      new DrizzleMessagingRepository(tx, ORG, crypto).queueGuestMessage(t!.id, {
+        authorType: "staff",
+        authorId: TOM,
+        body: "Right in front of the house.",
+        sentAt: clock.now().toString(),
+      }),
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual([]);
+  });
+
+  it("tells a cleaner what is theirs, when it moves and when it is gone", async () => {
+    const booking = await book(loft, 10, 3);
+    await lookForNews(deps, ORG);
+    await clear();
+    const [task] = await org((tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select id from turnover_task where departing_booking_id = ${booking} and state = 'planned'`,
+      ),
+    );
+    await as(INES, (tx) => new DrizzleOperationsRepository(tx, ORG).assign(task!.id, RUI, null));
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Rui clean_given"]);
+
+    // looked at, then the clean moves by two hours
+    await org((tx) =>
+      new DrizzleNoticeRepository(tx, ORG, crypto).seen(RUI, "all", clock.now().toString()),
+    );
+    await org((tx) =>
+      tx.execute(
+        sql`update turnover_task set window_from = '13:00', window_to = '17:00' where id = ${task!.id}`,
+      ),
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toContain("Rui clean_changed");
+    // a colleague takes the clean away again
+    await clear();
+    await as(INES, (tx) =>
+      new DrizzleOperationsRepository(tx, ORG).takeBack([{ taskId: task!.id, cleanerId: RUI }]),
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Rui clean_gone"]);
+  });
+
+  it("leaves out who did it", async () => {
+    await as(MAYA, (tx) =>
+      new DrizzleOperationsRepository(tx, ORG).insertIssue({
+        id: Id.next(),
+        propertyId: loft.id,
+        unitId: null,
+        reportedBy: INES,
+        reportedVia: "cleaner",
+        severity: "high",
+        category: "general",
+        description: "The boiler shows E5",
+      }),
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Maya problem_reported"]);
+  });
+
+  it("follows a repair from the person it is given to until it is done", async () => {
+    const issue = Id.next();
+    const change = (userId: string, to: Parameters<DrizzleRepairRepository["change"]>[1]) =>
+      as(userId, (tx) => new DrizzleRepairRepository(tx, ORG).change(issue, to));
+    // the team's own words are no news to the team, giving it to somebody is news to them
+    await as(MAYA, (tx) =>
+      new DrizzleOperationsRepository(tx, ORG).insertIssue({
+        id: issue,
+        propertyId: loft.id,
+        unitId: null,
+        reportedBy: MAYA,
+        reportedVia: "staff",
+        severity: "normal",
+        category: "general",
+        description: "The boiler shows E9",
+      }),
+    );
+    await change(MAYA, { assigneeId: RUI, state: "assigned" });
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Rui repair_given"]);
+
+    await change(RUI, { state: "closed", outcome: "New ignition", costMinor: 8000 });
+    await lookForNews(deps, ORG);
+    // what Rui was asked is over; the two who give repairs out hear how it went
+    expect(await told()).toEqual(["Ines repair_done", "Maya repair_done"]);
+    const [done] = await org((tx) =>
+      new DrizzleNoticeRepository(tx, ORG, crypto).list(
+        { id: MAYA, can: () => true },
+        { limit: 1 },
+      ),
+    );
+    expect(done).toMatchObject({
+      kind: "repair_done",
+      subjectId: issue,
+      facts: { minor: 8000, currency: "EUR" },
+      names: { place: "Alfama Loft", who: "Rui", words: "New ignition" },
+    });
+
+    // it broke again: nobody reads of a repair that is not one
+    await change(MAYA, { state: "assigned" });
+    await lookForNews(deps, ORG);
+    expect((await told()).filter((x) => x.endsWith("repair_done"))).toEqual([]);
+  });
+});
+
+describe("what goes out", () => {
+  beforeAll(async () => {
+    await phone(MAYA, "maya-phone");
+    await phone(MAYA, "maya-laptop");
+    await phone(RUI, "rui-phone");
+  });
+
+  it("puts a booking on every device of a person, and mails whoever has none", async () => {
+    await book(loft, 40, 3, "Yuki");
+    const r = await tellPeople(deps, ORG);
+    expect(r).toMatchObject({ told: 2, pushed: 1, mailed: 0 });
+    expect(pushed.map((p) => p.to).sort()).toEqual(["maya-laptop", "maya-phone"]);
+    const { push } = pushed[0]!;
+    expect(push).toMatchObject({ lang: "en", count: 1, urgent: false });
+    expect(`${push.title} ${push.body}`).toMatch(/Yuki V\..*|.*Yuki V\./);
+    expect(push.path).toMatch(/^\/n\/[0-9a-f-]{36}$/);
+    // Tom has no device: a mail, two minutes later
+    expect(r.nextMs! - clock.now().epochMilliseconds).toBeLessThanOrEqual(120_000);
+    clock.advance({ minutes: 3 });
+    expect((await tellPeople(deps, ORG)).mailed).toBe(1);
+    expect(mails.map((m) => m.to)).toEqual(["tom@example.com"]);
+    expect(mails[0]).toMatchObject({ template: "notices", locale: "en" });
+    expect(mails[0]!.params).toMatchObject({
+      org: "Saudade Stays",
+      url: `https://app.example.com/n?org=${ORG}`,
+    });
+    const items = JSON.parse(mails[0]!.params.items!) as Array<{ url: string }>;
+    expect(items).toHaveLength(1);
+    expect(items[0]!.url).toMatch(/^https:\/\/app\.example\.com\/n\/[0-9a-f-]{36}$/);
+    // Maya had ten minutes to look, and did not
+    clock.advance({ minutes: 9 });
+    expect((await tellPeople(deps, ORG)).mailed).toBe(1);
+    // and that is all of it
+    expect(await tellPeople(deps, ORG)).toEqual({ told: 0, pushed: 0, mailed: 0, nextMs: null });
+  });
+
+  it("sends nothing for what was looked at in the meantime", async () => {
+    await book(loft, 45, 2, "Freja");
+    await lookForNews(deps, ORG);
+    await org(async (tx) => {
+      const repo = new DrizzleNoticeRepository(tx, ORG, crypto);
+      for (const id of [MAYA, TOM]) await repo.seen(id, "all", clock.now().toString());
+    });
+    clock.advance({ minutes: 30 });
+    expect(await tellPeople(deps, ORG)).toMatchObject({ pushed: 0, mailed: 0, nextMs: null });
+  });
+
+  it("keeps the phone quiet at night and the next mail at a distance", async () => {
+    const hhmm = (plusHours: number): string =>
+      new Date(clock.now().epochMilliseconds + plusHours * 3_600_000).toLocaleTimeString("en-GB", {
+        timeZone: "Europe/Lisbon",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    await org((tx) =>
+      new DrizzleNoticeRepository(tx, ORG, crypto).saveSettings(MAYA, {
+        quiet: { on: true, from: hhmm(-1), to: hhmm(3) },
+      } as never),
+    );
+    await book(flat, 50, 2, "Ada");
+    await tellPeople(deps, ORG);
+    expect(pushed).toEqual([]);
+    const [n] = await org((tx) =>
+      rawRows<{ wait: number }>(
+        tx,
+        sql`select extract(epoch from push_at - created_at)::int / 60 as wait from notification where user_id = ${MAYA} and settled_at is null`,
+      ),
+    );
+    expect(n!.wait).toBeGreaterThan(150);
+    await org((tx) =>
+      new DrizzleNoticeRepository(tx, ORG, crypto).saveSettings(MAYA, LOUD as never),
+    );
+    await clear();
+
+    await book(loft, 53, 2, "Eva");
+    await lookForNews(deps, ORG);
+    clock.advance({ minutes: 3 });
+    await sendNoticeMails(deps, ORG);
+    expect(mails.map((m) => m.to)).toEqual(["tom@example.com"]);
+    await book(loft, 56, 2, "Mia");
+    await lookForNews(deps, ORG);
+    clock.advance({ minutes: 3 });
+    await sendNoticeMails(deps, ORG);
+    // three minutes after the last mail is too soon for one more booking
+    expect(mails).toHaveLength(1);
+    clock.advance({ minutes: 13 });
+    await sendNoticeMails(deps, ORG);
+    expect(mails.filter((m) => m.to === "tom@example.com")).toHaveLength(2);
+  });
+
+  it("forgets a browser that is gone, and tries again when a service is down", async () => {
+    answer = (to) => (to.endpoint.endsWith("laptop") ? "gone" : "later");
+    await book(loft, 60, 2, "Zoe");
+    await lookForNews(deps, ORG);
+    expect(await sendPushes(deps, ORG)).toBe(0);
+    const devices = () =>
+      withoutTenant(handle.db, (tx) => new DrizzlePushRepository(tx, crypto).of(MAYA));
+    expect((await devices()).map((d) => d.name)).toEqual(["maya-phone"]);
+    // taken for two minutes, so nobody else sends it too
+    expect(await sendPushes(deps, ORG)).toBe(0);
+    expect(pushed).toEqual([]);
+    answer = () => "sent";
+    clock.advance({ minutes: 3 });
+    expect(await sendPushes(deps, ORG)).toBe(1);
+    expect(pushed.map((p) => p.to)).toEqual(["maya-phone"]);
+  });
+
+  it("speaks a cleaner's language and shows several cleans as one line", async () => {
+    const tasks: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const b = await book(loft, 63 + 4 * i, 2, `C${String(i)}`);
+      const [t] = await org((tx) =>
+        rawRows<{ id: string }>(
+          tx,
+          sql`select id from turnover_task where departing_booking_id = ${b} and state = 'planned'`,
+        ),
+      );
+      tasks.push(t!.id);
+    }
+    await lookForNews(deps, ORG);
+    await clear();
+    await as(INES, async (tx) => {
+      for (const id of tasks) await new DrizzleOperationsRepository(tx, ORG).assign(id, RUI, null);
+    });
+    await tellPeople(deps, ORG);
+    expect(pushed.map((p) => p.to)).toEqual(["rui-phone"]);
+    expect(pushed[0]!.push.lang).toBe("fr");
+    expect(pushed[0]!.push.title).toBe("3 nouveaux ménages");
+  });
+
+  it("does nothing for somebody who left", async () => {
+    await book(loft, 80, 2, "Lea");
+    await lookForNews(deps, ORG);
+    await org((tx) =>
+      tx.execute(sql`update "grant" set revoked_at = now() where subject_id = ${TOM}`),
+    );
+    clock.advance({ minutes: 3 });
+    await tellPeople(deps, ORG);
+    expect(mails.map((m) => m.to)).not.toContain("tom@example.com");
+    const left = await org((tx) =>
+      rawRows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from notification where user_id = ${TOM} and settled_at is null`,
+      ),
+    );
+    expect(left[0]!.n).toBe(0);
+  });
+});
+
+describe("the minute tick", () => {
+  it("finds organizations whose notices are due, and old notices go", async () => {
+    await book(flat, 85, 2, "Kim");
+    await lookForNews(deps, ORG);
+    clock.advance({ minutes: 30 });
+    expect(await orgsToTell(handle.db, clock.now().toString())).toContain(ORG);
+    await org((tx) =>
+      tx.execute(
+        sql`update notification set push_at = null, mail_at = null, created_at = now() - interval '61 days'`,
+      ),
+    );
+    // each organization has its own minute in every quarter of an hour
+    const seen = new Set<number>();
+    for (let m = 0; m < 15; m++) {
+      const at = new Date(Date.UTC(2027, 0, 5, 10, m)).toISOString();
+      if ((await orgsToTell(handle.db, at)).includes(ORG)) seen.add(m);
+    }
+    expect(seen.size).toBe(1);
+    expect(await forgetOldNotices(deps)).toBeGreaterThan(0);
+    expect(await told()).toEqual([]);
+  });
+
+  it("keeps one organization's notices from another", async () => {
+    const other = Id.next();
+    await withoutTenant(handle.db, (tx) =>
+      tx.insert(schema.organization).values({
+        id: other,
+        name: "Else",
+        slug: "o-else",
+        country: "FR",
+        defaultCurrency: "EUR",
+      }),
+    );
+    await book(flat, 90, 2, "Ola");
+    await lookForNews(deps, ORG);
+    const theirs = await asSystem(handle.db, other, (tx) =>
+      rawRows<{ n: number }>(tx, sql`select count(*)::int as n from notification`),
+    );
+    expect(theirs[0]!.n).toBe(0);
+  });
+});
+
+vi.setConfig({ testTimeout: 30_000 });

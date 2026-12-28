@@ -13,6 +13,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 import { moneyInSql } from "./money.js";
 
 /** A booking's own charges carry its id, so a line moved to a second folio is still found. */
@@ -290,6 +291,7 @@ export class DrizzleBillingRepository {
       createdBy: createdBy ?? null,
       ...(p.receivedAt ? { receivedAt: p.receivedAt } : {}),
     });
+    if (p.amountMinor > 0) await askNews(this.tx, this.orgId);
     return id;
   }
   async setPaymentState(id: string, state: Payment["state"], reason: string): Promise<void> {

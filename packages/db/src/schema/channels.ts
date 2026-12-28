@@ -105,7 +105,12 @@ export const channelEvent = pgTable(
     occurredAt: ts("occurred_at").notNull().default(now()),
     acknowledgedAt: ts("acknowledged_at"),
   },
-  (t) => [index("channel_event_property_idx").on(t.propertyId, t.occurredAt)],
+  (t) => [
+    index("channel_event_property_idx").on(t.propertyId, t.occurredAt),
+    index("channel_event_p1_idx")
+      .on(t.orgId, t.occurredAt)
+      .where(sql`severity = 'p1'`),
+  ],
 );
 
 /**

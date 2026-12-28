@@ -1,44 +1,68 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
+import type { TeamRole } from "@/server/team";
+import { Alert, Field, Select, SubmitButton } from "@/components/ui";
 import { inviteMember } from "./members.actions";
-import { Alert, Button, Field, Select } from "@/components/ui";
 
+/** Ask somebody to the team: where to write, what they will do, and in which language. */
 export function InviteForm({
   roles,
-  labels,
+  languages,
+  locale,
 }: {
-  roles: Array<{ value: string; label: string }>;
-  labels: { email: string; role: string; submit: string; pending: string };
+  roles: readonly TeamRole[];
+  languages: ReadonlyArray<{ value: string; label: string }>;
+  locale: string;
 }) {
-  const [state, action, pending] = useActionState(inviteMember, {});
+  const t = useTranslations("members");
+  const [state, action] = useActionState(inviteMember, {});
+  const [typed, setTyped] = useState("");
+  const [role, setRole] = useState<TeamRole>(
+    roles.includes("property_manager") ? "property_manager" : roles[0]!,
+  );
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3">
+    <form
+      action={(fd) => {
+        setTyped(String(fd.get("email") ?? ""));
+        action(fd);
+      }}
+      className="flex flex-col gap-4"
+      data-testid="invite-form"
+    >
       {state.error ? <Alert>{state.error}</Alert> : null}
       {state.sent ? <Alert tone="success">{state.sent}</Alert> : null}
-      <div className="min-w-64 flex-1">
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
         <Field
-          id="email"
-          label={labels.email}
+          key={state.sent ?? "typing"}
+          label={t("email")}
           name="email"
           type="email"
-          autoComplete="email"
+          autoComplete="off"
           spellCheck={false}
+          // a refusal does not empty the form
+          defaultValue={state.error ? typed : ""}
           required
         />
+        <Select
+          label={t("role")}
+          name="roleKey"
+          value={role}
+          onChange={(v) => setRole(v as TeamRole)}
+          options={roles.map((r) => ({ value: r, label: t(`roles.${r}`) }))}
+          description={t(`about.${role}`)}
+        />
+        <Select
+          label={t("language")}
+          name="locale"
+          defaultValue={locale}
+          options={languages.map((l) => ({ ...l }))}
+        />
       </div>
-      <div className="w-56">
-        <Select label={labels.role} name="roleKey" defaultValue="property_manager">
-          {roles.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </Select>
+      <div>
+        <SubmitButton>{t("send")}</SubmitButton>
       </div>
-      <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
-        {pending ? labels.pending : labels.submit}
-      </Button>
     </form>
   );
 }

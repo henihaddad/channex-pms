@@ -223,6 +223,10 @@ export function connectPg(connectionString: string, opts: ConnectPgOptions = {})
   const pool = opts.perRequest
     ? new PerRequestPool(connectionString, opts.scope)
     : new pg.Pool({ connectionString, max: opts.max ?? 10 });
+  // Postgres closed an idle connection: a restart, a failover, an administrator. The pool has
+  // dropped it by now and opens another when one is needed; without a listener Node would take
+  // the event for a crash and stop the process.
+  pool.on("error", () => undefined);
   const db = drizzlePg(pool, { schema, casing: "snake_case" });
   return {
     db,

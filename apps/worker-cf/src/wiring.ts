@@ -15,6 +15,7 @@ import {
   createLogger,
   loadConfig,
   selectMailer,
+  webPush,
   type Config,
   type Logger,
 } from "@pms/runtime";
@@ -72,6 +73,7 @@ export function runtime(env: Env): Runtime {
     crypto: createCrypto(config.PMS_MASTER_KEY ?? ""),
     log,
     mailer: selectMailer(config, log),
+    push: webPush({ appUrl: config.NEXT_PUBLIC_APP_URL }),
     lock: new FakeLockProvider(),
     payments: money.payments,
     payouts: money.payouts,

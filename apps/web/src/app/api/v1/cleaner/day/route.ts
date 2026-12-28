@@ -7,6 +7,7 @@ export const GET = withPermission.route<{ date: string }>(
   {
     scope: "organization",
     audit: false,
+    ownRows: true,
     input: (req) => ({
       date: req.nextUrl.searchParams.get("date") ?? new Date().toISOString().slice(0, 10),
     }),

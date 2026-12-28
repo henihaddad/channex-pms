@@ -20,7 +20,7 @@ const QUEUE_BY_RESOURCE = new Map<string, QueueName>(
 /** Drain the outbox into Queues until it is empty (bounded so a tick never runs away). */
 async function drainAll(env: Env, rounds = 20): Promise<number> {
   const rt = runtime(env);
-  const publisher = queuePublisher(env);
+  const publisher = queuePublisher(env, rt.log);
   let total = 0;
   for (let i = 0; i < rounds; i++) {
     const n = await drainOutbox(rt.wiring.db, publisher);
@@ -59,6 +59,11 @@ async function runJob(
     },
     rt.enqueue,
   );
+  // what the job wrote for the next one goes on its way now, not with the next minute's tick: a
+  // booking that came in closes the other channels in seconds
+  await drainAll(env).catch((e: unknown) => {
+    rt.log.warn({ err: e instanceof Error ? e.message : String(e) }, "outbox.drain.failed");
+  });
   return delayMs === undefined ? {} : { delayMs };
 }
 

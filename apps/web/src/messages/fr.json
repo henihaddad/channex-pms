@@ -173,8 +173,6 @@
       "fees": "Frais et remises",
       "bookingRules": "Règles de réservation"
     },
-    "switchOrg": "Changer d'organisation",
-    "bookings": "Réservations",
     "upgrade": "Changer d’offre",
     "trialLeft": "{n, plural, =0 {L’essai se termine aujourd’hui} one {# jour d’essai restant} other {# jours d’essai restants}}",
     "skipToContent": "Aller au contenu",
@@ -190,7 +188,8 @@
       "es": "Español",
       "pt": "Português"
     },
-    "trialShort": "{n, plural, =0 {Dernier jour} one {# jour restant} other {# jours restants}}"
+    "trialShort": "{n, plural, =0 {Dernier jour} one {# jour restant} other {# jours restants}}",
+    "openOrg": "Ouvrir {name}"
   },
   "auth": {
     "signIn": "Se connecter",
@@ -209,8 +208,6 @@
     "totpHint": "Saisissez le code à 6 chiffres de votre application d'authentification.",
     "code": "Code",
     "continue": "Continuer",
-    "acceptInvite": "Accepter l'invitation",
-    "setPassword": "Choisissez un mot de passe (nouveaux comptes)",
     "stepUpTitle": "Confirmez votre identité",
     "stepUpHint": "Cette action est sensible. Saisissez à nouveau votre mot de passe ; il ne vous sera pas redemandé pendant cinq minutes.",
     "stepUpSubmit": "Confirmer",
@@ -250,7 +247,19 @@
       "codeInvalid": "Ce code n'a pas fonctionné. Saisissez le code à 6 chiffres affiché en ce moment dans votre application.",
       "invitationInvalid": "Cette invitation n'est plus valable. Demandez-en une nouvelle à la personne qui vous a invité.",
       "sessionExpired": "Votre session a pris fin. Reconnectez-vous."
-    }
+    },
+    "joinTitle": "Rejoindre {org}",
+    "joinBy": "<b>{name}</b> vous invite dans l'équipe de <b>{org}</b>.",
+    "joinByNobody": "Une invitation dans l'équipe de <b>{org}</b> vous attend.",
+    "joinRole": "Votre rôle",
+    "joinEmail": "Vous vous connectez avec",
+    "joinKnown": "Cette adresse a déjà un compte : il n'y a rien à remplir.",
+    "joinSubmit": "Rejoindre l'équipe",
+    "joinPassword": "Choisissez un mot de passe",
+    "joinPasswordOptional": "Mot de passe, si vous en voulez un",
+    "joinPasswordOptionalHint": "Au moins 12 caractères. Sans mot de passe, vous vous connectez avec un lien envoyé par e-mail.",
+    "joinOverTitle": "Cette invitation n'est plus valable",
+    "joinOver": "Elle a déjà servi, a été remplacée par une plus récente ou date de plus d'une semaine. Demandez à la personne qui vous l'a envoyée de recommencer."
   },
   "dashboard": {
     "welcome": "Bienvenue, {name}",
@@ -425,22 +434,16 @@
     "title": "Équipe et rôles",
     "invite": "Inviter un collègue",
     "email": "E-mail",
-    "inviting": "Envoi de l'invitation…",
     "role": "Rôle",
     "pending": "Invitations en attente",
     "revoke": "Retirer",
     "removeLabel": "Retirer {name} de l'équipe",
     "removeTitle": "Retirer {name} de l'équipe ?",
-    "removeBody": "{name} est déconnecté et ne peut plus ouvrir cette organisation. Invitez cette personne de nouveau pour lui rendre l'accès.",
+    "removeBody": "Dès maintenant, {name} ne pourra plus ouvrir cette organisation. Les ménages, réparations et conversations de cette personne repassent à « personne ». Vous pourrez l'inviter de nouveau.",
     "removeConfirm": "Retirer de l'équipe",
     "removeCancel": "Garder dans l'équipe",
     "removing": "Retrait…",
-    "sent": "Invitation envoyée à {email}",
-    "empty": "Vous êtes seul pour l'instant. Invitez un collègue.",
-    "emptyHint": "Donnez à chacun le rôle qui correspond à son travail : le personnel de ménage ne voit que ses tâches, les propriétaires que leurs biens.",
-    "colName": "Nom",
-    "colEmail": "E-mail",
-    "colActions": "Actions",
+    "sent": "L'invitation est partie vers {email}. Elle est valable une semaine.",
     "roles": {
       "org_owner": "Propriétaire de l'organisation",
       "org_admin": "Administrateur",
@@ -460,13 +463,61 @@
     },
     "errors": {
       "email": "Saisissez une adresse e-mail, par exemple nom@exemple.com.",
-      "role": "Choisissez un rôle pour cette personne.",
+      "role": "Le rôle n'a pas été changé. Rechargez la page et réessayez.",
       "invite": "L'invitation n'a pas été envoyée. Vérifiez l'adresse et réessayez.",
       "notFound": "Cette personne ne fait plus partie de l'équipe. Rechargez la page.",
       "lastOwner": "Une organisation a besoin d'au moins un propriétaire. Nommez d'abord quelqu'un d'autre propriétaire.",
       "selfLockout": "Vous ne pouvez pas retirer votre dernier accès. Demandez à un autre administrateur de le faire.",
-      "remove": "Cette personne n'a pas pu être retirée. Réessayez."
-    }
+      "remove": "Cette personne n'a pas pu être retirée. Réessayez.",
+      "already": "{name} a déjà ce rôle.",
+      "mayNot": "Ce rôle permet plus de choses que le vôtre : une personne avec plus de droits doit l'attribuer.",
+      "ownRole": "Personne ne change son propre rôle. Demandez à un autre administrateur.",
+      "gone": "Cette invitation a déjà été utilisée ou annulée. Rechargez la page.",
+      "pick": "Choisissez un rôle pour cette personne."
+    },
+    "intro": "Toutes les personnes qui peuvent se connecter, et ce qu'elles peuvent ouvrir. Le rôle suffit : personne ne voit plus que ce que demande son travail.",
+    "people": "Personnes",
+    "you": "Vous",
+    "language": "Langue de l'invitation",
+    "send": "Envoyer l'invitation",
+    "ownersHint": "Les personnes dont vous gérez les logements ont leur propre page, avec leurs réservations et leurs relevés : invitez-les sous <link>Propriétaires</link>.",
+    "ownerLogins": "{count, plural, one {# propriétaire se connecte pour voir ses propres logements, sous <link>Propriétaires</link>.} other {# propriétaires se connectent pour voir leurs propres logements, sous <link>Propriétaires</link>.}}",
+    "roleOf": "Rôle de {name}",
+    "changeTitle": "Donner à {name} le rôle {role} ?",
+    "changeConfirm": "Changer le rôle",
+    "changing": "Changement…",
+    "workBack": "Les ménages, réparations et conversations que ce rôle ne permet pas de traiter repassent à « personne » : vous pourrez les attribuer à quelqu'un d'autre.",
+    "changed": "{name} : {role}",
+    "removed": "{name} ne peut plus ouvrir cette organisation.",
+    "left": {
+      "cleans": "{count, plural, one {# ménage} other {# ménages}}",
+      "repairs": "{count, plural, one {# réparation} other {# réparations}}",
+      "conversations": "{count, plural, one {# conversation} other {# conversations}}",
+      "now": "À attribuer de nouveau : {work}.",
+      "open": "Voir les ménages"
+    },
+    "until": "Valable jusqu'au {date}",
+    "over": "Expirée le {date}",
+    "again": "Renvoyer",
+    "againLabel": "Renvoyer l'invitation à {email}",
+    "withdraw": "Annuler",
+    "withdrawLabel": "Annuler l'invitation de {email}",
+    "withdrawn": "L'invitation de {email} n'est plus valable.",
+    "about": {
+      "org_owner": "Tout, y compris la facturation et la fermeture du compte.",
+      "org_admin": "Tout sauf la facturation. Ne peut nommer personne propriétaire de l'organisation.",
+      "portfolio_manager": "Gère les logements : prix, canaux, clients, ménage, propriétaires et leurs relevés. N'envoie pas de virements et ne rembourse pas de cartes.",
+      "property_manager": "Gère les logements : prix, canaux, clients, remboursements et ménage. N'approuve pas les relevés et n'envoie pas de virements.",
+      "revenue_manager": "Prix, durées minimales et nuits ouvertes, avec les rapports. Voit les réservations sans les coordonnées des clients.",
+      "reservations_agent": "Réservations, messages des clients et arrivées. Ne change ni les prix ni les canaux.",
+      "ops_coordinator": "Ménage, réparations, nuits bloquées et arrivées. Ni prix ni messages des clients.",
+      "cleaner": "Seulement les ménages et réparations qui lui sont confiés, sur son téléphone.",
+      "maintenance_tech": "Seulement les réparations qui lui sont confiées, sur son téléphone.",
+      "guest_relations": "Messages des clients, modèles et avis. Ni prix ni paiements.",
+      "finance": "Paiements, factures, relevés et virements aux propriétaires, rapports. Ne change ni les réservations ni les prix.",
+      "viewer": "Consulte le calendrier, les logements et les rapports. Ne voit pas les clients et ne change rien."
+    },
+    "keepRole": "Garder le rôle"
   },
   "org": {
     "title": "Organisation",
@@ -1965,7 +2016,8 @@
         "lead": "Les voyageurs venus par Airbnb ou Booking.com qui ont accepté les nouvelles peuvent recevoir un e-mail après leur départ avec une offre de réservation directe. À configurer dans Automatisation ; cette page montre seulement qui serait concerné.",
         "open": "Ouvrir Automatisation",
         "audience": "{n, plural, =0 {Personne à joindre pour l’instant} one {# voyageur concerné} other {# voyageurs concernés}}"
-      }
+      },
+      "direct": "Direct"
     },
     "pay": {
       "title": "Paiements",
@@ -2157,7 +2209,6 @@
     "crewsTitle": "Équipes et listes de contrôle",
     "crewsLead": "Qui fait le ménage, et ce qu'il faut cocher. Les membres d'une équipe peuvent recevoir des rotations ; chaque liste s'applique à un type de ménage.",
     "maintenance": "Maintenance",
-    "maintenanceLead": "Problèmes signalés par les voyageurs, le personnel et l'équipe. Bloquez le logement pendant la réparation, notez le coût, refacturez le propriétaire.",
     "cleanerApp": "App ménage",
     "escalation": "{place} : un client arrive aujourd’hui et personne ne fait le ménage. {minutes, plural, =0 {L’heure prévue est passée} one {Il reste # minute} many {Il reste # minutes} other {Il reste # minutes}} ; prévenu : {level}.",
     "escalationLevel": {
@@ -2235,28 +2286,18 @@
     "checklistItemsLabel": "Points, un par ligne",
     "checklistItemsHint": "Terminez une ligne par * quand une photo est obligatoire.",
     "checklistDefault": "Lits faits*\nSalle de bain nettoyée*\nPoubelles vidées\nClés dans la boîte",
-    "reportIssue": "Signaler un problème",
-    "severityLabel": "Urgence",
     "severity": {
       "low": "Faible",
       "normal": "Normale",
       "high": "Élevée",
       "urgent": "Urgente"
     },
-    "category": "Catégorie",
-    "categoryDefault": "Général",
-    "blockAvailability": "Retirer le logement de la vente pendant la réparation",
-    "blockDays": "Nuits hors vente",
     "description": "Quel est le problème ?",
     "sending": "Envoi…",
-    "noIssuesHint": "Signalez-en un ci-dessus, ou le personnel le fait depuis son téléphone.",
-    "wholeProperty": "tout le bien",
-    "blocksAvailability": "hors vente",
     "costIs": "coût {amount}",
     "vendor": "Prestataire",
     "cost": "Coût",
     "costIn": "Coût en {currency}",
-    "rebillOwner": "Refacturer au propriétaire",
     "frontDesk": "Réception",
     "property": "Bien",
     "day": "Jour",
@@ -2275,12 +2316,12 @@
     "noTurnovers": "Aucun ménage ce jour-là.",
     "board": {
       "title": "Opérations",
-      "lead": "Ménages, inspections et incidents, confiés aux personnes qui les font.",
+      "lead": "Ménages, inspections et réparations, confiés aux personnes qui les font.",
       "week": "Ménages cette semaine",
       "weekUnassigned": "{n} sans personne",
       "allAssigned": "tous attribués",
-      "issuesOpen": "Incidents ouverts",
-      "noIssues": "Aucun incident signalé.",
+      "issuesOpen": "Réparations en cours",
+      "noIssues": "Rien à réparer.",
       "inspections": "Inspections",
       "allPassed": "toutes validées",
       "toDo": "{n} à faire",
@@ -2315,8 +2356,7 @@
         "inspection": "Inspection",
         "linen": "Changement du linge"
       },
-      "issuesTitle": "Incidents",
-      "reportIssue": "+ Signaler un incident",
+      "issuesTitle": "Réparations",
       "col": {
         "day": "Jour",
         "task": "Logement",
@@ -2335,9 +2375,9 @@
         "open": "Ouvert",
         "assigned": "Attribué",
         "in_progress": "En cours",
-        "closed": "Résolu"
+        "closed": "Réparé"
       },
-      "tabIssues": "Incidents",
+      "tabIssues": "Réparations",
       "tabTeam": "Équipes et listes",
       "restock": "À réapprovisionner : {items}",
       "nobodyYet": "Personne pour l’instant",
@@ -2345,7 +2385,8 @@
       "given": "{place}, {day} : {who}.",
       "tooLate": "Ce ménage a déjà commencé, ou quelqu’un vient de le modifier. Vous voyez maintenant où il en est.",
       "way": "environ {n} min de trajet",
-      "tooFull": "{n, plural, one {Trop pour une journée : # ménage serait prêt trop tard.} many {Trop pour une journée : # ménages seraient prêts trop tard.} other {Trop pour une journée : # ménages seraient prêts trop tard.}}"
+      "tooFull": "{n, plural, one {Trop pour une journée : # ménage serait prêt trop tard.} many {Trop pour une journée : # ménages seraient prêts trop tard.} other {Trop pour une journée : # ménages seraient prêts trop tard.}}",
+      "allRepairs": "Toutes les réparations"
     },
     "errors": {
       "unit": "Choisissez un logement dans la liste, puis réessayez.",
@@ -2398,9 +2439,7 @@
     "issueLabel": "Quel est le problème ?",
     "issueHint": "Ajoutez des photos aux points de la liste ci-dessus ; le bureau les voit avec ce signalement.",
     "sendIssue": "Envoyer le problème",
-    "sendingIssue": "Envoi…",
     "issueSent": "Problème envoyé au bureau.",
-    "issueFailed": "Le problème n'a pas été envoyé. Vérifiez le réseau et réessayez.",
     "markClean": "Marquer comme propre",
     "markCleanLeft": "Marquer comme propre · {left} sur {total} restants",
     "restockList": "À réapprovisionner : {items}",
@@ -2424,7 +2463,41 @@
       "notYours": "Cette tâche est maintenant attribuée à quelqu'un d'autre.",
       "checklist": "Reste à faire : {items}."
     },
-    "way": "à environ {n} min du logement précédent"
+    "way": "à environ {n} min du logement précédent",
+    "dayBefore": "Le jour précédent",
+    "dayAfter": "Le jour suivant",
+    "today": "Aujourd'hui",
+    "tomorrow": "Demain",
+    "backToToday": "Revenir à aujourd'hui",
+    "loading": "Chargement de votre journée…",
+    "notLoaded": "Pas de réseau, et cette journée n'est pas encore sur le téléphone. Elle s'affiche dès le retour en ligne.",
+    "cleans": "Ménages",
+    "repairs": "Réparations",
+    "noRepairs": "Aucune réparation pour vous en ce moment.",
+    "signedOut": "Votre connexion a expiré. Ce que vous avez fait est conservé sur ce téléphone.",
+    "signIn": "Connectez-vous pour l'envoyer",
+    "issueKept": "Conservé sur ce téléphone. Le bureau le reçoit au retour du réseau.",
+    "repair": {
+      "state": {
+        "open": "Nouveau",
+        "assigned": "Confié à vous",
+        "in_progress": "En cours",
+        "closed": "Réparé"
+      },
+      "askRoom": "Demandez au bureau de quelle chambre il s'agit et si des clients y sont.",
+      "reported": "signalé il y a {ago}",
+      "start": "Je m'en occupe",
+      "fixed": "C'est réparé",
+      "outcome": "Qu'avez-vous fait ?",
+      "cost": "Combien cela a-t-il coûté ? ({currency})",
+      "costHint": "Pièces ou votre facture. Laissez vide s'il n'y a rien à payer.",
+      "costBad": "Écrivez un montant, par exemple {example}.",
+      "send": "Terminé, prévenir le bureau",
+      "notYet": "Pas encore"
+    },
+    "nextArrivesOn": "prochain voyageur le {day} à {time}",
+    "nextNobody": "pas encore de réservation après",
+    "from": "à partir de {time}"
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -3037,7 +3110,15 @@
     "noPrevious": "C'est le premier relevé de ce contrat.",
     "compareWith": "Tous les totaux, à côté de {period}",
     "allTotals": "Tous les totaux",
-    "flags": "{n, plural, one {# alerte} other {# alertes}}"
+    "flags": "{n, plural, one {# alerte} other {# alertes}}",
+    "payoutReasons": {
+      "never_sent": "Ce virement n'est jamais parti : rien n'a été payé. Payez à nouveau depuis le relevé, ou notez le virement que vous avez fait.",
+      "no_destination": "Aucune coordonnée bancaire pour ce propriétaire. Ajoutez-la sur sa page, puis payez à nouveau.",
+      "account_closed": "Le compte bancaire du propriétaire est fermé. Ajoutez-en un autre sur sa fiche, puis payez à nouveau.",
+      "reversed": "Le virement est revenu : rien n'a été payé.",
+      "balance_insufficient": "Il n'y a pas encore assez d'argent sur votre compte de paiement.",
+      "other": "Le prestataire de paiement l'a refusé ({code})."
+    }
   },
   "owner": {
     "loginTitle": "Connexion propriétaire",
@@ -3060,7 +3141,8 @@
       "portal": "Propriétaire",
       "portalLong": "Espace propriétaire",
       "poweredBy": "Propulsé par",
-      "skip": "Aller au contenu"
+      "skip": "Aller au contenu",
+      "openOrg": "Ouvrir {name}"
     },
     "welcome": "Bonjour, {name}",
     "thisMonth": "Ce mois-ci",
@@ -4730,7 +4812,15 @@
       "confirm": "Confirmer",
       "cancel": "Pas maintenant",
       "failed": "Cela n'a pas fonctionné. Réessayez."
-    }
+    },
+    "backToPlaces": "Retour à mes logements",
+    "backToDay": "Retour à ma journée",
+    "toBilling": "Aller à la facturation",
+    "toSettings": "Aller aux paramètres",
+    "noAccessTitle": "Il n'y a plus rien ici pour vous",
+    "noAccessBody": "Votre accès à cette organisation a pris fin. Si c'est une erreur, demandez à la personne qui la dirige de vous inviter de nouveau.",
+    "signOut": "Se déconnecter",
+    "openOrg": "Ouvrir {name}"
   },
   "smartPricing": {
     "title": "Prix intelligents",
@@ -6428,6 +6518,87 @@
       "keep": "{rooms, plural, one {# chambre réservée au direct} other {# chambres réservées au direct}}",
       "keepToday": "{rooms, plural, one {# chambre réservée au direct} other {# chambres réservées au direct}}, jusqu'au jour même",
       "keepUntil": "{rooms, plural, one {# chambre réservée au direct} other {# chambres réservées au direct}}, {days, plural, one {jusqu'à # jour avant} other {jusqu'à # jours avant}}"
+    }
+  },
+  "repairs": {
+    "title": "Réparations",
+    "lead": "Ce que signalent les clients, les agents de ménage et l'équipe : qui répare, combien cela coûte, et si le propriétaire paie.",
+    "report": "Signaler un problème",
+    "toFix": "À réparer",
+    "nothing": "Rien à réparer",
+    "nothingHint": "Ce qu'un agent de ménage signale depuis son téléphone, ou ce qu'un client vous écrit, arrive ici.",
+    "lately": "Réparé ces 30 derniers jours",
+    "stillOff": "Réparé, mais toujours retiré de la vente",
+    "offUntil": "retiré de la vente jusqu'au {day}",
+    "putBack": "Remettre en vente",
+    "putBackLabel": "Remettre {place} en vente",
+    "putBackDone": "{place} est de nouveau en vente dès ce soir.",
+    "putBackGone": "Ces nuits sont déjà en vente.",
+    "open": "Ouvrir : {what}, {place}",
+    "who": "Qui répare : {what}, {place}",
+    "given": "{place} : la réparation est confiée à {who}.",
+    "takenBack": "{place} : cette réparation n'est plus confiée à personne.",
+    "tooLate": "Cette réparation est déjà terminée. La page est à jour.",
+    "vendor": "Entreprise extérieure",
+    "vendorHint": "Plombier, électricien, service après-vente…",
+    "outcome": "Ce qui a été fait",
+    "cost": "Coût",
+    "costIn": "Coût, en {currency}",
+    "costBad": "Écrivez un montant, par exemple {example}, ou laissez vide.",
+    "charge": "Le propriétaire paie",
+    "chargeHint": "Une fois la réparation faite, le montant attend parmi les dépenses propriétaires que quelqu'un l'approuve, puis figure sur le prochain relevé du propriétaire.",
+    "yours": "D'après le mandat, les réparations de ce logement sont à votre charge.",
+    "expense": {
+      "submitted": "Le propriétaire paie : en attente d'approbation",
+      "approved": "Le propriétaire paie : approuvé pour le prochain relevé",
+      "billed": "Le propriétaire paie : sur son relevé",
+      "rejected": "Refusé comme dépense propriétaire. Un autre montant relance la demande."
+    },
+    "settledHint": "Le montant ne peut plus être modifié ici : il est approuvé ou figure sur un relevé.",
+    "openExpenses": "Ouvrir les dépenses propriétaires",
+    "openThread": "Ouvrir la conversation",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré.",
+    "fixed": "Marquer comme réparé",
+    "fixedDone": "{place} : réparé.",
+    "fixedOnSale": "{place} : réparé, et de nouveau en vente dès ce soir.",
+    "reopen": "Finalement pas réparé",
+    "reopened": "{place} : de nouveau à réparer.",
+    "backOnSale": "Remettre la chambre en vente dès ce soir",
+    "backOnSaleHint": "Elle est retirée de la vente jusqu'au {day}.",
+    "where": "Où",
+    "room": "Chambre",
+    "whole": "Tout le logement",
+    "what": "Quel est le problème ?",
+    "whatMissing": "Décrivez le problème.",
+    "urgency": "Urgence",
+    "give": "Qui répare",
+    "offSale": "Garder la chambre sans clients pendant la réparation",
+    "offSaleHint": "Ces nuits sont retirées de tous les canaux.",
+    "offSaleRoom": "Choisissez la chambre pour la retirer de la vente.",
+    "from": "Première nuit",
+    "lastNight": "Dernière nuit",
+    "lastNightEarly": "La dernière nuit vient après la première, ou le même jour.",
+    "reported": "{place} : signalé.",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "errors": {
+      "gone": "Cette réparation n'existe plus. Rechargez la page.",
+      "settled": "Ce coût est déjà approuvé comme dépense propriétaire ou figure sur un relevé : il reste tel quel. Tout le reste peut encore être enregistré.",
+      "person": "Cette personne ne peut plus recevoir de réparation. Choisissez quelqu'un d'autre.",
+      "notYours": "Cette réparation est maintenant confiée à quelqu'un d'autre.",
+      "taken": "{guest} occupe {room} l'une de ces nuits. Changez d'abord la chambre de cette réservation, ou signalez le problème sans retirer la chambre de la vente.",
+      "failed": "Cela n'a pas abouti. Réessayez."
+    },
+    "there": {
+      "until": "Clients sur place jusqu'au {day}, {time}",
+      "after": "Les suivants arrivent le {day}, {time}",
+      "empty": "Vide en ce moment. Prochains clients le {day}, {time}",
+      "emptyLong": "Vide en ce moment, aucune réservation à venir.",
+      "shortUntil": "clients jusqu'au {day}, {time}",
+      "shortEmpty": "vide jusqu'au {day}, {time}",
+      "shortFree": "vide, aucune réservation"
     }
   }
 }

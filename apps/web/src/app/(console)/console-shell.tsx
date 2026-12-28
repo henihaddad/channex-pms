@@ -116,6 +116,9 @@ export function ConsoleShell({
 
   const all = [...sections, ...footerSections];
   const current = all.find((s) => inSection(pathname, s));
+  /** On a phone: this section has no place of its own in the bar. */
+  const underMore =
+    current !== undefined && !phoneTabs.some((tab) => tab.href === current.item.href);
   const tabs =
     current && current.tabs.length > 0
       ? [
@@ -136,7 +139,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {sections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} active={s === current} />
             </li>
           ))}
         </ul>
@@ -145,7 +148,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {footerSections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} active={s === current} />
             </li>
           ))}
         </ul>
@@ -246,14 +249,12 @@ export function ConsoleShell({
         </main>
         <nav
           aria-label={labels.menu}
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+          // as many tabs as this person can open, and "More"
+          className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {
-            const active =
-              tab.href === "/"
-                ? pathname === "/"
-                : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            const active = tab.href === current?.item.href;
             return (
               <Link
                 key={tab.href}
@@ -280,10 +281,13 @@ export function ConsoleShell({
             onClick={() => setOpen(true)}
             aria-expanded={open}
             aria-haspopup="dialog"
-            className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-muted"
+            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${underMore ? "text-accent" : "text-muted"}`}
             data-testid="nav-menu"
           >
-            <span className="h-1 w-6 rounded-full bg-transparent" aria-hidden="true" />
+            <span
+              className={`h-1 w-6 rounded-full ${underMore ? "bg-accent" : "bg-transparent"}`}
+              aria-hidden="true"
+            />
             {labels.more}
           </button>
         </nav>

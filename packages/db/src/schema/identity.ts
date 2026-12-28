@@ -172,6 +172,7 @@ export const invitation = pgTable("invitation", {
   email: text("email").notNull(),
   intendedGrant: jsonb("intended_grant").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
+  locale: text("locale").notNull().default("en"),
   expiresAt: ts("expires_at").notNull(),
   acceptedAt: ts("accepted_at"),
   createdBy: uuid("created_by"),

@@ -7,7 +7,6 @@ import {
   sql,
   type OwnerRow,
 } from "@pms/db";
-import { executePayout } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -134,22 +133,6 @@ export async function notifyManager(
 
 export const money = (minor: number, currency: string): string =>
   `${(minor / 100).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
-
-/** Test hooks and the drain: run a queued payout now. */
-export async function runPayoutNow(orgId: string, payoutId: string): Promise<void> {
-  const c = await container();
-  await executePayout(
-    {
-      db: c.db.db,
-      clock: c.clock,
-      crypto: c.crypto,
-      log: c.log,
-      payouts: c.payouts,
-    },
-    orgId,
-    payoutId,
-  );
-}
 
 /** Dispute threads land in the inbox as a `owner` conversation (ADR-0003). */
 export async function openDisputeThread(

@@ -36,6 +36,7 @@ import {
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { HOUSE_TIMES } from "./operations.js";
+import { askNews } from "./outbox.js";
 import { DrizzleTermsRepository } from "./terms.js";
 
 export interface ThreadRow {
@@ -431,6 +432,7 @@ export class DrizzleMessagingRepository {
           snoozed_until = null, updated_at = now()
         where id = ${threadId}`);
       await this.readGuest(threadId);
+      await askNews(this.tx, this.orgId);
     }
     // a reply sent on the OTA's own app comes back through the pull: it answers the guest,
     // so the thread is neither unanswered nor breaching (MSG-1)
@@ -792,6 +794,7 @@ export class DrizzleMessagingRepository {
         snoozed_until = null, updated_at = now()
       where id = ${threadId}`);
     await this.readGuest(threadId);
+    await askNews(this.tx, this.orgId);
     return id;
   }
 
@@ -1972,6 +1975,7 @@ export class DrizzleMessagingRepository {
       await this.tx.execute(sql`
         update review_response set delivery_state = 'failed', delivery_error = ${r.replyError ?? "refused by the channel"}
         where review_id = ${rows[0].id} and delivery_state = 'sent'`);
+    if (rows[0]?.created) await askNews(this.tx, this.orgId);
     return rows[0]?.created === true;
   }
 
@@ -2273,6 +2277,7 @@ export class DrizzleMessagingRepository {
         },
       })
       .returning({ inserted: sql<boolean>`(xmax = 0)` });
+    if (rows[0]?.inserted) await askNews(this.tx, this.orgId);
     return rows[0]?.inserted ?? false;
   }
 

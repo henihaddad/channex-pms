@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -18,18 +19,18 @@ import {
   Td,
   Tr,
 } from "@/components/ui";
-import { dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
+import { channelLabel, dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 // the totals table matches the owner portal to the character (the portal prints the same figure)
 import { money } from "@/server/owners";
 import {
-  approvePayoutAction,
   approveStatementAction,
   initiatePayoutAction,
   loadStatement,
   resolveDisputeAction,
   sendStatementAction,
 } from "../../owners.actions";
+import { PayoutLine } from "../../payout-line";
 
 const TOTAL_KEYS = [
   "grossRevenue",
@@ -88,9 +89,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function StatementPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const t = await getTranslations("owners");
-  const locale = await getLocale();
-  const v = await statementFor(id);
+  const [t, tf, locale, v] = await Promise.all([
+    getTranslations("owners"),
+    getTranslations("financials"),
+    getLocale(),
+    statementFor(id),
+  ]);
   if (!v) notFound();
   const st = v.statement;
   const prev = v.previous;
@@ -196,7 +200,9 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                 r.arrival && r.departure ? nightsBetween(r.arrival, r.departure) : r.nights;
               return [
                 <Link key="r" href={`/reservations/${r.bookingId}`} className="hover:underline">
-                  {[r.guest, r.channel].filter(Boolean).join(" · ")}
+                  <Dotted
+                    parts={[r.guest, r.channel ? channelLabel(r.channel, tf("direct")) : null]}
+                  />
                 </Link>,
                 <span key="n">
                   {r.arrival && r.departure ? `${stay(r.arrival, r.departure, locale)} · ` : ""}
@@ -391,37 +397,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
               <p className="text-sm text-muted">{t("noPayouts")}</p>
             ) : null}
             {st.payouts.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between gap-2 border-t border-border py-2 text-sm first:border-0 first:pt-0"
-                data-testid="payout-row"
-                data-state={p.state}
-              >
-                <span>
-                  {fmtMoney(p.amountMinor, p.currency, locale)} · {p.method}
-                  {p.providerRef ? ` · ${p.providerRef}` : ""}
-                  {p.failureReason ? (
-                    <span className="text-danger"> · {p.failureReason}</span>
-                  ) : null}
-                </span>
-                {p.state === "awaiting_approval" ? (
-                  <form action={approvePayoutAction}>
-                    <input type="hidden" name="id" value={p.id} />
-                    <SubmitButton variant="secondary" testId="approve-payout" size="sm">
-                      {t("approvePayout")}
-                    </SubmitButton>
-                  </form>
-                ) : (
-                  <Chip
-                    color={
-                      p.state === "paid" ? "success" : p.state === "failed" ? "danger" : "warning"
-                    }
-                    size="sm"
-                  >
-                    {t.has(`payoutStates.${p.state}`) ? t(`payoutStates.${p.state}`) : p.state}
-                  </Chip>
-                )}
-              </div>
+              <PayoutLine key={p.id} payout={p} />
             ))}
           </Card>
 

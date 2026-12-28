@@ -1,25 +1,4 @@
-import type { Queue } from "bullmq";
-import type { DomainEvent } from "@pms/core";
 import { drainOutbox, type Db, type OutboxPublisher } from "@pms/db";
-import { routeEvent } from "@pms/jobs";
-import type { QueueName } from "@pms/runtime";
-
-export { routeEvent };
-
-export function bullPublisher(queues: Record<QueueName, Queue>): OutboxPublisher {
-  return {
-    publish: async (event: DomainEvent) => {
-      const { queue, priority, attempts } = routeEvent(event.type);
-      await queues[queue].add(event.type, event, {
-        jobId: event.dedupeKey,
-        priority,
-        ...(attempts ? { attempts, backoff: { type: "exponential", delay: 15_000 } } : {}),
-        removeOnComplete: 1000,
-        removeOnFail: 5000,
-      });
-    },
-  };
-}
 
 /** Poll loop: drain until empty, then sleep. Returns a stop function. */
 export function startOutboxPublisher(

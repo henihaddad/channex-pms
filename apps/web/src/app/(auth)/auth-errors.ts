@@ -31,6 +31,7 @@ const BY_CODE: Record<string, { key: AuthErrorKey; field?: AuthField }> = {
   "identity.email_taken": { key: "emailTaken", field: "email" },
   "identity.slug_taken": { key: "slugTaken", field: "slug" },
   "identity.weak_password": { key: "passwordShort", field: "password" },
+  "identity.name_required": { key: "nameRequired", field: "name" },
   "identity.invalid_credentials": { key: "credentialsInvalid" },
   "identity.locked": { key: "locked" },
   "identity.challenge_invalid": { key: "challengeExpired" },

@@ -1,0 +1,411 @@
+import { accountLanguage, filler, monthName, plainDay, stayDates } from "../mail/fill.js";
+import type { AccountLanguage } from "../mail/types.js";
+import { channelTitle } from "../channels/names.js";
+import { writtenLocale } from "../shared/amount-text.js";
+import { Money } from "../shared/money.js";
+import { NOTICE_WORDS, type Plural } from "./words.js";
+import {
+  topicOf,
+  type CleanTime,
+  type Notice,
+  type NoticeNames,
+  type NoticeTopic,
+} from "./types.js";
+import { localTime } from "./when.js";
+
+/** What a notice says (spec 09 §9.11): one title and one short line, the same on every screen. */
+export interface NoticeText {
+  title: string;
+  body: string;
+}
+
+/** The longest piece of somebody's own words a notice shows: what a phone has room for. */
+const WORDS_MAX = 160;
+
+/**
+ * A guest on a screen others may see: "Camille L.". Where a script has no capitals an initial
+ * says nothing, so the name stays whole.
+ */
+export function shortName(full: string): string {
+  const parts = full
+    .trim()
+    .split(/\s+/)
+    .filter((x) => x !== "");
+  const last = parts.at(-1);
+  if (parts.length < 2 || !last) return parts.join(" ");
+  const initial = [...last][0]!;
+  return initial.toLowerCase() === initial.toUpperCase()
+    ? parts.join(" ")
+    : `${parts[0]!} ${initial.toUpperCase()}.`;
+}
+
+/** Somebody's words on one line, cut between two words. */
+export function firstWords(text: string, max = WORDS_MAX): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max + 1);
+  const at = cut.lastIndexOf(" ");
+  return `${cut.slice(0, at > max / 2 ? at : max).replace(/[\s,.;:،]+$/, "")}…`;
+}
+
+/** "€1,214", and "€1,214.50" where there are cents. */
+function amount(minor: number, currency: string, language: AccountLanguage): string {
+  return new Intl.NumberFormat(writtenLocale(language), {
+    style: "currency",
+    currency,
+    minimumFractionDigits: Money.exponent(currency),
+    trailingZeroDisplay: "stripIfInteger",
+  }).format(Money.of(minor, currency).toDecimalString() as `${number}`);
+}
+
+/** "Fri 1 Jan", "ven. 1 janv.". */
+const weekday = (iso: string, language: AccountLanguage): string =>
+  new Intl.DateTimeFormat(writtenLocale(language), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`));
+
+const nightsBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+const pick = (p: Plural, n: number, language: AccountLanguage): string =>
+  p[new Intl.PluralRules(language).select(n)] ?? p.other;
+
+/** Five stars from a rating out of ten: the same in every language. */
+const stars = (rating: number): string => {
+  const n = Math.min(5, Math.max(0, Math.round(rating / 2)));
+  return "★".repeat(n) + "☆".repeat(5 - n);
+};
+
+/** What a notice says to one reader, in their language. `nowMs` decides whether an hour needs its day. */
+export function noticeText(
+  n: Notice,
+  names: NoticeNames,
+  locale: string,
+  nowMs: number,
+): NoticeText {
+  const language = accountLanguage(locale);
+  const w = NOTICE_WORDS[language];
+  const fill = filler(language);
+  const f = n.facts;
+  const guest = names.guest ?? w.someone;
+  const channel = f.channel === undefined ? "" : (channelTitle(f.channel) ?? w.direct);
+  const dates = f.from && f.to ? stayDates(f.from, f.to, language) : "";
+  const was = f.wasFrom && f.wasTo ? stayDates(f.wasFrom, f.wasTo, language) : "";
+  const money = (minor: number | undefined): string =>
+    minor === undefined || !f.currency ? "" : amount(minor, f.currency, language);
+  const day = (iso: string | undefined): string => (iso ? weekday(iso, language) : "");
+  /** An instant on the clock of the place: the hour alone on the day itself. */
+  const moment = (iso: string | undefined): string => {
+    if (!iso) return "";
+    const at = localTime(Date.parse(iso), names.zone);
+    const today = localTime(nowMs, names.zone).date;
+    return at.date === today ? at.time : `${weekday(at.date, language)}, ${at.time}`;
+  };
+  const clean = (c: CleanTime | undefined): string =>
+    c ? `${day(c.date)}, ${c.from}–${c.to}` : "";
+  const say = (sentence: string, more: Record<string, string> = {}): string =>
+    fill(sentence, {
+      place: names.place,
+      guest,
+      who: names.who ?? w.someone,
+      channel,
+      dates,
+      was,
+      amount: money(f.minor),
+      time: f.time ?? "",
+      words: names.words ? firstWords(names.words) : "",
+      ...more,
+    });
+  /** Facts side by side; each keeps its own direction in an Arabic line. */
+  const facts = (...parts: string[]): string =>
+    parts
+      .filter((p) => p !== "")
+      .map((p) => fill("{p}", { p }))
+      .join(" · ");
+  const stay = facts(guest, dates);
+  const nights =
+    f.from && f.to
+      ? fill(pick(w.nights, nightsBetween(f.from, f.to), language), {
+          n: String(nightsBetween(f.from, f.to)),
+        })
+      : "";
+  /** Facts, then what follows from them: a full stop only where something follows. */
+  const sentence = (...lines: string[]): string => {
+    const said = lines.filter((x) => x !== "");
+    return said.length < 2
+      ? said.join("")
+      : said.map((x) => (/[.!?…؟]$/.test(x) ? x : `${x}.`)).join(" ");
+  };
+
+  switch (n.kind) {
+    case "booking_new":
+      return {
+        title: say(w.bookingNew),
+        body: [stay, nights, facts(money(f.minor), channel)].filter((x) => x !== "").join(" · "),
+      };
+    case "bookings_new": {
+      const count = f.count ?? 0;
+      return {
+        title: fill(pick(w.bookingsNew, count, language), { n: String(count) }),
+        body: (f.each ?? [])
+          .map(([ch, k]) => facts(`${channelTitle(ch) ?? w.direct} ${String(k)}`))
+          .join(" · "),
+      };
+    }
+    case "booking_changed": {
+      const total =
+        f.wasMinor !== undefined && f.wasMinor !== f.minor
+          ? say(w.bookingChanged.amount, { was: money(f.wasMinor) })
+          : "";
+      return {
+        title: say(w.bookingChanged.title),
+        body: [facts(guest), was ? say(w.bookingChanged.dates) : facts(dates), total]
+          .filter((x) => x !== "")
+          .join(" · "),
+      };
+    }
+    case "booking_cancelled":
+      return {
+        title: say(w.bookingCancelled.title),
+        body: sentence(facts(guest, dates, channel), w.bookingCancelled.free),
+      };
+    case "booking_unplaced":
+      return {
+        title: say(w.bookingUnplaced.title),
+        body: sentence(facts(guest, dates, channel), w.bookingUnplaced.act),
+      };
+    case "request_new": {
+      const title =
+        f.why === "inquiry"
+          ? w.requestNew.inquiry
+          : f.why === "alteration_request"
+            ? w.requestNew.change
+            : w.requestNew.request;
+      return {
+        title: say(title),
+        body: sentence(stay, f.at ? say(w.requestNew.until, { until: moment(f.at) }) : ""),
+      };
+    }
+    case "request_ending":
+      return {
+        title: say(w.requestEnding.title, { time: moment(f.at) }),
+        body: say(w.requestEnding.body),
+      };
+    case "message_new":
+      return {
+        title: say(w.message.title),
+        body: names.words ? firstWords(names.words) : w.message.file,
+      };
+    case "message_waiting":
+      return {
+        title: say(w.waiting.title),
+        body: say(w.waiting.since, { time: moment(f.at) }),
+      };
+    case "review_new":
+      return f.why === "hidden"
+        ? { title: say(w.review.hidden), body: w.review.hiddenBody }
+        : {
+            title: `${stars(f.rating ?? 0)} ${fill("{place}", { place: names.place })}`,
+            body: [
+              facts(guest, channel),
+              names.words ? fill("{x}", { x: firstWords(names.words) }) : "",
+            ]
+              .filter((x) => x !== "")
+              .join(" · "),
+          };
+    case "payment_in":
+      return { title: say(w.paymentIn), body: facts(guest, names.place, dates) };
+    case "card_refused":
+      return {
+        title: say(w.cardRefused.title),
+        body: sentence(
+          facts(guest, names.place, dates),
+          f.why === "last"
+            ? w.cardRefused.last
+            : f.why === "link"
+              ? w.cardRefused.link
+              : w.cardRefused.again,
+        ),
+      };
+    case "payout_failed":
+      return {
+        title: say(w.payoutFailed),
+        body: sentence(facts(money(f.minor)), names.words ? firstWords(names.words) : ""),
+      };
+    case "channel_stopped": {
+      const why =
+        f.why === "listing"
+          ? w.channelStopped.listing
+          : f.why === "refused"
+            ? w.channelStopped.refused
+            : f.why === "gone"
+              ? w.channelStopped.gone
+              : w.channelStopped.off;
+      return { title: say(w.channelStopped.title), body: say(why) };
+    }
+    case "channel_ending": {
+      const on = { day: plainDay(f.at, language) };
+      return f.why === "place"
+        ? { title: say(w.channelEnding.place, on), body: w.channelEnding.placeBody }
+        : { title: say(w.channelEnding.channel, on), body: w.channelEnding.channelBody };
+    }
+    case "sync_refused":
+      return {
+        title: say(w.syncRefused.title),
+        body: say(w.syncRefused.body, { n: String(f.count ?? 0) }),
+      };
+    case "changeover_open":
+      return {
+        title: say(w.changeoverOpen.title),
+        body: say(w.changeoverOpen.body, { day: day(f.clean?.date) }),
+      };
+    case "place_ready":
+      return {
+        title: say(w.placeReady.title),
+        body: [
+          names.who ? say(w.placeReady.done, { time: moment(f.at) }) : "",
+          f.next ? say(w.placeReady.next, { day: day(f.next.date), time: f.next.time }) : "",
+        ]
+          .filter((x) => x !== "")
+          .join(" · "),
+      };
+    case "problem_reported":
+      return {
+        title: say(w.problem.title),
+        body: f.why === "guest" ? say(w.problem.said, { who: guest }) : say(w.problem.said),
+      };
+    case "repair_done":
+      return { title: say(w.repairDone), body: facts(say(w.problem.said), money(f.minor)) };
+    case "owner_blocked":
+      return { title: say(w.ownerBlocked.title), body: say(w.ownerBlocked.body) };
+    case "owner_dispute":
+      return { title: say(w.ownerDispute), body: facts(names.place, monthName(f.from, language)) };
+    case "clean_given":
+      return {
+        title: say(w.cleanGiven.title),
+        body: f.sameDay ? sentence(clean(f.clean), w.cleanGiven.sameDay) : clean(f.clean),
+      };
+    case "cleans_given": {
+      const count = f.count ?? 0;
+      return {
+        title: fill(pick(w.cleansGiven, count, language), { n: String(count) }),
+        body: say(w.cleansFirst, { when: clean(f.clean) }),
+      };
+    }
+    case "clean_changed":
+      return {
+        title: say(w.cleanChanged.title),
+        body: say(w.cleanChanged.body, { now: clean(f.clean), was: clean(f.wasClean) }),
+      };
+    case "clean_gone":
+      return {
+        title: say(w.cleanGone.title),
+        // taken back with nobody in their place yet: there is nothing more to say than which
+        body:
+          f.why === "taken"
+            ? clean(f.clean)
+            : say(f.why === "other" ? w.cleanGone.other : w.cleanGone.unneeded, {
+                when: clean(f.clean),
+              }),
+      };
+    case "repair_given":
+      return { title: say(w.repairGiven), body: names.words ? firstWords(names.words) : "" };
+  }
+}
+
+/** Several at once on a phone: how many, and of what. */
+export function manyText(topics: readonly NoticeTopic[], locale: string): NoticeText {
+  const language = accountLanguage(locale);
+  const w = NOTICE_WORDS[language];
+  const each = new Map<NoticeTopic, number>();
+  for (const t of topics) each.set(t, (each.get(t) ?? 0) + 1);
+  return {
+    title: filler(language)(pick(w.many, topics.length, language), { n: String(topics.length) }),
+    body: [...each].map(([t, n]) => `${w.topics[t]} ${String(n)}`).join(" · "),
+  };
+}
+
+/** What the "send a test" button shows. */
+export const testText = (locale: string): NoticeText => NOTICE_WORDS[accountLanguage(locale)].test;
+
+/** "New booking: Alfama Loft, and 3 more". */
+export function moreText(first: string, others: number, locale: string): string {
+  const language = accountLanguage(locale);
+  if (others <= 0) return first;
+  // the first one is a sentence of its own already: only the number is set in
+  return pick(NOTICE_WORDS[language].more, others, language)
+    .replace("{first}", first)
+    .replace("{n}", String(others));
+}
+
+/**
+ * Where a notice leads: the page its next step is on. Somebody who only does their own cleans
+ * goes to their day.
+ */
+export function noticePath(
+  n: Notice,
+  propertyId: string | null,
+  reader: { board: boolean },
+): string {
+  const f = n.facts;
+  const booking = `/reservations/${f.bookingId ?? n.subjectId}`;
+  const thread = f.threadId ? `/inbox?thread=${f.threadId}` : null;
+  switch (n.kind) {
+    case "bookings_new":
+      return "/reservations";
+    case "booking_new":
+    case "booking_changed":
+    case "booking_cancelled":
+    case "payment_in":
+    case "card_refused":
+      return booking;
+    case "booking_unplaced":
+      return "/reservations/unmapped";
+    case "request_new":
+    case "request_ending":
+      return thread ?? "/reservations/requests";
+    case "message_new":
+    case "message_waiting":
+      return thread ?? "/inbox";
+    case "review_new":
+      return "/reviews";
+    case "payout_failed":
+      return f.statementId ? `/owners/statements/${f.statementId}` : "/owners/payouts";
+    case "channel_stopped":
+      return `/channels/${n.subjectId}`;
+    case "channel_ending":
+      return f.why === "place" ? "/channels" : `/channels/${n.subjectId}`;
+    case "sync_refused":
+      return "/sync-health";
+    case "changeover_open":
+    case "place_ready":
+      return `/operations${f.clean ? `?date=${f.clean.date}` : ""}`;
+    case "problem_reported":
+      return thread ?? `/maintenance?issue=${n.subjectId}`;
+    case "repair_done":
+      return `/maintenance?issue=${n.subjectId}`;
+    case "repair_given":
+      return reader.board ? `/maintenance?issue=${n.subjectId}` : "/cleaner";
+    case "clean_given":
+    case "cleans_given":
+    case "clean_changed":
+    case "clean_gone": {
+      const date = f.clean ? `?date=${f.clean.date}` : "";
+      return reader.board ? `/operations${date}` : `/cleaner${date}`;
+    }
+    case "owner_blocked":
+      return `/calendar?${new URLSearchParams({
+        ...(propertyId ? { propertyId } : {}),
+        ...(f.from ? { from: f.from } : {}),
+      }).toString()}`;
+    case "owner_dispute":
+      return `/owners/statements/${n.subjectId}`;
+  }
+}
+
+/** Two notices with the same mark are one on a phone: the later one takes the place of the first. */
+export const noticeMark = (n: Notice): string =>
+  topicOf(n.kind) === "messages" ? `thread:${n.subjectId}` : `${topicOf(n.kind)}:${n.subjectId}`;

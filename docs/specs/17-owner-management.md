@@ -93,7 +93,9 @@ gross booking revenue (nights in period, per BookingRoomDay)
 ## 17.3 Expenses
 
 - Captured in the field ([08 §8.8](./08-operations-and-turnover.md#88-maintenance))
-  with photographed receipts, or entered by finance, or imported (CSV).
+  with photographed receipts, or entered by finance, or imported (CSV). A repair has at most one
+  expense, linked to it (`maintenance_issue_id`), which follows its cost until somebody approves or
+  rejects it.
 - Categorised; `rebillable` flag per the agreement's deductible rules, suggested
   automatically, overridable with a reason.
 - **EXP-1** Approval (`expense:approve`) is required before an expense reaches a
@@ -115,11 +117,17 @@ gross booking revenue (nights in period, per BookingRoomDay)
   the statement and the portal. Failures alert `finance` with the provider reason.
 - **PAY-3** Minimum-threshold and hold-back rules from the agreement are applied
   and itemised on the statement.
+- **PAY-4** An order to pay stands for two days. One that nobody carried out by then (a worker that
+  was off) MUST NOT be carried out later by itself, because the owner may have been paid another way:
+  the payout fails with "never sent" and can be paid again from the statement. A transfer recorded by
+  hand moves no money and is written down whenever its turn comes. A failed payout asks for somebody
+  until a later one for the same statement takes its place.
 
 ## 17.5 The owner portal
 
 Scoped hard to the `owner` role (`⊙` rows only, RBAC-9). Mobile-first, magic-link
-login, in the owner's language.
+login, in the owner's language. Which places are theirs comes from the grant on their own group,
+read with every request, never from the browser.
 
 | Area | Contents |
 |---|---|
