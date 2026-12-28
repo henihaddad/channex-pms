@@ -95,6 +95,24 @@ describe("an alert in the reader's words", () => {
       "Casa do Largo was booked while it was closed: 29 Dec",
     );
   });
+  it("says of a place with one room which nights are free, never 'under 40 %'", () => {
+    const one = { ...FACTS["low_occupancy"], count: 3, rooms: 1 };
+    expect(words("low_occupancy", "en", one)).toEqual({
+      title: "Casa do Largo: 3 nights of the coming week still free",
+      detail: "29 Dec and 30 Dec. A lower price or a shorter minimum stay may fill them.",
+    });
+    expect(words("low_occupancy", "fr", one).title).toContain("encore libres");
+  });
+  it("says how often a quiet channel used to bring a booking, when that is known", () => {
+    const quiet = { ...FACTS["zero_booking_channel"], usual: 3 };
+    expect(words("zero_booking_channel", "en", quiet).detail).toBe(
+      "It used to bring one every 3 days. Usually something is wrong with the listing or the connection.",
+    );
+    expect(words("zero_booking_channel", "fr", { ...quiet, usual: 1 }).detail).toContain(
+      "une chaque jour",
+    );
+    expect(words("zero_booking_channel", "ar", quiet).detail).toContain("كل 3 أيام");
+  });
   it("tells nights that went wrong from changes still on their way", () => {
     expect(words("sync_degraded", "en", FACTS["sync_degraded"]).title).toBe(
       "Casa do Largo: 4 nights are not right on a channel",

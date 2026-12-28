@@ -3830,11 +3830,13 @@
     "text": {
       "low_occupancy": {
         "title": "{place} : {count, plural, one {# nuit} other {# nuits}} de la semaine à venir sous {percent} % de vente",
+        "free": "{place} : {count, plural, one {# nuit} other {# nuits}} de la semaine à venir encore {count, plural, one {libre} other {libres}}",
         "detail": "{dates}. Un prix plus bas ou un séjour minimum plus court peut {count, plural, one {la} other {les}} remplir."
       },
       "zero_booking_channel": {
         "title": "{place} : aucune réservation {channel} depuis {days, plural, one {# jour} other {# jours}}",
-        "detail": "Ce canal en apportait avant. En général, c’est l’annonce ou la connexion qui a un problème."
+        "detail": "Ce canal en apportait avant. En général, c’est l’annonce ou la connexion qui a un problème.",
+        "usual": "Ce canal en apportait une {usual, plural, one {chaque jour} other {tous les # jours}}. En général, c’est l’annonce ou la connexion qui a un problème."
       },
       "cancellation_spike": {
         "title": "{place} : {percent} % des réservations {channel} annulées, d’habitude {usual} %",

@@ -36,11 +36,23 @@ export type AlertParams = Record<string, string | number>;
 
 export const ALERT_DEFAULTS = {
   lowOccupancyBps: 4000,
-  lowOccupancyDaysOut: 7,
+  /** Tonight and the six nights after it. */
+  lowOccupancyNights: 7,
+  /** Fewer free nights than this in a place with one room are an ordinary week. */
+  lowOccupancyFree: 3,
+  /** A channel is quiet after this long, and after five times the usual wait between two bookings. */
   zeroBookingDays: 14,
+  quietFactor: 5,
+  /** With fewer bookings than this in the year before, nobody can say what is usual. */
+  quietBookings: 3,
   cancellationSpikeFactor: 2,
+  /** One or two cancellations in a month are no trend. */
+  cancellations: 3,
   slaBreaches: 3,
   reviewDropPoints: 1,
+  /** One bad review is read as it comes; it takes two to speak of a month. */
+  recentReviews: 2,
+  baselineReviews: 5,
 };
 
 /**
@@ -76,45 +88,74 @@ export function nightsText(isos: string[]): string {
   return parts.join(", ");
 }
 
+export interface NearNight {
+  date: string;
+  /** 0 is tonight. */
+  daysOut: number;
+  /** Rooms sold, as a share of the rooms there are; `null` when there is none. */
+  occupancyBps: number | null;
+  /** Rooms that somebody could still book. */
+  left: number;
+}
+
+/**
+ * Nights of this week that stand empty although they could be sold (spec 11 ALRT-3). A night on
+ * which nothing is left to sell is no news: the owner has it, a repair closed it, or the villa was
+ * sold as a whole and its floors go with it. In a place with one room a night is sold or it is not,
+ * so there it is the week that has to be weak, not a single night of it.
+ */
 export function lowOccupancy(i: {
   propertyId: string;
   propertyTitle: string;
-  nights: Array<{ date: string; occupancyBps: number | null; daysOut: number }>;
+  /** How many rooms the place sells. */
+  rooms: number;
+  nights: readonly NearNight[];
   thresholdBps?: number;
 }): AlertCandidate | null {
   const threshold = i.thresholdBps ?? ALERT_DEFAULTS.lowOccupancyBps;
-  const weak = i.nights
-    .filter(
-      (n) =>
-        n.occupancyBps !== null &&
-        n.daysOut >= 0 &&
-        n.daysOut <= ALERT_DEFAULTS.lowOccupancyDaysOut &&
-        n.occupancyBps < threshold,
-    )
+  const week = i.nights.filter(
+    (n) => n.daysOut >= 0 && n.daysOut < ALERT_DEFAULTS.lowOccupancyNights,
+  );
+  const weak = week
+    .filter((n) => n.occupancyBps !== null && n.occupancyBps < threshold && n.left > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
   const first = weak[0];
   if (!first) return null;
+  const single = i.rooms === 1;
+  if (single) {
+    if (weak.length < ALERT_DEFAULTS.lowOccupancyFree) return null;
+    const sold = week.filter((n) => (n.occupancyBps ?? 0) > 0).length;
+    if (sold * 10_000 >= threshold * (sold + weak.length)) return null;
+  }
+  const next = `of the next ${String(ALERT_DEFAULTS.lowOccupancyNights)} nights`;
   const pctText = `${String(threshold / 100)}%`;
   return {
     type: "low_occupancy",
     propertyId: i.propertyId,
     key: i.propertyId,
     severity: "warning",
-    title:
-      weak.length === 1
+    title: single
+      ? `${i.propertyTitle}: ${String(weak.length)} ${next} still free`
+      : weak.length === 1
         ? `${i.propertyTitle}: ${nightText(first.date)} under ${pctText}`
-        : `${i.propertyTitle}: ${String(weak.length)} of the next ${String(ALERT_DEFAULTS.lowOccupancyDaysOut)} nights under ${pctText}`,
-    detail: `Below ${pctText} on ${nightsText(weak.map((n) => n.date))}. A lower price or a shorter minimum stay may fill them.`,
+        : `${i.propertyTitle}: ${String(weak.length)} ${next} under ${pctText}`,
+    detail: `${single ? "Free" : `Below ${pctText}`} on ${nightsText(weak.map((n) => n.date))}. A lower price or a shorter minimum stay may fill them.`,
     link: `/calendar?propertyId=${i.propertyId}&from=${first.date}`,
     params: {
       place: i.propertyTitle,
       count: weak.length,
       percent: threshold / 100,
       dates: weak.map((n) => n.date).join(","),
+      rooms: i.rooms,
     },
   };
 }
 
+/**
+ * A channel that brought bookings and has gone quiet (spec 11 ALRT-4). What is quiet depends on what
+ * is usual: a flat that gets a booking every other day is looked at after two weeks, a villa that
+ * gets one a month is not. The wait begins when the channel was connected here at the earliest.
+ */
 export function zeroBookingChannel(i: {
   connectionId: string;
   propertyId: string;
@@ -123,22 +164,26 @@ export function zeroBookingChannel(i: {
   lastBookingAt: string | null;
   activeSince: string;
   now: string;
-  days?: number;
+  /** Bookings in the year up to the last one, and the average number of days between two of them. */
+  bookings: number;
+  usualDays: number | null;
 }): AlertCandidate | null {
-  const days = i.days ?? ALERT_DEFAULTS.zeroBookingDays;
-  const since = i.lastBookingAt ?? i.activeSince;
-  const silentDays = Math.floor((Date.parse(i.now) - Date.parse(since)) / 86_400_000);
-  if (i.lastBookingAt === null || silentDays < days) return null;
+  if (i.lastBookingAt === null || i.usualDays === null) return null;
+  if (i.bookings < ALERT_DEFAULTS.quietBookings) return null;
+  const since = Math.max(Date.parse(i.lastBookingAt), Date.parse(i.activeSince));
+  const silentDays = Math.floor((Date.parse(i.now) - since) / 86_400_000);
+  const quiet = Math.max(ALERT_DEFAULTS.zeroBookingDays, ALERT_DEFAULTS.quietFactor * i.usualDays);
+  if (silentDays < quiet) return null;
+  const usual = Math.max(1, Math.round(i.usualDays));
   return {
     type: "zero_booking_channel",
     propertyId: i.propertyId,
     key: i.connectionId,
     severity: "critical",
     title: `${i.propertyTitle}: no ${i.channel} booking for ${String(silentDays)} days`,
-    detail:
-      "This channel produced bookings before and has gone quiet: usually a silent mapping or connectivity failure.",
+    detail: `It used to bring one every ${usual === 1 ? "day" : `${String(usual)} days`} and has gone quiet: often a silent mapping or connectivity failure.`,
     link: `/channels/${i.connectionId}`,
-    params: { place: i.propertyTitle, channel: i.channel, days: silentDays },
+    params: { place: i.propertyTitle, channel: i.channel, days: silentDays, usual },
   };
 }
 
@@ -149,8 +194,10 @@ export function cancellationSpike(i: {
   recentRateBps: number | null;
   baselineRateBps: number | null;
   recentBookings: number;
+  recentCancelled: number;
 }): AlertCandidate | null {
   if (i.recentRateBps === null || i.baselineRateBps === null || i.recentBookings < 5) return null;
+  if (i.recentCancelled < ALERT_DEFAULTS.cancellations) return null;
   if (i.recentRateBps < Math.max(1000, i.baselineRateBps * ALERT_DEFAULTS.cancellationSpikeFactor))
     return null;
   return {
@@ -176,15 +223,16 @@ export function syncDegraded(i: {
   propertyTitle: string;
   failed: number;
   conflicted: number;
+  /** Nights that should have been sent long ago. One that is on its way is no news. */
   pending: number;
 }): AlertCandidate | null {
-  if (i.failed + i.conflicted === 0 && i.pending < 500) return null;
+  if (i.failed + i.conflicted + i.pending === 0) return null;
   return {
     type: "sync_degraded",
     propertyId: i.propertyId,
     key: i.propertyId,
     severity: i.failed > 0 ? "critical" : "warning",
-    title: `${i.propertyTitle}: ${String(i.failed)} failed, ${String(i.conflicted)} drifted, ${String(i.pending)} pending cells`,
+    title: `${i.propertyTitle}: ${String(i.failed)} failed, ${String(i.conflicted)} drifted, ${String(i.pending)} waiting cells`,
     detail:
       "Rates or availability are not what the channels show. Open Sync Health and force a resync if needed.",
     link: `/sync-health`,
@@ -275,10 +323,14 @@ export function reviewScoreDrop(i: {
   propertyTitle: string;
   recentAvg: number | null;
   baselineAvg: number | null;
+  recentReviews: number;
+  baselineReviews: number;
 }): AlertCandidate | null {
   if (
     i.recentAvg === null ||
     i.baselineAvg === null ||
+    i.recentReviews < ALERT_DEFAULTS.recentReviews ||
+    i.baselineReviews < ALERT_DEFAULTS.baselineReviews ||
     i.baselineAvg - i.recentAvg < ALERT_DEFAULTS.reviewDropPoints
   )
     return null;

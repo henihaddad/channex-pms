@@ -25,7 +25,7 @@ export function alertText(
   if (!p || !t.has(`text.${a.type}.title`)) return { title: a.title, detail: a.detail };
   const n = (k: string): number => Number(p[k] ?? 0);
   const values: Record<string, string | number> = { ...p };
-  let title = "title";
+  let [title, detail] = ["title", "detail"];
   if (p["channel"] !== undefined) values["channel"] = channelLabel(String(p["channel"]));
   if (p["dates"] !== undefined) {
     const dates = String(p["dates"]).split(",").filter(Boolean);
@@ -47,8 +47,12 @@ export function alertText(
     values["statement"] = money(n("statementMinor"), currency, locale);
     values["report"] = money(n("reportMinor"), currency, locale);
   }
+  // in a place with one room a night is free or sold, never "under 40 %"
+  if (a.type === "low_occupancy" && n("rooms") === 1) title = "free";
+  // alerts from before 2027 do not know how often the channel used to bring something
+  if (a.type === "zero_booking_channel" && n("usual") > 0) detail = "usual";
   return {
     title: t(`text.${a.type}.${title}`, values),
-    detail: t(`text.${a.type}.detail`, values),
+    detail: t(`text.${a.type}.${detail}`, values),
   };
 }

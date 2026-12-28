@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import {
   Id,
   LocalDate,
@@ -10,6 +10,7 @@ import {
   type AlertCandidate,
   type AlertParams,
   type AlertType,
+  type NearNight,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
@@ -373,39 +374,30 @@ export class DrizzleAnalyticsRepository {
 
   // ---- alert inputs (spec 11 §11.4) -----------------------------------------------------------------
 
+  /** The nights from today on, with what is sold of them and what a guest could still book. */
   async nearDates(
     today: string,
     days: number,
-  ): Promise<
-    Array<{
-      propertyId: string;
-      propertyTitle: string;
-      date: string;
-      occupancyBps: number | null;
-      daysOut: number;
-    }>
-  > {
-    const rows = await rawRows<{
-      property_id: string;
-      title: string;
-      date: string;
-      bps: number | null;
-      days_out: number;
-    }>(
+  ): Promise<Array<NearNight & { propertyId: string; propertyTitle: string; rooms: number }>> {
+    return rawRows(
       this.tx,
-      sql`select k.property_id, p.title, k.date::text, case when k.rooms_available > 0 then round(k.rooms_sold::numeric * 10000 / k.rooms_available)::int else null end as bps, (k.date - ${today}::date) as days_out
+      sql`with ${WHOLES}
+          select k.property_id as "propertyId", p.title as "propertyTitle", k.date::text,
+            (select coalesce(sum(rt.count_of_rooms), 0) from room_type rt
+              where rt.property_id = p.id and rt.archived_at is null and rt.id not in (select id from whole))::int as rooms,
+            case when k.rooms_available > 0 then round(k.rooms_sold::numeric * 10000 / k.rooms_available)::int end as "occupancyBps",
+            (k.date - ${today}::date)::int as "daysOut",
+            coalesce((select sum(greatest(a.open_channels, a.open_direct)) from availability_day a
+              where a.property_id = p.id and a.date = k.date), greatest(k.rooms_available - k.rooms_sold, 0))::int as left
           from agg_daily_kpi k join property p on p.id = k.property_id where k.org_id = ${this.orgId} and k.date >= ${today} and k.date < ${today}::date + ${days}::int and p.state = 'live'`,
     );
-    return rows.map((r) => ({
-      propertyId: r.property_id,
-      propertyTitle: r.title,
-      date: r.date,
-      occupancyBps: r.bps === null ? null : num(r.bps),
-      daysOut: num(r.days_out),
-    }));
   }
 
-  /** Connections that sold before. Not the booking site: it has none that could break unnoticed. */
+  /**
+   * How long each connected channel has brought nothing, and how often it did before: `usualDays` is
+   * the average between two of its bookings over the year before the last one, by the moment the
+   * channel took them. Not the booking site: it has no connection that could break unnoticed.
+   */
   async channelSilence(): Promise<
     Array<{
       connectionId: string;
@@ -414,29 +406,28 @@ export class DrizzleAnalyticsRepository {
       channel: string;
       activeSince: string;
       lastBookingAt: string | null;
+      bookings: number;
+      usualDays: number | null;
     }>
   > {
-    const rows = await rawRows<{
-      id: string;
-      property_id: string;
-      title: string;
-      adapter_code: string;
-      created_at: string;
-      last: string | null;
-    }>(
+    return rawRows(
       this.tx,
-      sql`select c.id, c.property_id, p.title, c.adapter_code, c.created_at::text, (select max(b.created_at)::text from booking b where b.property_id = c.property_id and (b.channel_connection_id = c.id or lower(b.ota_name) like '%' || lower(split_part(c.adapter_code, '_', 1)) || '%')) as last
-          from channel_connection c join property p on p.id = c.property_id where c.org_id = ${this.orgId} and c.state = 'active' and c.archived_at is null
-            and c.adapter_code <> 'direct'`,
+      sql`with made as (
+            select b.property_id, b.channel_connection_id, lower(b.ota_name) as ota,
+              coalesce((select nullif(min(r.inserted_at), '')::timestamp at time zone 'UTC' from booking_revision r where r.booking_id = b.id), b.created_at) as at
+            from booking b where b.org_id = ${this.orgId} and b.created_at > now() - interval '3 years'),
+          connections as (
+            select c.id, c.property_id, p.title, c.adapter_code, c.created_at from channel_connection c join property p on p.id = c.property_id
+            where c.org_id = ${this.orgId} and c.state = 'active' and c.archived_at is null and c.adapter_code <> 'direct'),
+          brought as (
+            select c.id, m.at, max(m.at) over (partition by c.id) as last from connections c join made m on m.property_id = c.property_id
+              and (m.channel_connection_id = c.id or m.ota like '%' || lower(split_part(c.adapter_code, '_', 1)) || '%'))
+          select c.id as "connectionId", c.property_id as "propertyId", c.title as "propertyTitle", c.adapter_code as channel,
+            c.created_at::text as "activeSince", max(b.last)::text as "lastBookingAt", count(b.at)::int as bookings,
+            (extract(epoch from (max(b.at) - min(b.at))) / 86400 / nullif(count(b.at) - 1, 0))::float8 as "usualDays"
+          from connections c left join brought b on b.id = c.id and b.at > b.last - interval '365 days'
+          group by c.id, c.property_id, c.title, c.adapter_code, c.created_at order by c.id`,
     );
-    return rows.map((r) => ({
-      connectionId: r.id,
-      propertyId: r.property_id,
-      propertyTitle: r.title,
-      channel: r.adapter_code,
-      activeSince: r.created_at,
-      lastBookingAt: r.last,
-    }));
   }
 
   async cancellationRates(today: string): Promise<
@@ -447,6 +438,7 @@ export class DrizzleAnalyticsRepository {
       recentRateBps: number | null;
       baselineRateBps: number | null;
       recentBookings: number;
+      recentCancelled: number;
     }>
   > {
     const rows = await rawRows<{
@@ -474,9 +466,11 @@ export class DrizzleAnalyticsRepository {
       recentRateBps: bps(num(r.recent_cancelled), num(r.recent_bookings)),
       baselineRateBps: bps(num(r.base_cancelled), num(r.base_bookings)),
       recentBookings: num(r.recent_bookings),
+      recentCancelled: num(r.recent_cancelled),
     }));
   }
 
+  /** Nights still to come that a channel refused, that read back different, or that have waited for half an hour. */
   async syncHealthByProperty(): Promise<
     Array<{
       propertyId: string;
@@ -486,27 +480,19 @@ export class DrizzleAnalyticsRepository {
       pending: number;
     }>
   > {
-    const rows = await rawRows<{
-      id: string;
-      title: string;
-      failed: number;
-      conflicted: number;
-      pending: number;
-    }>(
+    const cells = (table: SQL) => sql`(
+      select count(*) filter (where c.sync_state = 'failed') as failed,
+             count(*) filter (where c.sync_state = 'conflicted') as conflicted,
+             count(*) filter (where c.sync_state in ('pending', 'in_flight') and c.updated_at < now() - interval '30 minutes') as pending
+      from ${table} c where c.property_id = p.id and c.sync_state in ('failed', 'conflicted', 'pending', 'in_flight')
+        and c.date >= (now() at time zone p.timezone)::date)`;
+    return rawRows(
       this.tx,
-      sql`select p.id, p.title,
-             (select count(*) from rate_day r where r.property_id = p.id and r.sync_state = 'failed')::int + (select count(*) from availability_day a where a.property_id = p.id and a.sync_state = 'failed')::int as failed,
-             (select count(*) from rate_day r where r.property_id = p.id and r.sync_state = 'conflicted')::int + (select count(*) from availability_day a where a.property_id = p.id and a.sync_state = 'conflicted')::int as conflicted,
-             (select count(*) from rate_day r where r.property_id = p.id and r.sync_state = 'pending')::int + (select count(*) from availability_day a where a.property_id = p.id and a.sync_state = 'pending')::int as pending
-          from property p where p.org_id = ${this.orgId} and p.state = 'live' and p.archived_at is null`,
+      sql`select p.id as "propertyId", p.title as "propertyTitle", (r.failed + a.failed)::int as failed,
+            (r.conflicted + a.conflicted)::int as conflicted, (r.pending + a.pending)::int as pending
+          from property p cross join lateral ${cells(sql`rate_day`)} r cross join lateral ${cells(sql`availability_day`)} a
+          where p.org_id = ${this.orgId} and p.state = 'live' and p.archived_at is null`,
     );
-    return rows.map((r) => ({
-      propertyId: r.id,
-      propertyTitle: r.title,
-      failed: num(r.failed),
-      conflicted: num(r.conflicted),
-      pending: num(r.pending),
-    }));
   }
 
   async unacked(): Promise<{ count: number; oldestMinutes: number }> {
@@ -523,6 +509,8 @@ export class DrizzleAnalyticsRepository {
       propertyTitle: string;
       recentAvg: number | null;
       baselineAvg: number | null;
+      recentReviews: number;
+      baselineReviews: number;
     }>
   > {
     const rows = await rawRows<{
@@ -530,9 +518,12 @@ export class DrizzleAnalyticsRepository {
       title: string;
       recent: number | null;
       baseline: number | null;
+      recent_n: number;
+      baseline_n: number;
     }>(
       this.tx,
-      sql`select r.property_id, p.title, avg(r.rating) filter (where r.inserted_at >= ${today}::date - 30) as recent, avg(r.rating) filter (where r.inserted_at < ${today}::date - 30) as baseline
+      sql`select r.property_id, p.title, avg(r.rating) filter (where r.inserted_at >= ${today}::date - 30) as recent, avg(r.rating) filter (where r.inserted_at < ${today}::date - 30) as baseline,
+            count(r.rating) filter (where r.inserted_at >= ${today}::date - 30) as recent_n, count(r.rating) filter (where r.inserted_at < ${today}::date - 30) as baseline_n
           from review r join property p on p.id = r.property_id where r.org_id = ${this.orgId} group by r.property_id, p.title`,
     );
     return rows.map((r) => ({
@@ -540,6 +531,8 @@ export class DrizzleAnalyticsRepository {
       propertyTitle: r.title,
       recentAvg: r.recent === null ? null : Number(r.recent),
       baselineAvg: r.baseline === null ? null : Number(r.baseline),
+      recentReviews: num(r.recent_n),
+      baselineReviews: num(r.baseline_n),
     }));
   }
 

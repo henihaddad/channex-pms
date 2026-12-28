@@ -235,6 +235,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Alerts say what is really unusual** (spec 11 ALRT-3, ALRT-4; persona: the `portfolio_manager`).
+  - "The next 7 nights" are seven, and only nights that a guest could still book count: not the owner's
+    own stay, not a repair, not the floors of a villa that was sold as a whole. A place with one room is
+    told when most of its week is free, and which nights are.
+  - A channel is called quiet after five times its usual wait between two bookings, and after two weeks
+    at the earliest. The alert says how often it used to bring one.
+  - One cancelled stay, one bad review and prices that are on their way to the channels raise none.
 - A reservation's total is everything the stay costs the guest, fees, extras and taxes inside, whoever
   collects it: in the list and its export, on the calendar's card, beside a conversation, on Today and
   in the API (`totalMinor` of `list_reservations` and `get_reservation`, which also has `balanceMinor`

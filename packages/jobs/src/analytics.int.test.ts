@@ -609,6 +609,38 @@ describe("KPI engine over the rollups", () => {
     ).toHaveLength(0);
   });
 
+  it("says nothing about empty nights that nobody could book (ALRT-3)", async () => {
+    const { id: home, roomTypeId } = props[0]!;
+    await asSystem(handle.db, ORG, (tx) =>
+      new DrizzlePropertyRepository(tx, ORG).seedAvailability(
+        home as Id,
+        roomTypeId as Id,
+        "2026-07-20",
+        7,
+        1,
+      ),
+    );
+    clock.set("2026-07-20T09:00:00Z");
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-07-20", "2026-07-30");
+    const low = async () => {
+      await computeAlerts({ db: handle.db, ...deps }, ORG);
+      return (await repo((x) => x.alerts("open"))).filter(
+        (a) => a.type === "low_occupancy" && a.key === home,
+      );
+    };
+    const left = (n: number) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update availability_day set available = ${n} where property_id = ${home} and date >= '2026-07-20' and date < '2026-07-28'`,
+        ),
+      );
+    await left(1);
+    expect((await low()).map((a) => a.params)).toMatchObject([{ count: 7, rooms: 1 }]);
+    await left(0);
+    expect(await low()).toHaveLength(0);
+    clock.set("2026-06-26T09:00:00Z");
+  });
+
   it("an open alert keeps up with the facts instead of being raised twice (ALRT-1)", async () => {
     const tips = (count: number) => ({
       type: "price_tips" as const,
@@ -784,5 +816,54 @@ describe("a tax that a channel withholds", () => {
       ),
     );
     expect(total).toEqual({ withheld: "600", revenue: "30000" });
+  });
+});
+
+describe("a channel that has gone quiet (ALRT-4)", () => {
+  it("is held against how often it used to bring a booking", async () => {
+    const p = props[1]!;
+    for (const [booked, arrives, leaves] of [
+      ["2026-08-01T10:00:00Z", "2026-10-01", "2026-10-02"],
+      ["2026-08-03T10:00:00Z", "2026-10-03", "2026-10-04"],
+      ["2026-08-07T10:00:00Z", "2026-10-05", "2026-10-06"],
+    ] as const) {
+      clock.set(booked);
+      fake.emitBooking({
+        propertyId: p.id,
+        roomTypeId: p.roomTypeId,
+        ratePlanId: p.ratePlanId,
+        arrivalDate: arrives,
+        departureDate: leaves,
+        days: { [arrives]: 9_000 },
+        otaName: "Expedia",
+      });
+      await ingest(p.id);
+    }
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.insert(schema.channelConnection).values({
+        id: Id.next(),
+        orgId: ORG,
+        propertyId: p.id,
+        adapterCode: "Expedia",
+        settings: {},
+        state: "active",
+        createdAt: "2026-01-01T00:00:00Z",
+      }),
+    );
+    const [quiet] = await repo((x) => x.channelSilence());
+    expect(quiet).toMatchObject({ channel: "Expedia", bookings: 3, usualDays: 3 });
+    expect(Date.parse(quiet!.lastBookingAt!)).toBe(Date.parse("2026-08-07T10:00:00Z"));
+    const about = async (now: string) => {
+      clock.set(now);
+      await computeAlerts({ db: handle.db, ...deps }, ORG);
+      return (await repo((x) => x.alerts("open")))
+        .filter((a) => a.type === "zero_booking_channel")
+        .map((a) => a.params);
+    };
+    // every third day: two weeks are not enough, five times three days are
+    expect(await about("2026-08-22T09:00:00Z")).toEqual([]);
+    expect(await about("2026-08-22T11:00:00Z")).toMatchObject([
+      { channel: "Expedia", days: 15, usual: 3 },
+    ]);
   });
 });

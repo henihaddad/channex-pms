@@ -3830,11 +3830,13 @@
     "text": {
       "low_occupancy": {
         "title": "{place}: {count, plural, zero {لا ليالٍ} one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}} من الأسبوع القادم بيعها أقل من {percent}%",
+        "free": "{place}: {count, plural, zero {لا ليالٍ} one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}} من الأسبوع القادم لا تزال شاغرة",
         "detail": "{dates}. قد يملؤها سعر أقل أو حد أدنى أقصر للإقامة ({count, plural, zero {لا ليالٍ} one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}})."
       },
       "zero_booking_channel": {
         "title": "{place}: لا حجوزات من {channel} منذ {days, plural, zero {اليوم} one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}",
-        "detail": "كانت القناة تجلب حجوزات من قبل. غالبًا ما تكون المشكلة في الإعلان أو في الاتصال."
+        "detail": "كانت القناة تجلب حجوزات من قبل. غالبًا ما تكون المشكلة في الإعلان أو في الاتصال.",
+        "usual": "كانت القناة تجلب حجزًا كل {usual, plural, zero {يوم} one {يوم} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}. غالبًا ما تكون المشكلة في الإعلان أو في الاتصال."
       },
       "cancellation_spike": {
         "title": "{place}: أُلغي {percent}% من حجوزات {channel}، والمعتاد {usual}%",

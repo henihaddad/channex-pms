@@ -1,4 +1,5 @@
 import {
+  ALERT_DEFAULTS,
   cancellationSpike,
   channelMix,
   kpis,
@@ -22,6 +23,7 @@ import {
   type KpiSet,
   type LocalDate,
   type Mailer,
+  type NearNight,
 } from "@pms/core";
 import {
   asSystem,
@@ -176,14 +178,15 @@ export async function computeAlerts(
     const candidates: AlertCandidate[] = [];
     const byProperty = new Map<
       string,
-      {
-        propertyTitle: string;
-        nights: Array<{ date: string; occupancyBps: number | null; daysOut: number }>;
-      }
+      { propertyTitle: string; rooms: number; nights: NearNight[] }
     >();
-    for (const d of await repo.nearDates(today, 8)) {
-      const e = byProperty.get(d.propertyId) ?? { propertyTitle: d.propertyTitle, nights: [] };
-      e.nights.push({ date: d.date, occupancyBps: d.occupancyBps, daysOut: d.daysOut });
+    for (const d of await repo.nearDates(today, ALERT_DEFAULTS.lowOccupancyNights)) {
+      const e = byProperty.get(d.propertyId) ?? {
+        propertyTitle: d.propertyTitle,
+        rooms: d.rooms,
+        nights: [],
+      };
+      e.nights.push(d);
       byProperty.set(d.propertyId, e);
     }
     for (const [propertyId, e] of byProperty) {

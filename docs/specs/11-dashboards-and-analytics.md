@@ -207,6 +207,21 @@ raised again.
 them in the reader's language, with the reader's dates, money and channel names.
 An alert that Today already lists with a fix is not repeated there.
 
+**ALRT-3** An empty night is worth an alert only while it can still be sold. A night the owner took, one
+that a repair or a booking rule closed, and the floors of a villa that was sold as a whole are no news. The
+alert looks at tonight and the six nights after it; a place with several rooms is told which of them are
+under 40 % sold. In a place with one room a night is sold or it is free, so there the week counts: the alert
+comes when at least three nights are free and less than 40 % of those that could be sold are, and it says how
+many.
+
+**ALRT-4** An alert weighs what is usual. A flat that gets a booking every other day is quiet after two weeks,
+a villa that gets one a month is not: a channel counts as quiet after five times the average wait between two
+of its bookings in the year before the last one, after two weeks at the earliest, counted from the day it was
+connected here if that was later, and with fewer than three bookings to go by it is never called quiet. One
+cancelled stay out of five is no spike, it takes three; one bad review is read as it comes, it takes two to
+speak of a month. Nights on their way to a channel are no news either: the alert speaks of the ones that were
+refused, that read back different, and that have waited for half an hour.
+
 ## 11.5 Data architecture
 
 Deliberately unfashionable, because a hotel is small data:
@@ -328,7 +343,7 @@ expense and payout that needs them, and every guest who still owes.
   scheduled daily, weekly or monthly by email, the CSV attached; one address that bounces does not
   stop the others. Financial reports need `report:read_financial`;
   every export is audited under `export:execute`.
-- **Alerts.** Rules that run every quarter of an hour (low occupancy within 7 days, zero-booking channel after 14 quiet days,
+- **Alerts.** Rules that run every quarter of an hour (empty nights this week, ALRT-3, a channel that has gone quiet, ALRT-4,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,
   statement mismatch) raise one live alert per condition, resolve automatically when the condition
   clears, and track the action rate per type; types under 20 % are flagged noisy (ALRT-1).

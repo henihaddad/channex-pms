@@ -3830,11 +3830,13 @@
     "text": {
       "low_occupancy": {
         "title": "{place}: {count, plural, one {# night} other {# nights}} of the coming week under {percent}% sold",
+        "free": "{place}: {count, plural, one {# night} other {# nights}} of the coming week still free",
         "detail": "{dates}. A lower price or a shorter minimum stay may fill {count, plural, one {it} other {them}}."
       },
       "zero_booking_channel": {
         "title": "{place}: no booking from {channel} for {days, plural, one {# day} other {# days}}",
-        "detail": "It brought bookings before. Usually something is wrong with the listing or the connection."
+        "detail": "It brought bookings before. Usually something is wrong with the listing or the connection.",
+        "usual": "It used to bring one every {usual, plural, one {day} other {# days}}. Usually something is wrong with the listing or the connection."
       },
       "cancellation_spike": {
         "title": "{place}: {percent}% of {channel} bookings cancelled, usually {usual}%",
