@@ -19,7 +19,7 @@ through the same pipeline as any OTA, and a direct booking enters through the sa
 Consequences we want:
 
 - one booking-creation code path for OTA, direct, and staff/walk-in
-  ([08 §8.9](./08-operations-and-turnover.md#89-direct-and-walk-in-bookings));
+  ([08 §8.11](./08-operations-and-turnover.md#811-direct-and-staff-bookings));
 - availability decrements identically, so direct sales cannot overbook the OTAs;
 - channel-mix reporting includes direct without special-casing;
 - rate parity is visible against real OTA prices in one table.

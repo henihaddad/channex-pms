@@ -94,10 +94,10 @@ See [12](./12-platform-admin-and-billing.md).
 
 Today opens on what needs a person, not on figures. Persona: the host or `property_manager` with
 ten minutes in the morning; `front_desk` and `ops_coordinator` see the part their role allows
-([02](./02-personas-and-permissions.md)).
+([02](./02-personas-and-rbac.md)).
 
 - **TOD-1** One line per matter, most pressing first, saying how many, where and since when, with
-  the fix worked out beside it: guests waiting (the reply is already written, [09 §9.2a](./09-messaging-and-guest-experience.md)),
+  the fix worked out beside it: guests waiting (the reply is already written, [09 §9.2a](./09-messaging-and-inbox.md)),
   cleans without anybody (who should take each, OPS-9), stays without a room (the free rooms,
   CAL-12), empty nights this week (a lower price, below), nights a channel refused, repairs
   nobody has, bookings without a rate, and what waits elsewhere (failed payouts, statements to

@@ -154,7 +154,7 @@ automatically, and shows up in the owner's statement. `v0.6`.
 
 - **Billing**: plans, Stripe Billing integration, metering (peak active
   units/period), dunning, self-service plan management, VAT handling
-  ([12 §12.5](./12-platform-admin-and-billing.md#125-billing-saas-mode-only)).
+  ([12 §12.5](./12-platform-admin-and-billing.md#125-billing-hosted-service-v1-scope)).
 - Quotas with the connectivity exemption (QUOTA-1). Operator console complete.
 - **Channex PMS certification tests passing** against staging.
 - Independent penetration test + remediation; load/soak to the

@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.4",
+    "@formatjs/icu-messageformat-parser": "^3.5.17",
     "@playwright/test": "1.56.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22",

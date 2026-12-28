@@ -64,7 +64,9 @@ stateDiagram-v2
 - **Onboarding** — sign-up, org creation, Channex credential entry (or a guided
   Channex account creation), property wizard, first channel connected, first ARI
   push. A visible checklist with progress, because time-to-first-value is the whole
-  adoption story.
+  adoption story. Then what takes work off the host: how guests get in
+  ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)) comes before the messages
+  that tell them.
 - **Suspension** — degraded, not destroyed: **ARI sync keeps running and bookings
   keep being ingested and acknowledged**, while UI access is restricted. Suspending
   sync would cause overbookings and harm guests who did nothing wrong. This is a
@@ -125,7 +127,7 @@ and version already attached.
 
 ## 12.7 Plugins and extensibility
 
-The pressure valve that keeps core small ([01 §1.4](./01-vision-and-scope.md#14-what-we-are-explicitly-not)).
+The pressure valve that keeps core small ([01 §1.5](./01-vision-and-scope.md#15-what-we-are-explicitly-not)).
 
 - **Extension points:** domain event subscribers, scheduled jobs, custom dashboard
   widgets, report definitions, message-template functions, provider

@@ -101,7 +101,7 @@ Requirements:
     the channel has taken the request.
   - What became of it stays with the connection (`earlier_state`, `earlier_at`, `earlier_error`):
     a booking that arrives right after it was asked for was not made just now, and is not treated
-    as if it were ([09 §9.5](./09-messaging-and-inbox.md#95-automation)).
+    as if it were ([09 §9.5](./09-messaging-and-inbox.md#95-automatic-messages)).
 
 ## 7.3 The mapping screen
 

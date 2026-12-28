@@ -108,6 +108,9 @@ importers:
       '@cloudflare/vite-plugin':
         specifier: 1.72.4
         version: 1.72.4(@types/node@22.20.1)(vite@8.4.6(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.0))(workerd@1.20261217.1)(wrangler@4.177.0(@types/node@22.20.1)(vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.1)(vite@8.4.6(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.0))))
+      '@formatjs/icu-messageformat-parser':
+        specifier: ^3.5.17
+        version: 3.5.17
       '@playwright/test':
         specifier: 1.56.1
         version: 1.56.1

@@ -156,7 +156,9 @@ own. What only one page shows is asked by that page, not by the frame around eve
 - i18n from day one: externalised strings, ICU pluralisation, locale-aware dates,
   numbers and currencies, RTL layout support, and per-user locale independent of
   property locale. An interface language is offered only once its catalogue is complete:
-  today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
+  today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23). A text
+  missing in one of them is shown in English, so nobody would notice: a test compares the three
+  (`apps/web/src/i18n/catalogues.test.ts`).
   Single-key shortcuts can be switched off per device (WCAG 2.1.4). French is written with plain
   spaces in the catalogue and set with the no-break spaces French needs before `: ; ? ! »` when it
   is read, in letters and notifications too.

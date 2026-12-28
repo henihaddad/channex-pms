@@ -33,6 +33,7 @@ export const unit = pgTable(
     name: text("name").notNull(),
     floor: text("floor"),
     attributes: jsonb("attributes").notNull().default({}),
+    /** Read by nobody since 0051: `way_in` says how guests get in. */
     access: jsonb("access").notNull().default({}),
     status: text("status").notNull().default("clean"), // clean|dirty|in_progress|inspected|out_of_order|out_of_service
     isSystemManaged: boolean("is_system_managed").notNull().default(false),
