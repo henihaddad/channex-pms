@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { Id, type DomainEvent } from "@pms/core";
 import * as s from "../schema/index.js";
 import type { Db } from "../client.js";
-import { rowsOf, type Tx } from "../tenant.js";
+import { rowsOf, withoutTenant, type Tx } from "../tenant.js";
 
 /** Write a domain event in the caller's transaction (transactional outbox, spec 03 §3.9). */
 export async function enqueueOutbox(
@@ -80,7 +80,7 @@ export async function drainOutbox(
   publisher: OutboxPublisher,
   batch = 100,
 ): Promise<number> {
-  return db.transaction(async (tx) => {
+  return withoutTenant(db, async (tx) => {
     const list = rowsOf(
       await tx.execute(sql`
       select id, org_id, type, aggregate, payload, dedupe_key, request_id, occurred_at, attempts

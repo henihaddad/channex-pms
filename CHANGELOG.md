@@ -384,6 +384,98 @@ All notable changes to this project are documented here. The format follows
 - Every panel that opens from the side can be closed on a phone without saving: it has a cross now.
 - The button to answer a guest who booked direct says that it goes out by email; in Arabic, arrows
   between dates point the way one reads and lists of places are in order.
+- Two listings with the same name shared one property on Channex, even when they belonged to two
+  different accounts: a booking for one could land in the other, and each overwrote the other's
+  prices. Every listing now gets its own, the database allows only one listing per Channex property,
+  and two room types of a property or two rates of a room cannot have the same name any more
+  (personas: the owner-operator, the property manager; spec 05 PROV-3). An installation where two
+  listings already share one is told so when it upgrades.
+- One reservation that could not be read, or that was for a room made on Channex's own screen,
+  stopped every later reservation of that listing from coming in. Now each is taken in on its own;
+  one that cannot be is said on Today and in Alerts at once, with the channel, the code and the
+  nights, and is tried again every minute (personas: the owner-operator, the reservations agent;
+  spec 05 BK-10).
+- Reservations that another program on the same Channex property took first never appeared here. They
+  are now found by comparing with Channex's own list, every night, every hour in the week after a
+  listing moved here, and with "Verify now"; you are told that another program is still connected
+  (persona: the owner-operator; spec 05 BK-11).
+- A listing that is still being set up no longer sends prices to the channels before its calendar is
+  complete (spec 05 PROV-6).
+- When the database refused something, the log line carried the values of the statement: e-mail
+  addresses, reservation codes, password hashes. They are taken out where every query ends
+  (persona: the platform operator; spec 13 PRIV-2).
+- Amounts in currencies that do not have two decimals (personas: finance, the owner, the
+  owner-operator; spec 14 §14.8). Dinars came out wrong by a factor of ten and yen by a hundred in
+  price files, new properties, listings read from Airbnb, billing mails and the guest's portal.
+- Owner statements and reports carry the cleaning fee and the taxes the channel withheld again: both
+  looked for the booking's last change under the wrong number and found nothing. Only a tax that is
+  inside the price comes off the owner's revenue (personas: the owner, finance; spec 05 BK-8, spec 17
+  §17.2).
+- Fields for amounts take cents: expenses, agreements, repairs, monthly budgets, derived plans. An
+  amount or percentage nobody can read is refused by name; a price limit typed as "8o" used to remove
+  the limit (persona: the revenue manager; spec 14 §14.8).
+- A reservation names every service and tax the channel sent, and says so when the channel's figures
+  do not add up (persona: finance; spec 05 BK-8).
+- Taking a price import back is no longer counted as pricing by hand, so the corrected file is not
+  held up for two days (persona: the revenue manager; spec 06 RI-4).
+- Matching a listing of a price file no longer clears the price limits and the schedule, and saving
+  the state of a repair no longer clears its cost.
+- A price file from a spreadsheet that writes 210,50 is read right: such a file separates with
+  semicolons, and a comma in it is part of the number. "210,50;2" used to become a price of 210 with
+  a minimum stay of 50 nights. Days written 26/10/2026 are read once the file itself shows which
+  number is the day, and named instead of guessed when it does not (persona: the revenue manager;
+  spec 06 §6.7). Lists of properties are read by the same reader.
+- A new property is not created with a price nobody can read; the field says so. Over the API and for
+  assistants an amount left empty is refused: a price of `null` used to be a price of zero, and a
+  cancellation fee of `null` waived the fee (personas: the owner-operator, the developer; spec 14
+  §14.8).
+- Reports fit on a phone and name the channels as they are called.
+- An organization can be closed, also during the free trial, and kept after all for 30 days. The
+  button in Settings › Billing never worked: the permission behind it was granted to nobody, and in a
+  trial it did nothing without saying so (persona: the owner-operator; spec 12 §12.3).
+- Wrong passwords typed to confirm a sensitive action count toward the same lock as at sign-in; they
+  could be tried without limit (spec 02 §2.6).
+- What you type before a slow page is ready is no longer lost. A date typed early was the worst: the
+  field went back to the old one (every persona; spec 14 §14.4).
+- The sign-up page checks the web address while you type again; browsers had stopped reading the rule.
+- "In house" in the inbox shows the guests who are there; it never showed anybody (persona: guest
+  relations; spec 09 §9.1).
+- A guest who booked on Airbnb or another channel can no longer cancel only on our own page, which
+  left the channel sending them anyway (persona: the guest; spec 08 RES-8).
+- Guests who come back are written to in the language of their latest booking, not of their first
+  (persona: the guest; spec 03 §3.5).
+- A discount reason, an extra bought twice and a cancelled extra read as one line each on the bill,
+  and the bill adds up (persona: the guest; spec 08 FOL-5).
+- A spreadsheet opened from an export never runs a guest's name as a formula (spec 13 §13.5).
+- Two guests who book the last room in the same second no longer both get it from us: whoever counts
+  holds the rooms until the booking is written (personas: the guest booking direct and the property
+  manager; spec 05 §5.4.2). A room taken out of use closes its nights to the end of the calendar, not
+  for 120 days, bookings beyond the calendar are counted when their days open, and every place is
+  counted again each night.
+- A change from the channel no longer takes the room, the check-in and the cleaning away from a
+  reservation, and no longer overwrites what somebody was changing at the same time (persona: the
+  front desk; spec 05 BK-9). A booking that goes from two rooms to one gives the second one back.
+- Virtual cards keep their balance and their dates, and a change no longer adds the card a second
+  time. A guarantee without a card number no longer stops the booking (persona: finance; spec 05
+  BK-7).
+- Assigning a unit offers only units that are free on every night, and the door code and the cleaning
+  follow it with the property's own hours. Door codes and the reservation's history are in the
+  property's time, not UTC (personas: the front desk, the cleaner; spec 08 §8.4).
+- A clean keeps its cleaner when the next guest books or cancels the same day, and comes back when it
+  is needed again (persona: the operations coordinator; spec 08 OPS-3).
+- Reports count two rooms on one booking as two, leave archived room types out, and pay each owner for
+  the nights slept in their place (personas: finance, the owner; spec 11 §11.1, spec 17 STMT-10).
+- An alert that was over and is true again opens again on the same day (spec 11 ALRT-1).
+- A listing's street and postcode reach the channel manager (spec 05 §5.3).
+- The "payment action needed" list respects the other filters, "Direct" is listed once on a property,
+  and names that end in a full stop are readable in Arabic breadcrumbs.
+- Closing a night for every channel from the calendar's day view works again, and so does its Undo:
+  the first always failed, the second said "Undone" and changed nothing (persona: the property
+  manager; spec 06, CAL-2). An Undo that is refused now says so, everywhere on the calendar.
+- Cancelled bookings no longer show as arriving or leaving today (persona: the front desk, spec 02).
+- A card saved on the payment provider's page is kept. Coming back from it undid the save,
+  so Billing kept asking for a card. A build check now refuses the mistake behind it (`goTo` in
+  `with-permission.ts`; persona: the host paying for OTAbridge, spec 02).
 
 - Automatic messages reach the guests they are for (spec 09 §9.5; persona: the guest at the door).
   - The limit of one message a day dropped the **door code** of whoever booked on the day or the day

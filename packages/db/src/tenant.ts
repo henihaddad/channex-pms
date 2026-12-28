@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { Db, Schema } from "./client.js";
+import { withoutValues } from "./query-error.js";
 
 export interface Actor {
   type: "user" | "service_account" | "system" | "guest" | "owner" | "automation";
@@ -34,13 +35,15 @@ export async function withTenant<T>(
   ctx: TenantContext,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
-    // one round trip for the role switch and every setting: on a remote database each statement costs a hop
-    await tx.execute(
-      sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
-    );
-    return fn(tx as unknown as Tx);
-  });
+  return withoutValues(() =>
+    db.transaction(async (tx) => {
+      // one round trip for the role switch and every setting: on a remote database each statement costs a hop
+      await tx.execute(
+        sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
+      );
+      return fn(tx as unknown as Tx);
+    }),
+  );
 }
 
 /**
@@ -72,7 +75,7 @@ export function asSystem<T>(
  * org tables returns nothing: global tables only.
  */
 export function withoutTenant<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => fn(tx as unknown as Tx));
+  return withoutValues(() => db.transaction(async (tx) => fn(tx as unknown as Tx)));
 }
 
 /** Rows of a raw `execute` result, whichever driver produced it. */
@@ -87,7 +90,7 @@ export async function rawRows<T = Record<string, unknown>>(
   executor: { execute(q: SQL): Promise<unknown> },
   query: SQL,
 ): Promise<T[]> {
-  return rowsOf<T>(await executor.execute(query));
+  return rowsOf<T>(await withoutValues(() => executor.execute(query)));
 }
 
 /** An instant as JSON writes it: every browser reads it the same. */
