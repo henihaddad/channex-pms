@@ -45,12 +45,11 @@ import {
   deliverRequestDecision,
   pollRequests,
 } from "../messaging.js";
-import { forgetOldNotices, orgsToTell, tellPeople } from "../notices.js";
+import { orgsToTell, tellPeople } from "../notices.js";
 import {
   escalateTurnovers,
   nightlyCleans,
   planAllPlaces,
-  purgeCardMetadata,
   followAgreedTimes,
   followRoomChange,
   replanOperations,
@@ -81,6 +80,7 @@ import {
 import { sweepAri } from "../ari-events.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
 import { refundAsked } from "../refunds.js";
+import { forgetWhatIsOver } from "../retention.js";
 import { sendChannelReport } from "../channel-reports.js";
 import { sendListingFees } from "../listing-fees.js";
 import { sendMarkup } from "../channel-markup.js";
@@ -398,7 +398,12 @@ async function deliverOutbox(w: WorkerWiring, d: WorkerDeps): Promise<void> {
     w.db,
     sql`select distinct org_id from message where delivery_state = 'queued' union select distinct org_id from review_response where delivery_state = 'queued'`,
   );
-  for (const o of orgs) await deliverOutbound(d.messaging, o.org_id);
+  await eachOrg(
+    w.log,
+    "messages.deliver",
+    orgs.map((o) => o.org_id),
+    (orgId) => deliverOutbound(d.messaging, orgId),
+  );
 }
 
 /** The jobs of the `system` queue, by name: the scheduled ones, and events that belong to no other queue. */
@@ -652,14 +657,19 @@ export async function runSystemJob(
       return;
     }
     case "holds.abandoned": {
-      let sent = 0;
-      for (const o of await withoutTenant(db, (tx) =>
-        rawRows<{ org_id: string }>(
+      const orgs = await withoutTenant(db, (tx) =>
+        rawRows<{ id: string }>(
           tx,
-          sql`select distinct org_id from booking_engine_settings where abandonment_emails`,
+          sql`select distinct org_id as id from booking_engine_settings where abandonment_emails`,
         ),
-      ))
-        sent += await sendAbandonmentMails(d.engine, o.org_id);
+      );
+      const mails = await eachOrg(
+        log,
+        name,
+        orgs.map((o) => o.id),
+        (orgId) => sendAbandonmentMails(d.engine, orgId),
+      );
+      const sent = mails.reduce((n, k) => n + k, 0);
       if (sent > 0) log.info({ sent }, "holds.abandoned.run");
       return;
     }
@@ -717,7 +727,7 @@ export async function runSystemJob(
         }),
         daily_close: async () => ({ ...(await runDailyCloses({ db, clock: w.clock, log })) }),
         "retention.purge": async () => ({
-          ...(await purgeCardMetadata({ db, clock: w.clock, log })),
+          ...(await forgetWhatIsOver({ db, clock: w.clock, log })),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -729,14 +739,11 @@ export async function runSystemJob(
       if (n > 0) log.info({ handled: n }, "ops.jobs.run");
       return;
     }
-    case "retention.purge": {
-      const r = await purgeCardMetadata({ db, clock: w.clock, log });
-      const notices = await forgetOldNotices(d.notices);
-      log.info({ ...r, notices }, "retention.purge.run");
+    case "retention.purge":
+      await forgetWhatIsOver({ db, clock: w.clock, log });
       return;
-    }
     case "audit.verify": {
-      for (const r of await verifyAllAuditChains(db, w.sha256Hex))
+      for (const r of await verifyAllAuditChains(db, w.sha256Hex, log))
         if (!r.ok) log.error({ orgId: r.orgId, brokenAtSeq: r.brokenAtSeq }, "audit.chain.broken");
       return;
     }

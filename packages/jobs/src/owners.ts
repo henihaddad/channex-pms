@@ -25,6 +25,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { askAccountMail } from "./account-mail.js";
 import type { TxRunner } from "./channels.js";
+import { eachOrg, oneByOne } from "./each-org.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface OwnerDeps {
@@ -182,7 +183,7 @@ export async function generateDueStatements(
       ).map((r) => r.org_id);
   const today = deps.clock.today("UTC").toString();
   const out = { generated: 0, refreshed: 0 };
-  for (const org of orgs) {
+  await eachOrg(deps.log, "statements.sweep", orgs, async (org) => {
     const inOrg: TxRunner = run && orgId ? run : (fn) => asSystem(deps.db, org, fn);
     const keys = await inOrg(async (tx) => {
       const repo = repoFor(deps, tx, org);
@@ -217,7 +218,7 @@ export async function generateDueStatements(
         );
       }
     }
-  }
+  });
   return out;
 }
 
@@ -332,8 +333,7 @@ export async function autoSendStatements(deps: OwnerDeps, orgId?: string): Promi
           ),
         )
       ).map((r) => r.org_id);
-  let sent = 0;
-  for (const org of orgs) {
+  const sent = await eachOrg(deps.log, "statements.autosend", orgs, async (org) => {
     const ids = await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       const enabled = (await repo.orgSetting("statement_auto_send")) !== "off";
@@ -342,12 +342,16 @@ export async function autoSendStatements(deps: OwnerDeps, orgId?: string): Promi
         Number((await repo.orgSetting("statement_auto_send_days")) ?? 7),
       );
     });
-    for (const id of ids) {
-      await sendStatement(deps, org, id);
-      sent++;
-    }
-  }
-  return sent;
+    const done = await oneByOne(
+      ids,
+      (id) => sendStatement(deps, org, id),
+      (id, err) => {
+        deps.log.error({ orgId: org, statementId: id, err }, "statement.send.failed");
+      },
+    );
+    return done.length;
+  });
+  return sent.reduce((n, k) => n + k, 0);
 }
 
 /**
@@ -452,24 +456,39 @@ export async function pollPayouts(
       sql`select id, org_id, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as asked from owner_payout where state = 'pending' and updated_at < ${since} ${orgId ? sql`and org_id = ${orgId}` : sql``}`,
     ),
   );
-  for (const r of lost) {
-    const { state } = await executePayout(deps, r.org_id, r.id, r.asked);
+  const states = await oneByOne(
+    [
+      ...lost.map((r) => ({
+        ...r,
+        look: async () => (await executePayout(deps, r.org_id, r.id, r.asked)).state,
+      })),
+      ...rows.map((r) => ({ ...r, look: () => transferred(deps, r) })),
+    ],
+    (r) => r.look(),
+    (r, err) => {
+      deps.log.error({ orgId: r.org_id, payoutId: r.id, err }, "payouts.poll.failed");
+    },
+  );
+  for (const state of states)
     if (state === "paid") out.paid++;
-    else out.failed++;
-  }
-  for (const r of rows) {
-    const o = await deps.payouts.getTransfer(r.provider_ref);
-    if (o.state === "in_transit" || o.state === "pending") continue;
-    await asSystem(deps.db, r.org_id, (tx) =>
-      repoFor(deps, tx, r.org_id).updatePayout(r.id, {
-        state: o.state,
-        failureReason: o.failureReason ?? null,
-      }),
-    );
-    if (o.state === "paid") out.paid++;
-    else out.failed++;
-  }
+    else if (state !== null) out.failed++;
   return out;
+}
+
+/** What the provider says about a transfer, kept once it is settled; null while it is under way. */
+async function transferred(
+  deps: OwnerDeps,
+  r: { id: string; org_id: string; provider_ref: string },
+): Promise<string | null> {
+  const o = await deps.payouts.getTransfer(r.provider_ref);
+  if (o.state === "in_transit" || o.state === "pending") return null;
+  await asSystem(deps.db, r.org_id, (tx) =>
+    repoFor(deps, tx, r.org_id).updatePayout(r.id, {
+      state: o.state,
+      failureReason: o.failureReason ?? null,
+    }),
+  );
+  return o.state;
 }
 
 /** Start a payout for a sent statement: four-eyes above the org threshold parks it as awaiting_approval (PAY-1). */

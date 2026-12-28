@@ -2,6 +2,7 @@ import type { Clock, ConnectivityProvider, Crypto, IngestAlerts } from "@pms/cor
 import { ackSweep, ingestProperty } from "@pms/core";
 import { BookingRepositoryPerCall, rawRows, sql, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { eachOrg } from "../each-org.js";
 
 export interface BookingDeps {
   db: Db;
@@ -49,22 +50,26 @@ export async function processAckSweep(deps: BookingDeps, jobId: string): Promise
     deps.db,
     sql`select id from organization where state <> 'offboarding'`,
   );
-  for (const o of orgs) {
-    const repo = new BookingRepositoryPerCall(deps.db, o.id, deps.crypto);
-    const r = await ackSweep(
-      {
-        provider: deps.provider,
-        repo,
-        clock: deps.clock,
-        orgId: o.id,
-        log: deps.log,
-        ...(deps.alerts ? { alerts: deps.alerts } : {}),
-      },
-      { dedupeKey: `ack.sweep:${jobId}:${o.id}`, requestId: `job:${jobId}` },
-    );
-    if (r.reacked || r.alerted || r.failed)
-      deps.log.warn({ orgId: o.id, ...r }, "booking.ack_sweep");
-  }
+  await eachOrg(
+    deps.log,
+    "booking.ack_sweep",
+    orgs.map((o) => o.id),
+    async (orgId) => {
+      const repo = new BookingRepositoryPerCall(deps.db, orgId, deps.crypto);
+      const r = await ackSweep(
+        {
+          provider: deps.provider,
+          repo,
+          clock: deps.clock,
+          orgId,
+          log: deps.log,
+          ...(deps.alerts ? { alerts: deps.alerts } : {}),
+        },
+        { dedupeKey: `ack.sweep:${jobId}:${orgId}`, requestId: `job:${jobId}` },
+      );
+      if (r.reacked || r.alerted || r.failed) deps.log.warn({ orgId, ...r }, "booking.ack_sweep");
+    },
+  );
 }
 
 /** Polling reconciler (HOOK-6): bookings every minute regardless of webhooks. */

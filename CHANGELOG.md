@@ -329,6 +329,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Trouble at one organization holds up nobody else, in every one of the worker's jobs (spec 04 §4.5;
+  persona: the operator). One listing with a time zone that does not exist kept the calendars, the
+  night audit and the picture of the day from everybody whose turn came after it. Where something goes
+  wrong it is tried once more at the end, then logged with the organization. A hold that cannot be
+  settled keeps no other guest from their booking, and what is purged at night is purged kind by kind,
+  by the operator's button too.
 - Door codes are codes a door knows (spec 08 §8.4a; persona: the guest at the door). Whoever booked on
   the host's own site was told a number made up by a stand-in for a lock that was only meant for tests,
   also for a place without a keypad, and "Issue code" on a reservation made one up as well: whoever

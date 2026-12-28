@@ -379,8 +379,8 @@ describe("replies that wait for their time (§9.3)", () => {
     await asSystem(handle.db, ORG, (tx) =>
       tx.execute(sql`update message_thread set triage = null where provider <> 'direct'`),
     );
-    expect(await refreshInboxReading({ db: handle.db, crypto }, 1)).toBe(1);
-    expect(await refreshInboxReading({ db: handle.db, crypto }, 1)).toBe(0);
+    expect(await refreshInboxReading(deps(), 1)).toBe(1);
+    expect(await refreshInboxReading(deps(), 1)).toBe(0);
   });
 });
 

@@ -2,21 +2,60 @@ import { rawRows, sql, withoutTenant, type Db, type Tx } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 
 /**
- * A nightly run over every customer. What goes wrong for one of them stays theirs: the log says
- * whose run failed and the others still get theirs.
+ * One after the other. What goes wrong with one is told to `trouble` and holds up nothing behind it.
+ * When it went wrong with every single one the reason lies elsewhere, the database is away for
+ * example: then the whole has failed, and whoever started it tries again.
  */
-export async function eachOrg(
-  log: Logger,
+export async function oneByOne<I, T>(
+  items: readonly I[],
+  work: (item: I) => Promise<T>,
+  trouble: (item: I, err: unknown) => void,
+): Promise<T[]> {
+  const done: T[] = [];
+  const failed: unknown[] = [];
+  for (const item of items)
+    try {
+      done.push(await work(item));
+    } catch (err) {
+      failed.push(err);
+      trouble(item, err);
+    }
+  if (failed.length > 0 && done.length === 0) throw failed[0];
+  return done;
+}
+
+/**
+ * A job that every organization has a part in. Where it went wrong it is tried once more when the
+ * others are through, because a deadlock or a lost connection is over by then: many of these jobs
+ * would not come round again before the next night. What goes wrong twice is logged as
+ * `<job>.failed` with the organization.
+ */
+export async function eachOrg<T>(
+  log: Pick<Logger, "error" | "warn">,
   job: string,
   orgs: readonly string[],
-  run: (orgId: string) => Promise<void>,
-): Promise<void> {
+  work: (orgId: string) => Promise<T>,
+): Promise<T[]> {
+  const done: T[] = [];
+  const again: string[] = [];
   for (const orgId of orgs)
     try {
-      await run(orgId);
-    } catch (e) {
-      log.error({ orgId, job, err: e instanceof Error ? e.message : String(e) }, "org.run.failed");
+      done.push(await work(orgId));
+    } catch (err) {
+      again.push(orgId);
+      log.warn({ orgId, err }, `${job}.once_more`);
     }
+  if (again.length === 0) return done;
+  try {
+    done.push(
+      ...(await oneByOne(again, work, (orgId, err) => {
+        log.error({ orgId, err }, `${job}.failed`);
+      })),
+    );
+  } catch (err) {
+    if (done.length === 0) throw err;
+  }
+  return done;
 }
 
 /** The customer's own clock: the time zone of their oldest place. */

@@ -87,6 +87,7 @@ import {
   writeCharges,
 } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
+import { eachOrg } from "./each-org.js";
 import { askConfirmation, confirmationMail, guestPageLink } from "./guest-mail.js";
 import { askRefund } from "./refunds.js";
 
@@ -536,76 +537,91 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
         )
       ).map((r) => r.org_id);
   let released = 0;
-  for (const org of orgs) {
+  await eachOrg(deps.log, "holds.expire", orgs, async (org) => {
     const expired = await asSystem(deps.db, org, (tx) =>
       repoFor(deps, tx, org).expiredHolds(nowIso),
     );
-    // A guest who paid on a hosted checkout and never came back still gets the booking: the
-    // payment is read before the room is given back (never silently lose a booking). One still
-    // being paid keeps its room for a grace period. The provider call runs outside a transaction.
-    const outcomes = new Map<string, PaymentIntent>();
+    // each by itself: a hold that cannot be settled keeps no other guest from a room or a booking
     for (const h of expired) {
-      if (!h.paymentIntentId) continue;
+      const paid = h.paymentIntentId ? await readPayment(deps, h.id, h.paymentIntentId) : null;
       try {
-        outcomes.set(h.id, await deps.payments.confirmIntent(h.paymentIntentId));
-      } catch (e) {
-        deps.log.warn(
-          { holdId: h.id, err: e instanceof Error ? e.message : String(e) },
-          "booking_engine.hold_payment_unreadable",
+        const done = await asSystem(deps.db, org, (tx) =>
+          settleHold(deps, tx, org, h, paid, nowIso),
         );
-        outcomes.set(h.id, { intentId: h.paymentIntentId, status: "requires_action" });
+        if (done.released) released++;
+        await sendQuietly(deps, done.mail);
+      } catch (err) {
+        // when the money is taken the room is kept, and this says so loudly
+        deps.log.error(
+          { orgId: org, holdId: h.id, ...(paid ? { payment: paid.intentId } : {}), err },
+          paid?.status === "succeeded"
+            ? "booking_engine.paid_hold_not_converted"
+            : "booking_engine.hold_not_settled",
+        );
       }
     }
-    const mails: Array<Mail | null> = [];
-    released += await asSystem(deps.db, org, async (tx) => {
-      const repo = repoFor(deps, tx, org);
-      let n = 0;
-      for (const h of expired) {
-        const paid = outcomes.get(h.id);
-        if (paid?.status === "succeeded") {
-          const claim = await repo.claimHold(h.id, `sweep:${h.id}`);
-          const hold = claim.claimed ? await repo.hold(h.id) : null;
-          if (!hold) continue;
-          try {
-            // not released yet, the hold still owns its room: convert it at the price it quoted
-            const owned = { ...hold, expiresAt: new Date(Date.parse(nowIso) + 1000).toISOString() };
-            mails.push((await finalize(deps, tx, org, owned, paid, nowIso)).mail);
-          } catch (e) {
-            // the money is taken: keep the room and say so loudly rather than release it
-            deps.log.error(
-              {
-                holdId: h.id,
-                payment: paid.intentId,
-                err: e instanceof Error ? e.message : String(e),
-              },
-              "booking_engine.paid_hold_not_converted",
-            );
-          }
-          continue;
-        }
-        if (
-          paid?.status === "requires_action" &&
-          Date.parse(nowIso) - Date.parse(h.expiresAt) < PAYMENT_GRACE_MS
-        )
-          continue;
-        await repo.releaseHold(h.id, "expired");
-        await recomputeAvailability(
-          tx,
-          org,
-          h.propertyId,
-          h.roomTypeId,
-          h.arrivalDate,
-          lastNight(h.departureDate),
-          Date.parse(nowIso),
-          "direct_hold_expired",
-        );
-        n++;
-      }
-      return n;
-    });
-    for (const m of mails) await sendQuietly(deps, m);
-  }
+  });
   return released;
+}
+
+/** What became of the payment of a hold; one that cannot be read counts as still under way. */
+async function readPayment(
+  deps: EngineDeps,
+  holdId: string,
+  intentId: string,
+): Promise<PaymentIntent> {
+  try {
+    return await deps.payments.confirmIntent(intentId);
+  } catch (e) {
+    deps.log.warn(
+      { holdId, err: e instanceof Error ? e.message : String(e) },
+      "booking_engine.hold_payment_unreadable",
+    );
+    return { intentId, status: "requires_action" };
+  }
+}
+
+type ExpiredHold = Awaited<ReturnType<DrizzleBookingEngineRepository["expiredHolds"]>>[number];
+
+/**
+ * A hold whose time is over. A guest who paid on a hosted checkout and never came back still gets
+ * the booking (never silently lose a booking), one who is still paying keeps the room for a grace
+ * period, and every other room goes back.
+ */
+async function settleHold(
+  deps: EngineDeps,
+  tx: Tx,
+  orgId: string,
+  h: ExpiredHold,
+  paid: PaymentIntent | null,
+  nowIso: string,
+): Promise<{ released: boolean; mail: Mail | null }> {
+  const repo = repoFor(deps, tx, orgId);
+  if (paid?.status === "succeeded") {
+    const claim = await repo.claimHold(h.id, `sweep:${h.id}`);
+    const hold = claim.claimed ? await repo.hold(h.id) : null;
+    if (!hold) return { released: false, mail: null };
+    // not released yet, the hold still owns its room: convert it at the price it quoted
+    const owned = { ...hold, expiresAt: new Date(Date.parse(nowIso) + 1000).toISOString() };
+    return { released: false, mail: (await finalize(deps, tx, orgId, owned, paid, nowIso)).mail };
+  }
+  if (
+    paid?.status === "requires_action" &&
+    Date.parse(nowIso) - Date.parse(h.expiresAt) < PAYMENT_GRACE_MS
+  )
+    return { released: false, mail: null };
+  await repo.releaseHold(h.id, "expired");
+  await recomputeAvailability(
+    tx,
+    orgId,
+    h.propertyId,
+    h.roomTypeId,
+    h.arrivalDate,
+    lastNight(h.departureDate),
+    Date.parse(nowIso),
+    "direct_hold_expired",
+  );
+  return { released: true, mail: null };
 }
 
 /** Spec 10 §10.5 abandonment recovery: off by default, consent required, exactly one mail per checkout. */

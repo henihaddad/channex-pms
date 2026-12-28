@@ -236,6 +236,11 @@ not hold up the ones behind it; every event is tried as often as its queue allow
 `packages/jobs/src/worker/route.ts`), with a doubling wait. What an event written by a job asks for
 is taken up right after that job, not at the next tick.
 
+**A job for every organization** goes through them one after the other (`eachOrg`): trouble at one
+holds up nobody behind it. That one is tried once more at the end, when a deadlock or a lost
+connection is over, and then logged with its id as `<job>.failed`; only when it was trouble at every
+one has the job failed. Work by listing, hold, statement or payout goes the same way (`oneByOne`).
+
 **"Look at this again" is asked for once, and never dropped.** Prices that changed, a channel that
 has news: one event is enough for all that happened before somebody looks, so an asking that still
 waits in the outbox is shared (`enqueueCoalesced`). One that has left is not shared: whoever took it

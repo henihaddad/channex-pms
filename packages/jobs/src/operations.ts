@@ -15,7 +15,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { planAccess } from "./access.js";
 import { followMoney } from "./booking-money.js";
-import { eachOrg, orgsWithPlaces } from "./each-org.js";
+import { eachOrg, oneByOne, orgsWithPlaces } from "./each-org.js";
 
 export interface OpsDeps {
   db: Db;
@@ -68,7 +68,7 @@ export async function planAllPlaces(
       sql`select id from property where org_id = ${orgId} and archived_at is null order by id`,
     ),
   );
-  for (const { id } of places) {
+  const plan = async ({ id }: { id: string }): Promise<void> => {
     const { cleans, codes } = await asSystem(deps.db, orgId, async (tx) => ({
       // the codes first: they take the place in hand, and nobody waits for it holding a clean
       codes: await planAccess(deps, tx, orgId, { propertyId: id }),
@@ -79,7 +79,10 @@ export async function planAllPlaces(
     sum.cancelled += cleans.cancelled;
     sum.changed += cleans.changed.length;
     sum.codes += codes.issued + codes.moved + codes.revoked;
-  }
+  };
+  await oneByOne(places, plan, ({ id }, err) => {
+    deps.log.error({ orgId, propertyId: id, err }, "cleaning.plan.failed");
+  });
   if (sum.created + sum.cancelled + sum.changed + sum.codes > 0)
     deps.log.info({ orgId, ...sum }, "cleaning.planned");
   return sum;
@@ -193,25 +196,29 @@ async function bookingIdFromEvent(tx: Tx, event: DomainEvent): Promise<string | 
 export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: number }> {
   const today = deps.clock.now().toString().slice(0, 10);
   const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ org_id: string }>(
+    rawRows<{ id: string }>(
       tx,
-      sql`select distinct org_id from turnover_task where is_same_day and assignee_id is null and state in ('planned','assigned') and date >= ${today}::date - 1`,
+      sql`select distinct org_id as id from turnover_task where is_same_day and assignee_id is null and state in ('planned','assigned') and date >= ${today}::date - 1`,
     ),
   );
   let escalated = 0;
-  for (const { org_id: orgId } of orgs) {
-    await asSystem(deps.db, orgId, async (tx) => {
-      const ops = new DrizzleOperationsRepository(tx, orgId);
-      const open = await ops.openSameDayTasks(today);
-      for (const e of dueEscalations(open, deps.clock.now().toString())) {
-        const cur = e.task.escalatedLevel;
-        if (cur === e.level || cur === "property_manager") continue;
-        // which asks for the people in charge to be told
-        await ops.markEscalated(e.task.id, e.level);
-        escalated++;
-      }
-    });
-  }
+  await eachOrg(
+    deps.log,
+    "ops.escalate",
+    orgs.map((o) => o.id),
+    (orgId) =>
+      asSystem(deps.db, orgId, async (tx) => {
+        const ops = new DrizzleOperationsRepository(tx, orgId);
+        const open = await ops.openSameDayTasks(today);
+        for (const e of dueEscalations(open, deps.clock.now().toString())) {
+          const cur = e.task.escalatedLevel;
+          if (cur === e.level || cur === "property_manager") continue;
+          // which asks for the people in charge to be told
+          await ops.markEscalated(e.task.id, e.level);
+          escalated++;
+        }
+      }),
+  );
   if (escalated) deps.log.warn({ escalated }, "ops.escalated");
   return { escalated };
 }
@@ -226,10 +233,9 @@ export async function runDailyCloses(
       sql`select org_id, id, timezone from property where archived_at is null and state in ('live','syncing')`,
     ),
   );
-  let closed = 0;
-  for (const p of props) {
+  const close = (p: (typeof props)[number]) => {
     const yesterday = deps.clock.today(p.timezone).minusDays(1);
-    const n = await asSystem(deps.db, p.org_id, async (tx) => {
+    return asSystem(deps.db, p.org_id, async (tx) => {
       const billing = new DrizzleBillingRepository(tx, p.org_id);
       const last = await billing.lastClose(p.id);
       let d = last ? LocalDate.parse(last).plusDays(1) : yesterday;
@@ -241,8 +247,11 @@ export async function runDailyCloses(
       }
       return done;
     });
-    closed += n;
-  }
+  };
+  const done = await oneByOne(props, close, (p, err) => {
+    deps.log.error({ orgId: p.org_id, propertyId: p.id, err }, "daily_close.failed");
+  });
+  const closed = done.reduce((n, k) => n + k, 0);
   deps.log.info({ closed }, "daily_close.run");
   return { closed };
 }

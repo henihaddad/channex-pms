@@ -29,6 +29,7 @@ import type { Logger } from "@pms/runtime";
 import { markAllPending, queueAriPush } from "./ari-events.js";
 import { askMarkup } from "./channel-markup.js";
 import { askForEarlier } from "./earlier-reservations.js";
+import { eachOrg } from "./each-org.js";
 
 export interface ChannelDeps {
   db: Db;
@@ -591,14 +592,14 @@ export async function pollChannelHealth(
   deps: ChannelDeps,
 ): Promise<{ checked: number; regressions: number }> {
   const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ org_id: string }>(
+    rawRows<{ id: string }>(
       tx,
-      sql`select distinct org_id from channel_connection where archived_at is null and state in ('active','error') and channex_channel_id is not null`,
+      sql`select distinct org_id as id from channel_connection where archived_at is null and state in ('active','error') and channex_channel_id is not null`,
     ),
   );
   let checked = 0;
   let regressions = 0;
-  for (const { org_id: orgId } of orgs) {
+  const poll = async (orgId: string) => {
     const conns = await asSystem(deps.db, orgId, (tx) =>
       new DrizzleChannelRepository(tx, orgId).listConnections(),
     );
@@ -709,7 +710,13 @@ export async function pollChannelHealth(
         });
       }
     }
-  }
+  };
+  await eachOrg(
+    deps.log,
+    "channel.health_poll",
+    orgs.map((o) => o.id),
+    poll,
+  );
   deps.log.info({ checked, regressions }, "channel.health_poll");
   return { checked, regressions };
 }

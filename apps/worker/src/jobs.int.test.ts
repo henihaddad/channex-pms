@@ -13,31 +13,49 @@ import {
   type DbHandle,
   type OutboxPublisher,
 } from "@pms/db";
-import { runOtbSnapshots, verifyAllAuditChains, type SnapshotSource } from "@pms/jobs";
+import {
+  extendHorizons,
+  runDailyCloses,
+  runOtbSnapshots,
+  verifyAllAuditChains,
+  type SnapshotSource,
+} from "@pms/jobs";
+import type { Logger } from "@pms/runtime";
 import { startOutboxPublisher } from "./jobs/outbox-publisher.js";
 
 let handle: DbHandle;
 const ORG = Id.next();
 const PROP = Id.next();
+const lines: Array<{ about: Record<string, unknown>; what: string }> = [];
+const quiet = {
+  info: () => undefined,
+  warn: () => undefined,
+  error: (about: Record<string, unknown>, what: string) => void lines.push({ about, what }),
+} as unknown as Logger;
 
-beforeAll(async () => {
-  handle = await createTestDb();
-  await withoutTenant(handle.db, async (tx) => {
-    await tx
+const seed = (orgId: string, slug: string) =>
+  withoutTenant(handle.db, (tx) =>
+    tx
       .insert(schema.organization)
-      .values({ id: ORG, name: "O", slug: "o", country: "PT", defaultCurrency: "EUR" });
-  });
-  await withTenant(handle.db, { orgId: ORG, actor: { type: "system", id: "seed" } }, async (tx) => {
-    await tx.insert(schema.property).values({
-      id: PROP,
-      orgId: ORG,
+      .values({ id: orgId, name: slug, slug, country: "PT", defaultCurrency: "EUR" }),
+  );
+const list = (orgId: string, id: string, timezone: string) =>
+  withTenant(handle.db, { orgId, actor: { type: "system", id: "seed" } }, (tx) =>
+    tx.insert(schema.property).values({
+      id,
+      orgId,
       kind: "multi_unit",
       title: "Alfama 2B",
       currency: "EUR",
-      timezone: "Europe/Lisbon",
+      timezone,
       state: "live",
-    });
-  });
+    }),
+  );
+
+beforeAll(async () => {
+  handle = await createTestDb();
+  await seed(ORG, "o");
+  await list(ORG, PROP, "Europe/Lisbon");
 });
 afterAll(() => handle.close());
 
@@ -55,10 +73,10 @@ describe("otb snapshot job", () => {
 
   it("writes once per property-local day, after 02:00 local, and is idempotent", async () => {
     const before2am = new FakeClock("2026-09-02T00:30:00Z"); // 01:30 Lisbon (WEST)
-    expect(await runOtbSnapshots(handle.db, before2am, source, { info: () => {} })).toBe(0);
+    expect(await runOtbSnapshots(handle.db, before2am, source, quiet)).toBe(0);
     const after2am = new FakeClock("2026-09-02T01:30:00Z"); // 02:30 Lisbon
-    expect(await runOtbSnapshots(handle.db, after2am, source, { info: () => {} })).toBe(3);
-    expect(await runOtbSnapshots(handle.db, after2am, source, { info: () => {} })).toBe(0);
+    expect(await runOtbSnapshots(handle.db, after2am, source, quiet)).toBe(3);
+    expect(await runOtbSnapshots(handle.db, after2am, source, quiet)).toBe(0);
     const rows = await withTenant(
       handle.db,
       { orgId: ORG, actor: { type: "system", id: "t" } },
@@ -158,7 +176,84 @@ describe("an event the queue will not take", () => {
 describe("audit verify job", () => {
   it("reports every org", async () => {
     const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-    const results = await verifyAllAuditChains(handle.db, sha);
+    const results = await verifyAllAuditChains(handle.db, sha, quiet);
     expect(results).toEqual([{ orgId: ORG, ok: true }]);
+  });
+});
+
+describe("an organization in disorder", () => {
+  const OTHER = Id.next();
+  const NOWHERE = Id.next();
+  const AFTER = Id.next();
+  const clock = new FakeClock("2026-09-03T01:30:00Z");
+  const source: SnapshotSource = {
+    onTheBooks: async (_tx, _p, from) => [
+      {
+        stayDate: from,
+        roomsAvailable: 1,
+        roomsSold: 0,
+        roomRevenueMinor: 0,
+        currency: "EUR",
+      },
+    ],
+  };
+  // the listing whose clock nobody knows stands between two that are in order
+  beforeAll(async () => {
+    await seed(OTHER, "other");
+    await list(OTHER, NOWHERE, "Atlantis/Main_Street");
+    await list(OTHER, AFTER, "Europe/Lisbon");
+  });
+
+  it("costs no other listing its picture of the day, and says whose is missing", async () => {
+    lines.length = 0;
+    expect(await runOtbSnapshots(handle.db, clock, source, quiet)).toBe(2);
+    expect(lines.map((l) => l.what)).toEqual(["otb.snapshot.failed"]);
+    expect(lines[0]!.about).toMatchObject({ orgId: OTHER, propertyId: NOWHERE });
+  });
+
+  it("closes the day everywhere else", async () => {
+    lines.length = 0;
+    expect(await runDailyCloses({ db: handle.db, clock, log: quiet })).toEqual({ closed: 2 });
+    expect(lines.map((l) => [l.what, l.about.propertyId])).toEqual([
+      ["daily_close.failed", NOWHERE],
+    ]);
+  });
+
+  it("extends every calendar that can be extended", async () => {
+    lines.length = 0;
+    const plan = async (orgId: string, propertyId: string) =>
+      withTenant(handle.db, { orgId, actor: { type: "system", id: "seed" } }, async (tx) => {
+        const [roomTypeId, ratePlanId] = [Id.next(), Id.next()];
+        await tx.insert(schema.roomType).values({
+          id: roomTypeId,
+          orgId,
+          propertyId,
+          title: "Flat",
+          countOfRooms: 1,
+          occAdults: 2,
+        });
+        await tx.insert(schema.ratePlan).values({
+          id: ratePlanId,
+          orgId,
+          propertyId,
+          roomTypeId,
+          title: "Standard",
+          currency: "EUR",
+        });
+        await tx.insert(schema.rateDay).values({
+          orgId,
+          propertyId,
+          ratePlanId,
+          date: "2026-09-03",
+          values: { rate: 10_000 },
+          source: "seed",
+        });
+      });
+    await plan(ORG, PROP);
+    await plan(OTHER, NOWHERE);
+    await plan(OTHER, AFTER);
+    const r = await extendHorizons({ db: handle.db, clock, log: quiet, horizonDays: 10 });
+    expect(r).toEqual({ plans: 2, cells: 18 });
+    expect(lines.map((l) => l.what)).toEqual(["horizon.extend.plan_failed"]);
   });
 });

@@ -39,6 +39,7 @@ import {
 } from "@pms/db";
 import { guestAccess, isOff, type GuestAccess } from "./access.js";
 import { freeForGuest } from "./availability.js";
+import { eachOrg } from "./each-org.js";
 import { deliverOutbound, type MessagingDeps } from "./messaging.js";
 import { replyGlue, replyLanguage, sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
 import { datesDifference } from "./stay-change.js";
@@ -487,7 +488,7 @@ export async function runInbox(
 
 /** After an update of the word lists: conversations still waiting are read again. */
 export async function refreshInboxReading(
-  deps: Pick<MessagingDeps, "db" | "crypto">,
+  deps: Pick<MessagingDeps, "db" | "crypto" | "log">,
   version: number,
 ): Promise<number> {
   const orgs = await withoutTenant(deps.db, (tx) =>
@@ -497,10 +498,14 @@ export async function refreshInboxReading(
         and (last_outbound_at is null or last_outbound_at < last_inbound_at) and coalesce((triage ->> 'v')::int, 0) < ${version}`,
     ),
   );
-  let n = 0;
-  for (const o of orgs)
-    n += await asSystem(deps.db, o.org_id, (tx) =>
-      new DrizzleMessagingRepository(tx, o.org_id, deps.crypto).refreshTriage(),
-    );
-  return n;
+  const read = await eachOrg(
+    deps.log,
+    "messages.reread",
+    orgs.map((o) => o.org_id),
+    (orgId) =>
+      asSystem(deps.db, orgId, (tx) =>
+        new DrizzleMessagingRepository(tx, orgId, deps.crypto).refreshTriage(),
+      ),
+  );
+  return read.reduce((n, k) => n + k, 0);
 }

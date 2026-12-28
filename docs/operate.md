@@ -35,6 +35,10 @@ What to watch, what runs when, and where to look when something is off.
 | `reports.scheduled`                                                                  | 06:00–10:00  | Reports by mail; the later runs send what failed before                          |
 | `audit.verify`                                                                       | Sunday 03:00 | The audit log's hash chain                                                       |
 
+A job that works for every organization goes through them one after the other: what goes wrong at one
+is tried once more at the end, then logged with its `orgId` as `<job>.failed`, and holds up nobody
+else. Only when it went wrong at every one of them does the job itself fail.
+
 On Cloudflare (ADR-0008) the same table applies with one difference: the worker has a single
 Cron Trigger every minute and `dueJobs()` decides what is due, so anything scheduled more often
 than a minute runs once a minute. Every due job is its own `system` queue message; failures
