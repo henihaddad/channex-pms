@@ -1515,7 +1515,9 @@ export function CalendarGrid({
                     setIsEditing(false);
                     setBulk({});
                     setHover(null);
-                    parentRef.current?.focus();
+                    // a page that scrolls to the grid moves another listing under the pointer, and the
+                    // press would become a drag across both
+                    parentRef.current?.focus({ preventScroll: true });
                   };
                   const enter = (e: React.MouseEvent) => {
                     if (dragging.current) {

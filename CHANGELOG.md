@@ -86,6 +86,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A click on a night of the calendar could take the same night of the listings below it as well, because the
+  page scrolled to the grid under the pointer, and a price typed then was set for all of them (personas: the
+  owner-operator and the revenue manager, spec 02 and 06 CAL-2). A click takes one night of one listing.
+
 - A restart of the database stopped the worker of a self-hosted installation, and with it every sync and
   every mail until somebody started it again (persona: whoever runs OTAbridge themselves, spec 02 and
   13 §13.6). It goes on now with new connections.

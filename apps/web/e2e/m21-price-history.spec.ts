@@ -145,3 +145,18 @@ test("who changed a price, putting it back, and taking a maximum stay away", asy
   await expect(page.locator(`[data-day="${second}"]`)).toContainText("80");
   await expect(page.getByTestId("month-toast")).toBeVisible();
 });
+
+test("a click takes the night of that listing, and no other", async ({ page, request }) => {
+  const orgId = await signUp(page, `c${Date.now().toString(36)}`);
+  const seeded = await request.post("/api/v1/test/seed-portfolio", {
+    data: { orgId, count: 14, days: 30 },
+  });
+  test.skip(seeded.status() === 404, "test hooks disabled");
+  await page.goto("/calendar?view=strip&days=14");
+  const nights = page.locator(`[data-cell$=":${plusDays(3)}"]`);
+  await expect(nights.nth(3)).toBeVisible();
+  // the grid is longer than the window, and the page stands at its top
+  await nights.nth(3).click();
+  await expect(page.locator('[role="gridcell"][aria-selected="true"]')).toHaveCount(1);
+  await expect(nights.nth(3)).toHaveAttribute("aria-selected", "true");
+});
