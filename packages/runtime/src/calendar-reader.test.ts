@@ -59,8 +59,9 @@ let server: Server;
 let base = "";
 beforeAll(async () => {
   server = createServer((req, res) => {
-    const answer = pages.get(req.url ?? "") ?? page(404);
-    answer(req, res);
+    const answer = pages.get(req.url ?? "");
+    if (typeof answer === "function") answer(req, res);
+    else res.writeHead(404).end();
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://localhost:${String((server.address() as AddressInfo).port)}`;
