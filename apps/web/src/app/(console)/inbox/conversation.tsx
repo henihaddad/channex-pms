@@ -39,6 +39,7 @@ import { keepPromises } from "./keep-promises";
 import {
   composed,
   deskKey,
+  inserted,
   meant,
   promises,
   recommended,
@@ -123,6 +124,11 @@ export function Conversation(p: Props) {
   const [noted, noteAction] = useActionState(addNoteAction, initial);
   const [toast, show] = useToast();
   const box = useRef<HTMLTextAreaElement>(null);
+  /**
+   * Whether the cursor stands where the person put it. A browser starts it before the greeting, and
+   * moves it to the very end when the text is replaced.
+   */
+  const placed = useRef(false);
   const saver = useRef<ReturnType<typeof setTimeout> | null>(null);
   const promised = useRef<Promises | null>(null);
   const noteHintId = useId();
@@ -163,6 +169,7 @@ export function Conversation(p: Props) {
     ),
     box,
     put: (body, mine) => {
+      placed.current = false;
       setText(body);
       setTouched(mine);
       setTemplateId("");
@@ -238,6 +245,7 @@ export function Conversation(p: Props) {
   }
 
   const choose = (card: number, key: string | null) => {
+    placed.current = false;
     const next = choices.map((c, i) => (i === card ? key : c));
     setChoices(next);
     setTemplateId("");
@@ -255,6 +263,7 @@ export function Conversation(p: Props) {
   const replaceWith = (body: string, said: string) => {
     const was = text;
     const hadWords = touched && was.trim() !== "" && was !== body;
+    placed.current = false;
     setText(body);
     setTouched(false);
     ai.clear();
@@ -292,16 +301,16 @@ export function Conversation(p: Props) {
     replaceWith(body, t("draftReady"));
     box.current?.focus({ preventScroll: true });
   };
-  const insert = (words: string) => {
+  const insert = (passage: string) => {
     setInserting(false);
     const el = box.current;
-    const at = el?.selectionStart ?? text.length;
-    const to = el?.selectionEnd ?? at;
-    const next = `${text.slice(0, at)}${words}${text.slice(to)}`;
-    type(next);
+    const at = el && placed.current ? { from: el.selectionStart, to: el.selectionEnd } : null;
+    const next = inserted(text, passage, answers.closing, at);
+    placed.current = true;
+    type(next.text);
     requestAnimationFrame(() => {
       el?.focus({ preventScroll: true });
-      el?.setSelectionRange(at + words.length, at + words.length);
+      el?.setSelectionRange(next.end, next.end);
     });
   };
 
@@ -504,8 +513,10 @@ export function Conversation(p: Props) {
               // empty: the placeholder is in the reader's language, so the page's direction holds
               dir={text === "" ? undefined : "auto"}
               onChange={(e) => type(e.target.value)}
+              onPointerDown={() => (placed.current = true)}
               onKeyDown={(e) => {
                 if (submitOnModEnter(e)) return;
+                if (e.key !== "Tab" && e.key !== "Shift") placed.current = true;
                 const at = e.currentTarget.selectionStart;
                 // "/" where a line starts opens the guide; anywhere else it is a slash
                 if (

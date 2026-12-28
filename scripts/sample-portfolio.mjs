@@ -9,8 +9,8 @@
  * one. It has to run with PMS_ENV=test PMS_TEST_HOOKS=1 and without CHANNEX_API_KEY (docs/install.md).
  *
  * The channel is a pretend one that lives in the memory of the web app, where no worker can reach
- * it. So this keeps running and does the worker's part every few seconds; `--once` fills an app that
- * runs and leaves the rest to you.
+ * it. So this keeps running and does the worker's part every few seconds until the app stops;
+ * `--once` fills an app that runs and leaves the rest to you.
  */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -172,10 +172,22 @@ async function main() {
       ? "\nLeave this open: the app runs in it. Ctrl-C stops it, and what is in it is gone."
       : "\nLeave this open: it does the worker's part. Ctrl-C to stop.",
   );
-  for (;;) {
+  // an app that does not answer three times in a row has stopped, and has forgotten its channel
+  let silent = 0;
+  while (silent < 3) {
     await pause(EVERY_MS);
-    await drain().catch((e) => console.error(e.message));
+    try {
+      await drain();
+      silent = 0;
+    } catch (e) {
+      silent = e.status === undefined ? silent + 1 : 0;
+      // the app answers "Internal error" and writes the reason into its own log
+      console.error(
+        silent ? `No answer from ${base}.` : "The worker's part failed: see the app's log.",
+      );
+    }
   }
+  throw new Error("The app has stopped.");
 }
 
 main().catch((e) => {

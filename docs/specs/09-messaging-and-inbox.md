@@ -192,7 +192,9 @@ finding the fact and writing it down again is the work; the product has all thre
   anything that is not `section.key` are left alone.
 - **Insert** (`/` in an empty box, or the button): every section of the property's guide in the
   guest's language, the arrival and departure hours, the guest page link, and the templates, found
-  by typing. What the portal still holds back says so before it is inserted.
+  by typing. What the portal still holds back says so before it is inserted. It goes where the
+  cursor was put, apart from the words beside it; in a ready-made reply nobody has clicked into it
+  becomes a paragraph before the closing line.
 - **Translation** — a guest's message in the reader's language and a reply in the guest's, always
   with both versions in view (§9.3a). Never send a translation the sender has not seen.
 - **Suggested replies** — the reply is written before it is asked for (§9.2a). "Suggest a
@@ -270,7 +272,8 @@ the same stay **as one guest reads it**: a real booking picked by name, every me
 values in that guest's language, and beside each when it goes out, that it went, or why it will not.
 Below: what went out and what did not, with the reason; the answers to questions (MSG-13); the places
 that send nothing (AUTO-6). A message has its own page: name and moment, text per language, who gets
-it, and beside it the same guest's view, which follows every key pressed.
+it, and beside it the same guest's view, which follows every key pressed. A save can be undone right
+after it; what was typed since stays.
 
 | The moment | Trigger | Goes out | Until |
 |---|---|---|---|

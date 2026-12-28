@@ -4,6 +4,15 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "./cn";
 
+/** Whether the pointer is beside the dialog's box, on its backdrop. */
+function beside(e: MouseEvent, box: HTMLElement): boolean {
+  const r = box.getBoundingClientRect();
+  return (
+    e.target === box &&
+    (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+  );
+}
+
 /**
  * A native modal dialog driven by state: it traps focus, closes on Escape or a press outside
  * and gives focus back to whatever opened it. `side` is a panel against the end edge, for
@@ -42,16 +51,31 @@ export function Dialog({
     if (open && !el.open) el.showModal();
     if (!open && el.open) el.close();
   }, [open]);
+  // The press has to begin outside, too: who selects text in a field, or drags the scroll bar, and
+  // lets go beside the box is still at work, and closing would throw away what they typed.
+  const began = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const down = (e: PointerEvent) => {
+      began.current = beside(e, el);
+    };
+    const click = (e: MouseEvent) => {
+      if (began.current && beside(e, el)) onClose();
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("click", click);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("click", click);
+    };
+  }, [onClose]);
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? bodyId : undefined}
       onClose={onClose}
-      onClick={(e) => {
-        // the dialog's own box is its content; a press on the element itself is the backdrop
-        if (e.target === ref.current) onClose();
-      }}
       data-testid={testId}
       className={cn(
         "border border-border bg-surface p-0 text-foreground shadow-float backdrop:bg-foreground/40",

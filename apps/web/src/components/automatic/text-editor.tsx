@@ -108,7 +108,9 @@ export function TextEditor({
             onPick={insert}
             onClose={() => {
               setOpen(false);
-              box.current?.focus({ preventScroll: true });
+              const el = box.current;
+              if (!visited.current) el?.setSelectionRange(el.value.length, el.value.length);
+              el?.focus({ preventScroll: true });
             }}
             className="start-0 top-full mt-1.5"
           />

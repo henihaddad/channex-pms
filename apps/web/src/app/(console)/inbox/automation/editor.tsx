@@ -102,6 +102,7 @@ export function MessageEditor({ page }: { page: MessageEditorPage }) {
     if (!page.id && now) router.push(`${LIST}?added=${now}`);
   };
   const save = () => {
+    const old = { form: kept, draft: before };
     let now: string | null = null;
     change(
       async () => {
@@ -114,9 +115,10 @@ export function MessageEditor({ page }: { page: MessageEditorPage }) {
         ...(page.id
           ? {
               back: async () => {
-                await keepMessageAction({ id, draft: before, madeFrom: page.madeFrom });
-                setForm(kept);
-                setKept(kept);
+                await keepMessageAction({ id, draft: old.draft, madeFrom: page.madeFrom });
+                setKept(old.form);
+                // what was typed since the save is not thrown away with it
+                setForm((f) => (f === form ? old.form : f));
               },
             }
           : {}),

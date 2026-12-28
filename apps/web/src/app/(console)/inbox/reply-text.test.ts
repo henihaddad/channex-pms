@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadAnswers } from "@pms/jobs";
 import { doubts, type Made } from "./assistant-note";
-import { composed, meant, promises, recommended, swapParagraph } from "./reply-text";
+import { composed, inserted, meant, promises, recommended, swapParagraph } from "./reply-text";
 
 const answers = {
   greeting: "Hi Ana,",
@@ -70,6 +70,44 @@ describe("the reply box and the answers above it (spec 09 §9.2a)", () => {
     expect(swapParagraph("", "", "No pets.", "")).toBe("No pets.");
     // "$&" in a manager's text is text, not a replacement pattern
     expect(swapParagraph("a X b", "X", "$& 5$", "")).toBe("a $& 5$ b");
+  });
+
+  it("puts a passage where the cursor stands, or before the closing line", () => {
+    const wifi = "Network: Casa\nPassword: 2026";
+    /** The text with "|" where the cursor stands, "|…|" what is marked; none: nobody clicked. */
+    const put = (marked: string, passage: string): string => {
+      const parts = marked.split("|");
+      const from = parts[0]!.length;
+      const to = parts.length > 2 ? from + parts[1]!.length : from;
+      const r = inserted(
+        parts.join(""),
+        passage,
+        "Let me know.",
+        parts.length > 1 ? { from, to } : null,
+      );
+      return `${r.text.slice(0, r.end)}|${r.text.slice(r.end)}`;
+    };
+    // a ready-made reply nobody has clicked into: never in front of the greeting
+    expect(put("Hi Ana,\n\nYes, from 12:00.\n\nLet me know.", wifi)).toBe(
+      `Hi Ana,\n\nYes, from 12:00.\n\n${wifi}|\n\nLet me know.`,
+    );
+    expect(put("", wifi)).toBe(`${wifi}|`);
+    // it says so already: the cursor goes there
+    expect(put(`Hi Ana,\n\n${wifi}\n\nLet me know.`, wifi)).toBe(
+      `Hi Ana,\n\n${wifi}|\n\nLet me know.`,
+    );
+    expect(put("|", "No pets.")).toBe("No pets.|");
+    expect(put("The code is |", "4711")).toBe("The code is 4711|");
+    expect(put("The code is |.", "4711")).toBe("The code is 4711|.");
+    expect(put("The code is|", "4711")).toBe("The code is 4711|");
+    expect(put("The code is |1234|, see you!", "4711")).toBe("The code is 4711|, see you!");
+    expect(put("Come at noon.| My sister waits.", "No pets.")).toBe(
+      "Come at noon. No pets.| My sister waits.",
+    );
+    expect(put("Come at noon.|", "No pets.")).toBe("Come at noon.\n\nNo pets.|");
+    expect(put("It is|", wifi)).toBe(`It is\n\n${wifi}|`);
+    expect(put("|Hi Ana,", "No pets.")).toBe("No pets.|\n\nHi Ana,");
+    expect(put("Hi Ana,\n|\nBye", "No pets.")).toBe("Hi Ana,\nNo pets.|\nBye");
   });
 
   it("writes down only what is new", () => {
