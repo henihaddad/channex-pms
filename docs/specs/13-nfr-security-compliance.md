@@ -158,6 +158,13 @@ managed Postgres).
   Single-key shortcuts can be switched off per device (WCAG 2.1.4). French typography (the space
   that must not break before a colon, a question mark or a closing guillemet) is added when the
   catalogue is loaded, so translators write plain spaces.
+  - A date inside a sentence is written out ("Friday 14 November"), because a French short form ends
+    in a full stop; the first of a month is "1er" in French, in mails, papers and pages alike.
+  - A listing is one word in each language ("logement", "الوحدة"); an amenity a host typed is shown in
+    the guest's language when it is one of the usual ones, otherwise as it was typed.
+  - Arabic counts have all their forms (one, two, few, many). Amounts, hours, phone numbers and
+    addresses keep their own direction inside an Arabic line, fields for them are typed left to right,
+    and a text area follows the language that is written in it.
 - Messages to guests write days, hours, amounts and addresses the way a person would in the language
   of the message ("lundi 12 octobre à 15:00", "412,50 €"), never as stored.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large

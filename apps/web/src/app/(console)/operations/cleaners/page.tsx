@@ -17,7 +17,7 @@ import {
   SubmitButton,
   TextareaField,
 } from "@/components/ui";
-import { day, elapsed } from "@/lib/format";
+import { capital, day, elapsed } from "@/lib/format";
 import type { CleanersDesk, Person } from "@/server/cleaning";
 import { guard } from "@/server/guard";
 import { currentSession } from "@/server/session";
@@ -260,7 +260,11 @@ async function Cleaner({ cleaner: c }: { cleaner: Entry }) {
         </p>
         {finished.length > 0 ? (
           <p className="text-muted">
-            {finished.map((x) => t("finished", { month: month(x.month), n: x.n })).join(" · ")}
+            <Dots
+              parts={finished.map((x) =>
+                capital(t("finished", { month: month(x.month), n: x.n }), locale),
+              )}
+            />
           </p>
         ) : null}
       </div>

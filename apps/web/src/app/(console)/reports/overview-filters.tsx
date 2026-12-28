@@ -44,7 +44,7 @@ export function OverviewFilters({
         aria-label={labels.property}
         value={propertyId}
         onChange={(v) => go("property", v)}
-        className="w-48"
+        className="w-56"
       >
         <option value="">{labels.allProperties}</option>
         {properties.map((p) => (

@@ -7,6 +7,7 @@ import {
   Alert,
   Card,
   Chip,
+  DataTable,
   Field,
   Label,
   LinkButton,
@@ -252,71 +253,64 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_440px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Card
-            title={t("railsTitle")}
-            actions={<span className="text-xs text-muted">{t("railsBody")}</span>}
-          >
-            <Table>
-              <THead>
-                <Tr>
-                  <Th>{t("colPlan")}</Th>
-                  <Th>{t("colFloor")}</Th>
-                  <Th>{t("colCeiling")}</Th>
-                  <Th>{t("colToday")}</Th>
-                  <Th>{t("colSource")}</Th>
-                  <Th>{t("colImported")}</Th>
-                  <Th>{t("colStatus")}</Th>
-                </Tr>
-              </THead>
-              <TBody>
-                {d.plans.map((p) => {
-                  const derived = p.parentTitle !== null;
-                  const outside =
-                    !derived &&
-                    p.todayRate !== null &&
-                    ((floor !== null && p.todayRate < floor) ||
-                      (ceiling !== null && p.todayRate > ceiling));
-                  return (
-                    <Tr key={p.id} data-testid="rails-row">
-                      <Td>
-                        <strong>{p.title}</strong>
-                        {derived && p.derivedOption ? (
-                          <span className="block text-xs text-muted">
-                            {t("derivedFrom", {
-                              change: derivedChange(p.derivedOption, d.currency, locale),
-                            })}
-                          </span>
-                        ) : null}
-                      </Td>
-                      <Td>{derived ? "—" : money(floor, d.currency, locale)}</Td>
-                      <Td>{derived ? "—" : money(ceiling, d.currency, locale)}</Td>
-                      <Td>{money(p.todayRate, d.currency, locale)}</Td>
-                      <Td>{sourceName(p.todaySource)}</Td>
-                      <Td>
-                        {!derived && p.todaySource === "rate_import" && d.lastImport
-                          ? t("ago", { when: elapsed(d.lastImport.at, now, locale) })
-                          : "—"}
-                      </Td>
-                      <Td>
-                        {derived ? (
-                          <Chip size="sm">{t("follows", { plan: p.parentTitle! })}</Chip>
-                        ) : outside ? (
-                          <Chip size="sm" color="warning">
-                            {t("statusOutside")}
-                          </Chip>
-                        ) : floor === null && ceiling === null ? (
-                          <Chip size="sm">{t("statusNoRails")}</Chip>
-                        ) : (
-                          <Chip size="sm" color="success">
-                            {t("statusOk")}
-                          </Chip>
-                        )}
-                      </Td>
-                    </Tr>
-                  );
-                })}
-              </TBody>
-            </Table>
+          <Card title={t("railsTitle")} description={t("railsBody")}>
+            <DataTable
+              stack
+              rowTestId="rails-row"
+              columns={[
+                t("colPlan"),
+                t("colFloor"),
+                t("colCeiling"),
+                t("colToday"),
+                t("colSource"),
+                t("colImported"),
+                t("colStatus"),
+              ]}
+              rows={d.plans.map((p) => {
+                const derived = p.parentTitle !== null;
+                const outside =
+                  !derived &&
+                  p.todayRate !== null &&
+                  ((floor !== null && p.todayRate < floor) ||
+                    (ceiling !== null && p.todayRate > ceiling));
+                return [
+                  <div key="plan">
+                    <strong>{p.title}</strong>
+                    {derived && p.derivedOption ? (
+                      <span className="block text-xs text-muted">
+                        {t("derivedFrom", {
+                          change: derivedChange(p.derivedOption, d.currency, locale),
+                        })}
+                      </span>
+                    ) : null}
+                  </div>,
+                  derived ? "—" : money(floor, d.currency, locale),
+                  derived ? "—" : money(ceiling, d.currency, locale),
+                  money(p.todayRate, d.currency, locale),
+                  sourceName(p.todaySource),
+                  !derived && p.todaySource === "rate_import" && d.lastImport
+                    ? t("ago", { when: elapsed(d.lastImport.at, now, locale) })
+                    : "—",
+                  derived ? (
+                    <Chip key="state" size="sm">
+                      {t("follows", { plan: p.parentTitle! })}
+                    </Chip>
+                  ) : outside ? (
+                    <Chip key="state" size="sm" color="warning">
+                      {t("statusOutside")}
+                    </Chip>
+                  ) : floor === null && ceiling === null ? (
+                    <Chip key="state" size="sm">
+                      {t("statusNoRails")}
+                    </Chip>
+                  ) : (
+                    <Chip key="state" size="sm" color="success">
+                      {t("statusOk")}
+                    </Chip>
+                  ),
+                ];
+              })}
+            />
           </Card>
 
           <Card title={t("outsideTitle")}>

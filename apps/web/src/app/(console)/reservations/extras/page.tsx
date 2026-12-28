@@ -180,22 +180,34 @@ async function Sold({ view }: { view: ExtrasPage }) {
 /** Breakfast, a transfer, a cot: sold on each listing's booking page and on the guest page. */
 async function OwnExtras({ listings }: { listings: ExtrasPage["listings"] }) {
   const t = await getTranslations("stayExtras");
-  const shown = [...listings].sort((a, b) => b.extras - a.extras).slice(0, 6);
+  const sorted = [...listings].sort((a, b) => b.extras - a.extras);
+  const list = (some: typeof sorted) => (
+    <ul className="divide-y divide-border text-sm">
+      {some.map((l) => (
+        <li key={l.id} className="flex items-center justify-between gap-3 py-2 first:pt-0">
+          <bdi className="min-w-0 truncate">{l.title}</bdi>
+          <Link
+            href={`/properties/${l.id}/booking-engine#extras`}
+            className="shrink-0 font-semibold text-accent hover:underline"
+          >
+            {l.extras === 0 ? t("own.add") : t("own.count", { n: l.extras })}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+  const rest = sorted.slice(6);
   return (
     <Card title={t("own.title")} description={t("own.sub")}>
-      <ul className="divide-y divide-border text-sm">
-        {shown.map((l) => (
-          <li key={l.id} className="flex items-center justify-between gap-3 py-2 first:pt-0">
-            <bdi className="min-w-0 truncate">{l.title}</bdi>
-            <Link
-              href={`/properties/${l.id}/booking-engine#extras`}
-              className="shrink-0 font-semibold text-accent hover:underline"
-            >
-              {l.extras === 0 ? t("own.add") : t("own.count", { n: l.extras })}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {list(sorted.slice(0, 6))}
+      {rest.length > 0 ? (
+        <details className="mt-1 border-t border-border pt-2 text-sm">
+          <summary className="w-fit cursor-pointer py-1 font-semibold text-muted hover:text-foreground">
+            {t("own.more", { n: rest.length })}
+          </summary>
+          {list(rest)}
+        </details>
+      ) : null}
     </Card>
   );
 }

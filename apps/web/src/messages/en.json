@@ -269,8 +269,8 @@
     },
     "allProperties": "All properties",
     "filter": "Filter",
-    "freshness": "Rollup as of {at}",
-    "noRollup": "no rollup yet",
+    "freshness": "Numbers from {ago} ago",
+    "noRollup": "No numbers yet",
     "refresh": "Refresh now",
     "arrivals": "Arrivals",
     "departures": "Departures",
@@ -427,8 +427,8 @@
         "reopened": "nights reopened",
         "yesterday": "yesterday"
       },
-      "soft": "{days} {n, plural, one {is} other {are}} soft.",
-      "softNone": "No soft nights this week.",
+      "soft": "{days} {n, plural, one {is} other {are}} quiet.",
+      "softNone": "No quiet nights this week.",
       "openCalendar": "Open the calendar",
       "and": "and",
       "all": "All",
@@ -697,7 +697,7 @@
     "noChannelsShort": "No channel",
     "removalDate": "Channex removes this property on",
     "guestGuide": "Guest guide",
-    "pricingImport": "Pricing tools",
+    "pricingImport": "Price imports",
     "addProperty": "Add a property",
     "importAirbnb": "Import from Airbnb",
     "filterLabel": "Filter properties",
@@ -781,7 +781,8 @@
       "pricing": "Pricing",
       "photos": "Photos",
       "rules": "Rules & policies",
-      "settings": "Settings"
+      "settings": "Settings",
+      "bookingSite": "Booking site"
     },
     "detail": {
       "viewBookingPage": "View booking site",
@@ -858,7 +859,13 @@
       "channexNow": "Checked just now",
       "setupStopped": "Setup stopped (attempt {n}):",
       "bulkCells": "{count, plural, one {# night changed} other {# nights changed}}",
-      "noCountry": "Choose a country"
+      "noCountry": "Choose a country",
+      "smartPricing": "Smart pricing",
+      "smart": {
+        "off": "Off",
+        "suggest": "Suggests",
+        "automatic": "Automatic"
+      }
     },
     "airbnbImport": {
       "title": "Import from Airbnb",
@@ -1372,7 +1379,8 @@
       "anySiteBody": "No connection for it? Link its calendar: nights booked there close here, and nights booked here close there.",
       "linkCalendar": "Link a calendar",
       "calendarLinks": "{n, plural, one {# calendar link} other {# calendar links}}",
-      "blurbConnected": "Prices and free nights go out, bookings come in."
+      "blurbConnected": "Prices and free nights go out, bookings come in.",
+      "checkedNightly": "compared with the channels every night"
     },
     "wizard": {
       "channel": "Channel",
@@ -3183,19 +3191,19 @@
     "filter": "Show alerts",
     "states": {
       "open": "Open",
-      "acknowledged": "Acknowledged",
-      "actioned": "Actioned",
+      "acknowledged": "Seen",
+      "actioned": "Dealt with",
       "resolved": "Resolved"
     },
     "empty": "No open alerts. We'll flag sync or payment problems here.",
     "emptyState": "Nothing under “{state}”.",
-    "acknowledge": "Acknowledge",
-    "acknowledgeLabel": "Acknowledge: {title}",
-    "actioned": "Actioned",
-    "actionedLabel": "Mark handled: {title}",
-    "noisy": "noisy: under 20% actioned",
-    "actionRates": "How often each alert led to action (last 90 days)",
-    "actionRate": "{type}: {actioned} of {raised} handled",
+    "acknowledge": "Mark as seen",
+    "acknowledgeLabel": "Mark as seen: {title}",
+    "actioned": "Dealt with",
+    "actionedLabel": "Dealt with: {title}",
+    "noisy": "often ignored: under 20% dealt with",
+    "actionRates": "How often each kind of alert was dealt with (last 90 days)",
+    "actionRate": "{type}: {actioned} of {raised} dealt with",
     "severity": {
       "info": "Info",
       "warning": "Warning",
@@ -3215,7 +3223,9 @@
       "double_booking": "Double booking",
       "calendar_unreadable": "Linked calendar cannot be read"
     },
-    "actionedOf": "actioned"
+    "actionedOf": "actioned",
+    "go": "Open",
+    "goTo": "Open: {title}"
   },
   "book": {
     "title": "Book direct",
@@ -4354,7 +4364,9 @@
       "conflicted": "Differs"
     },
     "never": "never",
-    "ago": "{ago} ago"
+    "ago": "{ago} ago",
+    "notComparedYet": "Not compared with the channels yet. That happens every night, or now if you press the button.",
+    "hoursAgo": "{n} h ago"
   },
   "signup": {
     "claim": "{days, select, 14 {Fourteen} 30 {Thirty} other {{days}}} days free. No card, no onboarding fee.",
@@ -4550,7 +4562,7 @@
       "closed": "This night is closed for sale, so its price stays as it is.",
       "none": "Pick a night to see how its price is worked out.",
       "skipped": "Not taken off as well: {list}. Only the largest discount counts.",
-      "refused": "Not applied: {reason}. The limits for this property are on the Pricing import tab.",
+      "refused": "Not applied: {reason}. The limits for this property are on its Pricing tab.",
       "kept": "You set {price} by hand, so smart pricing leaves this night alone.",
       "handBack": "Use the smart price again"
     },
@@ -5411,7 +5423,8 @@
       "title": "Your own extras",
       "sub": "Breakfast, a transfer, a cot: guests add them while booking and on the page of their stay.",
       "add": "Add one",
-      "count": "{n, plural, one {# extra} other {# extras}}"
+      "count": "{n, plural, one {# extra} other {# extras}}",
+      "more": "{n, plural, one {Show one more listing} other {Show # more listings}}"
     },
     "messages": {
       "title": "Tell guests about it",

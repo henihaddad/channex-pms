@@ -1,5 +1,5 @@
 import { Money, type FactorKey, type PriceFactor } from "@pms/core";
-import { money } from "../lib/format";
+import { capital, money } from "../lib/format";
 
 /** The one thing these helpers need from next-intl, so server and client components share them. */
 export type Say = (key: string, values?: Record<string, string | number>) => string;
@@ -67,7 +67,7 @@ export function factorText(
     case "base":
       return { label: t("factor.base"), hint: null };
     case "month":
-      return { label: monthName(n("month"), locale), hint: null };
+      return { label: capital(monthName(n("month"), locale), locale), hint: null };
     case "weekday":
       return {
         label: t("factor.weekday", { day: weekdayName(n("weekday"), locale) }),

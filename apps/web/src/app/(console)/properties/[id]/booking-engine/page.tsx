@@ -13,7 +13,8 @@ import {
   Chip,
   Field,
   Input,
-  PageTitle,
+  LinkButton,
+  PageHeader,
   Select,
   SubmitButton,
   TextareaField,
@@ -98,7 +99,11 @@ export default async function BookingEnginePage({
   const { invalid } = await searchParams;
   const d = await load(id);
   if (!d) notFound();
-  const [t, locale] = await Promise.all([getTranslations("engine"), getLocale()]);
+  const [t, tp, locale] = await Promise.all([
+    getTranslations("engine"),
+    getTranslations("properties"),
+    getLocale(),
+  ]);
   const s = d.settings;
   const g = s.guarantee;
   const cur = d.currency;
@@ -108,37 +113,42 @@ export default async function BookingEnginePage({
     t(p === "night" ? "perNight" : p === "person" ? "perPerson" : "perStay");
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle>
-          {t("title")} · {d.title}
-        </PageTitle>
-        <div className="flex items-center gap-3 text-sm">
-          <span
-            className={`rounded px-2 py-0.5 text-xs ${s.enabled ? "bg-success-soft text-success-soft-foreground" : "bg-background"}`}
-            data-testid="engine-state"
-            data-enabled={s.enabled ? "1" : "0"}
-          >
-            {s.enabled ? t("enabled") : t("disabled")}
-          </span>
-          <form action={toggleEngineAction}>
-            <input type="hidden" name="propertyId" value={id} />
-            <input type="hidden" name="enabled" value={s.enabled ? "0" : "1"} />
-            <SubmitButton variant="secondary" testId="toggle-engine" size="sm">
-              {s.enabled ? t("toggleOff") : t("toggleOn")}
-            </SubmitButton>
-          </form>
-          {s.enabled ? (
-            <Link
-              href={`/book/${id}`}
-              className="underline"
-              target="_blank"
-              data-testid="open-storefront"
+      <PageHeader
+        crumb={[
+          { href: "/properties", label: tp("title") },
+          { href: `/properties/${id}`, label: d.title },
+          { label: t("title") },
+        ]}
+        title={t("title")}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip
+              color={s.enabled ? "success" : "default"}
+              data-testid="engine-state"
+              data-enabled={s.enabled ? "1" : "0"}
             >
-              {t("openStorefront")}
-            </Link>
-          ) : null}
-        </div>
-      </div>
+              {s.enabled ? t("enabled") : t("disabled")}
+            </Chip>
+            <form action={toggleEngineAction}>
+              <input type="hidden" name="propertyId" value={id} />
+              <input type="hidden" name="enabled" value={s.enabled ? "0" : "1"} />
+              <SubmitButton variant="secondary" testId="toggle-engine">
+                {s.enabled ? t("toggleOff") : t("toggleOn")}
+              </SubmitButton>
+            </form>
+            {s.enabled ? (
+              <LinkButton
+                href={`/book/${id}`}
+                variant="primary"
+                target="_blank"
+                data-testid="open-storefront"
+              >
+                {t("openStorefront")}
+              </LinkButton>
+            ) : null}
+          </div>
+        }
+      />
       {bad ? (
         <Alert tone="error" live={false}>
           {t("invalidBanner")}

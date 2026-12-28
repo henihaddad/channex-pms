@@ -76,6 +76,20 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 /** "14–17 Nov", "30 Nov–2 Dec". */
+/** "Brazil" for "BR", "Portuguese" for "pt"; the code itself where nobody knows it. */
+function called(
+  type: "region" | "language",
+  code: string | null | undefined,
+  locale: string,
+): string | null {
+  if (!code) return null;
+  try {
+    return new Intl.DisplayNames([locale], { type }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 function range(a: string, d: string, locale: string): string {
   const [da, ma] = dayMonth(a, locale).split(" ");
   const dd = dayMonth(d, locale);
@@ -783,9 +797,11 @@ export default async function ReservationPage({
                 <p className="text-xs text-muted">
                   {[
                     d.guestStays > 0 ? t("guestCard.nthStay", { n: d.guestStays }) : null,
-                    d.guest?.country ?? null,
+                    called("region", d.guest?.country?.toUpperCase(), locale),
                     d.guest?.language
-                      ? t("guestCard.speaks", { language: d.guest.language })
+                      ? t("guestCard.speaks", {
+                          language: called("language", d.guest.language, locale) ?? "",
+                        })
                       : null,
                   ]
                     .filter(Boolean)
@@ -883,16 +899,14 @@ export default async function ReservationPage({
                     className={disabledBtn}
                     aria-disabled="true"
                     data-hotkey="d"
-                    aria-describedby="dates-why"
+                    aria-describedby={d.status === "cancelled" ? "dates-why" : "cancel-effects"}
                   >
                     {t("actions.changeDates")}
                     <Kbd>D</Kbd>
                   </span>
-                  <Description id="dates-why">
-                    {d.status === "cancelled"
-                      ? t("actions.cancelledNote")
-                      : t("actions.otaNote", { channel: ch.label })}
-                  </Description>
+                  {d.status === "cancelled" ? (
+                    <Description id="dates-why">{t("actions.cancelledNote")}</Description>
+                  ) : null}
                 </div>
               )}
               {v.cancellation ? (

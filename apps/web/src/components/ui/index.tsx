@@ -76,16 +76,22 @@ export function AnchorButton({
 
 // ---------------------------------------------------------------- fields
 
+/** Written from left to right in every language: "-9.129", "+351 910 000 902", "ana@…". */
+const LEFT_TO_RIGHT = new Set(["number", "tel", "email", "url", "decimal", "numeric"]);
+
 export function Input({
   className,
   variant,
   ...props
 }: ComponentProps<"input"> & { variant?: "primary" | "secondary" }) {
+  const ltr = LEFT_TO_RIGHT.has(props.type ?? "") || LEFT_TO_RIGHT.has(props.inputMode ?? "");
   return (
     <input
+      dir={ltr ? "ltr" : undefined}
       className={cn(
         controlClasses,
         controlHeight.md,
+        ltr && "rtl:text-right",
         variant === "secondary" && "bg-surface-secondary",
         className,
       )}
@@ -98,7 +104,13 @@ export function Textarea({ className, rows = 4, ...props }: ComponentProps<"text
   return (
     <textarea
       rows={rows}
-      className={cn(controlClasses, "resize-y py-2.5 leading-relaxed", className)}
+      // what is written here is often in another language than the page: each line reads its own way
+      dir="auto"
+      className={cn(
+        controlClasses,
+        "resize-y py-2.5 leading-relaxed [unicode-bidi:plaintext]",
+        className,
+      )}
       {...props}
     />
   );
@@ -1003,7 +1015,8 @@ export function DataTable({
                     className={cn(
                       align(col?.align),
                       col?.className,
-                      j === 0 ? STACKED.first : STACKED.cell,
+                      // nothing to say in this column: no line of its own either
+                      cell === null ? "max-sm:hidden" : j === 0 ? STACKED.first : STACKED.cell,
                     )}
                   >
                     {j === 0 ? cell : <div className={STACKED.value}>{cell}</div>}

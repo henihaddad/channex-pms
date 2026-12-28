@@ -18,6 +18,7 @@ import {
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
+  DrizzleSmartPricingRepository,
   rawRows,
   sql,
   type ConnectionRow,
@@ -26,6 +27,7 @@ import {
   type PropertyOverviewExtras,
   type PropertyVitals,
   type RateImportSettings,
+  type SmartPricingPlan,
 } from "@pms/db";
 import {
   followCheckInSettings,
@@ -36,6 +38,14 @@ import {
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+
+/** The plan of a home that smart pricing works on, or its first one while it is switched off. */
+function smartAt(
+  plans: SmartPricingPlan[],
+): { ratePlanId: string; mode: SmartPricingPlan["settings"]["mode"] } | null {
+  const plan = plans.find((p) => p.settings.mode !== "off") ?? plans[0];
+  return plan ? { ratePlanId: plan.ratePlanId, mode: plan.settings.mode } : null;
+}
 
 const byProperty = {
   scope: "property" as const,
@@ -76,6 +86,8 @@ export interface PropertyOverview {
   inventory: PortfolioInventory;
   extras: PropertyOverviewExtras;
   pricing: RateImportSettings;
+  /** Where smart pricing is set up for this home, and what it does there. */
+  smart: ReturnType<typeof smartAt>;
   /** The guide in the locale with the most written, for the content list. */
   guide: { published: boolean; written: number; total: number; houseRules: boolean } | null;
 }
@@ -118,6 +130,9 @@ export const loadPropertyOverview = withPermission<[string], PropertyOverview>(
       inventory: await repo.inventory(today, id),
       extras: await repo.overviewExtras(id, today),
       pricing: await new DrizzleRateImportRepository(ctx.tx, ctx.orgId).get(id),
+      smart: smartAt(
+        await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).plans({ propertyId: id }),
+      ),
       guide: best
         ? {
             published: best.published,

@@ -254,6 +254,9 @@ access).
   are always audited with actor, reason and IP: payment capture/refund, **executing
   an owner payout**, reading card metadata or channel credentials, deleting a
   property or org, transferring ownership, removing the last owner's access.
+  A *page* that asks for the password before it opens (payouts, an Airbnb import) is the page the
+  person lands on afterwards. An *action* that asks for it has not run yet: the person comes back to
+  where they were, is told so, and presses once more.
   An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.

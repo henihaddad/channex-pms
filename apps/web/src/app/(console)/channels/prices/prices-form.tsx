@@ -14,7 +14,7 @@ import Link from "@/components/link";
 import { Alert, announce, Button, Card, cn } from "@/components/ui";
 import { bpsToPercent, percentToBps } from "@/lib/amounts";
 import { channelNameOf } from "@/lib/channels";
-import { dayMonth, money, percentBps } from "@/lib/format";
+import { dayInWords, dayMonth, money, percentBps } from "@/lib/format";
 import type {
   ChannelFeeRow,
   ChannelPriceCell,
@@ -216,7 +216,7 @@ export function PricesForm({ view }: { view: ChannelPricesView }) {
             <ChannelCard
               key={c.channel}
               row={c}
-              since={dayMonth(view.since, locale)}
+              since={dayInWords(view.since, locale)}
               feeText={feeText(c)}
               onFee={(text) => {
                 setNote(null);

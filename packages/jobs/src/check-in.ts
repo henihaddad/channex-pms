@@ -8,6 +8,7 @@ import {
   checkPeople,
   dayIn,
   fillRules,
+  firstOfMonth,
   isSignature,
   keptUntil,
   LocalDate,
@@ -544,8 +545,12 @@ function valuesFor(
   const language = guestLanguageOf(locale);
   const { arrivalDate, departureDate } = view.stay;
   const day = (iso: string): string =>
-    new Intl.DateTimeFormat(GUEST_LOCALES[language], { dateStyle: "full", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
+    firstOfMonth(
+      new Intl.DateTimeFormat(GUEST_LOCALES[language], {
+        dateStyle: "full",
+        timeZone: "UTC",
+      }).format(new Date(`${iso}T00:00:00Z`)),
+      language,
     );
   const head = view.people.find((p) => p.head)?.person;
   const booker = row.stay.known[0];

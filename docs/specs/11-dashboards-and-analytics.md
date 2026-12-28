@@ -173,7 +173,8 @@ message response performance · review scores and trends · NPS (if collected).
 ## 11.4 Alerts and anomalies
 
 Threshold and anomaly alerts, delivered per user preference (in-app, email, push,
-Slack/webhook), each with a link to the drill-down:
+Slack/webhook), each with a link to the drill-down. On the Alerts page the way to the fix ("Open") is
+the main button of a row, beside "Mark as seen" and "Dealt with", and a word says how bad it is:
 
 - occupancy for a near date below a threshold ("next weekend at 40%, 6 days out");
 - pickup significantly below the same point last year;

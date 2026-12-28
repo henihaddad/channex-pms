@@ -13,6 +13,7 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
+import { Stars } from "@/components/stars";
 import { guard } from "@/server/guard";
 import { providerLabel } from "@/server/inbox";
 import { channelLabel, dayMonth, percent } from "@/lib/format";
@@ -29,17 +30,6 @@ export async function generateMetadata() {
 }
 
 const isoDaysAgo = (n: number): string => new Date(Date.now() - n * 86_400_000).toISOString();
-
-/** Five stars from a rating out of ten (channels send 0–10; Airbnb's 1–5 arrive doubled). */
-function Stars({ rating }: { rating: number }) {
-  const n = Math.round(rating / 2);
-  return (
-    <span className="text-warning" aria-hidden="true">
-      {"★".repeat(n)}
-      <span className="text-border">{"★".repeat(5 - n)}</span>
-    </span>
-  );
-}
 
 /**
  * Reviews (spec 09 §9.7, design canvas board): the rating and reply rate on top, reviews that

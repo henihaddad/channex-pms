@@ -56,7 +56,10 @@ function Unit({ unit, now }: { unit: DeskUnit; now: string }) {
   const [busy, act] = useTransition();
   const page = AUTHORITY_PAGES[unit.authority];
   const inFile = unit.stays.filter((s) => s.inFile);
-  const today = unit.stays.filter((s) => isNow(s, now));
+  // the box sends the ready ones together; what needs a hand of its own stands above them
+  const today = unit.stays
+    .filter((s) => isNow(s, now))
+    .sort((a, b) => Number(a.inFile) - Number(b.inFile));
   const sent = unit.stays.filter((s) => s.state === "filed");
   const later = unit.stays.filter((s) => s.state !== "filed" && !today.includes(s));
   const people = inFile.reduce((n, s) => n + s.people, 0);

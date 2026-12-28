@@ -1,4 +1,4 @@
-import { Money, type AutopilotLanguage, type TemplateContext } from "@pms/core";
+import { firstOfMonth, Money, type AutopilotLanguage, type TemplateContext } from "@pms/core";
 
 /** Days, times and money the way a guest reads them, in the languages a guide can be written in. */
 
@@ -11,25 +11,25 @@ export const GUEST_LOCALES: Record<AutopilotLanguage, string> = {
   ar: "ar-u-nu-latn",
 };
 
+/** "Friday 1 January", and with the hour on the clock of a place "Friday 1 January at 14:00". */
+const written = (locale: string, at: Date, timeZone: string, hour: boolean): string =>
+  firstOfMonth(
+    new Intl.DateTimeFormat(locale, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      ...(hour ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}),
+      timeZone,
+    }).format(at),
+    locale,
+  );
+
 export const guestDay = (language: AutopilotLanguage, iso: string): string =>
-  new Intl.DateTimeFormat(GUEST_LOCALES[language], {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${iso}T00:00:00Z`));
+  written(GUEST_LOCALES[language], new Date(`${iso}T00:00:00Z`), "UTC", false);
 
 /** "Friday 1 January at 14:00", on the clock of the place it is about. */
 export const guestMoment = (language: AutopilotLanguage, iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat(GUEST_LOCALES[language], {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  }).format(new Date(iso));
+  written(GUEST_LOCALES[language], new Date(iso), timeZone, true);
 
 /** "15:00 (3 pm)": both ways of telling the time are in use among people who write English. */
 export const englishTime = (time: string): string => {
@@ -81,23 +81,9 @@ const inOrder = (phone: string, locale: string): string =>
 export function inWords(context: TemplateContext, language: string): TemplateContext {
   const { facts, booking, access, property, guide, ...rest } = context;
   const locale = localeOf(language);
-  const day = (iso: string): string =>
-    new Intl.DateTimeFormat(locale, {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    }).format(new Date(`${iso}T00:00:00Z`));
+  const day = (iso: string): string => written(locale, new Date(`${iso}T00:00:00Z`), "UTC", false);
   const moment = (iso: string): string =>
-    new Intl.DateTimeFormat(locale, {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-      timeZone: facts?.timezone ?? "UTC",
-    }).format(new Date(iso));
+    written(locale, new Date(iso), facts?.timezone ?? "UTC", true);
   return {
     ...rest,
     property: {

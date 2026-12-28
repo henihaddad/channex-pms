@@ -4,7 +4,7 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { channelTitle, Money } from "@pms/core";
+import { channelTitle, firstOfMonth, Money } from "@pms/core";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
@@ -63,55 +63,74 @@ export function percentBps(bps: number, locale = "en"): string {
   }).format(bps / 10_000);
 }
 
+/** A month or a language at the start of a line: French writes both small, a line begins large. */
+export const capital = (text: string, locale: string): string =>
+  text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+
+/** "Lagos, Portugal": where a place is, with its country by name and not by its two letters. */
+export function townAndCountry(
+  address: { city?: string | null; country?: string | null },
+  locale = "en",
+): string {
+  const code = address.country?.trim() ?? "";
+  const country = /^[A-Z]{2}$/i.test(code)
+    ? (new Intl.DisplayNames([dateLocale(locale)], { type: "region" }).of(code.toUpperCase()) ??
+      code)
+    : code;
+  return [address.city?.trim(), country].filter(Boolean).join(locale === "ar" ? "، " : ", ");
+}
+
 const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
+/** A date the way the reader's language writes it: whatever shows a day of a month goes through here. */
+export const written = (at: Date, how: Intl.DateTimeFormatOptions, locale = "en"): string =>
+  firstOfMonth(
+    new Intl.DateTimeFormat(dateLocale(locale), { timeZone: "UTC", ...how }).format(at),
+    locale,
+  );
+
 /** "Fri 14 Nov" */
-export function day(iso: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(parse(iso));
-}
+export const day = (iso: string, locale = "en"): string =>
+  written(parse(iso), { weekday: "short", day: "numeric", month: "short" }, locale);
 
 /** "14 Nov" */
-export function dayMonth(iso: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(parse(iso));
-}
+export const dayMonth = (iso: string, locale = "en"): string =>
+  written(parse(iso), { day: "numeric", month: "short" }, locale);
+
+/**
+ * "14 November", with `weekday` "Friday 14 November": a day inside a sentence. The short forms end in
+ * a full stop in French ("28 déc."), and a sentence that ends there would get two.
+ */
+export const dayInWords = (iso: string, locale = "en", weekday = false): string =>
+  written(
+    parse(iso),
+    { ...(weekday ? { weekday: "long" } : {}), day: "numeric", month: "long" },
+    locale,
+  );
 
 /** "14 November 2026": on paper, where the year has to stand next to the day. */
-export function longDate(iso: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), { dateStyle: "long", timeZone: "UTC" }).format(
-    parse(iso),
-  );
-}
+export const longDate = (iso: string, locale = "en"): string =>
+  written(parse(iso), { dateStyle: "long" }, locale);
 
 /** "14 November 2026 at 17:24:13 GMT": when something was signed, where it was signed for. */
-export function moment(iso: string, timeZone: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    dateStyle: "long",
-    timeStyle: "long",
-    timeZone,
-  }).format(new Date(iso));
-}
+export const moment = (iso: string, timeZone: string, locale = "en"): string =>
+  written(new Date(iso), { dateStyle: "long", timeStyle: "long", timeZone }, locale);
 
 /** "Sunday 4 October at 23:59": a deadline as somebody would say it, on the clock of the place. */
-export function longMoment(iso: string, timeZone: string, locale = "en"): string {
-  return new Intl.DateTimeFormat(dateLocale(locale), {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  }).format(new Date(iso));
-}
+export const longMoment = (iso: string, timeZone: string, locale = "en"): string =>
+  written(
+    new Date(iso),
+    {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone,
+    },
+    locale,
+  );
 
 /** From one thing to the next. An arrow does not turn around with the text around it. */
 export const arrow = (locale = "en"): string => (locale.startsWith("ar") ? "←" : "→");
@@ -129,9 +148,10 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   const mon = (x: Date) =>
     new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(x);
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
+  const date = (x: Date) => firstOfMonth(`${String(x.getUTCDate())} ${mon(x)}`, locale);
   return fromTo(
-    `${wd(a)} ${a.getUTCDate()}${sameMonth ? "" : ` ${mon(a)}`}`,
-    `${wd(d)} ${d.getUTCDate()} ${mon(d)}`,
+    `${wd(a)} ${sameMonth ? date(a).replace(/\s.*$/u, "") : date(a)}`,
+    `${wd(d)} ${date(d)}`,
     locale,
   );
 }
@@ -193,11 +213,7 @@ export function instant(iso: string): string {
 
 /** "4 Oct 15:00": an instant on the clock of the place it is about. */
 export const dayClock = (iso: string, timeZone: string, locale = "en"): string =>
-  `${new Intl.DateTimeFormat(dateLocale(locale), {
-    day: "numeric",
-    month: "short",
-    timeZone,
-  }).format(new Date(instant(iso)))} ${clock(instant(iso), timeZone, locale)}`;
+  `${written(new Date(instant(iso)), { day: "numeric", month: "short", timeZone }, locale)} ${clock(instant(iso), timeZone, locale)}`;
 
 /** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", a channel by its own name. */
 export function channelLabel(ota: string | null | undefined, direct = "Direct"): string {

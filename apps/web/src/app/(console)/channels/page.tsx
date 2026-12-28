@@ -13,7 +13,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { container } from "@/server/container";
-import { day, elapsed } from "@/lib/format";
+import { dayInWords, elapsed } from "@/lib/format";
 import { acknowledgeEventAction, loadChannelsOverview, loadHealthBoard } from "./channels.actions";
 import { CHANNELS, channelOf, type ChannelKey } from "./channel-meta";
 import { IcalCopy } from "./copy-link";
@@ -124,7 +124,13 @@ export default async function ChannelsPage({
               ? tb("ago", { ago: elapsed(o.sync.lastVerifiedAt, new Date(), locale) })
               : tb("notYet")
           }
-          hint={drift ? tb("drift", { n: drift }) : tb("noDrift")}
+          hint={
+            drift
+              ? tb("drift", { n: drift })
+              : o.sync.lastVerifiedAt
+                ? tb("noDrift")
+                : tb("checkedNightly")
+          }
         />
       </section>
 
@@ -206,7 +212,9 @@ export default async function ChannelsPage({
                       </span>
                       {c.expectedRemovalDate ? (
                         <span className="text-danger" data-testid="removal-scheduled">
-                          {t("removalScheduled", { date: day(c.expectedRemovalDate, locale) })}
+                          {t("removalScheduled", {
+                            date: dayInWords(c.expectedRemovalDate, locale, true),
+                          })}
                         </span>
                       ) : null}
                     </li>

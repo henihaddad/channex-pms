@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- Alerts put the way to the fix first, a property's booking site has a tab of its own, and closed nights,
+  crews, check-ins and extras say what they are about in fewer words (persona: every console user, spec 02).
 
 - `pnpm --filter @pms/testkit showcase` fills the database with every feature at work (persona: whoever
   tries OTAbridge or works on a screen, CONTRIBUTING): ten listings, two weeks of automatic messages and
@@ -55,6 +57,14 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+- Opening *Payouts* or the Airbnb import asked for the password and then led somewhere else instead of to the
+  page (persona: finance, spec 02 §2.6). Channels and Sync health no longer say that every night matches
+  before anything was compared (persona: the operator who reads Sync health, spec 05 CX-8).
+
+- French dates say "1er janvier", French texts use one word for a listing instead of four, 28 Arabic
+  counts have their plural forms, and numbers, phone numbers and texts typed on an Arabic screen no longer read
+  backwards (persona: everybody who reads French or Arabic, spec 13 §13.8). The billing page writes its
+  dates out.
 
 - A guest's question left *Needs reply*, and its response clock stopped, as soon as an automatic message
   went out after it, even "we have your message" (persona: guest relations, spec 02 and 09 AUTO-3c).

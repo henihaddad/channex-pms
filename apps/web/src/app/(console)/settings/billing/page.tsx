@@ -19,7 +19,7 @@ import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
 import { money } from "@/server/booking-engine";
-import { fromTo, percent } from "@/lib/format";
+import { dayInWords, fromTo, longDate, percent } from "@/lib/format";
 import {
   attachCardAction,
   cancelSubscriptionAction,
@@ -64,7 +64,9 @@ export default async function BillingPage({
       {v.state === "expired" ? <Alert>{t("expired")}</Alert> : null}
       {sub?.paymentFailedOn ? (
         <Alert>
-          <span data-testid="dunning-notice">{t("dunning", { date: sub.paymentFailedOn })}</span>
+          <span data-testid="dunning-notice">
+            {t("dunning", { date: dayInWords(sub.paymentFailedOn, locale) })}
+          </span>
         </Alert>
       ) : null}
       {v.quota.exceeded ? (
@@ -89,10 +91,14 @@ export default async function BillingPage({
             </span>
           </h2>
           {sub?.trialEndsOn && v.state === "trial" ? (
-            <p className="text-xs text-muted">{t("trialEnds", { date: sub.trialEndsOn })}</p>
+            <p className="text-xs text-muted">
+              {t("trialEnds", { date: longDate(sub.trialEndsOn, locale) })}
+            </p>
           ) : null}
           {sub?.cancelAtPeriodEnd ? (
-            <p className="text-xs text-danger">{t("cancelled", { date: sub.periodTo })}</p>
+            <p className="text-xs text-danger">
+              {t("cancelled", { date: longDate(sub.periodTo, locale) })}
+            </p>
           ) : null}
           <form action={choosePlanAction} className="mt-3 space-y-3" data-testid="plan-form">
             <div className="grid gap-3 sm:grid-cols-3">
@@ -323,7 +329,7 @@ export default async function BillingPage({
             <ConfirmSubmit
               size="md"
               title={t("cancelTitle")}
-              body={t("cancelBody", { date: sub.periodTo })}
+              body={t("cancelBody", { date: longDate(sub.periodTo, locale) })}
               confirmLabel={t("cancel")}
               cancelLabel={t("keepSubscription")}
               pendingLabel={t("cancelling")}

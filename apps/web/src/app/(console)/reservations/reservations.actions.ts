@@ -51,7 +51,7 @@ import {
   settleHeld,
   type CancellationTerms,
 } from "@/server/money";
-import { dayMonth } from "@/lib/format";
+import { dayInWords } from "@/lib/format";
 import { groupSellReasons } from "./sell-reasons";
 
 /** Property scope comes from the form (no database round trip before the transaction); the handler verifies the booking belongs to it. */
@@ -80,7 +80,7 @@ async function sellReasonWords(ctx: ActorCtx, reasons: readonly string[]): Promi
     r.kind === "other"
       ? r.raw
       : t(r.kind, {
-          dates: r.dates.map((d) => dayMonth(d, ctx.locale)).join(", "),
+          dates: r.dates.map((d) => dayInWords(d, ctx.locale)).join(", "),
           n: r.n ?? 0,
         }),
   );

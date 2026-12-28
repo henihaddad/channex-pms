@@ -165,12 +165,21 @@ export interface AirbnbImportView {
  * the chosen one every field the import would write, compared with the property it goes into
  * (the closest by name, or the manager's choice, or a new one). Reads only; writes nothing.
  */
+/** Where the password leads when it is asked for: back to the same listing. */
+const importPage = (i: { connectionId?: string; listingId?: string; propertyId?: string }) => {
+  const q = new URLSearchParams();
+  if (i.connectionId) q.set("connection", i.connectionId);
+  if (i.listingId) q.set("listing", i.listingId);
+  if (i.propertyId) q.set("property", i.propertyId);
+  return `/properties/import${q.size ? `?${q.toString()}` : ""}`;
+};
+
 export const loadAirbnbImport = withPermission<
   [{ connectionId?: string; listingId?: string; propertyId?: string }],
   AirbnbImportView
 >(
   "channel_account:manage",
-  { scope: "organization", audit: false, stepUp: false },
+  { scope: "organization", audit: false, opens: importPage },
   async (ctx, input) => {
     const c = await container();
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);

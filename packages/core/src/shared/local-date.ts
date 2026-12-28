@@ -87,6 +87,27 @@ export function dayNumber(iso: string): number {
   return Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
 }
 
+/**
+ * French writes the first day of a month "1er janvier"; the formats of its locale say "1 janvier".
+ * Takes a day or a stretch of days as `Intl` wrote it, and leaves every other language alone.
+ */
+export const firstOfMonth = (text: string, locale: string): string =>
+  /^fr\b/i.test(locale)
+    ? text.replace(
+        /(^|[^\d\p{L}])1(?=[\s\u00a0\u202f]*[–-]|[\s\u00a0\u202f]\p{L})/gu,
+        (_, before: string) => `${before}1er`,
+      )
+    : text;
+
+/** The hour a clock on the wall of a place shows at an instant, "18:40". */
+export const clockIn = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+
 /** The calendar day it is at a place when an instant happens there. */
 export const dayIn = (iso: string, timeZone: string): string =>
   new Intl.DateTimeFormat("en-CA", {

@@ -1,4 +1,4 @@
-import type { Brief, Mailer } from "@pms/core";
+import { firstOfMonth, type Brief, type Mailer } from "@pms/core";
 import { briefContent } from "./brief.js";
 import { CLEANER, type CleanerCopy, type CleanerNotice } from "./cleaner-copy.js";
 import { GUEST, TEAM, type GuestCopy, type TeamCopy } from "./copy.js";
@@ -39,13 +39,14 @@ const fill = (text: string, values: Record<string, string>): string =>
 /** "Wednesday, 30 December 2026": a mail is read far from a calendar, so the weekday helps. */
 function longDate(iso: string, lang: string, year: boolean): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, {
+  const text = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, {
     weekday: "long",
     day: "numeric",
     month: "long",
     ...(year ? { year: "numeric" as const } : {}),
     timeZone: "UTC",
   }).format(new Date(`${iso}T00:00:00Z`));
+  return firstOfMonth(text, lang);
 }
 
 /** "November 2026" for a statement's `2026-11`. */

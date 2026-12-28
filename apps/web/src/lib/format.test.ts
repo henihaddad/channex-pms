@@ -6,6 +6,7 @@ import {
   dayClock,
   elapsed,
   fromTo,
+  longDate,
   money,
   nightsBetween,
   percent,
@@ -54,6 +55,13 @@ describe("format", () => {
     expect(stay("2026-11-30", "2026-12-02")).toMatch(/30 Nov → .* 2 Dec$/);
     expect(stay("2026-11-14", "2026-11-17", "ar")).toMatch(/14 ← /);
     expect(nightsBetween("2026-11-14", "2026-11-17")).toBe(3);
+  });
+  it("writes the first of a month as French does", () => {
+    expect(day("2027-01-01", "fr")).toBe("ven. 1er janv.");
+    expect(longDate("2027-01-01", "fr")).toBe("1er janvier 2027");
+    expect(stay("2027-01-01", "2027-01-03", "fr")).toBe("ven. 1er → dim. 3 janv.");
+    expect(stay("2026-12-30", "2027-01-01", "fr")).toBe("mer. 30 déc. → ven. 1er janv.");
+    expect(stay("2027-01-01", "2027-01-03", "en")).toBe("Fri 1 → Sun 3 Jan");
   });
   it("points from the first to the second in the direction the line runs", () => {
     expect(fromTo("4 Dec", "9 Dec")).toBe("4 Dec → 9 Dec");

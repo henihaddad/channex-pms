@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Dots } from "@/components/dots";
 import Link from "@/components/link";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
-import { dayMonth, elapsed, longMoment, money, stay } from "@/lib/format";
+import { capital, dayInWords, elapsed, longMoment, money, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 import type { QuoteLine } from "@/server/quotes";
 import { loadQuotes } from "./quotes.actions";
@@ -75,7 +75,7 @@ function Lines({ quotes, t, locale }: { quotes: QuoteLine[]; t: Say; locale: str
   const ago = (iso: string) => elapsed(iso, now, locale);
   const since = (q: QuoteLine): string | null =>
     q.standing === "accepted" && q.acceptedAt
-      ? t("line.accepted", { date: dayMonth(q.acceptedAt, locale) })
+      ? t("line.accepted", { date: dayInWords(q.acceptedAt, locale) })
       : q.standing !== "open"
         ? null
         : q.seenAt
@@ -110,7 +110,9 @@ function Lines({ quotes, t, locale }: { quotes: QuoteLine[]; t: Say; locale: str
                     since(q),
                     t("line.until", { when: longMoment(q.validUntil, q.timezone, locale) }),
                     t(q.kept ? "line.kept" : "line.onSale"),
-                  ]}
+                  ]
+                    .filter((x) => x !== null)
+                    .map((x, i) => (i === 0 ? capital(x, locale) : x))}
                 />
               </p>
             ) : q.bookingId ? (

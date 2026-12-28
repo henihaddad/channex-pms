@@ -108,7 +108,9 @@ describe("an alert in the reader's language", () => {
 
   it("writes amounts, shares and days the way the reader does", () => {
     const say3 = (a: AlertCandidate) => alertText(a, say("fr", fr as typeof en), "fr");
-    expect(say3(raised[0]!).detail).toContain("30 déc. et 2 janv.");
+    expect(say3(raised[0]!).detail).toBe(
+      "Moins de 40 % : 30 décembre et 2 janvier. Un prix plus bas ou un séjour minimum plus court peut les remplir.",
+    );
     expect(say3(raised[8]!).title).toContain("7,4");
     expect(say3(raised[9]!).title).toContain("novembre 2026");
     expect(alertText(raised[1]!, say("en", en), "en").title).toBe(
@@ -118,7 +120,7 @@ describe("an alert in the reader's language", () => {
     expect(alertText(raised[2]!, say("en", en), "en")).toEqual({
       title: "Alfama Terrace: 3 of the next 7 nights are still free",
       detail:
-        "Free on 30 Dec, 31 Dec, and 2 Jan. A lower price or a shorter minimum stay may fill them.",
+        "Free on 30 December, 31 December, and 2 January. A lower price or a shorter minimum stay may fill them.",
     });
     expect(alertText(raised[3]!, say("en", en), "en").title).toBe(
       "Alfama Terrace: no Booking.com booking for 27 days",

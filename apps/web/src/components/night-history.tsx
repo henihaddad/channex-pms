@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { nightHistoryAction, putBackAction } from "@/app/(console)/calendar/calendar.actions";
-import { money } from "@/lib/format";
+import { money, written } from "@/lib/format";
 import type { NightHistory as History } from "@/server/price-history";
 import { addDays, SyncMark } from "./calendar-shared";
 import Link from "./link";
@@ -22,22 +22,23 @@ export interface HistoryOf {
   onChannels: boolean;
 }
 
-const zoned = (locale: string) => (locale === "en" ? "en-GB" : locale);
 /** "Friday 1 January 2027" */
 const longNight = (iso: string, locale: string) =>
-  new Intl.DateTimeFormat(zoned(locale), { dateStyle: "full", timeZone: "UTC" }).format(
-    new Date(`${iso}T00:00:00Z`),
-  );
+  written(new Date(`${iso}T00:00:00Z`), { dateStyle: "full" }, locale);
 /** "26 Dec, 02:04", at the listing's clock; with its year when that is another one. */
 const when = (iso: string, timeZone: string, locale: string) =>
-  new Intl.DateTimeFormat(zoned(locale), {
-    day: "numeric",
-    month: "short",
-    ...(iso.startsWith(new Date().toISOString().slice(0, 4)) ? {} : { year: "numeric" }),
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(iso));
+  written(
+    new Date(iso),
+    {
+      day: "numeric",
+      month: "short",
+      ...(iso.startsWith(new Date().toISOString().slice(0, 4)) ? {} : { year: "numeric" }),
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    },
+    locale,
+  );
 
 /** Written by the calendar itself when it was filled: not a change anybody made. */
 const STARTED = ["seed", "horizon", "derived"];

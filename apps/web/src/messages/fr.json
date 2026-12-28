@@ -15,7 +15,7 @@
     "organization": "Organisation",
     "audit": "Journal d'audit",
     "signOut": "Se déconnecter",
-    "properties": "Biens",
+    "properties": "Logements",
     "calendar": "Calendrier",
     "channels": "Canaux",
     "syncHealth": "Santé de la synchro",
@@ -158,7 +158,7 @@
       "maintenance_tech": "Maintenance",
       "guest_relations": "Relation client",
       "finance": "Finance",
-      "owner": "Propriétaire du bien",
+      "owner": "Propriétaire d'un logement",
       "viewer": "Lecture seule",
       "platform_operator": "Opérateur",
       "service_account": "Intégration"
@@ -258,8 +258,8 @@
     "milestone": "",
     "organizations": "Vos organisations",
     "titles": {
-      "portfolio": "Quelles propriétés ont besoin de moi ?",
-      "property": "Mon hébergement va-t-il bien aujourd'hui ?",
+      "portfolio": "Quels logements ont besoin de moi ?",
+      "property": "Mon logement va-t-il bien aujourd'hui ?",
       "revenue": "Quel prix fixer ?",
       "reservations": "Que faire ensuite ?",
       "housekeeping": "Quelles chambres, dans quel ordre ?",
@@ -267,10 +267,10 @@
       "finance": "Les comptes sont-ils justes ?",
       "viewer": "Comment se porte le portefeuille ?"
     },
-    "allProperties": "Tous les hébergements",
+    "allProperties": "Tous les logements",
     "filter": "Filtrer",
-    "freshness": "Consolidation du {at}",
-    "noRollup": "pas encore consolidé",
+    "freshness": "Chiffres d’il y a {ago}",
+    "noRollup": "Pas encore de chiffres",
     "refresh": "Actualiser",
     "arrivals": "Arrivées",
     "departures": "Départs",
@@ -296,8 +296,8 @@
     "channelMix": "Répartition par canal (nuits, * = commission estimée)",
     "alerts": "Alertes",
     "noAlerts": "Aucune alerte ouverte.",
-    "league": "Classement des hébergements (mois en cours)",
-    "property": "Hébergement",
+    "league": "Classement des logements (mois en cours)",
+    "property": "Logement",
     "budget": "Budget",
     "outlier": "en baisse de plus de 10 % sur un an",
     "exportCsv": "Exporter en CSV",
@@ -406,8 +406,8 @@
         "calendarUnreadableSub": "{property} · les réservations faites là-bas ne ferment plus vos nuits",
         "quote": "Le devis pour {guest} expire aujourd'hui",
         "quoteMore": "{n} devis expirent aujourd'hui",
-        "quoteOpened": "{home}, {dates}. Le devis a été ouvert, mais reste sans réponse.",
-        "quoteNotOpened": "{home}, {dates}. Le devis n'a pas encore été ouvert.",
+        "quoteOpened": "Ouvert, mais resté sans réponse : {home}, {dates}",
+        "quoteNotOpened": "Pas encore ouvert : {home}, {dates}",
         "quoteMoreSub": "Le premier concerne {home}, {dates}",
         "clean": "{n, plural, one {Un ménage que personne ne fait} other {# ménages que personne ne fait}}",
         "cleanToday": "{property} · aujourd’hui",
@@ -474,7 +474,7 @@
     "removing": "Retrait…",
     "sent": "Invitation envoyée à {email}",
     "empty": "Vous êtes seul pour l'instant. Invitez un collègue.",
-    "emptyHint": "Donnez à chacun le rôle qui correspond à son travail : le personnel de ménage ne voit que ses tâches, les propriétaires que leurs biens.",
+    "emptyHint": "Donnez à chacun le rôle qui correspond à son travail : le personnel de ménage ne voit que ses tâches, les propriétaires que leurs logements.",
     "colName": "Nom",
     "colEmail": "E-mail",
     "colActions": "Actions",
@@ -490,7 +490,7 @@
       "maintenance_tech": "Technicien de maintenance",
       "guest_relations": "Relation voyageurs",
       "finance": "Finance",
-      "owner": "Propriétaire du bien",
+      "owner": "Propriétaire d'un logement",
       "viewer": "Lecteur (lecture seule)",
       "platform_operator": "Opérateur de la plateforme",
       "service_account": "Intégration"
@@ -533,10 +533,10 @@
     "viaApp": "via {name}"
   },
   "properties": {
-    "title": "Biens",
+    "title": "Logements",
     "new": "Ajouter un logement",
     "import": "Importer un CSV",
-    "empty": "Ajoutez un bien, ou connectez Airbnb et importez vos annonces avec leurs photos, descriptions et prix.",
+    "empty": "Ajoutez un logement, ou connectez Airbnb et importez vos annonces avec leurs photos, descriptions et prix.",
     "name": "Nom",
     "kind": "Type de logement",
     "state": "État",
@@ -544,7 +544,7 @@
     "inventory": "Types de chambre / plans tarifaires / unités",
     "templates": "Modèles",
     "noTemplates": "Aucun modèle. Enregistrez-en un depuis l'assistant.",
-    "adopt": "Adopter un bien Channex existant",
+    "adopt": "Reprendre un logement qui existe sur Channex",
     "adoptHint": "Déjà sur Channex ? Saisissez l'ID du logement : nous importons ses types de chambre et ses plans tarifaires, et commençons à recevoir ses réservations.",
     "adoptSubmit": "Adopter",
     "adoptSubmitting": "Reprise en cours…",
@@ -611,7 +611,7 @@
       "groups": "Groupes",
       "templateName": "Nom du modèle",
       "saveTemplate": "Enregistrer comme modèle",
-      "create": "Créer le bien",
+      "create": "Créer le logement",
       "creating": "Création…",
       "afterCreate": "Ensuite : OTAbridge prépare votre calendrier, puis vous connectez Airbnb ou Booking.com.",
       "street": "Adresse",
@@ -654,12 +654,12 @@
     "whatsNext": "Et ensuite",
     "nextSyncing": "Votre calendrier est en cours de préparation pour vos canaux. Cela prend en général quelques minutes et se termine tout seul.",
     "nextDraft": "Préparation en cours. Si cela dure plus de dix minutes, utilisez « Relancer la mise en place » ci-dessous.",
-    "nextLive": "Votre bien est en ligne. Connectez un canal pour recevoir des réservations.",
+    "nextLive": "Votre logement est en ligne. Connectez un canal pour recevoir des réservations.",
     "nextLiveAction": "Connecter un canal",
     "retry": "Relancer la mise en place",
     "retrying": "En cours…",
     "technical": "Détails techniques",
-    "channexId": "Bien Channex",
+    "channexId": "Logement Channex",
     "webhook": "Webhook",
     "registered": "enregistré",
     "cells": "Cellules du calendrier",
@@ -685,19 +685,19 @@
     "addPolicy": "Ajouter la politique",
     "adding": "Ajout…",
     "saving": "Enregistrement…",
-    "setCount": "Mettre à jour",
-    "recentOpsHint": "Modifications en masse faites sur ce bien.",
-    "emptyTitle": "Vos biens apparaissent ici",
-    "emptyAction": "Ajouter un bien",
+    "setCount": "Changer",
+    "recentOpsHint": "Modifications en masse faites sur ce logement.",
+    "emptyTitle": "Vos logements apparaissent ici",
+    "emptyAction": "Ajouter un logement",
     "kinds": {
       "single_unit": "Location unique",
       "multi_unit": "Plusieurs unités",
       "hotel": "Hôtel ou maison d'hôtes"
     },
     "noChannelsShort": "Aucun canal",
-    "removalDate": "Channex retire cette propriété le",
+    "removalDate": "Channex retire ce logement le",
     "guestGuide": "Livret d'accueil",
-    "pricingImport": "Outils de tarification",
+    "pricingImport": "Import des prix",
     "addProperty": "Ajouter un logement",
     "importAirbnb": "Importer depuis Airbnb",
     "filterLabel": "Filtrer les logements",
@@ -758,10 +758,10 @@
       "roomType": "Type de chambre",
       "units": "Unités",
       "sleeps": "Couchages",
-      "ratePlan": "Plan tarifaire",
+      "ratePlan": "Tarif",
       "rateTonight": "Prix ce soir",
       "baseRate": "Prix de base",
-      "minStay": "Séjour minimum",
+      "minStay": "Séjour min.",
       "channels": "Canaux"
     },
     "wholeProperty": "Logement entier",
@@ -781,7 +781,8 @@
       "pricing": "Prix",
       "photos": "Photos",
       "rules": "Règles et conditions",
-      "settings": "Réglages"
+      "settings": "Réglages",
+      "bookingSite": "Site de réservation"
     },
     "detail": {
       "viewBookingPage": "Voir le site de réservation",
@@ -858,7 +859,13 @@
       "channexNow": "Vérifié à l'instant",
       "setupStopped": "Préparation interrompue (tentative {n}) :",
       "bulkCells": "{count, plural, one {# nuit modifiée} other {# nuits modifiées}}",
-      "noCountry": "Choisir un pays"
+      "noCountry": "Choisir un pays",
+      "smartPricing": "Prix intelligents",
+      "smart": {
+        "off": "Désactivés",
+        "suggest": "Suggestions",
+        "automatic": "Automatiques"
+      }
     },
     "airbnbImport": {
       "title": "Importer depuis Airbnb",
@@ -1260,7 +1267,7 @@
     "connect": "Connecter un canal",
     "accounts": "Comptes de canal",
     "noLiveProperty": "Airbnb se connecte aux logements en ligne. Les vôtres sont encore en préparation ou en brouillon : ouvrez un logement, attendez qu'il indique En ligne, puis revenez.",
-    "goToProperties": "Voir les biens",
+    "goToProperties": "Voir les logements",
     "connectAirbnb": "Connecter Airbnb",
     "empty": "Connectez Airbnb, Booking.com et les autres. Un seul calendrier leur envoie prix et disponibilités, et les réservations reviennent par le même chemin.",
     "events": "Événements récents",
@@ -1277,7 +1284,7 @@
     "syncingConnections": "Actualisation…",
     "mirrored": "Connexions de ce logement",
     "noMirrored": "Rien pour l'instant. Connectez un site dans l'écran ci-dessous, puis actualisez les connexions.",
-    "property": "Hébergement",
+    "property": "Logement",
     "showProperty": "Afficher ce logement",
     "openInChannex": "Ouvrir dans un nouvel onglet",
     "directOauthOnly": "L'autorisation Airbnb directe n'est possible qu'avec vos propres identifiants de partenaire Airbnb.",
@@ -1285,9 +1292,9 @@
     "pulled": "{count, plural, one {# connexion actualisée.} other {# connexions actualisées.}}",
     "importTitle": "Importer les annonces depuis Airbnb",
     "importLoad": "Afficher mes annonces Airbnb",
-    "importHint": "Chaque annonce devient un bien avec ses photos, sa description, sa capacité et les prix de l'année, ou est rattachée à un bien existant. Rien n'est envoyé à Airbnb avant l'activation.",
+    "importHint": "Chaque annonce devient un logement avec ses photos, sa description, sa capacité et les prix de l'année, ou est rattachée à un logement existant. Rien n'est envoyé à Airbnb avant l'activation.",
     "importNone": "Toutes les annonces de ce compte sont déjà dans OTAbridge.",
-    "importNew": "Nouveau bien depuis cette annonce",
+    "importNew": "Nouveau logement depuis cette annonce",
     "importTarget": "Importer dans",
     "importRun": "Importer les annonces ({n})",
     "importDone": "Import terminé. Nouveaux logements : {created} · connexions : {connected}. Les nouveaux logements sont en préparation ; activez chaque connexion quand son logement indique En ligne.",
@@ -1372,7 +1379,8 @@
       "anySiteBody": "Pas de connexion pour lui ? Liez son calendrier : les nuits réservées là-bas se ferment ici, et inversement.",
       "linkCalendar": "Lier un calendrier",
       "calendarLinks": "{n, plural, one {# calendrier lié} other {# calendriers liés}}",
-      "blurbConnected": "Les prix et les nuits libres partent, les réservations arrivent."
+      "blurbConnected": "Les prix et les nuits libres partent, les réservations arrivent.",
+      "checkedNightly": "comparaison avec les canaux chaque nuit"
     },
     "wizard": {
       "channel": "Canal",
@@ -1471,7 +1479,7 @@
     "saveView": "Enregistrer",
     "results": "réservations",
     "guest": "Client",
-    "property": "Bien",
+    "property": "Logement",
     "dates": "Dates",
     "channel": "Canal",
     "anyChannel": "Tous les canaux",
@@ -1816,8 +1824,8 @@
     "new": {
       "crumb": "Nouvelle",
       "where": "1 · Où et quand",
-      "property": "Hébergement",
-      "room": "Chambre / logement",
+      "property": "Logement",
+      "room": "Chambre ou unité",
       "sleeps": "{title} ({n} couchages)",
       "checkIn": "Arrivée",
       "checkOut": "Départ",
@@ -1933,7 +1941,7 @@
       "col": {
         "guest": "Voyageur",
         "stays": "Séjours",
-        "properties": "Hébergements",
+        "properties": "Logements",
         "value": "Valeur cumulée",
         "status": "Maintenant",
         "via": "Réservé via"
@@ -3012,8 +3020,8 @@
     "from": "Du",
     "to": "Au",
     "date": "Date (listes d'arrivées et de départs)",
-    "property": "Hébergement",
-    "allProperties": "Tous les hébergements",
+    "property": "Logement",
+    "allProperties": "Tous les logements",
     "run": "Lancer le rapport",
     "basis": "Base",
     "rows": "lignes",
@@ -3056,7 +3064,7 @@
       },
       "kpi_summary": {
         "name": "Synthèse des chiffres clés",
-        "description": "Occupation, prix moyen par nuit, revenus et plus pour la période, par bien."
+        "description": "Occupation, prix moyen par nuit, revenus et plus pour la période, par logement."
       },
       "pace_pickup": {
         "name": "Réservations à venir et gains récents",
@@ -3112,16 +3120,16 @@
       },
       "review_scores": {
         "name": "Notes des avis",
-        "description": "Notes par hébergement et canal, par mois."
+        "description": "Notes par logement et canal, par mois."
       },
       "message_response": {
         "name": "Délais de réponse aux messages",
-        "description": "Médianes de première réponse par hébergement et canal."
+        "description": "Médianes de première réponse par logement et canal."
       }
     },
     "emptyTitle": "Occupation, prix moyen par nuit et revenus",
     "empty": "Les rapports se remplissent à mesure des réservations. Exportez-les, ou recevez-en un par e-mail selon un calendrier.",
-    "emptyAction": "Voir les biens",
+    "emptyAction": "Voir les logements",
     "prior": "vs {n} j précédents",
     "noPrior": "rien à comparer encore",
     "lastDays": "{n} derniers jours",
@@ -3183,19 +3191,19 @@
     "filter": "Afficher les alertes",
     "states": {
       "open": "Ouvertes",
-      "acknowledged": "Prises en compte",
-      "actioned": "Traitées",
+      "acknowledged": "Vues",
+      "actioned": "Réglées",
       "resolved": "Résolues"
     },
     "empty": "Aucune alerte ouverte. Les problèmes de synchronisation ou de paiement apparaîtront ici.",
     "emptyState": "Rien dans « {state} ».",
-    "acknowledge": "Prendre en compte",
-    "acknowledgeLabel": "Prendre en compte : {title}",
-    "actioned": "Traitée",
-    "actionedLabel": "Marquer comme traité : {title}",
-    "noisy": "bruyante : moins de 20 % traitées",
-    "actionRates": "Fréquence à laquelle chaque alerte a mené à une action (90 derniers jours)",
-    "actionRate": "{type} : {actioned} sur {raised} traitées",
+    "acknowledge": "Marquer comme vue",
+    "acknowledgeLabel": "Marquer comme vue : {title}",
+    "actioned": "Réglée",
+    "actionedLabel": "Réglée : {title}",
+    "noisy": "souvent ignorée : moins de 20 % réglées",
+    "actionRates": "Combien d’alertes de chaque type ont été réglées (90 derniers jours)",
+    "actionRate": "{type} : {actioned} sur {raised} réglées",
     "severity": {
       "info": "Info",
       "warning": "Attention",
@@ -3215,7 +3223,9 @@
       "double_booking": "Double réservation",
       "calendar_unreadable": "Calendrier lié illisible"
     },
-    "actionedOf": "traitées"
+    "actionedOf": "traitées",
+    "go": "Ouvrir",
+    "goTo": "Ouvrir : {title}"
   },
   "book": {
     "title": "Réserver en direct",
@@ -3529,7 +3539,7 @@
     "embedHint": "Une balise script et un élément cible ; le widget s'affiche dans une iframe et se redimensionne seul.",
     "bookingSiteUrl": "Adresse du site de réservation",
     "index": "Site de réservation",
-    "property": "Hébergement",
+    "property": "Logement",
     "state": "État",
     "holdsLive": "Réservations temporaires",
     "directBookings": "Réservations directes (90 jours)",
@@ -3573,7 +3583,7 @@
     "usage": "Utilisation sur la période",
     "peak": "Pic d'unités actives",
     "today": "Unités actives aujourd'hui",
-    "properties": "Hébergements",
+    "properties": "Logements",
     "users": "Utilisateurs",
     "quotaWarning": "Limite du forfait proche : {what}",
     "quotaExceeded": "Limite du forfait dépassée : {what}. Rapports, exports et opérations en masse sont en pause jusqu'à la mise à niveau. La synchronisation, les réservations et les accusés ne sont jamais affectés.",
@@ -3698,7 +3708,7 @@
     "p429": "429 fournisseur (24 h)",
     "providerErrors": "Erreurs fournisseur (24 h)",
     "pluginDead": "Livraisons d'extension mortes",
-    "worst": "Pires propriétés",
+    "worst": "Logements les plus touchés",
     "search": "Rechercher",
     "state": "État",
     "plan": "Forfait",
@@ -3707,7 +3717,7 @@
     "lastActivity": "Dernière activité",
     "incidents": "P1 ouverts",
     "open": "Ouvrir",
-    "propertyId": "Id de propriété",
+    "propertyId": "Id du logement",
     "operations": "Opérations fournisseur récentes",
     "kind": "Type",
     "attempts": "Tentatives",
@@ -3829,7 +3839,7 @@
       "automate": "Automatiser le travail"
     },
     "provider": "Terminez la configuration des connexions aux canaux",
-    "property": "Ajouter votre premier bien",
+    "property": "Ajouter votre premier logement",
     "live": "Logement prêt pour les canaux",
     "channel": "Connecter un canal",
     "rates": "Fixer vos prix sur quelques dates",
@@ -3853,8 +3863,8 @@
     "percent": "Pourcentage du séjour",
     "fixed": "Montant fixe",
     "remainder": "Tout le reste dû",
-    "properties": "Biens",
-    "allProperties": "Tous les biens",
+    "properties": "Logements",
+    "allProperties": "Tous les logements",
     "channels": "Canaux",
     "allChannels": "Tous les canaux",
     "direct": "Réservations directes",
@@ -4087,7 +4097,7 @@
     "kpiNextAuto": "appliqué sans relecture",
     "kpiNextReview": "attend que vous l'appliquiez",
     "kpiNextManual": "pas de récupération programmée",
-    "colPlan": "Plan tarifaire",
+    "colPlan": "Tarif",
     "colFloor": "Minimum",
     "colCeiling": "Maximum",
     "colToday": "Aujourd'hui",
@@ -4097,8 +4107,8 @@
     "derivedFrom": "dérivé {change}",
     "follows": "Suit {plan}",
     "statusOk": "OK",
-    "statusOutside": "Hors des limites de prix",
-    "statusNoRails": "Aucune limite de prix",
+    "statusOutside": "Hors limites",
+    "statusNoRails": "Sans limite",
     "sourceDerived": "Dérivé",
     "sourceDefault": "Par défaut",
     "sourceHand": "À la main",
@@ -4354,7 +4364,9 @@
       "conflicted": "Différentes"
     },
     "never": "jamais",
-    "ago": "il y a {ago}"
+    "ago": "il y a {ago}",
+    "notComparedYet": "Pas encore comparé avec les canaux. Cela se fait chaque nuit, ou maintenant si vous appuyez sur le bouton.",
+    "hoursAgo": "il y a {n} h"
   },
   "signup": {
     "claim": "{days, select, 14 {Quatorze} 30 {Trente} other {{days}}} jours gratuits. Sans carte, sans frais de mise en route.",
@@ -4492,8 +4504,8 @@
     "cancel": "Annuler",
     "undo": "Annuler ce changement",
     "rules": "Vos règles",
-    "paused": "L'automatisation est en pause pour cette propriété : les prix intelligents ne s'appliquent pas tout seuls. Vous pouvez toujours les appliquer à la main.",
-    "importRuns": "Cette propriété reçoit déjà ses prix automatiquement d'un import. Passez l'import en suggestion avant de laisser les prix intelligents agir seuls.",
+    "paused": "L'automatisation est en pause pour ce logement : les prix intelligents ne s'appliquent pas tout seuls. Vous pouvez toujours les appliquer à la main.",
+    "importRuns": "Ce logement reçoit déjà ses prix automatiquement d'un import. Passez l'import en suggestion avant de laisser les prix intelligents agir seuls.",
     "status": {
       "open": "Libre",
       "booked": "Réservée",
@@ -4550,7 +4562,7 @@
       "closed": "Cette nuit est fermée à la vente : son prix ne change pas.",
       "none": "Choisissez une nuit pour voir le calcul de son prix.",
       "skipped": "Non déduit en plus : {list}. Seule la plus forte remise compte.",
-      "refused": "Non appliqué : {reason}. Les limites de cette propriété sont dans l'onglet Import de prix.",
+      "refused": "Non appliqué : {reason}. Les limites de ce logement sont dans son onglet « Prix ».",
       "kept": "Vous avez saisi {price} : les prix intelligents ne touchent pas à cette nuit.",
       "handBack": "Reprendre le prix intelligent"
     },
@@ -4595,7 +4607,7 @@
       "base": "Votre prix de base",
       "stay": "séjour minimum {n, plural, one {# nuit} other {# nuits}}",
       "kept": "{n, plural, one {# nuit garde} other {# nuits gardent}} le prix que vous avez saisi.",
-      "refused": "{n, plural, one {# nuit est retenue} other {# nuits sont retenues}} par les limites de prix de la propriété."
+      "refused": "{n, plural, one {# nuit est retenue} other {# nuits sont retenues}} par les limites de prix du logement."
     },
     "back": {
       "title": "Vos {n} dernières nuits avec ces règles",
@@ -4717,7 +4729,7 @@
       "copied": "{n, plural, =0 {Aucun logement n'a pu prendre ces règles : ils n'ont pas encore de prix.} one {Copié sur # logement.} other {Copié sur # logements.}}"
     },
     "failed": {
-      "rate_import": "Cette propriété reçoit déjà ses prix automatiquement d'un import. Passez-le d'abord en suggestion.",
+      "rate_import": "Ce logement reçoit déjà ses prix automatiquement d'un import. Passez d'abord l'import en suggestion.",
       "already_undone": "Cette mise à jour a déjà été annulée.",
       "forbidden": "Votre rôle ne permet pas de changer les prix.",
       "other": "Cela n'a pas fonctionné. Rien n'a été modifié ; réessayez."
@@ -4758,7 +4770,7 @@
       },
       "emptyTitle": "Ajoutez d'abord un logement",
       "emptyBody": "Les prix intelligents calculent un prix pour chaque nuit libre d'un logement.",
-      "addProperty": "Ajouter une propriété"
+      "addProperty": "Ajouter un logement"
     },
     "tip": "{listing} : {n, plural, one {# prix à revoir} other {# prix à revoir}}",
     "whyLink": "Pourquoi ce prix ?",
@@ -5411,7 +5423,8 @@
       "title": "Vos propres extras",
       "sub": "Petit-déjeuner, transfert, lit bébé : les voyageurs les ajoutent en réservant et sur la page de leur séjour.",
       "add": "En ajouter un",
-      "count": "{n, plural, one {# extra} other {# extras}}"
+      "count": "{n, plural, one {# extra} other {# extras}}",
+      "more": "{n, plural, one {Afficher un logement de plus} other {Afficher # logements de plus}}"
     },
     "messages": {
       "title": "Prévenir les voyageurs",

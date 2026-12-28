@@ -3,6 +3,7 @@ import type { DifferingNight } from "@pms/db";
 import {
   Card,
   Chip,
+  cn,
   PageHeader,
   Stat,
   SubmitButton,
@@ -77,6 +78,10 @@ export default async function SyncHealthPage() {
   const rows = ranges(o.differing);
   const peak = Math.max(1, ...s.perHour);
   const ago = (iso: string) => elapsed(iso, new Date(), locale);
+  const count = (n: number) =>
+    new Intl.NumberFormat(locale === "en" ? "en-GB" : locale, { numberingSystem: "latn" }).format(
+      n,
+    );
 
   const value = (r: DifferingNight, raw: string): string => {
     if (!raw) return "—";
@@ -115,17 +120,17 @@ export default async function SyncHealthPage() {
         />
         <Stat
           label={t("drift")}
-          value={<span className={drift ? "text-warning" : undefined}>{drift}</span>}
+          value={<span className={drift ? "text-warning" : undefined}>{count(drift)}</span>}
           hint={s.lastVerifiedAt ? t("verified", { ago: ago(s.lastVerifiedAt) }) : t("notVerified")}
         />
         <Stat
           label={t("sent")}
-          value={String(s.changesSent24h)}
+          value={count(s.changesSent24h)}
           hint={t("failed", { n: s.failedCells })}
         />
         <Stat
           label={t("received")}
-          value={String(s.bookingsReceived24h)}
+          value={count(s.bookingsReceived24h)}
           hint={s.unackedBookings ? t("unacked", { n: s.unackedBookings }) : t("noneLost")}
         />
         <Stat label={t("kept")} value={String(CHECKED_NIGHTS)} hint={t("rolling")} />
@@ -156,8 +161,11 @@ export default async function SyncHealthPage() {
           >
             <p className="text-sm text-muted">{t("differBody")}</p>
             {rows.length === 0 ? (
-              <p className="mt-3 text-sm font-medium text-success" data-testid="nothing-differs">
-                {t("nothingDiffers")}
+              <p
+                className={cn("mt-3 text-sm font-medium", s.lastVerifiedAt && "text-success")}
+                data-testid="nothing-differs"
+              >
+                {s.lastVerifiedAt ? t("nothingDiffers") : t("notComparedYet")}
               </p>
             ) : (
               <Table className="mt-3" dense data-testid="differing">
@@ -307,8 +315,8 @@ export default async function SyncHealthPage() {
               ))}
             </div>
             <div className="mt-1 flex justify-between text-xs text-muted">
-              <span>−24 h</span>
-              <span>−12 h</span>
+              <span>{t("hoursAgo", { n: 24 })}</span>
+              <span>{t("hoursAgo", { n: 12 })}</span>
               <span>{t("now")}</span>
             </div>
           </Card>

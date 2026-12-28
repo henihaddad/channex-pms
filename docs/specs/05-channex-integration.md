@@ -495,7 +495,8 @@ language, and a runbook entry. "Sync failed" with no explanation is a bug.
   The page leads with the host's questions (design canvas "Sync health"): is everything
   healthy, how many nights differ from a channel and when we last checked, how many changes
   went out and bookings came in during the last 24 hours, and how many nights the nightly
-  check covers (365, rolling). Below sit the nights that differ, grouped into date ranges,
+  check covers (365, rolling). "Every night matches" is said only after a comparison; before the first
+  one the page, and the Channels board with it, says that nothing has been compared yet. Below sit the nights that differ, grouped into date ranges,
   with what we hold, what the channel last accepted, and whether the night was re-sent or
   failed (with the provider's reason). "Verify now" (`ari:force_resync`) queues the same
   reconciliation the nightly job runs (CX-7) for the organization's live properties; the

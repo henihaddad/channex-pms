@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import {
   GUIDE_SECTIONS,
   emptyGuide,
@@ -30,10 +30,15 @@ import { publishGuideAction, saveGuideSectionAction } from "./guide.actions";
 
 const LOCALES = ["en", "fr", "ar", "es", "pt"] as const;
 
-/** "saved just now", "saved 12 min ago". */
-function savedAgo(iso: string, t: (k: "savedNow" | "savedAgo", v?: { ago: string }) => string) {
-  const ago = elapsed(iso);
-  return ago === "0 min" ? t("savedNow") : t("savedAgo", { ago });
+/** "saved just now", "saved 12 mins ago". */
+function savedAgo(
+  iso: string,
+  t: (k: "savedNow" | "savedAgo", v?: { ago: string }) => string,
+  locale: string,
+) {
+  const now = new Date();
+  if (now.getTime() - Date.parse(iso) < 60_000) return t("savedNow");
+  return t("savedAgo", { ago: elapsed(iso, now, locale) });
 }
 
 const loadGuide = withPermission<
@@ -101,6 +106,7 @@ export default async function GuidePage({
   if (!d) notFound();
   const t = await getTranslations("guides");
   const tp = await getTranslations("properties");
+  const reader = await getLocale();
   const g = d.guide;
   const byKind = new Map(g.sections.map((s) => [s.kind, s]));
   const done = guideCompleteness(g);
@@ -265,7 +271,7 @@ export default async function GuidePage({
                 <span className="flex-1" />
                 <span className="text-xs text-muted">
                   {g.published ? t("published") : t("draft")}
-                  {g.updatedAt ? ` · ${savedAgo(g.updatedAt, t)}` : ""}
+                  {g.updatedAt ? ` · ${savedAgo(g.updatedAt, t, reader)}` : ""}
                 </span>
               </div>
             </form>

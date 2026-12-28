@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { noisyTypes, type AlertType } from "@pms/core";
-import { Card, EmptyState, PageHeader, SubmitButton, cn } from "@/components/ui";
+import { Card, Chip, EmptyState, LinkButton, PageHeader, SubmitButton, cn } from "@/components/ui";
 import { alertText } from "@/components/alert-text";
 import { guard } from "@/server/guard";
 import { day } from "@/lib/format";
@@ -72,31 +72,39 @@ export default async function AlertsPage({
               data-type={a.type}
               data-state={a.state}
             >
-              <div>
-                <p>
-                  <span
-                    className={`me-1 rounded px-1 text-xs ${a.severity === "critical" ? "bg-danger-soft text-danger" : a.severity === "warning" ? "bg-warning-soft text-warning-soft-foreground" : "bg-background"}`}
+              <div className="min-w-0 flex-1 basis-72">
+                <p className="font-semibold">
+                  <Chip
+                    size="sm"
+                    className="me-2 align-[1px]"
+                    color={
+                      a.severity === "critical"
+                        ? "danger"
+                        : a.severity === "warning"
+                          ? "warning"
+                          : "default"
+                    }
                   >
                     {severity(a.severity)}
-                  </span>
-                  <Link className="underline" href={a.link}>
+                  </Chip>
+                  <Link className="hover:underline" href={a.link}>
                     {a.title}
                   </Link>
-                  <span className="ms-2 text-xs text-muted">
-                    {raised(a.raisedOn)} · {type(a.type)}
-                    {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
-                  </span>
                 </p>
-                <p className="text-xs text-muted">{a.detail}</p>
+                <p className="mt-0.5 text-muted">{a.detail}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {raised(a.raisedOn)}
+                  {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
+                </p>
               </div>
               {a.state === "open" || a.state === "acknowledged" ? (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {a.state === "open" ? (
                     <form action={alertStateAction}>
                       <input type="hidden" name="id" value={a.id} />
                       <input type="hidden" name="state" value="acknowledged" />
                       <SubmitButton
-                        variant="secondary"
+                        variant="ghost"
                         testId="ack-alert"
                         size="sm"
                         aria-label={t("acknowledgeLabel", { title: a.title })}
@@ -109,6 +117,7 @@ export default async function AlertsPage({
                     <input type="hidden" name="id" value={a.id} />
                     <input type="hidden" name="state" value="actioned" />
                     <SubmitButton
+                      variant="secondary"
                       testId="action-alert"
                       size="sm"
                       aria-label={t("actionedLabel", { title: a.title })}
@@ -116,6 +125,14 @@ export default async function AlertsPage({
                       {t("actioned")}
                     </SubmitButton>
                   </form>
+                  <LinkButton
+                    href={a.link}
+                    size="sm"
+                    variant="primary"
+                    aria-label={t("goTo", { title: a.title })}
+                  >
+                    {t("go")}
+                  </LinkButton>
                 </div>
               ) : null}
             </div>

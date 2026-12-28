@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   Chip,
+  DataTable,
   Field,
   Input,
   LinkButton,
@@ -14,13 +15,8 @@ import {
   Select,
   Stat,
   SubmitButton,
-  TBody,
-  THead,
-  Table,
-  Td,
-  Th,
-  Tr,
 } from "@/components/ui";
+import { Dots } from "@/components/dots";
 import { guard } from "@/server/guard";
 import { channelLabel, day, elapsed, money, percent } from "@/lib/format";
 import { countryOptions } from "@/lib/iso";
@@ -368,6 +364,17 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 label={t("content.photos")}
                 chip={<Chip>{o.extras.photos.length}</Chip>}
               />
+              {o.smart ? (
+                <StatusRow
+                  href={`/calendar/smart-pricing/${o.smart.ratePlanId}`}
+                  label={t("detail.smartPricing")}
+                  chip={
+                    <Chip color={o.smart.mode === "off" ? "default" : "success"}>
+                      {t(`detail.smart.${o.smart.mode}`)}
+                    </Chip>
+                  }
+                />
+              ) : null}
               <StatusRow
                 href={`/properties/${d.property.id}/pricing`}
                 label={t("pricingImport")}
@@ -735,37 +742,38 @@ function RoomsAndPlans({
     );
     if (plans.length === 0)
       return [
-        <Tr key={rt.id}>
-          <Td>{roomCell}</Td>
-          <Td>{unitsCell}</Td>
-          <Td className="text-muted" colSpan={4}>
+        [
+          roomCell,
+          unitsCell,
+          <span key="none" className="text-muted">
             {t("detail.noPlans")}
-          </Td>
-        </Tr>,
+          </span>,
+          null,
+          null,
+          null,
+        ],
       ];
-    return plans.map((rp, i) => (
-      <Tr key={rp.id}>
-        <Td>{i === 0 ? roomCell : null}</Td>
-        <Td>{i === 0 ? unitsCell : null}</Td>
-        <Td>
-          {rp.title}
-          {rp.derivedOption ? (
-            <span className="block text-xs text-muted">
-              {derivedLabel(rp.derivedOption, rp.currency, t, locale)}
-            </span>
-          ) : null}
-        </Td>
-        <Td className="tabular-nums">{money(rp.rateMinor, rp.currency, locale)}</Td>
-        <Td className="tabular-nums">{rp.minStay ?? "—"}</Td>
-        <Td>
-          {rp.channels.length ? (
-            rp.channels.map(channelName).join(" · ")
-          ) : (
-            <span className="text-muted">—</span>
-          )}
-        </Td>
-      </Tr>
-    ));
+    return plans.map((rp, i) => [
+      i === 0 ? roomCell : null,
+      i === 0 ? unitsCell : null,
+      <div key="plan">
+        {rp.title}
+        {rp.derivedOption ? (
+          <span className="block text-xs text-muted">
+            {derivedLabel(rp.derivedOption, rp.currency, t, locale)}
+          </span>
+        ) : null}
+      </div>,
+      money(rp.rateMinor, rp.currency, locale),
+      rp.minStay ?? "—",
+      rp.channels.length ? (
+        <Dots key="channels" parts={rp.channels.map(channelName)} />
+      ) : (
+        <span key="channels" className="text-muted">
+          —
+        </span>
+      ),
+    ]);
   });
   return (
     <Card
@@ -779,19 +787,19 @@ function RoomsAndPlans({
         </LinkButton>
       }
     >
-      <Table data-testid="rate-plans">
-        <THead>
-          <Tr className="hover:bg-transparent">
-            <Th>{t("cols.roomType")}</Th>
-            <Th>{t("cols.units")}</Th>
-            <Th>{t("cols.ratePlan")}</Th>
-            <Th>{t("cols.rateTonight")}</Th>
-            <Th>{t("cols.minStay")}</Th>
-            <Th>{t("cols.channels")}</Th>
-          </Tr>
-        </THead>
-        <TBody>{rows}</TBody>
-      </Table>
+      <DataTable
+        stack
+        testId="rate-plans"
+        columns={[
+          t("cols.roomType"),
+          t("cols.units"),
+          t("cols.ratePlan"),
+          { label: t("cols.rateTonight"), className: "tabular-nums" },
+          { label: t("cols.minStay"), className: "tabular-nums" },
+          t("cols.channels"),
+        ]}
+        rows={rows}
+      />
       <details id="add-plan" className="mt-4 rounded-xl border border-border p-4">
         <summary className="cursor-pointer text-sm font-medium">{t("derivedTitle")}</summary>
         <p className="mt-1 text-xs text-muted">{t("derivedHint")}</p>

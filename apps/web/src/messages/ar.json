@@ -269,8 +269,8 @@
     },
     "allProperties": "كل العقارات",
     "filter": "تصفية",
-    "freshness": "التجميع بتاريخ {at}",
-    "noRollup": "لا تجميع بعد",
+    "freshness": "أرقام منذ {ago}",
+    "noRollup": "لا أرقام بعد",
     "refresh": "تحديث الآن",
     "arrivals": "الوصول",
     "departures": "المغادرة",
@@ -314,7 +314,7 @@
     "allMetrics": "كل المؤشرات",
     "moreAlerts": "{n} إضافية",
     "inSync": "كل القنوات متزامنة",
-    "syncIssues": "{n} ليالٍ تحتاج مراجعة",
+    "syncIssues": "{n, plural, one {ليلة واحدة تحتاج مراجعة} two {ليلتان تحتاجان مراجعة} few {# ليالٍ تحتاج مراجعة} many {# ليلة تحتاج مراجعة} other {# ليلة تحتاج مراجعة}}",
     "revenueToday": "إيراد اليوم",
     "unitsTonight": "{sold} من {total} وحدات",
     "arrivingToday": "الوصول اليوم",
@@ -697,7 +697,7 @@
     "noChannelsShort": "لا قناة",
     "removalDate": "يزيل Channex هذا العقار في",
     "guestGuide": "دليل الضيف",
-    "pricingImport": "أدوات التسعير",
+    "pricingImport": "استيراد الأسعار",
     "addProperty": "إضافة عقار",
     "importAirbnb": "استيراد من Airbnb",
     "filterLabel": "تصفية العقارات",
@@ -781,7 +781,8 @@
       "pricing": "التسعير",
       "photos": "الصور",
       "rules": "القواعد والسياسات",
-      "settings": "الإعدادات"
+      "settings": "الإعدادات",
+      "bookingSite": "موقع الحجز"
     },
     "detail": {
       "viewBookingPage": "عرض موقع الحجز",
@@ -846,7 +847,7 @@
       "channexAgo": "تم التحقق قبل {ago}",
       "inStep": "القنوات محدّثة",
       "syncOk": "محدّث",
-      "nightsBooked": "{sold} من {available} ليلة محجوزة",
+      "nightsBooked": "{sold} من {available, plural, one {ليلة واحدة} two {ليلتين} few {# ليالٍ} many {# ليلة} other {# ليلة}} محجوزة",
       "adr30": "متوسط سعر الليلة (30 يومًا)",
       "baseRate": "السعر الأساسي {rate}",
       "nextArrival": "الوصول التالي",
@@ -858,7 +859,13 @@
       "channexNow": "تم التحقق للتو",
       "setupStopped": "توقف الإعداد (المحاولة {n}):",
       "bulkCells": "{count, plural, zero {لم تتغير أي ليلة} one {تغيرت ليلة واحدة} two {تغيرت ليلتان} few {تغيرت # ليالٍ} many {تغيرت # ليلة} other {تغيرت # ليلة}}",
-      "noCountry": "اختر دولة"
+      "noCountry": "اختر دولة",
+      "smartPricing": "التسعير الذكي",
+      "smart": {
+        "off": "متوقف",
+        "suggest": "يقترح",
+        "automatic": "تلقائي"
+      }
     },
     "airbnbImport": {
       "title": "استيراد من Airbnb",
@@ -929,10 +936,10 @@
         "later": "عند التفعيل"
       },
       "listed": "{count} مدرجة",
-      "nights": "{count} ليالٍ",
+      "nights": "{count, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
       "weekends": "{price} في عطلة الأسبوع",
-      "pricedNights": "{count} ليلة مسعّرة",
-      "blocked": "{count} ليالٍ محجوبة",
+      "pricedNights": "{count, plural, one {ليلة مسعّرة} two {ليلتان مسعّرتان} few {# ليالٍ مسعّرة} many {# ليلة مسعّرة} other {# ليلة مسعّرة}}",
+      "blocked": "{count, plural, one {ليلة محجوبة} two {ليلتان محجوبتان} few {# ليالٍ محجوبة} many {# ليلة محجوبة} other {# ليلة محجوبة}}",
       "onActivation": "تُستورد عند التفعيل",
       "submit": "استورد هذا بالضبط",
       "download": "تنزيل هذا الجدول",
@@ -1372,7 +1379,8 @@
       "anySiteBody": "لا يوجد اتصال له؟ اربط تقويمه: الليالي المحجوزة هناك تُغلق هنا، والعكس كذلك.",
       "linkCalendar": "ربط تقويم",
       "calendarLinks": "{n, plural, zero {لا تقاويم مرتبطة} one {تقويم مرتبط واحد} two {تقويمان مرتبطان} few {# تقاويم مرتبطة} many {# تقويمًا مرتبطًا} other {# تقويم مرتبط}}",
-      "blurbConnected": "تُرسل الأسعار والليالي المتاحة، وتصل الحجوزات هنا."
+      "blurbConnected": "تُرسل الأسعار والليالي المتاحة، وتصل الحجوزات هنا.",
+      "checkedNightly": "تتم المقارنة مع القنوات كل ليلة"
     },
     "wizard": {
       "channel": "القناة",
@@ -1438,7 +1446,7 @@
       "colOurs": "غرفتك وخطة السعر",
       "colTheirs": "الغرفة والسعر على القناة",
       "colSuggestion": "مقترح",
-      "guests": "{n} ضيوف",
+      "guests": "{n, plural, one {ضيف واحد} two {ضيفان} few {# ضيوف} many {# ضيفًا} other {# ضيف}}",
       "derived": "مشتقة",
       "notMatched": "غير مطابَقة",
       "match": "تطابق {pct}%",
@@ -1608,11 +1616,11 @@
     "phase": {
       "arrivesToday": "يصل اليوم",
       "arrivesTomorrow": "يصل غدًا",
-      "arrivesIn": "يصل بعد {days} أيام",
+      "arrivesIn": "يصل بعد {days, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}",
       "inHouse": "مقيم الآن",
       "departsToday": "يغادر اليوم",
       "leftYesterday": "غادر أمس",
-      "leftAgo": "غادر منذ {days} أيام"
+      "leftAgo": "غادر منذ {days, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}"
     },
     "party": {
       "adults": "{n, plural, one {بالغ واحد} two {بالغان} few {# بالغين} other {# بالغ}}",
@@ -3183,19 +3191,19 @@
     "filter": "عرض التنبيهات",
     "states": {
       "open": "مفتوحة",
-      "acknowledged": "مُطّلع عليها",
-      "actioned": "مُعالجة",
+      "acknowledged": "تمت رؤيتها",
+      "actioned": "تمت معالجتها",
       "resolved": "محلولة"
     },
     "empty": "لا تنبيهات مفتوحة. سننبّهك هنا إلى مشكلات المزامنة أو الدفع.",
     "emptyState": "لا شيء ضمن «{state}».",
-    "acknowledge": "اطّلاع",
-    "acknowledgeLabel": "إقرار: {title}",
-    "actioned": "مُعالج",
-    "actionedLabel": "تعليم كمعالَج: {title}",
-    "noisy": "مزعج: أقل من 20% مُعالج",
-    "actionRates": "كم مرة أدى كل تنبيه إلى إجراء (آخر 90 يومًا)",
-    "actionRate": "{type}: عولج {actioned} من {raised}",
+    "acknowledge": "تمت رؤيته",
+    "acknowledgeLabel": "تمت رؤيته: {title}",
+    "actioned": "تمت معالجته",
+    "actionedLabel": "تمت معالجته: {title}",
+    "noisy": "كثيرًا ما يُهمل: أقل من 20% تمت معالجتها",
+    "actionRates": "كم مرة تمت معالجة كل نوع من التنبيهات (آخر 90 يومًا)",
+    "actionRate": "{type}: تمت معالجة {actioned} من {raised}",
     "severity": {
       "info": "معلومة",
       "warning": "تحذير",
@@ -3215,7 +3223,9 @@
       "double_booking": "حجز مزدوج",
       "calendar_unreadable": "تعذّرت قراءة تقويم مرتبط"
     },
-    "actionedOf": "مُعالج"
+    "actionedOf": "مُعالج",
+    "go": "فتح",
+    "goTo": "فتح: {title}"
   },
   "book": {
     "title": "احجز مباشرة",
@@ -3802,9 +3812,9 @@
     "propertiesN": "{n, plural, other {# عقار}}",
     "channelsN": "{n, plural, other {# قناة متصلة}}",
     "today": "اليوم",
-    "dAgo": "قبل {n} يوم",
-    "minAgo": "قبل {n} دقيقة",
-    "hAgo": "قبل {n} ساعة",
+    "dAgo": "قبل {n, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}",
+    "minAgo": "قبل {n, plural, one {دقيقة واحدة} two {دقيقتين} few {# دقائق} many {# دقيقة} other {# دقيقة}}",
+    "hAgo": "قبل {n, plural, one {ساعة واحدة} two {ساعتين} few {# ساعات} many {# ساعة} other {# ساعة}}",
     "yesterday": "أمس",
     "trialDay": "تجربة · اليوم {n}",
     "trialExpired": "تجربة · منتهية",
@@ -4078,7 +4088,7 @@
     "kpiSourceScheduled": "يُجلب كل ليلة في {at} بتوقيت العقار",
     "kpiSourceManual": "ارفع ملفًا متى شئت",
     "kpiLast": "آخر استيراد",
-    "kpiLastHint": "تغيّرت {n} ليالٍ",
+    "kpiLastHint": "تغيّرت {n, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
     "kpiLastChecked": "فُحص قبل {when}، لم يُطبَّق شيء",
     "kpiNever": "لم يُستورد شيء بعد",
     "kpiByHand": "ليالٍ حددتها يدويًا",
@@ -4354,7 +4364,9 @@
       "conflicted": "مختلفة"
     },
     "never": "أبدًا",
-    "ago": "منذ {ago}"
+    "ago": "منذ {ago}",
+    "notComparedYet": "لم تتم المقارنة مع القنوات بعد. تحدث كل ليلة، أو الآن إذا ضغطت الزر.",
+    "hoursAgo": "قبل {n} س"
   },
   "signup": {
     "claim": "{days} يومًا مجانًا. بلا بطاقة ولا رسوم إعداد.",
@@ -4529,7 +4541,7 @@
       "summary": "{n, plural, one {الليلة المتاحة القادمة} two {الليلتان المتاحتان القادمتان} few {# ليالٍ متاحة قادمة} many {# ليلة متاحة قادمة} other {# ليلة متاحة قادمة}}: المتوسط الآن {now}، ومع هذه القواعد {smart} ({change}).",
       "noPrices": "لا توجد أسعار في التقويم بعد.",
       "range": "الليالي المعروضة",
-      "nights": "{n} ليلة",
+      "nights": "{n, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
       "min": "الحد الأدنى",
       "max": "الحد الأعلى",
       "notForSale": "محظورة أو مغلقة",
@@ -4550,7 +4562,7 @@
       "closed": "هذه الليلة مغلقة للبيع، فيبقى سعرها كما هو.",
       "none": "اختر ليلة لترى كيف يُحسب سعرها.",
       "skipped": "لم يُخصم أيضًا: {list}. يُحتسب أكبر خصم فقط.",
-      "refused": "لم يُطبق: {reason}. حدود هذا العقار في تبويب استيراد الأسعار.",
+      "refused": "لم يُطبق: {reason}. حدود هذا العقار في تبويب «التسعير» الخاص به.",
       "kept": "حددت {price} بنفسك، لذلك لا يغيّر التسعير الذكي هذه الليلة.",
       "handBack": "استخدم السعر الذكي من جديد"
     },
@@ -5411,7 +5423,8 @@
       "title": "إضافاتك الخاصة",
       "sub": "فطور أو توصيل أو سرير أطفال: يضيفها الضيوف عند الحجز وعلى صفحة إقامتهم.",
       "add": "أضف واحدة",
-      "count": "{n, plural, one {إضافة واحدة} two {إضافتان} few {# إضافات} other {# إضافة}}"
+      "count": "{n, plural, one {إضافة واحدة} two {إضافتان} few {# إضافات} other {# إضافة}}",
+      "more": "{n, plural, one {عرض وحدة أخرى} two {عرض وحدتين أخريين} few {عرض # وحدات أخرى} many {عرض # وحدة أخرى} other {عرض # وحدة أخرى}}"
     },
     "messages": {
       "title": "أخبر الضيوف بذلك",
@@ -5765,7 +5778,7 @@
       "day": "{day}، {time}"
     },
     "kpi": {
-      "arrivals": "الوصول خلال {days} أيام",
+      "arrivals": "الوصول خلال {days, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}",
       "today": "{n} اليوم",
       "noneToday": "لا أحد اليوم",
       "done": "سجّلوا وصولهم",

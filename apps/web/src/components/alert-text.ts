@@ -1,5 +1,5 @@
 import type { AlertFacts } from "@pms/core";
-import { dayMonth, money, percent } from "../lib/format";
+import { dayInWords, dayMonth, money, percent } from "../lib/format";
 
 type Say = ((key: string, values?: Record<string, string | number>) => string) & {
   has: (key: string) => boolean;
@@ -28,12 +28,12 @@ export function alertText(
   for (const [key, v] of Object.entries(f)) if (typeof v === "number") values[key] = v;
   for (const key of ["home", "channel", "site", "provider"]) if (f[key]) values[key] = name(f[key]);
   for (const key of ["from", "to"])
-    if (typeof f[key] === "string") values[key] = dayMonth(f[key], locale);
+    if (typeof f[key] === "string") values[key] = dayInWords(f[key], locale);
   if (a.type === "low_occupancy") {
     values.share = percent(Number(f.percent), { ratio: false, locale });
     values.n = nights.length;
     values.night = nights[0] ? dayMonth(nights[0], locale) : "";
-    values.nights = new Intl.ListFormat(locale).format(nights.map((n) => dayMonth(n, locale)));
+    values.nights = new Intl.ListFormat(locale).format(nights.map((n) => dayInWords(n, locale)));
   }
   if (a.type === "cancellation_spike")
     for (const key of ["now", "before"])
