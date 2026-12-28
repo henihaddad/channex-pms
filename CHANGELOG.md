@@ -358,6 +358,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The installation starts again** (persona: whoever runs OTAbridge themselves, spec 02, 04 §4.8 and
+  12 §12.4). `docker compose up` and `pnpm infra:up` pulled MinIO, which is no longer published where
+  they looked, and stopped there. Nothing ever stored a file in it, so it is gone. Compose says which
+  key is missing instead of starting an app that answers every page with an error, `/api/health` is
+  only well when the app is set up and its database answers, and a checkout that somebody has worked in
+  can be built as an image too.
 - **A guest who changes a stay after the owner's statement went out is news, not an alarm** (persona:
   finance). The daily check of owner statements against the revenue report raised a critical alert
   for every difference, also for the ordinary one that the next statement puts right by itself. That

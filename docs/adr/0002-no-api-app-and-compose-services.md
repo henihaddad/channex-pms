@@ -2,6 +2,9 @@
 
 **Status:** accepted (2026-09-02)
 
+**Update 2026-12-28:** `minio` left the bundle. Nothing in the code uses object storage, and its image
+can no longer be pulled from Docker Hub without an account, which stopped the whole install.
+
 ## Context
 
 Spec 05 §5.11 mentions `apps/api` shipping the certification suite and spec 04 §4.8 lists an `api` container,

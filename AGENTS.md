@@ -36,7 +36,8 @@ docs/specs/      the specification
 
 ## Working here
 
-- `pnpm install`, `pnpm infra:up` (Postgres, Redis, MinIO), `pnpm dev`.
+- `pnpm install`, `cp .env.example .env`, `pnpm infra:up` (Postgres, Redis), `pnpm db:migrate`,
+  `pnpm dev`; `pnpm sample` shows the product with a portfolio in it and needs none of these.
 - Before pushing: `pnpm check` (lint, typecheck, test, build) and `pnpm format:check`.
 - Tests: Vitest with fast-check property tests for anything touching dates, money or ARI diffs.
 - Conventional Commits. Every behaviour change updates the spec in the same PR, plus CHANGELOG.

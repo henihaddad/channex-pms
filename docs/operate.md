@@ -4,7 +4,8 @@ What to watch, what runs when, and where to look when something is off.
 
 ## Health
 
-- `GET /api/health` on the web service; the worker logs a `heartbeat` every minute.
+- `GET /api/health` on the web service: 200 when it is set up and its database answers, 503 when
+  nobody could work with it (the log says why). The worker logs a `heartbeat` every minute.
 - **Sync Health** (console) per organization; the **operator console** (`/ops`, hosted mode or
   any operator account) for the fleet: queue depths, dead letters, webhook lag, unacked
   bookings, pending ARI cells, provider 429s, worst properties.

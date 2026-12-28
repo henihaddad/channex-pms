@@ -1,5 +1,14 @@
 # Self-hosting (spec 04 §4.8, spec 12 §12.4). One command: docker compose -f compose.selfhost.yml up -d
-# Set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY and PUBLIC_URL in .env before the first start.
+# docs/install.md says what goes into .env before the first start.
+x-app: &app
+  PMS_ENV: production
+  DATABASE_URL: postgres://pms:pms@postgres:5432/pms
+  REDIS_URL: redis://redis:6379
+  NEXT_PUBLIC_APP_URL: "${PUBLIC_URL:-https://localhost}"
+  # without one of these every page would be an error, so Compose doesn't start and says which
+  PMS_MASTER_KEY: "${PMS_MASTER_KEY:?set it in .env (openssl rand -hex 32)}"
+  PMS_SESSION_KEY: "${PMS_SESSION_KEY:?set it in .env (openssl rand -hex 32)}"
+  CHANNEX_API_KEY: "${CHANNEX_API_KEY:?set it in .env (a key of Channex staging is enough to begin with)}"
 services:
   postgres:
     image: postgres:16
@@ -11,11 +20,6 @@ services:
     image: redis:7
     command: ["redis-server", "--appendonly", "yes"]
     volumes: ["redisdata:/data"]
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment: { MINIO_ROOT_USER: pms, MINIO_ROOT_PASSWORD: pms-minio-secret }
-    volumes: ["miniodata:/data"]
   migrate:
     build: { context: ., dockerfile: docker/Dockerfile, target: migrate }
     environment: { DATABASE_URL: postgres://pms:pms@postgres:5432/pms }
@@ -24,11 +28,7 @@ services:
   web:
     build: { context: ., dockerfile: docker/Dockerfile, target: web }
     env_file: .env
-    environment:
-      PMS_ENV: production
-      DATABASE_URL: postgres://pms:pms@postgres:5432/pms
-      REDIS_URL: redis://redis:6379
-      NEXT_PUBLIC_APP_URL: "${PUBLIC_URL:-http://localhost}"
+    environment: *app
     depends_on:
       {
         migrate: { condition: service_completed_successfully },
@@ -38,11 +38,7 @@ services:
   worker:
     build: { context: ., dockerfile: docker/Dockerfile, target: worker }
     env_file: .env
-    environment:
-      PMS_ENV: production
-      DATABASE_URL: postgres://pms:pms@postgres:5432/pms
-      REDIS_URL: redis://redis:6379
-      NEXT_PUBLIC_APP_URL: "${PUBLIC_URL:-http://localhost}"
+    environment: *app
     depends_on:
       {
         migrate: { condition: service_completed_successfully },
@@ -56,4 +52,4 @@ services:
     environment: { PUBLIC_HOST: "${PUBLIC_HOST:-localhost}" }
     depends_on: [web]
     restart: unless-stopped
-volumes: { pgdata: {}, redisdata: {}, miniodata: {}, caddydata: {} }
+volumes: { pgdata: {}, redisdata: {}, caddydata: {} }

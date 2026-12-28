@@ -1,0 +1,18 @@
+# The image installs and builds for itself. A checkout somebody worked in would bring along its own
+# modules (which stop `pnpm install`), its builds, its secrets and its backups.
+.git
+**/node_modules
+**/.pnpm-store
+**/.next
+**/.turbo
+**/.vinext
+**/.wrangler
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+**/.dev.vars*
+backups

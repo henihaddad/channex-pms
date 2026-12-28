@@ -104,26 +104,27 @@ git clone https://github.com/henihaddad/channex-pms.git
 cd channex-pms
 pnpm install
 cp .env.example .env
-pnpm infra:up          # Postgres 16, Redis 7, MinIO
+pnpm infra:up          # Postgres 16, Redis 7
+pnpm db:migrate        # creates the tables
 pnpm dev               # apps/web on :3000, apps/worker
 pnpm check             # lint, typecheck, test, build
 ```
 
 Self-hosting is one command with Docker Compose (`compose.selfhost.yml`: web, worker, one-shot
-migrate, Postgres, Redis, MinIO, Caddy); [docs/install.md](./docs/install.md) has the full path:
+migrate, Postgres, Redis, Caddy); [docs/install.md](./docs/install.md) has the full path:
+
+```sh
+# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY, PUBLIC_URL and PUBLIC_HOST in .env first
+docker compose -f compose.selfhost.yml up -d
+```
+
+The target is under sixty minutes from there to the first OTA booking on screen.
 
 The hosted service runs the same code with the web app on Vercel next to its Neon Postgres and
 the job worker on Cloudflare (Queues and a Cron Trigger); see
 [ADR-0009](docs/adr/0009-web-app-on-vercel-next-to-the-database.md),
 [ADR-0008](docs/adr/0008-cloudflare-deployment-target.md) and the hosting sections of
 [docs/install.md](docs/install.md).
-
-```sh
-# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY and PUBLIC_URL in .env first
-docker compose up
-```
-
-The target is under sixty minutes from `docker compose up` to the first OTA booking on screen.
 
 ## Self-hosted and hosted, with a parity guarantee
 

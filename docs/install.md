@@ -58,6 +58,11 @@ cp .env.example .env
 docker compose -f compose.selfhost.yml up -d
 ```
 
+Compose doesn't start while one of the three keys is missing, and says which. On your own computer
+leave `PUBLIC_URL` and `PUBLIC_HOST` out and open `https://localhost`; the browser warns once, because
+nobody has signed that certificate. To look around with invented data and no account anywhere, use
+[the sample portfolio](#try-it-with-a-sample-portfolio) instead.
+
 The `migrate` service runs every migration once and exits; `web` and `worker` start when it
 has finished; Caddy obtains a certificate for `PUBLIC_HOST`. Open `https://pms.example/signup`,
 create the organization, add a property, connect a channel. The onboarding checklist on the
@@ -171,13 +176,44 @@ docker compose -f compose.selfhost.yml exec web pnpm --filter @pms/db operator:g
 
 ## Backups
 
-`scripts/backup.sh` writes a `pg_dump` custom-format archive to `backups/`; `scripts/restore.sh`
-restores one into an empty database. Run the backup nightly from cron and keep 35 days
-(spec 13 §13.4). Object storage (MinIO) holds attachments and exports: back up its volume
-alongside. The restore drill runs in CI on every push (`.github/workflows/drills.yml`) so the
-procedure is known to work with the current schema.
+`scripts/backup.sh` writes the database to `backups/` (a `pg_dump` archive) and lets go of archives
+older than 35 days (spec 13 §13.4). Everything is in it: photos, receipts and sent statements are kept
+in the database too. Have cron run it every night, and copy the archives to another machine:
+
+```
+15 3 * * *  cd /srv/channex-pms && scripts/backup.sh
+```
+
+`PMS_MASTER_KEY` is not in the archive and has to be kept apart from it. Without that key the guests'
+details in an archive stay sealed, for you too.
+
+To go back to a backup:
+
+```sh
+docker compose -f compose.selfhost.yml stop web worker
+# the database as it is now stays there under another name until you are sure
+docker compose -f compose.selfhost.yml exec postgres psql -U pms postgres \
+  -c 'alter database pms rename to pms_damaged' -c 'create database pms'
+scripts/restore.sh backups/pms-….dump
+docker compose -f compose.selfhost.yml up -d
+```
+
+On a new server, take the old `.env` along and start the database alone
+(`docker compose -f compose.selfhost.yml up -d --wait postgres`), then run `scripts/restore.sh` and
+start the rest. A restore is all or nothing: an archive that is damaged leaves the database empty. The
+same scripts work with a Postgres of your own when `DATABASE_URL` is set and its client tools are
+installed.
+
+CI rehearses both on every push to `main` (`.github/workflows/drills.yml`), and signs in to what was
+restored.
 
 ## Upgrades
 
-Releases are tagged. `docs/runbooks/upgrade-and-rollback.md` is the procedure; every release
-notes its migration duration in the CHANGELOG.
+Releases are tagged, and every release notes its migration duration in the CHANGELOG. Make a backup, then:
+
+```sh
+git fetch --tags && git checkout vX.Y
+docker compose -f compose.selfhost.yml up -d --build
+```
+
+`docs/runbooks/upgrade-and-rollback.md` has the way back.
