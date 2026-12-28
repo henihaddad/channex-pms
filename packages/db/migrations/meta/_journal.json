@@ -379,6 +379,13 @@
       "when": 1798472707693,
       "tag": "0053_your_account",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798487457100,
+      "tag": "0054_fresh_figures",
+      "breakpoints": true
     }
   ]
 }

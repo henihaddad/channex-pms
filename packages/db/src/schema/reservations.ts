@@ -101,6 +101,8 @@ export const booking = pgTable(
   (t) => [
     index("booking_property_arrival_idx").on(t.propertyId, t.arrivalDate),
     index("booking_mapping_idx").on(t.orgId, t.mappingState),
+    index("booking_updated_idx").on(t.updatedAt),
+    index("booking_guest_idx").on(t.guestId),
   ],
 );
 

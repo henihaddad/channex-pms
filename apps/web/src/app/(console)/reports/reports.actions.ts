@@ -9,7 +9,7 @@ import {
   REPORT_CATALOGUE,
   reportRights,
   reportsOverview,
-  rollup,
+  restate,
   runReport,
   type DashboardKpis,
   type ReportDefinition,
@@ -106,25 +106,13 @@ export const loadReportsOverview = withPermission<
   dictionary: KPI_DICTIONARY as Record<KpiKey, KpiDefinition>,
 }));
 
-/** "Refresh now": the rollup for the last 45 days and the horizon, on demand (the nightly job does the same). */
+/** "Refresh now": what the nightly job does, on demand. */
 export const refreshRollupsAction = withPermission<[FormData], void>(
   "report:read",
   { scope: "organization" },
   async (ctx) => {
-    const t = (await portfolioToday(ctx)).toString();
-    await rollup(
-      {
-        db: (await container()).db.db,
-        clock: (await container()).clock,
-        crypto: (await container()).crypto,
-        log: ctx.log,
-        mailer: (await container()).mailer,
-      },
-      ctx.orgId,
-      shift(t, -45),
-      shift(t, 400),
-      (fn) => fn(ctx.tx),
-    );
+    const c = await container();
+    await restate({ db: c.db.db, clock: c.clock }, ctx.orgId, {}, (fn) => fn(ctx.tx));
     revalidatePath("/", "layout");
   },
 );

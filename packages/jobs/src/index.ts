@@ -157,6 +157,8 @@ export {
   type ReportDefinition,
   type ReportResult,
   type ReportFilters,
+  freshRollups,
+  restate,
 } from "./analytics.js";
 export {
   enableDirectChannel,

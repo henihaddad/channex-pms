@@ -52,7 +52,10 @@ export const unitBlock = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     cancelledAt: ts("cancelled_at"),
   },
-  (t) => [index("unit_block_property_dates_idx").on(t.propertyId, t.dateFrom, t.dateTo)],
+  (t) => [
+    index("unit_block_property_dates_idx").on(t.propertyId, t.dateFrom, t.dateTo),
+    index("unit_block_room_type_idx").on(t.roomTypeId),
+  ],
 );
 
 export const crew = pgTable("crew", {
@@ -263,7 +266,7 @@ export const folio = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     closedAt: ts("closed_at"),
   },
-  (t) => [index("folio_booking_idx").on(t.bookingId)],
+  (t) => [index("folio_booking_idx").on(t.bookingId), index("folio_property_idx").on(t.propertyId)],
 );
 
 export const folioLine = pgTable(
@@ -288,6 +291,8 @@ export const folioLine = pgTable(
   },
   (t) => [
     index("folio_line_folio_idx").on(t.folioId),
+    // lines are only ever added, so the newest ones lie together
+    index("folio_line_created_idx").using("brin", t.createdAt),
     uniqueIndex("folio_line_posting_key_idx").on(t.postingKey),
   ],
 );
@@ -411,20 +416,24 @@ export const bookingAcknowledgement = pgTable(
 );
 
 /** Front desk (hotel kind): check-in/out state per booking room. */
-export const stayState = pgTable("stay_state", {
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  bookingRoomId: uuid("booking_room_id")
-    .primaryKey()
-    .references(() => bookingRoom.id, { onDelete: "cascade" }),
-  bookingId: uuid("booking_id").notNull(),
-  state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
-  checkedInAt: ts("checked_in_at"),
-  checkedOutAt: ts("checked_out_at"),
-  /** The guest wrote that they had gone (spec 09 §9.11): the cleaner can start, nobody checked them out. */
-  guestLeftAt: ts("guest_left_at"),
-  noShowReason: text("no_show_reason"),
-  updatedBy: text("updated_by"),
-  updatedAt: ts("updated_at").notNull().default(now()),
-});
+export const stayState = pgTable(
+  "stay_state",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingRoomId: uuid("booking_room_id")
+      .primaryKey()
+      .references(() => bookingRoom.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id").notNull(),
+    state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
+    checkedInAt: ts("checked_in_at"),
+    checkedOutAt: ts("checked_out_at"),
+    /** The guest wrote that they had gone (spec 09 §9.11): the cleaner can start, nobody checked them out. */
+    guestLeftAt: ts("guest_left_at"),
+    noShowReason: text("no_show_reason"),
+    updatedBy: text("updated_by"),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [index("stay_state_booking_idx").on(t.bookingId)],
+);

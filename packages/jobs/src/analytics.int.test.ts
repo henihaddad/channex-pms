@@ -426,7 +426,7 @@ describe("KPI engine over the rollups", () => {
     };
     await send(await draft("2026-06-01", "2026-07-01"));
     const r1 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
-    expect(r1).toEqual({ checked: 1, mismatches: 0 });
+    expect(r1).toEqual({ checked: 1, mismatches: 0, changed: 0 });
     const register = await asSystem(handle.db, ORG, (tx) =>
       runReport(tx, ORG, { crypto, clock }, "owner_statement_register", {
         from: "2026-06-01",
@@ -434,7 +434,7 @@ describe("KPI engine over the rollups", () => {
       }),
     );
     expect(register.rows[0]!.at(-1)).toBe("yes");
-    // a booking that lands after the statement was sent (not billed yet) breaks the reconciliation until the next statement restates it
+    // a booking that lands after the statement was sent (not billed yet) is news until the next statement restates it
     const late = fake.emitBooking({
       propertyId: props[0]!.id,
       roomTypeId: props[0]!.roomTypeId,
@@ -446,25 +446,49 @@ describe("KPI engine over the rollups", () => {
     await ingest(props[0]!.id);
     await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
     const r2 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
-    expect(r2.mismatches).toBe(1);
-    const alerts = await repo((x) => x.alerts("open"));
-    expect(alerts.some((a) => a.type === "statement_mismatch" && a.severity === "critical")).toBe(
-      true,
-    );
+    expect(r2).toEqual({ checked: 1, mismatches: 0, changed: 1 });
+    const about = async () =>
+      (await repo((x) => x.alerts("open"))).filter((a) => a.type === "statement_mismatch");
+    expect(await about()).toMatchObject([{ severity: "info", facts: { nextMinor: 7700 } }]);
+    const reconciled = async () =>
+      (
+        await asSystem(handle.db, ORG, (tx) =>
+          runReport(tx, ORG, { crypto, clock }, "owner_statement_register", {
+            from: "2026-06-01",
+            to: "2026-07-01",
+          }),
+        )
+      ).rows[0]!.at(-1);
+    expect(await reconciled()).toBe("next statement");
+    // without another statement to come nobody would put it right: that is an alarm
+    const ends = (day: string | null) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update owner_agreement set effective_to = ${day} where agreement_key = ${agreementKey}`,
+        ),
+      );
+    await ends("2026-07-01");
+    expect(await reconcileStatements({ db: handle.db, ...deps }, ORG)).toMatchObject({
+      mismatches: 1,
+      changed: 0,
+    });
+    expect(await about()).toMatchObject([{ severity: "critical" }]);
+    expect(await reconciled()).toBe("NO");
+    await ends(null);
     // July pays the owner their part of it; the check still compares accommodation with accommodation
     const july = await draft("2026-07-01", "2026-08-01");
     const check = () => reconcileStatements({ db: handle.db, ...deps }, ORG);
-    expect((await check()).mismatches).toBe(0);
+    expect(await check()).toEqual({ checked: 1, mismatches: 0, changed: 0 });
     await send(july);
     await rollup({ db: handle.db, ...deps }, ORG, "2026-07-01", "2026-07-31");
-    expect(await check()).toEqual({ checked: 2, mismatches: 0 });
+    expect(await check()).toEqual({ checked: 2, mismatches: 0, changed: 0 });
     // and the guest cancels after all: what was put right once is taken back once
     fake.cancelBooking(late.bookingId);
     await ingest(props[0]!.id);
     await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
-    expect((await check()).mismatches).toBe(1);
+    expect(await check()).toEqual({ checked: 2, mismatches: 0, changed: 1 });
     await draft("2026-08-01", "2026-09-01");
-    expect((await check()).mismatches).toBe(0);
+    expect(await check()).toEqual({ checked: 2, mismatches: 0, changed: 0 });
   });
 
   it("alerts raise once per condition, can be acknowledged, and resolve when the condition clears (ALRT-1)", async () => {

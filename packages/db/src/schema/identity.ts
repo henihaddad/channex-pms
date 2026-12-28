@@ -126,7 +126,10 @@ export const propertyGroupMembership = pgTable(
       .notNull()
       .references(() => property.id),
   },
-  (t) => [primaryKey({ columns: [t.groupId, t.propertyId] })],
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.propertyId] }),
+    index("property_group_membership_property_idx").on(t.propertyId),
+  ],
 );
 
 export const customRole = pgTable("custom_role", {

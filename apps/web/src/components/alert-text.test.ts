@@ -46,6 +46,8 @@ const raised: AlertCandidate[] = [
     channel: "BookingCom",
     lastBookingAt: "2026-12-01T09:00:00Z",
     activeSince: "2026-01-01T09:00:00Z",
+    bookings: 90,
+    usualDays: 3.9,
     now,
   }),
   cancellationSpike({
@@ -54,17 +56,34 @@ const raised: AlertCandidate[] = [
     recentRateBps: 4000,
     baselineRateBps: 1000,
     recentBookings: 9,
+    recentCancelled: 4,
   }),
-  syncDegraded({ ...home, failed: 3, conflicted: 1, pending: 12 }),
+  syncDegraded({ ...home, failed: 3, conflicted: 1, waiting: 12 }),
   unackedBookings({ orgId: "o", count: 2, oldestMinutes: 21 }),
   slaBreaches({ orgId: "o", breaching: 3 }),
-  reviewScoreDrop({ ...home, recentAvg: 7.4, baselineAvg: 9.1 }),
+  reviewScoreDrop({
+    ...home,
+    recentAvg: 7.4,
+    baselineAvg: 9.1,
+    recentReviews: 3,
+    baselineReviews: 40,
+  }),
   statementMismatch({
     ...home,
     statementId: "s",
     period: "2026-11",
     statementMinor: 120_050,
     reportMinor: 118_000,
+    follows: false,
+    currency: "EUR",
+  }),
+  statementMismatch({
+    ...home,
+    statementId: "s",
+    period: "2026-11",
+    statementMinor: 120_050,
+    reportMinor: 118_000,
+    follows: true,
     currency: "EUR",
   }),
 ].flatMap((a) => (a ? [a] : []));
@@ -90,7 +109,7 @@ const worded: AlertCandidate[] = (
 
 describe("an alert in the reader's language", () => {
   it("has words for every kind, in every language, with nothing left open", () => {
-    expect(raised).toHaveLength(10);
+    expect(raised).toHaveLength(11);
     for (const [locale, messages] of [
       ["en", en],
       ["fr", fr as typeof en],
@@ -122,9 +141,24 @@ describe("an alert in the reader's language", () => {
       detail:
         "Free on 30 December, 31 December, and 2 January. A lower price or a shorter minimum stay may fill them.",
     });
-    expect(alertText(raised[3]!, say("en", en), "en").title).toBe(
-      "Alfama Terrace: no Booking.com booking for 27 days",
+    expect(alertText(raised[3]!, say("en", en), "en")).toEqual({
+      title: "Alfama Terrace: no Booking.com booking for 27 days",
+      detail:
+        "It used to bring one every 4 days and has gone quiet. Often the listing has lost its connection, or cannot be found there.",
+    });
+    expect(say3(raised[3]!).detail).toContain("tous les 4 jours");
+    // one kept from before the usual wait was counted
+    const facts = Object.fromEntries(
+      Object.entries(raised[3]!.facts).filter(([key]) => key !== "usual"),
     );
+    expect(alertText({ ...raised[3]!, facts }, say("en", en), "en").detail).toContain(
+      "It used to bring bookings and has gone quiet.",
+    );
+    expect(alertText(raised[10]!, say("en", en), "en")).toEqual({
+      title: "Alfama Terrace, November 2026: a stay has changed since the owner statement went out",
+      detail:
+        "Statement: €1,200.50. The same nights are worth €1,180 now. The next statement to the owner carries the difference.",
+    });
   });
 
   it("falls back to what was stored: an old alert, or a kind it does not know", () => {

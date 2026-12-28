@@ -43,10 +43,19 @@ export const ALERT_DEFAULTS = {
   lowOccupancyNights: 7,
   /** Fewer free nights than this in a home with one room are an ordinary week. */
   lowOccupancyFree: 3,
+  /** A channel is quiet after this long, and after five times the usual wait between two bookings. */
   zeroBookingDays: 14,
+  quietFactor: 5,
+  /** With fewer bookings than this in the year before, nobody can say what is usual. */
+  quietBookings: 3,
   cancellationSpikeFactor: 2,
+  /** One or two cancellations in a month are no trend. */
+  cancellations: 3,
   slaBreaches: 3,
   reviewDropPoints: 1,
+  /** One bad review is read as it comes; it takes two to speak of a month. */
+  recentReviews: 2,
+  baselineReviews: 5,
 };
 
 /**
@@ -140,6 +149,11 @@ export function lowOccupancy(i: {
   };
 }
 
+/**
+ * A channel that brought bookings and has gone quiet (spec 11 ALRT-4). What is quiet depends on what
+ * is usual: a flat that gets a booking every other day is looked at after two weeks, a villa that
+ * gets one a month is not. The wait begins when the channel was connected here at the earliest.
+ */
 export function zeroBookingChannel(i: {
   connectionId: string;
   propertyId: string;
@@ -148,22 +162,26 @@ export function zeroBookingChannel(i: {
   lastBookingAt: string | null;
   activeSince: string;
   now: string;
-  days?: number;
+  /** Bookings in the year up to the last one, and the average number of days between two of them. */
+  bookings: number;
+  usualDays: number | null;
 }): AlertCandidate | null {
-  const days = i.days ?? ALERT_DEFAULTS.zeroBookingDays;
-  const since = i.lastBookingAt ?? i.activeSince;
-  const silentDays = Math.floor((Date.parse(i.now) - Date.parse(since)) / 86_400_000);
-  if (i.lastBookingAt === null || silentDays < days) return null;
+  if (i.lastBookingAt === null || i.usualDays === null) return null;
+  if (i.bookings < ALERT_DEFAULTS.quietBookings) return null;
+  const since = Math.max(Date.parse(i.lastBookingAt), Date.parse(i.activeSince));
+  const silentDays = Math.floor((Date.parse(i.now) - since) / 86_400_000);
+  const quiet = Math.max(ALERT_DEFAULTS.zeroBookingDays, ALERT_DEFAULTS.quietFactor * i.usualDays);
+  if (silentDays < quiet) return null;
+  const usual = Math.max(1, Math.round(i.usualDays));
   return {
     type: "zero_booking_channel",
     propertyId: i.propertyId,
     key: i.connectionId,
     severity: "critical",
     title: `${i.propertyTitle}: no ${channelTitle(i.channel)} booking for ${String(silentDays)} days`,
-    detail:
-      "This channel produced bookings before and has gone quiet: usually a silent mapping or connectivity failure.",
+    detail: `It used to bring one every ${usual === 1 ? "day" : `${String(usual)} days`} and has gone quiet: often a silent mapping or connectivity failure.`,
     link: `/channels/${i.connectionId}`,
-    facts: { home: i.propertyTitle, channel: channelTitle(i.channel), days: silentDays },
+    facts: { home: i.propertyTitle, channel: channelTitle(i.channel), days: silentDays, usual },
   };
 }
 
@@ -174,8 +192,10 @@ export function cancellationSpike(i: {
   recentRateBps: number | null;
   baselineRateBps: number | null;
   recentBookings: number;
+  recentCancelled: number;
 }): AlertCandidate | null {
   if (i.recentRateBps === null || i.baselineRateBps === null || i.recentBookings < 5) return null;
+  if (i.recentCancelled < ALERT_DEFAULTS.cancellations) return null;
   if (i.recentRateBps < Math.max(1000, i.baselineRateBps * ALERT_DEFAULTS.cancellationSpikeFactor))
     return null;
   return {
@@ -201,15 +221,16 @@ export function syncDegraded(i: {
   propertyTitle: string;
   failed: number;
   conflicted: number;
-  pending: number;
+  /** Nights that should have been sent long ago. */
+  waiting: number;
 }): AlertCandidate | null {
-  if (i.failed + i.conflicted === 0 && i.pending < 500) return null;
+  if (i.failed + i.conflicted + i.waiting === 0) return null;
   return {
     type: "sync_degraded",
     propertyId: i.propertyId,
     key: i.propertyId,
     severity: i.failed > 0 ? "critical" : "warning",
-    title: `${i.propertyTitle}: ${String(i.failed)} failed, ${String(i.conflicted)} drifted, ${String(i.pending)} pending cells`,
+    title: `${i.propertyTitle}: ${String(i.failed)} failed, ${String(i.conflicted)} drifted, ${String(i.waiting)} waiting cells`,
     detail:
       "Rates or availability are not what the channels show. Open Sync Health and force a resync if needed.",
     link: `/sync-health`,
@@ -217,7 +238,7 @@ export function syncDegraded(i: {
       home: i.propertyTitle,
       refused: i.failed,
       different: i.conflicted,
-      waiting: i.pending,
+      waiting: i.waiting,
     },
   };
 }
@@ -259,10 +280,14 @@ export function reviewScoreDrop(i: {
   propertyTitle: string;
   recentAvg: number | null;
   baselineAvg: number | null;
+  recentReviews: number;
+  baselineReviews: number;
 }): AlertCandidate | null {
   if (
     i.recentAvg === null ||
     i.baselineAvg === null ||
+    i.recentReviews < ALERT_DEFAULTS.recentReviews ||
+    i.baselineReviews < ALERT_DEFAULTS.baselineReviews ||
     i.baselineAvg - i.recentAvg < ALERT_DEFAULTS.reviewDropPoints
   )
     return null;
@@ -285,6 +310,11 @@ export function reviewScoreDrop(i: {
 const amount = (minor: number, currency: string): string =>
   `${Money.of(minor, currency).toDecimalString()} ${currency}`;
 
+/**
+ * An owner statement and the revenue report must agree (spec 11 §11.3). They stop agreeing in the most
+ * ordinary way when a stay changes after its statement went out: the next statement puts that right
+ * (17 STMT-4), so it is a piece of news. Anything else is wrong, and may cost an owner money.
+ */
 export function statementMismatch(i: {
   statementId: string;
   propertyId: string;
@@ -292,17 +322,21 @@ export function statementMismatch(i: {
   period: string;
   statementMinor: number;
   reportMinor: number;
+  /** The stays changed since, and there will be another statement. */
+  follows: boolean;
   currency: string;
 }): AlertCandidate | null {
   if (i.statementMinor === i.reportMinor) return null;
+  const [statement, report] = [i.statementMinor, i.reportMinor].map((m) => amount(m, i.currency));
   return {
     type: "statement_mismatch",
     propertyId: i.propertyId,
     key: i.statementId,
-    severity: "critical",
-    title: `${i.propertyTitle} ${i.period}: statement revenue ${amount(i.statementMinor, i.currency)} ≠ report ${amount(i.reportMinor, i.currency)}`,
-    detail:
-      "The sum of statement booking-revenue lines must equal the revenue report on the same basis (spec 11 §11.3).",
+    severity: i.follows ? "info" : "critical",
+    title: `${i.propertyTitle} ${i.period}: statement revenue ${statement!} ≠ report ${report!}`,
+    detail: i.follows
+      ? "A stay changed after the statement went out. The next statement to the owner carries the difference."
+      : "The sum of statement booking-revenue lines must equal the revenue report on the same basis (spec 11 §11.3).",
     link: `/owners/statements/${i.statementId}`,
     facts: {
       home: i.propertyTitle,
@@ -310,6 +344,7 @@ export function statementMismatch(i: {
       statementMinor: i.statementMinor,
       reportMinor: i.reportMinor,
       currency: i.currency,
+      ...(i.follows ? { nextMinor: i.reportMinor - i.statementMinor } : {}),
     },
   };
 }

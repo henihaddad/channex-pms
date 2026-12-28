@@ -7797,7 +7797,8 @@
     },
     "zero_booking_channel": {
       "title": "{home}: no {channel} booking for {days, plural, one {# day} other {# days}}",
-      "detail": "It used to bring bookings and has gone quiet. Often the listing has lost its connection, or cannot be found there."
+      "detail": "It used to bring bookings and has gone quiet. Often the listing has lost its connection, or cannot be found there.",
+      "usualDetail": "It used to bring one every {usual, plural, one {day} other {# days}} and has gone quiet. Often the listing has lost its connection, or cannot be found there."
     },
     "cancellation_spike": {
       "title": "{home}: {now} of {channel} bookings cancelled, {before} is usual",
@@ -7821,7 +7822,9 @@
     },
     "statement_mismatch": {
       "title": "{home}, {period}: the owner statement and the report do not agree",
-      "detail": "Statement: {statement}. Report: {report}. They should be the same before the owner is paid."
+      "detail": "Statement: {statement}. Report: {report}. They should be the same before the owner is paid.",
+      "changed": "{home}, {period}: a stay has changed since the owner statement went out",
+      "changedDetail": "Statement: {statement}. The same nights are worth {report} now. The next statement to the owner carries the difference."
     },
     "rate_import_pending": {
       "title": "{provider} proposes {changes, plural, one {# price change} other {# price changes}}",

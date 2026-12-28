@@ -89,6 +89,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The figures behind the reports, the alerts, the reports by e-mail and the check of owner statements against
+  the revenue report run by themselves (personas: the owner-operator, the revenue manager and finance, spec 02
+  and 11 §11.5). The worker knew how, and its timetable listed none of the four: figures were only as new as the
+  last press on *Refresh now*, and no scheduled report was ever sent. They follow within a quarter of an hour
+  now and are worked out several times faster, back to the first stay of the last three years. A test fails when
+  a job is left off the timetable again, and trouble at one organization holds up none of the others.
+
+- Alerts weigh what is usual (persona: the owner-operator, spec 02 and 11 ALRT-4). A villa with a booking a month
+  is no longer told after two weeks that its channel is broken, one cancelled stay is no spike, one bad review no
+  trend, and a push that is under way no fault. An owner statement and the report no longer differ because the
+  agreement began in the middle of the month, and a stay that changed after its statement went out is a piece of
+  news, since the next statement puts it right.
+
+- Pages that look up a guest's stays, reviews or conversations, a listing's photos or its terms no longer read
+  the whole table for each of them (migration 0054).
+
 - "Today" is the day where the listings are (personas: everybody who works in the console, the owner and the
   guest, spec 02 and 11 §11.5). Much of the app went by the day in London. In New York tomorrow began at seven
   in the evening: the front page turned to the next day, tonight got no suggested price any more, a night booked

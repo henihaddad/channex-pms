@@ -154,6 +154,7 @@ export {
   type PropertyLeagueRow,
   type AlertRow,
   type TodayDetails,
+  listingsBehind,
 } from "./analytics.js";
 export {
   DrizzleBookingEngineRepository,

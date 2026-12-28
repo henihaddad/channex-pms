@@ -18,6 +18,7 @@ import { QUEUES, type Logger, type QueueName } from "@pms/runtime";
 import type { CircuitBreaker, RateLimiter } from "@pms/sync";
 import {
   computeAlertsForAll,
+  freshRollups,
   nightlyRollups,
   reconcileStatements,
   sendScheduledReports,
@@ -39,6 +40,7 @@ import {
   readDueCalendars,
 } from "../calendar-links.js";
 import { watchAllDoubleBookings, watchDoubleBookings } from "../double-bookings.js";
+import { eachOrg } from "../each-org.js";
 import { extendHorizons } from "../horizon.js";
 import { forgetPriceHistory, runScheduledRateImports } from "../pricing.js";
 import { runAllSmartPricing, runSmartPricing } from "../smart-pricing.js";
@@ -634,19 +636,30 @@ export async function runSystemJob(
       log.info(r, "rollups.nightly.run");
       return;
     }
+    case "rollups.fresh": {
+      const r = await freshRollups(d.analytics);
+      if (r.listings > 0) log.info(r, "rollups.fresh.run");
+      return;
+    }
     case "alerts.compute": {
       const r = await computeAlertsForAll(d.analytics);
       if (r.raised + r.resolved > 0) log.info(r, "alerts.compute.run");
       return;
     }
     case "statements.reconcile": {
-      for (const o of await rawRows<{ org_id: string }>(
+      const orgs = await rawRows<{ id: string }>(
         db,
-        sql`select distinct org_id from owner_statement where state in ('sent', 'paid')`,
-      )) {
-        const r = await reconcileStatements(d.analytics, o.org_id);
-        if (r.mismatches > 0) log.error({ orgId: o.org_id, ...r }, "statements.reconcile.mismatch");
-      }
+        sql`select distinct org_id as id from owner_statement where state in ('sent', 'paid') order by 1`,
+      );
+      await eachOrg(
+        log,
+        name,
+        orgs.map((o) => o.id),
+        async (orgId) => {
+          const r = await reconcileStatements(d.analytics, orgId);
+          if (r.mismatches > 0) log.error({ orgId, ...r }, "statements.reconcile.mismatch");
+        },
+      );
       return;
     }
     case "reports.scheduled": {
@@ -796,6 +809,13 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "rates.import", pattern: "40 2 * * *" },
   // a new day moves every last-minute price, so this runs whether or not anything was booked
   { name: "smart_pricing.nightly", pattern: "50 2 * * *" },
+  // spec 11 §11.5: every night the whole window, during the day the listings where something happened
+  { name: "rollups.nightly", pattern: "45 2 * * *" },
+  { name: "rollups.fresh", every: 900_000 },
+  // spec 11 §11.4: rules that look at days and weeks; what is urgent is told when it happens
+  { name: "alerts.compute", pattern: "40 * * * *" },
+  // every hour, because it is morning somewhere
+  { name: "reports.scheduled", pattern: "30 * * * *" },
   // spec 05 §5.4.1: a price or a free night that waited too long to be sent
   { name: "ari.sweep", every: 300_000 },
   { name: "channel.health_poll", every: 300_000 },
@@ -816,6 +836,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "requests.poll", every: 120_000 },
   { name: "statements.sweep", pattern: "0 4 * * *" },
   { name: "statements.autosend", pattern: "30 4 * * *" },
+  // after the statements of the night have gone out
+  { name: "statements.reconcile", pattern: "50 4 * * *" },
   { name: "payouts.poll", pattern: "10 * * * *" },
   { name: "automation.tick", every: 60_000 },
   { name: "reviews.sweep", pattern: "50 * * * *" },

@@ -84,21 +84,25 @@ export const season = pgTable("season", {
   colour: text("colour").notNull().default("#94a3b8"),
 });
 
-export const policy = pgTable("policy", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  propertyId: uuid("property_id")
-    .notNull()
-    .references(() => property.id),
-  title: text("title").notNull(),
-  cancellation: jsonb("cancellation").notNull().default({}),
-  deposit: jsonb("deposit").notNull().default({}),
-  checkInTime: text("check_in_time").notNull().default("15:00"),
-  checkOutTime: text("check_out_time").notNull().default("11:00"),
-  channexPolicyId: text("channex_policy_id"),
-});
+export const policy = pgTable(
+  "policy",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => property.id),
+    title: text("title").notNull(),
+    cancellation: jsonb("cancellation").notNull().default({}),
+    deposit: jsonb("deposit").notNull().default({}),
+    checkInTime: text("check_in_time").notNull().default("15:00"),
+    checkOutTime: text("check_out_time").notNull().default("11:00"),
+    channexPolicyId: text("channex_policy_id"),
+  },
+  (t) => [index("policy_property_idx").on(t.propertyId)],
+);
 
 export const taxSet = pgTable("tax_set", {
   id: uuid("id").primaryKey(),
@@ -117,20 +121,24 @@ export const taxSet = pgTable("tax_set", {
   channexTaxSetId: text("channex_tax_set_id"),
 });
 
-export const photo = pgTable("photo", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  propertyId: uuid("property_id")
-    .notNull()
-    .references(() => property.id),
-  roomTypeId: uuid("room_type_id"),
-  storageKey: text("storage_key").notNull(),
-  position: integer("position").notNull().default(0),
-  kind: text("kind").notNull().default("photo"),
-  channexPhotoId: text("channex_photo_id"),
-});
+export const photo = pgTable(
+  "photo",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => property.id),
+    roomTypeId: uuid("room_type_id"),
+    storageKey: text("storage_key").notNull(),
+    position: integer("position").notNull().default(0),
+    kind: text("kind").notNull().default("photo"),
+    channexPhotoId: text("channex_photo_id"),
+  },
+  (t) => [index("photo_property_idx").on(t.propertyId, t.position)],
+);
 
 /** Keep-back, cut-off and release rules (spec 06 §6.4). */
 export const availabilityRule = pgTable("availability_rule", {

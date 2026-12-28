@@ -7797,7 +7797,8 @@
     },
     "zero_booking_channel": {
       "title": "{home} : aucune réservation {channel} depuis {days, plural, one {# jour} other {# jours}}",
-      "detail": "Ce canal apportait des réservations et n’en apporte plus. Souvent, l’annonce n’est plus connectée ou on ne la trouve plus."
+      "detail": "Ce canal apportait des réservations et n’en apporte plus. Souvent, l’annonce n’est plus connectée ou on ne la trouve plus.",
+      "usualDetail": "Il en arrivait une {usual, plural, one {par jour} other {tous les # jours}}, puis plus rien. Souvent, l’annonce n’est plus connectée ou on ne la trouve plus."
     },
     "cancellation_spike": {
       "title": "{home} : {now} des réservations {channel} annulées, contre {before} d’habitude",
@@ -7821,7 +7822,9 @@
     },
     "statement_mismatch": {
       "title": "{home}, {period} : le relevé du propriétaire et le rapport ne concordent pas",
-      "detail": "Relevé : {statement}. Rapport : {report}. Les deux doivent être égaux avant de payer le propriétaire."
+      "detail": "Relevé : {statement}. Rapport : {report}. Les deux doivent être égaux avant de payer le propriétaire.",
+      "changed": "{home}, {period} : un séjour a changé depuis l’envoi du relevé au propriétaire",
+      "changedDetail": "Relevé : {statement}. Les mêmes nuits valent maintenant {report}. Le prochain relevé du propriétaire reprendra la différence."
     },
     "rate_import_pending": {
       "title": "{provider} propose {changes, plural, one {# changement de prix} other {# changements de prix}}",

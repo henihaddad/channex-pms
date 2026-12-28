@@ -17,7 +17,9 @@ import {
   lowOccupancy,
   nightsText,
   noisyTypes,
+  reviewScoreDrop,
   statementMismatch,
+  syncDegraded,
   zeroBookingChannel,
   type NearNight,
 } from "./alerts.js";
@@ -194,35 +196,14 @@ describe("KPI dictionary as code", () => {
       }),
     ).toBeNull();
     expect(
-      zeroBookingChannel({
-        connectionId: "c",
-        propertyId: "p",
-        propertyTitle: "P",
-        channel: "airbnb",
-        lastBookingAt: "2026-04-01T00:00:00Z",
-        activeSince: "2026-01-01T00:00:00Z",
-        now: "2026-05-01T00:00:00Z",
-      })?.severity,
-    ).toBe("critical");
-    expect(
-      zeroBookingChannel({
-        connectionId: "c",
-        propertyId: "p",
-        propertyTitle: "P",
-        channel: "airbnb",
-        lastBookingAt: null,
-        activeSince: "2026-01-01T00:00:00Z",
-        now: "2026-05-01T00:00:00Z",
-      }),
-    ).toBeNull();
-    expect(
       cancellationSpike({
         propertyId: "p",
         propertyTitle: "P",
         channel: "expedia",
         recentRateBps: 3000,
         baselineRateBps: 1000,
-        recentBookings: 8,
+        recentBookings: 10,
+        recentCancelled: 3,
       }),
     ).not.toBeNull();
     expect(
@@ -230,9 +211,10 @@ describe("KPI dictionary as code", () => {
         propertyId: "p",
         propertyTitle: "P",
         channel: "expedia",
-        recentRateBps: 3000,
+        recentRateBps: 5000,
         baselineRateBps: 1000,
-        recentBookings: 2,
+        recentBookings: 4,
+        recentCancelled: 2,
       }),
     ).toBeNull();
     expect(
@@ -243,22 +225,31 @@ describe("KPI dictionary as code", () => {
         period: "2026-04",
         statementMinor: 100,
         reportMinor: 100,
+        follows: false,
         currency: "EUR",
       }),
     ).toBeNull();
-    expect(
-      statementMismatch({
-        statementId: "s",
-        propertyId: "p",
-        propertyTitle: "P",
-        period: "2026-04",
-        statementMinor: 12050,
-        reportMinor: 100,
-        currency: "EUR",
-      }),
-    ).toMatchObject({
+    const differ = {
+      statementId: "s",
+      propertyId: "p",
+      propertyTitle: "P",
+      period: "2026-04",
+      statementMinor: 12050,
+      reportMinor: 100,
+      currency: "EUR",
+    };
+    const facts = { home: "P", period: "2026-04", statementMinor: 12050, reportMinor: 100 };
+    expect(statementMismatch({ ...differ, follows: false })).toMatchObject({
+      severity: "critical",
       title: "P 2026-04: statement revenue 120.50 EUR ≠ report 1.00 EUR",
-      facts: { home: "P", period: "2026-04", statementMinor: 12050, reportMinor: 100 },
+      facts: { ...facts, currency: "EUR" },
+    });
+    // a stay that changed after the statement went out is put right by the next one
+    expect(statementMismatch({ ...differ, follows: true })).toMatchObject({
+      severity: "info",
+      detail:
+        "A stay changed after the statement went out. The next statement to the owner carries the difference.",
+      facts: { ...facts, nextMinor: -11950 },
     });
     expect(
       noisyTypes([
@@ -266,6 +257,78 @@ describe("KPI dictionary as code", () => {
         { type: "sync_degraded", raised: 20, actioned: 10 },
       ]),
     ).toEqual(["low_occupancy"]);
+  });
+});
+
+describe("an alert weighs what is usual (spec 11 ALRT-4)", () => {
+  const home = { propertyId: "p", propertyTitle: "P" };
+  const channel = {
+    ...home,
+    connectionId: "c",
+    channel: "airbnb",
+    lastBookingAt: "2026-04-01T00:00:00Z",
+    activeSince: "2026-01-01T00:00:00Z",
+    bookings: 40,
+    usualDays: 4.2,
+  };
+  const on = (day: string) => `2026-${day}T00:00:00Z`;
+
+  it("calls a channel quiet after five times its usual wait, and never before two weeks", () => {
+    // every 4.2 days: quiet after 21
+    expect(zeroBookingChannel({ ...channel, now: on("04-21") })).toBeNull();
+    expect(zeroBookingChannel({ ...channel, now: on("04-22") })).toMatchObject({
+      severity: "critical",
+      title: "P: no Airbnb booking for 21 days",
+      detail:
+        "It used to bring one every 4 days and has gone quiet: often a silent mapping or connectivity failure.",
+      facts: { days: 21, usual: 4 },
+    });
+    // several a day: still two weeks
+    const busy = { ...channel, usualDays: 0.3 };
+    expect(zeroBookingChannel({ ...busy, now: on("04-14") })).toBeNull();
+    expect(zeroBookingChannel({ ...busy, now: on("04-15") })).toMatchObject({
+      detail: expect.stringContaining("one every day ") as string,
+    });
+    // one a month: five months
+    const slow = { ...channel, usualDays: 30 };
+    expect(zeroBookingChannel({ ...slow, now: on("08-28") })).toBeNull();
+    expect(zeroBookingChannel({ ...slow, now: on("08-29") })).not.toBeNull();
+  });
+
+  it("says nothing when nobody can say what is usual, or the channel is new here", () => {
+    const now = on("12-01");
+    expect(zeroBookingChannel({ ...channel, bookings: 2, now })).toBeNull();
+    expect(
+      zeroBookingChannel({ ...channel, lastBookingAt: null, bookings: 0, usualDays: null, now }),
+    ).toBeNull();
+    // it was connected last week, and its last booking came long before that
+    expect(zeroBookingChannel({ ...channel, activeSince: on("11-24"), now })).toBeNull();
+  });
+
+  it("takes three cancellations for a trend, and two bad reviews for a month", () => {
+    const spike = {
+      ...home,
+      channel: "airbnb",
+      recentRateBps: 1700,
+      baselineRateBps: 600,
+      recentBookings: 6,
+    };
+    expect(cancellationSpike({ ...spike, recentCancelled: 1 })).toBeNull();
+    expect(cancellationSpike({ ...spike, recentBookings: 18, recentCancelled: 3 })).not.toBeNull();
+    const score = { ...home, recentAvg: 7, baselineAvg: 8.5 };
+    expect(reviewScoreDrop({ ...score, recentReviews: 1, baselineReviews: 40 })).toBeNull();
+    expect(reviewScoreDrop({ ...score, recentReviews: 2, baselineReviews: 3 })).toBeNull();
+    expect(reviewScoreDrop({ ...score, recentReviews: 2, baselineReviews: 5 })).not.toBeNull();
+  });
+
+  it("speaks of nights that wait too long, whatever their number, and of none that are on their way", () => {
+    expect(syncDegraded({ ...home, failed: 0, conflicted: 0, waiting: 0 })).toBeNull();
+    expect(syncDegraded({ ...home, failed: 0, conflicted: 0, waiting: 1 })?.severity).toBe(
+      "warning",
+    );
+    expect(syncDegraded({ ...home, failed: 2, conflicted: 0, waiting: 0 })?.severity).toBe(
+      "critical",
+    );
   });
 });
 

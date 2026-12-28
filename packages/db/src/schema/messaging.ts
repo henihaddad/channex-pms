@@ -62,6 +62,7 @@ export const messageThread = pgTable(
     uniqueIndex("message_thread_provider_idx").on(t.propertyId, t.providerThreadId),
     index("message_thread_inbox_idx").on(t.orgId, t.state, t.lastInboundAt),
     index("message_thread_booking_idx").on(t.bookingId),
+    index("message_thread_guest_idx").on(t.guestId),
   ],
 );
 
@@ -252,6 +253,7 @@ export const review = pgTable(
   (t) => [
     uniqueIndex("review_provider_idx").on(t.propertyId, t.providerReviewId),
     index("review_org_idx").on(t.orgId, t.responseState, t.insertedAt),
+    index("review_booking_idx").on(t.bookingId),
   ],
 );
 

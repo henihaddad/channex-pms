@@ -1,6 +1,6 @@
 # 11 — Dashboards & Analytics
 
-**Status:** `accepted` — implemented in M6 (v0.5, 2026-09-02); see §11.7 for what shipped and what is deferred. Revised 2026-08-21: owner-facing KPIs and statement reconciliation included. Revised 2026-12-28: the morning brief (§11.2a).
+**Status:** `accepted` — implemented in M6 (v0.5, 2026-09-02); see §11.7 for what shipped and what is deferred. Revised 2026-08-21: owner-facing KPIs and statement reconciliation included. Revised 2026-12-28: the morning brief (§11.2a), figures that keep up during the day (§11.5), alerts that weigh what is usual (ALRT-4).
 
 Two rules keep this module honest:
 
@@ -167,7 +167,8 @@ history · unmapped booking history · staff activity & audit extract.
 payments by method · commission reconciliation · OTA payout reconciliation · aged
 balances · invoice register · **owner statement register with statement-to-report
 reconciliation** (the sum of statement lines for a period must equal the revenue
-report for the same basis — asserted by a scheduled job, alerting on mismatch) ·
+report for the same basis, over the days the agreement covered — asserted by a
+scheduled job, alerting on mismatch) ·
 owner profitability per agreement.
 
 **Guest** — guest history & repeat rate · nationality/language mix ·
@@ -212,13 +213,23 @@ under 40 % sold. In a home with one room a night is sold or it is free, so there
 comes when at least three nights are free and less than 40 % of those that could be sold are, and it says how
 many. Single empty nights are on the Opportunities page, with a button each ([§11.8](#118-opportunities)).
 
+**ALRT-4** An alert weighs what is usual. A flat that gets a booking every other day is quiet after two weeks,
+a villa that gets one a month is not: a channel counts as quiet after five times the average wait between two
+of its bookings in the year before the last one, after two weeks at the earliest, counted from the day it was
+connected here if that was later, and with fewer than three bookings to go by it is never called quiet. One
+cancelled stay out of five is no spike, it takes three; one bad review is read as it comes, it takes two to
+speak of a month. Nights on their way to a channel are no news either: the alert speaks of the ones that were
+refused, that read back different, and that have waited for half an hour.
+
 ## 11.5 Data architecture
 
 Deliberately unfashionable, because a hotel is small data:
 
 - **Nightly rollups** into `fact_room_night`, `fact_booking`, `fact_revenue`,
   `agg_daily_kpi`, computed in Postgres from operational tables. A 200-property
-  portfolio produces a few million rows a year — no warehouse needed.
+  portfolio produces a few million rows a year — no warehouse needed. During the
+  day they follow what happens (§11.7), so that a report asked for at noon has the
+  bookings of the morning.
 - **On-the-books snapshots** written nightly per (property, stay_date,
   snapshot_date). This is the only way pace and pickup can ever be computed
   correctly, and it must exist from day one because the data cannot be
@@ -319,8 +330,14 @@ expense and payout that needs them, and every guest who still owes.
   screens can be compared for exact equality; money stays in minor units. Property tests cover
   order independence, additivity across ranges and RevPAR = occupancy × ADR within rounding.
 - **Rollups.** `fact_room_night`, `fact_booking` and `agg_daily_kpi` are rebuilt from operational
-  tables per org and date range (`rollups.nightly` at 02:45, last 45 days plus 400 ahead;
-  "Refresh now" on the dashboard). Because the range is recomputed, a cancellation restates its
+  tables per org and date range: every night for all listings (`rollups.nightly` at 02:45), every
+  quarter of an hour for those where something happened since (`rollups.fresh`: a stay came, changed
+  or went, nobody showed up, something was charged, rooms were closed or added), and on "Refresh now".
+  A listing that a night left out is made up for in the same way. The range is the last 45 days plus 400
+  ahead, and further back, up to three years, when an older stay came along with a new channel or was
+  changed. A listing's figures begin on the day it was added or with its first stay, whichever came
+  first, so that it is no empty home in the months before; what an archived listing earned stays.
+  Because the range is recomputed, a cancellation restates its
   original stay dates and a no-show stops counting as a sold night. Commission per night is
   allocated by amount; channels without a reported commission carry an estimate at the channel's
   usual rate, flagged `commission_estimated` and labelled on every report.
@@ -354,9 +371,11 @@ expense and payout that needs them, and every guest who still owes.
   league table moved to Reports, where the design puts occupancy, ADR and RevPAR.
 - **Reports.** Seventeen catalogue reports run through one `runReport`, export as CSV or PDF (the
   dependency-free writer; XLSX deferred) with the basis printed on every file, and can be
-  scheduled daily, weekly or monthly by email. Financial reports need `report:read_financial`;
+  scheduled daily, weekly or monthly by email. They are sent from seven in the morning on the clock
+  most listings live by (`reports.scheduled`, every hour); an address that takes no mail keeps nobody
+  else from theirs. Financial reports need `report:read_financial`;
   every export is audited under `export:execute`.
-- **Alerts.** Hourly rules (low occupancy within 7 days, zero-booking channel after 14 quiet days,
+- **Alerts.** Hourly rules (`alerts.compute`: low occupancy within 7 days, a channel that has gone quiet,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,
   statement mismatch), and the watches that run after every booking and calendar reading (a double
   booking, [08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out), and a linked calendar that
@@ -367,9 +386,11 @@ expense and payout that needs them, and every guest who still owes.
   [§9.13](./09-messaging-and-inbox.md#913-on-the-phone)). Slack comes later.
 - **Reconciliation.** `statements.reconcile` (daily) compares each sent statement's booking-revenue
   lines, put right by what later corrections did to the accommodation (a correction itself is worth what the
-  owner gets, [17 STMT-4](./17-owner-management.md#172-statement-generation)), with the confirmed room revenue of the same property and period;
-  a mismatch is a critical alert and shows on the owner statement register. Unit-scoped
-  agreements are skipped.
+  owner gets, [17 STMT-4](./17-owner-management.md#172-statement-generation)), with the confirmed room revenue of the same property over the
+  days that the agreement covered. When a stay has changed since the statement went out and another
+  statement will come, that one puts it right: this is a piece of news, and the register says "next
+  statement". Any other difference is a critical alert. Statements of the last 400 days are looked at;
+  unit-scoped agreements are skipped.
 - **BI extension point.** Migration 0015 creates the read-only `reporting` schema
   (`daily_kpi`, `room_night`, `booking` views) for Metabase or Superset.
 - **Perf.** The portfolio dashboard on the 200-listing seed loads under 2 s in the e2e budget.

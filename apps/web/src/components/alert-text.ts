@@ -54,6 +54,11 @@ export function alertText(
       timeZone: "UTC",
     }).format(new Date(`${String(f.period)}-01T00:00:00Z`));
   }
+  // alerts from before December 2026 do not know how often the channel used to bring something
+  if (a.type === "zero_booking_channel" && typeof f.usual === "number")
+    return { title: t(`${a.type}.title`, values), detail: t(`${a.type}.usualDetail`, values) };
+  if (a.type === "statement_mismatch" && typeof f.nextMinor === "number")
+    return { title: t(`${a.type}.changed`, values), detail: t(`${a.type}.changedDetail`, values) };
   // in a home with one room a night is free or sold, never "under 40 %"
   if (a.type === "low_occupancy" && f.rooms === 1)
     return { title: t(`${a.type}.free`, values), detail: t(`${a.type}.freeDetail`, values) };
