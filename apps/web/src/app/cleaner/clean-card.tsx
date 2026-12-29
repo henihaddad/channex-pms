@@ -6,7 +6,7 @@ import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import { Directions, FOCUS, GetIn, NextCode, TAP } from "./phone";
-import type { Task } from "./kept";
+import type { Task, Ticking } from "./kept";
 
 /**
  * Supplies a cleaner can flag with one tap; anything else goes through "Something else". A flag is
@@ -32,7 +32,7 @@ export function CleanCard({
   task: Task;
   onStep: (step: CleanStep) => void;
   /** Ticks stay on the phone until the clean is done. */
-  onTicks: (progress: Task["progress"]) => void;
+  onTicks: (change: Ticking) => void;
   /** The office hears of the next guest's code at once: the guest is told it from then on. */
   onCode: (codeId: string, set: boolean) => void;
   onProblem: (description: string) => void;
@@ -41,17 +41,18 @@ export function CleanCard({
   const locale = useLocale();
   const [telling, setTelling] = useState(false);
 
-  const toggle = (key: string, photoRef?: string) => {
-    const cur = task.progress.find((p) => p.key === key);
-    onTicks([
-      ...task.progress.filter((p) => p.key !== key),
-      {
-        key,
-        done: photoRef ? true : !cur?.done,
-        ...(photoRef ? { photoRef } : cur?.photoRef ? { photoRef: cur.photoRef } : {}),
-      },
-    ]);
-  };
+  const toggle = (key: string, photoRef?: string) =>
+    onTicks((now) => {
+      const cur = now.find((p) => p.key === key);
+      return [
+        ...now.filter((p) => p.key !== key),
+        {
+          key,
+          done: photoRef ? true : !cur?.done,
+          ...(photoRef ? { photoRef } : cur?.photoRef ? { photoRef: cur.photoRef } : {}),
+        },
+      ];
+    });
   const attachPhoto = (key: string, file: File | undefined) => {
     if (!file) return;
     const reader = new FileReader();
@@ -224,7 +225,7 @@ export function CleanCard({
                 state={codeState}
                 onSet={(set) => {
                   const key = `code:${code.codeId}`;
-                  onTicks([...task.progress.filter((p) => p.key !== key), { key, done: set }]);
+                  onTicks((now) => [...now.filter((p) => p.key !== key), { key, done: set }]);
                   onCode(code.codeId, set);
                 }}
                 onCannot={() => {

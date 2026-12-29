@@ -104,7 +104,14 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await lane.getByTestId("assignee").selectOption({ label: "Ops (you)" });
   await expect(lane.locator('[data-state="assigned"]')).toHaveCount(1);
 
-  // the cleaner app: accept, go offline, complete with a photo, come back online, nothing lost
+  // the cleaner app: accept, go offline, complete with a photo, come back online, nothing lost.
+  // A photo from a phone takes a moment to be read, and nobody waits for it
+  await page.addInitScript(() => {
+    const read = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (file) {
+      setTimeout(() => read.call(this, file), 300);
+    };
+  });
   await page.goto("/cleaner");
   await page.locator('input[type="date"]').fill(d2);
   await expect(page.getByTestId("cleaner-task")).toHaveCount(1);

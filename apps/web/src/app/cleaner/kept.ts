@@ -100,9 +100,22 @@ const ticksOf = (me: string): Ticks["tasks"] => {
   const kept = read<Ticks | null>(KEY.ticks, null);
   return kept?.by === me ? kept.tasks : {};
 };
-/** Ticked, not finished: still ticked when the phone has thrown the page away in the meantime. */
-export const keepTicks = (me: string, taskId: string, progress: Task["progress"]) =>
-  write(KEY.ticks, { by: me, tasks: { ...ticksOf(me), [taskId]: progress } });
+/** A change to a list, made to what is ticked by then. */
+export type Ticking = (now: Task["progress"]) => Task["progress"];
+/**
+ * Ticked, not finished: still ticked when the phone has thrown the page away in the meantime.
+ * Reading a photo takes a moment and nobody waits for it, so `task` may be older than the last tick.
+ */
+export const changeTicks = (
+  me: string,
+  task: Pick<Task, "id" | "progress">,
+  change: Ticking,
+): Task["progress"] => {
+  const tasks = ticksOf(me);
+  const progress = change(tasks[task.id] ?? task.progress);
+  write(KEY.ticks, { by: me, tasks: { ...tasks, [task.id]: progress } });
+  return progress;
+};
 export const dropTicks = (me: string, taskId: string) => {
   const tasks = { ...ticksOf(me) };
   delete tasks[taskId];

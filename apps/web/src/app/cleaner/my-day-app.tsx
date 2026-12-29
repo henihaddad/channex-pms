@@ -17,10 +17,10 @@ import type { MyRepair } from "@/server/repairs";
 import type { MyWork } from "@/server/my-work";
 import { CleanCard } from "./clean-card";
 import {
+  changeTicks,
   dropTicks,
   keepDay,
   keepRepairs,
-  keepTicks,
   keptDay,
   keptRepairs,
   newId,
@@ -231,10 +231,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
           <CleanCard
             key={task.id}
             task={task}
-            onTicks={(progress) => {
-              keepTicks(me, task.id, progress);
-              changeTask(task.id, { progress });
-            }}
+            onTicks={(change) => changeTask(task.id, { progress: changeTicks(me, task, change) })}
             onStep={(step) => {
               changeTask(task.id, step);
               if (step.state === "done") dropTicks(me, task.id);

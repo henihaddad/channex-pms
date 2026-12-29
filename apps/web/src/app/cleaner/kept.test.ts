@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  changeTicks,
   forgetDays,
   keepDay,
   keepRepairs,
-  keepTicks,
   keptDay,
   keptRepairs,
   markTaken,
@@ -91,11 +91,25 @@ describe.each([
     const nextCode = { codeId: "k1", code: "7356", opens: "key_box", set: false };
     const day = [clean({ state: "on_site", nextCode } as Partial<Task>)];
     keepDay("rosa", DAY, day, takenSoFar());
-    keepTicks("rosa", "c1", [{ key: "code:k1", done: true }]);
+    changeTicks("rosa", day[0]!, () => [{ key: "code:k1", done: true }]);
     expect(keptDay("rosa", DAY)).toMatchObject([{ progress: [{ key: "code:k1", done: true }] }]);
     // whoever has the phone next has not ticked anything
     keepDay("rui", DAY, day, takenSoFar());
     expect(keptDay("rui", DAY)?.[0]?.progress).toEqual([]);
+  });
+
+  it("adds a photo to what is ticked by the time it has been read", () => {
+    keepDay("rosa", DAY, [clean({ id: "c2", state: "on_site" })], takenSoFar());
+    // what the page showed when two photos were chosen, one right after the other
+    const shown = keptDay("rosa", DAY)![0]!;
+    const photo = (key: string) =>
+      changeTicks("rosa", shown, (now) => [...now, { key, done: true, photoRef: `${key}.jpg` }]);
+    photo("beds");
+    expect(photo("bath").map((p) => p.key)).toEqual(["beds", "bath"]);
+    expect(keptDay("rosa", DAY)?.[0]?.progress.map((p) => p.photoRef)).toEqual([
+      "beds.jpg",
+      "bath.jpg",
+    ]);
   });
 
   it("keeps no door code after signing out, and still sends what waits", () => {

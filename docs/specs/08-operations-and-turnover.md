@@ -438,7 +438,8 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   name, and has a small page of settings: language, notifications, quiet hours, signing out.
 - **OPS-6** Fully offline-tolerant: the day's tasks and repairs are cached; every step shows at
   once, waits on the phone under the person's own name, and goes out when the signal is back, with the
-  number of waiting updates in sight. Ticks survive the phone closing the page. An update that is
+  number of waiting updates in sight. Ticks survive the phone closing the page, and a photo that is
+  still being read takes back nothing that was ticked or added meanwhile. An update that is
   refused is said so and holds up only later ones of the same task; one that meets a lapsed sign-in
   is kept and goes out after signing in again. The service worker serves this page only and keeps
   nothing of the rest of the site.
