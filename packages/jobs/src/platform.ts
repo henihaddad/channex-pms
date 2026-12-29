@@ -601,7 +601,8 @@ export async function deliverPluginEvents(
   deps: PlatformDeps,
   orgId?: string,
 ): Promise<{ queued: number; delivered: number; failed: number }> {
-  const nowIso = deps.clock.now().toString();
+  // one moment for the whole run: what it queues is due in it
+  const now = deps.clock.now();
   const orgs = orgId
     ? [orgId]
     : (
@@ -615,10 +616,12 @@ export async function deliverPluginEvents(
       const repo = repoFor(deps, tx, org);
       let queued = 0;
       for (const plugin of (await repo.plugins()).filter((p) => p.enabled))
-        queued += await queueDeliveries(repo, plugin, deps.clock.now());
+        queued += await queueDeliveries(repo, plugin, now);
       return queued;
     });
-    const due = await asSystem(deps.db, org, (tx) => repoFor(deps, tx, org).dueDeliveries(nowIso));
+    const due = await asSystem(deps.db, org, (tx) =>
+      repoFor(deps, tx, org).dueDeliveries(now.toString()),
+    );
     for (const d of due) {
       const r = await deliverOne(deps, org, d);
       if (r) out.delivered++;

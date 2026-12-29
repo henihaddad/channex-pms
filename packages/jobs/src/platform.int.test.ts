@@ -588,6 +588,22 @@ describe("plugins (§12.7, ADR-0004)", () => {
     expect(await told()).toEqual(["late.second", "late.first"]);
     clock.advance({ minutes: 1 }); // the last minutes are read again
     expect(await told()).toEqual(["late.second", "late.first"]);
+
+    // in the run that finds it, also when time goes on while it runs, as it does outside of tests
+    await happens("late.third");
+    await goesOut("late.third");
+    const now = () => {
+      clock.advance({ milliseconds: 1 });
+      return clock.now();
+    };
+    await deliverPluginEvents({ ...deps, clock: { now, today: (zone) => clock.today(zone) } }, ORG);
+    const [third] = await run((tx) =>
+      rawRows<{ state: string }>(
+        tx,
+        sql`select state from plugin_delivery where event_type = 'late.third'`,
+      ),
+    );
+    expect(third?.state).toBe("delivered");
   });
 });
 
