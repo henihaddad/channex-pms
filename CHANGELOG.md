@@ -366,6 +366,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A crew made with the first form for crews is offered cleans again. That form came filled in with the
+  middle of Lisbon, whatever the city, so a crew elsewhere without ticked towns counted as too far
+  from every place, and no page showed why. Migration 0058 takes that starting point out.
 - Sync health said "Every night matches" in green before anything had been compared with a channel.
   It says now that the first comparison is still to come.
 - A guest's country and language are written out in the guest list, on a reservation and where a

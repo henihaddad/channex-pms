@@ -379,7 +379,7 @@ reservation lists (Arrivals, Departures) rather than on this board.
   every day there is full. One press gives them all, any of them can be changed first,
   and it can be undone: only cleans still with that person and not accepted yet are
   taken back. A crew's towns are ticked from the towns the portfolio has; none ticked
-  means anywhere. A clean can be given to anybody in a crew, anybody whose role is
+  means anywhere, and no form asks where a crew sets out from. A clean can be given to anybody in a crew, anybody whose role is
   `cleaner`, and the person looking at the page: whoever is invited as a cleaner can start
   the same day. Somebody in no crew is suggested everywhere while there are no crews;
   beside crews, where no crew works and where they have cleaned before.
