@@ -366,6 +366,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Sync health said "Every night matches" in green before anything had been compared with a channel.
+  It says now that the first comparison is still to come.
+- A guest's country and language are written out in the guest list, on a reservation and where a
+  returning guest is picked ("Brazil, speaks Portuguese" instead of "BR, speaks pt"). The guest
+  list's search, "Name or country", finds a country by its name as well; it knew only "PT". A
+  property's card names its country too.
 - A home for ten can be booked for eight on the booking site: adults and children are picked one by
   one, as many as the place sleeps and also without JavaScript. The list was fixed and ended at six
   adults. A link with more guests than fit is told how many do, instead of "nothing is available

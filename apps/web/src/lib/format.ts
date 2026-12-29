@@ -24,6 +24,7 @@ function kept<How, Format>(
 }
 const numbers = kept<Intl.NumberFormatOptions, Intl.NumberFormat>(Intl.NumberFormat);
 const dates = kept<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>(Intl.DateTimeFormat);
+const names = kept<Intl.DisplayNamesOptions, Intl.DisplayNames>(Intl.DisplayNames);
 
 /**
  * "€80" and "€80.50" in English, "80,50 €" in French, "¥12,000" for a zero-decimal currency,
@@ -320,11 +321,17 @@ export function channelLabel(ota: string | null | undefined, direct = "Direct"):
   return look.direct ? direct : look.label;
 }
 
-/** A language in the reader's own words: "French", "français", "الفرنسية". */
-export function languageName(code: string, locale: string): string {
+/** What a code stands for, in the reader's own words; what is no code stays as it is. */
+function named(type: "language" | "region", code: string, locale: string): string {
   try {
-    return new Intl.DisplayNames([locale], { type: "language" }).of(code) ?? code;
+    return names(locale, { type }).of(code) ?? code;
   } catch {
     return code;
   }
 }
+/** A language in the reader's own words: "French", "français", "الفرنسية". */
+export const languageName = (code: string, locale: string): string =>
+  named("language", code, locale);
+/** A country by its two letters, likewise: "Portugal", "البرتغال". */
+export const countryName = (code: string, locale: string): string =>
+  /^[a-z]{2}$/i.test(code) ? named("region", code.toUpperCase(), locale) : code;

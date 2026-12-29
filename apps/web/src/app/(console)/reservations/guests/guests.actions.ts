@@ -4,6 +4,7 @@ import { DrizzleReservationRepository, type GuestListRow } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { portfolioToday } from "@/server/portfolio-day";
+import { matchesGuest } from "./search";
 
 export type GuestPill = "all" | "returning" | "emailable" | "flagged";
 
@@ -17,19 +18,18 @@ export interface GuestsView {
   winBack: number;
 }
 
-const fold = (x: string) =>
-  x
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
 const DIRECT = new Set(["direct", "staff", "phone", "walk_in"]);
 
-/** The guest list (design canvas, November 2026). Persona: `property_manager`, `reservations_agent`. */
+/**
+ * The guest list (design canvas, November 2026), searched by a name or a country, which is found
+ * by the word `locale` has for it and by its two letters. Persona: `property_manager`,
+ * `reservations_agent`.
+ */
 export const loadGuests = withPermission<
-  [{ pill: GuestPill; q?: string; limit: number }],
+  [{ pill: GuestPill; q?: string; limit: number; locale: string }],
   GuestsView
->("booking:read", { scope: "organization", audit: false }, async (ctx, { pill, q, limit }) => {
+>("booking:read", { scope: "organization", audit: false }, async (ctx, asked) => {
+  const { pill, q, limit, locale } = asked;
   const c = await container();
   const today = await portfolioToday(ctx);
   const all = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).guestList(today);
@@ -38,7 +38,7 @@ export const loadGuests = withPermission<
       (pill === "returning" && g.stays >= 2) ||
       (pill === "emailable" && g.consent && g.hasEmail) ||
       (pill === "flagged" && g.pinnedNote !== null)) &&
-    (!q || fold(g.name).includes(fold(q)) || fold(g.country ?? "") === fold(q));
+    (!q || matchesGuest(g, q, locale));
   const matching = all.filter(keep);
   return {
     today,

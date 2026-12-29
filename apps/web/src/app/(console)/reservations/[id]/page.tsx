@@ -23,6 +23,7 @@ import {
   buttonClasses,
 } from "@/components/ui";
 import {
+  countryName,
   day,
   dayMonth,
   exactMoney,
@@ -751,7 +752,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   <p className="text-xs text-muted">
                     {[
                       d.guestStays > 0 ? t("guestCard.nthStay", { n: d.guestStays }) : null,
-                      d.guest?.country ?? null,
+                      d.guest?.country ? countryName(d.guest.country, locale) : null,
                       d.guest?.language
                         ? t("guestCard.speaks", {
                             language: languageName(d.guest.language, locale),

@@ -21,7 +21,7 @@ import {
   cn,
 } from "@/components/ui";
 import { amounts } from "@/components/finance";
-import { money } from "@/lib/format";
+import { countryName, money } from "@/lib/format";
 import { withOperator } from "@/server/operator";
 import { guard } from "@/server/guard";
 import { compTenantAction, tenantEventAction } from "../ops.actions";
@@ -97,13 +97,6 @@ export default async function TenantsPage({
   const units = rows
     .filter((r) => r.state === "active" || r.state === "past_due")
     .reduce((a, r) => a + r.activeUnits, 0);
-  const country = (code: string) => {
-    try {
-      return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
-    } catch {
-      return code;
-    }
-  };
   const ago = (iso: string | null) => {
     if (!iso) return "—";
     const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
@@ -332,7 +325,7 @@ export default async function TenantsPage({
                 <div className="min-w-0">
                   <span className="block font-semibold text-foreground">{r.name}</span>
                   <span className="block text-xs text-muted">
-                    {country(r.country)} ·{" "}
+                    {countryName(r.country, locale)} ·{" "}
                     {r.properties === 0
                       ? t("noPropertyYet")
                       : t("propertiesN", { n: r.properties })}

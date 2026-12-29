@@ -636,7 +636,8 @@ language, and a runbook entry. "Sync failed" with no explanation is a bug.
   went out and bookings came in during the last 24 hours, and how many nights the nightly
   check covers (365, rolling). Below sit the nights that differ, grouped into date ranges,
   with what we hold, what the channel last accepted, and whether the night was re-sent or
-  failed (with the provider's reason). "Verify now" (`ari:force_resync`) queues the same
+  failed (with the provider's reason); "every night matches" is said only once a check has run,
+  before that the page says that nothing was compared yet. "Verify now" (`ari:force_resync`) queues the same
   reconciliation the nightly job runs (CX-7) for the organization's live properties, and
   compares their bookings with Channex's own list (BK-11); the
   worker records `lastVerifiedAt` and the drift it found on each property. A chart shows

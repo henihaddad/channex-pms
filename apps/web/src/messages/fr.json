@@ -5160,6 +5160,7 @@
     "verifying": "Vérification…",
     "verifyQueued": "Vérification programmée",
     "nothingDiffers": "Toutes les nuits correspondent.",
+    "notComparedYet": "Pas encore comparé avec les canaux. Cela se fait chaque nuit, ou maintenant si vous appuyez sur le bouton.",
     "roomPlan": "Chambre · tarif",
     "nights": "Nuits",
     "local": "Ici",

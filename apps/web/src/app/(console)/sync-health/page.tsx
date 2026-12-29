@@ -12,6 +12,7 @@ import {
   Td,
   Th,
   Tr,
+  cn,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { Dotted } from "@/components/dotted";
@@ -158,8 +159,11 @@ export default async function SyncHealthPage() {
           >
             <p className="text-sm text-muted">{t("differBody")}</p>
             {rows.length === 0 ? (
-              <p className="mt-3 text-sm font-medium text-success" data-testid="nothing-differs">
-                {t("nothingDiffers")}
+              <p
+                className={cn("mt-3 text-sm font-medium", s.lastVerifiedAt && "text-success")}
+                data-testid="nothing-differs"
+              >
+                {s.lastVerifiedAt ? t("nothingDiffers") : t("notComparedYet")}
               </p>
             ) : (
               <Table className="mt-3" dense data-testid="differing" cards="phone">

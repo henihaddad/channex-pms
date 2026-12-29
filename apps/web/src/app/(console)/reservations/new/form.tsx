@@ -26,7 +26,7 @@ import {
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
 import { parsePrice, priceText } from "@/components/calendar-price";
-import { day, exactMoney, stay } from "@/lib/format";
+import { countryName, day, exactMoney, languageName, stay } from "@/lib/format";
 import { placeName } from "@/lib/place";
 
 type Tr = (key: string, values?: Record<string, string | number>) => string;
@@ -517,7 +517,11 @@ export function StaffBookingForm({
                       {g.name} {g.surname}
                     </span>
                     <span className="text-xs text-muted">
-                      {[g.email, g.country, tr("stays", { n: g.stays })]
+                      {[
+                        g.email,
+                        g.country ? countryName(g.country, locale) : null,
+                        tr("stays", { n: g.stays }),
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
@@ -559,7 +563,7 @@ export function StaffBookingForm({
               <option value="">{tr("languageUnknown")}</option>
               {LANGUAGES.map((code) => (
                 <option key={code} value={code}>
-                  {new Intl.DisplayNames([locale], { type: "language" }).of(code) ?? code}
+                  {languageName(code, locale)}
                 </option>
               ))}
             </Select>

@@ -15,7 +15,15 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { channelLabel, dayMonth, money, percent, commas } from "@/lib/format";
+import {
+  channelLabel,
+  commas,
+  countryName,
+  dayMonth,
+  languageName,
+  money,
+  percent,
+} from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadGuests, type GuestPill } from "./guests.actions";
 
@@ -42,7 +50,7 @@ export default async function GuestsPage({
   const locale = await getLocale();
   const pill = (PILLS as string[]).includes(sp.pill ?? "") ? (sp.pill as GuestPill) : "all";
   const limit = Math.min(Math.max(Number(sp.limit) || PAGE, PAGE), 2000);
-  const v = await guard(() => loadGuests({ pill, q: sp.q, limit }));
+  const v = await guard(() => loadGuests({ pill, q: sp.q, limit, locale }));
   const qs = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams(
       Object.entries({ pill: pill === "all" ? undefined : pill, q: sp.q, ...over }).filter(
@@ -147,8 +155,8 @@ export default async function GuestsPage({
                               : "contact.phone",
                         )
                       : t("contact.none"),
-                    g.country,
-                    g.language ? t("speaks", { language: g.language }) : null,
+                    g.country ? countryName(g.country, locale) : null,
+                    g.language ? t("speaks", { language: languageName(g.language, locale) }) : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}

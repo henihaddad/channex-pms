@@ -62,8 +62,9 @@ every guest once (guests are deduplicated per org): tiles for guests, returned a
 booked direct after an OTA stay (a direct booking created on or after the departure of a
 channel stay) and marketing consent (said yes on a direct checkout); pills **All**,
 **Returning**, **Can be emailed** (consent and an email), **Flagged** (a pinned note on one of
-their bookings); search by name or country; a table of the guest with which contact details are
-on file (never the values), stays, properties, lifetime value per currency, what is happening
+their bookings); search by name or country (its two letters, or its name in the reader's
+language); a table of the guest with country and language in words, which contact details are on
+file (never the values), stays, properties, lifetime value per currency, what is happening
 now (in house, arrives, the pinned note, the last review score) and the channels they booked
 through; and "Win them back direct", which counts the guests who said yes to news and exports
 exactly those, for the mailing tool of the host (AUTO-7: never through a channel). **Export**

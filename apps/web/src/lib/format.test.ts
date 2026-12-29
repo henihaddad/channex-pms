@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
   commas,
+  countryName,
   channelLabel,
   day,
   dayMonth,
@@ -104,6 +105,13 @@ describe("money without a currency", () => {
     expect(commas(["Ana 8", "Rui 6"], "ar")).toBe("\u200f\u2068Ana 8\u2069، \u2068Rui 6\u2069");
     expect(languageName("fr", "en")).toBe("French");
     expect(languageName("fr", "fr")).toBe("français");
+  });
+  it("names a country as the reader would, and leaves alone what is no code", () => {
+    expect(countryName("BR", "en")).toBe("Brazil");
+    expect(countryName("br", "fr")).toBe("Brésil");
+    expect(countryName("PT", "ar")).toBe("البرتغال");
+    expect(countryName("Portugal", "en")).toBe("Portugal");
+    expect(countryName("", "en")).toBe("");
   });
   it("names a place once when it has a single room", () => {
     expect(placeName("Alfama Loft", "Alfama Loft")).toBe("Alfama Loft");

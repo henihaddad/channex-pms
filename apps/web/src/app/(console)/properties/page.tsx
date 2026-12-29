@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import { addressLine } from "@pms/core";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat, cn } from "@/components/ui";
 import { PropertiesPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
@@ -300,7 +301,7 @@ function syncChip(p: PortfolioRow, t: T, locale: string) {
 }
 
 function PropertyCard({ p, t, locale }: { p: PortfolioRow; t: T; locale: string }) {
-  const where = [p.city, p.country].filter(Boolean).join(", ");
+  const where = addressLine({ city: p.city, country: p.country }, locale);
   const unitWord = p.kind === "hotel" ? "rooms" : "units";
   const channels = [
     ...p.channels.filter((c) => c !== "direct"),

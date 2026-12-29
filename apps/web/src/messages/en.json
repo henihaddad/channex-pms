@@ -5160,6 +5160,7 @@
     "verifying": "Checking…",
     "verifyQueued": "Check queued",
     "nothingDiffers": "Every night matches.",
+    "notComparedYet": "Not compared with the channels yet. That happens every night, or now if you press the button.",
     "roomPlan": "Room · plan",
     "nights": "Nights",
     "local": "Here",
