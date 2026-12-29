@@ -82,7 +82,12 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
           </p>
         ) : null}
         {c.isActive ? (
-          <EarlierStays connection={c} channel={channel} mayAsk={v.mayActivate} />
+          <EarlierStays
+            connection={c}
+            timeZone={v.timezone}
+            channel={channel}
+            mayAsk={v.mayActivate}
+          />
         ) : null}
         <details className="mt-3 text-xs text-muted">
           <summary className="cursor-pointer font-medium">{td("technical")}</summary>

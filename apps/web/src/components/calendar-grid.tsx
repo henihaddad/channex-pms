@@ -63,6 +63,7 @@ import {
 } from "@/components/calendar/model";
 import { NightCard } from "@/components/calendar/night-card";
 import { useRemembered } from "@/lib/use-remembered";
+import { useToday } from "@/lib/use-today";
 import { BlockCard, RoomPanel, type OpenBlock } from "@/components/calendar/room-panel";
 import { lanesOf, takenWords, whoHas, type RowBar } from "@/components/calendar/row-bars";
 import {
@@ -147,6 +148,7 @@ export function CalendarGrid({
   propertyId,
   groups,
   properties: allProperties,
+  dayHere,
   tips: imports,
   viewSwitch,
   labels: L,
@@ -156,6 +158,7 @@ export function CalendarGrid({
   propertyId?: string;
   groups: Array<{ id: string; name: string }>;
   properties: Array<{ id: string; title: string }>;
+  dayHere: { today: string; zone: string };
   /** Proposals waiting in Pricing import; smart prices come with the nights. */
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
   viewSwitch: ReactNode;
@@ -254,7 +257,7 @@ export function CalendarGrid({
   /** "Tue 24 Dec" per column, for the header's and the cells' accessible names. */
   const dayNames = useMemo(() => dates.map((d) => dayLabel(d, locale)), [dates, locale]);
   const end = dates[dates.length - 1] ?? start;
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = useToday(dayHere);
   // in a hand, the names give way to the nights
   const narrow = width < 600;
   const labelW = narrow ? 118 : LABEL_W;
@@ -2477,6 +2480,7 @@ export function CalendarGrid({
 
       <StayCard
         stay={openStay && asItIsNow(stays.stays, openStay.stay)}
+        today={today}
         dates={openStay?.dates ?? null}
         onClose={() => {
           setOpenStay(null);

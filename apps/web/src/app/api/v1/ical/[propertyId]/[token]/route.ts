@@ -17,13 +17,13 @@ export const GET = publicRoute("calendar_export", async (_req, params) => {
   if (!/^[0-9a-f-]{36}$/.test(propertyId)) throw notFound();
   const c = await container();
   const [p] = await withoutTenant(c.db.db, (tx) =>
-    rawRows<{ org_id: string; title: string; webhook_token: string | null }>(
+    rawRows<{ org_id: string; title: string; timezone: string; webhook_token: string | null }>(
       tx,
-      sql`select org_id, title, webhook_token from property where id = ${propertyId} and archived_at is null`,
+      sql`select org_id, title, timezone, webhook_token from property where id = ${propertyId} and archived_at is null`,
     ),
   );
   if (!p?.webhook_token || icalToken(c.crypto, p.webhook_token) !== token) throw notFound();
-  const today = c.clock.today("UTC").toString();
+  const today = c.clock.today(p.timezone).toString();
   const nights = await asSystem(c.db.db, p.org_id, (tx) =>
     rawRows<{ date: string }>(
       tx,

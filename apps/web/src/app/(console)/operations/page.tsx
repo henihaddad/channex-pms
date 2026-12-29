@@ -228,7 +228,7 @@ export default async function OperationsPage({
                   <Dotted
                     parts={[
                       placeName(i.propertyTitle, i.unitName),
-                      day(i.createdAt.slice(0, 10), locale),
+                      day(i.createdOn, locale),
                       tb(
                         `via.${i.reportedVia === "guest" || i.reportedVia === "cleaner" || i.reportedVia === "owner" ? i.reportedVia : "staff"}`,
                       ),

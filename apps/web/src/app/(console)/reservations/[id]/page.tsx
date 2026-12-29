@@ -513,6 +513,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       folios={v.folios}
                       bookingId={d.id}
                       propertyId={d.propertyId}
+                      timeZone={d.timezone}
                       locale={locale}
                       t={t}
                       p={price}

@@ -21,8 +21,8 @@ export default async function OwnerMaintenance() {
         {v.issues.length === 0 ? <p className="text-xs text-muted">{t("noIssues")}</p> : null}
         {v.issues.map((i) => (
           <p key={i.id} className="border-t border-border py-1 text-xs" data-testid="owner-issue">
-            {day(i.createdAt.slice(0, 10), locale)} · {i.propertyTitle} · {i.severity} ·{" "}
-            {i.description} · {i.state}
+            {day(i.createdOn, locale)} · {i.propertyTitle} · {i.severity} · {i.description} ·{" "}
+            {i.state}
             {i.rebilled ? ` · ${t("billedToYou")}` : ""}
           </p>
         ))}

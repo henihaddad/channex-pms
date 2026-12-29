@@ -32,6 +32,7 @@ import {
   dismissTipsAction,
 } from "@/app/(console)/calendar/pricing/pricing.actions";
 import { moveRoomsAction, undoStayAction } from "@/app/(console)/calendar/rooms.actions";
+import { useToday } from "@/lib/use-today";
 
 const monthStart = (iso: string): string => `${iso.slice(0, 7)}-01`;
 const monthEnd = (first: string): string => {
@@ -55,12 +56,14 @@ export function CalendarMonth({
   properties,
   propertyId: initialProperty,
   start,
+  dayHere,
   viewSwitch,
   labels: L,
 }: {
-  properties: Array<{ id: string; title: string }>;
+  properties: Array<{ id: string; title: string; timezone: string }>;
   propertyId?: string;
   start: string;
+  dayHere: { today: string; zone: string };
   viewSwitch: ReactNode;
   labels: CalendarLabels;
 }) {
@@ -82,7 +85,11 @@ export function CalendarMonth({
   const [openBlock, setOpenBlock] = useState<OpenBlock | null>(null);
   const [toast, show] = useToast();
   const last = monthEnd(first);
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  /** The listing's own day: the month shows one home, wherever the others are. */
+  const today = useToday({
+    today: dayHere.today,
+    zone: properties.find((p) => p.id === pid)?.timezone ?? dayHere.zone,
+  });
 
   const load = useCallback(async () => {
     if (!pid) return;
@@ -421,6 +428,7 @@ export function CalendarMonth({
       ) : null}
       <StayCard
         stay={openStay && asItIsNow(stays.stays, openStay)}
+        today={today}
         onClose={() => setOpenStay(null)}
         onMoved={(moves, message, propertyId) => {
           void load();

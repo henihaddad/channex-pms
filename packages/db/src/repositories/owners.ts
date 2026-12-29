@@ -3,6 +3,7 @@ import {
   allocateOverNights,
   channelCharges,
   Id,
+  LocalDate,
   providerCode,
   usualCommissionBps,
   type AgreementTerms,
@@ -13,6 +14,7 @@ import {
   type StatementResult,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { dayThere } from "../moments.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 import { askNews } from "./outbox.js";
 
@@ -280,7 +282,11 @@ export class DrizzleOwnerRepository {
     return id;
   }
 
-  async documents(ownerId: string): Promise<
+  /** `today` tells which of them run out within a month. */
+  async documents(
+    ownerId: string,
+    today: string,
+  ): Promise<
     Array<{
       id: string;
       kind: string;
@@ -295,7 +301,7 @@ export class DrizzleOwnerRepository {
       .from(s.ownerDocument)
       .where(and(eq(s.ownerDocument.ownerId, ownerId), eq(s.ownerDocument.orgId, this.orgId)))
       .orderBy(s.ownerDocument.createdAt);
-    const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const soon = LocalDate.parse(today).plusDays(30).toString();
     return rows.map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -1418,7 +1424,8 @@ export class DrizzleOwnerRepository {
       severity: string;
       state: string;
       photos: string[];
-      createdAt: string;
+      /** The day at the place. */
+      createdOn: string;
       rebilled: boolean;
     }>
   > {
@@ -1429,11 +1436,11 @@ export class DrizzleOwnerRepository {
       severity: string;
       state: string;
       photos: string[];
-      created_at: string;
+      created_on: string;
       rebill_to_owner: boolean;
     }>(
       this.tx,
-      sql`select m.id, p.title as property_title, m.description, m.severity, m.state, m.photos, m.created_at::text, m.rebill_to_owner from maintenance_issue m join property p on p.id = m.property_id
+      sql`select m.id, p.title as property_title, m.description, m.severity, m.state, m.photos, ${dayThere(sql`m.created_at`)}::text as created_on, m.rebill_to_owner from maintenance_issue m join property p on p.id = m.property_id
           where m.property_id in (select property_id from owner_agreement where owner_id = ${ownerId}) order by m.created_at desc limit 200`,
     );
     return rows.map((r) => ({
@@ -1443,7 +1450,7 @@ export class DrizzleOwnerRepository {
       severity: r.severity,
       state: r.state,
       photos: r.photos,
-      createdAt: r.created_at,
+      createdOn: r.created_on,
       rebilled: r.rebill_to_owner,
     }));
   }
@@ -1455,7 +1462,8 @@ export class DrizzleOwnerRepository {
       rating: number;
       body: string;
       ota: string;
-      insertedAt: string;
+      /** The day at the place. */
+      insertedOn: string;
     }>
   > {
     const rows = await rawRows<{
@@ -1464,10 +1472,10 @@ export class DrizzleOwnerRepository {
       rating: number;
       body: string;
       ota: string;
-      inserted_at: string;
+      inserted_on: string;
     }>(
       this.tx,
-      sql`select r.id, p.title as property_title, r.rating, r.body, r.ota, r.inserted_at::text from review r join property p on p.id = r.property_id
+      sql`select r.id, p.title as property_title, r.rating, r.body, r.ota, ${dayThere(sql`r.inserted_at`)}::text as inserted_on from review r join property p on p.id = r.property_id
           where r.property_id in (select property_id from owner_agreement where owner_id = ${ownerId}) order by r.inserted_at desc limit 100`,
     );
     return rows.map((r) => ({
@@ -1476,7 +1484,7 @@ export class DrizzleOwnerRepository {
       rating: r.rating,
       body: r.body,
       ota: r.ota,
-      insertedAt: r.inserted_at,
+      insertedOn: r.inserted_on,
     }));
   }
 
@@ -1519,7 +1527,7 @@ export class DrizzleOwnerRepository {
     const next = await rawRows<{ first: string; arrival_date: string; property_title: string }>(
       this.tx,
       sql`select coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, p.title as property_title from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id
-          where b.property_id = any(${uuids(ids)}) and b.status <> 'cancelled' and b.arrival_date >= current_date order by b.arrival_date limit 5`,
+          where b.property_id = any(${uuids(ids)}) and b.status <> 'cancelled' and b.arrival_date >= ${dayThere(sql`now()`)} order by b.arrival_date limit 5`,
     );
     return {
       nightsSold: agg?.nights ?? 0,

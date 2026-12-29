@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { rawRows, sql } from "@pms/db";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
+import { dayOnClock, portfolioZone } from "@/server/portfolio-day";
 import { withPermission } from "@/server/with-permission";
 import { listGroups } from "../properties/properties.actions";
 import { CalendarView, type CalendarMode } from "@/components/calendar-view";
@@ -14,14 +15,17 @@ import { YearView } from "./year-view";
 const loadCalendarContext = withPermission<
   [],
   {
-    properties: Array<{ id: string; title: string }>;
+    properties: Array<{ id: string; title: string; timezone: string }>;
+    /** The clock most of them live by. */
+    zone: string;
     tips: Array<{ propertyId: string | null; title: string; link: string }>;
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
-  properties: await rawRows<{ id: string; title: string }>(
+  properties: await rawRows<{ id: string; title: string; timezone: string }>(
     ctx.tx,
-    sql`select id, title from property where archived_at is null and state <> 'archived' order by title, id`,
+    sql`select id, title, timezone from property where archived_at is null and state <> 'archived' order by title, id`,
   ),
+  zone: await portfolioZone(ctx),
   tips: await rawRows<{ propertyId: string | null; title: string; link: string }>(
     ctx.tx,
     sql`select property_id as "propertyId", title, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
@@ -61,15 +65,19 @@ export default async function CalendarPage({
     guard(() => loadCalendarContext()),
     looksLikePhone(),
   ]);
-  const today = new Date().toISOString().slice(0, 10);
   // raw: the views format placeholders and ICU plurals themselves, with the count they know
   const labels = Object.fromEntries(
     CALENDAR_LABEL_KEYS.map((k) => [k, t.raw(k) as string]),
   ) as CalendarLabels;
   const propertyId = sp.propertyId ?? sp.property;
-  const fromParam = sp.from ?? sp.date;
-  const from = fromParam && ISO.test(fromParam) ? fromParam : today;
   const view = VIEWS.includes(sp.view as CalendarMode) ? (sp.view as CalendarMode) : undefined;
+  // one listing goes by its own clock, all of them by the one most of them live by
+  const one =
+    ctx.properties.find((p) => p.id === propertyId) ??
+    (view === "year" ? ctx.properties[0] : undefined);
+  const here = await dayOnClock(one?.timezone ?? ctx.zone);
+  const fromParam = sp.from ?? sp.date;
+  const from = fromParam && ISO.test(fromParam) ? fromParam : here.today;
   const days = [14, 30, 60, 90].includes(Number(sp.days)) ? Number(sp.days) : 14;
 
   if (ctx.properties.length === 0)
@@ -95,13 +103,12 @@ export default async function CalendarPage({
   return (
     <div className="space-y-5">
       <PageHeader title={t("title")} titleOnPhone={false} />
-      {view === "year" ? (
+      {view === "year" && one ? (
         <YearView
-          propertyId={
-            ctx.properties.some((p) => p.id === propertyId) ? propertyId! : ctx.properties[0]!.id
-          }
+          propertyId={one.id}
           properties={ctx.properties}
-          from={sp.from && ISO.test(sp.from) ? sp.from : today}
+          from={sp.from && ISO.test(sp.from) ? sp.from : here.today}
+          today={here.today}
           tipsCount={ctx.tips.length}
           labels={labels}
         />
@@ -116,6 +123,7 @@ export default async function CalendarPage({
             propertyId={propertyId}
             groups={groups}
             properties={ctx.properties}
+            dayHere={here}
             tips={ctx.tips}
             phone={phone}
             labels={labels}

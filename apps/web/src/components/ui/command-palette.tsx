@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import { Command } from "cmdk";
 import { dayMonth } from "@/lib/format";
+import { typedNight } from "@/lib/typed-night";
 
 export interface PaletteItem {
   id: string;
@@ -84,25 +85,6 @@ const LANGUAGE_WORDS: Record<string, string> = {
   português: "pt",
   portugais: "pt",
 };
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-
-/** "24–26 dec", "24 dec", "dec 24" → the first night as ISO, this year or next. */
-function parseFrom(text: string, today: Date): { iso: string | null; rest: string } {
-  const m =
-    /(\d{1,2})(?:\s*[-–]\s*\d{1,2})?\s+([a-zé]{3,})/i.exec(text) ??
-    /([a-zé]{3,})\s+(\d{1,2})/i.exec(text);
-  if (!m) return { iso: null, rest: text };
-  const [dayStr, monStr] = /^\d/.test(m[1]!) ? [m[1]!, m[2]!] : [m[2]!, m[1]!];
-  const month = MONTHS.indexOf(monStr.slice(0, 3).toLowerCase());
-  if (month < 0) return { iso: null, rest: text };
-  let year = today.getUTCFullYear();
-  const candidate = Date.UTC(year, month, Number(dayStr));
-  if (candidate < Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
-    year += 1;
-  const iso = new Date(Date.UTC(year, month, Number(dayStr))).toISOString().slice(0, 10);
-  return { iso, rest: text.replace(m[0], " ").replace(/\s+/g, " ").trim() };
-}
-
 /** What the typed text asks for, if it is a command rather than a search. */
 function parseCommand(q: string): {
   kind: "block" | "price" | "switch" | null;
@@ -121,7 +103,7 @@ function parseCommand(q: string): {
     };
   const block = /^block\s+(.+)/i.exec(text);
   if (block) {
-    const { iso, rest } = parseFrom(block[1]!, new Date());
+    const { iso, rest } = typedNight(block[1]!, new Date());
     return { kind: "block", search: rest, from: iso, locale: null };
   }
   const price = /^prices?\s+(.+)/i.exec(text);

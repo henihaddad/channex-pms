@@ -192,11 +192,10 @@ const otherDates = (
   propertyId: string,
   roomTypes: SearchableRoomType[],
   q: SearchQuery,
-  nowIso: string,
 ): OtherDates[] =>
   otherStays(propertyId, roomTypes, q, sheet.bookedOn).map((s) => ({
     ...s,
-    quote: quoteOffer(sheet, s.offer, { ...q, ...s }, { nowIso }),
+    quote: quoteOffer(sheet, s.offer, { ...q, ...s }),
   }));
 
 /** The price sheet of one property, for every direct price it gives. */
@@ -225,7 +224,7 @@ export function quoteOffer(
   sheet: PriceSheet,
   offer: Offer,
   q: Pick<SearchQuery, "arrivalDate" | "departureDate" | "adults" | "children" | "pets">,
-  opts: { extras?: ChosenExtra[]; promo?: PromoCode | null; nowIso: string },
+  opts: { extras?: ChosenExtra[]; promo?: PromoCode | null } = {},
 ): Quote {
   return buildQuote({
     offer,
@@ -239,7 +238,6 @@ export function quoteOffer(
     fees: sheet.pricing.fees,
     discounts: sheet.pricing.discounts,
     rules: sheet.rules,
-    nowIso: opts.nowIso,
     bookedOn: sheet.bookedOn,
     arrivalDate: q.arrivalDate,
     departureDate: q.departureDate,
@@ -279,13 +277,7 @@ export async function searchProperty(
   const { promo, promoProblem } = await resolvePromo(repo, q, propertyId);
   const others =
     offers.length === 0
-      ? otherDates(
-          sheet,
-          propertyId,
-          await repo.searchable(propertyId, ...around(q)),
-          q,
-          deps.clock.now().toString(),
-        )
+      ? otherDates(sheet, propertyId, await repo.searchable(propertyId, ...around(q)), q)
       : [];
   return { offers, promo, promoProblem, others };
 }
@@ -340,7 +332,6 @@ export async function searchPortfolio(
   const repo = repoFor(deps, tx, orgId);
   const properties = await repo.storefront(filter);
   const rules = q ? await new DrizzlePaymentRuleRepository(tx, orgId).listRules() : [];
-  const nowIso = deps.clock.now().toString();
   if (!q)
     return properties.map((property) => ({ property, from: null, quote: null, instead: null }));
   const sheetOf = (property: StorefrontProperty): PriceSheet => ({
@@ -363,8 +354,7 @@ export async function searchPortfolio(
     if (q.arrivalDate < sheet.bookedOn) continue;
     // the cheapest comes first
     const [from] = searchOffers(property.id, rooms.get(property.id) ?? [], q);
-    if (from)
-      out.push({ property, from, quote: quoteOffer(sheet, from, q, { nowIso }), instead: null });
+    if (from) out.push({ property, from, quote: quoteOffer(sheet, from, q), instead: null });
   }
   if (out.length > 0) return out;
   // nothing at all: the nearest dates of each place are worth more to a guest than an empty page
@@ -372,7 +362,7 @@ export async function searchPortfolio(
   const near = await roomsOf(again, ...around(q));
   for (const property of again) {
     const other = closest(
-      otherDates(sheetOf(property), property.id, near.get(property.id) ?? [], q, nowIso),
+      otherDates(sheetOf(property), property.id, near.get(property.id) ?? [], q),
       q,
     );
     if (!other) continue;
@@ -443,11 +433,7 @@ async function priceHold(
   // the day at the place, not on the server: a page left open overnight asks for yesterday
   if (input.arrivalDate < sheet.bookedOn)
     throw new EngineError("not_available", "That arrival day is over");
-  const quote = quoteOffer(sheet, offer, q, {
-    extras,
-    promo,
-    nowIso: deps.clock.now().toString(),
-  });
+  const quote = quoteOffer(sheet, offer, q, { extras, promo });
   return {
     offer,
     quote,

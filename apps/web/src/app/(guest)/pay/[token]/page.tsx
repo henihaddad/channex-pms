@@ -5,7 +5,7 @@ import { paymentPage, takesPayments } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { paymentOfLink } from "@/server/payment-link";
-import { day, exactMoney, stay } from "@/lib/format";
+import { dateThere, day, exactMoney, stay } from "@/lib/format";
 import { Logo } from "@/components/logo";
 import { Brand, HostColour, Photo, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { PayForm } from "./pay-form";
@@ -77,7 +77,9 @@ export default async function PayPage({
                 </h1>
                 <p className="mt-2 text-sm text-muted">
                   {p.state === "paid"
-                    ? t("paidBody", { date: p.paidAt ? day(p.paidAt, locale) : "" })
+                    ? t("paidBody", {
+                        date: p.paidAt ? day(dateThere(p.paidAt, p.property.timezone), locale) : "",
+                      })
                     : p.state === "closed"
                       ? t("closedBody", { host: org?.name ?? "" })
                       : p.note

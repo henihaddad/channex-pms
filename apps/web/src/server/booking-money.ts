@@ -38,8 +38,9 @@ import type { ActorCtx } from "./with-permission";
  */
 export interface BookingMoney {
   currency: string;
-  /** The property's day. */
+  /** The property's day, and the clock it comes from. */
   today: string;
+  timezone: string;
   /** Sold here: the price is ours to explain. A channel's booking keeps the channel's figures. */
   direct: boolean;
   /** The nights with any discount already off; for a cancelled stay only those already charged. */
@@ -132,6 +133,7 @@ export async function bookingMoney(
   return {
     currency: d.currency,
     today,
+    timezone: d.timezone,
     direct,
     nightsMinor: live ? stay.nightsMinor : stay.roomChargesMinor,
     discount: live ? (sold?.discount ?? null) : null,

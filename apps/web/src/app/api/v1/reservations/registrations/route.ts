@@ -1,6 +1,7 @@
 import { DrizzleReservationRepository, rawRows, sql } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { portfolioToday } from "@/server/portfolio-day";
 
 /**
  * "Export registrations" on the check-in board: one CSV row per guest named on a check-in form,
@@ -17,7 +18,7 @@ export const GET = withPermission.route<Record<string, never>>(
   },
   async (ctx) => {
     const c = await container();
-    const today = c.clock.today("UTC").toString();
+    const today = await portfolioToday(ctx);
     const rows = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).checkinBoard(
       today,
       7,

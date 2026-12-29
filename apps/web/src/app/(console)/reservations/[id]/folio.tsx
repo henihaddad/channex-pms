@@ -1,6 +1,6 @@
 import type { FolioView } from "@pms/db";
 import { Checkbox, Input, SubmitButton, TBody, Table, Td, Tr } from "@/components/ui";
-import { day, exactMoney } from "@/lib/format";
+import { dateThere, day, exactMoney } from "@/lib/format";
 import { chargeLabel, type PriceWords } from "@/lib/stay-price";
 import { issueInvoiceAction, splitFolioAction } from "../reservations.actions";
 
@@ -14,6 +14,7 @@ export function Bills({
   folios,
   bookingId,
   propertyId,
+  timeZone,
   locale,
   t,
   p,
@@ -21,6 +22,8 @@ export function Bills({
   folios: FolioView[];
   bookingId: string;
   propertyId: string;
+  /** The clock of the place. */
+  timeZone: string;
   locale: string;
   t: T;
   /** The `stayPrice` words. */
@@ -76,7 +79,7 @@ export function Bills({
                 {f.invoices.map((i) => (
                   <li key={i.id} data-testid="invoice">
                     <bdi className="font-semibold text-foreground">{i.number}</bdi> ·{" "}
-                    {day(i.issuedAt.slice(0, 10), locale)} ·{" "}
+                    {day(dateThere(i.issuedAt, timeZone), locale)} ·{" "}
                     <bdi dir="ltr">{cur(i.totalMinor)}</bdi>
                   </li>
                 ))}

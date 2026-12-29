@@ -241,7 +241,7 @@ describe("KPI engine over the rollups", () => {
     const { room, booking, on } = stay!;
     const states = async (key: "arrivals" | "in_house") => {
       const r = await asSystem(handle.db, ORG, (tx) =>
-        runReport(tx, ORG, crypto, key, { from: on, to: on, date: on }),
+        runReport(tx, ORG, { crypto, clock }, key, { from: on, to: on, date: on }),
       );
       const of = r.columns.indexOf("state");
       return r.rows.map((x) => (x[of] as { word: string }).word);
@@ -310,7 +310,7 @@ describe("KPI engine over the rollups", () => {
       const fromSql = await repo((x) => x.occupancyFromSql("2026-06-01", "2026-07-01", scope));
       expect(fromSql).toBe(fromFunction);
       const report = await asSystem(handle.db, ORG, (tx) =>
-        runReport(tx, ORG, crypto, "kpi_summary", {
+        runReport(tx, ORG, { crypto, clock }, "kpi_summary", {
           from: "2026-06-01",
           to: "2026-07-01",
           propertyId: scope,
@@ -451,7 +451,7 @@ describe("KPI engine over the rollups", () => {
     expect(before.roomsSold).toBe(0);
     expect(d.snapshotMonths).toBe(0);
     const paceReport = await asSystem(handle.db, ORG, (tx) =>
-      runReport(tx, ORG, crypto, "pace_pickup", {
+      runReport(tx, ORG, { crypto, clock }, "pace_pickup", {
         from: "2026-06-01",
         to: "2026-07-01",
         date: "2026-05-27",
@@ -531,7 +531,7 @@ describe("KPI engine over the rollups", () => {
     const r1 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
     expect(r1).toEqual({ checked: 1, mismatches: 0, changed: 0 });
     const register = await asSystem(handle.db, ORG, (tx) =>
-      runReport(tx, ORG, crypto, "owner_statement_register", {
+      runReport(tx, ORG, { crypto, clock }, "owner_statement_register", {
         from: "2026-06-01",
         to: "2026-07-01",
       }),
@@ -705,7 +705,10 @@ describe("KPI engine over the rollups", () => {
     await ingest(props[1]!.id);
     await rollup({ db: handle.db, ...deps }, ORG, "2026-08-20", "2026-08-20");
     const report = await asSystem(handle.db, ORG, (tx) =>
-      runReport(tx, ORG, crypto, "channel_performance", { from: "2026-08-20", to: "2026-08-21" }),
+      runReport(tx, ORG, { crypto, clock }, "channel_performance", {
+        from: "2026-08-20",
+        to: "2026-08-21",
+      }),
     );
     const at = (column: string) => report.rows[0]![report.columns.indexOf(column)];
     expect(report.rows).toHaveLength(1);
@@ -730,7 +733,7 @@ describe("KPI engine over the rollups", () => {
     const cells = await asSystem(handle.db, ORG, async (tx) => {
       const out: Record<string, string[][]> = {};
       for (const r of REPORT_CATALOGUE) {
-        const result = await runReport(tx, ORG, crypto, r.key, asked);
+        const result = await runReport(tx, ORG, { crypto, clock }, r.key, asked);
         for (const row of result.rows) expect(row).toHaveLength(result.columns.length);
         out[r.key] = result.rows.map((row) => row.map(cellText));
         // a query that failed quietly would leave nothing to be asked after it

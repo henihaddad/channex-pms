@@ -64,7 +64,6 @@ export function BookingPanel({
   sheet,
   promo,
   promoProblem,
-  nowIso,
   fromMinor,
   fromCompare,
   error,
@@ -95,7 +94,6 @@ export function BookingPanel({
   sheet: PanelSheet;
   promo: PromoCode | null;
   promoProblem: PromoProblem | null;
-  nowIso: string;
   fromMinor: number | null;
   fromCompare: { minor: number; label: string } | null;
   error: string | null;
@@ -127,7 +125,6 @@ export function BookingPanel({
       discounts: sheet.discounts,
       rules: sheet.rules,
       bookedOn: sheet.bookedOn,
-      nowIso,
       arrivalDate: sp.arrival ?? "",
       departureDate: sp.departure ?? "",
     });

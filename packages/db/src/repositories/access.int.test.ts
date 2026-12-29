@@ -234,7 +234,14 @@ describe("the ways in, as a host keeps them", () => {
       ),
     );
     expect(await access((r) => r.places(flat.id))).toEqual([
-      { id: flat.id, title: "Alfama Loft", city: "Lisbon", photoUrl: "/a.jpg", rooms: [] },
+      {
+        id: flat.id,
+        title: "Alfama Loft",
+        city: "Lisbon",
+        timezone: "Europe/Lisbon",
+        photoUrl: "/a.jpg",
+        rooms: [],
+      },
     ]);
     // a room or a place that is let no more is not asked about
     await run((tx) =>

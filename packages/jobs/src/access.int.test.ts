@@ -607,8 +607,8 @@ describe("what the conversation answers (§9.2a)", () => {
     await getIn(flat);
     const b = await book(flat, "2026-11-12", "2026-11-15");
     const t = await writes(b, "Is there a hairdryer?");
-    const shown = async (view: "arriving" | "in_house", today: string) =>
-      (await inbox((r) => r.list({ view, userId: b.id, nowIso: nowIso(), today }))).some(
+    const shown = async (view: "arriving" | "in_house", day: string) =>
+      (await inbox((r) => r.list({ view, userId: b.id, nowIso: `${day}T09:00:00Z` }))).some(
         (r) => r.id === t,
       );
     const note = (state: "expected" | "checked_in" | "checked_out" | "no_show") =>

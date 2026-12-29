@@ -229,7 +229,7 @@ within seconds of each other. Nobody can prevent it, so it is said at once and t
   `double_booking` (sold more often than there are rooms) or `booked_while_closed` (sold, and the
   room is out of use). It stands first on Today ([11 §11.2a](./11-dashboards-and-analytics.md#112a-today-the-page-that-fixes-itself))
   and reaches the phones of whoever may change bookings there ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)).
-  The alert closes by itself when it is solved.
+  The alert closes by itself when it is solved, or when the last of its nights is over at the property.
 - **DBL-2 One problem, not one per night.** Shortages that have a stay in common are one double
   booking, with its nights and everybody who wants the rooms, through whichever listing they booked.
 - **DBL-3 The host chooses whom to move.** Today proposes who booked last, and where to. The page

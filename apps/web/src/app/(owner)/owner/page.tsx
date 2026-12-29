@@ -1,9 +1,18 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import { LocalDate } from "@pms/core";
 import { Card, Chip, Stat, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { Eyebrow } from "@/components/site";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth, money, nightsBetween, percent, onward } from "@/lib/format";
+import {
+  channelLabel,
+  dateThere,
+  dayMonth,
+  money,
+  nightsBetween,
+  percent,
+  onward,
+} from "@/lib/format";
 import {
   loadPortalCalendar,
   loadPortalHome,
@@ -12,18 +21,8 @@ import {
 } from "./portal.actions";
 import { OwnerStayForm } from "./owner-stay-form";
 
-/** Today and the next 60 nights (UTC dates); computed outside render so the component stays pure. */
-const next60 = (): { from: string; to: string; dates: string[] } => {
-  const start = new Date();
-  const dates = Array.from({ length: 60 }, (_, i) =>
-    new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10),
-  );
-  return {
-    from: dates[0]!,
-    to: new Date(start.getTime() + 60 * 86_400_000).toISOString().slice(0, 10),
-    dates,
-  };
-};
+/** How far ahead the strip of nights looks. */
+const NIGHTS = 60;
 
 /** "March" / "Mar" in the owner's language (a statement period is a UTC calendar month). */
 const monthName = (iso: string, style: "long" | "short", locale: string) =>
@@ -44,14 +43,15 @@ export async function generateMetadata() {
  */
 export default async function OwnerHome() {
   const [t, locale] = await Promise.all([getTranslations("owner"), getLocale()]);
-  const days = next60();
   const [v, statements, cal, who] = await Promise.all([
     guard(() => loadPortalHome()),
     guard(() => loadPortalStatements()),
-    guard(() => loadPortalCalendar({ from: days.from, to: days.to })),
+    guard(() => loadPortalCalendar({ nights: NIGHTS })),
     guard(() => loadPortalWho()),
   ]);
   const d = v.dashboard;
+  const today = LocalDate.parse(cal.today);
+  const nights = Array.from({ length: NIGHTS }, (_, i) => today.plusDays(i).toString());
   const cur = d.currency;
   const mon = monthName(v.monthFrom, "short", locale);
   const nextPayout = statements.find((s) => s.state === "sent");
@@ -59,12 +59,12 @@ export default async function OwnerHome() {
   const blocked = new Set<string>();
   for (const b of cal.bookings)
     if (b.status !== "cancelled")
-      for (const date of days.dates)
+      for (const date of nights)
         if (date >= b.arrivalDate && date < b.departureDate) booked.add(date);
   for (const b of cal.blocks)
-    for (const date of days.dates) if (date >= b.dateFrom && date < b.dateTo) blocked.add(date);
+    for (const date of nights) if (date >= b.dateFrom && date < b.dateTo) blocked.add(date);
   const upcoming = cal.bookings
-    .filter((b) => b.status !== "cancelled" && b.departureDate > days.from)
+    .filter((b) => b.status !== "cancelled" && b.departureDate > cal.today)
     .slice(0, 5);
   const titles = [...new Set(cal.properties.map((p) => p.title))];
   return (
@@ -172,7 +172,9 @@ export default async function OwnerHome() {
                         ) : (
                           <Chip color="accent" size="sm">
                             {s.sentAt
-                              ? t("stateSentOn", { date: dayMonth(s.sentAt, locale) })
+                              ? t("stateSentOn", {
+                                  date: dayMonth(dateThere(s.sentAt, v.zone), locale),
+                                })
                               : t("stateReady")}
                           </Chip>
                         )}
@@ -203,7 +205,7 @@ export default async function OwnerHome() {
               role="img"
               aria-label={t("next60Label", { booked: booked.size, blocked: blocked.size })}
             >
-              {days.dates.map((date) => (
+              {nights.map((date) => (
                 <span
                   key={date}
                   title={dayMonth(date, locale)}
@@ -228,7 +230,7 @@ export default async function OwnerHome() {
             ) : (
               <OwnerStayForm
                 properties={cal.properties}
-                min={days.from}
+                min={cal.today}
                 hint={t("blockHint")}
                 labels={{
                   title: t("blockTitle"),

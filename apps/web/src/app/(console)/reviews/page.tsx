@@ -17,15 +17,14 @@ import {
 import { guard } from "@/server/guard";
 import { whenWords } from "@/components/automatic/words";
 import { providerLabel } from "@/server/inbox";
-import { channelLabel, dayMonth, figure, percent } from "@/lib/format";
+import { dayHere } from "@/server/portfolio-day";
+import { channelLabel, dateThere, dayMonth, daysFrom, figure, percent } from "@/lib/format";
 import { listReviews, respondReviewAction, reviewGuestAction } from "../inbox/inbox.actions";
 
 export async function generateMetadata() {
   const t = await getTranslations("inbox");
   return { title: t("reviews") };
 }
-
-const isoDaysAgo = (n: number): string => new Date(Date.now() - n * 86_400_000).toISOString();
 
 /** Five stars from a rating out of ten (channels send 0–10; Airbnb's 1–5 arrive doubled). */
 function Stars({ rating }: { rating: number }) {
@@ -52,15 +51,14 @@ export default async function ReviewsPage({
   const t = await getTranslations("inbox");
   const tr = await getTranslations("inbox.rev");
   const ta = await getTranslations("automatic");
-  const [{ rows: all, properties, ask }, locale] = await Promise.all([
+  const [{ rows: all, properties, ask }, { today, zone }, locale] = await Promise.all([
     guard(() => listReviews({})),
+    dayHere(),
     getLocale(),
   ]);
-  const today = isoDaysAgo(0).slice(0, 10);
-  const yearAgo = isoDaysAgo(365);
 
   // the numbers on top read every review, whatever the filter
-  const year = all.filter((r) => r.receivedAt >= yearAgo);
+  const year = all.filter((r) => daysFrom(today, dateThere(r.receivedAt, zone)) >= -365);
   const avg = year.length ? year.reduce((n, r) => n + r.rating, 0) / year.length / 2 : null;
   const answerable = all.filter((r) => r.responseState !== "not_supported");
   const replied = answerable.filter((r) => r.response !== null).length;
@@ -87,17 +85,13 @@ export default async function ReviewsPage({
   const deliveryWord = (state: string) =>
     t.has(`delivery.${state}`) ? t(`delivery.${state}`) : state;
   const ago = (iso: string) => {
-    const d = iso.slice(0, 10);
-    const days = Math.round(
-      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000,
-    );
-    return days <= 0
-      ? dayMonth(iso, locale)
-      : days === 1
-        ? tr("yesterday")
-        : days < 7
-          ? tr("daysAgo", { n: days })
-          : dayMonth(iso, locale);
+    const on = dateThere(iso, zone);
+    const days = -daysFrom(today, on);
+    return days === 1
+      ? tr("yesterday")
+      : days > 1 && days < 7
+        ? tr("daysAgo", { n: days })
+        : dayMonth(on, locale);
   };
   const byProperty = properties
     .map((p) => {

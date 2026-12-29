@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { readTerms, type AbsentRoom, type StayTerms } from "@pms/core";
 import * as s from "../schema/index.js";
+import { dayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { moneyInSql } from "./money.js";
@@ -119,7 +120,7 @@ export class DrizzleTermsRepository {
       sql`select b.id as "bookingId", b.property_id as "propertyId", ${SOLD_AT} as "soldAt", p.timezone, b.status, b.ota_name as "otaName", b.currency,
             b.payment_collect as "paymentCollect", b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate",
             (b.departure_date - b.arrival_date) as nights, b.total_amount_minor as "nightsMinor",
-            (${BOOKED_AT} at time zone p.timezone)::date::text as "bookedOn",
+            ${dayThere(BOOKED_AT)}::text as "bookedOn",
             coalesce(party.adults, 0)::int as adults, coalesce(party.children, 0)::int as children,
             coalesce(f.room, 0) as "roomChargesMinor", coalesce(f.other, 0) as "otherChargesMinor", coalesce(pay.received, 0) as "receivedMinor",
             coalesce((select bool_and(coalesce(ss.state, 'expected') = 'no_show') from booking_room br left join stay_state ss on ss.booking_room_id = br.id

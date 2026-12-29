@@ -1,8 +1,9 @@
 "use server";
 
-import { DrizzleReservationRepository, rawRows, sql, type GuestListRow } from "@pms/db";
+import { DrizzleReservationRepository, type GuestListRow } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { portfolioToday } from "@/server/portfolio-day";
 
 export type GuestPill = "all" | "returning" | "emailable" | "flagged";
 
@@ -30,11 +31,7 @@ export const loadGuests = withPermission<
   GuestsView
 >("booking:read", { scope: "organization", audit: false }, async (ctx, { pill, q, limit }) => {
   const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  const today = c.clock.today(tz?.timezone ?? "UTC").toString();
+  const today = await portfolioToday(ctx);
   const all = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).guestList(today);
   const keep = (g: GuestListRow) =>
     (pill === "all" ||

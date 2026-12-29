@@ -6,6 +6,7 @@ import type { TaskState } from "@pms/core";
 import { DrizzleOperationsRepository, DrizzleReservationRepository, rawRows, sql } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { listingToday } from "@/server/portfolio-day";
 import { giveClean } from "@/server/today/cleans";
 import {
   addClean,
@@ -143,8 +144,10 @@ export interface DeskDeparture extends DeskGuest {
 }
 
 export const loadFrontDesk = withPermission<
-  [{ propertyId: string; date: string }],
+  [{ propertyId: string; date?: string | undefined }],
   {
+    /** The day that was asked for, else today at the hotel. */
+    date: string;
     rack: Awaited<ReturnType<DrizzleReservationRepository["roomRack"]>>;
     today: { arrivals: DeskArrival[]; departures: DeskDeparture[]; inHouse: number };
   }
@@ -155,15 +158,16 @@ export const loadFrontDesk = withPermission<
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
     audit: false,
   },
-  async (ctx, { propertyId, date }) => {
+  async (ctx, { propertyId, date: asked }) => {
     const c = await container();
+    const date = asked ?? (await listingToday(ctx, propertyId));
     const rack = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).roomRack(
       propertyId,
       date,
       addDays(date, 13),
     );
     const board = await loadBoardFor(ctx.tx, propertyId, date);
-    return { rack, today: board };
+    return { date, rack, today: board };
   },
 );
 

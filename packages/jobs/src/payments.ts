@@ -81,7 +81,7 @@ export interface PaymentPage {
   dueOn: string;
   paidAt: string | null;
   reference: string;
-  property: { id: string; title: string; photoUrl: string | null };
+  property: { id: string; title: string; photoUrl: string | null; timezone: string };
   arrivalDate: string;
   departureDate: string;
   guestName: string | null;
@@ -114,7 +114,12 @@ export async function paymentPage(
     dueOn: p.dueOn,
     paidAt: p.state === "paid" ? p.settledAt : null,
     reference: who.reference,
-    property: { id: stay.propertyId, title: who.propertyTitle, photoUrl: who.photoUrl },
+    property: {
+      id: stay.propertyId,
+      title: who.propertyTitle,
+      photoUrl: who.photoUrl,
+      timezone: stay.timezone,
+    },
     arrivalDate: stay.arrivalDate,
     departureDate: stay.departureDate,
     guestName: who.name || null,

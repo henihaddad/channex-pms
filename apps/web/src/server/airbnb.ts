@@ -3,6 +3,7 @@ import {
   Id,
   listingConflictMessage,
   listingConflicts,
+  LocalDate,
   nameSimilarity,
   oursFromListing,
   zoneOfCountry,
@@ -21,6 +22,7 @@ import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
 import { newProperty } from "./new-property";
+import { listingToday } from "./portfolio-day";
 
 /**
  * Airbnb through Channex (spec 07 CH-5), shared by the console and the agent tools: the
@@ -157,10 +159,12 @@ export interface ListingThere {
   calendar: RemoteListingCalendar;
 }
 
+/** The listing, and its calendar from today: by the clock of the property that is to hold it, if there is one. */
 export async function listingThere(
   ctx: ActorCtx,
   channelId: string,
   listingId: string,
+  propertyId: string | null,
 ): Promise<ListingThere> {
   const c = await container();
   const details = await c.provider.getChannelListingDetails(
@@ -168,12 +172,13 @@ export async function listingThere(
     listingId,
     meta(ctx, `airbnb.listing:${listingId}`),
   );
-  const day = c.clock.today(zoneOfCountry(details.countryCode));
-  const today = day.toString();
+  const today = propertyId
+    ? await listingToday(ctx, propertyId)
+    : c.clock.today(zoneOfCountry(details.countryCode)).toString();
   const calendar = await c.provider.getChannelListingCalendar(
     { id: channelId },
     listingId,
-    { from: today, to: day.plusDays(IMPORT_HORIZON_DAYS).toString() },
+    { from: today, to: LocalDate.parse(today).plusDays(IMPORT_HORIZON_DAYS).toString() },
     meta(ctx, `airbnb.calendar:${listingId}`),
   );
   const currency = [calendar.currency, details.pricing?.currency].find(isCurrency);
@@ -268,7 +273,7 @@ export async function importAirbnbListing(
   let { propertyId } = input;
   let nights = 0;
   if (!propertyId) {
-    const there = await listingThere(ctx, account.channelId, listingId);
+    const there = await listingThere(ctx, account.channelId, listingId, null);
     const { details, calendar } = there;
     const made = await propertyFromListing(ctx, there, {
       title: details.title || input.title || `Airbnb ${listingId}`,

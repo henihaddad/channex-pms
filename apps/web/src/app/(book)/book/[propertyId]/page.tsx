@@ -450,7 +450,6 @@ export default async function PropertyBookingPage({
               }}
               promo={search?.promo ?? null}
               promoProblem={search?.promoProblem ?? null}
-              nowIso={`${today}T00:00:00Z`}
               fromMinor={p.minRateMinor}
               fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
               scarce={p.kind === "multi_unit"}

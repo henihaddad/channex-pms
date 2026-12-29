@@ -4,8 +4,10 @@ import {
   inTurn,
   OWED,
   owesBy,
+  portfolioToday,
   rawRows,
   sql,
+  todayThere,
   type PayoutRow,
   type Tx,
 } from "@pms/db";
@@ -87,7 +89,7 @@ export async function moneyQueue(
   orgId: string,
 ): Promise<MoneyQueue> {
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
-  const today = deps.clock.today("UTC").toString();
+  const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
   const [drafts, approved, sent, expenses] = await inTurn([
     () => owners.statements({ state: "draft" }),
     () => owners.statements({ state: "approved" }),
@@ -143,8 +145,8 @@ export async function moneyQueue(
       sql`select ps.id, coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
                  ps.due_on::text as "dueOn", ps.amount_minor as "amountMinor",
                  ps.currency, ps.attempts
-          from payment_schedule ps join booking b on b.id = ps.booking_id
-          where ps.state = 'scheduled' and ps.due_on <= ${today}
+          from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
+          where ps.state = 'scheduled' and ps.due_on <= ${todayThere(deps.clock.now().toString())}
           order by ps.due_on limit 25`,
     ),
     // a stay in May is not owed in March, one under way is, whole

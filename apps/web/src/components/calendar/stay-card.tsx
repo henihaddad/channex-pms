@@ -26,6 +26,7 @@ const TONE = {
  */
 export function StayCard({
   stay,
+  today,
   dates,
   onClose,
   onMoved,
@@ -34,6 +35,8 @@ export function StayCard({
 }: {
   /** The bar that was opened; the rest of the card loads behind it. */
   stay: Stay | null;
+  /** The day it is on the calendar around it. */
+  today: string;
   /** Opened by a drag to other dates: the card starts on that question. */
   dates?: { from: string; to: string; unitId?: string | undefined } | null;
   onClose: () => void;
@@ -48,7 +51,6 @@ export function StayCard({
   const [changing, setChanging] = useState(false);
   const id = stay?.bookingRoomId ?? null;
   const propertyId = stay?.propertyId ?? null;
-  const [today] = useState(() => new Date().toISOString().slice(0, 10));
 
   const [seen, setSeen] = useState(id);
   if (seen !== id) {

@@ -56,7 +56,6 @@ const threadScope = {
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
   subject: (fd: FormData) => ({ kind: "message_thread", id: String(fd.get("threadId")) }),
 };
-const todayIso = () => new Date().toISOString().slice(0, 10);
 /** What somebody typed. A form sends every line end as two characters; a text here has one. */
 const typed = (fd: FormData, name = "body"): string =>
   String(fd.get(name) ?? "").replace(/\r\n?/g, "\n");
@@ -107,7 +106,6 @@ export const listInbox = withPermission<
     view,
     userId: ctx.userId,
     nowIso,
-    today: todayIso(),
     propertyId: f.propertyId ?? null,
     provider: f.provider ?? null,
     search: f.q ?? null,

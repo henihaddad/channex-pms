@@ -17,7 +17,7 @@ import {
   Select,
   useToast,
 } from "@/components/ui";
-import { dayMonth, elapsed, money } from "@/lib/format";
+import { dateThere, dayMonth, elapsed, money } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { RepairsPage } from "@/server/repairs";
 import { ReportDialog } from "./report-dialog";
@@ -162,7 +162,7 @@ function Row({
               place,
               to(`board.via.${via}`),
               closed && r.closedAt
-                ? dayMonth(r.closedAt.slice(0, 10), locale)
+                ? dayMonth(dateThere(r.closedAt, r.zone), locale)
                 : elapsed(r.createdAt, new Date(now), locale),
               r.stays && inThere(r.stays, r.zone, new Date(now).getTime()),
               closed && r.assigneeName,

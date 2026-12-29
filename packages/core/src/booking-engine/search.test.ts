@@ -237,7 +237,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
       promo,
       taxes: { vatBps: 1000, cityTaxPerPersonNightMinor: 200, cityTaxMaxNights: 7 },
       guarantee: { kind: "deposit_percent", percentBps: 3000 },
-      nowIso: "2026-05-01T00:00:00Z",
+      bookedOn: "2026-05-01",
       arrivalDate: "2026-06-01",
       departureDate: "2026-06-04",
     });
@@ -254,7 +254,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         { ...promo, minNights: 5 },
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
-        "2026-05-01T00:00:00Z",
+        "2026-05-01",
       ).problem,
     ).toEqual({ kind: "too_short", minNights: 5 });
     expect(
@@ -262,7 +262,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         { ...promo, singleUse: true, uses: 1 },
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
-        "2026-05-01T00:00:00Z",
+        "2026-05-01",
       ),
     ).toEqual({ discountMinor: 0, problem: { kind: "used_up" } });
     expect(
@@ -274,7 +274,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         promo: null,
         taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
         guarantee: { kind: "pay_at_property" },
-        nowIso: "2026-05-01T00:00:00Z",
+        bookedOn: "2026-05-01",
         arrivalDate: "2026-06-01",
         departureDate: "2026-06-04",
       }).dueNowMinor,
@@ -332,7 +332,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         },
       ],
       rules: halves,
-      nowIso: "2026-05-01T00:00:00Z",
+      bookedOn: "2026-05-01",
       arrivalDate: "2026-08-01",
       departureDate: "2026-08-06",
     };

@@ -19,6 +19,7 @@ import {
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem, Refusal } from "./errors";
+import { portfolioToday } from "./portfolio-day";
 import { doorsOf, waysThere, type WayThere } from "./staff-ways";
 import { cleaningJob } from "./today/cleans";
 
@@ -150,7 +151,8 @@ const isNear = (t: TaskRow, nowMs: number): boolean =>
 const TO_DO: readonly TaskState[] = ["assigned", "accepted", "on_site"];
 
 /** Only the caller's assignments, only what a cleaner needs: no financials, no PII beyond first names. */
-export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
+export async function myDay(ctx: ActorCtx, asked: string | null): Promise<MyDay> {
+  const date = asked ?? (await portfolioToday(ctx));
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
   const lists = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklists();

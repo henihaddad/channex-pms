@@ -3,6 +3,7 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import globals from "globals";
+import { dayInLondon } from "./eslint.today.mjs";
 
 export default tseslint.config(
   {
@@ -37,6 +38,7 @@ export default tseslint.config(
           ignoreRestSiblings: true,
         },
       ],
+      "no-restricted-syntax": ["error", ...dayInLondon],
     },
   },
   {
@@ -69,8 +71,19 @@ export default tseslint.config(
           selector: "MemberExpression[object.name='Number'][property.name='parseFloat']",
           message: "Floats are banned for money and dates. Use Money / LocalDate.",
         },
+        ...dayInLondon,
       ],
     },
+  },
+  {
+    // One day for every customer of the platform: trials, plan invoices, what they are told about
+    // them. And the demo data, which has a clock of its own.
+    files: [
+      "packages/jobs/src/platform.ts",
+      "packages/connectivity/src/whop/**",
+      "packages/testkit/**",
+    ],
+    rules: { "no-restricted-syntax": "off" },
   },
   {
     // Provider adapters stringify untrusted JSON fields defensively; an object here is a contract error, not a crash.
@@ -84,6 +97,7 @@ export default tseslint.config(
       "@typescript-eslint/no-unsafe-member-access": "off",
       "@typescript-eslint/require-await": "off",
       "@typescript-eslint/no-non-null-assertion": "off",
+      "no-restricted-syntax": "off",
     },
   },
 );

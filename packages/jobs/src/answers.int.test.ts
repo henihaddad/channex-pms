@@ -200,9 +200,7 @@ describe("answers from the calendar and the booking (§9.2a)", () => {
   it("knows who leaves that morning and who comes next", async () => {
     await sell("2026-10-09", "2026-10-12");
     await sell("2026-10-15", "2026-10-18");
-    const [t] = await repo((r) =>
-      r.list({ view: "needs_reply", userId: STAFF, nowIso: now(), today: "2026-10-01" }),
-    );
+    const [t] = await repo((r) => r.list({ view: "needs_reply", userId: STAFF, nowIso: now() }));
     const a = await answers(t!.id);
     expect(a.cards.map((c) => [c.ask.kind, c.fact, c.params])).toEqual([
       ["arrival_time", "leaving_that_morning", { time: "11:00" }],
@@ -323,11 +321,9 @@ describe("replies that wait for their time (§9.3)", () => {
       );
     await later("Yes, there is one.", true);
     const row = async () =>
-      (
-        await repo((r) =>
-          r.list({ view: "all", userId: STAFF, nowIso: now(), today: "2026-10-20" }),
-        )
-      ).find((x) => x.id === t)!;
+      (await repo((r) => r.list({ view: "all", userId: STAFF, nowIso: now() }))).find(
+        (x) => x.id === t,
+      )!;
     // written, not sent: nobody owes an answer, and the list can say when it leaves
     expect((await row()).sla.needsReply).toBe(false);
     expect((await row()).scheduledReplyAt).toMatch(/^2026-10-21 08:00/);

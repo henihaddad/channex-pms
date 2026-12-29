@@ -37,6 +37,7 @@ import { propertyInputSchema } from "@/api/schemas";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { newProperty } from "@/server/new-property";
+import { portfolioToday } from "@/server/portfolio-day";
 
 export const listProperties = withPermission<[], PropertySummary[]>(
   "property:read",
@@ -58,12 +59,9 @@ export const loadPortfolio = withPermission<
   [],
   { rows: PortfolioRow[]; content: ContentCompleteness }
 >("property:read", { scope: "organization", audit: false }, async (ctx) => {
-  const c = await container();
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const [list, vitals] = await inTurn([
-    () => repo.list(),
-    () => repo.vitals(c.clock.today("UTC").toString(), VITALS_DAYS),
-  ]);
+  const today = await portfolioToday(ctx);
+  const [list, vitals] = await inTurn([() => repo.list(), () => repo.vitals(today, VITALS_DAYS)]);
   const byId = new Map(vitals.map((v) => [v.propertyId, v]));
   const rows = list.flatMap((p) => {
     const v = byId.get(p.id);
@@ -353,12 +351,8 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
 export const loadInventory = withPermission<[], PortfolioInventory>(
   "property:read",
   { scope: "organization", audit: false },
-  async (ctx) => {
-    const c = await container();
-    return new DrizzlePropertyRepository(ctx.tx, ctx.orgId).inventory(
-      c.clock.today("UTC").toString(),
-    );
-  },
+  async (ctx) =>
+    new DrizzlePropertyRepository(ctx.tx, ctx.orgId).inventory(await portfolioToday(ctx)),
 );
 
 export const loadAmenities = withPermission<

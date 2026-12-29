@@ -226,14 +226,21 @@ describe("IdentityService", () => {
       orgId,
       email: "bob@example.com",
       invitedBy: su.value.user.id,
-      letter: { locale: "en", orgName: "Coastal", role: "Property manager", by: "Ana" },
+      letter: {
+        locale: "en",
+        orgName: "Coastal",
+        role: "Property manager",
+        by: "Ana",
+        zone: "Pacific/Pago_Pago",
+      },
       grant: as("property_manager", orgId),
     });
     if (!inv.ok) throw new Error();
     expect(sent.at(-1)).toMatchObject({
       to: "bob@example.com",
       template: "invitation",
-      params: { org: "Coastal", role: "Property manager", by: "Ana", until: "2026-09-09" },
+      // a week from now is still the day before where the team is
+      params: { org: "Coastal", role: "Property manager", by: "Ana", until: "2026-09-08" },
     });
     expect(
       (
@@ -269,7 +276,7 @@ describe("IdentityService", () => {
         orgId,
         email,
         invitedBy: su.value.user.id,
-        letter: { locale: "en", orgName: "Coastal" },
+        letter: { locale: "en", orgName: "Coastal", zone: "Europe/Lisbon" },
         grant: as(role, orgId),
       });
     const join = async (email: string, role: string, password?: string) => {
@@ -332,7 +339,7 @@ describe("IdentityService", () => {
       orgId: Id.next(),
       email: owner.email,
       invitedBy: Id.next(),
-      letter: { locale: "en", orgName: "Elsewhere" },
+      letter: { locale: "en", orgName: "Elsewhere", zone: "Europe/Lisbon" },
       grant: as("viewer", orgId),
     });
     if (!elsewhere.ok) throw new Error();
@@ -354,7 +361,8 @@ describe("IdentityService", () => {
     expect(await svc.invitationFor(other.value.token)).not.toBeNull();
     expect((await svc.invitationFor(second.value.token))?.user).toBeNull();
 
-    const letter = { locale: second.value.invitation.locale, orgName: "Coastal" };
+    const { locale } = second.value.invitation;
+    const letter = { locale, orgName: "Coastal", zone: "Europe/Lisbon" };
     const { token } = await svc.inviteAgain(second.value.invitation, owner.id, letter);
     expect(await svc.invitationFor(second.value.token)).toBeNull();
     expect(await svc.invitationFor(token)).not.toBeNull();
@@ -370,7 +378,7 @@ describe("IdentityService", () => {
     if (!inv.ok) throw new Error();
     clock.advance({ hours: 24 * 8 });
     expect(await svc.invitationFor(inv.value.token)).toBeNull();
-    const letter = { locale: "en", orgName: "Coastal" };
+    const letter = { locale: "en", orgName: "Coastal", zone: "Europe/Lisbon" };
     const { token } = await svc.inviteAgain(inv.value.invitation, owner.id, letter);
     expect((await svc.invitationFor(token))?.invitation.expiresAt).toBe("2026-09-17T10:00:00Z");
   });

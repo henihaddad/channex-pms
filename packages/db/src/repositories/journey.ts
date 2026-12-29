@@ -281,21 +281,21 @@ export class DrizzleJourneyRepository {
    */
   async stays(q: {
     nowIso: string;
-    /** The date in UTC; every place's own is at most a day off. */
-    today: string;
     behind: number;
     ahead: number;
     /** Also work out which places were ready before guests came, for arrivals from so many days ago. */
     ready: number | null;
   }): Promise<StayToWrite[]> {
+    // every place's own day is at most one off this one
+    const { date } = localTime(Date.parse(q.nowIso), "UTC");
     return this.readStays(
       sql`b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and p.archived_at is null
-        and b.departure_date >= ${q.today}::date - ${q.behind + 1}::int
-        and (b.arrival_date <= ${q.today}::date + ${q.ahead + 1}::int or b.created_at > ${q.nowIso}::timestamptz - interval '49 hours'
+        and b.departure_date >= ${date}::date - ${q.behind + 1}::int
+        and (b.arrival_date <= ${date}::date + ${q.ahead + 1}::int or b.created_at > ${q.nowIso}::timestamptz - interval '49 hours'
           or (b.status = 'cancelled' and b.updated_at > ${q.nowIso}::timestamptz - interval '25 hours'))`,
       q.ready === null
         ? sql`false`
-        : sql`b.arrival_date between ${q.today}::date - ${q.ready}::int and ${q.today}::date + 1`,
+        : sql`b.arrival_date between ${date}::date - ${q.ready}::int and ${date}::date + 1`,
     );
   }
 

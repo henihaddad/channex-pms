@@ -2,6 +2,7 @@ import { Temporal } from "temporal-polyfill";
 import type { Clock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
+import { localTime } from "../shared/zone-time.js";
 import type { Crypto, IdentityRepository, Mailer, PasswordHasher, TotpVerifier } from "./ports.js";
 import type {
   GrantRecord,
@@ -66,6 +67,8 @@ export interface InvitationLetter {
   role?: string;
   /** Who asks. */
   by?: string;
+  /** The clock of the team, which says on which day the link ends. */
+  zone: string;
 }
 
 /** Where a way in leads: the console, or an owner's portal. */
@@ -412,7 +415,7 @@ export class IdentityService {
         org: letter.orgName,
         token,
         orgId: invitation.orgId,
-        until: invitation.expiresAt.slice(0, 10),
+        until: localTime(Date.parse(invitation.expiresAt), letter.zone).date,
         ...(letter.role ? { role: letter.role } : {}),
         ...(letter.by ? { by: letter.by } : {}),
       },

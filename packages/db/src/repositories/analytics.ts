@@ -13,6 +13,7 @@ import {
   type NearNight,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { CANCELLED_AT, dayThere } from "../moments.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { letters } from "./channel-name.js";
@@ -179,10 +180,11 @@ export class DrizzleAnalyticsRepository {
              (b.ota_commission_minor is null and est.minor > 0) as commission_estimated,
              case when wt.minor > 0 then coalesce(round(sum(d.amount_minor) * wt.minor / nullif((
                select sum(all_nights.amount_minor) from booking_room wr join booking_room_day all_nights on all_nights.booking_room_id = wr.id where wr.booking_id = b.id), 0)), 0) else 0 end as withheld_tax_minor,
-             (b.arrival_date - (${BOOKED_AT} at time zone 'utc')::date) as lead_days,
+             (b.arrival_date - ${dayThere(BOOKED_AT)}) as lead_days,
              (${CHANNEL_SQL}) = 'direct' as is_direct,
              b.currency
       from booking b
+      join property p on p.id = b.property_id
       join booking_room br on br.booking_id = b.id
       join booking_room_day d on d.booking_room_id = br.id
       left join whole w on w.id = d.room_type_id
@@ -190,23 +192,24 @@ export class DrizzleAnalyticsRepository {
       left join lateral (select coalesce(sum((t->>'amount')::numeric), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t
         where r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean and (t->>'isInclusive')::boolean) wt on true
       where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to} ${only(sql`d.property_id`)}
-      group by b.id, d.date, est.minor, wt.minor`);
+      group by b.id, p.timezone, d.date, est.minor, wt.minor`);
     await this.tx.execute(
       sql`delete from fact_booking where org_id = ${this.orgId} and booking_id in (select id from booking where org_id = ${this.orgId} and departure_date > ${from} and arrival_date <= ${to} ${only(sql`property_id`)})`,
     );
     const bookings = await this.tx.execute(sql`
       insert into fact_booking (org_id, property_id, booking_id, channel, booked_date, arrival_date, departure_date, nights, status, total_minor, room_revenue_minor, commission_minor, lead_days, cancelled_date, currency)
       select b.org_id, b.property_id, b.id, ${CHANNEL_SQL},
-             (${BOOKED_AT} at time zone 'utc')::date as booked_date,
+             ${dayThere(BOOKED_AT)} as booked_date,
              b.arrival_date, b.departure_date, (b.departure_date - b.arrival_date),
              case when b.status = 'cancelled' then 'cancelled' when exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') then 'no_show' else 'confirmed' end,
              b.total_amount_minor,
              coalesce((select sum(d.amount_minor) from booking_room br join booking_room_day d on d.booking_room_id = br.id where br.booking_id = b.id and d.status = 'confirmed'), 0),
              coalesce(b.ota_commission_minor, 0),
-             (b.arrival_date - (${BOOKED_AT} at time zone 'utc')::date),
-             case when b.status = 'cancelled' then coalesce(b.last_revision_inserted_at::date, b.updated_at::date) else null end,
+             (b.arrival_date - ${dayThere(BOOKED_AT)}),
+             case when b.status = 'cancelled' then ${dayThere(CANCELLED_AT)} else null end,
              b.currency
-      from booking b where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.departure_date > ${from} and b.arrival_date <= ${to} ${only(sql`b.property_id`)}`);
+      from booking b join property p on p.id = b.property_id
+      where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.departure_date > ${from} and b.arrival_date <= ${to} ${only(sql`b.property_id`)}`);
     await this.tx.execute(
       sql`delete from agg_daily_kpi where org_id = ${this.orgId} and date >= ${from} and date <= ${to} ${only(sql`property_id`)}`,
     );
@@ -220,7 +223,7 @@ export class DrizzleAnalyticsRepository {
         closed: "repairs",
       })},
         begins as (
-          select p.id, least((p.created_at at time zone p.timezone)::date,
+          select p.id, least(${dayThere(sql`p.created_at`)},
             (select min(b.arrival_date) from booking b where b.property_id = p.id and b.mapping_state = 'mapped' and b.status <> 'cancelled'),
             (select min(f.date) from fact_room_night f where f.property_id = p.id and f.status <> 'cancelled')) as day
           from property p join asked on asked.id = p.id),
@@ -251,7 +254,7 @@ export class DrizzleAnalyticsRepository {
       left join booked on booked.property_id = p.id and booked.date = d.date
       left join gone on gone.property_id = p.id and gone.date = d.date
       left join came on came.property_id = p.id and came.date = d.date
-      where p.archived_at is null or d.date < (p.archived_at at time zone p.timezone)::date`);
+      where p.archived_at is null or d.date < ${dayThere(sql`p.archived_at`)}`);
     const count = (r: unknown) =>
       num((r as { rowCount?: number }).rowCount ?? (Array.isArray(r) ? r.length : 0));
     return { nights: count(nights), bookings: count(bookings), days: count(days) };
@@ -879,7 +882,7 @@ export class DrizzleAnalyticsRepository {
       this.tx,
       sql`select a.key from alert a join property p on p.id = a.property_id
           where a.org_id = ${this.orgId} and a.type = 'calendar_ended' and a.state in ('open', 'acknowledged') and p.archived_at is null
-            and not exists (select 1 from rate_day rd where rd.property_id = p.id and rd.date > coalesce((a.params->>'last')::date, a.created_at::date - 1)
+            and not exists (select 1 from rate_day rd where rd.property_id = p.id and rd.date > coalesce((a.params->>'last')::date, ${dayThere(sql`a.created_at`)} - 1)
               and rd.values ? 'rate' and not coalesce((rd.values->>'stopSell')::boolean, false))`,
     );
     return rows.map((r) => r.key);

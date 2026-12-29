@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DrizzleReservationRepository } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { portfolioToday } from "@/server/portfolio-day";
 
 /** `said=yes`: only guests who may be written to with offers. */
 const schema = z.object({ said: z.literal("yes").nullable() });
@@ -19,7 +20,7 @@ export const GET = withPermission.route<z.infer<typeof schema>>(
   },
   async (ctx, { said }) => {
     const c = await container();
-    const today = c.clock.today("UTC").toString();
+    const today = await portfolioToday(ctx);
     const repo = new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [

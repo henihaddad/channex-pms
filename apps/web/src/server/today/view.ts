@@ -13,7 +13,7 @@ import { markBrokenPending, queueAriPush } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
 import { dashboardRole, type DashboardRole } from "../analytics";
 import { container } from "../container";
-import { portfolioZone } from "../portfolio-day";
+import { dayOfPage, type DayOfPage } from "../portfolio-day";
 import { repairPeople } from "../repairs";
 import { doorsNeed, type DoorsNeed } from "../getting-in";
 import { requestsNeed, type RequestsNeed } from "../requests";
@@ -177,8 +177,10 @@ const SETTLED_HERE = new Set([
 export interface TodayView {
   today: string;
   now: string;
-  /** The portfolio's own clock, for the times on the page. */
+  /** The clock most of the listings live by, for the day and the times on the page. */
   zone: string;
+  /** The listings where it is another day right now. */
+  otherDays: DayOfPage["elsewhere"];
   role: DashboardRole;
   numbers: TodayNumbers;
   /** Guests on their way to rooms somebody else has, or that are closed. */
@@ -211,15 +213,14 @@ export interface TodayView {
 export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
   const c = await container();
   const may = await rightsOf(ctx);
-  const zone = await portfolioZone(ctx);
-  const today = c.clock.today(zone).toString();
+  const { today, zone, elsewhere: otherDays } = await dayOfPage(ctx, null);
   const reservations = new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
   const repo = new DrizzleTodayRepository(ctx.tx, ctx.orgId);
   const cleaners = may("turnover:read") ? await cleanersNeed(ctx, today) : null;
   const repairs = may("maintenance:read") ? await repo.loneRepairs() : [];
   const broken = may("ari:read") ? await repo.brokenNights() : [];
   const tips = may("yield_rule:read")
-    ? await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).totals(today)
+    ? await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).totals(c.clock.now().toString())
     : null;
   const elsewhere = await repo.elsewhere();
   const clashes = may("booking:read") ? await clashesNeed(ctx) : [];
@@ -230,13 +231,14 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
     today,
     now: c.clock.now().toString(),
     zone,
+    otherDays,
     role: await dashboardRole(ctx),
     numbers: await repo.numbers(today, DAYS),
     clashes,
     cleaners,
     rooms: may("booking:read") ? await roomsNeed(ctx, today) : null,
     prices: may("ari:read") ? await pricesNeed(ctx, today) : null,
-    guests: may("message:read") ? await guestsNeed(ctx, today) : null,
+    guests: may("message:read") ? await guestsNeed(ctx) : null,
     sync: broken.length > 0 ? { places: broken } : null,
     repairs:
       repairs.length > 0 ? { repairs, people: await repairPeople(ctx), me: ctx.userId } : null,

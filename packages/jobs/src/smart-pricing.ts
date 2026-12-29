@@ -21,6 +21,7 @@ import {
   DrizzleAnalyticsRepository,
   DrizzlePropertyRepository,
   DrizzleSmartPricingRepository,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -158,7 +159,7 @@ export async function refreshPlans(
   const active = await repo.plans({ ...f, active: true });
   if (active.length === 0) return [];
   const nowIso = clock.now().toString();
-  const ctx = await pricingContext(tx, orgId, nowIso.slice(0, 10));
+  const ctx = await pricingContext(tx, orgId, (await portfolioToday(tx, orgId, clock)).toString());
   const runs: SmartRun[] = [];
   for (const plan of active) {
     const today = clock.today(plan.timezone).toString();
@@ -248,7 +249,7 @@ export async function acceptSuggestions(
   orgId: string,
   clock: Clock,
   f: {
-    from: string;
+    from?: string;
     to?: string;
     ratePlanIds?: readonly string[];
     propertyIds?: readonly string[];
@@ -258,9 +259,11 @@ export async function acceptSuggestions(
 ): Promise<AcceptedPrices> {
   const repo = new DrizzleSmartPricingRepository(tx, orgId);
   const dates = f.dates ? new Set(f.dates) : null;
+  const nowIso = clock.now().toString();
   const open = (
     await repo.suggestions({
-      from: f.from,
+      nowIso,
+      ...(f.from ? { from: f.from } : {}),
       ...(f.to ? { to: f.to } : {}),
       ...(f.ratePlanIds ? { ratePlanIds: f.ratePlanIds } : {}),
       ...(f.propertyIds ? { propertyIds: f.propertyIds } : {}),
@@ -270,7 +273,6 @@ export async function acceptSuggestions(
   const byPlan = new Map<string, SuggestionRow[]>();
   for (const r of open) byPlan.set(r.ratePlanId, [...(byPlan.get(r.ratePlanId) ?? []), r]);
   const plans = new Map((await repo.plans()).map((p) => [p.ratePlanId, p]));
-  const nowIso = clock.now().toString();
   const out: AcceptedPrices = { nights: 0, undo: [] };
   for (const [ratePlanId, rows] of byPlan) {
     const plan = plans.get(ratePlanId);
@@ -527,8 +529,7 @@ export async function smartPricingWatches(
  */
 async function raiseTips(tx: Tx, orgId: string, clock: Clock): Promise<void> {
   const repo = new DrizzleSmartPricingRepository(tx, orgId);
-  const today = clock.now().toString().slice(0, 10);
-  const totals = await repo.totals(today);
+  const totals = await repo.totals(clock.now().toString());
   const plans = (await repo.plans({ active: true })).filter((p) => p.settings.mode === "suggest");
   const byProperty = new Map<string, { title: string; open: number; value: number }>();
   for (const p of plans) {
@@ -554,6 +555,6 @@ async function raiseTips(tx: Tx, orgId: string, clock: Clock): Promise<void> {
       link: `/calendar/pricing?propertyId=${propertyId}`,
       params: { place: t.title, count: t.open },
     })),
-    today,
+    (await portfolioToday(tx, orgId, clock)).toString(),
   );
 }

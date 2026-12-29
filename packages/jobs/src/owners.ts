@@ -7,6 +7,7 @@ import {
   type Clock,
   type Crypto,
   type Id,
+  type LocalDate,
   type PayoutProvider,
   type StatementInput,
   type StatementResult,
@@ -15,6 +16,8 @@ import {
   asSystem,
   DrizzleOwnerRepository,
   enqueueOutbox,
+  listingToday,
+  portfolioToday,
   rawRows,
   sql,
   withoutTenant,
@@ -51,7 +54,8 @@ export async function statementInput(
   repo: DrizzleOwnerRepository,
   agreementKey: string,
   period: { from: string; to: string },
-  asOf: string,
+  /** The day it is at a listing: what we put right is dated with it. */
+  todayAt: (propertyId: string) => Promise<LocalDate>,
   currentDraftId: string | null,
 ): Promise<{
   input: StatementInput;
@@ -82,6 +86,7 @@ export async function statementInput(
     latest.propertyId,
   );
   const already = await repo.billedAdjustmentIds(agreementKey, currentDraftId);
+  const asOf = (await todayAt(latest.propertyId)).toString();
   const adjustments = restatementAdjustments(billed, current, asOf).filter(
     (a) => !already.has(a.id),
   );
@@ -140,13 +145,18 @@ export async function generateStatement(
   period: { from: string; to: string },
   run: TxRunner = (fn) => asSystem(deps.db, orgId, fn),
 ): Promise<{ id: string; changed: boolean; netDue: number } | null> {
-  const asOf = deps.clock.today("UTC").toString();
   return run(async (tx) => {
     const repo = repoFor(deps, tx, orgId);
     const [draft] = (await repo.statements({ agreementKey })).filter(
       (s) => s.periodFrom === period.from && s.state === "draft",
     );
-    const built = await statementInput(repo, agreementKey, period, asOf, draft?.id ?? null);
+    const built = await statementInput(
+      repo,
+      agreementKey,
+      period,
+      (propertyId) => listingToday(tx, propertyId, deps.clock),
+      draft?.id ?? null,
+    );
     if (!built) return null;
     const result = computeStatement(built.input);
     const inputHash = deps.crypto.sha256Hex(JSON.stringify(built.input));
@@ -184,12 +194,12 @@ export async function generateDueStatements(
           rawRows<{ org_id: string }>(tx, sql`select distinct org_id from owner_agreement`),
         )
       ).map((r) => r.org_id);
-  const today = deps.clock.today("UTC").toString();
   const out = { generated: 0, refreshed: 0 };
   await eachOrg(deps.log, "statements.sweep", orgs, async (org) => {
     const inOrg: TxRunner = run && orgId ? run : (fn) => asSystem(deps.db, org, fn);
     const keys = await inOrg(async (tx) => {
       const repo = repoFor(deps, tx, org);
+      const today = (await portfolioToday(tx, org, deps.clock)).toString();
       const monthly = await repo.agreementKeysActive(periodEndingBefore("monthly", today));
       const fortnightly = await repo.agreementKeysActive(periodEndingBefore("fortnightly", today));
       return [
@@ -198,10 +208,14 @@ export async function generateDueStatements(
       ];
     });
     for (const k of keys) {
-      const period = periodEndingBefore(k.frequency, today);
-      const existing = await inOrg((tx) =>
-        repoFor(deps, tx, org).statements({ agreementKey: k.agreementKey }),
-      );
+      const { period, existing } = await inOrg(async (tx) => ({
+        // a month is over when it is over at the listing
+        period: periodEndingBefore(
+          k.frequency,
+          (await listingToday(tx, k.propertyId, deps.clock)).toString(),
+        ),
+        existing: await repoFor(deps, tx, org).statements({ agreementKey: k.agreementKey }),
+      }));
       const forPeriod = existing.find((s) => s.periodFrom === period.from);
       if (forPeriod && forPeriod.state !== "draft") continue;
       try {

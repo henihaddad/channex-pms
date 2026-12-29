@@ -98,8 +98,8 @@ export async function guestsOf(
 
 /** Every double booking that is still ahead, or those one booking is part of. */
 export async function clashesOf(ctx: ActorCtx, bookingId?: string): Promise<Clash[]> {
-  const today = (await container()).clock.today("UTC").toString();
-  const found = (await loadDoubleBookings(ctx.tx, today)).filter(
+  const nowIso = (await container()).clock.now().toString();
+  const found = (await loadDoubleBookings(ctx.tx, nowIso)).filter(
     (d) => !bookingId || d.stays.some((s) => s.bookingId === bookingId),
   );
   if (found.length === 0) return [];

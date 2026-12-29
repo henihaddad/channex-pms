@@ -12,11 +12,14 @@ import {
   type PaymentRule,
 } from "@pms/core";
 import {
+  dayThere,
   DrizzleOwnerRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
+  onDaysThere,
   OWED,
   owesBy,
+  portfolioToday,
   rawRows,
   sql,
   type Tx,
@@ -97,7 +100,7 @@ export async function transactions(tx: Tx, limit: number): Promise<TransactionRo
     tx,
     sql`select * from (
           select p.id, case when p.amount_minor < 0 or p.state = 'refunded' then 'refund' else 'payment' end as kind,
-                 p.received_at::date::text as date, p.method, null::text as party,
+                 ${dayThere(sql`p.received_at`, sql`pr.timezone`)}::text as date, p.method, null::text as party,
                  pr.title as "propertyTitle",
                  coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
                  b.id as "bookingId", p.amount_minor::int as "amountMinor", f.currency, p.state,
@@ -111,7 +114,7 @@ export async function transactions(tx: Tx, limit: number): Promise<TransactionRo
           from owner_expense e join property pr on pr.id = e.property_id
           where e.state <> 'rejected'
           union all
-          select op.id, 'owner_payout', coalesce(op.paid_at, op.created_at)::date::text, op.method,
+          select op.id, 'owner_payout', ${dayThere(sql`coalesce(op.paid_at, op.created_at)`, sql`pr.timezone`)}::text, op.method,
                  o.name, pr.title, op.reference, null, -op.amount_minor::int, op.currency, op.state,
                  coalesce(op.paid_at, op.created_at)
           from owner_payout op join owner o on o.id = op.owner_id
@@ -126,7 +129,7 @@ export async function financialOverview(
   tx: Tx,
   orgId: string,
 ): Promise<FinancialOverview> {
-  const today = deps.clock.today("UTC").toString();
+  const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
   const from = monthStart(today);
   const to = nextMonth(today);
   const prevFrom = prevMonth(today);
@@ -159,9 +162,9 @@ export async function financialOverview(
   const received = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
     sql`select f.currency, sum(p.amount_minor)::int as minor, count(*)::int as n
-        from payment p join folio f on f.id = p.folio_id
-        where p.state = 'captured' and p.amount_minor > 0 and p.received_at >= ${from}::date
-          and p.received_at < ${to}::date
+        from payment p join folio f on f.id = p.folio_id join property pr on pr.id = f.property_id
+        where p.state = 'captured' and p.amount_minor > 0
+          and ${onDaysThere(sql`p.received_at`, from, to, sql`pr.timezone`)}
         group by 1`,
   );
   const [scheduled] = await rawRows<{ n: number }>(
@@ -283,11 +286,11 @@ export interface PaymentRuleStats {
 
 /** The four tiles above the payment rules: what the rules collected, failed, hold and refunded. */
 export async function paymentRuleStats(deps: { clock: Clock }, tx: Tx): Promise<PaymentRuleStats> {
-  const since = shiftDate(deps.clock.today("UTC").toString(), -30);
+  const since = sql`${deps.clock.now().toString()}::timestamptz - interval '30 days'`;
   const collected = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
     sql`select currency, sum(amount_minor)::int as minor, count(*)::int as n from payment_schedule
-        where state = 'paid' and settled_at >= ${since}::date group by 1`,
+        where state = 'paid' and settled_at >= ${since} group by 1`,
   );
   const [failures] = await rawRows<{ failed: number; retrying: number }>(
     tx,
@@ -305,7 +308,7 @@ export async function paymentRuleStats(deps: { clock: Clock }, tx: Tx): Promise<
     tx,
     sql`select f.currency, sum(abs(p.amount_minor))::int as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
-        where (p.state = 'refunded' or p.amount_minor < 0) and p.received_at >= ${since}::date
+        where (p.state = 'refunded' or p.amount_minor < 0) and p.received_at >= ${since}
         group by 1`,
   );
   return {
@@ -345,7 +348,7 @@ export async function paymentRulesView(
     id: p.id,
     title: p.title,
   }));
-  const today = deps.clock.today("UTC").toString();
+  const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
   const [org] = await rawRows<{ currency: string }>(
     tx,
     sql`select default_currency as currency from organization where id = ${orgId}`,

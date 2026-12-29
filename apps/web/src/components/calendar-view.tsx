@@ -105,6 +105,7 @@ export function CalendarView({
   propertyId,
   groups,
   properties,
+  dayHere,
   tips,
   phone = false,
   labels: L,
@@ -114,7 +115,9 @@ export function CalendarView({
   days: number;
   propertyId?: string;
   groups: Array<{ id: string; name: string }>;
-  properties: Array<{ id: string; title: string }>;
+  properties: Array<{ id: string; title: string; timezone: string }>;
+  /** The day it is at the listings on the page, and the clock that says so. */
+  dayHere: { today: string; zone: string };
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
   /** What the request's user agent suggests, for the placeholder's shape only. */
   phone?: boolean;
@@ -133,6 +136,7 @@ export function CalendarView({
         propertyId={propertyId}
         groups={groups}
         properties={properties}
+        dayHere={dayHere}
         tips={tips}
         viewSwitch={viewSwitch}
         labels={L}
@@ -150,12 +154,19 @@ export function CalendarView({
         </Link>
       ) : null}
       {mode === "day" ? (
-        <DayWrapper start={start} propertyId={propertyId} groups={groups} labels={L} />
+        <DayWrapper
+          start={start}
+          propertyId={propertyId}
+          groups={groups}
+          dayHere={dayHere}
+          labels={L}
+        />
       ) : (
         <CalendarMonth
           properties={properties}
           propertyId={propertyId}
           start={start}
+          dayHere={dayHere}
           viewSwitch={viewSwitch}
           labels={L}
         />
@@ -168,11 +179,13 @@ function DayWrapper({
   start,
   propertyId,
   groups,
+  dayHere,
   labels,
 }: {
   start: string;
   propertyId?: string;
   groups: Array<{ id: string; name: string }>;
+  dayHere: { today: string; zone: string };
   labels: CalendarLabels;
 }) {
   const [date, setDate] = useState(start);
@@ -181,6 +194,7 @@ function DayWrapper({
       date={date}
       propertyId={propertyId}
       groups={groups}
+      dayHere={dayHere}
       labels={labels}
       onDateChange={setDate}
     />

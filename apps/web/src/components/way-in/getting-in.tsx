@@ -10,7 +10,7 @@ import Link from "@/components/link";
 import { ListingThumb } from "@/components/listing-thumb";
 import { Alert, Button, cn, Input, LinkButton } from "@/components/ui";
 import { useChange } from "@/components/use-change";
-import { dayMonthYear } from "@/lib/format";
+import { dateThere, dayMonthYear } from "@/lib/format";
 import type { GettingInPage, PlaceWays, ShownWay, Teller } from "@/server/getting-in";
 import type { Draft } from "./draft";
 import { WayInEditor } from "./editor";
@@ -243,7 +243,7 @@ function PlaceRow({
               <p className="text-xs text-muted">
                 <Dotted
                   parts={[
-                    t("since", { date: dayMonthYear(own.since.slice(0, 10), locale) }),
+                    t("since", { date: dayMonthYear(dateThere(own.since, p.timezone), locale) }),
                     t("told", { n: own.told }),
                   ]}
                 />

@@ -21,10 +21,13 @@ import {
   readTerms,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { dayThere } from "../moments.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 import { MARKUPS_IN_FORCE, markupsInForce } from "./channel-markup.js";
 import { placeColour } from "./letterhead.js";
 
+/** The day at the place. */
+const HERE = dayThere(sql`now()`);
 const num = (v: unknown): number => Number(v ?? 0);
 const texts = (v: unknown): string[] =>
   (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && x.length > 0);
@@ -281,7 +284,7 @@ export class DrizzleBookingEngineRepository {
     }>(
       this.tx,
       sql`select p.id, p.title, p.currency, p.timezone, p.address, p.kind,
-            (select min((rd.values->>'rate')::bigint) from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id where rp.property_id = p.id and rd.date >= current_date and rd.date < current_date + 60 and rd.values ? 'rate') as min_rate,
+            (select min((rd.values->>'rate')::bigint) from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id where rp.property_id = p.id and rd.date >= ${HERE} and rd.date < ${HERE} + 60 and rd.values ? 'rate') as min_rate,
             (select max(rt.max_occupancy) from room_type rt where rt.property_id = p.id and rt.archived_at is null) as sleeps,
             (select count(*)::int from review rv where rv.property_id = p.id and not rv.hidden) as review_count,
             (select coalesce(sum(rv.rating), 0)::int from review rv where rv.property_id = p.id and not rv.hidden) as rating_sum,

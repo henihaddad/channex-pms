@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/components/ui";
-import { clock, dayMonth } from "@/lib/format";
+import { clock, dateThere, dayMonth } from "@/lib/format";
 import type { WaitingReply } from "@/server/replies";
 import { waitingReplyAction } from "./inbox.actions";
 
@@ -63,7 +63,7 @@ export function WaitingReplies({
           {w.state === "held"
             ? t("later.held", { name: guestFirstName })
             : t("later.goes", {
-                when: `${dayMonth(w.at, locale)}, ${clock(w.at, timeZone, locale)}`,
+                when: `${dayMonth(dateThere(w.at, timeZone), locale)}, ${clock(w.at, timeZone, locale)}`,
               })}
         </span>
         <button

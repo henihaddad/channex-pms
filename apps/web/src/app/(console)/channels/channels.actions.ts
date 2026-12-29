@@ -468,6 +468,8 @@ async function theirRooms(
 
 export interface ConnectionView {
   connection: ConnectionRow;
+  /** The clock of the listing. */
+  timezone: string;
   mappings: MappingRow[];
   ours: OurRatePlan[];
   theirs: TheirRoom[];
@@ -500,6 +502,7 @@ export const loadConnection = withPermission<[string], ConnectionView>(
     const mappings = await ch.listMappings(id);
     return {
       connection: { ...connection, settingsEnc: null },
+      timezone: d.property.timezone,
       mappings,
       ours,
       theirs,

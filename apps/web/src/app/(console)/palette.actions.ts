@@ -4,6 +4,7 @@ import { DrizzlePropertyRepository, DrizzleReservationRepository, inTurn } from 
 import { withPermission } from "@/server/with-permission";
 import { getLocale, getTranslations } from "next-intl/server";
 import { container } from "@/server/container";
+import { portfolioToday } from "@/server/portfolio-day";
 import { paletteRows, type PaletteResults } from "@/server/palette";
 
 export type { PaletteHit, PaletteResults } from "@/server/palette";
@@ -20,7 +21,7 @@ export const paletteSearch = withPermission<[{ q: string }], PaletteResults>(
     const query = q.trim();
     if (query.length < 2) return { reservations: [], properties: [] };
     const c = await container();
-    const today = c.clock.today("UTC").toString();
+    const today = await portfolioToday(ctx);
     const [list, properties] = await inTurn([
       () =>
         new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(

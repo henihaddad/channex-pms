@@ -641,7 +641,6 @@ export const listConversations = op({
       view: i.filter,
       userId: ctx.userId,
       nowIso,
-      today: await portfolioToday(ctx),
       propertyId: i.propertyId ?? null,
       search: i.q ?? null,
     });

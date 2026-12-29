@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
+import { localToInstant } from "@pms/core";
 import {
   askConfirmation,
   askForPayment,
@@ -25,6 +26,7 @@ import {
 } from "@/server/booking-money";
 import { aboutBooking, assertBookingInProperty, bookingCurrency } from "@/server/booking-scope";
 import { container } from "@/server/container";
+import { dayOfPage } from "@/server/portfolio-day";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 
 /**
@@ -73,12 +75,14 @@ export const recordPaymentAction = withPermission<[FormData], MoneyDone>(
     const a = await typedAmount(ctx, fd);
     if (typeof a === "string") return { ok: false, error: a };
     const day = text(fd, "date");
-    const today = (await container()).clock.now().toString().slice(0, 10);
+    const { today, zone } = await dayOfPage(ctx, [text(fd, "propertyId")]);
     await recordPayment(ctx, {
       ...a,
       billId: optional(fd, "folioId"),
       method: (text(fd, "method") || "card") as NewPayment["method"],
-      receivedAt: day && day < today ? `${day}T12:00:00Z` : null,
+      // an earlier day is that day at the place, wherever the server is
+      receivedAt:
+        day && day < today ? new Date(localToInstant(day, "12:00", zone)).toISOString() : null,
       hold: fd.get("hold") === "on",
     });
     refresh(fd);

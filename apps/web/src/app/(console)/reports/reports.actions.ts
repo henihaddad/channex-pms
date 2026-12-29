@@ -19,7 +19,7 @@ import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { analytics, dashboardRole, monthWindow, type DashboardRole } from "@/server/analytics";
-import { portfolioToday, portfolioZone } from "@/server/portfolio-day";
+import { dayOfPage, listingToday } from "@/server/portfolio-day";
 import { rightsOf } from "@/server/rights";
 import { decimalToMinor } from "@/lib/amounts";
 
@@ -39,9 +39,9 @@ export const loadMonth = withPermission<[{ propertyId?: string | null }], MonthD
   org,
   async (ctx, f) => {
     const repo = analytics(ctx);
-    const t = await portfolioToday(ctx);
-    const w = monthWindow(t);
     const ids = f.propertyId ? [f.propertyId] : null;
+    const { today, zone } = await dayOfPage(ctx, ids);
+    const w = monthWindow(today);
     const league = (await repo.league(w.from, w.to)).map((p) => ({
       ...p,
       kpi: kpis(p.facts),
@@ -54,8 +54,8 @@ export const loadMonth = withPermission<[{ propertyId?: string | null }], MonthD
     }
     return {
       role: await dashboardRole(ctx),
-      zone: await portfolioZone(ctx),
-      month: await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today: t }),
+      zone,
+      month: await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today }),
       league: league.sort((a, b) => (b.kpi.revparMinor ?? -1) - (a.kpi.revparMinor ?? -1)),
     };
   },
@@ -73,7 +73,7 @@ export const loadReportsOverview = withPermission<
   ReportsOverview & { dictionary: Record<KpiKey, KpiDefinition> }
 >("report:read", org, async (ctx, f) => ({
   ...(await reportsOverview(ctx.tx, ctx.orgId, {
-    today: await portfolioToday(ctx),
+    today: await listingToday(ctx, f.propertyId ?? null),
     days: [7, 30, 90, 365].includes(f.days) ? f.days : 30,
     propertyIds: f.propertyId ? [f.propertyId] : null,
   })),
@@ -97,6 +97,8 @@ export interface ReportsList {
   schedules: Awaited<ReturnType<ReturnType<typeof analytics>["schedules"]>>;
   properties: Array<{ id: string; title: string }>;
   today: string;
+  /** The clock most of the listings live by. */
+  zone: string;
   /** A file or a mail with a report is an export (spec 02 §2.4). */
   mayExport: boolean;
   mayBudget: boolean;
@@ -105,7 +107,7 @@ export interface ReportsList {
 
 export const listReports = withPermission<[], ReportsList>("report:read", org, async (ctx) => {
   const repo = analytics(ctx);
-  const today = await portfolioToday(ctx);
+  const { today, zone } = await dayOfPage(ctx, null);
   const league = await repo.league(today, today);
   const may = await rightsOf(ctx);
   return {
@@ -113,6 +115,7 @@ export const listReports = withPermission<[], ReportsList>("report:read", org, a
     schedules: may("export:execute") ? await repo.schedules() : [],
     properties: league.map((p) => ({ id: p.propertyId, title: p.title })),
     today,
+    zone,
     mayExport: may("export:execute"),
     mayBudget: may("report:read_financial"),
     mayExportAll: may("billing:read"),
@@ -141,7 +144,7 @@ export const runOperationalReport = withPermission<[z.infer<typeof filtersSchema
     if (def.permission !== "report:read")
       throw new HttpProblem(403, "financial", "This is a financial report");
     const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c.crypto, f.key, {
+    return runReport(ctx.tx, ctx.orgId, c, f.key, {
       from: f.from,
       to: f.to,
       propertyId: f.propertyId ?? null,
@@ -156,7 +159,7 @@ export const runFinancialReport = withPermission<[z.infer<typeof filtersSchema>]
   async (ctx, f) => {
     await gatedReport(ctx, f.key);
     const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c.crypto, f.key, {
+    return runReport(ctx.tx, ctx.orgId, c, f.key, {
       from: f.from,
       to: f.to,
       propertyId: f.propertyId ?? null,

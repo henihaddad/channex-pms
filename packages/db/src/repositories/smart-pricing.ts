@@ -17,6 +17,7 @@ import {
   AUTOMATED_RATE_SOURCES,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { dayThere, todayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { BOOKED_AT, BOOKED_AT_ISO } from "./booked-at.js";
 import { roomsPerNight } from "./inventory.js";
@@ -85,8 +86,8 @@ const list = (ids: readonly string[]) =>
     sql`, `,
   );
 
-/** The day a booking was made. */
-const BOOKED_ON = sql`(${BOOKED_AT} at time zone 'utc')::date`;
+/** The day a booking was made, on the calendar of its listing. */
+const BOOKED_ON = dayThere(BOOKED_AT);
 
 /** Smart pricing's settings, its nights, and what it reads from bookings (spec 06 §6.5c). */
 export class DrizzleSmartPricingRepository {
@@ -353,8 +354,8 @@ export class DrizzleSmartPricingRepository {
     const rows = await rawRows<{ lead: number; n: number }>(
       this.tx,
       sql`select (x.date - bk.booked) as lead, count(*)::int as n
-        from (select b.id, ${BOOKED_ON} as booked from booking b
-          where b.property_id in (select id from property where archived_at is null) and b.status <> 'cancelled' and b.arrival_date < ${before} and b.departure_date > ${from}) bk
+        from (select b.id, ${BOOKED_ON} as booked from booking b join property p on p.id = b.property_id
+          where p.archived_at is null and b.status <> 'cancelled' and b.arrival_date < ${before} and b.departure_date > ${from}) bk
         join booking_room br on br.booking_id = bk.id join booking_room_day x on x.booking_room_id = br.id
         where x.status = 'confirmed' and x.date >= ${from} and x.date < ${before} and x.date >= bk.booked
         group by 1`,
@@ -397,6 +398,7 @@ export class DrizzleSmartPricingRepository {
       this.tx,
       sql`select x.room_type_id as "roomTypeId", x.date::text as date, ${BOOKED_ON}::text as "bookedOn", x.amount_minor as paid
         from booking_room_day x join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id
+          join property p on p.id = b.property_id
         where x.property_id in (${list(propertyIds)}) and x.room_type_id is not null and x.date between ${from} and ${to}
           and x.status = 'confirmed' and b.status <> 'cancelled' order by x.date`,
     );
@@ -524,11 +526,15 @@ export class DrizzleSmartPricingRepository {
     return Number((r as { rowCount?: number }).rowCount ?? 0);
   }
 
-  /** Stored nights of some plans, optionally only the ones waiting for a person. */
+  /**
+   * Stored nights of some plans, optionally only the ones waiting for a person. With `nowIso`, only
+   * those that are not over at their place.
+   */
   async suggestions(f: {
     propertyIds?: readonly string[];
     ratePlanIds?: readonly string[];
-    from: string;
+    nowIso?: string;
+    from?: string;
     to?: string;
     states?: readonly SuggestionState[];
     limit?: number;
@@ -539,7 +545,9 @@ export class DrizzleSmartPricingRepository {
       sql`select ps.rate_plan_id as "ratePlanId", ps.property_id as "propertyId", ps.date::text as date, ps.state, ps.price_minor as "priceMinor",
           ps.current_minor as "currentMinor", ps.min_stay as "minStay", ps.rail, ps.steps, ps.baseline_minor as "baselineMinor", ps.applied, ps.computed_at::text as "computedAt"
         from price_suggestion ps join smart_pricing sp on sp.rate_plan_id = ps.rate_plan_id and sp.mode <> 'off'
-        where ps.date >= ${f.from} ${f.to ? sql`and ps.date <= ${f.to}` : sql``}
+          join property p on p.id = ps.property_id
+        where ${f.nowIso ? sql`ps.date >= ${todayThere(f.nowIso)}` : sql`true`}
+          ${f.from ? sql`and ps.date >= ${f.from}` : sql``} ${f.to ? sql`and ps.date <= ${f.to}` : sql``}
           ${f.propertyIds ? sql`and ps.property_id in (${list(f.propertyIds)})` : sql``}
           ${f.ratePlanIds ? sql`and ps.rate_plan_id in (${list(f.ratePlanIds)})` : sql``}
           ${f.states ? sql`and ps.state in (${list(f.states)})` : sql``}
@@ -548,9 +556,12 @@ export class DrizzleSmartPricingRepository {
     return rows;
   }
 
-  /** Totals per plan from today on, for the portfolio page, the calendar's button and Today. */
-  async totals(from: string): Promise<Map<string, SmartPlanTotals>> {
-    const soon = LocalDate.parse(from).plusDays(29).toString();
+  /**
+   * Totals per plan from today on, for the portfolio page, the calendar's button and Today. Today is
+   * each place's own.
+   */
+  async totals(nowIso: string): Promise<Map<string, SmartPlanTotals>> {
+    const today = todayThere(nowIso);
     const rows = await rawRows<Record<string, string | number | null> & { ratePlanId: string }>(
       this.tx,
       sql`select ps.rate_plan_id as "ratePlanId",
@@ -562,10 +573,11 @@ export class DrizzleSmartPricingRepository {
           count(*) filter (where ps.state in ('open', 'applied', 'steady') and ps.rail = 'floor')::int as floor,
           count(*) filter (where ps.state in ('open', 'applied', 'steady') and ps.rail = 'ceiling')::int as ceiling,
           count(*) filter (where ps.state = 'applied')::int as applied,
-          round(avg(ps.current_minor) filter (where ps.date <= ${soon}))::bigint as now,
-          round(avg(case when ps.state = 'hand' then ps.current_minor else ps.price_minor end) filter (where ps.date <= ${soon}))::bigint as suggested
+          round(avg(ps.current_minor) filter (where ps.date < ${today} + 30))::bigint as now,
+          round(avg(case when ps.state = 'hand' then ps.current_minor else ps.price_minor end) filter (where ps.date < ${today} + 30))::bigint as suggested
         from price_suggestion ps join smart_pricing sp on sp.rate_plan_id = ps.rate_plan_id and sp.mode <> 'off'
-        where ps.date >= ${from} group by ps.rate_plan_id`,
+          join property p on p.id = sp.property_id
+        where ps.date >= ${today} group by ps.rate_plan_id`,
     );
     const n = (v: string | number | null | undefined) => Number(v ?? 0);
     return new Map(

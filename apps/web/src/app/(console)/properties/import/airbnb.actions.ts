@@ -162,7 +162,7 @@ export const loadAirbnbImport = withPermission<
         : properties.some((p) => p.id === input.propertyId)
           ? input.propertyId!
           : listing.matchId;
-    const there = await listingThere(ctx, channelId, listing.code);
+    const there = await listingThere(ctx, channelId, listing.code, propertyId);
     const { local } = await readLocal(ctx, propertyId, there.today);
     return {
       connections,
@@ -212,7 +212,7 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
       const t = await getTranslations({ locale: ctx.locale, namespace: "properties" });
       return { error: t("airbnbImport.alreadyImported") };
     }
-    const there = await listingThere(ctx, channelId, listingId);
+    const there = await listingThere(ctx, channelId, listingId, target);
     const snapshot = snapshotOf(there);
     const { local, ratePlanId, title } = await readLocal(ctx, target, there.today);
     const preview = listingImportPreview(snapshot, local);

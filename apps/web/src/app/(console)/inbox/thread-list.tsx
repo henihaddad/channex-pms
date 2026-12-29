@@ -4,7 +4,7 @@ import type { ThreadRow } from "@pms/db";
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Chip, EmptyState, LinkButton, cn } from "@/components/ui";
-import { channelLabel, clock, colon, dayMonth, languageName } from "@/lib/format";
+import { channelLabel, clock, colon, dateThere, dayMonth, languageName } from "@/lib/format";
 import { providerLabel } from "@/server/inbox";
 import type { InboxListing } from "./inbox.actions";
 import { InboxFilter } from "./inbox-filter";
@@ -77,7 +77,7 @@ async function Marks({ r, me }: { r: ThreadRow; me: string }) {
       {r.scheduledReplyAt ? (
         <Chip size="sm" color="info">
           {t("list.leaves", {
-            when: `${dayMonth(r.scheduledReplyAt, locale)}, ${clock(r.scheduledReplyAt, r.timezone, locale)}`,
+            when: `${dayMonth(dateThere(r.scheduledReplyAt, r.timezone), locale)}, ${clock(r.scheduledReplyAt, r.timezone, locale)}`,
           })}
         </Chip>
       ) : null}
@@ -271,11 +271,11 @@ export async function ThreadList({
                       <Chip size="sm" color={r.sla.breached ? "warning" : "default"}>
                         {words.sla(r.sla)}
                       </Chip>
-                      {words.when(r.lastInboundAt)}
+                      {words.when(r.lastInboundAt, r.timezone)}
                     </span>
                   ) : (
                     <span className="shrink-0 text-xs text-muted">
-                      {words.when(r.lastMessageAt)}
+                      {words.when(r.lastMessageAt, r.timezone)}
                     </span>
                   )}
                 </div>
@@ -284,7 +284,7 @@ export async function ThreadList({
                     parts={[
                       r.propertyTitle,
                       channelLabel(providerLabel(r.provider), t("direct")),
-                      words.stay(r.arrivalDate, r.departureDate),
+                      words.stay(r.arrivalDate, r.departureDate, r.timezone),
                       r.assigneeName,
                       r.state !== "open" ? t(`states.${r.state}`) : null,
                     ]}

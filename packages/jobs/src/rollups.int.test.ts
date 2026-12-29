@@ -445,7 +445,7 @@ describe("an owner statement and the figures", () => {
     const told = async () => {
       const alerts = await run((tx) => new DrizzleAnalyticsRepository(tx, ORG).alerts("open"));
       const register = await run((tx) =>
-        runReport(tx, ORG, crypto, "owner_statement_register", {
+        runReport(tx, ORG, { crypto, clock }, "owner_statement_register", {
           from: "2026-11-01",
           to: "2026-12-01",
         }),

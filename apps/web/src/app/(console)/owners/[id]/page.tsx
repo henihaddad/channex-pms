@@ -2,6 +2,7 @@ import { cache } from "react";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { LocalDate } from "@pms/core";
 import {
   Card,
   Checkbox,
@@ -70,10 +71,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
         : m.kind === "guaranteed_rent"
           ? t("splitGuaranteed", { amount: fmt(m.amountMinor ?? 0, currency) })
           : t("modelKind.tiered");
-  const lastMonth = new Date();
-  lastMonth.setUTCDate(1);
-  lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
-  const defaultPeriod = lastMonth.toISOString().slice(0, 10);
+  const lastMonth = LocalDate.parse(v.today).plusMonths(-1).toString().slice(0, 7);
   return (
     <div className="flex flex-col gap-5" data-testid="owner-detail">
       <PageHeader
@@ -199,7 +197,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
                 <Input
                   type="month"
                   name="periodMonth"
-                  defaultValue={defaultPeriod.slice(0, 7)}
+                  defaultValue={lastMonth}
                   aria-label={t("period")}
                   data-testid="period-month"
                 />

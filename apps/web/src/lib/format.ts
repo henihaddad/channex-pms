@@ -4,7 +4,7 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { firstOfMonth, Money, plainDate, plainRange } from "@pms/core";
+import { firstOfMonth, localTime, Money, plainDate, plainRange } from "@pms/core";
 import { channelLook } from "./channel";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
@@ -291,6 +291,10 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
 /** An instant as the database or a channel writes it; without a zone it is UTC. */
 export const instantOf = (text: string): number =>
   Date.parse(/(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(text) ? text : `${text}Z`);
+
+/** The day a moment falls on where the place is: the 28th in New York while a server has the 29th. */
+export const dateThere = (text: string, timeZone: string): string =>
+  localTime(instantOf(text), timeZone).date;
 
 /** "27 Dec, 14:05" in the time zone given, or in the reader's own (browser only). */
 export const moment = (iso: string, locale = "en", timeZone?: string): string =>

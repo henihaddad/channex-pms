@@ -63,7 +63,7 @@ export async function pricingOverview(ctx: ActorCtx): Promise<PlaceView[]> {
   const repo = repoOf(ctx);
   const plans = await repo.plans();
   const { clock } = await container();
-  const totals = await repo.totals(clock.today("UTC").toString());
+  const totals = await repo.totals(clock.now().toString());
   const earned = await smartEarnings(ctx.tx, ctx.orgId);
   return plans.map((p) => placeView(p, totals.get(p.ratePlanId), earned.get(p.ratePlanId)));
 }
@@ -101,7 +101,7 @@ export async function pricingDetail(ctx: ActorCtx, ratePlanId: string): Promise<
   const at = { today, nowIso };
   const done = await computePlan(ctx.tx, ctx.orgId, history, plan, settings, at);
   const replayed = await replayPlan(ctx.tx, ctx.orgId, history, plan, settings, today);
-  const totals = await repo.totals(today);
+  const totals = await repo.totals(nowIso);
   const earned = await smartEarnings(ctx.tx, ctx.orgId, [ratePlanId]);
   const last = done?.plan.nights.at(-1)?.date ?? today;
   return {
@@ -262,13 +262,12 @@ export async function applyTips(
   },
 ): Promise<AcceptedPrices> {
   const { clock } = await container();
-  const today = clock.today("UTC").toString();
   return acceptSuggestions(
     ctx.tx,
     ctx.orgId,
     clock,
     {
-      from: q.from && q.from > today ? q.from : today,
+      ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
       ...(q.ratePlanIds ? { ratePlanIds: q.ratePlanIds } : {}),
       ...(q.propertyIds ? { propertyIds: q.propertyIds } : {}),

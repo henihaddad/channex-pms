@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { SYSTEM_ROLES, SYSTEM_ROLE_TABLE } from "@pms/authz";
 import type { GuestsThere, RepairState } from "@pms/core";
+import { dayThere } from "../moments.js";
 import { ACTING_USER, rawRows, type Tx } from "../tenant.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { askNews } from "./outbox.js";
@@ -51,11 +52,13 @@ export interface RepairPlace {
   /** The room to take off sale where the place is one room. */
   only: string | null;
 }
+/** The day at the place. */
+const HERE = dayThere(sql`now()`);
 const COLUMNS = sql`i.id, i.property_id as "propertyId", p.title as "propertyTitle", i.unit_id as "unitId", case when u.is_system_managed then null else u.name end as "unitName",
   p.currency, p.timezone as zone, i.severity, i.category, i.description, i.state, i.reported_via as "reportedVia", i.photos,
   i.assignee_id as "assigneeId", who.name as "assigneeName", i.vendor, i.outcome, i.cost_minor::text as "costMinor", i.rebill_to_owner as "rebillToOwner",
-  (select coalesce(a.deductibles->'maintenance'->>'kind', '') <> 'absorbed' from owner_agreement a where a.property_id = p.id and a.effective_from <= current_date
-    and (a.effective_to is null or a.effective_to > current_date) order by a.effective_from desc limit 1) as "ownerPays",
+  (select coalesce(a.deductibles->'maintenance'->>'kind', '') <> 'absorbed' from owner_agreement a where a.property_id = p.id and a.effective_from <= ${HERE}
+    and (a.effective_to is null or a.effective_to > ${HERE}) order by a.effective_from desc limit 1) as "ownerPays",
   case when x.statement_id is not null then 'billed' else x.state end as expense, i.created_at::text as "createdAt", i.closed_at::text as "closedAt", k.block, i.thread_id as "threadId", p.address,
   case when i.state = 'closed' or (i.unit_id is null and rooms.n > 1) then null else coalesce(there.stays, '[]'::jsonb) end as stays`;
 
@@ -69,7 +72,7 @@ const STAYS = sql`select jsonb_agg(jsonb_build_object('arrivalDate', s.arrival_d
       left(coalesce(case when br.checkout_date = b.departure_date then b.agreed_checkout end, pol.check_out_time, ${HOUSE_TIMES.checkOut}), 5) as check_out
     from booking b join booking_room br on br.booking_id = b.id
       left join lateral (select check_in_time, check_out_time from policy where property_id = b.property_id order by id limit 1) pol on true
-    where b.property_id = i.property_id and b.status <> 'cancelled' and br.checkout_date >= (now() at time zone p.timezone)::date
+    where b.property_id = i.property_id and b.status <> 'cancelled' and br.checkout_date >= ${HERE}
       and (u.is_system_managed or rooms.n = 1 or br.assigned_unit_id = i.unit_id)
       and not exists (select 1 from stay_state ss where ss.booking_room_id = br.id and ss.state = 'no_show')
     order by br.checkin_date limit 5
@@ -79,7 +82,7 @@ const TABLES = sql`maintenance_issue i join property p on p.id = i.property_id l
   left join "user" who on who.id = i.assignee_id left join owner_expense x on x.id = i.owner_expense_id
   left join lateral (
     select jsonb_build_object('id', b.id, 'until', b.date_to) as block from unit_block b
-    where b.maintenance_issue_id = i.id and b.cancelled_at is null and b.reduces_availability and b.date_to > (now() at time zone p.timezone)::date
+    where b.maintenance_issue_id = i.id and b.cancelled_at is null and b.reduces_availability and b.date_to > ${HERE}
     order by b.date_to desc limit 1
   ) k on true
   left join lateral (select count(*)::int as n from unit where property_id = p.id and archived_at is null) rooms on true

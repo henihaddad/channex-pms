@@ -10,9 +10,11 @@ import {
   type LeftWork,
   type MemberRow,
 } from "@pms/db";
+import { dateThere } from "@/lib/format";
 import { identity } from "./auth-flows";
 import { container } from "./container";
 import { Refusal } from "./errors";
+import { portfolioZone } from "./portfolio-day";
 import { givingOf, rightsOf } from "./rights";
 import type { ActorCtx } from "./with-permission";
 
@@ -60,6 +62,7 @@ export async function team(ctx: ActorCtx): Promise<Team> {
   const may = await rightsOf(ctx);
   const giving = await givingOf(ctx);
   const gives = (role: string | null) => giving((role ?? "org_owner") as SystemRole);
+  const zone = await portfolioZone(ctx);
   const nowMs = c.clock.now().epochMilliseconds;
   const forgotten = nowMs - FORGET_AFTER_DAYS * 86_400_000;
   return {
@@ -78,7 +81,7 @@ export async function team(ctx: ActorCtx): Promise<Team> {
         id: i.id,
         email: i.email,
         roleKey: i.intendedGrant.roleKey,
-        until: new Date(i.expiresAt).toISOString().slice(0, 10),
+        until: dateThere(new Date(i.expiresAt).toISOString(), zone),
         over: Date.parse(i.expiresAt) <= nowMs,
         mine: may("member:invite") && gives(i.intendedGrant.roleKey),
       })),
@@ -126,6 +129,7 @@ async function letter(ctx: ActorCtx, roleKey: string | null, locale: string) {
     orgName: org?.name ?? "",
     ...(roleKey && t.has(roleKey as "viewer") ? { role: t(roleKey as "viewer") } : {}),
     ...(org?.by ? { by: org.by } : {}),
+    zone: await portfolioZone(ctx),
   };
 }
 

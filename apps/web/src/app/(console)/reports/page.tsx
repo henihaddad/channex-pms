@@ -19,7 +19,7 @@ import {
 } from "@/components/ui";
 import { addDays } from "@/components/calendar-shared";
 import { BUCKET_COLOR, Columns, Donut } from "@/components/finance";
-import { channelLabel, dayMonth, money, percent, signed } from "@/lib/format";
+import { channelLabel, dateThere, dayMonth, money, percent, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { MonthOverview } from "./month-overview";
 import { OverviewFilters } from "./overview-filters";
@@ -346,7 +346,7 @@ export default async function ReportsPage({
                     </span>,
                     t.has(`cadence.${s.cadence}`) ? t(`cadence.${s.cadence}`) : s.cadence,
                     s.format.toUpperCase(),
-                    s.lastSentAt ? dayMonth(s.lastSentAt.slice(0, 10), locale) : "—",
+                    s.lastSentAt ? dayMonth(dateThere(s.lastSentAt, v.zone), locale) : "—",
                     <form key="d" action={deleteScheduleAction}>
                       <input type="hidden" name="id" value={s.id} />
                       <SubmitButton variant="ghost" size="sm">

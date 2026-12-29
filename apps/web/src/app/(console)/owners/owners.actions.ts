@@ -27,6 +27,7 @@ import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { identity } from "@/server/auth-flows";
 import { EXPENSE_CATEGORIES, owners, propertyCurrency, termsFromForm } from "@/server/owners";
+import { portfolioToday } from "@/server/portfolio-day";
 
 const org = { scope: "organization" as const };
 /** Driver errors wrap the database message in `cause`; read the whole chain. */
@@ -73,13 +74,12 @@ export const loadOwnersBoard = withPermission<[], OwnersBoard>(
       () => repo.orgSetting("statement_auto_send"),
       () => repo.orgSetting("statement_auto_send_days"),
     ]);
-    const today = (await container()).clock.today("UTC").toString();
     return {
       owners: list,
       agreements,
       statements,
       autoSend: { on: on !== "off", days: Number(days ?? 7) },
-      today,
+      today: await portfolioToday(ctx),
     };
   },
 );
@@ -121,6 +121,7 @@ export const saveStatementScheduleAction = withPermission<[FormData], void>(
 );
 
 export interface OwnerDetail {
+  today: string;
   owner: OwnerRow;
   agreements: AgreementRow[];
   statements: StatementRow[];
@@ -135,6 +136,7 @@ export const loadOwner = withPermission<[{ id: string }], OwnerDetail | null>(
     const repo = await owners(ctx);
     const owner = await repo.owner(id);
     if (!owner) return null;
+    const today = await portfolioToday(ctx);
     const properties = await rawRows<{ id: string; title: string; currency: string }>(
       ctx.tx,
       sql`select id, title, currency from property where org_id = ${ctx.orgId} and archived_at is null order by title`,
@@ -144,10 +146,11 @@ export const loadOwner = withPermission<[{ id: string }], OwnerDetail | null>(
       sql`select id, property_id, name from unit where org_id = ${ctx.orgId} order by name`,
     );
     return {
+      today,
       owner,
       agreements: await repo.listAgreements({ ownerId: id }),
       statements: await repo.statements({ ownerId: id }),
-      documents: await repo.documents(id),
+      documents: await repo.documents(id, today),
       properties,
       units: units.map((u) => ({ id: u.id, propertyId: u.property_id, name: u.name })),
     };

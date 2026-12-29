@@ -56,12 +56,15 @@ export async function YearView({
   propertyId,
   properties,
   from: fromParam,
+  today,
   tipsCount,
   labels: L,
 }: {
   propertyId: string;
   properties: Array<{ id: string; title: string }>;
   from: string;
+  /** The day it is at the listing. */
+  today: string;
   tipsCount: number;
   labels: CalendarLabels;
 }) {
@@ -91,7 +94,6 @@ export async function YearView({
       new Date(`${iso}-01T00:00:00Z`),
     );
   const shortDate = (iso: string) => dayMonth(iso, locale);
-  const today = new Date().toISOString().slice(0, 10);
   const q = (f: string) => `/calendar?view=year&propertyId=${propertyId}&from=${f}`;
 
   return (

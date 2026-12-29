@@ -19,9 +19,8 @@ export async function recountAvailability(deps: {
   const out = { places: 0, corrected: 0 };
   const orgs = await withoutTenant(deps.db, (tx) => orgsWithProperties(tx, ["syncing", "live"]));
   await eachOrg(deps.log, "availability.recount", orgs, async (orgId) => {
-    const today = deps.clock.today("UTC").toString();
     const seen = new Set<string>();
-    const recount = async (id: string): Promise<void> => {
+    const recount = async ({ id, today }: { id: string; today: string }): Promise<void> => {
       if (seen.has(id)) return;
       const r = await asSystem(deps.db, orgId, (tx) =>
         recountAhead(tx, orgId, id, today, deps.clock.now().epochMilliseconds, "recount"),
@@ -32,8 +31,10 @@ export async function recountAvailability(deps: {
       if (r.cells > 0)
         deps.log.warn({ orgId, roomTypeId: id, nights: r.cells }, "availability.corrected");
     };
-    const types = await asSystem(deps.db, orgId, (tx) => typesAhead(tx, today));
-    await oneByOne(types, recount, (roomTypeId, err) => {
+    const types = await asSystem(deps.db, orgId, (tx) =>
+      typesAhead(tx, deps.clock.now().toString()),
+    );
+    await oneByOne(types, recount, ({ id: roomTypeId }, err) => {
       deps.log.error({ orgId, roomTypeId, err }, "availability.recount.place_failed");
     });
   });

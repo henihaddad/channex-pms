@@ -258,7 +258,7 @@ describe("identity repository", () => {
           orgId,
           email: "bob@example.com",
           invitedBy: ana.id,
-          letter: { locale: "en", orgName: "Coastal" },
+          letter: { locale: "en", orgName: "Coastal", zone: "Europe/Lisbon" },
           grant: {
             roleKey: "property_manager",
             customRoleId: null,
@@ -326,7 +326,7 @@ describe("identity repository", () => {
           orgId,
           email,
           invitedBy: ana.id,
-          letter: { locale: "en", orgName: "Coastal" },
+          letter: { locale: "en", orgName: "Coastal", zone: "Europe/Lisbon" },
           grant: {
             roleKey: "cleaner",
             customRoleId: null,
@@ -343,7 +343,11 @@ describe("identity repository", () => {
     expect((await open()).map((i) => i.email)).toEqual(["rui@example.com", "ines@example.com"]);
     const [rui, ines] = await open();
     const { token } = await as((tx) =>
-      svcFor(tx).inviteAgain(rui!, ana.id, { locale: "en", orgName: "Coastal" }),
+      svcFor(tx).inviteAgain(rui!, ana.id, {
+        locale: "en",
+        orgName: "Coastal",
+        zone: "Europe/Lisbon",
+      }),
     );
     await as((tx) => new DrizzleIdentityRepository(tx).withdrawInvitation(ines!.id));
     await as((tx) =>

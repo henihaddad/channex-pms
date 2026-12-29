@@ -12,6 +12,7 @@ import {
   channelLabel,
   clock,
   colon,
+  dateThere,
   day,
   daysFrom,
   exactMoney,
@@ -222,6 +223,7 @@ export default async function GuestPortalPage({
   if (!p) redirect("/guest?error=invalid");
   const cur = p.currency;
   const today = c.clock.today(p.property.timezone).toString();
+  const there = (iso: string) => day(dateThere(iso, p.property.timezone), locale);
   const until = daysFrom(today, p.arrivalDate);
   const first = p.guestName.split(" ")[0] || p.guestName;
   const host = org.name;
@@ -352,7 +354,7 @@ export default async function GuestPortalPage({
                     className="text-[13px] text-success-soft-foreground"
                     data-testid="precheckin-done"
                   >
-                    {t("preCheckinDone", { time: day(p.preCheckin.completedAt, locale) })}
+                    {t("preCheckinDone", { time: there(p.preCheckin.completedAt) })}
                   </p>
                 ) : (
                   <p className="text-[13px] text-muted">
@@ -658,7 +660,7 @@ export default async function GuestPortalPage({
                       <bdi>{m.body}</bdi>
                     </p>
                     <span className="mt-0.5 block text-[11px] text-muted">
-                      {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
+                      {m.direction === "inbound" ? t("you") : host} · {there(m.sentAt)}
                     </span>
                   </li>
                 ))}

@@ -35,6 +35,7 @@ import { resolveLocale } from "@/i18n/request";
 import { container } from "./container";
 import { notFound } from "./errors";
 import { currentUserEmail } from "./inbox";
+import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
 import type { ActorCtx } from "./with-permission";
 
@@ -290,7 +291,7 @@ export async function automaticPage(ctx: ActorCtx, whose: Whose): Promise<Automa
   const held = await repo.log({ limit: 200, state: "held" });
   const count = new Map<string, number>();
   for (const h of held) count.set(h.ruleId, (count.get(h.ruleId) ?? 0) + 1);
-  const guests = await writable(repo, now);
+  const guests = await writable(ctx, repo);
   const used = new Set(kept.map((m) => m.madeFrom));
   const language = await writingLanguage();
   return {
@@ -354,8 +355,8 @@ export async function reviewAsk(ctx: ActorCtx): Promise<ReviewAsk> {
 }
 
 /** Guests whose channel hands on messages. */
-async function writable(repo: DrizzleJourneyRepository, now: string): Promise<JourneyGuest[]> {
-  return (await repo.guests(now.slice(0, 10))).filter(
+async function writable(ctx: ActorCtx, repo: DrizzleJourneyRepository): Promise<JourneyGuest[]> {
+  return (await repo.guests(await portfolioToday(ctx))).filter(
     (g) => channelCapabilities(g.provider).messaging,
   );
 }
@@ -375,7 +376,7 @@ export async function editorPage(
 ): Promise<MessageEditorPage> {
   const may = await rightsOf(ctx);
   const repo = await journeys(ctx);
-  const guests = await writable(repo, await nowIso());
+  const guests = await writable(ctx, repo);
   const start = await startOf(repo, from, names);
   return {
     ...start,

@@ -29,6 +29,7 @@ const flat = (own: ShownWay | null = null): PlaceWays => ({
   id: "p1",
   title: "Alfama Loft",
   city: "Lisbon",
+  timezone: "Europe/Lisbon",
   photoUrl: null,
   own,
   rooms: [],

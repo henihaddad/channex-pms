@@ -11,8 +11,10 @@ import {
   type WayInState,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { CANCELLED_AT, dayThere } from "../moments.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
 import { WAY_IN } from "./access.js";
+import { BOOKED_AT } from "./booked-at.js";
 import { OTHER_CHARGES, OWED, owesBy, PAID, ROOM_CHARGES } from "./money.js";
 import { HOUSE_TIMES } from "./operations.js";
 
@@ -85,7 +87,7 @@ export const SHIPPED_VIEWS: Record<string, (today: string) => Partial<Reservatio
   unassigned: () => ({ unassigned: true }),
   unmapped: () => ({ mappingState: "unmapped" }),
   no_access_code: (t) => ({ noAccessCode: true, dateType: "arrival", from: t }),
-  cancelled_this_week: (t) => ({ status: "cancelled", dateType: "booked", from: shift(t, -7) }),
+  cancelled_this_week: () => ({ status: "cancelled", view: "cancelled_this_week" }),
   modified_since_yesterday: () => ({ view: "modified_since_yesterday" }),
   payment_action_needed: () => ({ view: "payment_action_needed" }),
   arriving_this_week: (t) => ({ dateType: "arrival", from: t, to: shift(t, 6), status: "active" }),
@@ -135,7 +137,7 @@ export class DrizzleReservationRepository {
       view.dateType === "departure"
         ? sql`b.departure_date`
         : view.dateType === "booked"
-          ? sql`b.created_at::date`
+          ? dayThere(BOOKED_AT)
           : sql`b.arrival_date`;
     const where = [sql`true`];
     if (view.bookingId) where.push(sql`b.id = ${view.bookingId}`);
@@ -163,6 +165,9 @@ export class DrizzleReservationRepository {
       if (view.from) where.push(sql`b.departure_date > ${view.from}`);
       if (view.to) where.push(sql`b.arrival_date <= ${view.to}`);
     } else {
+      // a stay is written down here after it was made, so most of them are ruled out by that alone
+      if (view.from && view.dateType === "booked")
+        where.push(sql`b.created_at >= ${view.from}::date - 1`);
       if (view.from) where.push(sql`${dateCol} >= ${view.from}`);
       if (view.to) where.push(sql`${dateCol} <= ${view.to}`);
     }
@@ -177,7 +182,14 @@ export class DrizzleReservationRepository {
         sql`exists (select 1 from turnover_task t where (t.departing_booking_id = b.id or t.arriving_booking_id = b.id) and t.is_same_day and t.state <> 'cancelled' and t.date = ${view.from ?? today})`,
       );
     if (view.view === "modified_since_yesterday")
-      where.push(sql`b.status = 'modified' and b.updated_at >= ${shift(today, -1)}::date`);
+      where.push(
+        sql`b.status = 'modified' and b.updated_at >= ${shift(today, -2)}::date
+          and ${dayThere(sql`b.updated_at`)} >= ${shift(today, -1)}::date`,
+      );
+    if (view.view === "cancelled_this_week")
+      where.push(
+        sql`b.updated_at >= ${shift(today, -8)}::date and ${dayThere(CANCELLED_AT)} >= ${shift(today, -7)}::date`,
+      );
     // a virtual card about to lapse, a payment that is due and did not come, or a guest who left owing
     if (view.view === "payment_action_needed")
       where.push(
@@ -490,11 +502,12 @@ export class DrizzleReservationRepository {
           (select r.rating from review r join booking b on b.id = r.booking_id where b.guest_id = g.id order by r.inserted_at desc limit 1) as "lastRating",
           (select n.body from note n join booking b on b.id = n.subject_id where n.subject_type = 'booking' and n.pinned and b.guest_id = g.id order by n.created_at desc limit 1) as "pinnedNote",
           exists (select 1 from booking_hold h join booking b on b.id = h.booking_id where b.guest_id = g.id and h.consent_marketing) as consent,
-          exists (select 1 from booking d join booking o on o.guest_id = d.guest_id
+          exists (select 1 from booking d join property p on p.id = d.property_id
+              join booking o on o.guest_id = d.guest_id
             where d.guest_id = g.id and d.status <> 'cancelled' and o.status <> 'cancelled'
               and lower(coalesce(d.ota_name, '')) in ('direct', 'staff', 'phone', 'walk_in')
               and lower(coalesce(o.ota_name, '')) not in ('direct', 'staff', 'phone', 'walk_in')
-              and d.created_at::date >= o.departure_date) as "directAfterOta",
+              and ${dayThere(sql`d.created_at`)} >= o.departure_date) as "directAfterOta",
           (select b.id from booking b where b.guest_id = g.id order by b.arrival_date desc limit 1) as "lastBookingId",
           g.created_at as "createdAt"
         from guest g where g.erased_at is null order by g.created_at desc limit 2000`,

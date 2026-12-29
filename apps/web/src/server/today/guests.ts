@@ -4,7 +4,6 @@ import type { ActorCtx } from "../with-permission";
 import { mayDo } from "../assistant";
 import { container } from "../container";
 import { assertThreadInProperty, messaging, providerLabel } from "../inbox";
-import { portfolioToday } from "../portfolio-day";
 import { urgentFirst } from "../replies";
 
 /** Guests waiting for an answer (spec 09 §9.2a), with the reply already written. */
@@ -17,8 +16,8 @@ export interface GuestsNeed {
   names: string[];
 }
 
-export async function guestsNeed(ctx: ActorCtx, today: string): Promise<GuestsNeed> {
-  const rows = await waitingThreads(ctx, today);
+export async function guestsNeed(ctx: ActorCtx): Promise<GuestsNeed> {
+  const rows = await waitingThreads(ctx);
   return {
     waiting: rows.length,
     late: rows.filter((r) => r.sla.breached).length,
@@ -30,7 +29,7 @@ export async function guestsNeed(ctx: ActorCtx, today: string): Promise<GuestsNe
   };
 }
 
-async function waitingThreads(ctx: ActorCtx, today: string) {
+async function waitingThreads(ctx: ActorCtx) {
   const c = await container();
   const repo = await messaging(ctx);
   return urgentFirst(
@@ -38,7 +37,6 @@ async function waitingThreads(ctx: ActorCtx, today: string) {
       view: "needs_reply",
       userId: ctx.userId,
       nowIso: c.clock.now().toString(),
-      today,
       propertyId: null,
       provider: null,
       search: null,
@@ -70,7 +68,7 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
   const nowIso = c.clock.now().toString();
   const covered = !(await mayDo(ctx, "access_credential:read"));
   const out: WaitingGuest[] = [];
-  for (const row of (await waitingThreads(ctx, await portfolioToday(ctx))).slice(0, GUESTS_HERE)) {
+  for (const row of (await waitingThreads(ctx)).slice(0, GUESTS_HERE)) {
     const detail = await repo.detail(row.id, nowIso);
     const last = detail?.messages.filter((m) => m.direction === "inbound").at(-1);
     if (!detail || !last) continue;

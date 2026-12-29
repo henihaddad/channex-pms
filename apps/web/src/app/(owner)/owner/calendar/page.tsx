@@ -10,13 +10,6 @@ export async function generateMetadata() {
   return { title: t("nav.calendar") };
 }
 
-/** The next 90 days; computed outside render so the component stays pure. */
-const window90 = (): { from: string; to: string } => {
-  const start = new Date();
-  const end = new Date(start.getTime() + 90 * 86_400_000);
-  return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
-};
-
 /**
  * Calendar (PORT-1; persona: the owner): bookings with first name, dates and channel only;
  * owner stays go through the ARI pipeline (PORT-3). The stay form asks for the first and the
@@ -24,8 +17,7 @@ const window90 = (): { from: string; to: string } => {
  */
 export default async function OwnerCalendar() {
   const [t, locale] = await Promise.all([getTranslations("owner"), getLocale()]);
-  const { from, to } = window90();
-  const v = await guard(() => loadPortalCalendar({ from, to }));
+  const v = await guard(() => loadPortalCalendar({ nights: 90 }));
   const range = (a: string, b: string) =>
     `${dayMonth(a, locale)} ${onward(locale)} ${dayMonth(b, locale)}`;
   return (
@@ -59,7 +51,7 @@ export default async function OwnerCalendar() {
         <OwnerStayForm
           withNote
           properties={v.properties}
-          min={from}
+          min={v.today}
           labels={{
             title: t("ownerStay"),
             property: t("property"),

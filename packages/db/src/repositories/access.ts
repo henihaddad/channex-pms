@@ -22,6 +22,7 @@ import {
 } from "@pms/core";
 import { sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
+import { todayThere } from "../moments.js";
 import { ACTING_USER, ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { HOUSE_TIMES } from "./operations.js";
 
@@ -154,6 +155,7 @@ export interface PlaceToEnter {
   id: string;
   title: string;
   city: string | null;
+  timezone: string;
   photoUrl: string | null;
   rooms: Array<{ unitId: string; name: string }>;
 }
@@ -195,7 +197,7 @@ const SHOWN = sql`ac.id, ac.booking_id as "bookingId", ac.unit_id as "unitId", u
 const cleanBefore = (nowIso: string): SQL =>
   sql`(select tt.id from turnover_task tt
     where tt.unit_id = coalesce(ac.unit_id, ${ONLY_ROOM}) and tt.state in ('planned', 'assigned', 'accepted', 'on_site')
-      and tt.date between ${nowIso.slice(0, 10)}::date - 1 and b.arrival_date order by tt.date desc, tt.window_from desc limit 1)`;
+      and tt.date between ${todayThere(nowIso)} - 1 and b.arrival_date order by tt.date desc, tt.window_from desc limit 1)`;
 
 /** The places and rooms guests get into, the codes of each stay, and what the doors know of them. */
 export class DrizzleAccessRepository {
@@ -211,7 +213,7 @@ export class DrizzleAccessRepository {
   async places(propertyId?: string): Promise<PlaceToEnter[]> {
     return rawRows<PlaceToEnter>(
       this.tx,
-      sql`select p.id, p.title, nullif(p.address->>'city', '') as city,
+      sql`select p.id, p.title, nullif(p.address->>'city', '') as city, p.timezone,
             coalesce((select ph.storage_key from photo ph where ph.property_id = p.id order by ph.position, ph.id limit 1),
               p.settings #>> '{content,photos,0}') as "photoUrl",
             coalesce((select json_agg(json_build_object('unitId', u.id, 'name', u.name) order by u.name, u.id)
@@ -338,7 +340,6 @@ export class DrizzleAccessRepository {
     which: { propertyId: string } | { bookingIds: readonly string[]; unmatched?: true },
     nowIso: string,
   ): Promise<StayWithCodes[]> {
-    const today = nowIso.slice(0, 10);
     const rows = await rawRows<{
       bookingId: string;
       propertyId: string;
@@ -364,7 +365,7 @@ export class DrizzleAccessRepository {
           left join lateral (select ${ONLY_ROOM} as id) su on true
           where b.org_id = ${this.orgId} ${"unmatched" in which ? sql`` : sql`and b.mapping_state = 'mapped'`} and ${
             "propertyId" in which
-              ? sql`b.property_id = ${which.propertyId} and b.departure_date >= ${today}::date - 1
+              ? sql`b.property_id = ${which.propertyId} and b.departure_date >= ${todayThere(nowIso)} - 1
                   and (b.status <> 'cancelled' or exists (select 1 from access_credential x where x.booking_id = b.id and x.revoked_at is null))`
               : sql`b.id = any(${uuids(which.bookingIds)})`
           }`,

@@ -361,6 +361,16 @@ All notable changes to this project are documented here. The format follows
 - **A cleaner who takes two photos right after each other keeps both** (spec 08 §8.7, OPS-6; persona: the
   `cleaner`). Reading a photo takes a moment. What was ticked or added in that moment was gone when the
   photo was in, and "Mark clean" stayed off until somebody noticed which one was missing.
+- **"Today" is the day where the listings are** (spec 11 §11.5; personas: everybody who works in the
+  console, the property owner, the guest). Much of the app went by the day in London, and the rest by
+  the clock of the oldest place. In New York tomorrow began at seven in the evening: a night booked
+  twice was no longer reported on its last evening, a promo code ended before its own day was over, and
+  the owner's month was closed while it was still going on. In Tokyo the new day began at nine in the
+  morning. What is about one listing goes by the day there now. Pages about several go by the day at
+  most of them, and Today says when some are on another one. Bookings, cancellations and payments count
+  on the day they happened at the listing, and a calendar that stays open turns to the new day by itself.
+- *Cancelled this week* lists what was cancelled in the last seven days (spec 08 §8.1; persona: the
+  `reservations_agent`). It listed the cancelled stays that had been booked in the last seven days.
 - **The weekly load test measures the app** (persona: whoever works on OTAbridge, CONTRIBUTING, spec 13
   §13.7). Its tenant was refused, its session was never sent, its listing took no bookings and its dates
   had passed, so what it measured was how fast the app says no.

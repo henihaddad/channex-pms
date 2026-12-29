@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Card, Field, Label, PageHeader, Select, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { EXPENSE_CATEGORIES, money } from "@/server/owners";
+import { dayHere } from "@/server/portfolio-day";
 import { approveExpenseAction, createExpenseAction, listExpenses } from "../owners.actions";
 
 export async function generateMetadata() {
@@ -16,8 +17,11 @@ export default async function ExpensesPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const t = await getTranslations("owners");
-  const v = await guard(() => listExpenses({ state: sp.state ?? null }));
+  const [t, v, { today }] = await Promise.all([
+    getTranslations("owners"),
+    guard(() => listExpenses({ state: sp.state ?? null })),
+    dayHere(),
+  ]);
   return (
     <div className="space-y-4">
       <PageHeader title={t("expenses")} />
@@ -88,12 +92,7 @@ export default async function ExpensesPage({
                 ))}
               </Select>
             </div>
-            <Field
-              label={t("date")}
-              name="date"
-              type="date"
-              defaultValue={new Date().toISOString().slice(0, 10)}
-            />
+            <Field label={t("date")} name="date" type="date" defaultValue={today} />
             <div>
               <Select label={t("category")} name="category" defaultValue="maintenance">
                 {EXPENSE_CATEGORIES.map((c) => (

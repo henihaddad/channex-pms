@@ -5,6 +5,8 @@ import {
   givenName,
   guestGuideVariables,
   Id,
+  LocalDate,
+  localTime,
   matchesView,
   HOUSE_ASKS,
   normaliseSections,
@@ -557,7 +559,6 @@ export class DrizzleMessagingRepository {
     view: InboxView;
     userId: string;
     nowIso: string;
-    today: string;
     propertyId?: string | null;
     provider?: string | null;
     search?: string | null;
@@ -568,11 +569,10 @@ export class DrizzleMessagingRepository {
     if (f.view !== "closed" && f.view !== "all" && f.view !== "snoozed")
       conds.push(sql`t.state = 'open'`);
     const rows = await this.rows(sql.join(conds, sql` and `), f.nowIso);
-    const tomorrow = new Date(Date.parse(`${f.today}T00:00:00Z`) + 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    const nowMs = Date.parse(f.nowIso);
     const q = f.search?.trim().toLowerCase();
     return rows.filter((r) => {
+      const today = LocalDate.parse(localTime(nowMs, r.timezone).date);
       const stands =
         r.arrivalDate && r.departureDate
           ? stayStands(
@@ -582,14 +582,14 @@ export class DrizzleMessagingRepository {
                 arrivalDate: r.arrivalDate,
                 departureDate: r.departureDate,
               },
-              f.today,
+              today.toString(),
             )
           : null;
       if (
         !matchesView(toThread(r), f.view, {
           nowIso: f.nowIso,
           userId: f.userId,
-          arrivalWindow: { from: f.today, to: tomorrow },
+          arrivalWindow: { from: today.toString(), to: today.plusDays(1).toString() },
           // whoever cancelled or did not come is not arriving
           arrivalDate: stands === "cancelled" || stands === "no_show" ? null : r.arrivalDate,
           inHouse: stands === "in_house",

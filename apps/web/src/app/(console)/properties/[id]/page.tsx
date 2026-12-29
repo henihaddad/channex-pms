@@ -22,7 +22,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, day, elapsed, listed, money, percent } from "@/lib/format";
+import { channelLabel, dateThere, day, elapsed, listed, money, percent } from "@/lib/format";
 import {
   addDerivedPlanAction,
   addPolicyAction,
@@ -308,7 +308,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 <ul className="text-xs text-muted">
                   {d.bulkOps.map((op) => (
                     <li key={op.id}>
-                      {day(op.createdAt, locale)} · {t("detail.bulkCells", { count: op.cellCount })}
+                      {day(dateThere(op.createdAt, d.property.timezone), locale)} ·{" "}
+                      {t("detail.bulkCells", { count: op.cellCount })}
                     </li>
                   ))}
                 </ul>

@@ -451,9 +451,10 @@ export async function runSystemJob(
     }
     case "reconcile.nightly": {
       const askedAt = new Date().toISOString();
+      const night = String(Math.floor(Date.parse(askedAt) / 86_400_000));
       for (const p of await livePropertyIds(db))
         await enqueue(QUEUES.reconcileAri, "reconcile", { ...p, askedAt } satisfies ReconcileJob, {
-          jobId: `reconcile:${p.propertyId}:${askedAt.slice(0, 10)}`,
+          jobId: `reconcile:${p.propertyId}:${night}`,
         });
       return;
     }

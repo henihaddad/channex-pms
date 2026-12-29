@@ -12,10 +12,13 @@ import { askEarlierAction } from "../channels.actions";
  */
 export async function EarlierStays({
   connection: c,
+  timeZone,
   channel,
   mayAsk,
 }: {
   connection: ConnectionRow;
+  /** The clock of the listing. */
+  timeZone: string;
   channel: string;
   mayAsk: boolean;
 }) {
@@ -73,7 +76,7 @@ export async function EarlierStays({
             {c.earlierState === "waiting"
               ? t("waiting", { channel })
               : c.earlierState === "asked" && c.earlierAt
-                ? t("asked", { channel, when: moment(c.earlierAt, locale) })
+                ? t("asked", { channel, when: moment(c.earlierAt, locale, timeZone) })
                 : t("never", { channel })}
           </p>
           {c.earlierState === "waiting" ? null : ask(t(c.earlierState ? "again" : "ask"))}

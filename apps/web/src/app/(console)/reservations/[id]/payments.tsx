@@ -27,7 +27,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { priceInput } from "@/components/calendar-price";
-import { day, dayMonth, exactMoney } from "@/lib/format";
+import { dateThere, day, dayMonth, exactMoney } from "@/lib/format";
 import { usePasswordAgain, type PasswordNeeded } from "@/components/password-again";
 import type { BookingMoney } from "@/server/booking-money";
 import {
@@ -65,6 +65,7 @@ export interface PaymentsProps {
     BookingMoney,
     | "currency"
     | "today"
+    | "timezone"
     | "balance"
     | "moves"
     | "unplannedMinor"
@@ -396,7 +397,7 @@ function Move({
 }: PaymentsProps & { move: MoneyMove; amount: (minor: number) => string }) {
   const t = useTranslations("reservations");
   const locale = useLocale();
-  const on = (iso: string) => dayMonth(iso.slice(0, 10), locale);
+  const on = (iso: string) => dayMonth(dateThere(iso, m.timezone), locale);
   const list = (...parts: Array<string | null>) => parts.filter(Boolean).join(" · ");
   if (x.kind === "returned")
     return (
@@ -436,7 +437,7 @@ function Move({
   const next = x.refused
     ? t("pay.refused", { reason: x.refused })
     : x.asks > 0
-      ? t("pay.askedOn", { n: x.asks, date: on(x.askedAt ?? x.dueOn) })
+      ? t("pay.askedOn", { n: x.asks, date: x.askedAt ? on(x.askedAt) : dayMonth(x.dueOn, locale) })
       : x.overdue
         ? null
         : m.online && m.cardKept && !x.reason.request

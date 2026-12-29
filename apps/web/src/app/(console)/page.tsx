@@ -73,11 +73,12 @@ export default async function TodayPage() {
   const firstRun = Boolean(connect && !connect.done) && !d.numbers.anyBooking;
   const firstName = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
 
-  const dateLine = written(
-    new Date(`${d.today}T12:00:00Z`),
-    { weekday: "long", day: "numeric", month: "long" },
-    locale,
-  );
+  const inWords = (iso: string): string =>
+    written(
+      new Date(`${iso}T12:00:00Z`),
+      { weekday: "long", day: "numeric", month: "long" },
+      locale,
+    );
   const place = d.numbers.city ?? org?.name ?? "";
   const broken = (d.sync?.places ?? []).reduce((n, p) => n + p.refused + p.different, 0);
   const showOps = d.role !== "viewer";
@@ -98,8 +99,22 @@ export default async function TodayPage() {
     <PageHeader title={tn("dashboard")} titleOnPhone={false}>
       <div className="-mt-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
-          {tt("dateLine", { date: dateLine, place })}
+          {tt("dateLine", { date: inWords(d.today), place })}
           <span className="sr-only">{t("welcome", { name: org?.name ?? "" })}</span>
+          {d.otherDays.length > 0 ? (
+            <span className="mt-0.5 block" data-testid="other-day">
+              {d.otherDays
+                .map((o) =>
+                  tt("otherDay", {
+                    n: o.listings,
+                    when: o.today > d.today ? "later" : "earlier",
+                    day: inWords(o.today),
+                  }),
+                )
+                .join(" ")}{" "}
+              {tt("dayOfMost")}
+            </span>
+          ) : null}
         </p>
         <SyncPill
           issues={broken}

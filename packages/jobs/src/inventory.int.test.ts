@@ -508,7 +508,7 @@ describe("two stays on the same nights (§6.2b)", () => {
         link: `/reservations/${tom.id}/move`,
       },
     ]);
-    const [found] = await run((tx) => loadDoubleBookings(tx, "2027-05-03"));
+    const [found] = await run((tx) => loadDoubleBookings(tx, "2027-05-03T09:00:00Z"));
     expect(found).toMatchObject({ kind: "stays", by: 1, nights: ["2027-07-04"] });
     expect(found!.stays.map((s) => [s.bookingId, s.propertyTitle])).toEqual([
       [ana.id, "Casa Sol"],
@@ -539,7 +539,7 @@ describe("two stays on the same nights (§6.2b)", () => {
   it("sees the villa and its upstairs sold for the same night on two channels", async () => {
     const villa = await channelBooks("Villa", "2027-07-20", "2027-07-23");
     const up = await channelBooks("Upstairs", "2027-07-22", "2027-07-24");
-    const [found] = await run((tx) => loadDoubleBookings(tx, "2027-05-03"));
+    const [found] = await run((tx) => loadDoubleBookings(tx, "2027-05-03T09:00:00Z"));
     expect(found).toMatchObject({ nights: ["2027-07-22"], by: 1 });
     expect(found!.stays.map((s) => s.propertyTitle)).toEqual(["Villa", "Upstairs"]);
     // where could the upstairs guest go? not the garden: the villa's guests have that too

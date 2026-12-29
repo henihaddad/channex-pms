@@ -262,7 +262,6 @@ export async function tryMessage(
   const nowIso = new Date(nowMs).toISOString();
   const stays = await repo.stays({
     nowIso,
-    today: nowIso.slice(0, 10),
     behind: reach.behind + days,
     ahead: reach.ahead + days,
     ready: rule.trigger === "place_ready" ? days : null,
@@ -416,7 +415,6 @@ export async function momentPassed(
   const nowIso = new Date(nowMs).toISOString();
   const stays = await repo.stays({
     nowIso,
-    today: nowIso.slice(0, 10),
     ...reachOf(rules),
     ready: rules.some((r) => r.trigger === "place_ready") ? 1 : null,
   });

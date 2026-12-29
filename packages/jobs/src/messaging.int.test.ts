@@ -181,7 +181,6 @@ describe("thread sync (CXMSG-2/3)", () => {
         view: "needs_reply",
         userId: STAFF,
         nowIso: clock.now().toString(),
-        today: "2026-10-01",
       }),
     );
     expect(rows).toHaveLength(1);
@@ -227,7 +226,6 @@ describe("thread sync (CXMSG-2/3)", () => {
         view: "needs_reply",
         userId: STAFF,
         nowIso: clock.now().toString(),
-        today: "2026-10-01",
       }),
     );
     expect(rows).toHaveLength(0);
@@ -251,7 +249,6 @@ describe("thread sync (CXMSG-2/3)", () => {
         view: "needs_reply",
         userId: STAFF,
         nowIso: clock.now().toString(),
-        today: "2026-10-01",
       }),
     );
     expect(waiting.map((t) => t.id)).toContain(
@@ -261,7 +258,6 @@ describe("thread sync (CXMSG-2/3)", () => {
             view: "all",
             userId: STAFF,
             nowIso: clock.now().toString(),
-            today: "2026-10-01",
           }),
         )
       ).find((t) => t.providerThreadId === guest.threadId)!.id,
@@ -279,7 +275,7 @@ describe("thread sync (CXMSG-2/3)", () => {
     fake.emitHostReply({ threadId: guest.threadId, body: "Yes, until 13:00." });
     await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
     const after = await repo((r) =>
-      r.list({ view: "all", userId: STAFF, nowIso: clock.now().toString(), today: "2026-10-01" }),
+      r.list({ view: "all", userId: STAFF, nowIso: clock.now().toString() }),
     );
     const t = after.find((x) => x.providerThreadId === guest.threadId)!;
     expect(t.lastOutboundAt).not.toBeNull();
@@ -766,7 +762,7 @@ describe("what a guest leaves empty", () => {
     );
     expect(stays.rows.map((r) => r.guestFullName)).toEqual(["Sukarno"]);
     const rows = await repo((r) =>
-      r.list({ view: "all", userId: STAFF, nowIso: clock.now().toString(), today }),
+      r.list({ view: "all", userId: STAFF, nowIso: clock.now().toString() }),
     );
     const mine = rows.find((r) => r.arrivalDate === at)!;
     expect(mine.preview).toBe("");

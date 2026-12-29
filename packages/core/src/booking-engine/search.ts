@@ -79,16 +79,18 @@ export type PromoProblem =
   | { kind: "stay_too_late"; to: string }
   | { kind: "too_short"; minNights: number };
 
-/** Spec 10 §10.5 promo codes: percentage or amount within their validity, stay and usage constraints. */
+/**
+ * Spec 10 §10.5 promo codes: percentage or amount within their validity, stay and usage
+ * constraints. `today` is the day at the place: a code is good until its last evening is over there.
+ */
 export function promoDiscount(
   promo: PromoCode | null,
   offer: Pick<Offer, "roomMinor" | "nights" | "propertyId">,
   q: Pick<SearchQuery, "arrivalDate" | "departureDate">,
-  nowIso: string,
+  today: string,
 ): { discountMinor: number; problem: PromoProblem | null } {
   const no = (problem: PromoProblem | null) => ({ discountMinor: 0, problem });
   if (!promo) return no(null);
-  const today = nowIso.slice(0, 10);
   if (!promo.active) return no({ kind: "unknown" });
   if (promo.propertyId && promo.propertyId !== offer.propertyId)
     return no({ kind: "other_property" });
@@ -134,9 +136,8 @@ export interface QuoteInput {
   discounts?: PricingDiscounts | null;
   /** The payment rules that apply to a direct booking; none unless given. */
   rules?: readonly PaymentRule[];
-  nowIso: string;
-  /** The property's own day, which a stay's lead time and its first instalment count from. */
-  bookedOn?: string;
+  /** The property's own day, which a code, a stay's lead time and its first instalment count from. */
+  bookedOn: string;
   arrivalDate: string;
   departureDate: string;
 }
@@ -149,8 +150,8 @@ export interface QuoteInput {
  */
 export function quote(input: QuoteInput): Quote {
   const { currency } = input.offer;
-  const bookedOn = input.bookedOn ?? input.nowIso.slice(0, 10);
-  const worth = promoDiscount(input.promo, input.offer, input, input.nowIso);
+  const { bookedOn } = input;
+  const worth = promoDiscount(input.promo, input.offer, input, bookedOn);
   const price = priceStay({
     currency,
     roomMinor: input.offer.roomMinor,

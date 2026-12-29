@@ -244,7 +244,7 @@ instalment.
 
 - **Promo codes** — percentage or amount, date and stay constraints, usage caps,
   single-use codes. A code counts instead of the discount a stay earns by itself, never on top
-  (BE-13).
+  (BE-13). Its first and its last day are days at the property.
 - **Stay discounts** — a week, a month, booked early, booked late (§10.2b).
 - **Direct-only rate plans** — mapped to the direct channel and nowhere else, which
   is the entire point of parity-compliant direct discounting.

@@ -18,6 +18,8 @@ import {
   type Unseen,
   type WrittenSince,
 } from "@pms/core";
+import { dayThere } from "../moments.js";
+import { zoneOfMost } from "../portfolio-day.js";
 import { inTurn, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { evaluated, scopeGraph } from "./identity.js";
 import { HOUSE_TIMES } from "./operations.js";
@@ -149,7 +151,7 @@ export class DrizzleNoticeRepository {
           this.tx,
           sql`select u.id, u.name, u.email, u.locale, n.settings,
               coalesce(n.active_at > now() - make_interval(mins => ${ACTIVE_MINUTES}), false) as active,
-              coalesce((select p.timezone from property p where p.org_id = ${this.orgId} and p.archived_at is null order by p.created_at limit 1), 'UTC') as zone,
+              ${zoneOfMost(this.orgId)} as zone,
               (select count(*)::int from push_device d join session x on x.id = d.session_id
                 where d.user_id = u.id and x.revoked_at is null and x.expires_at > now()) as devices,
               json_agg(json_build_object('roleKey', g.role_key, 'scopeType', g.scope_type, 'scopeId', g.scope_id, 'overrides', g.overrides)) as grants
@@ -456,7 +458,7 @@ export class DrizzleNoticeRepository {
       sql`select ${TASK}, p.timezone as zone, ${ms(sql`t.done_at`)} as "doneMs", t.done_by as "doneBy",
           (select a.arrival_date::text from booking a where a.id = t.arriving_booking_id and a.status <> 'cancelled') as arrival, ${ARRIVES} as arrives
         from turnover_task t join property p on p.id = t.property_id
-        where t.org_id = ${this.orgId} and t.date >= current_date - 7 and t.state in ('done', 'inspected') and t.done_at > ${since} order by t.done_at`,
+        where t.org_id = ${this.orgId} and t.date >= ${dayThere(sql`now()`)} - 7 and t.state in ('done', 'inspected') and t.done_at > ${since} order by t.done_at`,
     );
     return rows.map((r) => ({
       ...taskOf(r),

@@ -367,7 +367,7 @@ export async function seedPeople(
     await seedPayments(tx, orgId, today.toString(), userId);
   });
   const threads = await seedThreads(c, orgId, places, at, today.toString());
-  const reviews = await seedReviews(c, orgId, places, at);
+  const reviews = await seedReviews(c, orgId, places, at, today.toString());
   await asHost(c, orgId, userId, async (tx) => {
     await seedOwners(tx, c, orgId, userId, places, today);
     await seedOperations(tx, orgId, userId, places, today);
@@ -632,6 +632,7 @@ async function seedReviews(
   orgId: string,
   places: PlacedProperty[],
   at: (minutesAgo: number) => string,
+  today: string,
 ): Promise<number> {
   let n = 0;
   for (const [key, rating, text, daysAgo, answer] of REVIEWS) {
@@ -641,7 +642,7 @@ async function seedReviews(
       const [b] = await rawRows<{ cid: string; name: string }>(
         tx,
         sql`select b.channex_booking_id as cid, g.name_enc as name from booking b join guest g on g.id = b.guest_id
-            where b.property_id = ${p.id} and b.status <> 'cancelled' and b.departure_date <= current_date - ${daysAgo}::int order by b.departure_date desc limit 1`,
+            where b.property_id = ${p.id} and b.status <> 'cancelled' and b.departure_date <= ${today}::date - ${daysAgo}::int order by b.departure_date desc limit 1`,
       );
       await new DrizzleMessagingRepository(tx, orgId, c.crypto).upsertReview(
         p.id,

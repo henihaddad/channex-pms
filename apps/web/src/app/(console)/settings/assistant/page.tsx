@@ -1,8 +1,9 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { ClientMessages } from "@/components/client-messages";
 import { Card, SectionTitle } from "@/components/ui";
-import { dayMonth, elapsed } from "@/lib/format";
+import { dateThere, dayMonth, elapsed } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { dayHere } from "@/server/portfolio-day";
 import { loadAssistantAction } from "./assistant.actions";
 import { AssistantSettings } from "./assistant-settings";
 
@@ -19,7 +20,10 @@ export async function generateMetadata() {
 export default async function AssistantSettingsPage() {
   const t = await getTranslations("assistant");
   const locale = await getLocale();
-  const { connection, shared, mayChange } = await guard(() => loadAssistantAction());
+  const [{ connection, shared, mayChange }, { zone }] = await Promise.all([
+    guard(() => loadAssistantAction()),
+    dayHere(),
+  ]);
   const now = new Date();
   return (
     <ClientMessages namespaces={["assistant"]}>
@@ -40,7 +44,7 @@ export default async function AssistantSettingsPage() {
           connectedOn={
             connection
               ? {
-                  day: dayMonth(connection.acceptedAt, locale),
+                  day: dayMonth(dateThere(connection.acceptedAt, zone), locale),
                   used: connection.lastOkAt ? elapsed(connection.lastOkAt, now, locale) : null,
                   failed: connection.lastErrorAt
                     ? elapsed(connection.lastErrorAt, now, locale)

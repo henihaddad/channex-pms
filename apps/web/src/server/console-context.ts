@@ -24,6 +24,9 @@ export interface ConsoleContext {
  */
 export const consoleContext = cache(async (orgId: string): Promise<ConsoleContext> => {
   const c = await container();
+  // a trial ends for every customer at the same moment: on the day of the sweep that ends it
+  // eslint-disable-next-line no-restricted-syntax
+  const today = c.clock.today("UTC").toString();
   const orgRead = withoutTenant(c.db.db, async (tx) => {
     // one transaction for the global reads: the org's state, its announcements, its plan
     const [row] = await rawRows<{ state: TenantState }>(
@@ -41,7 +44,7 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
       tx,
       sql`select p.key, p.name,
             (coalesce(s.trial_ends_on, (o.created_at::date + (select trial_days from plan where key = 'starter')))
-              - current_date)::int as days_left
+              - ${today}::date)::int as days_left
           from organization o left join subscription s on s.org_id = o.id left join plan p on p.id = s.plan_id
           where o.id = ${orgId}`,
     );

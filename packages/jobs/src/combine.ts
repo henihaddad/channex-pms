@@ -1,6 +1,7 @@
 import { partProblem, type Clock, type PartProblem, type RoomTypePart } from "@pms/core";
 import {
   availableAhead,
+  listingToday,
   loadDoubleBookings,
   loadFamilies,
   lockInventory,
@@ -66,11 +67,12 @@ export async function combineListings(
     links = [...links, candidate];
   }
 
-  const today = deps.clock.today("UTC").toString();
+  const today = (await listingToday(tx, known.get(i.wholeId)!.propertyId, deps.clock)).toString();
+  const nowIso = deps.clock.now().toString();
   const nowMs = deps.clock.now().epochMilliseconds;
   const ids = before.members.map((m) => m.id);
   const free = await availableAhead(tx, ids, today);
-  const seen = new Set((await loadDoubleBookings(tx, today)).map((d) => d.key));
+  const seen = new Set((await loadDoubleBookings(tx, nowIso)).map((d) => d.key));
   await writeParts(tx, orgId, i.wholeId, i.parts, i.by);
   // one count per family: together they are one, apart they are several
   const counted = new Set<string>();
@@ -99,7 +101,7 @@ export async function combineListings(
   return {
     ok: true,
     changes,
-    clashes: (await loadDoubleBookings(tx, today)).filter((d) => !seen.has(d.key)),
+    clashes: (await loadDoubleBookings(tx, nowIso)).filter((d) => !seen.has(d.key)),
   };
 }
 

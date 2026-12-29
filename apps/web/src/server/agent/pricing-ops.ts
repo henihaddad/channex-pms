@@ -68,13 +68,14 @@ export const getPriceSuggestions = op({
   rest: { method: "GET", path: "/api/v1/pricing/suggestions" },
   run: async (ctx, i) => {
     const { clock } = await container();
-    const today = clock.today("UTC").toString();
+    const nowIso = clock.now().toString();
     const repo = new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId);
     const plans = await plansOf(ctx, i.propertyId ? { propertyId: i.propertyId } : {});
-    const totals = await repo.totals(today);
+    const totals = await repo.totals(nowIso);
     const nights = await repo.suggestions({
       ratePlanIds: plans.map((p) => p.ratePlanId),
-      from: i.firstNight && i.firstNight > today ? i.firstNight : today,
+      nowIso,
+      ...(i.firstNight ? { from: i.firstNight } : {}),
       ...(i.lastNight ? { to: i.lastNight } : {}),
       states: ["open"],
       limit: i.limit,

@@ -103,7 +103,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
               data-kind="system"
               {...(m === lastInbound ? { "data-last-inbound": true } : {})}
             >
-              <Dotted parts={[words.said(m.body), words.when(m.sentAt)]} />
+              <Dotted parts={[words.said(m.body), words.when(m.sentAt, open.timeZone)]} />
             </p>
           );
         const out = m.direction === "outbound";
@@ -178,7 +178,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
                 parts={[
                   author,
                   m.assist?.by === "model" ? tr("ai.helped") : null,
-                  words.when(m.sentAt),
+                  words.when(m.sentAt, open.timeZone),
                   m.kind === "guest_message" && out && m.deliveryState !== "sent"
                     ? t(`delivery.${m.deliveryState ?? "queued"}`)
                     : null,

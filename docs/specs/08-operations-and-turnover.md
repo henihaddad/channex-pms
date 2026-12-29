@@ -22,7 +22,8 @@ access-credential state · flagged · free text (guest, email, OTA reference, ph
 
 Shipped views: **Arrivals today**, **Departures today**, **In stay**,
 **Same-day changeovers**, **Unassigned**, **Unmapped**, **Way in not ready** (§8.4a),
-**Cancelled this week**, **Modified since yesterday**, **Payment action needed**.
+**Cancelled this week** (cancelled in the last seven days, whenever it was booked),
+**Modified since yesterday**, **Payment action needed**.
 
 The list opens with who is here and who comes next, the soonest arrival first; stays that are over
 follow, the latest first. The views of what changed or was cancelled start with the latest change.

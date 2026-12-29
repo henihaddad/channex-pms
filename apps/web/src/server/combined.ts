@@ -1,8 +1,9 @@
-import type { RoomTypePart } from "@pms/core";
+import { LocalDate, type RoomTypePart } from "@pms/core";
 import { combinables, loadAllSharing, nightsTaken, type Combinable } from "@pms/db";
 import { combineListings, previewCombine, type CombineResult } from "@pms/jobs";
 import { container } from "./container";
 import { clashesOf, type Clash } from "./moves";
+import { portfolioToday } from "./portfolio-day";
 import type { ActorCtx } from "./with-permission";
 
 /**
@@ -41,11 +42,10 @@ const mayChange = (ctx: ActorCtx, p: Pick<Combinable, "propertyId">): boolean =>
   ctx.can("room_type:update", { kind: "property", id: p.propertyId });
 
 export async function combinedListings(ctx: ActorCtx): Promise<CombinedListings> {
-  const { clock } = await container();
   const places = await combinables(ctx.tx);
   const shared = await loadAllSharing(ctx.tx);
   const byId = new Map(places.map((p) => [p.id, p]));
-  const today = clock.today("UTC");
+  const today = LocalDate.parse(await portfolioToday(ctx));
   const taken = await nightsTaken(
     ctx.tx,
     shared.members.map((m) => m.id),

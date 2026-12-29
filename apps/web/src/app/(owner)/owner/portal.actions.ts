@@ -15,11 +15,13 @@ import {
   type StatementRow,
 } from "@pms/db";
 import { freeNights, recomputeAvailability } from "@pms/jobs";
+import { monthWindow } from "@/server/analytics";
 import { container } from "@/server/container";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { HttpProblem } from "@/server/errors";
 import { dayMonth } from "@/lib/format";
 import { openDisputeThread, owners, portalOwner } from "@/server/owners";
+import { dayOfPage, type DayHere } from "@/server/portfolio-day";
 import { replanProperty } from "@/server/rooms";
 
 /**
@@ -53,23 +55,30 @@ export interface PortalHome {
   ownerName: string;
   dashboard: Awaited<ReturnType<Awaited<ReturnType<typeof owners>>["portalDashboard"]>>;
   monthFrom: string;
+  /** The clock of the owner's places. */
+  zone: string;
 }
+/** The day, and the clock, that the owner's own places live by (spec 11 §11.5). */
+async function dayAtTheirs(ctx: ActorCtx, ownerId: string): Promise<DayHere> {
+  const { properties } = await (await owners(ctx)).portalScope(ownerId);
+  return dayOfPage(
+    ctx,
+    properties.map((p) => p.id),
+  );
+}
+
 export const loadPortalHome = withPermission<[], PortalHome>(
   "statement:read_own",
   ownScope,
   async (ctx) => {
     const o = await portalOwner(ctx);
-    const now = new Date();
-    const monthFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-      .toISOString()
-      .slice(0, 10);
-    const monthTo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-      .toISOString()
-      .slice(0, 10);
+    const { today, zone } = await dayAtTheirs(ctx, o.id);
+    const month = monthWindow(today);
     return {
       ownerName: o.name,
-      dashboard: await (await owners(ctx)).portalDashboard(o.id, monthFrom, monthTo),
-      monthFrom,
+      dashboard: await (await owners(ctx)).portalDashboard(o.id, month.from, month.to),
+      monthFrom: month.from,
+      zone,
     };
   },
 );
@@ -89,18 +98,23 @@ export const loadPortalWho = withPermission<[], { ownerName: string; orgName: st
 );
 
 export const loadPortalCalendar = withPermission<
-  [{ from: string; to: string }],
+  [{ nights: number }],
   {
+    /** The first of the nights: today at the owner's places. */
+    today: string;
     bookings: Awaited<ReturnType<Awaited<ReturnType<typeof owners>>["portalBookings"]>>;
     blocks: Awaited<ReturnType<Awaited<ReturnType<typeof owners>>["portalBlocks"]>>;
     properties: Array<{ id: string; title: string }>;
   }
->("booking:read", ownScope, async (ctx, w) => {
+>("booking:read", ownScope, async (ctx, { nights }) => {
   const o = await portalOwner(ctx);
   const repo = await owners(ctx);
+  const { today } = await dayAtTheirs(ctx, o.id);
+  const to = LocalDate.parse(today).plusDays(nights).toString();
   return {
-    bookings: await repo.portalBookings(o.id, w.from, w.to),
-    blocks: await repo.portalBlocks(o.id, w.from, w.to),
+    today,
+    bookings: await repo.portalBookings(o.id, today, to),
+    blocks: await repo.portalBlocks(o.id, today, to),
     properties: (await repo.portalScope(o.id)).properties,
   };
 });
@@ -297,8 +311,9 @@ export const loadPortalDocuments = withPermission<
 >("agreement:read", ownScope, async (ctx) => {
   const o = await portalOwner(ctx);
   const repo = await owners(ctx);
+  const { today } = await dayAtTheirs(ctx, o.id);
   return {
-    documents: await repo.documents(o.id),
+    documents: await repo.documents(o.id, today),
     agreements: (await repo.listAgreements({ ownerId: o.id })).map((a) => ({
       propertyTitle: a.propertyTitle,
       version: a.version,

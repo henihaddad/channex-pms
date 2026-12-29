@@ -49,7 +49,7 @@ import { aboutBooking, assertBookingInProperty, bookingScope } from "@/server/bo
 import { rightsOf } from "@/server/rights";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { whereabouts, type Whereabouts } from "@/server/moves";
-import { portfolioToday } from "@/server/portfolio-day";
+import { listingToday, portfolioToday } from "@/server/portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "@/server/reservations";
 import { assignWaiting, replanProperty, roomChoices, type RoomChoice } from "@/server/rooms";
 import { sellReasonWords } from "@/server/stays";
@@ -418,9 +418,10 @@ export const issueInvoiceAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
     await assertBookingInProperty(ctx, fd);
-    const c = await container();
+    // numbers start again with the year, which begins when it begins at the listing
+    const today = await listingToday(ctx, String(fd.get("propertyId")));
     await new DrizzleBillingRepository(ctx.tx, ctx.orgId).issueInvoice(String(fd.get("folioId")), {
-      year: Number(c.clock.today("UTC").toString().slice(0, 4)),
+      year: Number(today.slice(0, 4)),
       issuedBy: ctx.userId,
       kind: String(fd.get("kind") || "invoice") as never,
     });

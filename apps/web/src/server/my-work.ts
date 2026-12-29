@@ -26,6 +26,6 @@ export async function myWork(): Promise<MyWork | null> {
   const repairs = rights.mayOwn("maintenance:read");
   if (!session || !orgId || (!cleans && !repairs)) return null;
   const c = await container();
-  const zone = await asSystem(c.db.db, orgId, (tx) => portfolioZone({ tx }));
+  const zone = await asSystem(c.db.db, orgId, (tx) => portfolioZone({ tx, orgId }));
   return { me: session.userId, zone, today: c.clock.today(zone).toString(), cleans, repairs };
 }

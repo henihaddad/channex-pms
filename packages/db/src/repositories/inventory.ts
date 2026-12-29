@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { doubleBookings, type RoomTypePart } from "@pms/core";
+import { dayThere, todayThere } from "../moments.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 import { BOOKED_AT_ISO } from "./booked-at.js";
 
@@ -231,14 +232,13 @@ export async function lastNightOf(tx: Tx, roomTypeIds: readonly string[]): Promi
 }
 
 /** Everything with nights still to come on the calendar. */
-export async function typesAhead(tx: Tx, today: string): Promise<string[]> {
-  const rows = await rawRows<{ id: string }>(
+export const typesAhead = (tx: Tx, nowIso: string): Promise<Array<{ id: string; today: string }>> =>
+  rawRows(
     tx,
-    sql`select rt.id from room_type rt where rt.archived_at is null
-        and exists (select 1 from availability_day a where a.room_type_id = rt.id and a.date >= ${today}) order by rt.id`,
+    sql`select rt.id, ${todayThere(nowIso)}::text as today from room_type rt join property p on p.id = rt.property_id
+        where rt.archived_at is null
+          and exists (select 1 from availability_day a where a.room_type_id = rt.id and a.date >= ${todayThere(nowIso)}) order by rt.id`,
   );
-  return rows.map((r) => r.id);
-}
 
 // ---- double bookings (spec 06 §6.2b) --------------------------------------------------------------
 
@@ -269,19 +269,23 @@ export interface DoubleBookingRow {
   solvedBy: string[];
 }
 
-/** Every double booking from `from` on. Costs one look at an empty index when there is none. */
-export async function loadDoubleBookings(tx: Tx, from: string): Promise<DoubleBookingRow[]> {
-  const short = await rawRows<{ id: string }>(
+/**
+ * Every double booking still ahead: a night is over when it is over at the place, not on a server.
+ * Costs one look at an empty index when there is none.
+ */
+export async function loadDoubleBookings(tx: Tx, nowIso: string): Promise<DoubleBookingRow[]> {
+  const short = await rawRows<{ id: string; today: string }>(
     tx,
-    sql`select distinct room_type_id as id from availability_day where overbooked > 0 and date >= ${from} order by 1`,
+    sql`select distinct a.room_type_id as id, ${todayThere(nowIso)}::text as today from availability_day a join property p on p.id = a.property_id
+        where a.overbooked > 0 and a.date >= ${todayThere(nowIso)} order by 1`,
   );
   const seen = new Set<string>();
   const out: DoubleBookingRow[] = [];
-  for (const { id } of short) {
+  for (const { id, today } of short) {
     if (seen.has(id)) continue;
     const family = await loadFamily(tx, id);
     for (const m of family.members) seen.add(m.id);
-    out.push(...(await clashesIn(tx, family, from)));
+    out.push(...(await clashesIn(tx, family, today)));
   }
   return out.sort((a, b) => a.nights[0]!.localeCompare(b.nights[0]!));
 }
@@ -385,9 +389,9 @@ export const roomsPerNight = (o: {
   to: string;
   closed: "repairs" | "all";
 }) => sql`${WHOLES},
-  asked as (select p.id from property p where ${o.where}),
+  asked as (select p.id, p.timezone from property p where ${o.where}),
   night as (select generate_series(${o.from}::date, ${o.to}::date, interval '1 day')::date as date),
-  there as (select a.id as property_id, n.date, coalesce(sum(rt.count_of_rooms) filter (where rt.archived_at is null or rt.archived_at::date > n.date), 0) as n
+  there as (select a.id as property_id, n.date, coalesce(sum(rt.count_of_rooms) filter (where rt.archived_at is null or ${dayThere(sql`rt.archived_at`, sql`a.timezone`)} > n.date), 0) as n
     from asked a cross join night n left join room_type rt on rt.property_id = a.id and rt.id not in (select id from whole) group by 1, 2),
   blocked as (select distinct b.property_id, g::date as date, coalesce(b.unit_id, b.id) as unit, w.rooms, b.reason in ${REPAIRS} as repair
     from unit_block b left join whole w on w.id = b.room_type_id

@@ -118,7 +118,6 @@ async function dueMessages(
   const nowIso = iso(nowMs);
   const stays = await repo.stays({
     nowIso,
-    today: nowIso.slice(0, 10),
     ...reachOf(rules),
     ready: rules.some((r) => r.trigger === "place_ready") ? 1 : null,
   });

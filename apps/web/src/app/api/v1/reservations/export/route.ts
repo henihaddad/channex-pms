@@ -2,6 +2,7 @@ import { Money } from "@pms/core";
 import { DrizzleReservationRepository, type ReservationFilters } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { portfolioToday } from "@/server/portfolio-day";
 
 /** RES-2: every list exportable under export:execute. CSV, no PII beyond the abbreviated guest name the list shows. */
 export const GET = withPermission.route<ReservationFilters>(
@@ -28,9 +29,10 @@ export const GET = withPermission.route<ReservationFilters>(
   },
   async (ctx, filters) => {
     const c = await container();
+    const today = await portfolioToday(ctx);
     const { rows } = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
       { ...filters, limit: 5000 },
-      c.clock.today("UTC").toString(),
+      today,
     );
     const head = [
       "id",
@@ -75,7 +77,7 @@ export const GET = withPermission.route<ReservationFilters>(
     return new Response(body, {
       headers: {
         "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="reservations-${c.clock.today("UTC").toString()}.csv"`,
+        "content-disposition": `attachment; filename="reservations-${today}.csv"`,
       },
     });
   },

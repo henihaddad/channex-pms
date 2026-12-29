@@ -22,7 +22,7 @@ export default async function OwnerReviews() {
         {rows.map((r) => (
           <p key={r.id} className="border-t border-border py-1 text-xs">
             <strong>{t("ratingOutOf10", { rating: r.rating })}</strong> · {r.propertyTitle} ·{" "}
-            {channelLabel(r.ota, t("direct"))} · {day(r.insertedAt.slice(0, 10), locale)}: {r.body}
+            {channelLabel(r.ota, t("direct"))} · {day(r.insertedOn, locale)}: {r.body}
           </p>
         ))}
       </Card>
