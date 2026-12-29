@@ -197,7 +197,7 @@ function pricesRow(remote: ListingSnapshot, local: LocalSnapshot | null): Import
 /**
  * The preview, field by field. Lists (amenities, photos) compare by count and content: the
  * import replaces the property's list with Airbnb's. Prices compare the median night and the
- * median weekend night over the horizon read; applying them writes every priced night.
+ * median weekend night over the horizon read; applying them writes every night that has another.
  */
 export function listingImportPreview(
   remote: ListingSnapshot,
@@ -286,4 +286,27 @@ export function fieldsToApply(
     if (!r.optional || ticked.has(r.key)) out.add(r.key);
   }
   return out;
+}
+
+/**
+ * What the calendar of a property that is here already takes over: the ticked prices and minimum
+ * stays, on the nights it has, where they are other than here. The rest stays as somebody set it.
+ */
+export function nightsToImport(
+  remote: ListingSnapshot,
+  local: LocalSnapshot | null,
+  apply: ReadonlySet<ImportFieldKey>,
+): Array<{ date: string; values: { rate?: number; minStay?: number } }> {
+  const here = new Map(local?.nights.map((n) => [n.date, n]));
+  return remote.nights.flatMap(({ date, priceMinor, minNights }) => {
+    const ours = here.get(date);
+    if (!ours) return [];
+    const priced = priceMinor !== null && priceMinor > 0 && priceMinor !== ours.priceMinor;
+    const stay = minNights !== undefined && minNights !== (ours.minNights ?? 1);
+    const values = {
+      ...(apply.has("prices") && priced ? { rate: priceMinor } : {}),
+      ...(apply.has("minStay") && stay ? { minStay: minNights } : {}),
+    };
+    return Object.keys(values).length > 0 ? [{ date, values }] : [];
+  });
 }

@@ -4,6 +4,7 @@ import {
   fieldsToApply,
   listingImportPreview,
   importPriceSummary,
+  nightsToImport,
   usualMinStay,
   type ImportNight,
   type ListingSnapshot,
@@ -58,6 +59,31 @@ describe("calendar figures", () => {
     expect(usualMinStay(nights)).toBe(2);
     expect(importPriceSummary([], "EUR")).toBeNull();
     expect(usualMinStay([])).toBeNull();
+  });
+});
+
+describe("the nights of a property that is here already", () => {
+  const all = new Set(["prices", "minStay"] as const);
+
+  it("take over what is ticked, and only where Airbnb has it otherwise", () => {
+    const here = local.nights.map((n) =>
+      n.date === "2026-11-14" ? { ...n, priceMinor: 14000 } : n,
+    );
+    expect(nightsToImport(remote, { ...local, nights: here }, all)).toEqual([
+      { date: "2026-11-12", values: { rate: 11800 } },
+      { date: "2026-11-13", values: { rate: 14000 } },
+      { date: "2026-11-15", values: { rate: 11800, minStay: 3 } }, // the 14th is so already
+    ]);
+    expect(nightsToImport(remote, local, new Set(["minStay"]))).toEqual([
+      { date: "2026-11-15", values: { minStay: 3 } },
+    ]);
+    expect(nightsToImport(remote, local, new Set(["title"]))).toEqual([]);
+  });
+
+  it("are the nights its calendar has: no price is written where there is no night to sell", () => {
+    const short = { ...local, nights: local.nights.slice(0, 1) };
+    expect(nightsToImport(remote, short, all).map((n) => n.date)).toEqual(["2026-11-12"]);
+    expect(nightsToImport(remote, null, all)).toEqual([]);
   });
 });
 

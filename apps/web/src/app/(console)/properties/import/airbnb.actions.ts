@@ -7,14 +7,14 @@ import {
   listingImportPreview,
   Money,
   nameSimilarity,
+  nightsToImport,
   normaliseAmenities,
   type ImportNight,
   type ImportPreview,
   type ListingSnapshot,
   type LocalSnapshot,
 } from "@pms/core";
-import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
-import { queueAriPush } from "@pms/jobs";
+import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import {
   IMPORT_HORIZON_DAYS,
@@ -23,6 +23,7 @@ import {
   propertyFromListing,
   type ListingThere,
 } from "@/server/airbnb";
+import { applyCellEdits } from "@/server/ari";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 
@@ -261,20 +262,11 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
     }
 
     // a place that is here already keeps its own calendar, but for the prices and stays ticked
-    if (target && planId && (apply.has("prices") || apply.has("minStay"))) {
-      const store = new DrizzleAriStore(ctx.tx);
-      for (const n of snapshot.nights) {
-        const values = {
-          ...(apply.has("prices") && n.priceMinor !== null && n.priceMinor > 0
-            ? { rate: n.priceMinor }
-            : {}),
-          ...(apply.has("minStay") && n.minNights !== undefined ? { minStay: n.minNights } : {}),
-        };
-        if (Object.keys(values).length === 0) continue;
-        await store.setRate(propertyId, ctx.orgId, planId, n.date, values, "airbnb_import");
-        nights++;
-      }
-      await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "airbnb_import");
+    if (target && planId) {
+      const plan = planId;
+      const edits = nightsToImport(snapshot, local, apply).map((n) => ({ ...n, ratePlanId: plan }));
+      if (edits.length > 0) await applyCellEdits(ctx, target, edits, "airbnb_import");
+      nights = edits.length;
     }
 
     // tied to the base plan, so it is not offered again
