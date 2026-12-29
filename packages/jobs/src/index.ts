@@ -164,6 +164,18 @@ export {
 } from "./journey-view.js";
 export { answersFor, refreshInboxReading, waitingMessages, type ThreadAnswers } from "./answers.js";
 export { autoAnswerNow, orgsWithInboxWork, runInbox, type AutoAnswerNow } from "./auto-answers.js";
+export {
+  ASKERS,
+  LOOK_BACK_DAYS,
+  lookBack,
+  tryAnswer,
+  type AskedNowhere,
+  type AskerKind,
+  type LookBack,
+  type Looking,
+  type PlayedQuestion,
+  type TriedAnswer,
+} from "./answer-rehearsal.js";
 export type { AnswerChoice, WrittenAnswer } from "./written-answers.js";
 export { draftMaterial, type DraftMaterial } from "./assistant.js";
 export {

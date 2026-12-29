@@ -472,6 +472,14 @@ export {
   type WaitingElsewhere,
 } from "./today.js";
 export { DrizzleAutoAnswerRepository, type OpenTurn } from "./auto-answers.js";
+export {
+  DrizzleAnswersProofRepository,
+  type AnswerFigures,
+  type LoggedAnswer,
+  type LoggedState,
+  type PastStay,
+  type PastTalk,
+} from "./answers-proof.js";
 export { placesSay, type PlaceSays } from "./place-says.js";
 export {
   DrizzleBookingRulesRepository,
