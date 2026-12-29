@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 
 /** What the root layout sends to every page; the console's frame passes it on. */
-export const EVERY_PAGE = ["apiKeys", "oauth", "payments", "system"] as const;
+export const EVERY_PAGE = ["apiKeys", "oauth", "system"] as const;
 /** A nested provider replaces the outer one: what every client tree needs is always kept. */
 const SHARED = ["system"] as const;
 
@@ -22,7 +22,7 @@ function take(all: Tree, path: string, into: Tree) {
 
 /**
  * Send more of the catalogue to the client components of one page, and only of that page: the
- * root layout sends four small namespaces on purpose (the whole catalogue is about 45 KB). A
+ * root layout sends three small namespaces on purpose (the whole catalogue is about 45 KB). A
  * dotted name (`replies.hours`) sends only that part of a namespace.
  */
 export async function ClientMessages({

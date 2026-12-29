@@ -269,27 +269,33 @@ export async function unfinishedPayments(
 /**
  * Amounts whose day has come at their property and that something can be done about, across
  * tenants: the collection job's queue. There is a card to charge, or a guest who agreed to be
- * written to and has not been asked twice. Each is looked at once a day, so a refused card
- * waits a night and nobody is chased.
+ * written to, has not been asked twice, and can be told how to pay (spec 10 §10.4c). Each is looked
+ * at once a day, so a refused card waits a night and nobody is chased. What nothing can be done
+ * about stays out: it would stand in the way of everybody behind it.
  */
 export async function duePayments(
   tx: Tx,
   nowIso: string,
+  /** Whether a card can be charged here at all. */
+  online: boolean,
   limit = 200,
 ): Promise<Array<ScheduledPayment & { orgId: string }>> {
   return rawRows<ScheduledPayment & { orgId: string }>(
     tx,
     sql`select ${COLUMNS}, ps.org_id as "orgId" from payment_schedule ps
       join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
+      join organization o on o.id = ps.org_id
       left join booking_terms bt on bt.booking_id = b.id left join guest g on g.id = b.guest_id
       where ps.state = 'scheduled' and ps.intent_id is null
         and ps.due_on <= (${nowIso}::timestamptz at time zone p.timezone)::date
         and ps.due_on > (${nowIso}::timestamptz at time zone p.timezone)::date - 45
         and (ps.asked_at is null or ps.asked_at < ${nowIso}::timestamptz - interval '20 hours')
         and (b.status = 'cancelled'
-          or (ps.attempts < 3 and ps.kind = 'rule' and exists (select 1 from payment_instrument pi
+          or (${online} and ps.attempts < 3 and ps.kind = 'rule' and exists (select 1 from payment_instrument pi
                 where pi.booking_id = b.id and pi.type = 'saved_card' and pi.provider_token_ref is not null))
           or (bt.ask_guest and g.email_enc is not null and ps.asks < 2
+              and o.settings->>'payment_reminders' is distinct from 'off'
+              and (${online} or coalesce(o.settings->>'how_to_pay', '') <> '')
               and (ps.asks = 0 or ps.asked_at < ${nowIso}::timestamptz - interval '3 days')
               and extract(hour from ${nowIso}::timestamptz at time zone p.timezone) between 9 and 19))
       order by ps.due_on limit ${limit}`,

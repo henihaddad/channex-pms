@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { MoneyMove } from "@pms/core";
+import type { MoneyMove, MoneyReason } from "@pms/core";
 import {
   Alert,
   Button,
@@ -58,6 +58,8 @@ export interface PaymentsProps {
   hasEmail: boolean;
   /** The stay is still ahead or going on, so what is open can be paid at the property. */
   ahead: boolean;
+  /** The payments of its plan in words, by their id: "the rest 30 days before arrival". */
+  parts: Readonly<Record<string, string>>;
   /** Who collects a channel's booking, in words; nothing for one sold here. */
   collects: { by: "ota" | "property" | "unknown"; text: string } | null;
   live: boolean;
@@ -71,6 +73,7 @@ export interface PaymentsProps {
     | "unplannedMinor"
     | "cardKept"
     | "online"
+    | "asks"
     | "askGuest"
     | "bills"
     | "can"
@@ -224,7 +227,7 @@ export function Payments(p: PaymentsProps) {
               ) : null}
               {x.kind === "planned" && m.can.bill ? (
                 <Actions>
-                  {m.online && p.hasEmail ? (
+                  {m.asks && p.hasEmail ? (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -244,7 +247,7 @@ export function Payments(p: PaymentsProps) {
                       {t("pay.chargeCard")}
                     </Button>
                   ) : null}
-                  {m.online ? (
+                  {m.asks ? (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -283,7 +286,7 @@ export function Payments(p: PaymentsProps) {
         </ul>
       )}
 
-      {m.askGuest !== null && m.online && p.hasEmail && m.can.bill ? (
+      {m.askGuest !== null && p.hasEmail && m.can.bill ? (
         <AskWhenDue ask={m.askGuest} name={p.guest} form={form} onFail={failed} />
       ) : null}
 
@@ -300,7 +303,7 @@ export function Payments(p: PaymentsProps) {
             <Kbd>$</Kbd>
           </Button>
         ) : null}
-        {m.can.bill && m.online && p.live ? (
+        {m.can.bill && m.asks && p.live ? (
           <Button
             size="sm"
             variant="secondary"
@@ -392,6 +395,7 @@ function Move({
   move: x,
   guest,
   hasEmail,
+  parts,
   money: m,
   amount,
 }: PaymentsProps & { move: MoneyMove; amount: (minor: number) => string }) {
@@ -413,8 +417,12 @@ function Move({
         struck
       />
     );
+  const planned = (r: MoneyReason) => {
+    const words = r.ruleId ? parts[r.ruleId] : undefined;
+    return words ? words.charAt(0).toLocaleUpperCase(locale) + words.slice(1) : r.name;
+  };
   const why = x.reason
-    ? (x.reason.note ?? (x.reason.request ? t("pay.requested") : x.reason.name))
+    ? (x.reason.note ?? (x.reason.request ? t("pay.requested") : planned(x.reason)))
     : null;
   if (x.kind !== "planned") {
     const back = x.amountMinor - x.leftMinor;
@@ -442,7 +450,7 @@ function Move({
         ? null
         : m.online && m.cardKept && !x.reason.request
           ? t(today ? "pay.willChargeToday" : "pay.willCharge")
-          : m.online && m.askGuest && hasEmail
+          : m.askGuest && hasEmail
             ? t(today ? "pay.willAskToday" : "pay.willAsk", { name: guest })
             : t("pay.nobodyAsks");
   return (

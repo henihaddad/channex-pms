@@ -2,12 +2,14 @@ import {
   bookingBalance,
   moneyMoves,
   owedMinor,
+  rulesOf,
   soldHere,
   stayCharges,
   unplannedMinor,
   type BalanceState,
   type MoneyMove,
   type PaymentMethod,
+  type PaymentRule,
   type StayDiscount,
 } from "@pms/core";
 import {
@@ -18,12 +20,13 @@ import {
   type ReservationDetail,
 } from "@pms/db";
 import {
+  askingAt,
   cancelFeeNow,
   followPayments,
   noShowCost,
   paymentLink,
+  planOfStay,
   requestPayment,
-  takesPayments,
   type CancelCost,
   type NoShowCost,
 } from "@pms/jobs";
@@ -55,10 +58,14 @@ export interface BookingMoney {
   /** Owed, and in no plan. */
   unplannedMinor: number;
   cardKept: boolean;
-  /** A payment processor is connected, so a guest can be sent a link. */
+  /** A payment processor is connected, so a card can be charged. */
   online: boolean;
-  /** Whether the guest is mailed a link when an amount falls due; null where that never happens. */
+  /** A guest can be written to with a way to pay: a link, or the host's own words (spec 10 §10.4c). */
+  asks: boolean;
+  /** Whether this guest hears when an amount falls due; null where that never happens by itself. */
   askGuest: boolean | null;
+  /** The payments the booking is held to, which its instalments come from. */
+  rules: PaymentRule[];
   /** The bills, for a booking split between several payers. */
   bills: Array<{ id: string; label: string }>;
   cancel: CancelCost | null;
@@ -117,6 +124,7 @@ export async function bookingMoney(
       if (cost) noShow[r.id] = cost;
     }
   const can = await rightsOf(ctx);
+  const asking = await askingAt(c, ctx.tx, ctx.orgId);
   const charges =
     sold && live
       ? stayCharges({
@@ -154,8 +162,10 @@ export async function bookingMoney(
     moves,
     unplannedMinor: unplannedMinor(costMinor - stay.receivedMinor, moves),
     cardKept: (await schedule.savedCard(d.id)) !== null,
-    online: takesPayments(c.payments),
-    askGuest: direct && sold && live ? sold.askGuest : null,
+    online: asking.by === "link",
+    asks: asking.by !== null,
+    askGuest: asking.byItself && direct && sold && live ? sold.askGuest : null,
+    rules: sold?.rules ?? rulesOf(await planOfStay(ctx.tx, ctx.orgId, stay)),
     bills: folios.map((f) => ({ id: f.id, label: f.label })),
     cancel: direct && live ? await cancelFeeNow(c, ctx.tx, ctx.orgId, d.id, d) : null,
     noShow,

@@ -11,6 +11,7 @@ import {
 import {
   asSystem,
   DrizzleBillingRepository,
+  DrizzlePaymentPlanRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
   duePayments,
@@ -23,6 +24,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { askingAt, takesPayments, type Asking } from "./asking.js";
 import { followPayments, stayCost } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import { guestContact } from "./guest-contact.js";
@@ -44,10 +46,6 @@ export interface PaymentsDeps {
   /** Public base URL, for the address of the payment page. */
   appUrl?: string;
 }
-
-/** Can a guest pay online at all here? Without a processor nobody is sent to a page that declines them. */
-export const takesPayments = (payments: PaymentProvider): boolean =>
-  payments.kind !== "unconfigured";
 
 // ---- the guest's payment page (PAY-7) ---------------------------------------------------------------
 
@@ -90,6 +88,8 @@ export interface PaymentPage {
   receivedMinor: number;
   /** What is still to come after this amount. */
   later: Array<{ dueOn: string; amountMinor: number }>;
+  /** Other ways to pay, in the host's own words. */
+  howToPay: string | null;
 }
 
 export async function paymentPage(
@@ -128,6 +128,7 @@ export async function paymentPage(
     later: (await schedule.list(p.bookingId))
       .filter((x) => x.id !== p.id && x.state === "scheduled" && x.dueOn >= p.dueOn)
       .map((x) => ({ dueOn: x.dueOn, amountMinor: x.amountMinor })),
+    howToPay: await new DrizzlePaymentPlanRepository(tx, orgId).howToPay(),
   };
 }
 
@@ -296,9 +297,13 @@ export async function cancelPayment(
   await followPayments(deps, tx, orgId, p.bookingId);
 }
 
-export type AskOutcome = "asked" | "no_email" | "closed" | "not_sent";
+/** `no_way`: no card can be charged here, and the host has not written how else to pay them. */
+export type AskOutcome = "asked" | "no_email" | "closed" | "not_sent" | "no_way";
 
-/** Mail the guest the link to one amount, now. */
+/**
+ * Write to the guest about one amount, now: with the link to a page that takes a card, or in the
+ * host's own words where none can be charged.
+ */
 export async function askForPayment(
   deps: PaymentsDeps,
   orgId: string,
@@ -310,13 +315,15 @@ export async function askForPayment(
     const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
     const p = await schedule.get(id);
     if (!p || p.state !== "scheduled") return "closed" as const;
+    const { by, words } = await askingAt(deps, tx, orgId);
+    if (by === null) return "no_way" as const;
     const letter = await guestLetterFor(deps, tx, orgId, p.bookingId, "when needed");
     if (!letter) return "no_email" as const;
     return letter.mail(template, {
       amount: amountText(p.amountMinor, p.currency, letter.who.locale),
       dueOn: p.dueOn,
       ...(p.note ? { note: p.note } : {}),
-      url: await paymentLink(deps, tx, orgId, id),
+      ...(by === "link" ? { url: await paymentLink(deps, tx, orgId, id) } : { howToPay: words! }),
     });
   });
   if (typeof r === "string") return r;
@@ -394,6 +401,7 @@ export interface CollectRun {
  * their property. A refused card is tried again the next day, three times in all, and the guest
  * is told at the first refusal. A guest is asked twice, three days apart and between nine and
  * eight in the evening where the stay is; after that the amount waits for the host as overdue.
+ * Where no card can be charged they get the host's own words on how to pay (§10.4c).
  */
 export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun> {
   const now = deps.clock.now().toString();
@@ -415,10 +423,15 @@ export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun
       );
     }
   }
-  if (!takesPayments(deps.payments)) return out;
-  for (const item of await withoutTenant(deps.db, (tx) => duePayments(tx, now))) {
+  const asking = new Map<string, Asking>();
+  const online = takesPayments(deps.payments);
+  for (const item of await withoutTenant(deps.db, (tx) => duePayments(tx, now, online))) {
     try {
-      const r = await collectOne(deps, item);
+      const { orgId } = item;
+      const here =
+        asking.get(orgId) ?? (await asSystem(deps.db, orgId, (tx) => askingAt(deps, tx, orgId)));
+      asking.set(orgId, here);
+      const r = await collectOne(deps, item, here);
       if (r) out[r]++;
     } catch (e) {
       out.failed++;
@@ -436,6 +449,7 @@ export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun
 async function collectOne(
   deps: PaymentsDeps,
   item: ScheduledPayment & { orgId: string },
+  asking: Asking,
 ): Promise<keyof CollectRun | null> {
   const run: TxRunner = (fn) => asSystem(deps.db, item.orgId, fn);
   const now = await run(async (tx) => {
@@ -450,7 +464,10 @@ async function collectOne(
       p,
       card: (await schedule.savedCard(item.bookingId)) !== null,
       // a channel's guest is never written to by this job: the channel's rules come first
-      ask: soldHere(stay.otaName) && ((await terms.get(item.bookingId))?.askGuest ?? false),
+      ask:
+        asking.byItself &&
+        soldHere(stay.otaName) &&
+        ((await terms.get(item.bookingId))?.askGuest ?? false),
     };
   });
   if (!now) return "cancelled";

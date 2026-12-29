@@ -309,8 +309,8 @@ access).
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.
 - **The password is asked where the work is.** Holding a deposit, charging a card, refunding,
-  reading card details, paying an owner, changing a payment rule and closing the account ask for it in
-  a dialog over the page and then carry on with what was typed. An action without such a dialog goes
+  reading card details, paying an owner, changing the words that tell guests where to pay and closing
+  the account ask for it in a dialog over the page and then carry on with what was typed. An action without such a dialog goes
   to `/step-up` and comes back to a page that looks as before, so nothing that moves money or closes
   the account may be one of those (`check:handlers`). Writing down money that came
   another way (cash, a transfer) and asking a guest to pay touch no card: they need `folio:update`

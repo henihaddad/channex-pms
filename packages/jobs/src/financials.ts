@@ -50,9 +50,10 @@ export interface MoneyQueue {
     amountMinor: number;
     currency: string;
   }>;
-  /** Direct-booking instalments the payment rules want charged today or earlier. */
+  /** What a payment plan, or somebody here, wanted paid by today. */
   instalmentsDue: Array<{
     id: string;
+    bookingId: string;
     reference: string;
     dueOn: string;
     amountMinor: number;
@@ -142,7 +143,7 @@ export async function moneyQueue(
     instalmentsDue: await rawRows(
       tx,
       // the instalment's own currency, not the booking's: a rule states the amount it takes
-      sql`select ps.id, coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
+      sql`select ps.id, ps.booking_id as "bookingId", coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
                  ps.due_on::text as "dueOn", ps.amount_minor as "amountMinor",
                  ps.currency, ps.attempts
           from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id

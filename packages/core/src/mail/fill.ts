@@ -29,6 +29,27 @@ export function filler(language: GuestLanguage) {
       .trim();
 }
 
+/**
+ * A list the sender wrote into one parameter, entry by entry: what does not read is left out, and a
+ * letter goes out without it rather than not at all.
+ */
+export function listParam<T>(
+  raw: string | undefined,
+  read: (entry: Partial<Record<string, unknown>>) => T | null,
+): T[] {
+  try {
+    const list: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(list)
+      ? list.flatMap((x: unknown) => {
+          const entry = read(x ?? {});
+          return entry === null ? [] : [entry];
+        })
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** English reads day first here, as everywhere in the product. */
 const dates = (language: GuestLanguage): string => (language === "en" ? "en-GB" : language);
 

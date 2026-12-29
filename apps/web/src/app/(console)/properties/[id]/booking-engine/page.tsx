@@ -2,9 +2,10 @@ import Link from "@/components/link";
 import { cache, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { spotText, type CancellationPolicy } from "@pms/core";
+import { spotText, type CancellationPolicy, type PaymentPlan } from "@pms/core";
 import {
   DrizzleBookingEngineRepository,
+  DrizzlePaymentPlanRepository,
   DrizzlePricingDefaultsRepository,
   rawRows,
   sql,
@@ -31,6 +32,7 @@ import {
   TextareaField,
 } from "@/components/ui";
 import { money, percent } from "@/lib/format";
+import { planWords, type SayPlan } from "@/lib/payment-words";
 import { bpsToPercent, minorToDecimal } from "@/lib/amounts";
 import {
   saveEngineSettingsAction,
@@ -47,6 +49,10 @@ const loadEngine = withPermission<
     currency: string;
     settings: Awaited<ReturnType<DrizzleBookingEngineRepository["settings"]>>;
     charges: Charges;
+    /** The payment plan that says when guests of this site pay, where one covers it. */
+    plan: PaymentPlan | null;
+    /** Whoever looks may open the payment plans. */
+    plansOpen: boolean;
     cancellation: CancellationPolicy;
     promos: Awaited<ReturnType<DrizzleBookingEngineRepository["listPromos"]>>;
     extras: Awaited<ReturnType<DrizzleBookingEngineRepository["extras"]>>;
@@ -75,6 +81,8 @@ const loadEngine = withPermission<
       currency: p.currency,
       settings,
       charges: { fees, discounts, taxes: settings.taxes },
+      plan: await new DrizzlePaymentPlanRepository(ctx.tx, ctx.orgId).direct(propertyId),
+      plansOpen: ctx.can("folio:read"),
       cancellation: await cancellationPolicy(ctx.tx, propertyId),
       promos: (await repo.listPromos()).filter((x) => !x.propertyId || x.propertyId === propertyId),
       extras: await repo.extras(propertyId),
@@ -154,12 +162,15 @@ export default async function BookingEnginePage({
   const { invalid } = await searchParams;
   const d = await load(id);
   if (!d) notFound();
-  const [t, tf, tw, locale] = await Promise.all([
+  const [t, tf, tw, tp, locale] = await Promise.all([
     getTranslations("engine"),
     getTranslations("feesPage"),
     getTranslations("fees"),
+    getTranslations("paymentPlans"),
     getLocale(),
   ]);
+  // a plan with payments decides alone; without one, the guarantee below does (spec 10 §10.4c)
+  const plan = d.plan && d.plan.parts.length > 0 ? d.plan : null;
   const s = d.settings;
   const g = s.guarantee;
   const off = d.cancellation;
@@ -223,9 +234,6 @@ export default async function BookingEnginePage({
         description={t("pricesHint")}
         actions={
           <>
-            <LinkButton href="/booking-engine/payments" size="sm">
-              {t("whenPaid")}
-            </LinkButton>
             <LinkButton href={`/calendar/fees?propertyId=${id}`} size="sm" data-testid="open-fees">
               {t("changeFees")}
             </LinkButton>
@@ -253,34 +261,68 @@ export default async function BookingEnginePage({
         <form action={saveEngineSettingsAction} className="group/engine divide-y divide-border">
           <input type="hidden" name="propertyId" value={id} />
           <Group title={t("group.payment")}>
-            <Select label={t("guarantee")} name="guarantee" defaultValue={g.kind}>
-              {GUARANTEES.map((k) => (
-                <option key={k} value={k}>
-                  {t(`guarantees.${k}`)}
-                </option>
-              ))}
-            </Select>
-            {/* the amount of a deposit shows only while a deposit is what is chosen */}
-            <div className="hidden group-has-[option[value=deposit_fixed]:checked]/engine:block">
-              <Field
-                label={t("depositAmount", { currency: cur })}
-                name="depositAmount"
-                inputMode="decimal"
-                required={false}
-                defaultValue={g.kind === "deposit_fixed" ? minorToDecimal(g.amountMinor, cur) : ""}
-                error={err("depositAmount")}
-              />
-            </div>
-            <div className="hidden group-has-[option[value=deposit_percent]:checked]/engine:block">
-              <Field
-                label={t("depositPercent")}
-                name="depositPercent"
-                inputMode="decimal"
-                required={false}
-                defaultValue={g.kind === "deposit_percent" ? bpsToPercent(g.percentBps) : ""}
-                error={err("depositPercent")}
-              />
-            </div>
+            {plan ? (
+              <div className="flex flex-col gap-1 text-sm sm:col-span-2" data-testid="site-plan">
+                <p className="font-semibold first-letter:uppercase">
+                  {planWords(plan, tp as unknown as SayPlan, cur, locale)}
+                </p>
+                <p className="text-muted">
+                  {tp("inForce.body")}{" "}
+                  {d.plansOpen ? (
+                    <Link
+                      href={`/financials/payment-plans/${plan.id}`}
+                      className="font-semibold text-accent underline"
+                    >
+                      {tp("inForce.open")}
+                    </Link>
+                  ) : null}
+                </p>
+              </div>
+            ) : (
+              <>
+                <Select label={t("guarantee")} name="guarantee" defaultValue={g.kind}>
+                  {GUARANTEES.map((k) => (
+                    <option key={k} value={k}>
+                      {t(`guarantees.${k}`)}
+                    </option>
+                  ))}
+                </Select>
+                {/* the amount of a deposit shows only while a deposit is what is chosen */}
+                <div className="hidden group-has-[option[value=deposit_fixed]:checked]/engine:block">
+                  <Field
+                    label={t("depositAmount", { currency: cur })}
+                    name="depositAmount"
+                    inputMode="decimal"
+                    required={false}
+                    defaultValue={
+                      g.kind === "deposit_fixed" ? minorToDecimal(g.amountMinor, cur) : ""
+                    }
+                    error={err("depositAmount")}
+                  />
+                </div>
+                <div className="hidden group-has-[option[value=deposit_percent]:checked]/engine:block">
+                  <Field
+                    label={t("depositPercent")}
+                    name="depositPercent"
+                    inputMode="decimal"
+                    required={false}
+                    defaultValue={g.kind === "deposit_percent" ? bpsToPercent(g.percentBps) : ""}
+                    error={err("depositPercent")}
+                  />
+                </div>
+                {d.plansOpen ? (
+                  <p className="text-xs text-muted sm:col-span-2">
+                    {tp("inForce.none")}{" "}
+                    <Link
+                      href="/financials/payment-plans"
+                      className="font-semibold text-accent underline"
+                    >
+                      {tp("inForce.link")}
+                    </Link>
+                  </p>
+                ) : null}
+              </>
+            )}
           </Group>
           <Group id="cancelling" title={t("group.cancelling")} hint={t("cancelHint")}>
             <Select label={t("cancelKind")} name="cancelling" defaultValue={off.type}>

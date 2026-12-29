@@ -78,7 +78,7 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     group: "money",
     name: "Stripe (guest payments)",
     status: "built",
-    href: "/financials/payment-rules",
+    href: "/financials/payment-plans",
     port: "PaymentProvider",
     spec: "10 §10.4",
     configurable: true,

@@ -6,7 +6,9 @@ import {
   type Crypto,
   type DomainEvent,
   type Id,
+  type LetterPayment,
   type Mailer,
+  type PaymentProvider,
   withoutEnding,
 } from "@pms/core";
 import {
@@ -16,11 +18,13 @@ import {
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
   enqueueOutbox,
+  listingToday,
   type StayMoney,
   type Db,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { wordsInstead } from "./asking.js";
 import { stayCost } from "./booking-money.js";
 import { guestContact, type GuestContact } from "./guest-contact.js";
 
@@ -109,7 +113,7 @@ export async function guestLetterFor(
 
 /** The confirmation of a booking as it stands now (BE-7), or null when there is no address to send it to. */
 export async function confirmationMail(
-  deps: GuestMailDeps,
+  deps: GuestMailDeps & { payments: PaymentProvider },
   tx: Tx,
   orgId: string,
   bookingId: string,
@@ -130,6 +134,11 @@ export async function confirmationMail(
   const planned = open.reduce((n, p) => n + p.amountMinor, 0);
   const onSite = Math.max(0, total - stay.receivedMinor - planned);
   const price = (minor: number): string => amountText(minor, stay.currency, who.locale);
+  const toPay = (p: { dueOn: string; amountMinor: number }): LetterPayment => ({
+    on: p.dueOn,
+    amount: price(p.amountMinor),
+  });
+  const howToPay = open.length > 0 ? await wordsInstead(deps, tx, orgId) : null;
   return letter.mail("booking_confirmation", {
     address: who.address,
     checkIn: times.checkIn,
@@ -137,9 +146,10 @@ export async function confirmationMail(
     ...(changed ? { changed: "1" } : {}),
     total: price(total),
     ...(stay.receivedMinor > 0 ? { paid: price(stay.receivedMinor) } : {}),
-    ...(open[0] ? { nextAmount: price(open[0].amountMinor), nextDate: open[0].dueOn } : {}),
+    ...(open.length > 0 ? { toPay: JSON.stringify(open.map(toPay)) } : {}),
     ...((await schedule.savedCard(bookingId)) ? { cardKept: "1" } : {}),
     ...(onSite > 0 ? { onSite: price(onSite) } : {}),
+    ...(howToPay ? { howToPay } : {}),
     ics: icsFor({
       bookingId,
       now: deps.clock.now().toString(),
@@ -153,6 +163,28 @@ export async function confirmationMail(
       portalUrl,
     }),
   });
+}
+
+/**
+ * A confirmation that says how to pay has asked for whatever is due by now (spec 10 §10.4c). The
+ * letter on the day of the payment would say the same again a quarter of an hour later, so this one
+ * counts as the first.
+ */
+export async function countAsAsked(
+  deps: { clock: Clock },
+  tx: Tx,
+  orgId: string,
+  bookingId: string,
+  mail: GuestMail,
+): Promise<void> {
+  if (!mail.params.howToPay) return;
+  const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
+  if (!stay) return;
+  const today = (await listingToday(tx, stay.propertyId, deps.clock)).toString();
+  const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
+  for (const p of await schedule.list(bookingId))
+    if (p.state === "scheduled" && p.asks === 0 && p.dueOn <= today)
+      await schedule.asked(p.id, deps.clock.now().toString());
 }
 
 /** What a guest is told when their booking is off: what is kept, and what goes back to them. */
@@ -201,7 +233,7 @@ export async function askConfirmation(
 
 /** Consumer of `guest.confirmation`. The link is made here, so the outbox never holds one. */
 export async function sendConfirmation(
-  deps: GuestMailDeps & { db: Db; mailer: Mailer; log: Logger },
+  deps: GuestMailDeps & { db: Db; payments: PaymentProvider; mailer: Mailer; log: Logger },
   event: DomainEvent,
 ): Promise<boolean> {
   const { bookingId, changed, cancelled } = event.payload as {
@@ -225,5 +257,8 @@ export async function sendConfirmation(
     return false;
   }
   await deps.mailer.send(mail);
+  await asSystem(deps.db, event.orgId, (tx) =>
+    countAsAsked(deps, tx, event.orgId, bookingId, mail),
+  );
   return true;
 }

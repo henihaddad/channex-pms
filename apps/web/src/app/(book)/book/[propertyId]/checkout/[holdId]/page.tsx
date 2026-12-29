@@ -2,11 +2,13 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { addressLine, channelComparison, freeUntil, Money, parsePolicy } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { keepsCard } from "@pms/jobs";
+import { keepsCard, takesPayments, wordsInstead } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
 import { clock, day, dayMonth, exactMoney, money } from "@/lib/format";
+import { paymentSentences, type SayBook } from "@/lib/payment-sentences";
 import { planRows, priceRows, vatNote } from "@/lib/stay-price";
+import { HowToPay } from "@/components/how-to-pay";
 import { Photo, SiteMain } from "@/components/site";
 import { BookFooter, BookHeader } from "../../../chrome";
 import { stayRange } from "../../../labels";
@@ -49,12 +51,19 @@ export default async function CheckoutPage({
       if (!hold || hold.propertyId !== propertyId) return null;
       const [property] = await repo.storefront({ propertyId });
       const labels = await repo.labels(hold.roomTypeId, hold.ratePlanId);
-      return { hold, property, labels };
+      const { byHandMinor, later } = hold.quote;
+      const owes = byHandMinor > 0 || later.length > 0;
+      return {
+        hold,
+        property,
+        labels,
+        howToPay: owes ? await wordsInstead(c, tx, orgId) : null,
+      };
     }),
     orgBrand(orgId, { propertyId }),
   ]);
   if (!data) notFound();
-  const { hold, property: p, labels } = data;
+  const { hold, property: p, labels, howToPay } = data;
   const embed = Boolean(sp.embed);
   const expired = hold.state !== "held" || hold.expiresAt <= c.clock.now().toString();
   const q = hold.quote;
@@ -78,22 +87,14 @@ export default async function CheckoutPage({
   // what is taken now, and with which card the rest is paid: nothing about it is a surprise (BE-1)
   const keep = keepsCard(c.payments, q);
   const hosted = c.payments.checkout === "redirect";
-  const due = exactMoney(q.dueNowMinor, cur, locale);
-  const paymentLines = [
-    q.dueNowMinor === 0
-      ? t("payNothingNow")
-      : q.dueNowMinor < q.totalMinor
-        ? t("payPartNow", { due })
-        : t("payAllNow", { due }),
-    q.later.length > 0 ? t(keep ? "restFromCard" : "restByLink") : null,
-    q.dueNow === "card_on_file" ? t(keep ? "cardKept" : "restOnSite") : null,
-    q.onSiteMinor > 0 && q.dueNow !== "card_on_file"
-      ? q.onSiteMinor === q.totalMinor
-        ? t("restOnSite")
-        : t("partOnSite", { amount: exactMoney(q.onSiteMinor, cur, locale) })
-      : null,
-    (q.dueNowMinor > 0 || keep) && !hosted ? t("paymentHint") : null,
-  ].filter((x): x is string => x !== null);
+  const nowMinor = q.dueNowMinor + q.byHandMinor;
+  const due = exactMoney(nowMinor, cur, locale);
+  const paymentLines = paymentSentences({
+    quote: q,
+    cards: { online: takesPayments(c.payments), kept: keep, redirect: hosted },
+    say: t as unknown as SayBook,
+    locale,
+  });
   const there =
     p && q.roomMinor > 0 ? channelComparison(Money.of(q.roomMinor, cur), p.markupBps) : null;
   const saved = there ? there.price.minor - (q.roomMinor - q.discountMinor) : 0;
@@ -139,7 +140,7 @@ export default async function CheckoutPage({
                 <strong className="block text-[15px] tabular-nums">
                   {exactMoney(q.totalMinor, cur, locale)}
                 </strong>
-                {q.dueNowMinor > 0 && q.dueNowMinor < q.totalMinor ? (
+                {nowMinor > 0 && nowMinor < q.totalMinor ? (
                   <span className="text-[13px] text-muted tabular-nums">
                     {t("nowOf", { amount: due })}
                   </span>
@@ -157,6 +158,7 @@ export default async function CheckoutPage({
                 returning={sp.paid === "1" && q.dueNowMinor > 0}
                 embed={embed}
                 paymentLines={paymentLines}
+                howToPay={howToPay ? <HowToPay words={howToPay} /> : null}
                 acceptLine={[
                   t("acceptTerms", { rate: labels.ratePlan ?? t("rate"), policy: policyText }),
                   // a card charged later, or held against a no-show, needs the guest's own yes

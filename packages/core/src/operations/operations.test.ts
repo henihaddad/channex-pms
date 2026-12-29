@@ -18,7 +18,6 @@ import {
   noShowFee,
   parsePolicy,
   planDailyClose,
-  settleDeposit,
   touristTax,
 } from "./billing.js";
 import { autoAssign } from "./assignment.js";
@@ -460,10 +459,6 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
       heldMinor: 30000,
       balanceMinor: 5400,
     });
-    const cap = settleDeposit(payments[1]!, "capture", "broken lamp");
-    expect(cap.ok && cap.value.state).toBe("captured");
-    expect(settleDeposit(payments[0]!, "release", "x").ok).toBe(false);
-    expect(settleDeposit(payments[1]!, "release", "").ok).toBe(false);
   });
   it("cancellation fees and invoice numbers", () => {
     const stay = { arrivalDate: "2026-10-10", totalMinor: 30000, firstNightMinor: 10000 };

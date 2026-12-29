@@ -85,30 +85,6 @@
     "publicReason": "booking_engine"
   },
   {
-    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
-    "export": "deletePaymentRule",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
-    "export": "loadPaymentRules",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "folio:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
-    "export": "savePaymentRule",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
-  },
-  {
     "file": "src/app/(console)/calendar/calendar.actions.ts",
     "export": "addSeasonAction",
     "kind": "action",
@@ -522,6 +498,46 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "statement:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "deletePlanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "savePlanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "setHowToPayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "setRemindersAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "switchPlanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
     "scope": "organization"
   },
   {

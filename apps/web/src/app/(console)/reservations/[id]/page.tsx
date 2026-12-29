@@ -33,6 +33,7 @@ import {
   stay,
 } from "@/lib/format";
 import { channelLook } from "@/lib/channel";
+import { partWords, type SayPlan } from "@/lib/payment-words";
 import { ClientMessages } from "@/components/client-messages";
 import { Dotted } from "@/components/dotted";
 import { StayDoors } from "@/components/doors/stay-doors";
@@ -99,9 +100,10 @@ function range(a: string, d: string, locale: string): string {
 export default async function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // the reservation and its conversation are separate reads: fetch them together
-  const [t, tm, price, locale, v, convo] = await Promise.all([
+  const [t, tm, tplans, price, locale, v, convo] = await Promise.all([
     getTranslations("reservations"),
     getTranslations("reservations.move"),
+    getTranslations("paymentPlans"),
     getTranslations("stayPrice"),
     getLocale(),
     reservation(id),
@@ -111,6 +113,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     >,
   ]);
   const { detail: d, money } = v;
+  const plans = tplans as unknown as SayPlan;
   const { moves, moved, clash, may } = v.whereabouts;
   const direct = money.direct;
   const look = channelLook(d.otaName);
@@ -486,6 +489,12 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   guest={firstName}
                   hasEmail={d.guest?.hasEmail ?? false}
                   ahead={live && d.departureDate >= money.today}
+                  parts={Object.fromEntries(
+                    money.rules.map((r) => [
+                      r.id,
+                      partWords(r, money.rules.length === 1, plans, d.currency, locale),
+                    ]),
+                  )}
                   live={live}
                   collects={
                     direct

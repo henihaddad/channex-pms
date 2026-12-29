@@ -31,11 +31,11 @@ import {
   type TaskRow,
 } from "@pms/db";
 import {
+  askingAt,
   markNoShow,
   planAccess,
   priceStaffStay,
   recomputeAvailability,
-  takesPayments,
   tellChannel,
   undoNoShow,
   type StaffPrice,
@@ -553,10 +553,10 @@ export interface StaffQuote {
   nightly: Array<{ date: string; amountMinor: number }>;
   /** What can be left off for this guest. */
   charges: Array<{ id: string; label: string; amountMinor: number; waived: boolean }>;
-  /** What the rules ask for and when; what they leave is paid at the property. */
+  /** What the payment plan asks for and when; what it leaves is paid at the property. */
   plan: PriceRow[];
-  /** Whether a guest can be sent a page to pay on. */
-  online: boolean;
+  /** Whether guests are written to here when a payment falls due (spec 10 §10.4c). */
+  asks: boolean;
   /** Where the room type has several rooms: each one, and whether it is free throughout. */
   rooms: RoomChoice[];
 }
@@ -597,7 +597,7 @@ export const quoteStaffBookingAction = withPermission<[StaffStay], StaffQuote>(
         waived: x.waived,
       })),
       plan: today ? planRows(today, t, ctx.locale) : [],
-      online: takesPayments(c.payments),
+      asks: (await askingAt(c, ctx.tx, ctx.orgId)).byItself,
       rooms: await roomChoices(ctx, i),
     };
   },

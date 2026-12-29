@@ -71,6 +71,8 @@ export interface Letter {
   days?: [LetterDay, LetterDay];
   facts?: LetterFact[];
   items?: LetterItem[];
+  /** Somebody's own words on how to do a thing, under a heading and kept line by line. */
+  howTo?: { title: string; words: string };
   button?: { label: string; url: string };
   after?: string[];
   /** The end of a letter from one person to another: "Kind regards," and the name under it. */

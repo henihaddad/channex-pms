@@ -39,7 +39,8 @@ export interface GuestWords {
   page: { button: string; what: string; calendar: string };
   cancelled: Said & { back: string };
   received: Said;
-  due: Said & { button: string; how: string };
+  /** `ways`: over the host's own words, where nobody can pay by card. */
+  due: Said & { button: string; how: string; ways: string };
   reminder: Said;
   declined: Said;
   abandoned: Said & { button: string; why: string };
@@ -104,6 +105,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "This is for your stay at {place}, {dates}.",
       button: "Pay {amount}",
       how: "You pay by card on a secure page. It takes a minute and needs no account.",
+      ways: "How to pay",
     },
     reminder: {
       subject: "Reminder: {amount} to pay for your stay at {place}",
@@ -185,6 +187,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Ce montant concerne votre séjour à {place}, {dates}.",
       button: "Payer {amount}",
       how: "Vous payez par carte sur une page sécurisée. Cela prend une minute, sans créer de compte.",
+      ways: "Comment payer",
     },
     reminder: {
       subject: "Rappel : {amount} à payer pour votre séjour à {place}",
@@ -267,6 +270,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Este importe corresponde a su estancia en {place}, {dates}.",
       button: "Pagar {amount}",
       how: "Se paga con tarjeta en una página segura. Lleva un minuto y no hace falta una cuenta.",
+      ways: "Cómo pagar",
     },
     reminder: {
       subject: "Recordatorio: {amount} por pagar de su estancia en {place}",
@@ -348,6 +352,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Este valor é da sua estadia em {place}, {dates}.",
       button: "Pagar {amount}",
       how: "Paga com cartão numa página segura. Demora um minuto e não precisa de conta.",
+      ways: "Como pagar",
     },
     reminder: {
       subject: "Lembrete: {amount} a pagar pela sua estadia em {place}",
@@ -429,6 +434,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Questo importo riguarda il vostro soggiorno presso {place}, {dates}.",
       button: "Pagate {amount}",
       how: "Si paga con carta su una pagina sicura. Basta un minuto e non serve un account.",
+      ways: "Come pagare",
     },
     reminder: {
       subject: "Promemoria: {amount} da pagare per il vostro soggiorno presso {place}",
@@ -511,6 +517,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Dieser Betrag gehört zu Ihrem Aufenthalt in der Unterkunft {place}, {dates}.",
       button: "{amount} bezahlen",
       how: "Sie zahlen mit Karte auf einer sicheren Seite. Das dauert eine Minute und braucht kein Konto.",
+      ways: "So bezahlen Sie",
     },
     reminder: {
       subject: "Erinnerung: {amount} für Ihren Aufenthalt, {place}",
@@ -593,6 +600,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Dit bedrag is voor uw verblijf in {place}, {dates}.",
       button: "{amount} betalen",
       how: "U betaalt met kaart op een beveiligde pagina. Het duurt een minuut en u hebt geen account nodig.",
+      ways: "Zo betaalt u",
     },
     reminder: {
       subject: "Herinnering: {amount} te betalen voor uw verblijf in {place}",
@@ -680,6 +688,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "هذا المبلغ يخص إقامتكم في {place}، {dates}.",
       button: "ادفعوا {amount}",
       how: "الدفع بالبطاقة على صفحة آمنة. يستغرق دقيقة ولا يحتاج إلى حساب.",
+      ways: "طريقة الدفع",
     },
     reminder: {
       subject: "تذكير: {amount} للدفع عن إقامتكم في {place}",

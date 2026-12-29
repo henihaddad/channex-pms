@@ -1,6 +1,5 @@
 import { Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
-import { DomainError, err, ok, type Result } from "../shared/result.js";
 import type { FolioLine, Payment, TouristTaxRule } from "./types.js";
 
 /** Room revenue lines for the nights in `days`, idempotent by posting key (spec 08 §8.9 daily close). */
@@ -61,18 +60,6 @@ export function folioBalance(
     .filter((p) => p.state === "held")
     .reduce((a, p) => a + p.amountMinor, 0);
   return { chargesMinor, paidMinor, heldMinor, balanceMinor: chargesMinor - paidMinor };
-}
-
-/** Deposits: a hold can be released or captured (with a reason) once; nothing else (spec 08 §8.9). */
-export function settleDeposit(
-  p: Payment,
-  action: "capture" | "release",
-  reason: string,
-): Result<Payment> {
-  if (p.state !== "held")
-    return err(new DomainError("deposit.state", `deposit is ${p.state}, not held`));
-  if (!reason.trim()) return err(new DomainError("deposit.reason", "a reason is required"));
-  return ok({ ...p, state: action === "capture" ? "captured" : "released", reason });
 }
 
 /** Cancellation fee from a policy: none, first night, a percentage, or everything, by how late it is. */

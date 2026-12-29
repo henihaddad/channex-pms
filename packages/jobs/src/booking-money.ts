@@ -5,19 +5,19 @@ import {
   followPlan,
   noShowLines,
   owedMinor,
-  soldHere,
+  rulesOf,
   stayCharges,
   type BookedExtra,
   type Clock,
   type Extra,
   type FollowPlanInput,
-  type PaymentRule,
+  type PaymentPlan,
   type StayTerms,
 } from "@pms/core";
 import {
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
-  DrizzlePaymentRuleRepository,
+  DrizzlePaymentPlanRepository,
   DrizzlePaymentScheduleRepository,
   DrizzlePricingDefaultsRepository,
   DrizzleTermsRepository,
@@ -47,19 +47,24 @@ export async function todaysTerms(
   return {
     fees: pricing.fees,
     taxes: settings.taxes,
-    rules: directRules(await new DrizzlePaymentRuleRepository(tx, orgId).listRules(), propertyId),
+    rules: rulesOf(await new DrizzlePaymentPlanRepository(tx, orgId).direct(propertyId)),
   };
 }
 
-/** The rules a direct booking at this property is held to, and nothing about the others. */
-export function directRules(rules: readonly PaymentRule[], propertyId: string): PaymentRule[] {
-  return rules.filter(
-    (r) =>
-      r.enabled &&
-      (r.propertyIds.length === 0 || r.propertyIds.includes(propertyId)) &&
-      (r.channels.length === 0 || r.channels.some((c) => channelKey(c) === "direct")),
-  );
-}
+/**
+ * The payment plan that covers a stay today (spec 10 §10.4c): the one of the place the guest booked,
+ * on the channel they booked it on, in the currency they pay in.
+ */
+export const planOfStay = (
+  tx: Tx,
+  orgId: string,
+  stay: Pick<StayMoney, "soldAt" | "otaName" | "currency">,
+): Promise<PaymentPlan | null> =>
+  new DrizzlePaymentPlanRepository(tx, orgId).for({
+    propertyId: stay.soldAt,
+    channel: channelKey(stay.otaName),
+    currency: stay.currency,
+  });
 
 /**
  * Put the stay's own charges on its folio and take off what no longer applies (BE-14): what its
@@ -120,7 +125,7 @@ export const stayCost = (stay: StayMoney): number =>
 
 /**
  * What a live booking's instalments are worked out from (`followPlan`). A direct booking keeps
- * the rules it was sold with; a channel's booking that is paid here follows the ones in force.
+ * the payments it was sold with; a channel's booking that is paid here follows the plan in force.
  * A quote for other dates asks the same of another total and another arrival.
  */
 export async function planBasis(
@@ -130,15 +135,12 @@ export async function planBasis(
   stay: StayMoney,
   terms: StayTerms | null,
 ): Promise<FollowPlanInput> {
-  const rules = terms?.rules ?? (await new DrizzlePaymentRuleRepository(tx, orgId).listRules());
   const rows = await new DrizzlePaymentScheduleRepository(tx, orgId).list(stay.bookingId);
   const open = rows.filter((p) => p.state === "scheduled");
   return {
-    rules: rules.map((r) => ({ ...r, channels: r.channels.map(channelKey) })),
+    rules: terms?.rules ?? rulesOf(await planOfStay(tx, orgId, stay)),
     totalMinor: stayCost(stay),
     currency: stay.currency,
-    propertyId: stay.soldAt,
-    channel: soldHere(stay.otaName) ? "direct" : channelKey(stay.otaName),
     arrival: stay.arrivalDate,
     bookedOn: stay.bookedOn,
     paymentCollect: stay.paymentCollect,
@@ -151,7 +153,7 @@ export async function planBasis(
 }
 
 /**
- * Make the open instalments ask for what the rules expect on what the stay costs now, less
+ * Make the open instalments ask for what the plan expects on what the stay costs now, less
  * what was received or asked for by hand (PAY-6).
  */
 export async function followPayments(
@@ -198,14 +200,16 @@ export async function addExtra(
   quantity = 1,
 ): Promise<void> {
   const repo = new DrizzleTermsRepository(tx, orgId);
-  const terms: StayTerms = (await repo.get(bookingId, true)) ?? {
+  const own = await repo.get(bookingId, true);
+  const stay = own ? null : await repo.stay(bookingId);
+  const terms: StayTerms = own ?? {
     pets: 0,
     fees: [],
     waived: [],
     extras: [],
     taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
     discount: null,
-    rules: await new DrizzlePaymentRuleRepository(tx, orgId).listRules(),
+    rules: rulesOf(stay && (await planOfStay(tx, orgId, stay))),
     cancellation: null,
     askGuest: true,
   };

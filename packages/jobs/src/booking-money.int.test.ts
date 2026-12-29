@@ -11,13 +11,15 @@ import {
   LocalDate,
   NO_CONTACT,
   priceStayChange,
+  UnconfiguredPaymentProvider,
   writeMail,
   type BookingRevisionPayload,
   type CancellationPolicy,
   type Crypto,
   type DomainEvent,
   type Mailer,
-  type PaymentRule,
+  type PaymentPlan,
+  type PlanPart,
   type PricingDefaults,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
@@ -29,7 +31,7 @@ import {
   DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePaymentRuleRepository,
+  DrizzlePaymentPlanRepository,
   DrizzlePaymentScheduleRepository,
   DrizzlePricingDefaultsRepository,
   DrizzlePropertyRepository,
@@ -106,28 +108,33 @@ let ratePlanId: string;
 const run = <T>(fn: (tx: Parameters<Parameters<typeof asSystem>[2]>[0]) => Promise<T>) =>
   asSystem(handle.db, ORG, fn);
 
-const rule = (r: Partial<PaymentRule> & Pick<PaymentRule, "amount" | "trigger">): PaymentRule => ({
+const plan = (p: Partial<PaymentPlan> & Pick<PaymentPlan, "parts">): PaymentPlan => ({
   id: Id.next(),
-  name: "Instalment",
-  offsetDays: 0,
+  name: "House plan",
+  keepCard: true,
+  deposit: null,
+  currency: null,
   propertyIds: [],
   channels: ["direct"],
   enabled: true,
   position: 0,
-  ...r,
+  ...p,
 });
-const deposit = rule({
-  name: "Deposit",
+const deposit: PlanPart = {
+  id: Id.next(),
   trigger: "confirmation",
+  offsetDays: 0,
   amount: { kind: "percent", percentBps: 3000 },
-});
-const balance = rule({
-  name: "Balance",
+};
+const balance: PlanPart = {
+  id: Id.next(),
   trigger: "before_arrival",
   offsetDays: 14,
   amount: { kind: "remainder" },
-  position: 1,
-});
+};
+/** Which payment of the house plan it is; any other carries the name of its own plan. */
+const called = (i: { ruleId: string | null; name: string }): string =>
+  i.ruleId === deposit.id ? "Deposit" : i.ruleId === balance.id ? "Balance" : i.name;
 
 /** What was asked for since the last look, as the queue would deliver it. */
 const events = async (type: string): Promise<DomainEvent[]> => {
@@ -245,7 +252,7 @@ const lines = (bookingId: string) =>
 const open = async (bookingId: string): Promise<Array<[string, string, number]>> =>
   (await run((tx) => new DrizzlePaymentScheduleRepository(tx, ORG).list(bookingId)))
     .filter((p) => p.state === "scheduled")
-    .map((p) => [p.name, p.dueOn, p.amountMinor]);
+    .map((p) => [called(p), p.dueOn, p.amountMinor]);
 const schedule = (bookingId: string): Promise<ScheduledPayment[]> =>
   run((tx) => new DrizzlePaymentScheduleRepository(tx, ORG).list(bookingId));
 const stay = (bookingId: string) =>
@@ -300,10 +307,7 @@ beforeAll(async () => {
       taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 200, cityTaxMaxNights: 7 },
     });
     await enableDirectChannel(deps, tx, ORG, propertyId, true);
-    const rules = new DrizzlePaymentRuleRepository(tx, ORG);
-    for (const r of await rules.listRules()) await rules.deleteRule(r.id);
-    await rules.saveRule(deposit);
-    await rules.saveRule(balance);
+    await new DrizzlePaymentPlanRepository(tx, ORG).save(plan({ parts: [deposit, balance] }));
   });
   await pricing({
     discounts: {
@@ -588,6 +592,99 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
       await new DrizzlePaymentScheduleRepository(tx, ORG).forgetCard(quiet);
     });
     expect(await runs("2026-12-06T10:00:00Z")).toEqual([]);
+  });
+});
+
+describe("where no card can be charged (PAY-5)", () => {
+  const WORDS = "By transfer to PT50 0002 0123 1234, with your booking number.";
+  const plans = (fn: (repo: DrizzlePaymentPlanRepository) => Promise<void>) =>
+    run((tx) => fn(new DrizzlePaymentPlanRepository(tx, ORG)));
+  const runs = async (iso: string) => {
+    clock.set(iso);
+    mails.length = 0;
+    await collectDuePayments(deps);
+    return mails.map((m) => [m.template, m.params.howToPay, m.params.url]);
+  };
+  let online: typeof deps;
+  beforeEach(async () => {
+    await alone();
+    online = deps;
+    deps = { ...deps, payments: new UnconfiguredPaymentProvider() };
+  });
+  afterEach(async () => {
+    deps = online;
+    await plans(async (r) => {
+      await r.setHowToPay("");
+      await r.setReminders(true);
+    });
+  });
+
+  it("the guest books, and reads the host's own words on how to pay", async () => {
+    await plans((r) => r.setHowToPay(WORDS));
+    const id = await book("2026-05-04", "2026-05-06");
+    expect(await paid(id)).toBe(0);
+    expect(await open(id)).toEqual([
+      ["Deposit", "2026-03-02", 6_240],
+      ["Balance", "2026-04-20", 14_560],
+    ]);
+    expect(mails).toMatchObject([
+      { template: "booking_confirmation", params: { howToPay: WORDS } },
+    ]);
+    expect(JSON.parse(mails[0]!.params.toPay!)).toEqual([
+      { on: "2026-03-02", amount: "€62.40" },
+      { on: "2026-04-20", amount: "€145.60" },
+    ]);
+    const [due, later] = await schedule(id);
+    expect((await run((tx) => paymentPage(deps, tx, ORG, due!.id)))?.howToPay).toBe(WORDS);
+    expect((await run((tx) => guestPortal(deps, tx, ORG, id)))?.howToPay).toBe(WORDS);
+
+    // the confirmation asked for what is due today: nobody writes again a quarter of an hour later
+    expect(await runs("2026-03-02T10:15:00Z")).toEqual([]);
+    expect(await runs("2026-03-05T11:00:00Z")).toEqual([["payment_reminder", WORDS, undefined]]);
+    expect(await runs("2026-03-09T11:00:00Z")).toEqual([]);
+    expect(await runs("2026-04-20T10:00:00Z")).toEqual([["payment_due", WORDS, undefined]]);
+    // the host can ask at any time, and nothing was ever taken from a card
+    expect(await askForPayment(deps, ORG, later!.id, run)).toBe("asked");
+    expect((await schedule(id)).map((p) => [p.asks, p.attempts])).toEqual([
+      [2, 0],
+      [2, 0],
+    ]);
+  });
+
+  it("nobody is written to who could not be told how to pay", async () => {
+    const id = await book("2026-05-11", "2026-05-13");
+    expect(mails[0]?.params.howToPay).toBeUndefined();
+    expect(await runs("2026-03-02T11:00:00Z")).toEqual([]);
+    const [due] = await schedule(id);
+    expect(await askForPayment(deps, ORG, due!.id, run)).toBe("no_way");
+    // what is owed is there all the same, for the host to see
+    expect(due).toMatchObject({ state: "scheduled", amountMinor: 6_240, asks: 0 });
+    // and the letter goes out as soon as there is something to say
+    await plans((r) => r.setHowToPay(WORDS));
+    expect(await runs("2026-03-02T11:15:00Z")).toEqual([["payment_due", WORDS, undefined]]);
+  });
+
+  it("a host who writes to guests themselves is left to it, with and without cards", async () => {
+    await plans(async (r) => {
+      await r.setHowToPay(WORDS);
+      await r.setReminders(false);
+    });
+    const id = await book("2026-05-18", "2026-05-20");
+    expect(await runs("2026-03-06T11:00:00Z")).toEqual([]);
+    const [due] = await schedule(id);
+    expect(await askForPayment(deps, ORG, due!.id, run)).toBe("asked");
+
+    deps = online;
+    clock.set("2026-03-02T10:00:00Z");
+    const card = await book("2026-05-25", "2026-05-27", { token: "tok_later" });
+    clock.set("2026-05-11T10:00:00Z");
+    mails.length = 0;
+    expect(await collectDuePayments(deps)).toMatchObject({ failed: 1, asked: 0 });
+    expect(mails).toEqual([]);
+    expect((await schedule(card)).find((p) => p.state === "scheduled")).toMatchObject({
+      attempts: 1,
+      asks: 0,
+    });
   });
 });
 
@@ -1013,12 +1110,18 @@ describe("a channel's booking that is paid here", () => {
 
   it("has its instalments listed, and nobody writes to the guest about them", async () => {
     await run((tx) =>
-      new DrizzlePaymentRuleRepository(tx, ORG).saveRule(
-        rule({
-          name: "On arrival",
-          trigger: "before_arrival",
-          amount: { kind: "remainder" },
-          channels: ["BookingCom"],
+      new DrizzlePaymentPlanRepository(tx, ORG).save(
+        plan({
+          name: "Booking.com guests",
+          parts: [
+            {
+              id: Id.next(),
+              trigger: "before_arrival",
+              offsetDays: 3,
+              amount: { kind: "remainder" },
+            },
+          ],
+          channels: ["booking_com"],
         }),
       ),
     );
@@ -1035,8 +1138,8 @@ describe("a channel's booking that is paid here", () => {
       );
       await followPayments(deps, tx, ORG, id);
     });
-    expect(await open(id)).toEqual([["On arrival", "2027-03-28", 20_800]]);
-    clock.set("2027-03-28T10:00:00Z");
+    expect(await open(id)).toEqual([["Booking.com guests", "2027-03-25", 20_800]]);
+    clock.set("2027-03-25T10:00:00Z");
     mails.length = 0;
     await collectDuePayments(deps);
     expect(mails).toEqual([]);
@@ -1133,7 +1236,7 @@ describe("a booking the host takes on the phone (spec 08 §8.11)", () => {
     expect(p.priced?.totalMinor).toBe(74_300);
     expect(p.priced?.totalMinor).toBe(site.quote.totalMinor);
     expect(p.priced?.discount).toMatchObject({ kind: "weekly", amountMinor: 7_000 });
-    expect(p.plan.map((i) => [i.name, i.dueOn, i.amountMinor])).toEqual([
+    expect(p.plan.map((i) => [called(i), i.dueOn, i.amountMinor])).toEqual([
       ["Deposit", "2026-03-02", 22_290],
       ["Balance", "2026-03-23", 52_010],
     ]);
@@ -1250,7 +1353,7 @@ describe("a booking the host takes on the phone (spec 08 §8.11)", () => {
       to: "joana@example.com",
       template: "booking_confirmation",
       locale: "fr",
-      params: { name: "Joana", property: "Alfama Loft", brand: "O", nextDate: "2026-03-02" },
+      params: { name: "Joana", property: "Alfama Loft", brand: "O" },
     });
     expect(mails[0]!.params.total!.replace(/\s/g, " ")).toBe("718,00 €");
     const token = new URL(mails[0]!.params.portalUrl!).searchParams.get("token")!;
@@ -1491,7 +1594,7 @@ describe("other dates for a stay sold here (spec 08 §8.4, RES-8)", () => {
     expect(b.freshMinor).toBe(74_000 - 7_400 + 6_000 + 2_800);
     expect([b.asks, b.canTell]).toEqual(["card", true]);
     const plan = followPlan({ ...b.payment, totalMinor: p.after.totalMinor });
-    expect(plan.map((i) => [i.name, i.dueOn, i.amountMinor])).toEqual([
+    expect(plan.map((i) => [called(i), i.dueOn, i.amountMinor])).toEqual([
       ["Balance", "2026-10-19", 63_000],
     ]);
 

@@ -1,4 +1,5 @@
 import type { RateCell } from "../inventory/ari.js";
+import type { DepositTerms } from "../operations/deposit.js";
 import type { PromoProblem } from "./search.js";
 import type { ChargedExtra, ChargedFee, StayDiscount } from "./stay-price.js";
 
@@ -104,10 +105,22 @@ export interface Quote {
   totalMinor: number;
   dueNowMinor: number;
   dueNow: DueNow;
-  /** What the payment rules take after booking, in due order. */
+  /**
+   * What the payment plan asks for today where no card can be charged: the booking is made without
+   * waiting for it, and the host settles it with the guest.
+   */
+  byHandMinor: number;
+  /** What the payment plan takes after booking, in due order. */
   later: Array<{ dueOn: string; amountMinor: number }>;
-  /** What no rule collects: paid at the property. */
+  /** What no payment asks for before: paid at the property. */
   onSiteMinor: number;
+  /**
+   * A card is asked for and kept, where it can be: it pays what comes later on its day, or stands as
+   * the guarantee.
+   */
+  keepCard: boolean;
+  /** The damage deposit asked for before arrival; never part of the price. */
+  deposit: DepositTerms | null;
 }
 
 export interface Hold {

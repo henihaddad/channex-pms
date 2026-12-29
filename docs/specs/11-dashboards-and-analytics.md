@@ -307,8 +307,8 @@ scattered.
   FIN-1 follow under "Waiting on you". Revenue comes from `fact_room_night`, the same
   rows as Reports; every sum is per currency (FIN-3). Composed in `@pms/jobs`
   (`financialOverview`), bucketed in core (`revenueByMonth`, `sumByCurrency`).
-- **FIN-6 Tabs.** Overview, Transactions (every movement, newest first), Payment rules
-  (§10.4b, moved here from the booking site; the old address redirects), Payouts and
+- **FIN-6 Tabs.** Overview, Transactions (every movement, newest first), Payment plans
+  ([10 §10.4c](./10-booking-engine.md#104c-payment-plans); the old addresses redirect), Payouts and
   Expenses. Card processing fees are not recorded yet, so the fees card lists channel
   commission only; a tax report per municipality is not built.
 

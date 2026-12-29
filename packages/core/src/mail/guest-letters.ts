@@ -1,5 +1,5 @@
 import { hexColour } from "./colour.js";
-import { filler, guestLanguage, longDay, plainDay, stayDates } from "./fill.js";
+import { filler, guestLanguage, listParam, longDay, plainDay, stayDates } from "./fill.js";
 import { GUEST_WORDS } from "./guest-words.js";
 import type { Letter, LetterFact, LetterFile, LetterNote } from "./types.js";
 
@@ -25,6 +25,16 @@ export type GuestTemplate = (typeof GUEST_TEMPLATES)[number];
 
 const base64 = (text: string): string =>
   btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join(""));
+
+/** What a guest still pays, day by day: `toPay` of a confirmation. */
+export interface LetterPayment {
+  on: string;
+  amount: string;
+}
+const payments = (raw: string | undefined): LetterPayment[] =>
+  listParam(raw, ({ on, amount }) =>
+    typeof on === "string" && typeof amount === "string" ? { on, amount } : null,
+  );
 
 /** The calendar file of the stay, named after the booking. */
 function calendarFile(p: Params): LetterFile[] {
@@ -59,6 +69,8 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
   const reference: LetterFact[] = p.reference
     ? [{ label: w.label.reference, value: p.reference, ltr: true }]
     : [];
+  // where nobody can pay by card, the host's own words stand in place of the button (spec 10 §10.4c)
+  const howTo = p.howToPay ? { howTo: { title: w.due.ways, words: p.howToPay } } : {};
   const page = p.portalUrl ? { label: w.page.button, url: p.portalUrl } : undefined;
   const noAnswer = (link: boolean): LetterNote =>
     p.replyTo
@@ -112,16 +124,12 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
         ...reference,
         ...(p.total ? [{ label: w.label.total, value: p.total, strong: true }] : []),
         ...(p.paid ? [{ label: w.label.paid, value: p.paid }] : []),
-        ...(p.nextAmount
-          ? [
-              {
-                label: fill(p.cardKept ? w.label.cardOn : w.label.payBy, {
-                  date: plainDay(p.nextDate, language),
-                }),
-                value: p.nextAmount,
-              },
-            ]
-          : []),
+        ...payments(p.toPay).map(({ on, amount }) => ({
+          label: fill(p.cardKept ? w.label.cardOn : w.label.payBy, {
+            date: plainDay(on, language),
+          }),
+          value: amount,
+        })),
         ...(p.onSite ? [{ label: w.label.onSite, value: p.onSite }] : []),
       ];
       return letter({
@@ -142,6 +150,7 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
           },
         ],
         facts: facts.map((f) => ({ ...f, value: f.value.trim() })),
+        ...howTo,
         ...(page ? { button: page } : {}),
         after: [...(page ? [w.page.what] : []), ...(files.length > 0 ? [w.page.calendar] : [])],
         footer: notes(false),
@@ -194,8 +203,8 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
         lead: [say(said.lead)],
         ...(p.note ? { quote: p.note } : {}),
         facts: reference,
-        ...(p.url ? { button: { label: say(w.due.button), url: p.url } } : {}),
-        after: [w.due.how],
+        ...howTo,
+        ...(p.url ? { button: { label: say(w.due.button), url: p.url }, after: [w.due.how] } : {}),
         footer: notes(true),
       });
     }

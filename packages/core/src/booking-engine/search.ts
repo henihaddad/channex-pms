@@ -1,7 +1,8 @@
 import { LocalDate } from "../shared/local-date.js";
 import { checkSellable } from "../operations/staff-booking.js";
 import type { PricingDiscounts } from "../pricing/defaults.js";
-import { planPayments, reducePlan, type PaymentRule } from "./payment-rules.js";
+import { rulesOf, type PaymentPlan } from "./payment-plans.js";
+import { planPayments } from "./payment-rules.js";
 import { priceStay, shareOf, type ChosenExtra, type StayFee } from "./stay-price.js";
 import type {
   GuaranteePolicy,
@@ -134,19 +135,79 @@ export interface QuoteInput {
   /** The property's fees and stay discounts; none unless given. */
   fees?: readonly StayFee[];
   discounts?: PricingDiscounts | null;
-  /** The payment rules that apply to a direct booking; none unless given. */
-  rules?: readonly PaymentRule[];
+  /** The payment plan that covers a direct booking here (`planFor`); without one the guarantee decides. */
+  plan?: QuotedPlan | null;
+  /** Whether a card can be charged at all; a plan stands without, and is paid another way. */
+  canCharge?: boolean;
   /** The property's own day, which a code, a stay's lead time and its first instalment count from. */
   bookedOn: string;
   arrivalDate: string;
   departureDate: string;
 }
 
+/** What a quote needs of a plan. */
+export type QuotedPlan = Pick<PaymentPlan, "name" | "parts" | "keepCard" | "deposit" | "currency">;
+
+/** When a stay is paid, and with what: the part of a quote that a plan or the guarantee decides. */
+export type QuotedPayment = Pick<
+  Quote,
+  "dueNowMinor" | "dueNow" | "byHandMinor" | "later" | "onSiteMinor" | "keepCard" | "deposit"
+>;
+
+/**
+ * What a guest who books today is asked for (spec 10 §10.4c): by the plan that covers the stay or,
+ * where none asks for a payment, by the property's own guarantee; never by both. The checkout and
+ * the example in the plan editor come from here, so what a host sees while writing a plan is what
+ * a guest will read.
+ */
+export function quotePayment(i: {
+  plan: QuotedPlan | null;
+  guarantee: GuaranteePolicy;
+  totalMinor: number;
+  currency: string;
+  arrival: string;
+  /** The day of booking, where the property is. */
+  bookedOn: string;
+  canCharge: boolean;
+}): QuotedPayment {
+  const { totalMinor, currency, guarantee } = i;
+  // amounts in another currency are not this price's
+  const agreed = (i.plan?.currency ?? currency) === currency ? i.plan : null;
+  const plan = agreed && agreed.parts.length > 0 ? agreed : null;
+  const parts = planPayments({ ...i, rules: rulesOf(plan) });
+  const later = parts.filter((p) => p.dueOn > i.bookedOn);
+  const sum = (of: ReadonlyArray<{ amountMinor: number }>) =>
+    of.reduce((n, p) => n + p.amountMinor, 0);
+  const askedMinor = plan
+    ? sum(parts) - sum(later)
+    : guaranteeMinor(guarantee, totalMinor, currency);
+  const byHandMinor = plan && !i.canCharge ? askedMinor : 0;
+  const dueNowMinor = askedMinor - byHandMinor;
+  const keepCard =
+    (plan ? plan.keepCard : guarantee.kind === "card_on_file") &&
+    i.canCharge &&
+    dueNowMinor < totalMinor;
+  return {
+    dueNowMinor,
+    dueNow:
+      dueNowMinor > 0
+        ? dueNowMinor < totalMinor
+          ? "part"
+          : "full"
+        : keepCard && later.length === 0
+          ? "card_on_file"
+          : "pay_at_property",
+    byHandMinor,
+    later: later.map(({ dueOn, amountMinor }) => ({ dueOn, amountMinor })),
+    onSiteMinor: totalMinor - askedMinor - sum(later),
+    keepCard,
+    deposit: agreed?.deposit ?? null,
+  };
+}
+
 /**
  * BE-1: the itemised quote. Fees, discount and taxes are shown before payment, with what is
- * due now and what is taken later. What is due now is the larger of the guarantee and what
- * the payment rules ask on the day of booking: a property that asks for a 30 % deposit and
- * has a rule for half at confirmation takes half, once.
+ * due now, what is taken later and the damage deposit.
  */
 export function quote(input: QuoteInput): Quote {
   const { currency } = input.offer;
@@ -169,21 +230,6 @@ export function quote(input: QuoteInput): Quote {
     extras: input.extras,
     taxes: input.taxes,
   });
-  const plan = planPayments({
-    rules: input.rules ?? [],
-    totalMinor: price.totalMinor,
-    currency,
-    propertyId: input.offer.propertyId,
-    channel: "direct",
-    arrival: input.arrivalDate,
-    bookedOn,
-  });
-  const byRule = plan.filter((i) => i.dueOn <= bookedOn).reduce((n, i) => n + i.amountMinor, 0);
-  const dueNowMinor = Math.max(guaranteeMinor(input.guarantee, price.totalMinor, currency), byRule);
-  const later = reducePlan(plan, dueNowMinor).map(({ dueOn, amountMinor }) => ({
-    dueOn,
-    amountMinor,
-  }));
   const { discount } = price;
   return {
     currency,
@@ -203,17 +249,15 @@ export function quote(input: QuoteInput): Quote {
     vatIncluded: price.vatIncluded,
     cityTaxMinor: price.cityTaxMinor,
     totalMinor: price.totalMinor,
-    dueNowMinor,
-    dueNow:
-      dueNowMinor === 0
-        ? input.guarantee.kind === "card_on_file"
-          ? "card_on_file"
-          : "pay_at_property"
-        : dueNowMinor < price.totalMinor
-          ? "part"
-          : "full",
-    later,
-    onSiteMinor: price.totalMinor - dueNowMinor - later.reduce((n, i) => n + i.amountMinor, 0),
+    ...quotePayment({
+      plan: input.plan ?? null,
+      guarantee: input.guarantee,
+      totalMinor: price.totalMinor,
+      currency,
+      arrival: input.arrivalDate,
+      bookedOn,
+      canCharge: input.canCharge ?? true,
+    }),
   };
 }
 
@@ -226,6 +270,7 @@ export function readQuote(raw: unknown): Quote {
   const totalMinor = q.totalMinor ?? 0;
   const dueNowMinor = q.dueNowMinor ?? 0;
   const discountMinor = q.discountMinor ?? 0;
+  const later = q.later ?? [];
   return {
     currency: q.currency ?? "EUR",
     nights: q.nights ?? 1,
@@ -252,8 +297,11 @@ export function readQuote(raw: unknown): Quote {
     dueNow:
       q.dueNow ??
       (dueNowMinor === 0 ? "pay_at_property" : dueNowMinor < totalMinor ? "part" : "full"),
-    later: q.later ?? [],
+    byHandMinor: q.byHandMinor ?? 0,
+    later,
     onSiteMinor: q.onSiteMinor ?? totalMinor - dueNowMinor,
+    keepCard: q.keepCard ?? (later.length > 0 || q.dueNow === "card_on_file"),
+    deposit: q.deposit ?? null,
   };
 }
 

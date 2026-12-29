@@ -131,8 +131,12 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
     sql`select r.id, r.name, '/inbox/automation/' || r.id as href from automation_rule r where r.id = any(${ids})`,
   message_template: (ids) =>
     sql`select m.id, m.name, '/inbox/templates' as href from message_template m where m.id = any(${ids})`,
+  payment_plan: (ids) =>
+    sql`select l.id, l.name, '/financials/payment-plans/' || l.id as href from payment_plan l where l.id = any(${ids})`,
+  // what is one payment of a plan now was a rule of its own when older entries were written
   payment_rule: (ids) =>
-    sql`select r.id, r.name, '/financials/payment-rules' as href from payment_rule r where r.id = any(${ids})`,
+    sql`select (x->>'id')::uuid as id, l.name, '/financials/payment-plans/' || l.id as href
+      from payment_plan l, jsonb_array_elements(l.parts) x where (x->>'id')::uuid = any(${ids})`,
   grant: (ids) =>
     sql`select g.id, u.name, '/settings/members' as href
       from "grant" g join "user" u on u.id = g.subject_id where g.id = any(${ids})`,
@@ -170,6 +174,7 @@ const NEW: Record<string, (said: Said, id: string) => string | null> = {
   organization: () => null,
   automation_rule: (said) => said.name,
   message_template: (said) => said.name,
+  payment_plan: (said) => said.name,
   payment_rule: (said) => said.name,
   api_key: (said) => said.name,
   crew: (said, id) => said.name ?? id,

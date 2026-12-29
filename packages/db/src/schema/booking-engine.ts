@@ -2,7 +2,9 @@ import { sql } from "drizzle-orm";
 import type {
   BookedExtra,
   CancellationPolicy,
+  DepositTerms,
   PaymentRule,
+  PlanPart,
   StayDiscount,
   StayFee,
   StayTerms,
@@ -177,7 +179,7 @@ export const bookingTerms = pgTable("booking_terms", {
   extras: jsonb("extras").notNull().default([]).$type<BookedExtra[]>(),
   taxes: jsonb("taxes").notNull().$type<TaxRules>(),
   discount: jsonb("discount").$type<StayDiscount>(),
-  /** The payment rules the guest was shown the day they booked. */
+  /** The payments of the plan that covered the booking the day it was made (`rulesOf`). */
   rules: jsonb("rules").notNull().default([]).$type<PaymentRule[]>(),
   /** What cancelling costs, as the guest accepted it (spec 10 §10.6). */
   cancellation: jsonb("cancellation").$type<CancellationPolicy>(),
@@ -188,33 +190,38 @@ export const bookingTerms = pgTable("booking_terms", {
 });
 
 /**
- * Payment rules (spec 10 §10.4): named instalments an organisation collects, scoped to
- * properties and channels. `remainder` closes a plan; ordering is by `position`.
+ * How guests pay, for the listings and channels it names (spec 10 §10.4c): the payments that make
+ * up the price, and the damage deposit. Exactly one plan covers a booking (`planFor`).
  */
-export const paymentRule = pgTable(
-  "payment_rule",
+export const paymentPlan = pgTable(
+  "payment_plan",
   {
     id: uuid("id").primaryKey(),
     orgId: uuid("org_id")
       .notNull()
       .references(() => organization.id),
     name: text("name").notNull(),
-    trigger: text("trigger").notNull().default("confirmation"), // confirmation|before_arrival|after_arrival
-    offsetDays: integer("offset_days").notNull().default(0),
-    amountKind: text("amount_kind").notNull().default("remainder"), // percent|fixed|remainder
-    /** Basis points for `percent`, minor units for `fixed`, unused for `remainder`. */
-    amountValue: integer("amount_value").notNull().default(0),
+    /** In the order they take their share of the price. */
+    parts: jsonb("parts").notNull().default([]).$type<PlanPart[]>(),
+    /** Whoever books online leaves a card for what comes later. */
+    keepCard: boolean("keep_card").notNull().default(true),
+    deposit: jsonb("deposit").$type<DepositTerms>(),
+    /** What its fixed amounts are in; null when it has only shares. */
+    currency: text("currency"),
+    /** Empty for every listing. */
     propertyIds: jsonb("property_ids").notNull().default([]).$type<string[]>(),
+    /** Empty for every channel whose guests pay the host. */
     channels: jsonb("channels").notNull().default([]).$type<string[]>(),
     enabled: boolean("enabled").notNull().default(true),
     position: integer("position").notNull().default(0),
     createdAt: ts("created_at").notNull().default(now()),
+    updatedAt: ts("updated_at").notNull().default(now()),
   },
-  (t) => [index("payment_rule_org_idx").on(t.orgId, t.position)],
+  (t) => [index("payment_plan_org_idx").on(t.orgId, t.position)],
 );
 
 /**
- * One amount a booking is asked for: an instalment the rules worked out, or a payment a person
+ * One amount a booking is asked for: an instalment of its payment plan, or a payment a person
  * asked for. Without a card to charge, the guest pays it on a page of its own; the link's
  * token is stored as a hash to look it up and sealed to show it again.
  */

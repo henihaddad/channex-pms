@@ -12,6 +12,8 @@ import {
   LocalDate,
   moneyIn,
   parsePolicy,
+  planFor,
+  rulesOf,
   soldHere,
   NO_BOOKING_RULES,
   openDirect,
@@ -35,7 +37,7 @@ import {
   type OtherStay,
   type PaymentIntent,
   type PaymentProvider,
-  type PaymentRule,
+  type QuotedPlan,
   type PricingDefaults,
   type PromoCode,
   type PromoProblem,
@@ -61,7 +63,7 @@ import {
   DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePaymentRuleRepository,
+  DrizzlePaymentPlanRepository,
   DrizzlePaymentScheduleRepository,
   DrizzlePricingDefaultsRepository,
   DrizzleReservationRepository,
@@ -85,7 +87,6 @@ import { guestAccess, isOff, planAccess, type GuestAccess } from "./access.js";
 import { freeForGuest, offerNow, recomputeAvailability, recomputeNights } from "./availability.js";
 import {
   bookedExtras,
-  directRules,
   followMoney,
   followPayments,
   stayCost,
@@ -93,7 +94,8 @@ import {
 } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import { eachOrg } from "./each-org.js";
-import { askConfirmation, confirmationMail, guestPageLink } from "./guest-mail.js";
+import { askConfirmation, confirmationMail, countAsAsked, guestPageLink } from "./guest-mail.js";
+import { takesPayments, wordsInstead } from "./asking.js";
 import { askRefund } from "./refunds.js";
 
 export interface EngineDeps {
@@ -158,16 +160,21 @@ export async function enableDirectChannel(
 
 // ---- search (BE-1, BE-2, BE-4) ------------------------------------------------------------------------
 
-/**
- * What turns an offer into the whole price a guest pays (BE-1): the property's fees, discounts
- * and taxes, its guarantee, the payment rules, and the day it is there today.
- */
-export interface PriceSheet {
+/** What a stay costs at a property today, and how its guest pays (BE-1). */
+export interface PlacePrices {
   pricing: Pick<PricingDefaults, "fees" | "discounts">;
   taxes: TaxRules;
   guarantee: EngineSettings["guarantee"];
-  rules: PaymentRule[];
+  /** The payment plan of whoever books here directly; without one the guarantee decides. */
+  plan: QuotedPlan | null;
+  /** The day it is there today. */
   bookedOn: string;
+}
+
+/** What turns an offer into the whole price a guest pays on the website. */
+export interface PriceSheet extends PlacePrices {
+  /** Cards can be charged here; without that the guest settles what is due with the host. */
+  canCharge: boolean;
 }
 
 export interface PropertySearch {
@@ -201,13 +208,13 @@ const otherDates = (
     quote: quoteOffer(sheet, s.offer, { ...q, ...s }),
   }));
 
-/** The price sheet of one property, for every direct price it gives. */
-export async function priceSheet(
+/** The prices of one property as they are today, for every stay that is sold here. */
+export async function placePrices(
   deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
   propertyId: string,
-): Promise<PriceSheet> {
+): Promise<PlacePrices> {
   const settings = await repoFor(deps, tx, orgId).settings(propertyId);
   const [p] = await rawRows<{ timezone: string }>(
     tx,
@@ -217,8 +224,23 @@ export async function priceSheet(
     pricing: await new DrizzlePricingDefaultsRepository(tx).get(propertyId),
     taxes: settings.taxes,
     guarantee: settings.guarantee,
-    rules: directRules(await new DrizzlePaymentRuleRepository(tx, orgId).listRules(), propertyId),
+    plan: await new DrizzlePaymentPlanRepository(tx, orgId).direct(propertyId),
     bookedOn: deps.clock.today(p?.timezone ?? "UTC").toString(),
+  };
+}
+
+type SaleDeps = Pick<EngineDeps, "crypto" | "clock" | "payments">;
+
+/** The price sheet of one property, for every price its booking page gives. */
+export async function priceSheet(
+  deps: SaleDeps,
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+): Promise<PriceSheet> {
+  return {
+    ...(await placePrices(deps, tx, orgId, propertyId)),
+    canCharge: takesPayments(deps.payments),
   };
 }
 
@@ -240,7 +262,8 @@ export function quoteOffer(
     guarantee: sheet.guarantee,
     fees: sheet.pricing.fees,
     discounts: sheet.pricing.discounts,
-    rules: sheet.rules,
+    plan: sheet.plan,
+    canCharge: sheet.canCharge,
     bookedOn: sheet.bookedOn,
     arrivalDate: q.arrivalDate,
     departureDate: q.departureDate,
@@ -267,7 +290,7 @@ export async function bookingDays(
 
 /** Local search over our own ARI: no provider round trip, every restriction honoured. */
 export async function searchProperty(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: SaleDeps,
   tx: Tx,
   orgId: string,
   propertyId: string,
@@ -326,7 +349,7 @@ const closest = (stays: OtherDates[], q: SearchQuery): OtherDates | undefined =>
 
 /** Portfolio-first storefront (spec 10 §10.3): every enabled property with its best price for the dates. */
 export async function searchPortfolio(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: SaleDeps,
   tx: Tx,
   orgId: string,
   q: SearchQuery | null,
@@ -334,14 +357,19 @@ export async function searchPortfolio(
 ): Promise<StorefrontResult[]> {
   const repo = repoFor(deps, tx, orgId);
   const properties = await repo.storefront(filter);
-  const rules = q ? await new DrizzlePaymentRuleRepository(tx, orgId).listRules() : [];
   if (!q)
     return properties.map((property) => ({ property, from: null, quote: null, instead: null }));
+  const plans = await new DrizzlePaymentPlanRepository(tx, orgId).list();
   const sheetOf = (property: StorefrontProperty): PriceSheet => ({
     pricing: property.pricing,
     taxes: property.settings.taxes,
     guarantee: property.settings.guarantee,
-    rules: directRules(rules, property.id),
+    plan: planFor(plans, {
+      propertyId: property.id,
+      channel: "direct",
+      currency: property.currency,
+    }),
+    canCharge: takesPayments(deps.payments),
     bookedOn: deps.clock.today(property.timezone).toString(),
   });
   /** The rooms of these places, asked for once and not once for each. */
@@ -402,7 +430,7 @@ export interface HoldResult {
 }
 
 async function priceHold(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: SaleDeps,
   tx: Tx,
   orgId: string,
   input: HoldInput,
@@ -448,7 +476,7 @@ async function priceHold(
       extras: bookedExtras(extras),
       taxes: sheet.taxes,
       discount: quote.discount,
-      rules: sheet.rules,
+      rules: rulesOf(sheet.plan),
       cancellation: await cancellationPolicy(tx, input.propertyId),
       askGuest: true,
     },
@@ -457,7 +485,7 @@ async function priceHold(
 
 /** BE-5: a hold takes the rooms out of availability (OTAs included) for 15 minutes. */
 export async function createHold(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: SaleDeps,
   tx: Tx,
   orgId: string,
   input: HoldInput,
@@ -822,15 +850,17 @@ export async function confirmBooking(
   // them; then the mail: a mail server that is down must not undo a booking the guest has paid for
   const owned = { ...hold, expiresAt: until };
   const made = await run(async (tx) => finalize(deps, tx, orgId, owned, intent, nowIso));
-  await sendQuietly(deps, made.mail);
+  const { mail } = made;
+  if (mail && (await sendQuietly(deps, mail)) && made.result.state === "confirmed") {
+    const { bookingId } = made.result;
+    await run((tx) => countAsAsked(deps, tx, orgId, bookingId, mail));
+  }
   return made.result;
 }
 
 /** Whether this booking asks the guest to leave a card for what comes later (PAY-8). */
 export const keepsCard = (payments: PaymentProvider, quote: Quote): boolean =>
-  payments.keepsCards === true &&
-  payments.keepCard !== undefined &&
-  (quote.later.length > 0 || quote.dueNow === "card_on_file");
+  payments.keepsCards === true && payments.keepCard !== undefined && quote.keepCard;
 
 type Mail = Parameters<Mailer["send"]>[0];
 
@@ -1160,6 +1190,8 @@ export interface GuestPortal {
   toPay: Array<{ id: string; note: string | null; dueOn: string; amountMinor: number }>;
   /** A card the guest left is charged on those days. */
   cardKept: boolean;
+  /** How to pay, in the host's own words, where no card can be charged. */
+  howToPay: string | null;
   access: GuestAccess;
   preCheckin: {
     arrivalTime: string | null;
@@ -1188,7 +1220,7 @@ export interface GuestPortal {
 }
 
 export async function guestPortal(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: { crypto: Crypto; clock: Clock; payments: PaymentProvider },
   tx: Tx,
   orgId: string,
   bookingId: string,
@@ -1283,6 +1315,7 @@ export async function guestPortal(
       .filter((p) => p.state === "scheduled")
       .map((p) => ({ id: p.id, note: p.note, dueOn: p.dueOn, amountMinor: p.amountMinor })),
     cardKept: (await schedule.savedCard(bookingId)) !== null,
+    howToPay: await wordsInstead(deps, tx, orgId),
     access,
     preCheckin: {
       arrivalTime: pre?.arrivalTime ?? null,

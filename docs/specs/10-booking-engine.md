@@ -85,7 +85,7 @@ quoted one figure and charged another.
   comes off the nights, which are stored with it already off.
 - **Taxes.** VAT on nights, fees and extras, on top or already inside the prices; city tax per adult
   and night, up to a number of nights, which a booking can be exempt from.
-- **BE-14 Sold on its own terms.** A booking keeps the fees, taxes, discount, payment rules and
+- **BE-14 Sold on its own terms.** A booking keeps the fees, taxes, discount, payment plan and
   cancellation policy it was sold with (`booking_terms`), so a price change next month never reprices
   a stay that is sold, and a stricter policy never reaches a guest who accepted a milder one. Its
   charges are lines on its folio from the first day and follow the stay (BILL-1,
@@ -184,11 +184,12 @@ Through the `PaymentProvider` port. The hosted service takes guest payments thro
 (ADR-0014): the guest pays on Whop's hosted checkout and comes back to the confirmation, so no
 card data reaches us. **Stripe** remains supported for self-hosted installs, and Channex's
 payment application / Stripe tokenisation app is supported for properties already using it.
-With no processor configured in production, a payment is declined with "online payment is not
-available" (pay-at-property rates still book); the demo's fake provider never runs in production.
+With no processor configured in production no card is asked for: the stay is booked, and the guest
+reads how to pay in the host's own words (PAY-5). The demo's fake provider never runs in production.
 
 - Policy-driven guarantee: card-on-file, deposit (fixed or %), full prepayment, or
-  pay-at-property. The settings form takes amounts in the property currency and
+  pay-at-property, for a listing that no payment plan covers (§10.4c); where one does, the settings of
+  the booking site say it in words and link to it. The settings form takes amounts in the property currency and
   percentages in % (deposit, extras, amount promo codes); the action converts
   them exactly to minor units and basis points, and a value that does not read is refused
   with the field named, before anything is saved. Fees, discounts and taxes are set on their own
@@ -205,17 +206,10 @@ available" (pay-at-property rates still book); the demo's fake provider never ru
   with its free-until date — beside a summary of the stay and the itemised quote with
   what is due now. The accept box is required; the pay button says the amount.
 
-## 10.4b Payment rules
+## 10.4b Money that follows the booking
 
-An organisation collects a direct booking in named instalments (`payment_rule`): a share of the
-stay, a fixed amount, or everything still owed, due at booking confirmation or a number of days
-before or after arrival, scoped to properties and channels and applied in `position` order. A
-rule never overshoots the stay: each takes at most what is unallocated, and a `remainder` rule
-closes the plan exactly. A moment already past is due on the day of booking, never in the past.
-
-`planPayments()` in `packages/core/src/booking-engine/payment-rules.ts` is the pure function,
-covered by property tests. The guest sees the whole plan before booking: what is taken today, what
-on which day, what at the property.
+What a guest who has booked still pays, and how it is taken. When and how much is the business of the
+payment plan (§10.4c).
 
 - **PAY-6 The plan follows the booking.** The amounts still to come (`payment_schedule`) are worked
   out again whenever the stay or its money changes: new dates, an extra, a charge written by hand,
@@ -240,17 +234,64 @@ on which day, what at the property.
   came another way is given back by hand and written down. The host says whether the stay costs that
   much less from now on (goodwill) or the guest pays it another way.
 
-The `payments.collect` job runs every quarter of an hour. It finishes payments guests completed
-without coming back, charges kept cards, and mails links, twice at most, three days apart and
-between nine and eight in the evening where the stay is; after that the amount waits for the host
-as overdue. A channel's guest is never written to by it. Without a payment processor nobody is
-asked for money online.
+## 10.4c Payment plans
 
-The console page is Financials → Payment rules (the design canvas puts it with money;
-`/booking-engine/payments` redirects there): what the rules collected and refunded in 30 days,
-failed charges and deposits held, the rules in the order they run with an editor under each row,
-and the rules worked on a 1 000.00 stay and on the same stay grown to 1 500.00, instalment by
-instalment.
+**Personas:** the owner-operator and `finance` write a plan; the guest reads it as days and amounts.
+
+Splitting a payment is common among the products we read. What their users complain about is the rest
+of the story: the stay changes, and the payments that were planned for it do not. So one plan says
+what a guest pays and when, with an example stay beside it that runs through the very code that asks
+for the money, and what is still to come is worked out again whenever the stay changes (PAY-6).
+
+- **PAY-1 One plan per booking, never two.** A plan has one to six payments (a share, a fixed amount
+  or the rest), each due when they book, some days before arrival, on the day they arrive or some
+  days after it. A plan written for a listing goes before one for all of them, one that names a
+  channel before one that does not, then the order they stand in (`planFor`). A plan with fixed
+  amounts applies only to stays in its currency. A plan that others always come before says so on its
+  row. Where no plan covers a stay on the booking site, the guarantee of the listing does (§10.4).
+- **PAY-2 An agreement, not a rule.** `planPayments` turns the plan into the days and amounts of this
+  stay when it is booked: what is already past is due on the day of booking, no payment takes more
+  than is left, and what they leave open is paid on arrival. The booking keeps those terms (BE-14), so
+  a plan that changes later changes nothing for guests who have booked. A payment due on the day they
+  arrive is paid at the door: it is never charged or asked for by itself.
+- **PAY-3 A card is kept only with a yes.** Where the plan has later payments and the processor can
+  keep a card, the sentence above the pay button names each later day and amount, and that sentence is
+  what the guest agrees to (`paymentSentences`). A plan that keeps the card without later payments
+  keeps it as a guarantee, and says so.
+- **PAY-4 Channels.** Bookings from Booking.com, Vrbo, Expedia and the others follow a plan where the
+  guest pays the host (Channex `payment_collect = property`): the days and amounts stand on the
+  reservation and under Financials, and nobody writes to the guest by itself. Where the channel
+  collects, or does not say, nobody is asked for money they may have paid already. **Airbnb guests are
+  never asked for money**: no plan can be made for Airbnb.
+- **PAY-5 It works without a card processor.** The plan says who owes what and when, and the host's own
+  words on how to pay (bank details, say) stand where the card field would be: at the checkout, on the
+  confirmation, on the guest's page, on the page a payment link opens and in the letters about a
+  payment. A confirmation with those words counts as the first time a guest is asked for what is due
+  that day. Without such words nobody is written to, and the plans page says so. Where cards are taken
+  they stand under the card form, as other ways to pay. Changing them asks for the password, because
+  whoever changes them says where guests send their money; saving a plan moves nothing and does not.
+
+The page (Financials › Payment plans; `/financials/payment-rules` and `/booking-engine/payments`
+redirect there) shows what was paid online, is late, is held and went back in 30 days, the plans in the
+order they apply with a switch each, whether guests are written to by themselves, the words on how to
+pay, and what happens by itself. Ready-made plans start the first one. The editor has three boxes (what
+and when, for which bookings, the name) and an example stay: the days as a timeline, and the sentences
+the guest will read, both from the code that runs.
+
+`packages/core/src/booking-engine/payment-plans.ts` and `payment-rules.ts` hold the rules, covered by
+property tests: what is due adds up to the price, whatever the stay, the plan and the day of booking.
+
+## 10.4d Collecting
+
+**Personas:** the guest pays; `finance` and the front office only see what needs a person.
+
+The `payments.collect` job runs every quarter of an hour. It finishes payments guests completed
+without coming back, charges kept cards on their day (PAY-8), and writes to whoever booked here with a
+link to pay or, where no card can be charged, with the host's words (PAY-5): twice at most, three days
+apart and between nine and eight in the evening where the stay is. After that the amount waits for the
+host as late. A channel's guest is never written to by it. "Write to guests by itself" switches the
+messages off for the account, the one after a refused card included; cards are charged all the same,
+and the host can still ask with a button or copy the link.
 
 ## 10.5 Direct-only commercial tools
 

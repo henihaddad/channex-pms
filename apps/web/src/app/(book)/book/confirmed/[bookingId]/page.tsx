@@ -8,6 +8,7 @@ import { container } from "@/server/container";
 import { orgBrand, orgForBooking } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
 import { clock, colon, day, exactMoney } from "@/lib/format";
+import { HowToPay } from "@/components/how-to-pay";
 import { Photo, SiteMain } from "@/components/site";
 import { AnchorButton } from "@/components/ui";
 import { BookFooter, BookHeader } from "../../chrome";
@@ -189,6 +190,7 @@ async function Stay({
       {p.cardKept && p.toPay.length > 0 ? (
         <p className="-mt-3 text-[13px] text-muted">{tg("cardKept")}</p>
       ) : null}
+      {p.howToPay && p.toPay.length > 0 ? <HowToPay words={p.howToPay} /> : null}
       <div className="flex flex-wrap gap-2">
         <AnchorButton
           href="/guest"

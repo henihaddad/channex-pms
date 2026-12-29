@@ -42,7 +42,7 @@ import {
 import type { JobControl } from "./worker/ari-push.js";
 import { runSystemJob, type WorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 import { moneyQueue } from "./financials.js";
-import { financialOverview, paymentRuleStats } from "./financial-overview.js";
+import { financialOverview, guestPaymentStats } from "./financial-overview.js";
 import { textPdf } from "./statement-pdf.js";
 
 /**
@@ -699,30 +699,48 @@ describe("the financials overview", () => {
       expect(t.amountMinor).toBeLessThanOrEqual(0);
   });
 
-  it("counts what the rules collected, what failed and what is retrying", async () => {
+  it("counts what guests paid online, what is late, what is held and what went back", async () => {
+    const stats = () => asSystem(handle.db, ORG, (tx) => guestPaymentStats({ clock }, tx, ORG));
+    const now = clock.now().toString();
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking limit 1`),
+      rawRows<{ id: string; folio: string }>(
+        tx,
+        sql`select b.id, f.id as folio from booking b join folio f on f.booking_id = b.id
+            where b.currency = 'EUR' and b.status <> 'cancelled' limit 1`,
+      ),
     );
-    const add = (state: string, attempts: number, amount: number) =>
+    const pays = (amount: number, state: string, ref: string | null) =>
       asSystem(handle.db, ORG, (tx) =>
         rawRows(
           tx,
-          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, due_on, amount_minor, currency, state, attempts, settled_at)
-              values (${Id.next()}, ${ORG}, ${b!.id}, null, ${`Deposit ${state}`}, ${clock.today("UTC").toString()}, ${amount}, 'EUR', ${state}, ${attempts},
-                      ${state === "paid" ? clock.now().toString() : null})`,
+          sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, provider_ref, received_at)
+              values (${Id.next()}, ${ORG}, ${b!.folio}, 'card', ${amount}, ${state}, ${ref}, ${now})`,
         ),
       );
-    const before = await asSystem(handle.db, ORG, (tx) => paymentRuleStats({ clock }, tx));
-    await add("paid", 1, 3000);
-    await add("failed", 1, 700);
-    await add("scheduled", 2, 800);
-    const after = await asSystem(handle.db, ORG, (tx) => paymentRuleStats({ clock }, tx));
-    expect(after.collectedCount).toBe(before.collectedCount + 1);
     const eur = (xs: Array<{ currency: string; minor: number }>) =>
       xs.find((x) => x.currency === "EUR")?.minor ?? 0;
-    expect(eur(after.collected30d)).toBe(eur(before.collected30d) + 3000);
-    expect(after.failed).toBe(before.failed + 1);
-    expect(after.retrying).toBe(before.retrying + 1);
+    const before = await stats();
+    await pays(3000, "captured", "pi_1");
+    // cash at the desk did not come in online
+    await pays(500, "captured", null);
+    await pays(-1000, "refunded", null);
+    await pays(700, "held", "pi_2");
+    const paid = await stats();
+    expect(eur(paid.online)).toBe(eur(before.online) + 3000);
+    expect(paid.onlineCount).toBe(before.onlineCount + 1);
+    expect(eur(paid.refunds)).toBe(eur(before.refunds) + 1000);
+    expect(eur(paid.held)).toBe(eur(before.held) + 700);
+    // an amount whose day has gone by, of a stay that owes nothing else
+    await asSystem(handle.db, ORG, (tx) =>
+      rawRows(
+        tx,
+        sql`insert into payment_schedule (id, org_id, booking_id, name, due_on, amount_minor, currency)
+            values (${Id.next()}, ${ORG}, ${b!.id}, 'Balance', (${now}::timestamptz - interval '2 days')::date, 800, 'EUR')`,
+      ),
+    );
+    const late = await stats();
+    expect(eur(late.late)).toBe(eur(paid.late) + 800);
+    expect(late.lateCount).toBe(paid.lateCount + 1);
   });
 });
 

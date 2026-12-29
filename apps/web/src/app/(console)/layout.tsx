@@ -89,7 +89,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("inbox"),
     getTranslations("operations"),
     getTranslations("owners"),
-    getTranslations("payments"),
+    getTranslations("paymentPlans"),
     getTranslations("channels"),
     getTranslations("properties"),
     getTranslations("financials"),
@@ -182,7 +182,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       firstTab: t("tabs.overview"),
       tabs: [
         { href: "/financials/transactions", label: tfin("transactions") },
-        { href: "/financials/payment-rules", label: tpay("title") },
+        { href: "/financials/payment-plans", label: tpay("title") },
         { href: "/owners/payouts", label: to2("payouts") },
         { href: "/owners/expenses", label: to2("expenses") },
       ],

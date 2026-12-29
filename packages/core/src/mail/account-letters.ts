@@ -1,6 +1,6 @@
 import { ACCOUNT_WORDS } from "./account-words.js";
 import { NOTICE_WORDS } from "../notify/words.js";
-import { accountLanguage, filler, monthName, plainDay } from "./fill.js";
+import { accountLanguage, filler, listParam, monthName, plainDay } from "./fill.js";
 import type { Letter, LetterFile, LetterItem } from "./types.js";
 
 /** The letters of the product itself: signing in, invitations, statements, news, reports, billing. */
@@ -43,21 +43,12 @@ function reportFile(p: Params): LetterFile[] {
 }
 
 /** What is new, as the sender put it into one parameter (spec 09 §9.11). */
-function newsItems(raw: string | undefined): LetterItem[] {
-  try {
-    const list: unknown = JSON.parse(raw ?? "[]");
-    return Array.isArray(list)
-      ? list.flatMap((x: unknown) => {
-          const { title, text, url } = (x ?? {}) as Partial<Record<keyof LetterItem, unknown>>;
-          return typeof title === "string" && typeof url === "string"
-            ? [{ title, url, text: typeof text === "string" ? text : "" }]
-            : [];
-        })
-      : [];
-  } catch {
-    return [];
-  }
-}
+const newsItems = (raw: string | undefined): LetterItem[] =>
+  listParam(raw, ({ title, text, url }) =>
+    typeof title === "string" && typeof url === "string"
+      ? { title, url, text: typeof text === "string" ? text : "" }
+      : null,
+  );
 
 export function accountLetter(
   template: AccountTemplate,

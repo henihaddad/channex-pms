@@ -30,8 +30,10 @@ const PARAMS: Record<string, Record<string, string>> = {
   booking_confirmation: {
     ...booking,
     paid: "€289.80",
-    nextAmount: "€676.80",
-    nextDate: "2027-04-05",
+    toPay: JSON.stringify([
+      { on: "2027-03-05", amount: "€300.00" },
+      { on: "2027-04-05", amount: "€376.80" },
+    ]),
     onSite: "€20.00",
     ics: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
   },
@@ -241,7 +243,8 @@ describe("writeMail", () => {
     expect(m.text).toContain("Booking number: OTA-7K2M9Q");
     expect(m.text).toContain("Total, taxes and fees included: €966.60");
     expect(m.text).toContain("Already paid: €289.80");
-    expect(m.text).toContain("To pay by 5 April 2027: €676.80");
+    expect(m.text).toContain("To pay by 5 March 2027: €300.00");
+    expect(m.text).toContain("To pay by 5 April 2027: €376.80");
     expect(m.text).toContain("To pay at the place: €20.00");
     expect(m.text).toContain("https://app.example.com/guest?token=abc");
     expect(m.files).toEqual([
@@ -313,7 +316,7 @@ describe("writeMail", () => {
     );
     expect(m.subject).toBe("Ihre neuen Reisedaten: Alfama Loft, 12.–21. April");
     expect(m.text).toContain("Diese E-Mail ersetzt die vorherige.");
-    expect(m.text).toContain("Abbuchung von Ihrer Karte am 5. April 2027: €676.80");
+    expect(m.text).toContain("Abbuchung von Ihrer Karte am 5. April 2027: €376.80");
   });
 
   it("the host's own colour, name and address for answers", () => {
@@ -367,6 +370,32 @@ describe("writeMail", () => {
     expect(m.html).toContain("À demain &lt;3");
     expect(m.html).toContain("Bonjour,<br>le plan");
     expect(m.html).toContain("https://app.example.com/guest?token=abc#messages");
+  });
+
+  it("where no card can be charged, the host's own words say how to pay", () => {
+    const { url: _url, ...rest } = PARAMS.payment_due!;
+    const howToPay = "By transfer to PT50 0002 0123 <b>.\nPayPal: https://paypal.me/saudade";
+    const due = writeMail(
+      { template: "payment_due", locale: "en", params: { ...rest, howToPay } },
+      house,
+    );
+    expect(due.text).toContain(
+      "How to pay:\nBy transfer to PT50 0002 0123 <b>.\nPayPal: https://paypal.me/saudade",
+    );
+    expect(due.html).toContain("PT50 0002 0123 &lt;b&gt;.<br>PayPal: ");
+    expect(due.html).toContain('<a href="https://paypal.me/saudade"');
+    // no button that leads nowhere, and no word about a card
+    expect(due.text).not.toMatch(/by card|Pay €/);
+    const confirmed = writeMail(
+      {
+        template: "booking_confirmation",
+        locale: "fr",
+        params: { ...PARAMS.booking_confirmation!, howToPay },
+      },
+      house,
+    );
+    expect(confirmed.text).toContain("Comment payer");
+    expect(confirmed.text).toContain("PayPal: https://paypal.me/saudade");
   });
 
   it("a report travels as a file with a readable name", () => {

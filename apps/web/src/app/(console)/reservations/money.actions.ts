@@ -10,6 +10,7 @@ import {
   chargeKeptCard,
   giveBack,
   settleHeld,
+  type AskOutcome,
 } from "@pms/jobs";
 import { parsePrice } from "@/components/calendar-price";
 import { engineDeps } from "@/server/booking-engine";
@@ -40,7 +41,7 @@ export type MoneyDone =
   | {
       ok: true;
       url?: string;
-      asked?: "asked" | "no_email" | "not_sent";
+      asked?: Exclude<AskOutcome, "closed">;
       password?: never;
     }
   | { ok: false; error: string; password?: true };

@@ -344,10 +344,10 @@ export default async function FinancialsPage() {
               String(i.attempts),
               <Link
                 key={i.id}
-                href="/financials/payment-rules"
+                href={`/reservations/${i.bookingId}`}
                 className="text-accent hover:underline"
               >
-                {t("rules")}
+                {t("open")}
               </Link>,
             ])}
           />

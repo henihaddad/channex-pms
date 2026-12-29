@@ -1,5 +1,5 @@
 export { writeMail, letterFor, MAIL_TEMPLATES, type MailRequest, type MailHouse } from "./write.js";
-export { GUEST_TEMPLATES, type GuestTemplate } from "./guest-letters.js";
+export { GUEST_TEMPLATES, type GuestTemplate, type LetterPayment } from "./guest-letters.js";
 export { exampleLetter, type ExamplePlace } from "./example.js";
 export { accountLanguage, guestLanguage } from "./fill.js";
 export { DEFAULT_COLOUR, webAddress } from "./html.js";

@@ -40,7 +40,7 @@ export const PAGE_NEEDS = {
   "/sync-health": "ari:read",
   "/financials": "statement:read",
   "/financials/transactions": "statement:read",
-  "/financials/payment-rules": "folio:read",
+  "/financials/payment-plans": "folio:read",
   "/owners/payouts": "payout:read",
   "/owners/expenses": "expense:read",
   "/owners": "owner:read",

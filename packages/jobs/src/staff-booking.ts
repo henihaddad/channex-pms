@@ -1,5 +1,4 @@
 import {
-  channelKey,
   checkSellable,
   CITY_TAX,
   DateRange,
@@ -8,6 +7,7 @@ import {
   Id,
   nightsForTotal,
   priceStay,
+  rulesOf,
   spreadTotal,
   stayCharges,
   type ChargedFee,
@@ -32,7 +32,7 @@ import {
   applyDirectRevision,
   applyDiscount,
   cancellationPolicy,
-  priceSheet,
+  placePrices,
 } from "./booking-engine.js";
 import { followPayments, writeCharges } from "./booking-money.js";
 import { askConfirmation } from "./guest-mail.js";
@@ -41,7 +41,7 @@ import { askConfirmation } from "./guest-mail.js";
  * A booking the host takes themselves, on the phone or at the desk (spec 08 §8.11). It costs
  * what the website would have asked for the same stay, fees, discounts and taxes included,
  * unless the host agrees another figure or leaves a fee off; and its payments follow the same
- * rules. The form shows this price before saving, and the save works it out again.
+ * plan. The form shows this price before saving, and the save works it out again.
  */
 export interface StaffStay {
   propertyId: string;
@@ -120,7 +120,8 @@ export async function priceStaffStay(
         from property p where p.id = ${stay.propertyId}`,
   );
   const currency = place?.currency ?? "EUR";
-  const sheet = await priceSheet(deps, tx, orgId, stay.propertyId);
+  const sheet = await placePrices(deps, tx, orgId, stay.propertyId);
+  const rules = rulesOf(sheet.plan);
   const dates = nightsOf(stay.arrivalDate, stay.departureDate);
   const nights = dates.length;
   const first = cells.find((c) => c.date === stay.arrivalDate)?.values;
@@ -209,16 +210,14 @@ export async function priceStaffStay(
       extras: [],
       taxes: sheet.taxes,
       discount: priced?.discount ?? null,
-      rules: sheet.rules,
+      rules,
       cancellation: await cancellationPolicy(tx, stay.propertyId),
     },
     plan: priced
       ? followPlan({
-          rules: sheet.rules.map((r) => ({ ...r, channels: r.channels.map(channelKey) })),
+          rules,
           totalMinor: priced.totalMinor,
           currency,
-          propertyId: stay.propertyId,
-          channel: "direct",
           arrival: stay.arrivalDate,
           bookedOn: sheet.bookedOn,
           today: sheet.bookedOn,

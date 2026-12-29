@@ -53,6 +53,10 @@ function typed(body: string, link: string): string {
     .replace(/\n/g, "<br>");
 }
 
+/** What somebody wrote, in a box of its own and in the direction it is written in. */
+const spoken = (body: string, link: string): string =>
+  `<div class="quote" style="margin:4px 0 16px;padding:14px 16px;border-radius:12px;background:${GROUND};font-size:16px;line-height:1.6;color:${INK}" dir="auto">${typed(body, link)}</div>`;
+
 const paragraph = (html: string, size = 16, colour = INK, top = 0): string =>
   `<p class="${colour === INK ? "ink" : "muted"}" style="margin:${String(top)}px 0 12px;font-size:${String(size)}px;line-height:1.55;color:${colour}">${html}</p>`;
 
@@ -112,10 +116,7 @@ export function letterHtml(l: Letter): string {
   const blocks: string[] = [];
   if (l.hello) blocks.push(paragraph(words(l.hello)));
   for (const p of l.lead) blocks.push(paragraph(words(p)));
-  if (l.quote)
-    blocks.push(
-      `<div class="quote" style="margin:4px 0 16px;padding:14px 16px;border-radius:12px;background:${GROUND};font-size:16px;line-height:1.6;color:${INK}" dir="auto">${typed(l.quote, link)}</div>`,
-    );
+  if (l.quote) blocks.push(spoken(l.quote, link));
   if (l.days)
     blocks.push(
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 8px"><tr>${dayCell(l.days[0], start, true)}${dayCell(l.days[1], start, false)}</tr></table>`,
@@ -127,6 +128,11 @@ export function letterHtml(l: Letter): string {
   if (l.items?.length)
     blocks.push(
       `<table role="presentation" class="line" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 12px;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${l.items.map((x, i) => itemRow(x, start, i === 0)).join("")}</table>`,
+    );
+  if (l.howTo)
+    blocks.push(
+      paragraph(`<strong>${words(l.howTo.title)}</strong>`, 16, INK, 16),
+      spoken(l.howTo.words, link),
     );
   if (l.button && href)
     blocks.push(

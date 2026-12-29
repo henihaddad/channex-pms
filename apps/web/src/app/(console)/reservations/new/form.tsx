@@ -271,7 +271,7 @@ export function StaffBookingForm({
   const tooLow = quote !== null && !unavailable && total.trim() !== "" && quote.totalMinor === null;
   const reachable = email.trim() !== "";
   const byDefault = reachable && source !== "walk_in";
-  const asksOnline = quote?.online === true && quote.plan.length > 0 && payment === "later";
+  const asksThem = quote?.asks === true && quote.plan.length > 0 && payment === "later";
   const uniform =
     quote && quote.nightly.length > 0
       ? quote.nightly.every((n) => n.amountMinor === quote.nightly[0]!.amountMinor)
@@ -679,7 +679,7 @@ export function StaffBookingForm({
                   >
                     {tr("confirm")}
                   </Checkbox>
-                  {asksOnline ? (
+                  {asksThem ? (
                     <Checkbox
                       name="askGuest"
                       checked={ask ?? byDefault}

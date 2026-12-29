@@ -49,6 +49,7 @@ export function CheckoutForm({
   returning = false,
   embed = false,
   paymentLines,
+  howToPay,
   acceptLine,
   labels,
 }: {
@@ -63,6 +64,8 @@ export function CheckoutForm({
   embed?: boolean;
   /** What is taken now, what comes later and with which card, a sentence each. */
   paymentLines: string[];
+  /** The host's own words, where something is due and no card can be charged. */
+  howToPay: React.ReactNode;
   acceptLine: string;
   labels: Record<string, string>;
 }) {
@@ -178,12 +181,13 @@ export function CheckoutForm({
               </label>
             </div>
           </Section>
-          <Section title={needsPayment ? labels.payment : undefined}>
+          <Section title={needsPayment || howToPay ? labels.payment : undefined}>
             <div className="flex flex-col gap-1 text-[13px] leading-relaxed text-muted">
               {paymentLines.map((line) => (
                 <p key={line}>{line}</p>
               ))}
             </div>
+            {howToPay}
             {needsPayment && paymentMode === "redirect" ? (
               <p className="text-[13px] leading-relaxed text-muted" data-testid="hosted-payment">
                 {labels.hostedPaymentHint}

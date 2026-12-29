@@ -414,6 +414,13 @@
       "when": 1798509603856,
       "tag": "0058_crew_start",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798512811562,
+      "tag": "0059_payment_plans",
+      "breakpoints": true
     }
   ]
 }

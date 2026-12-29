@@ -19,10 +19,12 @@ export interface PaymentEntry {
   providerRef?: string;
 }
 
-/** An amount of the booking's plan: worked out from the payment rules, or asked for by a person. */
+/** An amount of the booking's plan: worked out from its payment plan, or asked for by a person. */
 export interface PlannedEntry {
   id: string;
   kind: "rule" | "request";
+  /** The payment of the plan it comes from. */
+  ruleId: string | null;
   name: string;
   /** What the guest was told it is for. */
   note: string | null;
@@ -37,9 +39,10 @@ export interface PlannedEntry {
   askedAt: string | null;
 }
 
-/** What an amount was for: the rule's name, or the words of whoever asked. */
+/** What an amount was for: a payment of the plan, or the words of whoever asked. */
 export interface MoneyReason {
   request: boolean;
+  ruleId: string | null;
   name: string;
   note: string | null;
 }
@@ -82,6 +85,7 @@ export type MoneyMove =
 
 const reasonOf = (p: PlannedEntry): MoneyReason => ({
   request: p.kind === "request",
+  ruleId: p.ruleId,
   name: p.name,
   note: p.note,
 });

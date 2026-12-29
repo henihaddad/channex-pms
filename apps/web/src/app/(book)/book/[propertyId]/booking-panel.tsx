@@ -8,10 +8,10 @@ import {
   type Extra,
   type GuaranteePolicy,
   type Offer,
-  type PaymentRule,
   type PricingDiscounts,
   type PromoCode,
   type PromoProblem,
+  type QuotedPlan,
   type StayFee,
   type TaxRules,
 } from "@pms/core";
@@ -36,7 +36,10 @@ export interface PanelSheet {
   guarantee: GuaranteePolicy;
   fees: StayFee[];
   discounts: PricingDiscounts;
-  rules: PaymentRule[];
+  /** The payment plan that covers this place, or null: then the guarantee decides. */
+  plan: QuotedPlan | null;
+  /** A card can be charged here. */
+  canCharge: boolean;
   bookedOn: string;
 }
 
@@ -124,7 +127,8 @@ export function BookingPanel({
       guarantee: sheet.guarantee,
       fees: sheet.fees,
       discounts: sheet.discounts,
-      rules: sheet.rules,
+      plan: sheet.plan,
+      canCharge: sheet.canCharge,
       bookedOn: sheet.bookedOn,
       arrivalDate: sp.arrival ?? "",
       departureDate: sp.departure ?? "",
@@ -140,6 +144,7 @@ export function BookingPanel({
   const problem = promoProblem ?? q?.codeProblem ?? null;
   const plan = q ? planRows(q, t, locale) : [];
   const included = q ? vatNote(q, t, locale) : null;
+  const dueMinor = q ? q.dueNowMinor + q.byHandMinor : 0;
   const resubmit = () => {
     const f = searchRef.current;
     if (!f) return;
@@ -510,8 +515,8 @@ export function BookingPanel({
               labels.instant,
               plan.length > 0
                 ? null
-                : q.dueNowMinor > 0
-                  ? labels.payNow!.replace("{amount}", money(q.dueNowMinor, currency, locale))
+                : dueMinor > 0
+                  ? labels.payNow!.replace("{amount}", money(dueMinor, currency, locale))
                   : labels.payAtProperty,
               labels.noFee,
             ]

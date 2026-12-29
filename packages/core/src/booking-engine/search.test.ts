@@ -9,10 +9,11 @@ import {
   searchOffers,
   accessRevealOpen,
   nightlyPrices,
+  type QuotedPlan,
   type QuoteInput,
 } from "./search.js";
-import type { PaymentRule } from "./payment-rules.js";
-import type { Offer, PromoCode, SearchableRoomType } from "./types.js";
+import type { PlanPart } from "./payment-plans.js";
+import type { GuaranteePolicy, Offer, PromoCode, SearchableRoomType } from "./types.js";
 
 const day = (i: number) => `2026-06-${String(i).padStart(2, "0")}`;
 const arbCell = fc.record({
@@ -296,21 +297,28 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
       directOnly: false,
       mealPlan: null,
     };
-    const rule = (over: Partial<PaymentRule> & { id: string }): PaymentRule => ({
-      name: over.id,
+    const half: PlanPart = {
+      id: "a",
       trigger: "confirmation",
       offsetDays: 0,
+      amount: { kind: "percent", percentBps: 5000 },
+    };
+    const before: PlanPart = {
+      id: "b",
+      trigger: "before_arrival",
+      offsetDays: 30,
       amount: { kind: "remainder" },
-      propertyIds: [],
-      channels: ["direct"],
-      enabled: true,
-      position: 0,
+    };
+    const door: PlanPart = { ...before, id: "c", offsetDays: 0 };
+    const deposit = { amountMinor: 20_000, opensDaysBefore: 3, returnDaysAfter: 2 };
+    const plan = (parts: PlanPart[], over: Partial<QuotedPlan> = {}): QuotedPlan => ({
+      name: "Direct",
+      parts,
+      keepCard: true,
+      deposit: null,
+      currency: null,
       ...over,
     });
-    const halves = [
-      rule({ id: "a", amount: { kind: "percent", percentBps: 5000 } }),
-      rule({ id: "b", trigger: "before_arrival", offsetDays: 30, position: 1 }),
-    ];
     const input: QuoteInput = {
       offer,
       adults: 2,
@@ -331,36 +339,123 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
           maxNights: null,
         },
       ],
-      rules: halves,
+      plan: plan([half, before]),
       bookedOn: "2026-05-01",
       arrivalDate: "2026-08-01",
       departureDate: "2026-08-06",
     };
 
-    it("takes the larger of the guarantee and what the rules ask on the day, once", () => {
-      const q = quote(input);
+    it("a plan decides alone, and the guarantee only where no plan covers the stay", () => {
+      const q = quote({ ...input, guarantee: { kind: "deposit_percent", percentBps: 8000 } });
       expect(q.totalMinor).toBe(60_000);
-      expect([q.dueNowMinor, q.dueNow]).toEqual([30_000, "part"]);
+      expect(q).toMatchObject({ dueNowMinor: 30_000, dueNow: "part", onSiteMinor: 0 });
       expect(q.later).toEqual([{ dueOn: "2026-07-02", amountMinor: 30_000 }]);
-      expect(q.onSiteMinor).toBe(0);
-      // a larger guarantee comes off the later instalments
-      const more = quote({ ...input, guarantee: { kind: "deposit_percent", percentBps: 8000 } });
-      expect(more.dueNowMinor).toBe(48_000);
-      expect(more.later).toEqual([{ dueOn: "2026-07-02", amountMinor: 12_000 }]);
+      expect(quote({ ...input, plan: null })).toMatchObject({
+        dueNowMinor: 18_000,
+        dueNow: "part",
+        later: [],
+        onSiteMinor: 42_000,
+        keepCard: false,
+      });
+      expect(quote({ ...input, plan: null, guarantee: { kind: "prepay" } }).dueNow).toBe("full");
+      // a plan in dinars says nothing about a price in euros
+      const other = quote({ ...input, plan: plan([half, before], { currency: "TND", deposit }) });
+      expect(other).toMatchObject({ dueNowMinor: 18_000, later: [], deposit: null });
+      // booked inside the thirty days: everything is due now
+      expect(quote({ ...input, bookedOn: "2026-07-20" })).toMatchObject({
+        dueNowMinor: 60_000,
+        dueNow: "full",
+        later: [],
+        keepCard: false,
+      });
     });
 
-    it("leaves for the property what no rule collects", () => {
-      const q = quote({ ...input, rules: [], guarantee: { kind: "pay_at_property" } });
+    it("leaves for the property what no payment asks for before, the one at the door included", () => {
+      const nothing: GuaranteePolicy = { kind: "pay_at_property" };
+      const q = quote({ ...input, plan: null, guarantee: nothing });
       expect([q.dueNowMinor, q.dueNow, q.onSiteMinor]).toEqual([0, "pay_at_property", 60_000]);
-      const card = quote({ ...input, rules: [], guarantee: { kind: "card_on_file" } });
-      expect(card.dueNow).toBe("card_on_file");
-      expect(quote({ ...input, guarantee: { kind: "prepay" } }).dueNow).toBe("full");
+      for (const parts of [[half], [half, door]])
+        expect(quote({ ...input, plan: plan(parts) })).toMatchObject({
+          dueNowMinor: 30_000,
+          later: [],
+          onSiteMinor: 30_000,
+        });
+      // not even from somebody who books on the day they arrive
+      const today = { ...input, plan: plan([door], { keepCard: false }), bookedOn: "2026-08-01" };
+      expect(quote(today)).toMatchObject({ dueNowMinor: 0, onSiteMinor: 60_000 });
+    });
+
+    it("keeps a card for what comes later, or as the guarantee, when the plan says so", () => {
+      expect(quote(input).keepCard).toBe(true);
+      expect(quote({ ...input, plan: plan([before]) })).toMatchObject({
+        dueNowMinor: 0,
+        dueNow: "pay_at_property",
+        keepCard: true,
+      });
+      expect(quote({ ...input, plan: plan([door]) })).toMatchObject({
+        dueNow: "card_on_file",
+        keepCard: true,
+      });
+      const without = plan([half, before], { keepCard: false });
+      expect(quote({ ...input, plan: without }).keepCard).toBe(false);
+      const card = quote({ ...input, plan: null, guarantee: { kind: "card_on_file" } });
+      expect(card).toMatchObject({ dueNow: "card_on_file", keepCard: true });
+    });
+
+    it("books without a card where none can be charged, and says what is settled by hand", () => {
+      const q = quote({ ...input, canCharge: false, plan: plan([half, before], { deposit }) });
+      expect(q).toMatchObject({
+        dueNowMinor: 0,
+        byHandMinor: 30_000,
+        later: [{ dueOn: "2026-07-02", amountMinor: 30_000 }],
+        onSiteMinor: 0,
+        keepCard: false,
+        deposit,
+      });
+    });
+
+    it("asks for a deposit beside the price, never as a part of it", () => {
+      const q = quote({ ...input, plan: plan([half, before], { deposit, currency: "EUR" }) });
+      expect(q).toMatchObject({ totalMinor: 60_000, dueNowMinor: 30_000, deposit });
+      // a plan that is nothing but a deposit leaves the payments to the guarantee
+      const only = quote({ ...input, plan: plan([], { deposit, currency: "EUR" }) });
+      expect(only).toMatchObject({ dueNowMinor: 18_000, onSiteMinor: 42_000, deposit });
+    });
+
+    it("is always the whole price, whatever the plan", () => {
+      const part = fc.record({
+        id: fc.constant("p"),
+        trigger: fc.constantFrom("confirmation", "before_arrival", "after_arrival"),
+        offsetDays: fc.integer({ min: 0, max: 120 }),
+        amount: fc.oneof(
+          fc.record({
+            kind: fc.constant("percent"),
+            percentBps: fc.integer({ min: 1, max: 6_000 }),
+          }),
+          fc.record({
+            kind: fc.constant("fixed"),
+            amountMinor: fc.integer({ min: 1, max: 40_000 }),
+          }),
+          fc.constant({ kind: "remainder" }),
+        ),
+      }) as fc.Arbitrary<PlanPart>;
+      fc.assert(
+        fc.property(fc.array(part, { maxLength: 5 }), fc.boolean(), (parts, canCharge) => {
+          const q = quote({ ...input, plan: plan(parts), canCharge });
+          const later = q.later.reduce((n, l) => n + l.amountMinor, 0);
+          expect(q.dueNowMinor + q.byHandMinor + later + q.onSiteMinor).toBe(q.totalMinor);
+          expect(q.onSiteMinor).toBeGreaterThanOrEqual(0);
+          expect(q.later.every((l) => l.dueOn > input.bookedOn && l.amountMinor > 0)).toBe(true);
+        }),
+        { numRuns: 200 },
+      );
     });
 
     it("completes a quote stored before the newer fields existed", () => {
       const old = { currency: "EUR", nights: 2, roomMinor: 20_000, discountMinor: 2_000 };
       const q = readQuote({ ...old, promoCode: "X", totalMinor: 18_000, dueNowMinor: 5_000 });
       expect(q).toMatchObject({ fees: [], later: [], onSiteMinor: 13_000, dueNow: "part" });
+      expect(q).toMatchObject({ keepCard: false, byHandMinor: 0, deposit: null });
       expect(q.discount).toEqual({ kind: "code", bps: null, code: "X", amountMinor: 2_000 });
       expect(readQuote(quote(input))).toEqual(quote(input));
     });

@@ -2,40 +2,43 @@ import { LocalDate } from "../shared/local-date.js";
 import { Money } from "../shared/money.js";
 
 /**
- * When an instalment falls due (spec 10 §10.4). `confirmation` is charged as soon
- * as the booking is confirmed; the other two are relative to the stay, so a
- * booking made after the moment has passed is due immediately.
+ * When a payment falls due (spec 10 §10.4c). `confirmation` is the day of booking; the other two
+ * are relative to the stay, so a booking made after that day has passed owes it at once.
  */
 export type PaymentTrigger = "confirmation" | "before_arrival" | "after_arrival";
 
-/** How much this rule takes: a share of the stay's total, or a fixed amount. */
+/** How much of the stay it takes. */
 export type PaymentAmount =
   | { kind: "percent"; percentBps: number }
   | { kind: "fixed"; amountMinor: number }
+  /** Whatever the payments before it have left. */
   | { kind: "remainder" };
 
-export interface PaymentRule {
-  id: string;
-  name: string;
+/** One payment: when, and how much. */
+export interface InstalmentTerms {
   trigger: PaymentTrigger;
   /** Days before arrival, or after it, depending on the trigger. Ignored for `confirmation`. */
   offsetDays: number;
   amount: PaymentAmount;
-  /** Empty means every property. */
-  propertyIds: string[];
-  /** Empty means every channel; codes as stored on the connection ("direct", "AirBNB", …). */
-  channels: string[];
-  enabled: boolean;
-  /** Rules apply in this order; the remainder rule should come last. */
-  position: number;
+}
+
+/**
+ * One payment a booking is held to: a part of the plan that covered it the day it was made
+ * (`rulesOf`). The booking keeps the terms, not the plan: a host who changes a plan changes the
+ * next booking, never one a guest has already accepted.
+ */
+export interface PaymentRule extends InstalmentTerms {
+  /** The part's own, so an instalment that is still open is found again when the stay changes. */
+  id: string;
+  /** The plan's. */
+  name: string;
 }
 
 export interface PaymentPlanInput {
+  /** In the order they take their share. */
   rules: readonly PaymentRule[];
   totalMinor: number;
   currency: string;
-  propertyId: string;
-  channel: string;
   /** First night of the stay. */
   arrival: string;
   /** The day the booking was confirmed. */
@@ -51,60 +54,96 @@ export interface Instalment {
   amountMinor: number;
 }
 
-const applies = (r: PaymentRule, propertyId: string, channel: string) =>
-  r.enabled &&
-  (r.propertyIds.length === 0 || r.propertyIds.includes(propertyId)) &&
-  (r.channels.length === 0 || r.channels.includes(channel));
+/**
+ * Paid on the day of arrival to whoever opens the door. Nobody is charged or written to for it by
+ * itself: a host who wants that chooses a day before arrival.
+ */
+export const atTheDoor = (t: Pick<InstalmentTerms, "trigger" | "offsetDays">): boolean =>
+  t.trigger !== "confirmation" && t.offsetDays <= 0;
 
-const dueDate = (r: PaymentRule, input: PaymentPlanInput): string => {
-  if (r.trigger === "confirmation") return input.bookedOn;
-  const arrival = LocalDate.parse(input.arrival);
+/** The day a payment falls due. */
+export function dueDay(
+  t: Pick<InstalmentTerms, "trigger" | "offsetDays">,
+  stay: { arrival: string; bookedOn: string },
+): string {
+  if (t.trigger === "confirmation") return stay.bookedOn;
+  const arrival = LocalDate.parse(stay.arrival);
   const when =
-    r.trigger === "before_arrival"
-      ? arrival.minusDays(Math.max(0, r.offsetDays))
-      : arrival.plusDays(Math.max(0, r.offsetDays));
-  // a rule whose moment has already passed is due now, never in the past
-  return when.isBefore(LocalDate.parse(input.bookedOn)) ? input.bookedOn : when.toString();
-};
+    t.trigger === "before_arrival"
+      ? arrival.minusDays(Math.max(0, t.offsetDays))
+      : arrival.plusDays(Math.max(0, t.offsetDays));
+  // a day that has already passed is today, never in the past
+  return when.isBefore(LocalDate.parse(stay.bookedOn)) ? stay.bookedOn : when.toString();
+}
+
+/** What a payment takes of the total, never more than what no other payment has taken yet. */
+function amountOf(
+  amount: PaymentAmount,
+  totalMinor: number,
+  leftMinor: number,
+  currency: string,
+): number {
+  const wanted =
+    amount.kind === "fixed"
+      ? amount.amountMinor
+      : amount.kind === "percent"
+        ? Money.of(totalMinor, currency).allocate([
+            amount.percentBps,
+            Math.max(0, 10_000 - amount.percentBps),
+          ])[0]!.minor
+        : leftMinor;
+  return Math.max(0, Math.min(wanted, leftMinor));
+}
+
+/** A share of the stay with the day it falls on, those paid at the door among them. */
+type Share = Instalment & { door: boolean };
 
 /**
- * The instalments a booking owes, in due order (spec 10 §10.4). Percentages are
- * taken of the stay's total and never overshoot it: each rule is capped by what
- * is still unallocated, and a `remainder` rule takes exactly what is left, so the
- * instalments always sum to the total when one exists and never exceed it
- * otherwise. Zero-amount instalments are dropped.
+ * What every payment takes, in the order they fall due. Percentages are taken of the stay's total
+ * and never overshoot it: each payment is capped by what is left, and `remainder` takes exactly
+ * that. One that takes nothing is left out.
  */
-export function planPayments(input: PaymentPlanInput): Instalment[] {
+function shares(input: PaymentPlanInput): Share[] {
   if (input.paymentCollect === "ota") return [];
   const total = Math.max(0, input.totalMinor);
-  const rules = [...input.rules]
-    .filter((r) => applies(r, input.propertyId, input.channel))
-    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
-  const out: Instalment[] = [];
+  const out: Share[] = [];
   let left = total;
-  for (const r of rules) {
-    if (left <= 0) break;
-    const wanted =
-      r.amount.kind === "fixed"
-        ? r.amount.amountMinor
-        : r.amount.kind === "percent"
-          ? Money.of(total, input.currency).allocate([
-              r.amount.percentBps,
-              Math.max(0, 10_000 - r.amount.percentBps),
-            ])[0]!.minor
-          : left;
-    const amountMinor = Math.max(0, Math.min(wanted, left));
+  for (const r of input.rules) {
+    const amountMinor = amountOf(r.amount, total, left, input.currency);
     if (amountMinor === 0) continue;
     left -= amountMinor;
-    out.push({ ruleId: r.id, name: r.name, dueOn: dueDate(r, input), amountMinor });
+    out.push({
+      ruleId: r.id,
+      name: r.name,
+      dueOn: dueDay(r, input),
+      amountMinor,
+      door: atTheDoor(r),
+    });
   }
   return out.sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0));
 }
 
+const instalment = ({ ruleId, name, dueOn, amountMinor }: Share): Instalment => ({
+  ruleId,
+  name,
+  dueOn,
+  amountMinor,
+});
+
+/**
+ * The instalments a booking owes, in due order (spec 10 §10.4c): what is charged or asked for by
+ * itself. They never exceed the total. What is paid at the door takes its share and is no
+ * instalment: it is part of what the instalments leave for the day of arrival.
+ */
+export const planPayments = (input: PaymentPlanInput): Instalment[] =>
+  shares(input)
+    .filter((s) => !s.door)
+    .map(instalment);
+
 /** A plan with an amount already covered taken off it, from the earliest instalment on. */
-export function reducePlan(plan: readonly Instalment[], coveredMinor: number): Instalment[] {
+export function reducePlan<T extends Instalment>(plan: readonly T[], coveredMinor: number): T[] {
   let covered = Math.max(0, coveredMinor);
-  const out: Instalment[] = [];
+  const out: T[] = [];
   for (const i of plan) {
     const taken = Math.min(covered, i.amountMinor);
     covered -= taken;
@@ -132,17 +171,21 @@ export interface FollowPlanInput extends PaymentPlanInput {
  * A cheaper stay asks for less, a dearer one for more, and a guest who paid cash at the desk
  * is not charged the same money again a week later.
  *
- * What a settled instalment lacks on the new price is asked for with the next one: a guest who
- * adds a night after paying the deposit pays it with the balance, not eight euros today. One
- * that is still open and late stays due since the day it was.
+ * What a settled instalment lacks on the new price is asked for with the next payment, the one at
+ * the door included: a guest who adds a night after paying the deposit pays it with the balance,
+ * not eight euros today. One that is still open and late stays due since the day it was.
  */
 export function followPlan(input: FollowPlanInput): Instalment[] {
   const spokenFor = Math.max(0, input.receivedMinor) + Math.max(0, input.requestedMinor);
   const begun = input.planned || input.receivedMinor > 0;
-  const left = reducePlan(planPayments(input), spokenFor);
+  const left = reducePlan(shares(input), spokenFor);
   const out: Instalment[] = [];
   let carried = 0;
   left.forEach((i, n) => {
+    if (i.door) {
+      carried = 0;
+      return;
+    }
     const open = input.open.find((o) => o.ruleId === i.ruleId);
     const settled = begun && !open && i.dueOn <= input.today;
     if (settled && n < left.length - 1) {
@@ -155,31 +198,8 @@ export function followPlan(input: FollowPlanInput): Instalment[] {
         : open && open.dueOn < input.today
           ? open.dueOn
           : input.today;
-    out.push({ ...i, dueOn, amountMinor: i.amountMinor + carried });
+    out.push({ ...instalment(i), dueOn, amountMinor: i.amountMinor + carried });
     carried = 0;
   });
   return out;
-}
-
-/** What a plan leaves uncollected: zero when the rules cover the stay. */
-export function uncoveredMinor(input: PaymentPlanInput): number {
-  const planned = planPayments(input).reduce((n, i) => n + i.amountMinor, 0);
-  return Math.max(0, Math.max(0, input.totalMinor) - planned);
-}
-
-/** The catalogue a new organisation starts with: everything at confirmation. */
-export function defaultPaymentRules(idOf: (n: number) => string): PaymentRule[] {
-  return [
-    {
-      id: idOf(0),
-      name: "Collect 100% at booking confirmation",
-      trigger: "confirmation",
-      offsetDays: 0,
-      amount: { kind: "remainder" },
-      propertyIds: [],
-      channels: ["direct"],
-      enabled: true,
-      position: 0,
-    },
-  ];
 }

@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import {
   channelCharges,
   owedMinor,
@@ -320,10 +320,13 @@ export class DrizzleReservationRepository {
     const guest = b.guestId
       ? (await this.tx.select().from(s.guest).where(eq(s.guest.id, b.guestId)).limit(1))[0]
       : undefined;
+    // a card the processor keeps is only a reference here: there is nothing to show of it
     const instruments = await this.tx
       .select()
       .from(s.paymentInstrument)
-      .where(eq(s.paymentInstrument.bookingId, id));
+      .where(
+        and(eq(s.paymentInstrument.bookingId, id), ne(s.paymentInstrument.type, "saved_card")),
+      );
     // what happened to the stay besides revisions, for the readable timeline (spec 08 §8.3)
     const events = await rawRows<ReservationDetail["events"][number]>(
       this.tx,

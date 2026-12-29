@@ -68,8 +68,7 @@ export function exampleLetter(
       ...(o.changed ? { changed: "1" } : {}),
       total: price(64_000),
       paid: price(19_200),
-      nextAmount: price(44_800),
-      nextDate: day(10),
+      toPay: JSON.stringify([{ on: day(10), amount: price(44_800) }]),
       ics: icsFor({
         bookingId: reference,
         now: `${o.today}T09:00:00Z`,

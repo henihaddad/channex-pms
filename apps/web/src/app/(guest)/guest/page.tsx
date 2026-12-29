@@ -20,6 +20,8 @@ import {
   written,
 } from "@/lib/format";
 import { chargeLabel } from "@/lib/stay-price";
+import { HowToPay } from "@/components/how-to-pay";
+import { LinkedText } from "@/components/linked-text";
 import { Logo } from "@/components/logo";
 import { Brand, HostColour, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { Alert, cn, Input, SubmitButton, Textarea } from "@/components/ui";
@@ -430,7 +432,9 @@ export default async function GuestPortalPage({
                 ))}
                 {section.body ? (
                   <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
-                    <bdi>{section.body}</bdi>
+                    <bdi>
+                      <LinkedText>{section.body}</LinkedText>
+                    </bdi>
                   </p>
                 ) : null}
               </Tile>
@@ -438,7 +442,9 @@ export default async function GuestPortalPage({
             {p.property.houseManual ? (
               <Tile title={t("houseManual")}>
                 <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
-                  <bdi>{p.property.houseManual}</bdi>
+                  <bdi>
+                    <LinkedText>{p.property.houseManual}</LinkedText>
+                  </bdi>
                 </p>
               </Tile>
             ) : null}
@@ -557,6 +563,11 @@ export default async function GuestPortalPage({
                       </li>
                     ))}
                   </ul>
+                  {p.howToPay ? (
+                    <div className="mt-3">
+                      <HowToPay words={p.howToPay} />
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
               {p.extras.length > 0 && !cancelled ? (
@@ -672,7 +683,9 @@ export default async function GuestPortalPage({
                     )}
                   >
                     <p className="whitespace-pre-wrap">
-                      <bdi>{m.body}</bdi>
+                      <bdi>
+                        <LinkedText>{m.body}</LinkedText>
+                      </bdi>
                     </p>
                     <span className="mt-0.5 block text-[11px] text-muted">
                       {m.direction === "inbound" ? t("you") : host} · {there(m.sentAt)}

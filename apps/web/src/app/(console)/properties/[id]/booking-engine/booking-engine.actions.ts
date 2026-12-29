@@ -103,36 +103,37 @@ export const saveEngineSettingsAction = withPermission<[FormData], void>(
     const kind = str(fd, "guarantee");
     const colour = read.colour("colour");
     const spot = read.spot("spot");
+    const repo = new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto);
     const guarantee: GuaranteePolicy =
-      kind === "deposit_fixed"
-        ? { kind, amountMinor: read.money("depositAmount")! }
-        : kind === "deposit_percent"
-          ? { kind, percentBps: read.percent("depositPercent")! }
-          : kind === "card_on_file" || kind === "prepay"
-            ? { kind }
-            : { kind: "pay_at_property" };
+      kind === ""
+        ? // a payment plan decides here, so the form does not ask: what was chosen stays for later
+          (await repo.settings(str(fd, "propertyId"))).guarantee
+        : kind === "deposit_fixed"
+          ? { kind, amountMinor: read.money("depositAmount")! }
+          : kind === "deposit_percent"
+            ? { kind, percentBps: read.percent("depositPercent")! }
+            : kind === "card_on_file" || kind === "prepay"
+              ? { kind }
+              : { kind: "pay_at_property" };
     await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).setPolicy(
       str(fd, "propertyId"),
       { cancellation: cancellingOf(fd, read) },
       () => Id.next(),
     );
-    await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).saveSettings(
-      str(fd, "propertyId"),
-      {
-        guarantee,
-        accessRevealHours: num(fd, "accessRevealHours", 24),
-        description: str(fd, "description") || null,
-        attributes: str(fd, "attributes")
-          .split(",")
-          .map((a) => a.trim())
-          .filter(Boolean),
-        lat: spot?.lat ?? null,
-        lng: spot?.lng ?? null,
-        theme: colour ? { colour } : {},
-        houseManual: str(fd, "houseManual") || null,
-        abandonmentEmails: fd.get("abandonment") === "on",
-      },
-    );
+    await repo.saveSettings(str(fd, "propertyId"), {
+      guarantee,
+      accessRevealHours: num(fd, "accessRevealHours", 24),
+      description: str(fd, "description") || null,
+      attributes: str(fd, "attributes")
+        .split(",")
+        .map((a) => a.trim())
+        .filter(Boolean),
+      lat: spot?.lat ?? null,
+      lng: spot?.lng ?? null,
+      theme: colour ? { colour } : {},
+      houseManual: str(fd, "houseManual") || null,
+      abandonmentEmails: fd.get("abandonment") === "on",
+    });
     back(fd);
   },
 );

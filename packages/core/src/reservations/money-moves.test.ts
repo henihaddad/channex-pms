@@ -18,6 +18,7 @@ const planned = (
 ): PlannedEntry => ({
   id,
   kind: "rule",
+  ruleId: "balance",
   name: "Balance",
   note: null,
   dueOn,
@@ -48,6 +49,7 @@ describe("moneyMoves", () => {
         planned("late", "2027-04-20", 40_000),
         planned("soon", "2027-04-01", 30_000, { kind: "request", note: "Extra bed" }),
         planned("first", "2027-03-01", 30_000, {
+          ruleId: "deposit",
           name: "Deposit",
           state: "paid",
           paymentId: "deposit",
@@ -66,7 +68,7 @@ describe("moneyMoves", () => {
       amountMinor: 30_000,
       leftMinor: 25_000,
       byProcessor: true,
-      reason: { request: false, name: "Deposit" },
+      reason: { request: false, ruleId: "deposit", name: "Deposit" },
     });
     expect(moves[1]).toMatchObject({ amountMinor: 5_000, why: "Broken heating" });
     expect(moves[2]).toMatchObject({ overdue: true, reason: { request: true, note: "Extra bed" } });

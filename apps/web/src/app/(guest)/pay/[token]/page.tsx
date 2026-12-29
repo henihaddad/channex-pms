@@ -6,6 +6,7 @@ import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { paymentOfLink } from "@/server/payment-link";
 import { dateThere, day, exactMoney, stay } from "@/lib/format";
+import { HowToPay } from "@/components/how-to-pay";
 import { Logo } from "@/components/logo";
 import { Brand, HostColour, Photo, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { PayForm } from "./pay-form";
@@ -82,9 +83,7 @@ export default async function PayPage({
                       })
                     : p.state === "closed"
                       ? t("closedBody", { host: org?.name ?? "" })
-                      : p.note
-                        ? p.note
-                        : t("openBody")}
+                      : (p.note ?? (online ? t("openBody") : null))}
                 </p>
               </div>
               <div className="flex items-center gap-3 rounded-2xl bg-default p-3">
@@ -129,9 +128,12 @@ export default async function PayPage({
                   />
                 ) : (
                   <p className="text-sm" data-testid="payment-offline">
-                    {t("offline", { host: org?.name ?? "" })}
+                    {t(p.howToPay ? "openByHand" : "offline", { host: org?.name ?? "" })}
                   </p>
                 )
+              ) : null}
+              {p.state === "open" && p.howToPay ? (
+                <HowToPay words={p.howToPay} besides={online} />
               ) : null}
               <dl className="flex flex-col gap-1.5 border-t border-border pt-4 text-[13px]">
                 <Row label={t("stayCosts")} value={price(p.costMinor)} />

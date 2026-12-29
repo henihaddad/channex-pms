@@ -106,16 +106,18 @@ export const vatNote = (
     : null;
 
 /**
- * When the total is paid: today, on the days the property's rules say, and what is left for
+ * When the total is paid: today, on the days the property's payment plan says, and what is left for
  * the property. Nothing when it is all paid today or all on site, which one sentence says better.
  */
 export function planRows(
-  q: Pick<Quote, "dueNowMinor" | "later" | "onSiteMinor">,
+  q: Pick<Quote, "dueNowMinor" | "later" | "onSiteMinor"> & Partial<Pick<Quote, "byHandMinor">>,
   t: PriceWords,
   locale: string,
 ): PriceRow[] {
+  // taken from a card, or paid to the host by hand where no card can be charged: due today all the same
+  const now = q.dueNowMinor + (q.byHandMinor ?? 0);
   const rows = [
-    ...(q.dueNowMinor > 0 ? [{ key: "now", label: t("today"), minor: q.dueNowMinor }] : []),
+    ...(now > 0 ? [{ key: "now", label: t("today"), minor: now }] : []),
     ...q.later.map((l, n) => ({
       key: `later:${String(n)}`,
       label: t("on", { date: day(l.dueOn, locale) }),

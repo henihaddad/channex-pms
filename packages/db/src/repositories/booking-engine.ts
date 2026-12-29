@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   amenityId,
   channelKey,
@@ -15,7 +15,6 @@ import {
   type Quote,
   type SearchableRoomType,
   type TaxRules,
-  type PaymentRule,
   type StayTerms,
   readQuote,
   readTerms,
@@ -933,64 +932,5 @@ export class DrizzleBookingEngineRepository {
         target: s.preCheckin.bookingId,
         set: { ...p, completedAt: sql`now()`, updatedAt: sql`now()` },
       });
-  }
-}
-
-/** The payment rules an organisation collects by (spec 10 §10.4). */
-export class DrizzlePaymentRuleRepository {
-  constructor(
-    private readonly tx: Tx,
-    private readonly orgId: string,
-  ) {}
-
-  async listRules(): Promise<PaymentRule[]> {
-    const rows = await this.tx
-      .select()
-      .from(s.paymentRule)
-      .orderBy(asc(s.paymentRule.position), asc(s.paymentRule.id));
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      trigger: r.trigger as PaymentRule["trigger"],
-      offsetDays: r.offsetDays,
-      amount:
-        r.amountKind === "percent"
-          ? { kind: "percent", percentBps: r.amountValue }
-          : r.amountKind === "fixed"
-            ? { kind: "fixed", amountMinor: r.amountValue }
-            : { kind: "remainder" },
-      propertyIds: r.propertyIds,
-      channels: r.channels,
-      enabled: r.enabled,
-      position: r.position,
-    }));
-  }
-
-  async saveRule(r: PaymentRule): Promise<void> {
-    const row = {
-      orgId: this.orgId,
-      name: r.name,
-      trigger: r.trigger,
-      offsetDays: r.offsetDays,
-      amountKind: r.amount.kind,
-      amountValue:
-        r.amount.kind === "percent"
-          ? r.amount.percentBps
-          : r.amount.kind === "fixed"
-            ? r.amount.amountMinor
-            : 0,
-      propertyIds: r.propertyIds,
-      channels: r.channels,
-      enabled: r.enabled,
-      position: r.position,
-    };
-    await this.tx
-      .insert(s.paymentRule)
-      .values({ id: r.id, ...row })
-      .onConflictDoUpdate({ target: s.paymentRule.id, set: row });
-  }
-
-  async deleteRule(id: string): Promise<void> {
-    await this.tx.delete(s.paymentRule).where(eq(s.paymentRule.id, id));
   }
 }

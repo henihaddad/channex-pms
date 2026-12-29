@@ -47,6 +47,19 @@ All notable changes to this project are documented here. The format follows
   account's channels and properties down at Channex as well, so that nothing goes on taking bookings
   that nobody reads.
 
+- **One payment plan for each listing and channel** (spec 10 §10.4c, PAY-1 to PAY-5; personas: the
+  owner-operator, `finance`, the guest). Financials › Payment plans says what guests pay and when: up
+  to six payments (a share, an amount, the rest) when they book, before they arrive, on the day or
+  after it, for the listings and channels you choose. An example stay beside it shows the days, the
+  amounts and the sentences the guest will read, from the very code that asks for the money.
+  - It works without a card processor. You write how guests pay you, and they read it at the checkout,
+    on the confirmation, on their own page and in the letter on the day a payment falls due.
+  - "Write to guests by itself" can be switched off, and one press on the reservation still asks.
+  - The reservation, the settings of the booking site and the activity log say a plan in words.
+  *After upgrading:* payment rules with the same reach, and the guarantee of a listing they stood
+  behind, are one plan now, and who has booked keeps what was agreed. The old addresses redirect.
+  Migration 0059.
+
 - **How guests get in** (spec 08 §8.4a, OPS-15 to OPS-18; personas: the `property_manager`, the guest,
   the `cleaner`, the `ops_coordinator`). Properties → Getting in says for every place, on one page, how
   guests come through the door: the same code for everybody, a new code for each guest, or somebody
@@ -380,6 +393,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The confirmation of a booking names every payment still to come with its day, and not only the next
+  one. The button "Show the guest's card" stands where a channel sent a card: behind a card that the
+  payment provider keeps there is nothing to show. Personas: the guest, the `reservations_agent`.
 - A crew made with the first form for crews is offered cleans again. That form came filled in with the
   middle of Lisbon, whatever the city, so a crew elsewhere without ticked towns counted as too far
   from every place, and no page showed why. Migration 0058 takes that starting point out.
@@ -395,10 +411,9 @@ All notable changes to this project are documented here. The format follows
   for those dates" (spec 10 BE-17). Persona: the guest who books direct.
 - Paying an owner asks for the password over the page, and then the payout goes out with the bank
   reference that was typed. It led to a page for the password and back to a statement that looked as
-  before, and only a second press paid anybody. Changing or removing a payment rule asks the same
-  way and keeps what was filled in. Whoever started a payout that needs a second person is told so,
-  instead of being offered a button that led to an error page (spec 02 §2.6, spec 17 PAY-1).
-  Persona: finance.
+  before, and only a second press paid anybody. Whoever started a payout that needs a second person
+  is told so, instead of being offered a button that led to an error page (spec 02 §2.6, spec 17
+  PAY-1). Persona: finance.
 - **A guest of Airbnb owes nothing for the nights** (spec 08 §8.1; personas: the `reservations_agent`, the
   `property_manager`, `finance`, the guest). Channex leaves open who collects the money of an Airbnb booking,
   and that was read as "the property does". The list, *Balance due*, Financials and the guest's own page asked

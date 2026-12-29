@@ -55,7 +55,7 @@ export default async function BookingEngineIndexPage() {
   const rows = await guard(() => loadIndex());
   const [t, tp, locale] = await Promise.all([
     getTranslations("engine"),
-    getTranslations("payments"),
+    getTranslations("paymentPlans"),
     getLocale(),
   ]);
   return (
@@ -64,9 +64,9 @@ export default async function BookingEngineIndexPage() {
         title={t("index")}
         actions={
           <LinkButton
-            href="/financials/payment-rules"
+            href="/financials/payment-plans"
             variant="secondary"
-            data-testid="payment-rules-link"
+            data-testid="payment-plans-link"
           >
             {tp("title")}
           </LinkButton>

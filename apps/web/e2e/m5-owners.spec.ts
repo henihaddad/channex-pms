@@ -172,13 +172,12 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   // filled it in
   await page.request.post("/api/v1/test/forget-password");
   const again = page.getByTestId("password-again");
-  const rule = page.getByTestId("payment-rule");
-  await page.goto("/financials/payment-rules");
-  await page.getByTestId("add-payment-rule").click();
-  await rule.locator("input").first().fill("The rest at the door");
-  await rule.getByRole("button", { name: "Save" }).click();
+  const words = page.getByTestId("how-to-pay-text");
+  await page.goto("/financials/payment-plans");
+  await words.fill("By transfer to PT50 0002 0123, with your booking number.");
+  await page.getByTestId("save-how-to-pay").click();
   await again.getByRole("button", { name: "Not now" }).click();
-  await expect(rule.locator("input").first()).toHaveValue("The rest at the door");
+  await expect(words).toHaveValue("By transfer to PT50 0002 0123, with your booking number.");
   await page.goto(statementUrl);
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "sent");
   await expect(page.getByText("disputed")).toBeVisible();

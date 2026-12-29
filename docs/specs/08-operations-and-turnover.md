@@ -522,7 +522,7 @@ Native to us; Channex has no billing concept.
   most of Europe), templates, credit notes, PDF + email, multi-currency with the
   rate recorded at posting.
 - **Refunds** require step-up auth and a reason, and are entries of their own beside the payment
-  they return ([10 §10.4b](./10-booking-engine.md#104b-payment-rules), PAY-9).
+  they return ([10 §10.4b](./10-booking-engine.md#104b-money-that-follows-the-booking), PAY-9).
 - **Night audit** (`hotel` kind) / **daily close** (STR kinds): posts revenue,
   rolls the business date, flags unbalanced folios, feeds the daily report.
   Idempotent and re-runnable.
@@ -553,7 +553,7 @@ when** (property, room / unit with its sleeping capacity, dates, party), **2 · 
 which can be left off this booking, a **Total** that stands for everything the guest pays and is
 spread back over the nights in whole minor units, the source, how it is paid, and an internal
 note), with a summary that stays in view: nightly lines, charges, total, when each amount is due,
-**Create reservation** and **Cancel**. It is paid by the payment rules, all at once or not at all
+**Create reservation** and **Cancel**. It is paid by the payment plan, all at once or not at all
 until arrival, with a payment link mailed when an amount falls due or not, or it is written down as
 already paid. The guest gets the same confirmation a booking on the website gets (BE-7), and
 `quote_stay` gives Claude and the API the same price. The availability check under section 1 is the same check the

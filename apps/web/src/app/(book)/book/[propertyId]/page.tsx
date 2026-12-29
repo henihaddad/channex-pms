@@ -421,8 +421,13 @@ export default async function PropertyBookingPage({
                 guarantee: sheet.guarantee,
                 fees: sheet.pricing.fees,
                 discounts: sheet.pricing.discounts,
-                // the browser needs what the rules take and when, not what they are called
-                rules: sheet.rules.map((r) => ({ ...r, name: "", propertyIds: [] })),
+                // the browser needs what the plan takes and when, not what it is called
+                plan: sheet.plan && {
+                  ...sheet.plan,
+                  name: "",
+                  parts: sheet.plan.parts.map((x, i) => ({ ...x, id: String(i) })),
+                },
+                canCharge: sheet.canCharge,
                 bookedOn: sheet.bookedOn,
               }}
               because={because}

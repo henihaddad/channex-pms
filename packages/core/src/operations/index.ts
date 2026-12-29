@@ -38,7 +38,6 @@ export {
   touristTax,
   folioBalance,
   moneyIn,
-  settleDeposit,
   cancelBill,
   freeUntil,
   cancellationFee,
@@ -48,6 +47,19 @@ export {
   planDailyClose,
   type CancellationPolicy,
 } from "./billing.js";
+export {
+  checkDeposit,
+  DEPOSIT_DAYS,
+  HOLD_DAYS,
+  longestHold,
+  planDeposit,
+  settleDeposit,
+  type DepositHow,
+  type DepositPlan,
+  type DepositSettlement,
+  type DepositState,
+  type DepositTerms,
+} from "./deposit.js";
 export {
   REPAIR_SEVERITIES,
   REPAIR_STATES,

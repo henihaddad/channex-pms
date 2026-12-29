@@ -204,13 +204,13 @@ export {
 } from "./analytics.js";
 export {
   DrizzleBookingEngineRepository,
-  DrizzlePaymentRuleRepository,
   storefrontOrg,
   type HostBrand,
   type EngineSettings,
   type StorefrontProperty,
   type HoldRow,
 } from "./booking-engine.js";
+export { DrizzlePaymentPlanRepository } from "./payment-plans.js";
 export { DrizzleLetterheadRepository, placeColour } from "./letterhead.js";
 export { DrizzleTermsRepository, soldAt, type StayMoney } from "./terms.js";
 export { DrizzleChannelReportRepository, type ChannelReport } from "./channel-reports.js";

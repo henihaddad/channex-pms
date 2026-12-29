@@ -1,36 +1,23 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import {
-  defaultPaymentRules,
-  followPlan,
-  planPayments,
-  reducePlan,
-  uncoveredMinor,
-  type PaymentRule,
-} from "./payment-rules.js";
+import { followPlan, planPayments, reducePlan, type PaymentRule } from "./payment-rules.js";
 
 const rule = (over: Partial<PaymentRule> & { id: string }): PaymentRule => ({
   name: over.id,
   trigger: "confirmation",
   offsetDays: 0,
   amount: { kind: "remainder" },
-  propertyIds: [],
-  channels: [],
-  enabled: true,
-  position: 0,
   ...over,
 });
 
 const base = {
   totalMinor: 100_000,
   currency: "EUR",
-  propertyId: "p1",
-  channel: "direct",
   arrival: "2026-10-20",
   bookedOn: "2026-09-01",
 };
 
-describe("payment rules (spec 10 §10.4)", () => {
+describe("the payments a booking is held to (spec 10 §10.4c)", () => {
   it("schedules nothing when the guest already paid the OTA (Channex payment_collect = ota)", () => {
     const rules = [rule({ id: "all", amount: { kind: "remainder" } })];
     expect(planPayments({ ...base, rules, paymentCollect: "ota" })).toEqual([]);
@@ -42,13 +29,12 @@ describe("payment rules (spec 10 §10.4)", () => {
     const plan = planPayments({
       ...base,
       rules: [
-        rule({ id: "a", amount: { kind: "percent", percentBps: 3000 }, position: 0 }),
+        rule({ id: "a", amount: { kind: "percent", percentBps: 3000 } }),
         rule({
           id: "b",
           trigger: "before_arrival",
           offsetDays: 14,
           amount: { kind: "remainder" },
-          position: 1,
         }),
       ],
     });
@@ -67,14 +53,21 @@ describe("payment rules (spec 10 §10.4)", () => {
     expect(plan[0]?.dueOn).toBe("2026-10-15");
   });
 
-  it("skips rules scoped to another property or channel", () => {
+  it("what is paid at the door takes its share and is never charged or asked for by itself", () => {
     const rules = [
-      rule({ id: "a", propertyIds: ["other"] }),
-      rule({ id: "b", channels: ["AirBNB"] }),
-      rule({ id: "c", enabled: false }),
+      rule({ id: "now", amount: { kind: "percent", percentBps: 3000 } }),
+      rule({
+        id: "door",
+        trigger: "before_arrival",
+        offsetDays: 0,
+        amount: { kind: "percent", percentBps: 5000 },
+      }),
+      rule({ id: "after", trigger: "after_arrival", offsetDays: 2 }),
     ];
-    expect(planPayments({ ...base, rules })).toEqual([]);
-    expect(uncoveredMinor({ ...base, rules })).toBe(100_000);
+    expect(planPayments({ ...base, rules }).map((i) => [i.ruleId, i.amountMinor])).toEqual([
+      ["now", 30_000],
+      ["after", 20_000],
+    ]);
   });
 
   it("a fixed amount larger than the stay takes the stay, not more", () => {
@@ -84,18 +77,6 @@ describe("payment rules (spec 10 §10.4)", () => {
       rules: [rule({ id: "a", amount: { kind: "fixed", amountMinor: 20_000 } })],
     });
     expect(plan).toEqual([{ ruleId: "a", name: "a", dueOn: "2026-09-01", amountMinor: 5_000 }]);
-  });
-
-  it("the default catalogue collects the whole stay at confirmation", () => {
-    const plan = planPayments({ ...base, rules: defaultPaymentRules((n) => `r${String(n)}`) });
-    expect(plan).toEqual([
-      {
-        ruleId: "r0",
-        name: "Collect 100% at booking confirmation",
-        dueOn: "2026-09-01",
-        amountMinor: 100_000,
-      },
-    ]);
   });
 
   it("instalments never exceed the total, and a remainder rule always closes it exactly", () => {
@@ -115,17 +96,13 @@ describe("payment rules (spec 10 §10.4)", () => {
         fc.array(amount, { maxLength: 6 }),
         fc.boolean(),
         (totalMinor, amounts, closeWithRemainder) => {
-          const rules = amounts.map((a, i) =>
-            rule({ id: `r${String(i)}`, amount: a, position: i }),
-          );
-          if (closeWithRemainder)
-            rules.push(rule({ id: "last", amount: { kind: "remainder" }, position: 99 }));
+          const rules = amounts.map((a, i) => rule({ id: `r${String(i)}`, amount: a }));
+          if (closeWithRemainder) rules.push(rule({ id: "last", amount: { kind: "remainder" } }));
           const plan = planPayments({ ...base, totalMinor, rules });
           const sum = plan.reduce((n, i) => n + i.amountMinor, 0);
           expect(sum).toBeLessThanOrEqual(totalMinor);
           expect(plan.every((i) => i.amountMinor > 0)).toBe(true);
           if (closeWithRemainder) expect(sum).toBe(totalMinor);
-          expect(uncoveredMinor({ ...base, totalMinor, rules })).toBe(totalMinor - sum);
         },
       ),
     );
@@ -140,14 +117,12 @@ describe("payment rules (spec 10 §10.4)", () => {
           trigger: "after_arrival",
           offsetDays: 1,
           amount: { kind: "percent", percentBps: 2000 },
-          position: 0,
         }),
         rule({
           id: "early",
           trigger: "before_arrival",
           offsetDays: 30,
           amount: { kind: "percent", percentBps: 2000 },
-          position: 1,
         }),
       ],
     });
@@ -157,14 +132,8 @@ describe("payment rules (spec 10 §10.4)", () => {
 
 describe("a plan that follows the booking (PAY-6)", () => {
   const rules = [
-    rule({ id: "deposit", amount: { kind: "percent", percentBps: 3000 }, position: 0 }),
-    rule({
-      id: "rest",
-      trigger: "before_arrival",
-      offsetDays: 14,
-      amount: { kind: "remainder" },
-      position: 1,
-    }),
+    rule({ id: "deposit", amount: { kind: "percent", percentBps: 3000 } }),
+    rule({ id: "rest", trigger: "before_arrival", offsetDays: 14 }),
   ];
   const now = {
     ...base,
@@ -230,6 +199,21 @@ describe("a plan that follows the booking (PAY-6)", () => {
         receivedMinor: 100_000,
       }),
     ).toEqual([{ ruleId: "rest", name: "rest", dueOn: "2026-10-12", amountMinor: 20_000 }]);
+  });
+
+  it("what a paid deposit lacks after the stay got dearer is paid at the door with the rest", () => {
+    const door = [rules[0]!, rule({ id: "door", trigger: "before_arrival", offsetDays: 0 })];
+    const paid = { ...now, rules: door, open: [], totalMinor: 150_000 };
+    expect(followPlan(paid)).toEqual([]);
+    expect(followPlan({ ...paid, today: "2026-10-25" })).toEqual([]);
+    // the deposit itself is still asked for while nobody has paid it
+    expect(
+      followPlan({
+        ...paid,
+        receivedMinor: 0,
+        open: [{ ruleId: "deposit", dueOn: "2026-09-01" }],
+      }),
+    ).toEqual([{ ruleId: "deposit", name: "deposit", dueOn: "2026-09-01", amountMinor: 45_000 }]);
   });
 
   it("what is received, asked for and still to come never exceeds the total", () => {
