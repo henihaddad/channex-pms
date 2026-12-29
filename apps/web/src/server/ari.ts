@@ -121,16 +121,21 @@ export async function applyPrices(
 export async function runBulk(
   ctx: ActorCtx,
   propertyId: string,
-  input: BulkInput,
+  /** Without the last night of the calendar, the property's own is taken. */
+  asked: Omit<BulkInput, "horizonEnd"> & { horizonEnd?: string | undefined },
   dryRun: boolean,
 ) {
-  await assertPlansInProperty(ctx, propertyId, input.ratePlanIds);
+  await assertPlansInProperty(ctx, propertyId, asked.ratePlanIds);
+  const today = await listingToday(ctx, propertyId);
+  const input: BulkInput = {
+    ...asked,
+    horizonEnd: asked.horizonEnd ?? (await horizonEnd(ctx, propertyId)) ?? today,
+  };
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
   const current = new Map<string, RestrictionValues>();
   for (const id of input.ratePlanIds)
     for (const c of await repo.rateCells(id, input.dateFrom, input.dateTo))
       current.set(`${id}|${c.date}`, c.values);
-  const today = await listingToday(ctx, propertyId);
   const plan = planBulkUpdate(input, current, await medianRate(ctx.tx, propertyId, today));
   const summary = {
     cellCount: plan.cellCount,

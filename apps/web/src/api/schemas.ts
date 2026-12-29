@@ -107,7 +107,8 @@ export const bulkSchema = z.object({
   days: z.array(z.enum(["mo", "tu", "we", "th", "fr", "sa", "su"])).optional(),
   ratePlanIds: z.array(z.string()).min(1),
   ops: z.array(bulkOp).min(1),
-  horizonEnd: z.string(),
+  /** The last night there may be a change on; left out, the last one the property has. */
+  horizonEnd: z.string().optional(),
   override: z.boolean().optional(),
   dryRun: z.boolean().default(true),
 });

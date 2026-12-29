@@ -634,6 +634,10 @@ All notable changes to this project are documented here. The format follows
 - Nobody is asked to pay by a day that has gone by (persona: the guest; spec 10 PAY-7).
 - A long link in a message stays inside its bubble, and in Arabic an empty field shows its example from
   right to left (personas: everybody who answers guests; spec 09 §9.2).
+- The calendar's list of one day closes a night again, and its Undo undoes it (spec 06 CAL-9 and BULK-2;
+  personas: the owner-operator with a phone, the `property_manager`). "Block this night on every channel"
+  always failed, and Undo said that it was done without having done it. For the API: `horizonEnd` of
+  `POST /api/v1/ari/bulk` may be left out.
 - Money you write down by hand settles what the guest was asked for: exactly the amount you asked for
   settles that request, and anything else goes to what was to come first (personas: the `front_desk`,
   `finance`; spec 10 PAY-6).

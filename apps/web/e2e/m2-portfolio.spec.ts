@@ -249,4 +249,16 @@ test("20 listings from a template connect Airbnb and Booking.com, map, and sync 
   await page.reload();
   await night.click();
   await expect(longest).toHaveValue("");
+
+  // the list of one day closes a night on every channel, and its Undo opens it again (CAL-9)
+  const day = `/calendar?propertyId=${propertyId}&view=day&date=${plusDays(day0, 3)}`;
+  await page.goto(day);
+  await page.getByTestId("day-close-out").click();
+  await page.getByTestId("day-close-out-confirm").click();
+  await expect(page.getByTestId("day-stopped")).toBeVisible();
+  await page.getByTestId("day-undo").click();
+  await expect(page.getByTestId("day-stopped")).toHaveCount(0);
+  await page.goto(day);
+  await expect(page.getByTestId("day-property")).toBeVisible();
+  await expect(page.getByTestId("day-stopped")).toHaveCount(0);
 });

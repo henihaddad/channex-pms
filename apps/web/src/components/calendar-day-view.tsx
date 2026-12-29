@@ -15,6 +15,7 @@ import {
 } from "@/components/calendar-shared";
 import { KeptNote } from "@/components/calendar/kept";
 import { hasRooms } from "@/components/calendar/model";
+import { undoPrices } from "@/components/smart-pricing/undo";
 import { day, money as moneyText } from "@/lib/format";
 import { useToday } from "@/lib/use-today";
 
@@ -124,13 +125,9 @@ export function CalendarDayView({
 
   const undoLast = async () => {
     if (!undo) return;
-    await fetch(`/api/v1/ari/bulk/${undo.id}/undo`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ propertyId: undo.propertyId }),
-    });
+    const back = await undoPrices([undo]);
     setUndo(null);
-    say(L.undone);
+    say(back ? L.undone : L.editFailed, !back);
     await load();
   };
 
