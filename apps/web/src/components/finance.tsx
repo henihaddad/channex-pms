@@ -16,14 +16,16 @@ export const BUCKET_COLOR = {
   other: "#c4ccc9",
 } as const;
 
-/** "€4,812" or "€4,812 · ZAR 3,350": one figure per currency, never added together. */
+/** "€4,812" or "€4,812 · ZAR 3,350": one sum per currency, never one across currencies. */
 export function amounts(
   list: ReadonlyArray<{ currency: string; minor: number }>,
   fallbackCurrency: string,
   locale = "en",
 ): string {
-  if (list.length === 0) return money(0, fallbackCurrency, locale);
-  return list.map((a) => money(a.minor, a.currency, locale)).join(" · ");
+  const sums = new Map<string, number>();
+  for (const a of list) sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.minor);
+  if (sums.size === 0) return money(0, fallbackCurrency, locale);
+  return [...sums].map(([currency, minor]) => money(minor, currency, locale)).join(" · ");
 }
 
 export function Legend({ items }: { items: Array<{ label: ReactNode; color: string }> }) {

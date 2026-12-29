@@ -358,6 +358,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **What owners are to be paid is one sum** (spec 17, STMT-9; persona: `finance`). For an owner with two
+  homes, and in the tile above the list, the Owners page showed the amount of every statement side by
+  side. It shows one sum per currency now.
 - **A cleaner who takes two photos right after each other keeps both** (spec 08 §8.7, OPS-6; persona: the
   `cleaner`). Reading a photo takes a moment. What was ticked or added in that moment was gone when the
   photo was in, and "Mark clean" stayed off until somebody noticed which one was missing.
