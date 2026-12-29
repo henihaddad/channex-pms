@@ -15,6 +15,7 @@ import {
   rawRows,
   sql,
   toldSince,
+  type ClashingGuest,
   type ClashingStay,
   type DoubleBookingRow,
   type StayMoveRow,
@@ -43,16 +44,21 @@ export interface GuestShortName {
   short: string;
 }
 
+/** Somebody who wants a place that somebody else has. */
+export type ClashStay = OurClashStay | (ClashingGuest & Named);
+/** One of ours: only a stay with a booking can go somewhere else from here (spec 06 §6.7a). */
+export type OurClashStay = ClashingStay & Named;
+interface Named {
+  /** Null when nobody knows; of a guest in a linked calendar nobody ever does. */
+  guest: GuestShortName | null;
+  /** Moving this one alone ends it. */
+  solves: boolean;
+}
+
 /** Stays that need the same rooms on the same nights, or rooms that are closed. */
 export interface Clash extends Omit<DoubleBookingRow, "stays" | "solvedBy"> {
   /** Who booked first comes first. */
-  stays: Array<
-    ClashingStay & {
-      guest: GuestShortName | null;
-      /** Moving this one alone ends it. */
-      solves: boolean;
-    }
-  >;
+  stays: ClashStay[];
   alertId: string | null;
   /** Somebody looked at it and said it is fine. */
   accepted: boolean;
@@ -82,11 +88,11 @@ export const mayMove = (ctx: ActorCtx, propertyId: string): boolean =>
 
 export async function guestsOf(
   ctx: ActorCtx,
-  bookingIds: readonly string[],
+  bookingIds: ReadonlyArray<string | null>,
 ): Promise<Map<string, GuestShortName>> {
   const { crypto } = await container();
   const names = await new DrizzleJourneyRepository(ctx.tx, ctx.orgId, crypto).guestNames([
-    ...new Set(bookingIds),
+    ...new Set(bookingIds.filter((id) => id !== null)),
   ]);
   return new Map(
     [...names].map(([id, name]) => {
@@ -113,11 +119,15 @@ export async function clashesOf(ctx: ActorCtx, bookingId?: string): Promise<Clas
   ]);
   return found.map(({ stays, solvedBy, ...d }) => ({
     ...d,
-    stays: stays.map((s) => ({
-      ...s,
-      guest: guests.get(s.bookingId) ?? null,
-      solves: solvedBy.includes(s.bookingRoomId),
-    })),
+    stays: stays.map((s) =>
+      s.link
+        ? { ...s, guest: null, solves: false }
+        : {
+            ...s,
+            guest: guests.get(s.bookingId) ?? null,
+            solves: solvedBy.includes(s.bookingRoomId),
+          },
+    ),
     alertId: alerts.get(d.key)?.id ?? null,
     accepted: alerts.get(d.key)?.seen ?? false,
   }));

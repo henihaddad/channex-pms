@@ -99,7 +99,7 @@ export function combineWords(
             rows: r.clashes.slice(0, BY_DATE).map((c) =>
               t("clash.row", {
                 names: listed(
-                  [...new Set(c.stays.map((s) => names.get(s.bookingId) ?? ""))],
+                  [...new Set(c.stays.map((s) => names.get(s.bookingId ?? s.entryId) ?? ""))],
                   locale,
                 ),
                 nights: nightsText(c.nights, t, locale),

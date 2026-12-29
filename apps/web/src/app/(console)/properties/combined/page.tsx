@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Alert, Card, LinkButton, PageHeader } from "@/components/ui";
+import { clashNames, isOurs } from "@/lib/clash";
 import { listed, nightRuns } from "@/lib/format";
 import { NIGHTS_AHEAD, type Combination, type CombinedPlace } from "@/server/combined";
 import { guard } from "@/server/guard";
@@ -69,26 +70,36 @@ export default async function CombinedPage() {
       {v.clashes.length > 0 ? (
         <Alert live={false} title={t("clash.title", { n: v.clashes.length })}>
           <ul className="mt-2 flex flex-col gap-2">
-            {v.clashes.slice(0, 5).map((c) => (
-              <li key={c.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <span>
-                  {t("clash.row", {
-                    names: listed(
-                      [...new Set(c.stays.map((s) => s.guest?.short ?? tr("guest")))],
-                      locale,
-                    ),
-                    nights: nightRuns(c.nights, locale),
-                  })}
-                </span>
-                <LinkButton
-                  size="sm"
-                  variant="danger"
-                  href={`/reservations/${c.stays.at(-1)!.bookingId}/move?room=${c.stays.at(-1)!.bookingRoomId}`}
-                >
-                  {t("clash.go")}
-                </LinkButton>
-              </li>
-            ))}
+            {v.clashes.slice(0, 5).map((c) => {
+              const last = c.stays.findLast(isOurs) ?? c.stays.at(-1)!;
+              return (
+                <li key={c.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <span>
+                    {t("clash.row", {
+                      names: listed(
+                        clashNames(c.stays, {
+                          guest: tr("guest"),
+                          from: (site) => tr("move.clash.guestOf", { site }),
+                        }),
+                        locale,
+                      ),
+                      nights: nightRuns(c.nights, locale),
+                    })}
+                  </span>
+                  <LinkButton
+                    size="sm"
+                    variant="danger"
+                    href={
+                      isOurs(last)
+                        ? `/reservations/${last.bookingId}/move?room=${last.bookingRoomId}`
+                        : `/channels/calendars/${last.link.id}`
+                    }
+                  >
+                    {t("clash.go")}
+                  </LinkButton>
+                </li>
+              );
+            })}
           </ul>
         </Alert>
       ) : null}

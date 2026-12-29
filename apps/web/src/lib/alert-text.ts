@@ -60,6 +60,9 @@ export function alertText(
     if (p["last"] === undefined) title = "none";
     else values["last"] = dayMonthYear(String(p["last"]), locale);
   }
+  // only the other site can let its guest go (spec 06 §6.7a)
+  if (a.type === "double_booking" && p["site"] !== undefined)
+    detail = p["bookings"] ? "elsewhere" : "bothElsewhere";
   // in a place with one room a night is free or sold, never "under 40 %"
   if (a.type === "low_occupancy" && n("rooms") === 1) title = "free";
   // alerts from before 2027 do not know how often the channel used to bring something

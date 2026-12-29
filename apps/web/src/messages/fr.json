@@ -367,7 +367,8 @@
           "alone": "Plus de chambres réservées qu’il n’y en a, {nights} : {names}",
           "free": "il suffit de déplacer {name}, libre ces nuits-là : {place}",
           "none": "aucun autre logement n’est libre ces nuits-là",
-          "several": "il faut déplacer plus d’un séjour"
+          "several": "il faut déplacer plus d’un séjour",
+          "elsewhere": "réservés sur d’autres sites : annulez l’un des séjours là-bas"
         },
         "unassigned": "{n, plural, one {# arrivée cette semaine n'a} other {# arrivées cette semaine n'ont}} pas de logement attribué",
         "needsReply": "{n, plural, one {# message client} other {# messages clients}} à traiter",
@@ -2365,14 +2366,20 @@
       "clash": {
         "stays": "{by, plural, one {Une réservation de trop} other {# réservations de trop}} : {nights}",
         "staysLead": "Déplacez-en une et tout le monde a un lit.",
+        "elsewhereLead": "L’un d’eux a réservé sur {site}, et seul {site} peut l’annuler. Déplacez l’autre, ou annulez le séjour là-bas.",
         "closed": "Réservé alors que c’était fermé : {nights}",
         "closedLead": "Le voyageur vient quand même. Déplacez le séjour, ou rouvrez les nuits dans le calendrier.",
         "openCalendar": "Ouvrir le calendrier",
         "first": "Réservé en premier, {when}",
         "last": "Réservé en dernier, {when}",
         "booked": "Réservé {when}",
+        "seen": "Vu là-bas pour la première fois le {when}",
+        "guestOf": "un voyageur venu de {site}",
+        "guestThere": "Voyageur venu de {site}",
         "thisOne": "C’est celle que vous déplacez",
         "instead": "Déplacer plutôt {name}",
+        "same": "Même voyageur que {name}",
+        "sameHint": "Est-ce une seule personne, dont les nuits ont changé d’un côté ? Dites que c’est le même voyageur que {name}, et les nuits ne comptent qu’une fois.",
         "notEnough": "Déplacer {name} ne suffit pas.",
         "accept": "C’est voulu, laisser ainsi",
         "acceptHint": "Par exemple deux familles qui partagent une maison. Vous n’en entendrez reparler que si les séjours changent.",
@@ -3847,6 +3854,7 @@
       "booking_not_taken": "Réservation absente ici",
       "bookings_taken_elsewhere": "Un autre logiciel reçoit les réservations avant nous",
       "calendar_ended": "Le calendrier s’arrêtait là d’où il vient",
+      "calendar_unreadable": "Calendrier lié illisible",
       "price_tips": "Meilleurs prix en attente"
     },
     "actionedOf": "traitées",
@@ -3898,7 +3906,9 @@
       },
       "double_booking": {
         "title": "{place} est réservé deux fois : {nights}",
-        "detail": "{stays, plural, one {Une réservation demande plus de chambres qu’il n’y en a.} other {# réservations veulent les mêmes chambres.}} Déplacez-en une avant l’arrivée des voyageurs."
+        "detail": "{stays, plural, one {Une réservation demande plus de chambres qu’il n’y en a.} other {# réservations veulent les mêmes chambres.}} Déplacez-en une avant l’arrivée des voyageurs.",
+        "elsewhere": "L’un des voyageurs a réservé sur {site}. Déplacez l’autre, ou annulez le séjour là-bas.",
+        "bothElsewhere": "Deux autres sites ont vendu les mêmes nuits. Annulez l’un des séjours là-bas."
       },
       "booked_while_closed": {
         "title": "{place} a été réservé alors que c’était fermé : {nights}",
@@ -3916,6 +3926,10 @@
         "title": "{place} est fermé après le {last}",
         "none": "{place} n’a aucune nuit en vente",
         "detail": "Son calendrier était ainsi avant son arrivée dans OTAbridge, rien n’a donc été ouvert. Ouvrez les nuits que les voyageurs peuvent réserver."
+      },
+      "calendar_unreadable": {
+        "title": "{place} : le calendrier {site} est illisible",
+        "detail": "Les nuits que nous connaissons restent fermées. Les nouvelles réservations là-bas ne ferment pas de nuits ici."
       }
     }
   },

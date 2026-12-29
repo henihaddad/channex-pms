@@ -31,17 +31,27 @@ export const loadCombineForm = withPermission<[], CombineForm>(
 
 /** The result in sentences, with the names of guests who share a bed. */
 async function inWords(ctx: ActorCtx, r: CombineResult, i: CombineInput): Promise<CombineWords> {
-  const t = await getTranslations({ locale: ctx.locale, namespace: "properties.combined" });
+  const [t, tr] = await Promise.all([
+    getTranslations({ locale: ctx.locale, namespace: "properties.combined" }),
+    getTranslations({ locale: ctx.locale, namespace: "reservations.move.clash" }),
+  ]);
   const { places } = await combineForm(ctx);
+  const stays = r.ok ? r.clashes.flatMap((c) => c.stays) : [];
   const guests = await guestsOf(
     ctx,
-    r.ok ? r.clashes.flatMap((c) => c.stays.map((s) => s.bookingId)) : [],
+    stays.map((s) => s.bookingId),
   );
   return combineWords(
     r,
     i,
     new Map(places.map((p) => [p.id, p])),
-    new Map([...guests].map(([id, g]) => [id, g.short])),
+    new Map([
+      ...[...guests].map(([id, g]): [string, string] => [id, g.short]),
+      // the guest of a linked site has no name here (spec 06 §6.7a)
+      ...stays.flatMap((s): Array<[string, string]> =>
+        s.link ? [[s.entryId, tr("guestOf", { site: s.link.name })]] : [],
+      ),
+    ]),
     t,
     ctx.locale,
   );

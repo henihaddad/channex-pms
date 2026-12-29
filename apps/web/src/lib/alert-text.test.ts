@@ -50,6 +50,7 @@ const FACTS: Record<string, AlertParams> = {
   },
   bookings_taken_elsewhere: { place: "Casa do Largo", count: 3, last: "2027-03-12" },
   calendar_ended: { place: "Casa do Largo", last: "2027-03-31" },
+  calendar_unreadable: { place: "Casa do Largo", site: "Vrbo" },
   rate_import_pending: { provider: "PriceLabs", count: 4, nights: 90, refused: 1, held: 2 },
 };
 const words = (type: string, locale: keyof typeof LANGUAGES, params?: AlertParams | null) =>
@@ -103,6 +104,22 @@ describe("an alert in the reader's words", () => {
     );
     expect(words("booked_while_closed", "en", FACTS["booked_while_closed"]).title).toBe(
       "Casa do Largo was booked while it was closed: 29 Dec",
+    );
+  });
+  it("names the site that has one of the guests, for nobody here can move them", () => {
+    const one = { ...FACTS["double_booking"], bookings: "b1", site: "Vrbo", calendar: "l1" };
+    for (const [locale, site] of [
+      ["en", "Vrbo"],
+      ["fr", "Vrbo"],
+      ["ar", "\u2068Vrbo\u2069"],
+    ] as const) {
+      expect(words("double_booking", locale, one).detail).toContain(site);
+      expect(words("double_booking", locale, { ...one, bookings: "" }).detail).not.toContain(
+        "Vrbo",
+      );
+    }
+    expect(words("double_booking", "en", { ...one, bookings: "" }).detail).toBe(
+      "Two other sites sold the same nights. Cancel one of the stays there.",
     );
   });
   it("names a booking the calendar has not got by what of it could be read", () => {

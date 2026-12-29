@@ -604,10 +604,14 @@ export interface DoubleBooking {
   hostSaidItIsFine: boolean;
   /** Who booked first comes first. */
   stays: Array<{
-    reservationId: string;
-    roomStayId: string;
+    /** Null for the guest of a site that is linked by calendar only: just that site can let them go. */
+    reservationId: string | null;
+    roomStayId: string | null;
+    linkedCalendarId: string | null;
     guest: string | null;
+    /** The channel, or the name of the linked calendar. */
     channel: string;
+    /** For a guest in a linked calendar, when they were first seen in it. */
     bookedAt: string;
     propertyId: string;
     property: string;

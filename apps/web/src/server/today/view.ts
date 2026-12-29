@@ -225,7 +225,7 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
   const elsewhere = await repo.elsewhere();
   const clashes = may("booking:read") ? await clashesNeed(ctx) : [];
   const doubles = new Set(
-    clashes.flatMap((x) => (x.kind === "stays" ? x.stays.map((s) => s.bookingId) : [])),
+    clashes.flatMap((x) => (x.kind === "stays" ? x.stays.flatMap((s) => s.bookingId ?? []) : [])),
   );
   return {
     today,

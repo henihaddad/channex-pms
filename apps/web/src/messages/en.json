@@ -367,7 +367,8 @@
           "alone": "More rooms booked than there are, {nights}: {names}",
           "free": "moving {name} to {place} settles it",
           "none": "no other place is free on those nights",
-          "several": "it takes more than one move"
+          "several": "it takes more than one move",
+          "elsewhere": "both booked on other sites: cancel one of the stays there"
         },
         "unassigned": "{n, plural, one {# arrival this week has} other {# arrivals this week have}} no unit",
         "needsReply": "{n, plural, one {# guest message} other {# guest messages}} to answer",
@@ -2365,14 +2366,20 @@
       "clash": {
         "stays": "{by, plural, one {One booking too many} other {# bookings too many}}: {nights}",
         "staysLead": "Move one of them and everybody has a bed.",
+        "elsewhereLead": "One of them booked on {site}, and only {site} can let them go. Move the other one, or cancel the stay there.",
         "closed": "Booked while it was closed: {nights}",
         "closedLead": "The guest is still coming. Move the stay, or open the nights again in the calendar.",
         "openCalendar": "Open the calendar",
         "first": "Booked first, {when}",
         "last": "Booked last, {when}",
         "booked": "Booked {when}",
+        "seen": "First seen there {when}",
+        "guestOf": "a guest from {site}",
+        "guestThere": "Guest from {site}",
         "thisOne": "You are moving this one",
         "instead": "Move {name} instead",
+        "same": "Same guest as {name}",
+        "sameHint": "Is it one person, on nights that have changed on one side? Say it is the same guest as {name}, and the nights count once.",
         "notEnough": "Moving {name} alone does not settle it.",
         "accept": "It is fine, leave it",
         "acceptHint": "For two families who share a house, for example. You hear about it again only if the stays change.",
@@ -3847,6 +3854,7 @@
       "booking_not_taken": "Booking missing here",
       "bookings_taken_elsewhere": "Another program gets bookings first",
       "calendar_ended": "The calendar ended where it came from",
+      "calendar_unreadable": "Linked calendar cannot be read",
       "price_tips": "Better prices waiting"
     },
     "actionedOf": "actioned",
@@ -3898,7 +3906,9 @@
       },
       "double_booking": {
         "title": "{place} is booked twice: {nights}",
-        "detail": "{stays, plural, one {One booking needs more rooms than there are.} other {# bookings need the same rooms.}} Move one to another place before the guests arrive."
+        "detail": "{stays, plural, one {One booking needs more rooms than there are.} other {# bookings need the same rooms.}} Move one to another place before the guests arrive.",
+        "elsewhere": "One of the guests booked on {site}. Move the other one, or cancel the stay there.",
+        "bothElsewhere": "Two other sites sold the same nights. Cancel one of the stays there."
       },
       "booked_while_closed": {
         "title": "{place} was booked while it was closed: {nights}",
@@ -3916,6 +3926,10 @@
         "title": "{place} is closed after {last}",
         "none": "{place} has no night on sale",
         "detail": "That is how its calendar was before it came to OTAbridge, so nothing was opened. Open the nights guests may book."
+      },
+      "calendar_unreadable": {
+        "title": "{place}: the {site} calendar cannot be read",
+        "detail": "The nights we know of stay closed. New bookings there do not close nights here."
       }
     }
   },

@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import type { MoveResult } from "@pms/jobs";
+import { settleGuest, type MoveResult } from "@pms/jobs";
 import { DrizzleAnalyticsRepository } from "@pms/db";
 import { nightRuns } from "@/lib/format";
 import { assertBookingInProperty, aboutBooking } from "@/server/booking-scope";
+import { opsDeps } from "@/server/container";
 import {
   clashesOf,
+  mayMove,
   moveBackFor,
   moveFor,
   moveView,
@@ -86,6 +88,27 @@ export const tellGuestAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
     return goTo(`/inbox?view=all&thread=${await writeAboutMove(ctx, bookingId)}`);
+  },
+);
+
+/**
+ * "It is the same guest": what a linked calendar shows on these nights is this stay, so the nights
+ * count once (spec 06 §6.7a, LINK-4). It holds for as long as the stay is here.
+ */
+export const sameGuestAction = withPermission<[FormData], void>(
+  "booking:modify",
+  { ...aboutBooking, auditInput: (fd) => ({ sameGuestAs: fd.get("entryId") }) },
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const there = (await clashesOf(ctx, bookingId))
+      .flatMap((c) => c.stays)
+      .find((s) => s.link !== null && s.entryId === fd.get("entryId"));
+    if (there?.link && mayMove(ctx, there.propertyId))
+      await settleGuest(await opsDeps(ctx.log), ctx.tx, ctx.orgId, there.entryId, {
+        same: true,
+        bookingId,
+      });
+    return done(bookingId);
   },
 );
 

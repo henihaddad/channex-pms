@@ -46,9 +46,10 @@ const doubleBooking = (d: Clash) => ({
   // who booked first comes first
   stays: d.stays.map((s) => ({
     reservationId: s.bookingId,
-    roomStayId: s.bookingRoomId,
+    roomStayId: s.link ? null : s.bookingRoomId,
+    linkedCalendarId: s.link?.id ?? null,
     guest: s.guest?.short ?? null,
-    channel: s.otaName,
+    channel: s.link ? s.link.name : s.otaName,
     bookedAt: s.bookedAt,
     propertyId: s.propertyId,
     property: s.propertyTitle,
@@ -63,7 +64,7 @@ export const listDoubleBookings = op({
   name: "list_double_bookings",
   title: "List double bookings",
   description:
-    "List every double booking from today on: guests who have the same rooms on the same nights (also through a linked listing, such as a villa and its flats), and guests booked on nights the rooms are closed. movingThisOneSolvesIt says whose move ends it: pass that reservationId to find_other_places, then to move_reservation. An empty list means nothing is sold twice.",
+    "List every double booking from today on: guests who have the same rooms on the same nights (also through a linked listing, such as a villa and its flats), and guests booked on nights the rooms are closed. movingThisOneSolvesIt says whose move ends it: pass that reservationId to find_other_places, then to move_reservation. A stay with a linkedCalendarId is a guest of a site that is linked by calendar only: it has no reservation here, bookedAt is when it was first seen, and only that site can let the guest go, so move or cancel the other one. An empty list means nothing is sold twice.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -260,7 +261,7 @@ export const combineListings = op({
       })),
       doubleBookings: r.clashes.map((d) => ({
         nights: d.nights,
-        reservationIds: d.stays.map((s) => s.bookingId),
+        reservationIds: d.stays.flatMap((s) => s.bookingId ?? []),
       })),
       note: i.dryRun
         ? "Nothing was saved. Call again with dryRun=false when the host agrees."

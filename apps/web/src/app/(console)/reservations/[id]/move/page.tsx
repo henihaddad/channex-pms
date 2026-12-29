@@ -12,6 +12,7 @@ import {
   nightsBetween,
   stay as stayDates,
 } from "@/lib/format";
+import { isOurs } from "@/lib/clash";
 import { placeName } from "@/lib/place";
 import { guard } from "@/server/guard";
 import type { MoveView } from "@/server/moves";
@@ -228,7 +229,8 @@ async function Choice({
       go: t("go", { place }),
     };
   });
-  const others = clash?.stays.filter((s) => s.bookingRoomId !== stay.bookingRoomId) ?? [];
+  const others =
+    clash?.stays.filter((s) => !(isOurs(s) && s.bookingRoomId === stay.bookingRoomId)) ?? [];
   const wanted = places.find((p) => p.roomTypeId === to) ?? places.find((p) => p.best);
   return (
     <MoveForm
@@ -244,7 +246,15 @@ async function Choice({
               ? t("effects.other", {
                   from,
                   names: listed(
-                    [...new Set(others.map((s) => s.guest?.first ?? tr("guest")))],
+                    [
+                      ...new Set(
+                        others.map((s) =>
+                          s.link
+                            ? t("clash.guestOf", { site: s.link.name })
+                            : (s.guest?.first ?? tr("guest")),
+                        ),
+                      ),
+                    ],
                     locale,
                   ),
                 })

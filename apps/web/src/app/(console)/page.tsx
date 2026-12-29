@@ -17,6 +17,7 @@ import type { DoorsNeed } from "@/server/getting-in";
 import type { RequestsNeed } from "@/server/requests";
 import type { ClashNeed, TodayView } from "@/server/today";
 import { alertText } from "@/lib/alert-text";
+import { clashNames } from "@/lib/clash";
 import {
   day,
   elapsed,
@@ -398,8 +399,12 @@ async function clashNeeds(clashes: readonly ClashNeed[], locale: string): Promis
   ]);
   return clashes.map((c) => {
     const nights = nightRuns(c.nights, locale);
-    const guests = new Map(c.stays.map((s) => [s.bookingId, s.guest?.short ?? tr("guest")]));
-    const names = listed([...guests.values()], locale);
+    const guests = new Set(c.stays.map((s) => s.bookingId ?? s.entryId));
+    const names = listed(
+      clashNames(c.stays, { guest: tr("guest"), from: (site) => t("guestOf", { site }) }),
+      locale,
+    );
+    const calendar = c.stays.find((s) => s.link !== null)?.link;
     const places = new Set(c.stays.map((s) => placeName(s.propertyTitle, s.roomTypeTitle)));
     const what = c.kind === "closed" ? "closed" : guests.size > 1 ? "stays" : "alone";
     return {
@@ -407,21 +412,20 @@ async function clashNeeds(clashes: readonly ClashNeed[], locale: string): Promis
       id: "clash",
       first: true,
       tone: "danger",
-      title:
-        guests.size > NAMED
-          ? t(c.kind, { by: c.by, nights })
-          : tn(what, { nights, names: names || tr("guest") }),
+      title: guests.size > NAMED ? t(c.kind, { by: c.by, nights }) : tn(what, { nights, names }),
       sub: [
         listed([...places], locale),
         c.way.kind === "free"
-          ? tn("free", { name: c.move.guest?.short ?? tr("guest"), place: c.way.place })
+          ? tn("free", { name: c.move?.guest?.short ?? tr("guest"), place: c.way.place })
           : c.way.kind === "unknown"
             ? null
             : tn(c.way.kind),
       ]
         .filter((x) => x !== null)
         .join(" · "),
-      href: `/reservations/${c.move.bookingId}/move?room=${c.move.bookingRoomId}`,
+      href: c.move
+        ? `/reservations/${c.move.bookingId}/move?room=${c.move.bookingRoomId}`
+        : `/channels/calendars/${calendar?.id ?? ""}`,
       cta: t("bannerGo"),
     };
   });

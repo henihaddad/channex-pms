@@ -1,4 +1,5 @@
 import { Alert, LinkButton, SubmitButton } from "@/components/ui";
+import { clashNames, isOurs } from "@/lib/clash";
 import { listed, nightRuns } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { Clash, MovedNote, Whereabouts } from "@/server/moves";
@@ -24,13 +25,16 @@ export function ClashNote({
   t: Say;
   locale: string;
 }) {
-  const here = clash.stays.find((s) => s.bookingId === bookingId);
+  const here = clash.stays.filter(isOurs).find((s) => s.bookingId === bookingId);
   if (!here) return null;
   const others = clash.stays.filter((s) => s.bookingId !== bookingId);
   const words = {
     place: placeName(here.propertyTitle, here.roomTypeTitle),
     nights: nightRuns(clash.nights, locale),
-    names: listed([...new Set(others.map((s) => s.guest?.short ?? guestFallback))], locale),
+    names: listed(
+      clashNames(others, { guest: guestFallback, from: (site) => t("clash.guestOf", { site }) }),
+      locale,
+    ),
   };
   return (
     <Alert
