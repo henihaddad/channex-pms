@@ -3,8 +3,10 @@ import { byText, forgetOn, Id, LocalDate, type BookingRevisionPayload } from "@p
 import {
   DrizzleBookingEngineRepository,
   DrizzleBookingRepository,
+  DrizzleOperationsRepository,
   DrizzlePlatformRepository,
   DrizzleReservationRepository,
+  eq,
   keepGuests,
   rawRows,
   schema,
@@ -32,7 +34,8 @@ const ago = (days: number) =>
     .toString();
 const purge = () => forgetWhatIsOver({ db: b.db, clock: b.clock, crypto: b.crypto, log: b.log });
 const NOTHING = {
-  ...{ cards: 0, notices: 0, calendars: 0, prices: 0, webhooks: 0, events: 0, followed: 0 },
+  ...{ cards: 0, notices: 0, calendars: 0, prices: 0, photos: 0, reasons: 0 },
+  ...{ webhooks: 0, events: 0, followed: 0 },
   ...{ exports: 0, holds: 0, cardholders: 0, sealed: 0, tidied: 0, guests: 0 },
 };
 
@@ -260,6 +263,72 @@ describe("what is over its time (spec 13 §13.4)", () => {
       tx.execute(sql`update plugin_delivery set state = 'delivered' where event_id = ${told.no}`),
     );
     expect(await purge()).toMatchObject({ events: 1 });
+  });
+
+  it("photos of a clean go after ninety days, those of something broken a month after its repair, and with them why somebody could not come", async () => {
+    const ana = Id.next();
+    const taken = { hall: Id.next(), open: Id.next(), mended: Id.next(), lately: Id.next() };
+    const said = [
+      { by: ana, at: ago(100), why: "At the hospital" },
+      { by: Id.next(), at: ago(99) },
+    ];
+    const cleanId = await b.inOrg(async (tx) => {
+      const ops = new DrizzleOperationsRepository(tx, b.orgId);
+      const [unit] = await rawRows<{ id: string }>(
+        tx,
+        sql`select id from unit where property_id = ${at.propertyId}`,
+      );
+      const clean = async (date: string) =>
+        ops.addClean({
+          ...{ propertyId: at.propertyId, unitId: unit!.id, date, type: "deep", notes: null },
+          ...{ from: "10:00", to: "15:00", assigneeId: null, crewId: null },
+        });
+      const [old, recent] = [await clean(b.night(-91)), await clean(b.night(-89))];
+      for (const id of [old!, recent!])
+        await tx
+          .update(schema.turnoverTask)
+          .set({ declined: said })
+          .where(eq(schema.turnoverTask.id, id));
+      const broken = async (closedAt: string | null) => {
+        const id = Id.next();
+        const what = { reportedVia: "staff", severity: "normal", category: "general" };
+        await ops.insertIssue({
+          ...{ id, propertyId: at.propertyId, unitId: unit!.id, ...what, description: "Lamp" },
+        });
+        await tx
+          .update(schema.maintenanceIssue)
+          .set({ closedAt, state: closedAt ? "closed" : "open" })
+          .where(eq(schema.maintenanceIssue.id, id));
+        return id;
+      };
+      const photo = (id: string, issueId: string | null) => ({
+        ...{ id, orgId: b.orgId, taskId: old!, issueId, bytes: Uint8Array.from([1]), size: 1 },
+        ...{ sha256: id, takenAt: ago(91), createdAt: ago(91) },
+      });
+      await tx
+        .insert(schema.cleanPhoto)
+        .values([
+          photo(taken.hall, null),
+          photo(taken.open, await broken(null)),
+          photo(taken.mended, await broken(ago(31))),
+          photo(taken.lately, await broken(ago(29))),
+        ]);
+      return { old: old!, recent: recent! };
+    });
+
+    expect(await purge()).toMatchObject({ photos: 2, reasons: 1 });
+    const left = await outside((tx) =>
+      rawRows<{ id: string }>(tx, sql`select id from clean_photo where org_id = ${b.orgId}`),
+    );
+    expect(left.map((p) => p.id).sort(byText)).toEqual([taken.open, taken.lately].sort(byText));
+    const declined = async (id: string) => {
+      const task = await b.inOrg((tx) => new DrizzleOperationsRepository(tx, b.orgId).task(id));
+      return task!.declined.map((d) => d.why);
+    };
+    // that they could not is still there, in the same order
+    expect(await declined(cleanId.old)).toEqual([null, null]);
+    expect(await declined(cleanId.recent)).toEqual([null, "At the hospital"]);
+    expect(await purge()).toMatchObject({ photos: 0, reasons: 0 });
   });
 
   it("an account's export is emptied after thirty days, and what somebody typed at the checkout a month after they left", async () => {

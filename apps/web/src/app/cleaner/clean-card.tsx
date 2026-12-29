@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { LocalDate, localTime } from "@pms/core";
+import { CLEAN_PHOTOS, leftToDo, LocalDate, localTime } from "@pms/core";
+import type { CleanPhoto } from "@pms/db";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { day } from "@/lib/format";
+import { unshelve } from "@/lib/photo-shelf";
 import { placeName } from "@/lib/place";
 import { CannotDo, Notes, QUIET, useCleanWords } from "./clean-parts";
+import { AddPhotos, MyPhotos, OF_HOME } from "./clean-photos";
 import { Directions, FOCUS, GetIn, NextCode, TAP } from "./phone";
-import type { Task, Ticking } from "./kept";
+import { newId, type Task, type Ticking } from "./kept";
 
 /**
  * Supplies a cleaner can flag with one tap; anything else goes through "Something else". A flag is
@@ -19,56 +22,49 @@ const RESTOCK = ["toiletPaper", "dishwasherTabs", "coffeePods", "soap", "binBags
 
 export type CleanStep =
   | { state: "accepted" | "on_site" }
-  | { state: "done"; progress: Task["progress"]; photos: Task["photos"] }
+  | { state: "done"; progress: Task["progress"] }
   /** They cannot do it (CLN-5). */
   | { state: "declined"; why?: string };
+type Problem = Task["problems"][number];
 
 /** One clean (spec 08 §8.7): where, until when, the list to tick off, and what is missing there. */
 export function CleanCard({
   task,
   nowMs,
+  photosAt,
+  waits,
   onStep,
   onTicks,
   onCode,
   onProblem,
+  onPhoto,
+  onRemovePhoto,
 }: {
   task: Task;
   nowMs: number;
+  /** Where the office shows the photos. */
+  photosAt: string;
+  /** The photos and the problems the office has not got yet. */
+  waits: ReadonlySet<string>;
   onStep: (step: CleanStep) => void;
   /** Ticks stay on the phone until the clean is done. */
   onTicks: (change: Ticking) => void;
   /** The office hears of the next guest's code at once: the guest is told it from then on. */
   onCode: (codeId: string, set: boolean) => void;
-  onProblem: (description: string) => void;
+  onProblem: (problem: Problem, photos: CleanPhoto[]) => void;
+  onPhoto: (photo: CleanPhoto) => void;
+  onRemovePhoto: (id: string) => void;
 }) {
   const t = useTranslations("cleaner");
   const locale = useLocale();
   const [telling, setTelling] = useState(false);
 
-  const toggle = (key: string, photoRef?: string) =>
+  /** Ticked, or not any more; `done` says which of the two, else it is the other one of now. */
+  const toggle = (key: string, done?: boolean) =>
     onTicks((now) => {
       const cur = now.find((p) => p.key === key);
-      return [
-        ...now.filter((p) => p.key !== key),
-        {
-          key,
-          done: photoRef ? true : !cur?.done,
-          ...(photoRef ? { photoRef } : cur?.photoRef ? { photoRef: cur.photoRef } : {}),
-        },
-      ];
+      return [...now.filter((p) => p.key !== key), { ...cur, key, done: done ?? !cur?.done }];
     });
-  const attachPhoto = (key: string, file: File | undefined) => {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      toggle(
-        key,
-        `data:${file.type};name=${file.name};len=${String(reader.result?.toString().length ?? 0)}`,
-      );
-      announce(t("photoAdded"));
-    };
-    reader.readAsDataURL(file);
-  };
   const { kind, hours, next } = useCleanWords();
   /** Days since the clean, where it is: 0 on the day itself, and nothing begins before it. */
   const ago = LocalDate.parse(task.date).daysUntil(
@@ -78,11 +74,11 @@ export function CleanCard({
   const restockLabels: string[] = RESTOCK.map((k) => t(`supply.${k}`));
   const toggleRestock = (item: string) => toggle(`restock:${item}`);
 
-  // the server's rule (checklistBlockers): every item ticked, and a photo where one is required
-  const complete = (c: Task["checklist"][number]) => {
-    const p = task.progress.find((x) => x.key === c.key);
-    return Boolean(p?.done && (!c.requiresPhoto || p.photoRef));
-  };
+  const open = leftToDo(
+    task.checklist,
+    task.progress,
+    task.photos.map((p) => p.itemKey),
+  ).length;
   // the next guest's code is one more thing on the list, wherever this clean puts it on the door
   const code = task.nextCode;
   const ticked = (key: string) => task.progress.find((p) => p.key === key)?.done;
@@ -94,14 +90,66 @@ export function CleanCard({
         ? "set"
         : "open";
   const total = task.checklist.length + (code ? 1 : 0);
-  const done =
-    task.checklist.filter(complete).length + (codeState !== null && codeState !== "open" ? 1 : 0);
-  const left = total - done;
+  const left = open + (codeState === "open" ? 1 : 0);
+  const done = total - left;
   const needed = task.progress
     .filter((p) => p.key.startsWith("restock:") && p.done)
     .map((p) => p.key.slice(8));
   const extra = needed.filter((n) => !restockLabels.includes(n));
   const supplyId = `supply-${task.id}`;
+  const room = CLEAN_PHOTOS.perClean - task.photos.length;
+  const shows = { at: photosAt, zone: task.timezone, waits };
+  const stepOf = new Map(task.checklist.map((c) => [c.key, c.label]));
+  // of a finished clean every photo is in one place; while they work, a step has its own
+  const working = task.state === "on_site";
+  const ofHome = task.photos.filter((p) => p.issueId === null && !(working && p.itemKey));
+  const mayAdd = working || (task.state === "done" && ago <= 1);
+  const home =
+    mayAdd || ofHome.length > 0 ? (
+      <div className="flex flex-col gap-2 rounded-card border border-default p-3">
+        <div>
+          <p className="font-semibold">{t("photos.title")}</p>
+          {mayAdd ? <p className="text-xs text-muted">{t("photos.hint")}</p> : null}
+        </div>
+        <MyPhotos
+          photos={ofHome}
+          of={(p) => (p.itemKey && stepOf.get(p.itemKey)) ?? t("photos.ofHome")}
+          {...shows}
+          onRemove={working ? onRemovePhoto : undefined}
+        />
+        {mayAdd ? (
+          <AddPhotos
+            of={OF_HOME}
+            room={room}
+            label={t("photos.add")}
+            onTaken={onPhoto}
+            testId="photos-home"
+          />
+        ) : null}
+      </div>
+    ) : null;
+  const problems =
+    task.problems.length > 0 ? (
+      <div className="flex flex-col gap-2 rounded-card bg-default p-3" data-testid="reported">
+        <p className="text-xs font-semibold">{t("reported")}</p>
+        <ul className="flex flex-col gap-3">
+          {task.problems.map((p) => (
+            <li key={p.id} className="flex flex-col gap-1.5">
+              <p dir="auto" className="whitespace-pre-line wrap-anywhere">
+                {p.description}
+              </p>
+              {waits.has(p.id) ? <p className="text-xs text-muted">{t("reportWaits")}</p> : null}
+              <MyPhotos
+                photos={task.photos.filter((x) => x.issueId === p.id)}
+                of={p.description}
+                {...shows}
+                onRemove={working ? onRemovePhoto : undefined}
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
   // a day that is over cannot be given to anybody else
   const cannot =
     ago > 0 ? null : (
@@ -170,49 +218,50 @@ export function CleanCard({
           </Button>
         ) : null}
         {task.state === "assigned" || task.state === "accepted" ? cannot : null}
-        {task.state === "on_site" ? (
+        {working ? (
           <>
             <ul className="flex flex-col rounded-card border border-default empty:hidden">
               {task.checklist.map((c) => {
                 const p = task.progress.find((x) => x.key === c.key);
+                const proof = task.photos.filter((x) => x.itemKey === c.key);
                 return (
                   <li
                     key={c.key}
-                    className="flex items-center gap-3 border-b border-default px-3 py-1.5 last:border-b-0"
+                    className="flex flex-col gap-1.5 border-b border-default px-3 py-1.5 last:border-b-0"
                   >
-                    <Label className={cn(TAP, "flex flex-1 items-center gap-3")}>
-                      <input
-                        type="checkbox"
-                        checked={p?.done ?? false}
-                        onChange={() => toggle(c.key)}
-                        data-testid={`item-${c.key}`}
-                        className="h-6 w-6 shrink-0 accent-accent"
-                      />
-                      <span className={p?.done ? "text-muted line-through" : ""}>{c.label}</span>
-                    </Label>
-                    {c.requiresPhoto ? (
-                      p?.photoRef ? (
-                        <span className="text-xs font-medium text-success">{t("photoDone")}</span>
-                      ) : (
-                        <label
-                          className={cn(
-                            TAP,
-                            "inline-flex shrink-0 cursor-pointer items-center rounded-full border border-border-control px-3 text-xs font-medium hover:bg-default focus-within:ring-2 focus-within:ring-accent",
-                          )}
-                        >
-                          {t("addPhoto")}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            capture="environment"
-                            className="sr-only"
-                            aria-label={t("photoFor", { item: c.label })}
-                            onChange={(e) => attachPhoto(c.key, e.target.files?.[0])}
-                            data-testid={`photo-${c.key}`}
-                          />
-                        </label>
-                      )
-                    ) : null}
+                    <div className="flex items-center gap-3">
+                      <Label className={cn(TAP, "flex flex-1 items-center gap-3")}>
+                        <input
+                          type="checkbox"
+                          checked={p?.done ?? false}
+                          onChange={() => toggle(c.key)}
+                          data-testid={`item-${c.key}`}
+                          className="h-6 w-6 shrink-0 accent-accent"
+                        />
+                        <span className={p?.done ? "text-muted line-through" : ""}>{c.label}</span>
+                      </Label>
+                      {c.requiresPhoto ? (
+                        <AddPhotos
+                          camera
+                          of={{ itemKey: c.key, issueId: null }}
+                          room={room}
+                          label={t(proof.length > 0 ? "photos.another" : "addPhoto")}
+                          name={t("photoFor", { item: c.label })}
+                          onTaken={(photo) => {
+                            onPhoto(photo);
+                            toggle(c.key, true);
+                          }}
+                          testId={`photo-${c.key}`}
+                        />
+                      ) : null}
+                    </div>
+                    <MyPhotos
+                      photos={proof}
+                      of={c.label}
+                      {...shows}
+                      onRemove={onRemovePhoto}
+                      className="ps-9 pb-1.5"
+                    />
                   </li>
                 );
               })}
@@ -230,7 +279,10 @@ export function CleanCard({
                 }}
                 onCannot={() => {
                   toggle(`nocode:${code.codeId}`);
-                  onProblem(t("door.problem", { code: code.code }));
+                  onProblem(
+                    { id: newId(), description: t("door.problem", { code: code.code }) },
+                    [],
+                  );
                 }}
               />
             ) : null}
@@ -299,26 +351,23 @@ export function CleanCard({
             {telling ? (
               <ProblemForm
                 id={task.id}
-                onSend={(description) => {
+                room={room}
+                shows={shows}
+                onSend={(problem, photos) => {
                   setTelling(false);
-                  onProblem(description);
+                  onProblem(problem, photos);
                 }}
+                onLate={onPhoto}
               />
             ) : null}
+            {problems}
+            {home}
             {cannot}
             <Button
               className="sticky bottom-3 w-full"
               variant="primary"
               size="lg"
-              onClick={() =>
-                onStep({
-                  state: "done",
-                  progress: task.progress,
-                  photos: task.progress
-                    .filter((p) => p.photoRef)
-                    .map((p) => ({ ref: p.photoRef!, takenAt: new Date().toISOString() })),
-                })
-              }
+              onClick={() => onStep({ state: "done", progress: task.progress })}
               data-testid="done"
               disabled={left > 0}
             >
@@ -328,6 +377,12 @@ export function CleanCard({
         ) : null}
         {(task.state === "done" || task.state === "inspected") && needed.length ? (
           <p className="text-xs text-muted">{t("restockList", { items: needed.join(", ") })}</p>
+        ) : null}
+        {task.state === "done" || task.state === "inspected" ? (
+          <>
+            {problems}
+            {home}
+          </>
         ) : null}
         {task.state === "done" && ago <= 1 ? (
           <button
@@ -344,15 +399,34 @@ export function CleanCard({
   );
 }
 
-function ProblemForm({ id, onSend }: { id: string; onSend: (description: string) => void }) {
+/** What is broken, in words and photos; both go to the office together. */
+function ProblemForm({
+  id,
+  room,
+  shows,
+  onSend,
+  onLate,
+}: {
+  id: string;
+  room: number;
+  shows: { at: string; zone: string };
+  onSend: (problem: Problem, photos: CleanPhoto[]) => void;
+  /** A photo that was still being made small when they pressed send. */
+  onLate: (photo: CleanPhoto) => void;
+}) {
   const t = useTranslations("cleaner");
+  const [problem] = useState(newId);
+  const [photos, setPhotos] = useState<CleanPhoto[]>([]);
+  const sent = useRef(false);
   return (
     <form
       className="mt-2 flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         const description = String(new FormData(e.currentTarget).get("description") ?? "").trim();
-        if (description) onSend(description);
+        if (!description) return;
+        sent.current = true;
+        onSend({ id: problem, description }, photos);
       }}
     >
       <TextareaField
@@ -363,6 +437,22 @@ function ProblemForm({ id, onSend }: { id: string; onSend: (description: string)
         rows={3}
         maxLength={2000}
         required
+      />
+      <MyPhotos
+        photos={photos}
+        of={t("reportProblem")}
+        {...shows}
+        onRemove={(gone) => {
+          setPhotos((was) => was.filter((p) => p.id !== gone));
+          void unshelve(gone);
+        }}
+      />
+      <AddPhotos
+        of={{ itemKey: null, issueId: problem }}
+        room={room - photos.length}
+        label={t("photos.add")}
+        onTaken={(photo) => (sent.current ? onLate(photo) : setPhotos((was) => [...was, photo]))}
+        testId="photos-problem"
       />
       <Button
         type="submit"

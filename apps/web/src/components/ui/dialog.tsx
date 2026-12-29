@@ -75,7 +75,10 @@ export function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? bodyId : undefined}
-      onClose={onClose}
+      onClose={(e) => {
+        // React also tells it that a dialog inside it was closed
+        if (e.target === e.currentTarget) onClose();
+      }}
       data-testid={testId}
       className={cn(
         "border border-border bg-surface p-0 text-foreground shadow-float backdrop:bg-foreground/40",

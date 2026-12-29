@@ -3,6 +3,7 @@ import { SYSTEM_ROLES, SYSTEM_ROLE_TABLE } from "@pms/authz";
 import type { GuestsThere, RepairState } from "@pms/core";
 import { dayThere } from "../moments.js";
 import { ACTING_USER, rawRows, type Tx } from "../tenant.js";
+import { cleanPhotos, type CleanPhoto } from "./clean-photos.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { askNews } from "./outbox.js";
 
@@ -22,7 +23,8 @@ export interface RepairRow {
   description: string;
   state: RepairState;
   reportedVia: string;
-  photos: string[];
+  /** What the phone of whoever found it took (OPS-8). */
+  photos: CleanPhoto[];
   assigneeId: string | null;
   assigneeName: string | null;
   vendor: string | null;
@@ -55,7 +57,7 @@ export interface RepairPlace {
 /** The day at the place. */
 const HERE = dayThere(sql`now()`);
 const COLUMNS = sql`i.id, i.property_id as "propertyId", p.title as "propertyTitle", i.unit_id as "unitId", case when u.is_system_managed then null else u.name end as "unitName",
-  p.currency, p.timezone as zone, i.severity, i.category, i.description, i.state, i.reported_via as "reportedVia", i.photos,
+  p.currency, p.timezone as zone, i.severity, i.category, i.description, i.state, i.reported_via as "reportedVia", ${cleanPhotos(sql`ph.issue_id = i.id`)} as photos,
   i.assignee_id as "assigneeId", who.name as "assigneeName", i.vendor, i.outcome, i.cost_minor::text as "costMinor", i.rebill_to_owner as "rebillToOwner",
   (select coalesce(a.deductibles->'maintenance'->>'kind', '') <> 'absorbed' from owner_agreement a where a.property_id = p.id and a.effective_from <= ${HERE}
     and (a.effective_to is null or a.effective_to > ${HERE}) order by a.effective_from desc limit 1) as "ownerPays",

@@ -133,6 +133,8 @@ export const FIND: Record<string, (ids: SQL) => SQL> = {
   turnover_task: aClean,
   /** A clean its person said no to: the same one, in other words. */
   declined_clean: aClean,
+  /** Which clean a photo was taken away from. */
+  clean_photo: aClean,
   maintenance_issue: (ids) =>
     sql`select m.id, p.title as place, u.name as room, '/maintenance?issue=' || m.id as href
       from maintenance_issue m join property p on p.id = m.property_id left join unit u on u.id = m.unit_id

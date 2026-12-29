@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { CLEANS_AHEAD_DAYS, LocalDate, localTime } from "@pms/core";
+import type { CleanPhoto } from "@pms/db";
 import { navIcons } from "@/app/(console)/nav-icons";
 import Link from "@/components/link";
 import { NoticeBell } from "@/components/notices/bell";
@@ -11,6 +12,7 @@ import { ARRIVED_EVENT } from "@/components/notices/center";
 import { DeviceOffer } from "@/components/notices/device-card";
 import { announce, Button, buttonClasses, cn } from "@/components/ui";
 import { ask } from "@/lib/ask";
+import { unshelve } from "@/lib/photo-shelf";
 import { useClosingMenus } from "@/lib/use-closing-menus";
 import type { MyDay } from "@/server/ops";
 import type { MyRepair } from "@/server/repairs";
@@ -20,17 +22,16 @@ import { SaidNo } from "./clean-parts";
 import { ComingUp } from "./coming-up";
 import {
   changeTicks,
-  dropTicks,
   keepAhead,
   keepDay,
   keepRepairs,
   keptAhead,
   keptDay,
   keptRepairs,
-  newId,
   repairPath,
   takenSoFar,
   taskPath,
+  tidyPhotos,
   useOnline,
   useOutbox,
   withSaidNo,
@@ -64,6 +65,7 @@ function useNewest() {
  */
 export function MyDayApp({ work }: { work: MyWork }) {
   const t = useTranslations("cleaner");
+  const ts = useTranslations("system");
   const { me, zone, page } = work;
   const online = useOnline();
   useClosingMenus(usePathname());
@@ -73,7 +75,9 @@ export function MyDayApp({ work }: { work: MyWork }) {
   const [ahead, setAhead] = useState<Coming[] | null>(null);
   const [repairs, setRepairs] = useState<MyRepair[] | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  /** Whether what they see is what the office has; and what the office could not take, and why. */
   const [status, setStatus] = useState("");
+  const [refused, setRefused] = useState<string[]>([]);
 
   // an answer for a day that is no longer on the screen is dropped: a slow reply for today
   // never overwrites tomorrow's cleans
@@ -93,6 +97,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
       );
       if (!isNews()) return;
       keepDay(me, date, got.tasks, since);
+      void tidyPhotos();
       if (got.ahead) {
         keepAhead(me, got.ahead, since);
         setAhead((was) => withSaidNo(was, keptAhead(me) ?? []));
@@ -126,11 +131,13 @@ export function MyDayApp({ work }: { work: MyWork }) {
     await Promise.all([loadDay(), loadRepairs()]);
   }, [loadDay, loadRepairs]);
 
+  const tell = (why: string) => setRefused((was) => [...was.filter((x) => x !== why), why]);
   const outbox = useOutbox(me, {
     onSent: refresh,
-    onRefused: (why) => setStatus(t("rejected", { detail: why })),
+    onRefused: (why) => tell(t("rejected", { detail: why })),
+    onLost: () => tell(t("photos.lost")),
   });
-  const { flush, put, count } = outbox;
+  const { flush, put, count, waits } = outbox;
 
   // fetching on arrival and sending on reconnect set state after awaits; the rule cannot tell
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -218,20 +225,26 @@ export function MyDayApp({ work }: { work: MyWork }) {
     setDate(asked);
   }, [search]);
 
-  const changeTask = (id: string, to: Partial<Task>) => {
-    setTasks((rows) => rows?.map((x) => (x.id === id ? { ...x, ...to } : x)) ?? null);
-    setAhead((rows) => rows?.map((x) => (x.id === id ? { ...x, ...to } : x)) ?? null);
+  const changeTask = (id: string, change: (was: Task) => Partial<Task>) =>
+    setTasks((rows) => rows?.map((x) => (x.id === id ? { ...x, ...change(x) } : x)) ?? null);
+  const show = (id: string, step: { state: Task["state"] }) => {
+    changeTask(id, () => step);
+    setAhead((rows) => rows?.map((x) => (x.id === id ? { ...x, state: step.state } : x)) ?? null);
   };
   const say = (id: string, step: CleanStep) => {
-    changeTask(id, step);
-    if (step.state === "done" || step.state === "declined") dropTicks(me, id);
+    show(id, step);
     void put({ method: "PATCH", path: taskPath(id), body: { ...step } });
   };
+  const upload = (id: string, photo: CleanPhoto) => ({
+    ...{ method: "POST" as const, path: `${taskPath(id)}/photos`, body: {}, photo },
+  });
+  // an address below their own page, because a picture cannot send along whose link it is
+  const photosAt = work.byLink ? page : "/api/v1/cleaner";
   const later = date === today ? (ahead ?? []) : [];
   const fresh = [...(tasks ?? []), ...later].filter((c) => c.state === "assigned");
   /** Yes to every one that is on the page now, not to one that comes while they press. */
   const yesToAll = () => {
-    for (const c of fresh) changeTask(c.id, { state: "accepted" });
+    for (const c of fresh) show(c.id, { state: "accepted" });
     announce(t("ahead.allAccepted", { n: fresh.length }));
     void put(
       ...fresh.map((c) => ({
@@ -281,7 +294,12 @@ export function MyDayApp({ work }: { work: MyWork }) {
               key={task.id}
               task={task}
               nowMs={nowMs}
-              onTicks={(change) => changeTask(task.id, { progress: changeTicks(me, task, change) })}
+              photosAt={`${photosAt}/photos`}
+              waits={waits}
+              onTicks={(change) => {
+                const progress = changeTicks(me, task, change);
+                changeTask(task.id, () => ({ progress }));
+              }}
               onStep={(step) => say(task.id, step)}
               onCode={(codeId, set) =>
                 void put({
@@ -290,13 +308,29 @@ export function MyDayApp({ work }: { work: MyWork }) {
                   body: { codeId, set },
                 })
               }
-              onProblem={(description) => {
-                setStatus(online ? t("issueSent") : t("issueKept"));
-                void put({
-                  method: "POST",
-                  path: `${taskPath(task.id)}/problems`,
-                  body: { id: newId(), description },
-                });
+              onProblem={(problem, photos) => {
+                announce(online ? t("issueSent") : t("issueKept"));
+                changeTask(task.id, (was) => ({
+                  problems: [...was.problems, problem],
+                  photos: [...was.photos, ...photos],
+                }));
+                void put(
+                  {
+                    method: "POST",
+                    path: `${taskPath(task.id)}/problems`,
+                    body: { ...problem },
+                  },
+                  ...photos.map((p) => upload(task.id, p)),
+                );
+              }}
+              onPhoto={(photo) => {
+                changeTask(task.id, (was) => ({ photos: [...was.photos, photo] }));
+                void put(upload(task.id, photo));
+              }}
+              onRemovePhoto={(id) => {
+                changeTask(task.id, (was) => ({ photos: was.photos.filter((p) => p.id !== id) }));
+                void unshelve(id);
+                void put({ method: "DELETE", path: `${taskPath(task.id)}/photos/${id}`, body: {} });
               }}
             />
           ),
@@ -321,6 +355,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
             key={r.id}
             r={r}
             nowMs={nowMs}
+            photosAt={`${photosAt}/repairs/photos`}
             onStep={(step) => {
               setRepairs(
                 (rows) => rows?.map((x) => (x.id === r.id ? { ...x, ...step } : x)) ?? null,
@@ -422,6 +457,38 @@ export function MyDayApp({ work }: { work: MyWork }) {
           {t("waiting", { n: count })}
           {online ? "…" : ` ${t("waitingOffline")}`}
         </p>
+      ) : null}
+      {/* seen wherever they are on the page, and there until they have read it */}
+      {refused.length > 0 ? (
+        <div
+          role="alert"
+          className="sticky top-2 z-20 flex items-start gap-2 rounded-card bg-danger-soft p-3 text-danger-soft-foreground shadow-float"
+          data-testid="refused"
+        >
+          <ul className="flex min-w-0 flex-1 flex-col gap-1">
+            {refused.map((why) => (
+              <li key={why}>{why}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setRefused([])}
+            aria-label={ts("close")}
+            className={cn(FOCUS, "-m-2 grid size-11 shrink-0 place-items-center rounded-full")}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden
+              className="size-4.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
       ) : null}
       {/* always mounted, so a message written into it is announced (WCAG 4.1.3) */}
       <p className={status ? "text-xs text-muted" : "sr-only"} role="status">

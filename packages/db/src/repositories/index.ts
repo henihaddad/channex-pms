@@ -37,6 +37,12 @@ export {
   type StoredNotice,
 } from "./notices.js";
 export { DrizzlePushRepository, type DeviceRow, type DeviceTarget } from "./push.js";
+export {
+  DrizzleCleanPhotoRepository,
+  type CleanPhoto,
+  type NewCleanPhoto,
+  type ShownPhoto,
+} from "./clean-photos.js";
 export { DrizzleRepairRepository, type RepairPlace, type RepairRow } from "./repairs.js";
 export {
   DrizzleTeamRepository,

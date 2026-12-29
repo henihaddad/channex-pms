@@ -1,4 +1,4 @@
-import { GUEST_KEYS_VERSION, type Clock, type Crypto } from "@pms/core";
+import { CLEAN_PHOTOS, GUEST_KEYS_VERSION, type Clock, type Crypto } from "@pms/core";
 import {
   asSystem,
   DrizzleBookingRepository,
@@ -32,6 +32,26 @@ const KINDS = {
   notices: (d: RetentionDeps) => forgetOldNotices(d),
   calendars: (d: RetentionDeps) => forgetOldCalendarEntries(d),
   prices: (d: RetentionDeps) => forgetOldPrices(d),
+  /**
+   * Photos of a clean, once nobody can complain about it any more (OPS-8). Those of something broken
+   * stay as long as somebody may still look at it: until a month after it was repaired.
+   */
+  photos: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`delete from clean_photo where id in (
+        select ph.id from clean_photo ph left join maintenance_issue i on i.id = ph.issue_id
+        where ph.created_at < ${ago(d, CLEAN_PHOTOS.days)} and (i.id is null or i.closed_at < ${ago(d, 30)}) limit ${limit})`,
+    ),
+  /** Why somebody could not do a clean is often an illness; that they could not stays (CLN-5). */
+  reasons: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (
+        limit,
+      ) => sql`update turnover_task t set declined = (select jsonb_agg(n - 'why' order by at) from jsonb_array_elements(t.declined) with ordinality as x(n, at))
+        where t.id in (select id from turnover_task where date < (${ago(d, CLEAN_PHOTOS.days)})::date and declined @? '$[*].why' limit ${limit})`,
+    ),
   /** What the channel manager told us is kept for finding out what went wrong. */
   webhooks: (d: RetentionDeps) =>
     inParts(d, (limit) => {

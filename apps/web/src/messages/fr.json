@@ -736,6 +736,7 @@
       "access_credential_issue__booking": "Autre code pour un voyageur",
       "turnover_complete__door": "Code réglé sur la porte pendant un ménage",
       "turnover_complete__declined_clean": "Ménage refusé par la personne prévue",
+      "turnover_complete__clean_photo": "Photo d'un ménage supprimée",
       "payment_refund__hold": "Paiement rendu : il est arrivé alors qu’il n’avait plus lieu d’être"
     },
     "lead": "Qui a fait quoi, du plus récent au plus ancien. Ce qui a seulement été consulté n'apparaît que sur demande.",
@@ -3631,10 +3632,17 @@
     "note": "Note",
     "accept": "Accepter",
     "onSite": "Je suis sur place",
-    "photoDone": "Photo ajoutée",
-    "photoAdded": "Photo ajoutée.",
+    "photoAdded": "{n, plural, one {Photo ajoutée.} other {# photos ajoutées.}}",
     "addPhoto": "Ajouter une photo",
     "photoFor": "Photo : {item}",
+    "photos": {
+      "title": "Photos du logement",
+      "hint": "Elles montrent comment vous l’avez laissé, si quelqu’un se plaint plus tard.",
+      "add": "Ajouter des photos",
+      "another": "Encore une",
+      "ofHome": "Le logement",
+      "lost": "Une photo n’était plus sur ce téléphone. Merci de la reprendre."
+    },
     "restockTitle": "Fournitures à réapprovisionner",
     "supply": {
       "toiletPaper": "Papier toilette",
@@ -3648,7 +3656,7 @@
     "supplyAdded": "{item} ajouté à la liste de réapprovisionnement.",
     "reportProblem": "Signaler un problème",
     "issueLabel": "Quel est le problème ?",
-    "issueHint": "Ajoutez des photos aux points de la liste ci-dessus ; le bureau les voit avec ce signalement.",
+    "issueHint": "Dites aussi où. Une photo aide la personne qui répare.",
     "sendIssue": "Envoyer le problème",
     "issueSent": "Problème envoyé au bureau.",
     "markClean": "Marquer comme propre",
@@ -3677,7 +3685,11 @@
       "over": "Vous ne pouvez plus rendre ce ménage : il est terminé, ou son jour est passé.",
       "checklist": "Reste à faire : {items}.",
       "code": "Le code du prochain voyageur n’est pas encore sur la porte : {code}.",
-      "codeGone": "Le prochain voyageur n’a plus besoin d’un code de votre part."
+      "codeGone": "Le prochain voyageur n’a plus besoin d’un code de votre part.",
+      "notAPhoto": "Ce fichier n’est pas une photo lisible.",
+      "tooManyPhotos": "Il y a assez de photos pour ce ménage, on ne peut plus en ajouter.",
+      "problemGone": "Le bureau ne connaît pas le problème auquel cette photo se rapporte.",
+      "photoStays": "Ce ménage est terminé, ses photos restent."
     },
     "way": "à environ {n} min du logement précédent",
     "dayBefore": "Le jour précédent",
@@ -3699,6 +3711,8 @@
       "body": "C’est peut-être un ancien lien, ou il en manque un morceau. Demandez votre lien actuel à la personne qui vous l’a envoyé."
     },
     "issueKept": "Conservé sur ce téléphone. Le bureau le reçoit au retour du réseau.",
+    "reported": "Déjà signalé",
+    "reportWaits": "Pas encore envoyé",
     "repair": {
       "state": {
         "open": "Nouveau",
@@ -3762,6 +3776,16 @@
     "nextExpectedOn": "prochain voyageur le {day} vers {time}{late, select, yes {, après minuit} other {}}",
     "tellsNext": "Pour les prochains voyageurs",
     "tellsLast": "À propos des voyageurs qui partent"
+  },
+  "photos": {
+    "open": "{of} : photo {n} sur {total}",
+    "count": "{n} sur {total}",
+    "previous": "Photo précédente",
+    "next": "Photo suivante",
+    "remove": "Supprimer",
+    "removed": "Photo supprimée.",
+    "waiting": "Pas encore envoyée",
+    "gone": "Cette photo ne peut pas s’afficher : pas de connexion, ou elle n’est plus conservée."
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -8162,6 +8186,7 @@
     "lately": "Réparé ces 30 derniers jours",
     "stillOff": "Réparé, mais toujours retiré de la vente",
     "offUntil": "retiré de la vente jusqu'au {day}",
+    "photos": "{n, plural, one {# photo} other {# photos}}",
     "putBack": "Remettre en vente",
     "putBackLabel": "Remettre {place} en vente",
     "putBackDone": "{place} est de nouveau en vente dès ce soir.",

@@ -8,6 +8,7 @@ import { parsePrice, priceInput } from "@/components/calendar-price";
 import { Dotted } from "@/components/dotted";
 import { GuestsThere } from "@/components/guests-there";
 import { default as Link } from "@/components/link";
+import { Photos } from "@/components/photos";
 import {
   Alert,
   Button,
@@ -165,6 +166,13 @@ export function RepairSheet({
           {r.description}
         </span>
       </div>
+      <Photos
+        photos={r.photos.map((p) => ({
+          ...{ id: p.id, takenAt: p.takenAt, of: r.description },
+          src: `/api/v1/repairs/photos/${p.id}`,
+        }))}
+        zone={r.zone}
+      />
       {r.stays ? (
         <GuestsThere stays={r.stays} zone={r.zone} nowMs={new Date(now).getTime()} />
       ) : null}

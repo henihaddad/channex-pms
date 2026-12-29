@@ -9,6 +9,7 @@ import { Button, Chip, FieldError, Figure, Label, TextareaField } from "@/compon
 import { elapsed } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { MyRepair } from "@/server/repairs";
+import { MyPhotos } from "./clean-photos";
 import { Directions, GetIn } from "./phone";
 
 export interface RepairDone {
@@ -21,10 +22,13 @@ export interface RepairDone {
 export function RepairCard({
   r,
   nowMs,
+  photosAt,
   onStep,
 }: {
   r: MyRepair;
   nowMs: number;
+  /** Where the office shows the photos of what is broken. */
+  photosAt: string;
   onStep: (step: RepairDone) => void;
 }) {
   const t = useTranslations("cleaner.repair");
@@ -58,6 +62,7 @@ export function RepairCard({
           {r.description}
         </p>
       </div>
+      <MyPhotos photos={r.photos} of={r.description} at={photosAt} zone={r.zone} />
       {closed ? (
         r.outcome ? (
           <p className="text-xs text-muted" dir="auto">

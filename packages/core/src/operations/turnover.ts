@@ -195,20 +195,20 @@ export const CLEANS_AHEAD_DAYS = 60;
 export const mayDecline = (t: { state: TaskState; date: string }, today: string): boolean =>
   (t.state === "assigned" || t.state === "accepted" || t.state === "on_site") && t.date >= today;
 
-/** Completing requires every item done and a photo where the checklist demands one (OPS-8). */
-export function checklistBlockers(
+/**
+ * What is left of its list before a clean is finished (OPS-8): the steps nobody ticked, and those
+ * that need a photo and have none. `photographed` are the steps there is a photo of; a page from
+ * before photos were kept only says that it took one (`photoRef`).
+ */
+export const leftToDo = (
   items: readonly ChecklistItem[],
   progress: readonly ChecklistProgress[],
-): string[] {
-  const done = new Map(progress.map((p) => [p.key, p]));
-  const out: string[] = [];
-  for (const it of items) {
-    const p = done.get(it.key);
-    if (!p?.done) out.push(`"${it.label}" not done`);
-    else if (it.requiresPhoto && !p.photoRef) out.push(`"${it.label}" needs a photo`);
-  }
-  return out;
-}
+  photographed: ReadonlyArray<string | null>,
+): ChecklistItem[] =>
+  items.filter((it) => {
+    const p = progress.find((x) => x.key === it.key);
+    return !p?.done || (it.requiresPhoto && !p.photoRef && !photographed.includes(it.key));
+  });
 
 export const TASK_TYPES: readonly TaskType[] = [
   "changeover",

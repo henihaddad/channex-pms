@@ -189,6 +189,7 @@ export const turnoverTask = pgTable(
       .notNull()
       .default([])
       .$type<Array<{ key: string; done: boolean; photoRef?: string }>>(),
+    /** Not used any more: it said that there was a photo; the photos are in `clean_photo` (OPS-8). */
     photos: jsonb("photos")
       .notNull()
       .default([])
@@ -234,6 +235,7 @@ export const maintenanceIssue = pgTable(
     severity: text("severity").notNull().default("normal"), // low|normal|high|urgent
     category: text("category").notNull().default("general"),
     description: text("description").notNull(),
+    /** Never used: the photos are in `clean_photo` (OPS-8). */
     photos: jsonb("photos").notNull().default([]).$type<string[]>(),
     state: text("state").notNull().default("open"), // open|assigned|in_progress|closed
     blocksAvailability: boolean("blocks_availability").notNull().default(false),

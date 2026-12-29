@@ -5,6 +5,7 @@
  */
 export const PHONE_WORDS = [
   "cleaner",
+  "photos",
   "notices",
   "noticeSettings",
   "operations.severity",

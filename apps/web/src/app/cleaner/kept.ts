@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { CleanPhoto } from "@pms/db";
 import { signedIn } from "@/lib/ask";
+import { fromShelf, tidyShelf } from "@/lib/photo-shelf";
 import type { ComingClean, MyDay } from "@/server/ops";
 import type { MyRepair } from "@/server/repairs";
 
@@ -20,10 +22,12 @@ export interface Sent {
   id: string;
   /** Left out by the version before; then it is whoever opens the page. */
   by?: string;
-  method: "PATCH" | "POST";
+  method: "PATCH" | "POST" | "DELETE";
   path: string;
   body: Record<string, unknown>;
   at: string;
+  /** A photo on its way: the picture itself waits on the shelf (`photo-shelf.ts`). */
+  photo?: CleanPhoto;
 }
 
 const KEY = {
@@ -84,21 +88,45 @@ export const takenSoFar = (): number => taken.length;
 
 /** What an earlier version kept has nothing of what came since: that part is empty. */
 const filled = <T extends object>(missing: Partial<T>, row: T): T => ({ ...missing, ...row });
-const cleanKept = (t: Task) =>
-  filled({ waysIn: [], nextCode: null, expectedAt: null, told: [] }, t);
-const repairKept = (r: MyRepair) => filled({ waysIn: [] }, r);
+/** It also kept notes that there was a photo, which none can be shown from. */
+const realPhotos = ({ photos }: { photos?: CleanPhoto[] }) => ({
+  photos: (photos ?? []).filter((p) => p.id),
+});
+const cleanKept = (t: Task): Task => ({
+  ...filled({ waysIn: [], nextCode: null, expectedAt: null, told: [], problems: [] }, t),
+  ...realPhotos(t),
+});
+const repairKept = (r: MyRepair): MyRepair => ({ ...filled({ waysIn: [] }, r), ...realPhotos(r) });
 
+/** A clean or a repair; one of the days to come has neither photos nor problems. */
+interface Row {
+  id: string;
+  photos?: CleanPhoto[];
+  problems?: Task["problems"];
+}
+const plus = <P extends { id: string }>(rows: readonly P[], one: P): P[] => [
+  ...rows.filter((x) => x.id !== one.id),
+  one,
+];
+/** One of them after one update, as the office will see it. */
+function after<T extends Row>(was: T, path: string, i: Sent): T {
+  if (i.path === path) return i.method === "PATCH" ? { ...was, ...i.body } : was;
+  if (!i.path.startsWith(`${path}/`)) return was;
+  const below = i.path.slice(path.length + 1);
+  if (below === "photos" && i.photo && was.photos)
+    return { ...was, photos: plus(was.photos, i.photo) };
+  if (below === "problems" && was.problems)
+    return { ...was, problems: plus(was.problems, i.body as Task["problems"][number]) };
+  if (i.method === "DELETE" && was.photos)
+    return { ...was, photos: was.photos.filter((p) => below !== `photos/${p.id}`) };
+  return was;
+}
 /** What the office said, with updates it may not know of on top. */
-const onTop = <T extends { id: string }>(
+const onTop = <T extends Row>(
   rows: readonly T[],
   path: (id: string) => string,
   updates: readonly Sent[],
-): T[] =>
-  rows.map((r) =>
-    updates
-      .filter((i) => i.path === path(r.id) && i.method === "PATCH")
-      .reduce<T>((was, i) => ({ ...was, ...i.body }), r),
-  );
+): T[] => rows.map((r) => updates.reduce<T>((was, i) => after(was, path(r.id), i), r));
 
 interface Ticks {
   by: string;
@@ -112,7 +140,8 @@ const ticksOf = (me: string): Ticks["tasks"] => {
 export type Ticking = (now: Task["progress"]) => Task["progress"];
 /**
  * Ticked, not finished: still ticked when the phone has thrown the page away in the meantime.
- * Reading a photo takes a moment and nobody waits for it, so `task` may be older than the last tick.
+ * Making a photo small takes a moment and nobody waits for it, so `task` may be older than the
+ * last tick.
  */
 export const changeTicks = (
   me: string,
@@ -124,7 +153,7 @@ export const changeTicks = (
   write(KEY.ticks, { by: me, tasks: { ...tasks, [task.id]: progress } });
   return progress;
 };
-export const dropTicks = (me: string, taskId: string) => {
+const dropTicks = (me: string, taskId: string) => {
   const tasks = { ...ticksOf(me) };
   delete tasks[taskId];
   write(KEY.ticks, { by: me, tasks });
@@ -196,11 +225,20 @@ export const keepRepairs = (me: string, repairs: MyRepair[], since: number) =>
     by: me,
     repairs: onTop(repairs, repairPath, taken.slice(since).filter(mine(me))),
   });
+/** The photos that wait to be sent, whoever took them. */
+const photosWaiting = () => waiting().flatMap((i) => (i.photo ? [i.photo.id] : []));
+/** The phone has room for the photos of the days it keeps, and for those the office has not got. */
+export const tidyPhotos = () => {
+  const days = read<Days | null>(KEY.days, null)?.days ?? [];
+  const kept = days.flatMap((d) => d.tasks.flatMap((t) => realPhotos(t).photos.map((p) => p.id)));
+  return tidyShelf(new Set([...kept, ...photosWaiting()])).catch(() => undefined);
+};
 /**
- * Whoever signs out leaves no door codes on the phone: the days and the repairs go. What the office
- * has not heard yet stays, and is sent when the same person is back.
+ * Whoever signs out leaves no door codes and no photos on the phone: the days and the repairs go.
+ * What the office has not heard yet stays, and is sent when the same person is back.
  */
 export const forgetDays = () => {
+  void tidyShelf(new Set(photosWaiting()), 0).catch(() => undefined);
   for (const key of [KEY.days, KEY.ahead, KEY.repairs]) {
     unstored.delete(key);
     try {
@@ -227,6 +265,9 @@ export const keptRepairs = (me: string): MyRepair[] | null => {
  */
 export const markTaken = (me: string, update: Sent) => {
   taken.push(update);
+  // only now: whoever hears that a step is still open finds the others ticked
+  if (update.body.state === "done" || update.body.state === "declined")
+    dropTicks(me, update.path.slice(taskPath("").length));
   const { days } = keptDays(me);
   write(KEY.days, {
     by: me,
@@ -253,16 +294,53 @@ export const useOnline = () =>
     () => true,
   );
 
+/** Which clean or which repair an update is about: what is said about one stays in order. */
+const about = (i: Sent): string => i.path.split("/", 6).join("/");
+
+/**
+ * The next one to send: in the order they were made, except that "done" does not wait for photos
+ * that prove no step, because the next guests may stand at the door. Whoever gives a clean away can
+ * send nothing about it afterwards, so that waits for all of them.
+ */
+export function nextToSend(q: readonly Sent[], held: ReadonlySet<string>): Sent | undefined {
+  const photos: Sent[] = [];
+  for (const i of q) {
+    if (held.has(about(i))) continue;
+    if (i.photo && i.photo.itemKey === null) photos.push(i);
+    else return (i.body.state === "declined" && photos.find((p) => about(p) === about(i))) || i;
+  }
+  return photos[0];
+}
+
 type Answer = "taken" | "refused" | "signed_out" | "later";
+interface Hears {
+  /** The office said no, in its own words. */
+  onRefused: (why: string) => void;
+  /** A photo the browser has thrown away before it was sent. */
+  onLost: () => void;
+}
+
+/** What goes with a photo: the step or the problem it shows, and when it was taken. */
+const said = (p: CleanPhoto) =>
+  new URLSearchParams({
+    ...{ photo: p.id, taken: p.takenAt },
+    ...(p.itemKey ? { item: p.itemKey } : {}),
+    ...(p.issueId ? { problem: p.issueId } : {}),
+  }).toString();
 
 /** One update to the office. A lapsed sign-in is renewed once before anybody is asked to sign in. */
-async function deliver(i: Sent, onRefused: (why: string) => void): Promise<Answer> {
+async function deliver(i: Sent, { onRefused, onLost }: Hears): Promise<Answer> {
   try {
+    const picture = i.photo ? await fromShelf(i.photo.id) : null;
+    if (i.photo && !picture) {
+      onLost();
+      return "refused";
+    }
     const res = await signedIn((way) =>
-      fetch(i.path, {
+      fetch(i.photo ? `${i.path}?${said(i.photo)}` : i.path, {
         method: i.method,
-        headers: { ...way, "content-type": "application/json" },
-        body: JSON.stringify(i.body),
+        headers: { ...way, "content-type": picture ? "image/jpeg" : "application/json" },
+        body: picture ?? (i.method === "DELETE" ? null : JSON.stringify(i.body)),
       }),
     );
     if (res.ok) return "taken";
@@ -277,84 +355,91 @@ async function deliver(i: Sent, onRefused: (why: string) => void): Promise<Answe
   }
 }
 
-type ToSend = Pick<Sent, "method" | "path" | "body">;
+type ToSend = Pick<Sent, "method" | "path" | "body" | "photo">;
 export interface Outbox {
   /** How many updates of this person still wait. */
   count: number;
+  /** Which photos and which problems are among them, by their ids. */
+  waits: ReadonlySet<string>;
   signedOut: boolean;
   put(...items: ToSend[]): Promise<void>;
   flush(): Promise<void>;
 }
 
+/** The photo a "delete it" is about does not have to be sent any more. */
+const deletes = (i: ToSend, w: Sent): boolean =>
+  i.method === "DELETE" && w.photo !== undefined && i.path === `${w.path}/${w.photo.id}`;
+const idOf = (i: Sent): string | undefined =>
+  i.photo?.id ?? (i.path.endsWith("/problems") ? String(i.body.id) : undefined);
+
 /**
  * Updates go out one after the other, in the order they were made; those that find nobody stay.
- * `onSent` runs when nothing is left, `onRefused` with the office's own words when it says no.
+ * `onSent` runs when nothing is left.
  */
-export function useOutbox(
-  me: string,
-  { onSent, onRefused }: { onSent: () => Promise<void>; onRefused: (why: string) => void },
-): Outbox {
-  const [count, setCount] = useState(0);
+export function useOutbox(me: string, hears: Hears & { onSent: () => Promise<void> }): Outbox {
+  const [own, setOwn] = useState<Sent[]>([]);
   const [signedOut, setSignedOut] = useState(false);
-  const then = useRef({ onSent, onRefused });
+  const then = useRef(hears);
   useEffect(() => {
-    then.current = { onSent, onRefused };
+    then.current = hears;
   });
   const running = useRef<Promise<void> | null>(null);
+  const store = useCallback(
+    (all: Sent[]) => {
+      write(KEY.queue, all);
+      setOwn(all.filter(mine(me)));
+    },
+    [me],
+  );
 
-  /** One pass; how many the office has now. Updates made meanwhile are kept. */
-  const pass = useCallback(async (): Promise<number> => {
-    const q = waiting().filter(mine(me));
-    if (q.length === 0 || !navigator.onLine) return 0;
-    const gone = new Set<string>();
+  /** Everything that waits, also what is done while it is on its way. */
+  const send = useCallback(async () => {
     const held = new Set<string>();
-    for (const item of q) {
-      // a step is never sent before the step it follows
-      if (held.has(item.path)) continue;
-      const a = await deliver(item, (why) => then.current.onRefused(why));
+    let sent = false;
+    while (navigator.onLine) {
+      const next = nextToSend(waiting().filter(mine(me)), held);
+      if (!next) break;
+      const a = await deliver(next, then.current);
       setSignedOut(a === "signed_out");
-      if (a === "signed_out") break;
-      if (a === "taken") markTaken(me, item);
-      if (a === "later") held.add(item.path);
-      else gone.add(item.id);
+      if (a === "signed_out") return;
+      // a step is never sent before the step it follows
+      if (a === "later") held.add(about(next));
+      else {
+        if (a === "taken") markTaken(me, next);
+        store(waiting().filter((i) => i.id !== next.id));
+        sent = true;
+      }
     }
-    const left = waiting().filter((i) => !gone.has(i.id));
-    write(KEY.queue, left);
-    const own = left.filter(mine(me)).length;
-    setCount(own);
-    if (own === 0) await then.current.onSent();
-    return gone.size;
-  }, [me]);
+    if (sent && waiting().filter(mine(me)).length === 0) await then.current.onSent();
+  }, [me, store]);
 
   const flush = useCallback(async () => {
     // one at a time: a second one would send again what the first still has on its way
     while (running.current) await running.current;
-    const run = (async () => {
-      for (let i = 0; i < 10; i++) if ((await pass()) === 0) break;
-    })();
+    const run = send();
     running.current = run;
     try {
       await run;
     } finally {
       if (running.current === run) running.current = null;
     }
-  }, [pass]);
+  }, [send]);
 
   const put = useCallback(
     async (...items: ToSend[]) => {
       const at = new Date().toISOString();
-      const all = [...waiting(), ...items.map((i) => ({ ...i, id: newId(), by: me, at }))];
-      write(KEY.queue, all);
-      setCount(all.filter(mine(me)).length);
+      const before = waiting().filter((w) => !items.some((i) => deletes(i, w)));
+      store([...before, ...items.map((i) => ({ ...i, id: newId(), by: me, at }))]);
       if (navigator.onLine) await flush();
     },
-    [flush, me],
+    [flush, me, store],
   );
 
   // what an earlier visit left behind is known only in the browser
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCount(waiting().filter(mine(me)).length);
+    setOwn(waiting().filter(mine(me)));
   }, [me]);
-  return { count, signedOut, put, flush };
+  const waits = useMemo(() => new Set(own.flatMap((i) => idOf(i) ?? [])), [own]);
+  return { count: own.length, waits, signedOut, put, flush };
 }

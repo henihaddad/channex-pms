@@ -30,6 +30,7 @@ export default async function MaintenancePage({
     <ClientMessages
       namespaces={[
         "repairs",
+        "photos",
         "operations.costIs",
         "operations.sending",
         "operations.severity",

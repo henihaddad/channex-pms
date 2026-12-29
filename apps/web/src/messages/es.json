@@ -259,10 +259,17 @@
     "note": "Nota",
     "accept": "Aceptar",
     "onSite": "Ya estoy allí",
-    "photoDone": "Foto añadida",
-    "photoAdded": "Foto añadida.",
+    "photoAdded": "{n, plural, one {Foto añadida.} other {# fotos añadidas.}}",
     "addPhoto": "Añadir foto",
     "photoFor": "Foto: {item}",
+    "photos": {
+      "title": "Fotos del alojamiento",
+      "hint": "Muestran cómo lo ha dejado, por si alguien se queja después.",
+      "add": "Añadir fotos",
+      "another": "Otra más",
+      "ofHome": "El alojamiento",
+      "lost": "Una foto ya no estaba en este teléfono. Vuelva a hacerla, por favor."
+    },
     "restockTitle": "Cosas que hay que reponer",
     "supply": {
       "toiletPaper": "Papel higiénico",
@@ -276,7 +283,7 @@
     "supplyAdded": "{item}: añadido a la lista de reposición.",
     "reportProblem": "Avisar de un problema",
     "issueLabel": "¿Qué pasa?",
-    "issueHint": "Añada fotos en los puntos de la lista de arriba: la oficina las ve junto con este aviso.",
+    "issueHint": "Diga también dónde está. Una foto ayuda a quien lo repara.",
     "sendIssue": "Enviar el aviso",
     "issueSent": "Aviso enviado a la oficina.",
     "markClean": "Marcar como limpio",
@@ -305,7 +312,11 @@
       "over": "Esta limpieza ya no se puede devolver: está terminada o su día ha pasado.",
       "checklist": "Falta por hacer: {items}.",
       "code": "El código del próximo huésped aún no está en la puerta: {code}.",
-      "codeGone": "El próximo huésped ya no necesita un código suyo."
+      "codeGone": "El próximo huésped ya no necesita un código suyo.",
+      "notAPhoto": "Este archivo no es una foto que se pueda leer.",
+      "tooManyPhotos": "Ya hay bastantes fotos de esta limpieza, no se pueden añadir más.",
+      "problemGone": "La oficina no conoce el problema al que pertenece esta foto.",
+      "photoStays": "Esta limpieza está terminada, sus fotos se quedan."
     },
     "way": "a unos {n} min del lugar anterior",
     "dayBefore": "El día anterior",
@@ -327,6 +338,8 @@
       "body": "Puede que sea antiguo o que le falte un trozo. Pida su enlace actual a la persona que se lo envió."
     },
     "issueKept": "Guardado en este teléfono. La oficina lo recibe cuando vuelva la señal.",
+    "reported": "Ya avisado",
+    "reportWaits": "Aún sin enviar",
     "repair": {
       "state": {
         "open": "Nueva",
@@ -390,6 +403,16 @@
     "nextExpectedOn": "el próximo huésped llega el {day}, sobre las {time}{late, select, yes {, pasada la medianoche} other {}}",
     "tellsNext": "Para los próximos huéspedes",
     "tellsLast": "Sobre los huéspedes que se van"
+  },
+  "photos": {
+    "open": "{of}: foto {n} de {total}",
+    "count": "{n} de {total}",
+    "previous": "Foto anterior",
+    "next": "Foto siguiente",
+    "remove": "Borrar",
+    "removed": "Foto borrada.",
+    "waiting": "Aún sin enviar",
+    "gone": "Esta foto no se puede mostrar: no hay conexión o ya no se guarda."
   },
   "notices": {
     "title": "Notificaciones",

@@ -18,6 +18,7 @@ import {
 import { followRepairCost, recomputeAvailability } from "@pms/jobs";
 import { container } from "./container";
 import { forbidden, Refusal } from "./errors";
+import { theirClean } from "./ops";
 import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
 import { blockRoom } from "./rooms";
@@ -241,6 +242,7 @@ export type MyRepair = Pick<
   | "costMinor"
   | "stays"
   | "createdAt"
+  | "photos"
 > & {
   /** How to get in, while it is still to be repaired (OPS-17). */
   waysIn: WayThere[];
@@ -267,6 +269,7 @@ export async function myRepairs(ctx: ActorCtx): Promise<MyRepair[]> {
     costMinor: r.costMinor,
     stays: r.stays,
     createdAt: r.createdAt,
+    photos: r.photos,
     waysIn: r.state === "closed" ? [] : waysTo(r),
   }));
 }
@@ -284,11 +287,7 @@ export async function problemAtClean(
   i: ProblemAtClean,
 ): Promise<{ issueId: string }> {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-  const task = await ops.task(i.taskId);
-  const t = await getTranslations("cleaner.errors");
-  if (!task) throw new Refusal(404, "not_found", t("taskGone"));
-  if (task.assigneeId !== ctx.userId && ctx.rowFilter)
-    throw new Refusal(403, "not_yours", t("notYours"));
+  const task = await theirClean(ctx, i.taskId);
   const [known] = await rawRows<{ id: string }>(
     ctx.tx,
     sql`select id from maintenance_issue where id = ${i.id}`,

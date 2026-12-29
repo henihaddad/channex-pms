@@ -272,7 +272,6 @@ describe("what somebody has to do", () => {
           severity,
           category: "general",
           description: `${severity} ${via}`,
-          photos: [],
         }),
       );
       return id;

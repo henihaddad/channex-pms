@@ -1,9 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import {
-  checklistBlockers,
   checklistFor,
   cleanSteps,
   dayRoute,
+  leftToDo,
   LocalDate,
   localTime,
   type ChecklistItem,
@@ -29,7 +29,6 @@ export interface TaskUpdate {
   taskId: string;
   state: "accepted" | "on_site" | "done";
   progress?: TaskRow["progress"] | undefined;
-  photos?: TaskRow["photos"] | undefined;
   notes?: string | undefined;
 }
 /** Or that they cannot do it. */
@@ -88,7 +87,7 @@ async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<Said> {
   if (!steps) throw new Refusal(409, "not_found", t("taskGone"));
   const over = task.state === "done" || task.state === "inspected";
   if (input.progress && !(over && steps.length === 0))
-    await ops.saveProgress(input.taskId, input.progress, input.photos ?? task.photos);
+    await ops.saveProgress(input.taskId, input.progress);
   if (steps.length === 0) return { state: input.state, replayed: true };
   if (input.state === "done") {
     const items = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklistFor(
@@ -96,27 +95,27 @@ async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<Said> {
       task.propertyId,
     );
     const progress = input.progress ?? task.progress;
-    if (checklistBlockers(items, progress).length > 0) {
-      const done = new Map(progress.map((p) => [p.key, p]));
-      const left = items
-        .filter((it) => {
-          const p = done.get(it.key);
-          return !p?.done || (it.requiresPhoto && !p.photoRef);
-        })
-        .map((it) => it.label)
-        .join(", ");
-      throw new Refusal(422, "checklist_incomplete", t("checklist", { items: left }));
-    }
+    const photographed = task.photos.map((p) => p.itemKey);
+    const left = leftToDo(items, progress, photographed).map((it) => it.label);
+    if (left.length > 0)
+      throw new Refusal(422, "checklist_incomplete", t("checklist", { items: left.join(", ") }));
     await codeOnTheDoor(ctx, task.id, progress);
   }
   const room = roomAfter(task.type, input.state === "done");
   if (room && (over || input.state === "done")) await ops.roomIs(task.unitId, room);
   for (const state of steps)
-    await ops.setState(input.taskId, state, {
-      ...(input.photos ? { photos: input.photos } : {}),
-      ...(input.notes ? { notes: input.notes } : {}),
-    });
+    await ops.setState(input.taskId, state, input.notes ? { notes: input.notes } : {});
   return { state: input.state };
+}
+
+/** A clean somebody has something to say about: their own, or any for whoever plans them all. */
+export async function theirClean(ctx: ActorCtx, taskId: string): Promise<TaskRow> {
+  const task = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).task(taskId);
+  if (task && (task.assigneeId === ctx.userId || !ctx.rowFilter)) return task;
+  const t = await getTranslations("cleaner.errors");
+  throw task
+    ? new Refusal(403, "not_yours", t("notYours"))
+    : new Refusal(404, "not_found", t("taskGone"));
 }
 
 /** What a tick beside the next guest's code is called; `nocode:` says that it could not be set. */
@@ -153,11 +152,8 @@ export interface CodeAtClean {
 
 /** Ticked at the door: the guest can be told at once, not only when the last bed is made. */
 export async function codeAtClean(ctx: ActorCtx, i: CodeAtClean): Promise<{ set: boolean }> {
-  const task = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).task(i.taskId);
+  await theirClean(ctx, i.taskId);
   const t = await getTranslations("cleaner.errors");
-  if (!task) throw new Refusal(404, "not_found", t("taskGone"));
-  if (task.assigneeId !== ctx.userId && ctx.rowFilter)
-    throw new Refusal(403, "not_yours", t("notYours"));
   const doors = await doorsOf(ctx);
   const [next] = await doors.forCleans([i.taskId]);
   if (next?.codeId !== i.codeId)
@@ -210,6 +206,8 @@ export interface MyDay {
       waysIn: WayThere[];
       /** The next guest's code, where this clean is the one that puts it on the door (OPS-16). */
       nextCode: Omit<CodeForClean, "taskId"> | null;
+      /** What was found broken there, and told to the office from the phone. */
+      problems: Array<{ id: string; description: string }>;
     }
   >;
 }
@@ -249,6 +247,7 @@ export async function myDay(ctx: ActorCtx, asked: DayAsked): Promise<MyDay> {
       c,
     ]),
   );
+  const problems = await ops.problemsAt(tasks);
   // OPS-2: the order that works best, by deadline and by the way there
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return {
@@ -264,6 +263,9 @@ export async function myDay(ctx: ActorCtx, asked: DayAsked): Promise<MyDay> {
         checklist: checklistFor(lists, t.type, t.propertyId),
         waysIn: near.includes(t) ? waysTo(t) : [],
         nextCode: codes.get(t.id) ?? null,
+        problems: problems
+          .filter((p) => p.taskId === t.id)
+          .map(({ id, description }) => ({ id, description })),
       };
     }),
   };

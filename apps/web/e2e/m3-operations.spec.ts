@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hydrated } from "./sample";
-import { fillDate, readLog } from "./ui";
+import { aPhoto, fillDate, readLog } from "./ui";
 
 /**
  * M3 exit (spec 15): a staff booking on the single creation path generates a
@@ -134,11 +134,12 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(lane.locator('[data-state="assigned"]')).toHaveCount(1);
 
   // the cleaner app: accept, go offline, complete with a photo, come back online, nothing lost.
-  // A photo from a phone takes a moment to be read, and nobody waits for it
+  // A photo from a phone takes a moment to be made small, and nobody waits for it
   await page.addInitScript(() => {
-    const read = FileReader.prototype.readAsDataURL;
-    FileReader.prototype.readAsDataURL = function (file) {
-      setTimeout(() => read.call(this, file), 300);
+    const read = window.createImageBitmap.bind(window) as (file: Blob) => Promise<ImageBitmap>;
+    window.createImageBitmap = async (file: ImageBitmapSource) => {
+      await new Promise((done) => setTimeout(done, 300));
+      return read(file as Blob);
     };
   });
   await page.goto("/cleaner");
@@ -158,16 +159,13 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(page.getByTestId("online-state")).toHaveText("Offline");
   for (const key of ["beds_made", "bathroom_cleaned", "bins_emptied", "keys_in_lockbox"])
     await page.getByTestId(`item-${key}`).check();
-  await page.getByTestId("photo-beds_made").setInputFiles({
-    name: "beds.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from("fake-jpeg-bytes"),
-  });
-  await page.getByTestId("photo-bathroom_cleaned").setInputFiles({
-    name: "bath.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from("fake-jpeg-bytes"),
-  });
+  await page.getByTestId("photo-beds_made").setInputFiles(aPhoto("beds"));
+  await page.getByTestId("photo-bathroom_cleaned").setInputFiles(aPhoto("bath"));
+  // both are on the page before the office has them, from this phone
+  const photos = page.getByTestId("photo");
+  await expect(photos).toHaveCount(2);
+  await expect(photos.first()).toHaveAttribute("data-waiting", "1");
+  await expect(photos.first().locator("img")).toHaveAttribute("src", /^blob:/);
   await page.getByTestId("done").click();
   await expect(page.getByTestId("pending-sync")).toContainText("waiting to sync");
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "done");
@@ -177,6 +175,9 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.reload();
   await page.locator('input[type="date"]').fill(d2);
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "done");
+  await expect(page.getByTestId("refused")).toHaveCount(0);
+  await expect(photos).toHaveCount(2);
+  await expect(photos.first()).toHaveAttribute("data-waiting", "0");
   await page.goto(`/operations?date=${d2}`);
   await expect(page.locator(`[data-lane="${d2}"]`).locator('[data-state="done"]')).toHaveCount(1);
   await page.goto("/operations/blocks");

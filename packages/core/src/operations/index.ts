@@ -6,10 +6,11 @@ export {
   CLEANS_AHEAD_DAYS,
   cleanSteps,
   mayDecline,
-  checklistBlockers,
+  leftToDo,
   taskKey,
   TASK_TYPES,
 } from "./turnover.js";
+export { CLEAN_PHOTOS, isJpeg, photoTaken } from "./clean-photos.js";
 export { dueEscalations, haversineKm, travelMinutes, type EscalationLevel } from "./routing.js";
 export { credentialWindow, maskCredential } from "./access.js";
 export {

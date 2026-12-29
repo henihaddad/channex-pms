@@ -7,16 +7,6 @@ const update = z.object({
   progress: z
     .array(z.object({ key: z.string(), done: z.boolean(), photoRef: z.string().optional() }))
     .optional(),
-  photos: z
-    .array(
-      z.object({
-        ref: z.string(),
-        takenAt: z.string(),
-        lat: z.number().optional(),
-        lng: z.number().optional(),
-      }),
-    )
-    .optional(),
   notes: z.string().optional(),
 });
 const cannot = z.object({

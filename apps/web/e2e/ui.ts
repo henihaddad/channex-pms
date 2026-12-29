@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -72,6 +73,22 @@ export async function readLog(page: Page, ...done: string[]): Promise<void> {
       timeout: 3_000,
     });
   }).toPass();
+}
+
+/** A picture somebody took, in a format no browser has to guess; each name has its own colour. */
+export function aPhoto(name: string): { name: string; mimeType: string; buffer: Buffer } {
+  const [width, height] = [64, 48];
+  const pixels = Buffer.alloc(width * height * 4, createHash("sha256").update(name).digest());
+  const head = Buffer.alloc(54);
+  head.write("BM");
+  head.writeUInt32LE(head.length + pixels.length, 2);
+  head.writeUInt32LE(head.length, 10);
+  head.writeUInt32LE(40, 14);
+  head.writeInt32LE(width, 18);
+  head.writeInt32LE(height, 22);
+  head.writeUInt16LE(1, 26);
+  head.writeUInt16LE(32, 28);
+  return { name: `${name}.bmp`, mimeType: "image/bmp", buffer: Buffer.concat([head, pixels]) };
 }
 
 /** What the assistant is offered: every operation of `src/server/agent/ops.ts` is one tool. */

@@ -58,6 +58,7 @@ interface ManifestEntry {
  * write the reason here.
  */
 const THEIRS = "the cleans and repairs whose assignee is the caller";
+const PHOTOS = "the photos of the cleans whose assignee is the caller, and those the caller took";
 const PORTAL = "the places in the owner record linked to this login (portalOwner)";
 const TOLD = "what the caller was told, their devices and choices: every query names the caller";
 const OWN_ROWS = new Map([
@@ -67,6 +68,12 @@ const OWN_ROWS = new Map([
   ["src/app/api/v1/cleaner/tasks/[id]/route.ts#PATCH", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/problems/route.ts#POST", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/code/route.ts#POST", THEIRS],
+  ["src/app/api/v1/cleaner/tasks/[id]/photos/route.ts#POST", THEIRS],
+  ["src/app/api/v1/cleaner/tasks/[id]/photos/[photo]/route.ts#DELETE", THEIRS],
+  ["src/app/api/v1/cleaner/photos/[id]/route.ts#GET", PHOTOS],
+  ["src/app/cleaner/[key]/photos/[id]/route.ts#GET", PHOTOS],
+  ["src/app/api/v1/cleaner/repairs/photos/[id]/route.ts#GET", THEIRS],
+  ["src/app/cleaner/[key]/repairs/photos/[id]/route.ts#GET", THEIRS],
   ["src/app/api/v1/notices/route.ts#GET", TOLD],
   ["src/app/api/v1/notices/look/route.ts#POST", TOLD],
   ["src/app/api/v1/notices/seen/route.ts#POST", TOLD],

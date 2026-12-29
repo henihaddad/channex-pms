@@ -164,6 +164,7 @@ function Row({
               closed && r.closedAt
                 ? dayMonth(dateThere(r.closedAt, r.zone), locale)
                 : elapsed(r.createdAt, new Date(now), locale),
+              r.photos.length > 0 && t("photos", { n: r.photos.length }),
               r.stays && inThere(r.stays, r.zone, new Date(now).getTime()),
               closed && r.assigneeName,
               r.vendor,

@@ -1,4 +1,6 @@
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CleanPhoto } from "@pms/db";
 import {
   changeTicks,
   forgetDays,
@@ -10,6 +12,7 @@ import {
   keptDay,
   keptRepairs,
   markTaken,
+  nextToSend,
   takenSoFar,
   taskPath,
   repairPath,
@@ -24,6 +27,10 @@ const DAY = "2026-12-29";
 const clean = (over: Partial<Task> = {}) =>
   ({ id: "c1", state: "assigned", progress: [], ...over }) as Task;
 const repair = (over: Partial<MyRepair> = {}) => ({ id: "r1", state: "open", ...over }) as MyRepair;
+const photo = (id: string, over: Partial<CleanPhoto> = {}): CleanPhoto => ({
+  ...{ id, itemKey: null, issueId: null, takenAt: "2026-12-29T10:00:00.000Z" },
+  ...over,
+});
 const update = (path: string, body: Record<string, unknown>, by = "rosa"): Sent => ({
   id: `${path}:${JSON.stringify(body)}`,
   by,
@@ -88,10 +95,38 @@ describe.each([
   it("has nothing of doors or of what the team told where an earlier version kept none of it", () => {
     keepDay("rosa", DAY, [clean()], takenSoFar());
     expect(keptDay("rosa", DAY)).toMatchObject([
-      { waysIn: [], nextCode: null, expectedAt: null, told: [] },
+      { waysIn: [], nextCode: null, expectedAt: null, told: [], photos: [], problems: [] },
     ]);
     keepRepairs("rosa", [repair()], takenSoFar());
-    expect(keptRepairs("rosa")).toMatchObject([{ waysIn: [] }]);
+    expect(keptRepairs("rosa")).toMatchObject([{ waysIn: [], photos: [] }]);
+    // it kept a note that there was a photo, which none can be shown from
+    const note = [{ ref: "data:image/jpeg;name=beds.jpg", takenAt: "2026-12-29T10:00:00Z" }];
+    keepDay("rosa", DAY, [clean({ photos: note as unknown as CleanPhoto[] })], takenSoFar());
+    expect(keptDay("rosa", DAY)?.[0]?.photos).toEqual([]);
+  });
+
+  it("shows photos and problems the office has not got yet, and none that was deleted again", () => {
+    const day = clean({ state: "on_site", photos: [photo("p1")], problems: [] });
+    keepDay("rosa", DAY, [day], takenSoFar());
+    const at = taskPath("c1");
+    const upload = (p: CleanPhoto): Sent => ({
+      ...{ ...update(`${at}/photos`, {}), id: p.id, method: "POST", photo: p },
+    });
+    const ids = () => keptDay("rosa", DAY)?.[0]?.photos.map((p) => p.id);
+    markTaken("rosa", {
+      ...{ ...update(`${at}/problems`, { id: "i1", description: "A tap" }), method: "POST" },
+    });
+    markTaken("rosa", upload(photo("p2", { issueId: "i1" })));
+    // the same one again, because the phone heard no answer
+    markTaken("rosa", upload(photo("p2", { issueId: "i1" })));
+    expect(ids()).toEqual(["p1", "p2"]);
+    expect(keptDay("rosa", DAY)?.[0]?.problems).toEqual([{ id: "i1", description: "A tap" }]);
+    markTaken("rosa", { ...update(`${at}/photos/p1`, {}), method: "DELETE" });
+    expect(ids()).toEqual(["p2"]);
+    // a clean whose id begins like this one has nothing of it
+    keepDay("rosa", DAY, [clean({ id: "c10", photos: [photo("p2")] })], takenSoFar());
+    markTaken("rosa", { ...update(`${at}/photos/p2`, {}), method: "DELETE" });
+    expect(ids()).toEqual(["p2"]);
   });
 
   it("still knows that the next guest's code was set, when the page was thrown away", () => {
@@ -122,18 +157,21 @@ describe.each([
     expect(isWaiting(taskPath("c9"))).toBe(true);
   });
 
-  it("adds a photo to what is ticked by the time it has been read", () => {
+  it("ticks a step whose photo is ready beside what was ticked meanwhile", () => {
     keepDay("rosa", DAY, [clean({ id: "c2", state: "on_site" })], takenSoFar());
     // what the page showed when two photos were chosen, one right after the other
     const shown = keptDay("rosa", DAY)![0]!;
-    const photo = (key: string) =>
-      changeTicks("rosa", shown, (now) => [...now, { key, done: true, photoRef: `${key}.jpg` }]);
-    photo("beds");
-    expect(photo("bath").map((p) => p.key)).toEqual(["beds", "bath"]);
-    expect(keptDay("rosa", DAY)?.[0]?.progress.map((p) => p.photoRef)).toEqual([
-      "beds.jpg",
-      "bath.jpg",
-    ]);
+    const tick = (key: string) =>
+      changeTicks("rosa", shown, (now) => [...now, { key, done: true }]).map((p) => p.key);
+    tick("beds");
+    expect(tick("bath")).toEqual(["beds", "bath"]);
+    // the office said that something is still open: nothing has to be ticked again
+    expect(keptDay("rosa", DAY)?.[0]?.progress.map((p) => p.key)).toEqual(["beds", "bath"]);
+    // it took the clean: its own list counts from now on
+    const progress = [{ key: "beds", done: true }];
+    markTaken("rosa", update(taskPath("c2"), { state: "done", progress }));
+    markTaken("rosa", update(taskPath("c2"), { state: "on_site" }));
+    expect(keptDay("rosa", DAY)?.[0]?.progress).toEqual(progress);
   });
 
   it("keeps no door code after signing out, and still sends what waits", () => {
@@ -147,6 +185,77 @@ describe.each([
     expect(keptAhead("rosa")).toBeNull();
     expect(keptRepairs("rosa")).toBeNull();
     expect(localStorage.getItem("pms.cleaner.queue")).toBe(full ? null : waits);
+  });
+});
+
+describe("the order in which updates go to the office (OPS-6)", () => {
+  const says = (clean: string, state: string): Sent => update(taskPath(clean), { state });
+  const shows = (clean: string, id: string, over: Partial<CleanPhoto> = {}): Sent => ({
+    ...{ ...update(`${taskPath(clean)}/photos`, {}), id, method: "POST", photo: photo(id, over) },
+  });
+  /** What goes one after the other when the office takes everything. */
+  const order = (q: readonly Sent[]): Sent[] => {
+    const next = nextToSend(q, new Set());
+    return next ? [next, ...order(q.filter((i) => i !== next))] : [];
+  };
+
+  it("is the one they were made in, but a finished clean does not wait for photos of the home", () => {
+    const [beds, home] = [shows("c1", "beds", { itemKey: "beds" }), shows("c1", "home")];
+    const [there, done] = [says("c1", "on_site"), says("c1", "done")];
+    expect(order([there, home, beds, done])).toEqual([there, beds, done, home]);
+    // what is broken is told before it is shown
+    const tap = { ...update(`${taskPath("c1")}/problems`, { id: "i1" }), method: "POST" as const };
+    const wet = shows("c1", "wet", { issueId: "i1" });
+    expect(order([tap, wet, done])).toEqual([tap, done, wet]);
+  });
+
+  it("sends every photo before somebody gives the clean away", () => {
+    const [flood, no] = [shows("c1", "flood"), says("c1", "declined")];
+    expect(order([flood, no, says("c2", "accepted")]).map((i) => i.id)).toEqual(
+      [flood, no, says("c2", "accepted")].map((i) => i.id),
+    );
+    expect(order([shows("c2", "home"), flood, no]).map((i) => i.id)).toEqual([
+      "flood",
+      no.id,
+      "home",
+    ]);
+  });
+
+  it("holds back what is about the same clean, also below its address, and nothing else", () => {
+    const q = [shows("c1", "beds", { itemKey: "beds" }), says("c1", "done"), says("c2", "done")];
+    const held = new Set([taskPath("c1")]);
+    expect(nextToSend(q, held)).toBe(q[2]);
+    expect(nextToSend(q.slice(0, 2), held)).toBeUndefined();
+    expect(nextToSend([update(repairPath("c1"), { state: "closed" })], held)).toBeDefined();
+  });
+
+  it("loses nothing and never turns two steps of one clean around", () => {
+    const step = fc.record({
+      clean: fc.constantFrom("c1", "c2", "c3"),
+      kind: fc.constantFrom("on_site", "done", "declined", "proof", "home"),
+    });
+    fc.assert(
+      fc.property(fc.array(step, { maxLength: 12 }), (steps) => {
+        const q = steps.map(({ clean, kind }, n): Sent => {
+          if (kind === "proof") return shows(clean, String(n), { itemKey: "beds" });
+          if (kind === "home") return shows(clean, String(n));
+          return { ...says(clean, kind), id: String(n) };
+        });
+        const sent = order(q);
+        expect([...sent].sort((a, b) => Number(a.id) - Number(b.id))).toEqual(q);
+        const ofHome = (i: Sent) => i.photo?.itemKey === null;
+        for (const clean of ["c1", "c2", "c3"]) {
+          const own = (rows: Sent[]) => rows.filter((i) => i.path.startsWith(taskPath(clean)));
+          const steps = (rows: Sent[]) => own(rows).filter((i) => !ofHome(i));
+          expect(steps(sent)).toEqual(steps(q));
+          // a photo made before the clean was given away has left before that, too
+          const away = own(q).findIndex((i) => i.body.state === "declined");
+          if (away < 0) continue;
+          const no = own(sent).indexOf(own(q)[away]!);
+          for (const i of own(q).slice(0, away)) expect(own(sent).indexOf(i)).toBeLessThan(no);
+        }
+      }),
+    );
   });
 });
 

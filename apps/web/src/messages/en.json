@@ -736,6 +736,7 @@
       "access_credential_issue__booking": "Another code for a guest",
       "turnover_complete__door": "Code put on the door at a clean",
       "turnover_complete__declined_clean": "Clean turned down by its cleaner",
+      "turnover_complete__clean_photo": "Photo of a clean deleted",
       "payment_refund__hold": "Payment sent back: it came when there was no use for it any more"
     },
     "lead": "Who did what, newest first. What was only opened is left out unless you ask for it.",
@@ -3631,10 +3632,17 @@
     "note": "Note",
     "accept": "Accept",
     "onSite": "I'm on site",
-    "photoDone": "Photo added",
-    "photoAdded": "Photo added.",
+    "photoAdded": "{n, plural, one {Photo added.} other {# photos added.}}",
     "addPhoto": "Add photo",
     "photoFor": "Photo: {item}",
+    "photos": {
+      "title": "Photos of the home",
+      "hint": "They show how you left it, should somebody complain later.",
+      "add": "Add photos",
+      "another": "One more",
+      "ofHome": "The home",
+      "lost": "One photo was no longer on this phone. Please take it again."
+    },
     "restockTitle": "Supplies to restock",
     "supply": {
       "toiletPaper": "Toilet paper",
@@ -3648,7 +3656,7 @@
     "supplyAdded": "{item} added to the restock list.",
     "reportProblem": "Report a problem",
     "issueLabel": "What is wrong?",
-    "issueHint": "Add photos to the checklist items above; the office sees them with this report.",
+    "issueHint": "Say where it is, too. A photo helps whoever repairs it.",
     "sendIssue": "Send problem",
     "issueSent": "Problem sent to the office.",
     "markClean": "Mark clean",
@@ -3677,7 +3685,11 @@
       "over": "You can’t hand this clean back any more: it is finished, or its day is over.",
       "checklist": "Still to do: {items}.",
       "code": "The next guest’s code is not on the door yet: {code}.",
-      "codeGone": "The next guest needs no code from you any more."
+      "codeGone": "The next guest needs no code from you any more.",
+      "notAPhoto": "This file is not a photo that can be read.",
+      "tooManyPhotos": "There are enough photos of this clean, no more can be added.",
+      "problemGone": "The office does not know the problem this photo belongs to.",
+      "photoStays": "This clean is finished, so its photos stay."
     },
     "way": "about {n} min from the place before",
     "dayBefore": "The day before",
@@ -3699,6 +3711,8 @@
       "body": "It may be an old one, or a piece of it is missing. Ask whoever sent it to you for your link as it is now."
     },
     "issueKept": "Kept on this phone. The office gets it when the signal is back.",
+    "reported": "Already reported",
+    "reportWaits": "Not sent yet",
     "repair": {
       "state": {
         "open": "New",
@@ -3762,6 +3776,16 @@
     "nextExpectedOn": "next guest arrives {day}, about {time}{late, select, yes {, after midnight} other {}}",
     "tellsNext": "For the next guests",
     "tellsLast": "About the guests who leave"
+  },
+  "photos": {
+    "open": "{of}: photo {n} of {total}",
+    "count": "{n} of {total}",
+    "previous": "Previous photo",
+    "next": "Next photo",
+    "remove": "Delete",
+    "removed": "Photo deleted.",
+    "waiting": "Not sent yet",
+    "gone": "This photo can’t be shown: there is no connection, or it is no longer kept."
   },
   "inbox": {
     "title": "Inbox",
@@ -8162,6 +8186,7 @@
     "lately": "Repaired in the last 30 days",
     "stillOff": "Repaired, but still off sale",
     "offUntil": "off sale until {day}",
+    "photos": "{n, plural, one {# photo} other {# photos}}",
     "putBack": "Put back on sale",
     "putBackLabel": "Put {place} back on sale",
     "putBackDone": "{place} is for sale again from tonight.",

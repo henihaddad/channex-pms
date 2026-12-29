@@ -389,10 +389,7 @@ describe("a simulated week of operations", () => {
       );
       await ops.setState(task!.id, "accepted");
       await ops.setState(task!.id, "on_site");
-      await ops.setState(task!.id, "done", {
-        photos: [{ ref: "photo-1", takenAt: clock.now().toString() }],
-        durationActualMinutes: 95,
-      });
+      await ops.setState(task!.id, "done", { durationActualMinutes: 95 });
       await ops.setUnitStatus(unitId, "clean");
     });
     clock.set("2026-10-08T05:00:00Z");

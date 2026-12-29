@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
-  checklistBlockers,
   cleanSteps,
+  leftToDo,
   mayDecline,
   planTurnovers,
   reconcileTasks,
@@ -24,7 +24,7 @@ import {
 } from "./billing.js";
 import { autoAssign } from "./assignment.js";
 import { checkSellable, directBookingChange, directBookingRevision } from "./staff-booking.js";
-import type { ExistingTask, Stay, TaskState } from "./types.js";
+import type { ChecklistProgress, ExistingTask, Stay, TaskState } from "./types.js";
 import { Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
 import { localToInstant } from "../shared/zone-time.js";
@@ -383,18 +383,19 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
       { key: "beds", label: "Beds", requiresPhoto: true },
       { key: "bins", label: "Bins", requiresPhoto: false },
     ];
-    expect(
-      checklistBlockers(items, [
-        { key: "beds", done: true },
-        { key: "bins", done: true },
-      ]),
-    ).toEqual(['"Beds" needs a photo']);
-    expect(
-      checklistBlockers(items, [
-        { key: "beds", done: true, photoRef: "p" },
-        { key: "bins", done: true },
-      ]),
-    ).toEqual([]);
+    const left = (progress: ChecklistProgress[], photographed: string[] = []) =>
+      leftToDo(items, progress, photographed).map((it) => it.key);
+    const ticked = items.map((it) => ({ key: it.key, done: true }));
+    expect(left([])).toEqual(["beds", "bins"]);
+    expect(left(ticked)).toEqual(["beds"]);
+    expect(left(ticked, ["bins"])).toEqual(["beds"]);
+    expect(left(ticked, ["beds"])).toEqual([]);
+    // a photo alone does not make the bed
+    expect(left(ticked.slice(1), ["beds"])).toEqual(["beds"]);
+    // a page that was open since before photos were kept only says that it took one
+    expect(left([{ key: "beds", done: true, photoRef: "data:image/jpeg" }, ticked[1]!])).toEqual(
+      [],
+    );
   });
 });
 

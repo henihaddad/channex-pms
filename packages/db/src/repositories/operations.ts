@@ -19,6 +19,7 @@ import * as s from "../schema/index.js";
 import type { NoteReaders } from "../schema/operations.js";
 import { dayThere, todayThere } from "../moments.js";
 import { ACTING_USER, ASKED_BY, rawRows, uuids, type Tx } from "../tenant.js";
+import { cleanPhotos, type CleanPhoto } from "./clean-photos.js";
 import { DrizzleCleaningRepository, WHOLE_MINUTES } from "./cleaning.js";
 import { loadSharing } from "./inventory.js";
 import { SPENT_ELSEWHERE } from "./moves.js";
@@ -76,7 +77,8 @@ export interface TaskRow {
   escalatedLevel: string | null;
   lastChange: string | null;
   progress: Array<{ key: string; done: boolean; photoRef?: string }>;
-  photos: Array<{ ref: string; takenAt: string }>;
+  /** What was photographed there, the first one taken first (OPS-8). */
+  photos: CleanPhoto[];
   notes: string | null;
   /** Who said that they cannot, the last one first. */
   declined: SaidNo[];
@@ -458,7 +460,7 @@ export class DrizzleOperationsRepository {
       coalesce(nx.agreed_checkin, (select pol.check_in_time from policy pol where pol.property_id = t.property_id order by pol.id limit 1), ${HOUSE_TIMES.checkIn}) as "arrivalTime",
       coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'about', case when n.subject_id = nx.id then 'next' else 'last' end) order by n.created_at, n.id)
         from note n where n.subject_type = 'booking' and n.visibility = 'cleaners' and n.subject_id in (case when t.type <> 'mid_stay' then nx.id end, t.departing_booking_id)), '[]') as told,
-      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, ${SAID_NO} as declined, t.added_by as "addedBy", ${WHOLE_MINUTES} as "wholeMinutes", p.address, spot.lat, spot.lng
+      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, ${cleanPhotos(sql`ph.task_id = t.id`)} as photos, t.notes, ${SAID_NO} as declined, t.added_by as "addedBy", ${WHOLE_MINUTES} as "wholeMinutes", p.address, spot.lat, spot.lng
       from turnover_task t join property p on p.id = t.property_id join organization o on o.id = t.org_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id
         left join booking_engine_settings spot on spot.property_id = t.property_id
         left join lateral ${NEXT_STAY} nx on true`;
@@ -678,7 +680,6 @@ export class DrizzleOperationsRepository {
     to: TaskState,
     patch: Partial<{
       progress: TaskRow["progress"];
-      photos: TaskRow["photos"];
       notes: string;
       durationActualMinutes: number;
     }> = {},
@@ -714,14 +715,10 @@ export class DrizzleOperationsRepository {
       await askNews(this.tx, this.orgId);
     return next.value;
   }
-  async saveProgress(
-    id: string,
-    progress: TaskRow["progress"],
-    photos: TaskRow["photos"],
-  ): Promise<void> {
+  async saveProgress(id: string, progress: TaskRow["progress"]): Promise<void> {
     await this.tx
       .update(s.turnoverTask)
-      .set({ progress, photos, updatedAt: sql`now()` })
+      .set({ progress, updatedAt: sql`now()` })
       .where(eq(s.turnoverTask.id, id));
   }
   async setUnitStatus(unitId: string, status: string): Promise<void> {
@@ -966,7 +963,6 @@ export class DrizzleOperationsRepository {
     severity: string;
     category: string;
     description: string;
-    photos?: string[];
     blocksAvailability?: boolean;
     /** The stay and the message it was reported in (spec 09 §9.2a). */
     bookingId?: string | null;
@@ -984,13 +980,24 @@ export class DrizzleOperationsRepository {
       severity: i.severity,
       category: i.category,
       description: i.description,
-      photos: i.photos ?? [],
       blocksAvailability: i.blocksAvailability ?? false,
       bookingId: i.bookingId ?? null,
       threadId: i.threadId ?? null,
       messageId: i.messageId ?? null,
     });
     if (i.reportedVia !== "staff") await askNews(this.tx, this.orgId);
+  }
+  /** What was found broken at these cleans, in the words of whoever found it, the first one first. */
+  async problemsAt(
+    cleans: ReadonlyArray<Pick<TaskRow, "id" | "propertyId">>,
+  ): Promise<Array<{ taskId: string; id: string; description: string }>> {
+    if (cleans.length === 0) return [];
+    return rawRows(
+      this.tx,
+      sql`select i.task_id as "taskId", i.id, i.description from maintenance_issue i
+        where i.property_id = any(${uuids(cleans.map((c) => c.propertyId))}) and i.task_id = any(${uuids(cleans.map((c) => c.id))})
+        order by i.created_at, i.id`,
+    );
   }
   /** Issues guests reported in one conversation, the newest first (spec 09 §9.2a). */
   async issuesForThread(threadId: string): Promise<

@@ -1117,6 +1117,54 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/operations/crews/people.actions.ts",
+    "export": "addPersonAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/people.actions.ts",
+    "export": "changePersonAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/people.actions.ts",
+    "export": "mailLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/people.actions.ts",
+    "export": "newLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/people.actions.ts",
+    "export": "removePersonAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/people.actions.ts",
+    "export": "theirLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "addCleanAction",
     "kind": "action",
@@ -3328,11 +3376,29 @@
     "ownRows": true
   },
   {
+    "file": "src/app/api/v1/cleaner/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
     "file": "src/app/api/v1/cleaner/repairs/[id]/route.ts",
     "export": "PATCH",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "maintenance:update",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/cleaner/repairs/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "maintenance:read",
     "scope": "organization",
     "ownRows": true
   },
@@ -3347,6 +3413,24 @@
   },
   {
     "file": "src/app/api/v1/cleaner/tasks/[id]/code/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:complete",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/cleaner/tasks/[id]/photos/[photo]/route.ts",
+    "export": "DELETE",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:complete",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/cleaner/tasks/[id]/photos/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "withPermission.route",
@@ -3385,6 +3469,14 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/api/v1/cleans/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read",
+    "scope": "organization"
   },
   {
     "file": "src/app/api/v1/cleans/route.ts",
@@ -3675,6 +3767,14 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "maintenance:update"
+  },
+  {
+    "file": "src/app/api/v1/repairs/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "maintenance:read",
+    "scope": "organization"
   },
   {
     "file": "src/app/api/v1/repairs/route.ts",
@@ -4063,6 +4163,24 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/cleaner/[key]/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/cleaner/[key]/repairs/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "maintenance:read",
     "scope": "organization",
     "ownRows": true
   },
