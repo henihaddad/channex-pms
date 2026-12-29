@@ -1069,6 +1069,46 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/operations/cleans/[id]/clean.actions.ts",
+    "export": "askAboutAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleans/[id]/clean.actions.ts",
+    "export": "loadCleanPage",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleans/[id]/clean.actions.ts",
+    "export": "noteOnCleanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleans/[id]/clean.actions.ts",
+    "export": "officeSaysAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleans/[id]/clean.actions.ts",
+    "export": "takePhotoAwayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/operations/crews/crews.actions.ts",
     "export": "addCrewAction",
     "kind": "action",
@@ -3450,6 +3490,15 @@
   {
     "file": "src/app/api/v1/cleaner/tasks/[id]/route.ts",
     "export": "PATCH",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:complete",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/api/v1/cleaner/tasks/[id]/ticks/route.ts",
+    "export": "PUT",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "turnover:complete",

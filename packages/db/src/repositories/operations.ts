@@ -18,7 +18,7 @@ import { SYSTEM_ROLES, SYSTEM_ROLE_TABLE } from "@pms/authz";
 import * as s from "../schema/index.js";
 import type { NoteReaders } from "../schema/operations.js";
 import { dayThere, todayThere } from "../moments.js";
-import { ACTING_USER, ASKED_BY, rawRows, uuids, type Tx } from "../tenant.js";
+import { ACTING_USER, ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { cleanPhotos, type CleanPhoto } from "./clean-photos.js";
 import { DrizzleCleaningRepository, WHOLE_MINUTES } from "./cleaning.js";
 import { loadSharing } from "./inventory.js";
@@ -47,6 +47,20 @@ export interface SaidNo {
   name: string | null;
   at: string;
   why: string | null;
+}
+
+/** When each thing was said about a clean, and by whom where it was somebody else (OPS-20). */
+export interface CleanStory {
+  acceptedAt: string | null;
+  startedAt: string | null;
+  doneAt: string | null;
+  /** Null as well when whoever has it said so, and for a key. */
+  doneBy: string | null;
+  inspectedAt: string | null;
+  cancelledAt: string | null;
+  /** Somebody said that no clean is needed; otherwise the bookings did. */
+  skipped: boolean;
+  skippedBy: string | null;
 }
 
 export interface TaskRow {
@@ -496,6 +510,28 @@ export class DrizzleOperationsRepository {
   async task(id: string): Promise<TaskRow | null> {
     const [r] = await rawRows<TaskRow>(this.tx, sql`${this.taskSelect()} where t.id = ${id}`);
     return r ?? null;
+  }
+  /**
+   * What happened, for the page of one clean. Whoever only says "finished" was there and had said
+   * yes: what they did not say themselves is left out, and so is the yes of somebody before them.
+   */
+  async cleanStory(id: string): Promise<CleanStory | null> {
+    const [r] = await rawRows<CleanStory>(
+      this.tx,
+      sql`select case when t.state not in ('planned', 'assigned') and t.accepted_at is distinct from t.started_at then ${isoAt(sql`t.accepted_at`)} end as "acceptedAt",
+          case when t.started_at is distinct from t.done_at then ${isoAt(sql`t.started_at`)} end as "startedAt",
+          ${isoAt(sql`t.done_at`)} as "doneAt", case when t.done_by is distinct from t.assignee_id then d.name end as "doneBy",
+          ${isoAt(sql`t.inspected_at`)} as "inspectedAt", ${isoAt(sql`t.cancelled_at`)} as "cancelledAt", t.skipped_by is not null as skipped, k.name as "skippedBy"
+        from turnover_task t left join "user" d on d.id = t.done_by left join "user" k on k.id = t.skipped_by where t.id = ${id}`,
+    );
+    return r ?? null;
+  }
+  /** What whoever cleans should know about this one clean. */
+  async noteOnClean(id: string, note: string | null): Promise<void> {
+    await this.tx
+      .update(s.turnoverTask)
+      .set({ notes: note, updatedAt: sql`now()` })
+      .where(and(eq(s.turnoverTask.id, id), eq(s.turnoverTask.orgId, this.orgId)));
   }
   /** Same-day changeovers still without a cleaner, from the day before `today` on. */
   async openSameDayTasks(today: string): Promise<
@@ -990,11 +1026,11 @@ export class DrizzleOperationsRepository {
   /** What was found broken at these cleans, in the words of whoever found it, the first one first. */
   async problemsAt(
     cleans: ReadonlyArray<Pick<TaskRow, "id" | "propertyId">>,
-  ): Promise<Array<{ taskId: string; id: string; description: string }>> {
+  ): Promise<Array<{ taskId: string; id: string; description: string; state: string }>> {
     if (cleans.length === 0) return [];
     return rawRows(
       this.tx,
-      sql`select i.task_id as "taskId", i.id, i.description from maintenance_issue i
+      sql`select i.task_id as "taskId", i.id, i.description, i.state from maintenance_issue i
         where i.property_id = any(${uuids(cleans.map((c) => c.propertyId))}) and i.task_id = any(${uuids(cleans.map((c) => c.id))})
         order by i.created_at, i.id`,
     );

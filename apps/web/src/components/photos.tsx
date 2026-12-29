@@ -25,12 +25,15 @@ export function Photos({
   photos,
   zone,
   onRemove,
+  forGood = false,
   className,
 }: {
   photos: readonly PhotoShown[];
   zone: string;
   /** Left out where a photo stays. */
   onRemove?: ((id: string) => void) | undefined;
+  /** Somebody else took it, and it cannot be taken again: asked first. */
+  forGood?: boolean;
   className?: string;
 }) {
   const t = useTranslations("photos");
@@ -72,6 +75,7 @@ export function Photos({
           zone={zone}
           onShow={setOpen}
           onRemove={onRemove}
+          forGood={forGood}
           onClose={() => setOpen(null)}
         />
       ) : null}
@@ -85,6 +89,7 @@ function Large({
   zone,
   onShow,
   onRemove,
+  forGood,
   onClose,
 }: {
   photos: readonly PhotoShown[];
@@ -92,6 +97,7 @@ function Large({
   zone: string;
   onShow: (id: string) => void;
   onRemove: ((id: string) => void) | undefined;
+  forGood: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations("photos");
@@ -99,7 +105,18 @@ function Large({
   const locale = useLocale();
   const p = photos[at]!;
   const many = photos.length > 1;
-  const step = (by: number) => onShow(photos[(at + by + photos.length) % photos.length]!.id);
+  const [sure, setSure] = useState<string | null>(null);
+  const step = (by: number) => {
+    setSure(null);
+    onShow(photos[(at + by + photos.length) % photos.length]!.id);
+  };
+  const remove = () => {
+    // like an album: the next one takes its place, and with the last one it closes
+    if (many) step(at === photos.length - 1 ? -1 : 1);
+    else onClose();
+    onRemove?.(p.id);
+    announce(t("removed"));
+  };
   // the first button would be "Delete", and somebody who presses Enter wants to be out again
   const out = useRef<HTMLButtonElement>(null);
   useEffect(() => out.current?.focus(), []);
@@ -129,33 +146,41 @@ function Large({
       className="max-h-dvh w-[min(56rem,calc(100vw-1rem))]"
       testId="photo-large"
       footer={
-        <>
-          {onRemove ? (
-            <Button
-              variant="danger"
-              className="me-auto"
-              onClick={() => {
-                // like an album: the next one takes its place, and with the last one it closes
-                if (many) step(at === photos.length - 1 ? -1 : 1);
-                else onClose();
-                onRemove(p.id);
-                announce(t("removed"));
-              }}
-              data-testid="photo-remove"
-            >
+        sure === p.id ? (
+          <>
+            <p className="me-auto self-center text-sm font-medium" role="alert">
+              {t("sure")}
+            </p>
+            <Button autoFocus variant="secondary" onClick={() => setSure(null)}>
+              {t("keep")}
+            </Button>
+            <Button variant="danger" onClick={remove} data-testid="photo-remove-sure">
               {t("remove")}
             </Button>
-          ) : null}
-          {many ? (
-            <>
-              <Arrow label={t("previous")} back onClick={() => step(-1)} />
-              <Arrow label={t("next")} onClick={() => step(1)} />
-            </>
-          ) : null}
-          <Button ref={out} variant="secondary" onClick={onClose}>
-            {ts("close")}
-          </Button>
-        </>
+          </>
+        ) : (
+          <>
+            {onRemove ? (
+              <Button
+                variant="danger"
+                className="me-auto"
+                onClick={() => (forGood ? setSure(p.id) : remove())}
+                data-testid="photo-remove"
+              >
+                {t("remove")}
+              </Button>
+            ) : null}
+            {many ? (
+              <>
+                <Arrow label={t("previous")} back onClick={() => step(-1)} />
+                <Arrow label={t("next")} onClick={() => step(1)} />
+              </>
+            ) : null}
+            <Button ref={out} variant="secondary" onClick={onClose}>
+              {ts("close")}
+            </Button>
+          </>
+        )
       }
     >
       <Picture

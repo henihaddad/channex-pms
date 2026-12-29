@@ -56,7 +56,7 @@ const byLink = (ids: SQL): SQL =>
 /** A clean, by its place, its room and its day. */
 const aClean = (ids: SQL): SQL =>
   sql`select t.id, p.title as place, u.name as room, t.date::text as day,
-      '/operations?date=' || t.date as href
+      '/operations/cleans/' || t.id as href
     from turnover_task t join unit u on u.id = t.unit_id join property p on p.id = u.property_id
     where t.id = any(${ids})`;
 

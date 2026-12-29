@@ -1,5 +1,9 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import { runningOut } from "@pms/core";
 import type { TaskRow } from "@pms/db";
+import { Dotted } from "@/components/dotted";
+import Link from "@/components/link";
+import { CameraIcon } from "@/components/photos";
 import { Card, Chip, cn, SubmitButton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { asWritten, comesAt, day } from "@/lib/format";
 import { placeName } from "@/lib/place";
@@ -16,13 +20,46 @@ function status(x: TaskRow): { key: string; tone: Tone } {
   if (x.state === "inspected") return { key: "inspected", tone: "success" };
   if (x.state === "done") return { key: "done", tone: "success" };
   if (x.state === "on_site") return { key: "inProgress", tone: "info" };
+  if (x.state === "cancelled") return { key: "cancelled", tone: "default" };
   if (!x.assigneeId) return { key: "needsCleaner", tone: "warning" };
   if (x.state === "accepted") return { key: "accepted", tone: "default" };
   return { key: "scheduled", tone: "default" };
 }
-const placeOf = (x: TaskRow) => placeName(x.propertyTitle, x.unitName);
+export const placeOf = (x: TaskRow) => placeName(x.propertyTitle, x.unitName);
 
-async function StateChip({ task }: { task: TaskRow }) {
+/** The place, which opens everything there is about this clean (OPS-20). */
+const PageOf = ({ task: x, className }: { task: TaskRow; className?: string }) => (
+  <Link href={`/operations/cleans/${x.id}`} className={cn("hover:underline", className)}>
+    <bdi>{placeOf(x)}</bdi>
+  </Link>
+);
+
+/** What has come from the phone: how much of the list is ticked while they are at it, and photos. */
+async function FromThePhone({ task, board }: { task: TaskRow; board: WeekBoard }) {
+  const t = await getTranslations("operations.board");
+  const tl = await getTranslations("operations.clean.list");
+  const ticked = board.soFar[task.id];
+  const n = task.photos.length;
+  const parts = [
+    ticked && ticked.total > 0 ? <span data-testid="so-far">{tl("count", ticked)}</span> : null,
+    n > 0 ? (
+      <span className="inline-flex items-center gap-1" data-testid="photo-count">
+        <CameraIcon className="size-4" />
+        {t("photos", { n })}
+      </span>
+    ) : null,
+  ].filter((x) => x !== null);
+  return parts.length > 0 ? (
+    <Link
+      href={`/operations/cleans/${task.id}`}
+      className="mt-2 inline-flex flex-wrap items-center gap-x-1.5 text-xs text-muted hover:underline"
+    >
+      <Dotted parts={parts} />
+    </Link>
+  ) : null;
+}
+
+export async function StateChip({ task }: { task: TaskRow }) {
   const t = await getTranslations("operations.board");
   const s = status(task);
   return (
@@ -33,7 +70,7 @@ async function StateChip({ task }: { task: TaskRow }) {
 }
 
 /** "Same-day turnover · 11:00 to 14:30"; only the beginning where nothing presses that day. */
-async function What({ task: x }: { task: TaskRow }) {
+export async function What({ task: x }: { task: TaskRow }) {
   const t = await getTranslations("operations.board");
   const end = endOf(x);
   return (
@@ -98,9 +135,7 @@ async function TaskCard({ task: x, board }: { task: TaskRow; board: WeekBoard })
   const t = await getTranslations("operations");
   const tb = await getTranslations("operations.board");
   const escalation = board.escalations.find((e) => e.taskId === x.id);
-  const restock = x.progress
-    .filter((p) => p.key.startsWith("restock:") && p.done)
-    .map((p) => p.key.slice(8));
+  const restock = runningOut(x.progress);
   return (
     <div
       className={cn(
@@ -112,7 +147,7 @@ async function TaskCard({ task: x, board }: { task: TaskRow; board: WeekBoard })
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-sans text-sm leading-snug font-semibold">
-          <bdi>{placeOf(x)}</bdi>
+          <PageOf task={x} />
         </h3>
         <StateChip task={x} />
       </div>
@@ -133,6 +168,7 @@ async function TaskCard({ task: x, board }: { task: TaskRow; board: WeekBoard })
       {restock.length > 0 ? (
         <p className="mt-2 text-xs text-muted">{tb("restock", { items: restock.join(", ") })}</p>
       ) : null}
+      <FromThePhone task={x} board={board} />
       {x.state === "done" && board.people.length > 0 ? (
         <form action={taskStateAction} className="mt-2">
           <input type="hidden" name="taskId" value={x.id} />
@@ -204,7 +240,7 @@ export async function ListView({ board }: { board: WeekBoard }) {
               {day(x.date, locale)}
             </Td>
             <Td className="font-medium" card="title">
-              <bdi>{placeOf(x)}</bdi>
+              <PageOf task={x} />
             </Td>
             <Td className="text-muted" card="meta">
               <What task={x} />
@@ -272,9 +308,7 @@ export async function PeopleView({ board }: { board: WeekBoard }) {
                                 {stop?.start ?? x.windowFrom}
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="font-medium" dir="auto">
-                                  {placeOf(x)}
-                                </span>
+                                <PageOf task={x} className="font-medium" />
                                 <span className="block text-xs text-muted">
                                   <What task={x} />
                                 </span>

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { CLEAN_PHOTOS, leftToDo, LocalDate, localTime } from "@pms/core";
+import { CLEAN_PHOTOS, leftToDo, LocalDate, localTime, RUNNING_OUT, runningOut } from "@pms/core";
 import type { CleanPhoto } from "@pms/db";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { day } from "@/lib/format";
@@ -72,7 +72,7 @@ export function CleanCard({
   );
   const stateLabel = (state: string) => (t.has(`state.${state}`) ? t(`state.${state}`) : state);
   const restockLabels: string[] = RESTOCK.map((k) => t(`supply.${k}`));
-  const toggleRestock = (item: string) => toggle(`restock:${item}`);
+  const toggleRestock = (item: string) => toggle(RUNNING_OUT + item);
 
   const open = leftToDo(
     task.checklist,
@@ -92,9 +92,7 @@ export function CleanCard({
   const total = task.checklist.length + (code ? 1 : 0);
   const left = open + (codeState === "open" ? 1 : 0);
   const done = total - left;
-  const needed = task.progress
-    .filter((p) => p.key.startsWith("restock:") && p.done)
-    .map((p) => p.key.slice(8));
+  const needed = runningOut(task.progress);
   const extra = needed.filter((n) => !restockLabels.includes(n));
   const supplyId = `supply-${task.id}`;
   const room = CLEAN_PHOTOS.perClean - task.photos.length;

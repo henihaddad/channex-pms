@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
   cleanSteps,
+  howFar,
   leftToDo,
   mayDecline,
   planTurnovers,
   reconcileTasks,
+  runningOut,
   taskKey,
   transitionTask,
 } from "./turnover.js";
@@ -397,6 +399,25 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
       [],
     );
   });
+});
+
+it("what is running out is read from the ticks beside the list (OPS-20)", () => {
+  const ticks = [
+    { key: "beds", done: true },
+    { key: "restock:Toilet paper", done: true },
+    { key: "restock:Coffee", done: false },
+    { key: "restock:Soap: hand and body", done: true },
+  ];
+  expect(runningOut(ticks)).toEqual(["Toilet paper", "Soap: hand and body"]);
+  expect(runningOut([])).toEqual([]);
+  // and does not count as a part of the list
+  const items = ["beds", "bins", "windows"].map((key) => ({
+    key,
+    label: key,
+    requiresPhoto: false,
+  }));
+  expect(howFar(items, ticks)).toEqual({ done: 1, total: 3 });
+  expect(howFar([], ticks)).toEqual({ done: 0, total: 0 });
 });
 
 describe("escalation (OPS-4)", () => {

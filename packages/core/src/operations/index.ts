@@ -6,7 +6,10 @@ export {
   CLEANS_AHEAD_DAYS,
   cleanSteps,
   mayDecline,
+  howFar,
   leftToDo,
+  RUNNING_OUT,
+  runningOut,
   taskKey,
   TASK_TYPES,
 } from "./turnover.js";

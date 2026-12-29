@@ -210,6 +210,22 @@ export const leftToDo = (
     return !p?.done || (it.requiresPhoto && !p.photoRef && !photographed.includes(it.key));
   });
 
+/** How far a list is (OPS-20): what stands beside it, like what is running out, does not count. */
+export const howFar = (
+  items: readonly ChecklistItem[],
+  progress: readonly ChecklistProgress[],
+): { done: number; total: number } => ({
+  done: items.filter((it) => progress.some((p) => p.key === it.key && p.done)).length,
+  total: items.length,
+});
+
+/** What is running out is ticked beside the list, in the words somebody saw: `restock:Toilet paper`. */
+export const RUNNING_OUT = "restock:";
+export const runningOut = (progress: readonly ChecklistProgress[]): string[] =>
+  progress
+    .filter((p) => p.done && p.key.startsWith(RUNNING_OUT))
+    .map((p) => p.key.slice(RUNNING_OUT.length));
+
 export const TASK_TYPES: readonly TaskType[] = [
   "changeover",
   "departure",

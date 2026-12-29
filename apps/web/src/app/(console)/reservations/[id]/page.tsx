@@ -981,7 +981,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 <ul className="flex flex-col gap-2 text-sm">
                   {v.tasks.map((x) => (
                     <li key={x.id} className="flex flex-wrap items-center gap-2">
-                      <Link href={`/operations?date=${x.date}`} className="hover:underline">
+                      <Link href={`/operations/cleans/${x.id}`} className="hover:underline">
                         {x.arrivingBookingId === d.id && x.departingBookingId !== d.id
                           ? t("turnover.before")
                           : x.departingBookingId === d.id && x.arrivingBookingId !== d.id

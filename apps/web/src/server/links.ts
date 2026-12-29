@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import type { SystemRole } from "@pms/authz";
 import {
+  askChat,
   callingCode,
   linkChat,
   linkLanguage,
@@ -15,6 +16,7 @@ import {
 } from "@pms/core";
 import {
   DrizzleIdentityRepository,
+  DrizzleOperationsRepository,
   DrizzleTeamRepository,
   rawRows,
   sql,
@@ -23,7 +25,9 @@ import {
   type LeftWork,
   type MemberRow,
   type PersonsLink,
+  type TaskRow,
 } from "@pms/db";
+import { placeName } from "@/lib/place";
 import { identity } from "./auth-flows";
 import { container } from "./container";
 import { crewMember } from "./crews";
@@ -134,7 +138,7 @@ async function workOf(
 const no = async (
   status: number,
   code: string,
-  key: "gone" | "mayNot" | "noAddress" | "failed",
+  key: "gone" | "mayNot" | "noAddress" | "failed" | "answered",
 ): Promise<Refusal> => new Refusal(status, code, (await getTranslations("byLink.errors"))(key));
 const refused = (e: DomainError): Promise<Refusal> =>
   no(409, e.code, e.code === "identity.no_address" ? "noAddress" : "failed");
@@ -183,18 +187,26 @@ const letterOf = async (ctx: ActorCtx, m: OnALink, key: string) => {
   };
 };
 
-async function toSend(ctx: ActorCtx, userId: string, key: string): Promise<LinkToSend> {
+/** The link as it goes out; with a clean it asks for that one, and opens on its day. */
+async function toSend(
+  ctx: ActorCtx,
+  userId: string,
+  key: string,
+  clean?: TaskRow,
+): Promise<LinkToSend> {
   const m = await person(ctx, userId);
-  const { name, orgName: org, url, locale, work } = await letterOf(ctx, m, key);
+  const { name, orgName: org, url: page, locale, work } = await letterOf(ctx, m, key);
+  const url = clean ? `${page}?date=${clean.date}` : page;
+  const words = clean
+    ? askChat(locale, {
+        ...{ name, url, place: placeName(clean.propertyTitle, clean.unitName) },
+        clean: { date: clean.date, from: clean.windowFrom, to: clean.windowTo },
+      })
+    : linkChat(locale, work, { name, org, url });
   return {
-    ...{
-      id: m.userId,
-      name,
-      roleKey: m.roleKey,
-      url,
-      words: linkChat(locale, work, { name, org, url }),
-    },
-    ...{ phone: m.link.phone, email: m.link.email, code: qrPath(url) },
+    ...{ id: m.userId, name, roleKey: m.roleKey, url, words, phone: m.link.phone },
+    // the letter only brings the link; of a clean they are given they hear by mail anyway
+    ...{ email: clean ? null : m.link.email, code: qrPath(url) },
   };
 }
 
@@ -243,6 +255,18 @@ export async function addPerson(
 export async function theirLink(ctx: ActorCtx, userId: string): Promise<LinkToSend> {
   const link = await kept(ctx, userId);
   return toSend(ctx, userId, await (await identity(ctx.tx)).keyOf(link));
+}
+
+/** "Can you clean …?", for a chat with whoever has a clean and has not answered yet (OPS-20). */
+export async function askAbout(
+  ctx: ActorCtx,
+  { taskId, userId }: { taskId: string; userId: string },
+): Promise<LinkToSend> {
+  const clean = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).task(taskId);
+  if (clean?.assigneeId !== userId || clean.state !== "assigned")
+    throw await no(409, "answered", "answered");
+  const link = await kept(ctx, userId);
+  return toSend(ctx, userId, await (await identity(ctx.tx)).keyOf(link), clean);
 }
 
 /** For a telephone that is lost: another link, and the one before opens nothing from now on. */

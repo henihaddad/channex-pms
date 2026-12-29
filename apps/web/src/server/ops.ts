@@ -19,7 +19,7 @@ import {
 } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
-import { Refusal } from "./errors";
+import { notFound, Refusal } from "./errors";
 import { portfolioToday } from "./portfolio-day";
 import { doorsOf, waysThere, type WayThere } from "./staff-ways";
 import { cleaningJob } from "./today/cleans";
@@ -106,6 +106,45 @@ async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<Said> {
   for (const state of steps)
     await ops.setState(input.taskId, state, input.notes ? { notes: input.notes } : {});
   return { state: input.state };
+}
+
+export interface TicksSoFar {
+  taskId: string;
+  progress: TaskRow["progress"];
+}
+/**
+ * What is ticked while they are at it (OPS-20). It says nothing about the clean itself: one that is
+ * finished by now, for the office too, stays as it is.
+ */
+export async function ticksSoFar(
+  ctx: ActorCtx,
+  { taskId, progress }: TicksSoFar,
+): Promise<{ kept: boolean }> {
+  const kept = (await theirClean(ctx, taskId)).state === "on_site";
+  if (kept) await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).saveProgress(taskId, progress);
+  return { kept };
+}
+
+/**
+ * The office says that a clean is finished, because somebody told them so, or that they looked at
+ * it (OPS-20). The list stays as it is ticked: they answer for it themselves. Said twice, or after
+ * the clean was taken off the board, nothing changes.
+ */
+export async function officeSays(
+  ctx: ActorCtx,
+  { taskId, to }: { taskId: string; to: "done" | "inspected" },
+): Promise<void> {
+  const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
+  const task = await ops.task(taskId);
+  if (!task) throw notFound();
+  if (to === "inspected") {
+    if (task.state === "done") await ops.setState(taskId, "inspected");
+    return;
+  }
+  const steps = cleanSteps(task.state, "done") ?? [];
+  const room = roomAfter(task.type, true);
+  if (steps.length > 0 && room) await ops.roomIs(task.unitId, room);
+  for (const state of steps) await ops.setState(taskId, state);
 }
 
 /** A clean somebody has something to say about: their own, or any for whoever plans them all. */

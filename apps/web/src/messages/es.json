@@ -411,6 +411,8 @@
     "next": "Foto siguiente",
     "remove": "Borrar",
     "removed": "Foto borrada.",
+    "sure": "¿Eliminar esta foto para siempre?",
+    "keep": "Conservarla",
     "waiting": "Aún sin enviar",
     "gone": "Esta foto no se puede mostrar: no hay conexión o ya no se guarda."
   },

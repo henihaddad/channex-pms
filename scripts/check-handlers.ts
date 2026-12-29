@@ -66,6 +66,7 @@ const OWN_ROWS = new Map([
   ["src/app/api/v1/cleaner/repairs/route.ts#GET", THEIRS],
   ["src/app/api/v1/cleaner/repairs/[id]/route.ts#PATCH", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/route.ts#PATCH", THEIRS],
+  ["src/app/api/v1/cleaner/tasks/[id]/ticks/route.ts#PUT", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/problems/route.ts#POST", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/code/route.ts#POST", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/photos/route.ts#POST", THEIRS],

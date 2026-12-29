@@ -77,6 +77,15 @@ export async function removePhoto(
   await photos(ctx).remove(taskId, id);
 }
 
+/**
+ * The office takes one away for good, also of a finished clean: somebody is in the picture, or
+ * something a guest left. The activity log says who did it.
+ */
+export const takePhotoAway = (
+  ctx: ActorCtx,
+  { taskId, id }: { taskId: string; id: string },
+): Promise<void> => photos(ctx).remove(taskId, id);
+
 /** Whose photo somebody may look at. */
 type Mine = (p: ShownPhoto, me: string) => boolean;
 /** Of a clean they have, or one they took before somebody else got it. */

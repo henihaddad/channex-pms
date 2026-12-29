@@ -721,6 +721,7 @@
       "turnover_assign__personal_link": "Link of somebody opened to send it",
       "turnover_assign__new_link": "New link made, the old one ended",
       "turnover_assign__gone_by_link": "Person taken off the team",
+      "turnover_assign__clean_photo": "Photo of a clean deleted",
       "turnover_complete": "Clean updated by its cleaner",
       "turnover_update": "Clean updated",
       "turnover_any": "Cleans opened",
@@ -3527,7 +3528,8 @@
         "inProgress": "In progress",
         "done": "Done",
         "inspected": "Inspected",
-        "accepted": "Accepted"
+        "accepted": "Accepted",
+        "cancelled": "Called off"
       },
       "type": {
         "changeover": "Same-day turnover",
@@ -3562,6 +3564,7 @@
       "tabIssues": "Repairs",
       "tabTeam": "Crews & checklists",
       "restock": "Restock: {items}",
+      "photos": "{n, plural, one {# photo} other {# photos}}",
       "nobodyYet": "Nobody yet",
       "nobody": "nobody yet",
       "given": "{place}, {day}: {who}.",
@@ -3597,6 +3600,7 @@
         "added": "{what} added: {place}, {day}.",
         "remove": "Remove this clean",
         "removed": "{place}, {day}: the clean is removed.",
+        "back": "{place}, {day}: the clean is back on the board.",
         "taken": "That room already has a clean like this on that day.",
         "day": "Choose a day from today on.",
         "hours": "It has to end after it begins.",
@@ -3607,6 +3611,67 @@
       "expected": "next guests about {time}{late, select, yes {, after midnight} other {}}",
       "told": "For the cleaner: {note}",
       "nextOn": "next guests {day}"
+    },
+    "clean": {
+      "notNeeded": "Somebody said that no clean is needed here.",
+      "calledOff": "The bookings have changed, and this clean is not needed any more.",
+      "neededAfterAll": "It is needed after all",
+      "list": {
+        "title": "The list",
+        "count": "{done} of {total} done",
+        "none": "There is no checklist for this kind of clean.",
+        "write": "Write a checklist",
+        "done": "done",
+        "open": "not done yet",
+        "photoMissing": "A photo is asked for"
+      },
+      "runningOut": "Running out: {items}",
+      "photos": "Photos of the home",
+      "ofHome": "The home",
+      "problems": "Found broken",
+      "ask": "Ask {name}",
+      "who": {
+        "title": "Who does it",
+        "waits": "Has not answered yet.",
+        "mine": "Open it on your page"
+      },
+      "around": {
+        "title": "Before and after",
+        "leave": "Guests leave",
+        "until": "until {time}",
+        "next": "Next guests",
+        "about": "{day}, about {time}{late, select, yes {, after midnight} other {}}",
+        "from": "{day}, from {time}",
+        "nobody": "nobody booked yet",
+        "told": {
+          "last": "About the guests who leave",
+          "next": "About the next guests"
+        }
+      },
+      "note": {
+        "title": "Note for whoever cleans",
+        "hint": "It stands on their page beside this clean. For example: please put up the baby bed.",
+        "save": "Save note",
+        "saved": "Note saved.",
+        "gone": "Note removed."
+      },
+      "story": {
+        "title": "What happened",
+        "accepted": "Said yes",
+        "started": "Began",
+        "done": "Finished",
+        "took": "after {time}",
+        "by": "said {who}",
+        "inspected": "Inspected",
+        "cancelled": "Called off"
+      },
+      "finish": {
+        "open": "Mark finished",
+        "title": "Is this clean finished?",
+        "body": "{name} has not said so yet. The list stays as it is, and whoever waits for this place hears that it is ready.",
+        "yes": "Yes, it is finished",
+        "no": "Not yet"
+      }
     },
     "errors": {
       "taskGone": "This task no longer exists. Reload the page."
@@ -3784,6 +3849,8 @@
     "next": "Next photo",
     "remove": "Delete",
     "removed": "Photo deleted.",
+    "sure": "Delete this photo for good?",
+    "keep": "Keep it",
     "waiting": "Not sent yet",
     "gone": "This photo can’t be shown: there is no connection, or it is no longer kept."
   },
@@ -8214,6 +8281,7 @@
     "settledHint": "The amount can no longer be changed here: it is approved, or on a statement.",
     "openExpenses": "Open the owner expenses",
     "openThread": "Open the conversation",
+    "openClean": "Open the clean it was found at",
     "save": "Save",
     "saving": "Saving…",
     "saved": "Saved.",
@@ -8508,6 +8576,8 @@
       "title": "Send {name} the link",
       "fresh": "{name} is on the team. Send this message: the link opens their page at once.",
       "lead": "Send this message: the link opens the page of {name}.",
+      "askTitle": "Ask {name}",
+      "askLead": "Send this message: the link opens this clean on their page, where they say yes or no.",
       "more": "Another app…",
       "mail": "Email",
       "mailing": "Sending…",
@@ -8545,7 +8615,8 @@
       "mayNot": "This can do more than your own role, so somebody with more rights has to do it.",
       "noAddress": "There is no email address to send the link to.",
       "failed": "That did not work. Reload the page and try again.",
-      "samePhone": "{name} has this number already."
+      "samePhone": "{name} has this number already.",
+      "answered": "They have answered already, or somebody else has this clean now. Reload the page."
     }
   },
   "rooms": {

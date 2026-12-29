@@ -19,6 +19,8 @@ interface Desk {
   give: (clean: Clean, cleanerId: string | null) => Promise<void>;
   /** Not needed, or taken off again where somebody had added it. */
   drop: (clean: Clean, added: boolean) => Promise<void>;
+  /** Needed after all, with whoever had it. */
+  bring: (clean: Clean) => Promise<void>;
   /** Ask for one more clean, on this day unless another is chosen. */
   add: (day: string) => void;
 }
@@ -77,8 +79,13 @@ export function Assigning({ board, children }: { board: Board; children: ReactNo
         }
       );
     });
+  const bring = (clean: Clean): Promise<void> =>
+    say(async () => {
+      const late = await unskipCleanAction(clean.taskId);
+      return late ?? { text: t("own.back", where(clean)) };
+    });
   return (
-    <DeskContext value={{ board, give, drop, add: setAdding }}>
+    <DeskContext value={{ board, give, drop, bring, add: setAdding }}>
       {children}
       {adding !== null ? (
         <AddClean
@@ -120,6 +127,26 @@ export function AddButton({ day: on, lane = false }: { day: string; lane?: boole
   ) : (
     <Button size="sm" variant="secondary" onClick={() => add(on)} data-testid="add-clean-open">
       {t("open")}
+    </Button>
+  );
+}
+
+/** The way back for a clean somebody said is not needed, from its own page. */
+export function NeededAfterAll({ clean }: { clean: Clean }) {
+  const t = useTranslations("operations.clean");
+  const { bring } = use(DeskContext)!;
+  const [busy, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="self-start"
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={() => start(() => bring(clean))}
+      data-testid="needed-after-all"
+    >
+      {t("neededAfterAll")}
     </Button>
   );
 }

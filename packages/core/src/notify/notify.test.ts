@@ -6,6 +6,7 @@ import { channelTitle } from "../channels/names.js";
 import {
   afterQuiet,
   DEFAULT_NOTICE_SETTINGS,
+  askChat,
   firstWords,
   groupPushes,
   isQuiet,
@@ -226,6 +227,7 @@ describe("what a notice says", () => {
           ),
         )
         .flatMap((x) => [x.title, x.body])
+        .concat(askChat(locale, { name: "Rosa", place: "Alfama Loft", clean, url: "https://x.y" }))
         .map(plain)
         .join("\n");
       const ones = kindsOf(w);
@@ -413,6 +415,30 @@ describe("what a notice says", () => {
   });
 });
 
+describe("a question for a chat (OPS-20)", () => {
+  const url = "https://app.example.com/cleaner/abc?date=2027-01-08";
+  const asked = (locale: (typeof LANGUAGES)[number], to = "15:00") =>
+    askChat(locale, { name: "Rosa", place: "Alfama Loft", clean: { ...clean, to }, url });
+
+  it("names the place, the day and the hours, and leaves the address alone on its line", () => {
+    expect(asked("en")).toBe(
+      `Hello Rosa, can you clean Alfama Loft on Friday 8 January, 11:00–15:00? Please say yes or no here:\n${url}`,
+    );
+    expect(asked("es")).toBe(
+      `Hola, Rosa: ¿puede limpiar Alfama Loft el viernes, 8 de enero, 11:00–15:00? Responda sí o no aquí:\n${url}`,
+    );
+    expect(asked("fr", "23:59").replaceAll("\u00a0", " ")).toBe(
+      `Bonjour Rosa, pouvez-vous faire ce ménage : Alfama Loft, le vendredi 8 janvier, à partir de 11:00 ? Répondez oui ou non ici :\n${url}`,
+    );
+    for (const locale of LANGUAGES) {
+      const [question, address, ...rest] = asked(locale).split("\n");
+      expect(question).toMatch(/Rosa.*Alfama Loft.*8.*11:00–15:00/);
+      expect(question).not.toMatch(/[{}]/);
+      expect([address, rest]).toEqual([url, []]);
+    }
+  });
+});
+
 describe("where a notice leads", () => {
   it("opens a page of the console for every kind", () => {
     for (const n of every)
@@ -431,6 +457,10 @@ describe("where a notice leads", () => {
     expect(path("owner_blocked", { from: "2027-02-01" })).toBe(
       "/calendar?propertyId=p1&from=2027-02-01",
     );
+    // who said no and why, and what was photographed, is on the page of the clean itself
+    expect(path("clean_declined", { clean })).toBe("/operations/cleans/s1");
+    expect(path("place_ready", { clean })).toBe("/operations/cleans/s1");
+    expect(path("changeover_open", { clean })).toBe("/operations?date=2027-01-08");
     expect(path("clean_given", { clean })).toBe("/operations?date=2027-01-08");
     expect(path("clean_given", { clean }, false)).toBe("/cleaner?date=2027-01-08");
   });

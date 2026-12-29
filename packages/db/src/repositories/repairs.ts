@@ -39,8 +39,9 @@ export interface RepairRow {
   closedAt: string | null;
   /** The nights its room is still off sale for, after today. */
   block: { id: string; until: string } | null;
-  /** The conversation it was reported in. */
+  /** The conversation it was reported in, or the clean it was found at. */
   threadId: string | null;
+  taskId: string | null;
   address: Record<string, string>;
   /** Who is in there and who comes next; null once it is fixed, and where nobody can tell the room. */
   stays: GuestsThere[] | null;
@@ -61,7 +62,7 @@ const COLUMNS = sql`i.id, i.property_id as "propertyId", p.title as "propertyTit
   i.assignee_id as "assigneeId", who.name as "assigneeName", i.vendor, i.outcome, i.cost_minor::text as "costMinor", i.rebill_to_owner as "rebillToOwner",
   (select coalesce(a.deductibles->'maintenance'->>'kind', '') <> 'absorbed' from owner_agreement a where a.property_id = p.id and a.effective_from <= ${HERE}
     and (a.effective_to is null or a.effective_to > ${HERE}) order by a.effective_from desc limit 1) as "ownerPays",
-  case when x.statement_id is not null then 'billed' else x.state end as expense, i.created_at::text as "createdAt", i.closed_at::text as "closedAt", k.block, i.thread_id as "threadId", p.address,
+  case when x.statement_id is not null then 'billed' else x.state end as expense, i.created_at::text as "createdAt", i.closed_at::text as "closedAt", k.block, i.thread_id as "threadId", i.task_id as "taskId", p.address,
   case when i.state = 'closed' or (i.unit_id is null and rooms.n > 1) then null else coalesce(there.stays, '[]'::jsonb) end as stays`;
 
 /** The roles that see a repair they are given, on their phone or on the office's page. */

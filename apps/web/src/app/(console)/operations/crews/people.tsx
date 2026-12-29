@@ -16,7 +16,9 @@ import { theirLinkAction } from "./people.actions";
 export type Asked =
   | { at: "add" }
   | { at: "change" | "renew" | "remove"; who: LinkPerson }
-  | { at: "send"; link: LinkToSend; fresh: boolean };
+  | { at: "send"; link: LinkToSend; why: WhySent };
+/** Why somebody gets their link: they are new, they have to have it again, or a clean waits for their yes. */
+export type WhySent = "fresh" | "again" | "clean";
 export type Ask = (next: Asked | null) => void;
 export type Show = ReturnType<typeof useChange>["show"];
 
@@ -67,7 +69,7 @@ export function PeopleWithALink({
       {asked?.at === "renew" ? <MakeNewLink who={asked.who} ask={ask} /> : null}
       {asked?.at === "remove" ? <TakeOff who={asked.who} ask={ask} show={show} /> : null}
       {asked?.at === "send" ? (
-        <SendLink link={asked.link} fresh={asked.fresh} ask={ask} show={show} />
+        <SendLink link={asked.link} why={asked.why} onClose={() => ask(null)} show={show} />
       ) : null}
     </>
   );
@@ -126,7 +128,7 @@ function Person({ person: p, ask, show }: { person: LinkPerson; ask: Ask; show: 
           onClick={() =>
             act(
               () => theirLinkAction({ userId: p.id }),
-              ({ link }) => ask({ at: "send", link, fresh: false }),
+              ({ link }) => ask({ at: "send", link, why: "again" }),
             )
           }
           data-testid="link-open"

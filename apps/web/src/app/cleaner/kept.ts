@@ -22,7 +22,7 @@ export interface Sent {
   id: string;
   /** Left out by the version before; then it is whoever opens the page. */
   by?: string;
-  method: "PATCH" | "POST" | "DELETE";
+  method: "PATCH" | "POST" | "PUT" | "DELETE";
   path: string;
   body: Record<string, unknown>;
   at: string;
@@ -71,6 +71,10 @@ export const newId = (): string => {
 
 export const taskPath = (id: string) => `/api/v1/cleaner/tasks/${id}`;
 export const repairPath = (id: string) => `/api/v1/cleaner/repairs/${id}`;
+/** Where the list goes as it is ticked so far: the office sees how far they are (OPS-20). */
+export const ticksPath = (id: string) => `${taskPath(id)}/ticks`;
+/** It goes by itself, behind their back: nothing on the page speaks of it. */
+const isTicks = (i: Pick<Sent, "path">): boolean => i.path.endsWith("/ticks");
 
 /** Updates waiting on this phone; those of the version before had the clean's id instead of a path. */
 const waiting = (): Sent[] =>
@@ -101,6 +105,7 @@ const repairKept = (r: MyRepair): MyRepair => ({ ...filled({ waysIn: [] }, r), .
 /** A clean or a repair; one of the days to come has neither photos nor problems. */
 interface Row {
   id: string;
+  progress?: Task["progress"];
   photos?: CleanPhoto[];
   problems?: Task["problems"];
 }
@@ -115,6 +120,7 @@ function after<T extends Row>(was: T, path: string, i: Sent): T {
   const below = i.path.slice(path.length + 1);
   if (below === "photos" && i.photo && was.photos)
     return { ...was, photos: plus(was.photos, i.photo) };
+  if (below === "ticks" && was.progress) return { ...was, ...i.body };
   if (below === "problems" && was.problems)
     return { ...was, problems: plus(was.problems, i.body as Task["problems"][number]) };
   if (i.method === "DELETE" && was.photos)
@@ -357,7 +363,7 @@ async function deliver(i: Sent, { onRefused, onLost }: Hears): Promise<Answer> {
 
 type ToSend = Pick<Sent, "method" | "path" | "body" | "photo">;
 export interface Outbox {
-  /** How many updates of this person still wait. */
+  /** How many updates of this person still wait, the list as it is ticked so far left out. */
   count: number;
   /** Which photos and which problems are among them, by their ids. */
   waits: ReadonlySet<string>;
@@ -369,6 +375,14 @@ export interface Outbox {
 /** The photo a "delete it" is about does not have to be sent any more. */
 const deletes = (i: ToSend, w: Sent): boolean =>
   i.method === "DELETE" && w.photo !== undefined && i.path === `${w.path}/${w.photo.id}`;
+/** Nor what was ticked before the next tick, or before "finished", which takes the list along. */
+const outdates = (i: ToSend, w: Sent): boolean =>
+  isTicks(w) && (i.path === w.path || (i.body.state === "done" && w.path === `${i.path}/ticks`));
+/** What waits, with these behind it, and without what they make needless. */
+export const lineUp = (q: readonly Sent[], more: readonly Sent[]): Sent[] => [
+  ...q.filter((w) => !more.some((i) => deletes(i, w) || outdates(i, w))),
+  ...more,
+];
 const idOf = (i: Sent): string | undefined =>
   i.photo?.id ?? (i.path.endsWith("/problems") ? String(i.body.id) : undefined);
 
@@ -407,7 +421,8 @@ export function useOutbox(me: string, hears: Hears & { onSent: () => Promise<voi
       else {
         if (a === "taken") markTaken(me, next);
         store(waiting().filter((i) => i.id !== next.id));
-        sent = true;
+        // the page has its own ticks already: nothing to load again for them
+        sent ||= !isTicks(next);
       }
     }
     if (sent && waiting().filter(mine(me)).length === 0) await then.current.onSent();
@@ -428,8 +443,8 @@ export function useOutbox(me: string, hears: Hears & { onSent: () => Promise<voi
   const put = useCallback(
     async (...items: ToSend[]) => {
       const at = new Date().toISOString();
-      const before = waiting().filter((w) => !items.some((i) => deletes(i, w)));
-      store([...before, ...items.map((i) => ({ ...i, id: newId(), by: me, at }))]);
+      const more = items.map((i) => ({ ...i, id: newId(), by: me, at }));
+      store(lineUp(waiting(), more));
       if (navigator.onLine) await flush();
     },
     [flush, me, store],
@@ -441,5 +456,6 @@ export function useOutbox(me: string, hears: Hears & { onSent: () => Promise<voi
     setOwn(waiting().filter(mine(me)));
   }, [me]);
   const waits = useMemo(() => new Set(own.flatMap((i) => idOf(i) ?? [])), [own]);
-  return { count: own.length, waits, signedOut, put, flush };
+  const count = own.filter((i) => !isTicks(i)).length;
+  return { count, waits, signedOut, put, flush };
 }

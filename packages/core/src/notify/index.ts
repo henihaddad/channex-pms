@@ -30,6 +30,7 @@ export {
   type TellInput,
 } from "./when.js";
 export {
+  askChat,
   firstWords,
   manyText,
   moreText,

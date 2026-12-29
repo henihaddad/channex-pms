@@ -363,6 +363,70 @@ describe("somebody cannot do a clean they were given (CLN-5)", () => {
   });
 });
 
+describe("what happened to a clean (OPS-20)", () => {
+  const as = <T>(userId: string, fn: (repo: DrizzleOperationsRepository) => Promise<T>) =>
+    withTenant(handle.db, { orgId: ORG, actor: { type: "user", id: userId } }, (tx) =>
+      fn(new DrizzleOperationsRepository(tx, ORG)),
+    );
+  const story = async (id: string) => (await ops((o) => o.cleanStory(id)))!;
+  const given = async (date: string) =>
+    (await ops((o) =>
+      o.addClean({
+        ...{ propertyId, unitId, date, type: "extra" as const, from: "11:00", to: "15:00" },
+        ...{ notes: null, assigneeId: ANA, crewId: null },
+      }),
+    ))!;
+  const when = expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
+  const nothing = {
+    ...{ acceptedAt: null, startedAt: null, doneAt: null, doneBy: null, inspectedAt: null },
+    ...{ cancelledAt: null, skipped: false, skippedBy: null },
+  };
+
+  it("tells when each thing was said, one after the other", async () => {
+    const id = await given("2026-11-10");
+    expect(await story(id)).toEqual(nothing);
+    await as(ANA, (o) => o.setState(id, "accepted"));
+    expect(await story(id)).toEqual({ ...nothing, acceptedAt: when });
+    await as(ANA, (o) => o.setState(id, "on_site"));
+    await as(ANA, (o) => o.setState(id, "done"));
+    expect(await story(id)).toEqual({
+      ...nothing,
+      ...{ acceptedAt: when, startedAt: when, doneAt: when },
+    });
+  });
+  it("leaves out what nobody said, and names whoever said it for somebody else", async () => {
+    const id = await given("2026-11-11");
+    // Rui is told on the telephone that it is finished
+    await as(RUI, async (o) => {
+      for (const state of ["accepted", "on_site", "done"] as const) await o.setState(id, state);
+    });
+    expect(await story(id)).toEqual({ ...nothing, doneAt: when, doneBy: "Rui" });
+  });
+  it("does not take the yes of one person for the yes of the next", async () => {
+    const id = await given("2026-11-12");
+    await as(ANA, (o) => o.setState(id, "accepted"));
+    await ops((o) => o.reassign(id, RUI, null));
+    expect(await story(id)).toEqual(nothing);
+  });
+  it("tells whether somebody or the bookings called it off", async () => {
+    const id = await given("2026-11-13");
+    await as(RUI, (o) => o.skipClean(id));
+    expect(await story(id)).toEqual({
+      ...nothing,
+      ...{ cancelledAt: when, skipped: true, skippedBy: "Rui" },
+    });
+    expect(await ops((o) => o.cleanStory(Id.next()))).toBeNull();
+  });
+  it("keeps a note for whoever cleans, and forgets it", async () => {
+    const id = await given("2026-11-14");
+    const note = async () => (await ops((o) => o.task(id)))!.notes;
+    await ops((o) => o.noteOnClean(id, "The baby bed, please"));
+    expect(await note()).toBe("The baby bed, please");
+    await ops((o) => o.noteOnClean(id, null));
+    expect(await note()).toBeNull();
+  });
+});
+
 describe("how places are cleaned (OPS-13), and what is ticked off (OPS-14)", () => {
   const cleaning = <T>(fn: (repo: DrizzleCleaningRepository) => Promise<T>) =>
     run((tx) => fn(new DrizzleCleaningRepository(tx, ORG)));

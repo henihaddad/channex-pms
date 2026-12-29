@@ -411,6 +411,8 @@
     "next": "Foto seguinte",
     "remove": "Apagar",
     "removed": "Foto apagada.",
+    "sure": "Eliminar esta foto para sempre?",
+    "keep": "Mantê-la",
     "waiting": "Ainda por enviar",
     "gone": "Não é possível mostrar esta foto: não há ligação, ou já não está guardada."
   },

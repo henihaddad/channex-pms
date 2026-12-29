@@ -57,6 +57,8 @@ export interface NoticeWords {
   cleansFirst: string;
   /** Nobody comes that day: an hour to begin at, none to be done by. */
   cleanFrom: string;
+  /** What the office asks in a chat; the address comes after it, on a line of its own. */
+  cleanAsk: string;
   cleanChanged: { title: string; body: string };
   cleanGone: { title: string; unneeded: string; other: string };
   repairGiven: string;
@@ -209,6 +211,7 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
     cleansGiven: { one: "{n} new clean", other: "{n} new cleans" },
     cleansFirst: "First: {place}, {when}",
     cleanFrom: "from {time}",
+    cleanAsk: "Hello {name}, can you clean {place} on {day}, {hours}? Please say yes or no here:",
     cleanChanged: { title: "Clean changed: {place}", body: "Now {now}. It was {was}." },
     cleanGone: {
       title: "No longer yours: {place}",
@@ -390,6 +393,8 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
     cleansGiven: { one: "{n} nouveau ménage", other: "{n} nouveaux ménages" },
     cleansFirst: "D'abord : {place}, {when}",
     cleanFrom: "à partir de {time}",
+    cleanAsk:
+      "Bonjour {name}, pouvez-vous faire ce ménage : {place}, le {day}, {hours} ? Répondez oui ou non ici :",
     cleanChanged: {
       title: "Ménage modifié : {place}",
       body: "Maintenant {now}, au lieu de {was}.",
@@ -576,6 +581,7 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
     },
     cleansFirst: "أولها: {place}، {when}",
     cleanFrom: "من {time}",
+    cleanAsk: "مرحبًا {name}، هل يمكن تنظيف {place} يوم {day}، {hours}؟ يُرجى الرد بنعم أو لا هنا:",
     cleanChanged: { title: "تغيّرت مهمة تنظيف: {place}", body: "الآن {now}، وكانت {was}." },
     cleanGone: {
       title: "لم تعد هذه المهمة لك: {place}",

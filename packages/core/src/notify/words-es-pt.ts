@@ -144,6 +144,7 @@ export const es: NoticeWords = {
   cleansGiven: { one: "{n} limpieza nueva", other: "{n} limpiezas nuevas" },
   cleansFirst: "La primera: {place}, {when}",
   cleanFrom: "desde las {time}",
+  cleanAsk: "Hola, {name}: ¿puede limpiar {place} el {day}, {hours}? Responda sí o no aquí:",
   cleanChanged: {
     title: "Limpieza modificada: {place}",
     body: "Ahora {now}. Antes era {was}.",
@@ -320,6 +321,8 @@ export const pt: NoticeWords = {
   cleansGiven: { one: "{n} nova limpeza", other: "{n} novas limpezas" },
   cleansFirst: "A primeira: {place}, {when}",
   cleanFrom: "a partir das {time}",
+  cleanAsk:
+    "Olá, {name}! Pode fazer a limpeza de {place}, {day}, {hours}? Responda sim ou não aqui:",
   cleanChanged: { title: "Limpeza alterada: {place}", body: "Agora {now}. Antes era {was}." },
   cleanGone: {
     title: "Esta limpeza já não é sua: {place}",

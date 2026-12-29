@@ -1,5 +1,6 @@
-import { dayRoute, dueEscalations, LocalDate, type DayStop } from "@pms/core";
+import { checklistFor, dayRoute, dueEscalations, howFar, LocalDate, type DayStop } from "@pms/core";
 import {
+  DrizzleCleaningRepository,
   DrizzleOperationsRepository,
   DrizzleRepairRepository,
   type RecentIssue,
@@ -22,6 +23,8 @@ export interface WeekBoard {
   tasks: TaskRow[];
   /** For each clean somebody has: its place in their day (OPS-2). */
   stops: Record<string, DayStop & { n: number }>;
+  /** For each clean that is going on: how much of its list is ticked (OPS-20). */
+  soFar: Record<string, ReturnType<typeof howFar>>;
   issues: RecentIssue[];
   /** The names of everybody who cleans. */
   cleaners: string[];
@@ -51,6 +54,15 @@ export function stopsOf(tasks: readonly TaskRow[]): WeekBoard["stops"] {
   );
 }
 
+async function soFarOf(ctx: ActorCtx, tasks: readonly TaskRow[]): Promise<WeekBoard["soFar"]> {
+  const going = tasks.filter((t) => t.state === "on_site");
+  if (going.length === 0) return {};
+  const lists = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklists();
+  return Object.fromEntries(
+    going.map((t) => [t.id, howFar(checklistFor(lists, t.type, t.propertyId), t.progress)]),
+  );
+}
+
 export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<WeekBoard> {
   const c = await container();
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
@@ -74,6 +86,7 @@ export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<Week
     from,
     tasks,
     stops: stopsOf(tasks),
+    soFar: await soFarOf(ctx, tasks),
     issues: await ops.recentIssues(),
     cleaners: cleaners.map((p) => p.name),
     people: mayGive ? await withMe(ctx, cleaners) : [],

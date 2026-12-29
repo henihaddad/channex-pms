@@ -31,18 +31,22 @@ import {
   repairPath,
   takenSoFar,
   taskPath,
+  ticksPath,
   tidyPhotos,
   useOnline,
   useOutbox,
   withSaidNo,
   type Coming,
   type Task,
+  type Ticking,
 } from "./kept";
 import { FOCUS, TAP } from "./phone";
 import { RepairCard } from "./repair-card";
 
 /** A page left open in a pocket hears of new work without being touched. */
 const LOOK_AGAIN_MS = 3 * 60_000;
+/** Ticks come several at a time: they go to the office together, this long after the last one. */
+const TICKS_GO_MS = 1_500;
 const plus = (iso: string, days: number) => LocalDate.parse(iso).plusDays(days).toString();
 const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -231,7 +235,17 @@ export function MyDayApp({ work }: { work: MyWork }) {
     changeTask(id, () => step);
     setAhead((rows) => rows?.map((x) => (x.id === id ? { ...x, state: step.state } : x)) ?? null);
   };
+  const ticksGo = useRef(new Map<string, number>());
+  const tick = (task: Task, change: Ticking) => {
+    const progress = changeTicks(me, task, change);
+    changeTask(task.id, () => ({ progress }));
+    window.clearTimeout(ticksGo.current.get(task.id));
+    const go = () => void put({ method: "PUT", path: ticksPath(task.id), body: { progress } });
+    ticksGo.current.set(task.id, window.setTimeout(go, TICKS_GO_MS));
+  };
   const say = (id: string, step: CleanStep) => {
+    // "finished" takes the list along, and after "I can't do it" there is none
+    window.clearTimeout(ticksGo.current.get(id));
     show(id, step);
     void put({ method: "PATCH", path: taskPath(id), body: { ...step } });
   };
@@ -296,10 +310,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
               nowMs={nowMs}
               photosAt={`${photosAt}/photos`}
               waits={waits}
-              onTicks={(change) => {
-                const progress = changeTicks(me, task, change);
-                changeTask(task.id, () => ({ progress }));
-              }}
+              onTicks={(change) => tick(task, change)}
               onStep={(step) => say(task.id, step)}
               onCode={(codeId, set) =>
                 void put({

@@ -53,6 +53,7 @@ export interface RepairsPage {
     /** Take a room off sale, and put it back on. */
     block: boolean;
     messages: boolean;
+    cleans: boolean;
     expenses: boolean;
   };
 }
@@ -66,6 +67,7 @@ export async function repairsPage(ctx: ActorCtx, issueId: string | null): Promis
     change: may("maintenance:update"),
     block: may("block:manage"),
     messages: may("message:read"),
+    cleans: may("turnover:read"),
     expenses: may("expense:read"),
   };
   const repo = repairs(ctx);

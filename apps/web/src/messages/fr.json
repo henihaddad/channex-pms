@@ -721,6 +721,7 @@
       "turnover_assign__personal_link": "Lien d'une personne ouvert pour l'envoyer",
       "turnover_assign__new_link": "Nouveau lien créé, l'ancien ne marche plus",
       "turnover_assign__gone_by_link": "Personne retirée de l'équipe",
+      "turnover_assign__clean_photo": "Photo d'un ménage supprimée",
       "turnover_complete": "Ménage mis à jour sur place",
       "turnover_update": "Ménage mis à jour",
       "turnover_any": "Ménages consultés",
@@ -3527,7 +3528,8 @@
         "inProgress": "En cours",
         "done": "Fait",
         "inspected": "Inspecté",
-        "accepted": "Accepté"
+        "accepted": "Accepté",
+        "cancelled": "Annulé"
       },
       "type": {
         "changeover": "Rotation le jour même",
@@ -3562,6 +3564,7 @@
       "tabIssues": "Réparations",
       "tabTeam": "Équipes et listes",
       "restock": "À réapprovisionner : {items}",
+      "photos": "{n, plural, one {# photo} other {# photos}}",
       "nobodyYet": "Personne pour l’instant",
       "nobody": "personne pour l’instant",
       "given": "{place}, {day} : {who}.",
@@ -3597,6 +3600,7 @@
         "added": "{what} : {place}, {day}. C'est ajouté.",
         "remove": "Supprimer ce ménage",
         "removed": "{place}, {day} : ménage supprimé.",
+        "back": "{place}, {day} : le ménage est de nouveau au planning.",
         "taken": "Cette chambre a déjà un ménage de ce type ce jour-là.",
         "day": "Choisissez un jour à partir d'aujourd'hui.",
         "hours": "La fin doit être après le début.",
@@ -3607,6 +3611,67 @@
       "expected": "prochains voyageurs vers {time}{late, select, yes {, après minuit} other {}}",
       "told": "Pour le ménage : {note}",
       "nextOn": "prochains voyageurs {day}"
+    },
+    "clean": {
+      "notNeeded": "Quelqu’un a indiqué qu’aucun ménage n’est nécessaire ici.",
+      "calledOff": "Les réservations ont changé et ce ménage n’est plus nécessaire.",
+      "neededAfterAll": "Il est nécessaire, finalement",
+      "list": {
+        "title": "La liste",
+        "count": "{done} sur {total} faits",
+        "none": "Il n’y a pas de liste pour ce type de ménage.",
+        "write": "Écrire une liste",
+        "done": "fait",
+        "open": "pas encore fait",
+        "photoMissing": "Une photo est demandée"
+      },
+      "runningOut": "Bientôt épuisé : {items}",
+      "photos": "Photos du logement",
+      "ofHome": "Le logement",
+      "problems": "Trouvé en panne",
+      "ask": "Demander à {name}",
+      "who": {
+        "title": "Qui s’en charge",
+        "waits": "Pas encore de réponse.",
+        "mine": "Ouvrir sur votre page"
+      },
+      "around": {
+        "title": "Avant et après",
+        "leave": "Départ des voyageurs",
+        "until": "jusqu’à {time}",
+        "next": "Prochains voyageurs",
+        "about": "{day}, vers {time}{late, select, yes {, après minuit} other {}}",
+        "from": "{day}, à partir de {time}",
+        "nobody": "aucune réservation pour l’instant",
+        "told": {
+          "last": "Sur les voyageurs qui partent",
+          "next": "Sur les prochains voyageurs"
+        }
+      },
+      "note": {
+        "title": "Note pour la personne qui fait le ménage",
+        "hint": "Elle s’affiche sur sa page, à côté de ce ménage. Par exemple : merci d’installer le lit bébé.",
+        "save": "Enregistrer la note",
+        "saved": "Note enregistrée.",
+        "gone": "Note supprimée."
+      },
+      "story": {
+        "title": "Ce qui s’est passé",
+        "accepted": "A dit oui",
+        "started": "Commencé",
+        "done": "Terminé",
+        "took": "après {time}",
+        "by": "indiqué par {who}",
+        "inspected": "Inspecté",
+        "cancelled": "Annulé"
+      },
+      "finish": {
+        "open": "Marquer comme terminé",
+        "title": "Ce ménage est-il terminé ?",
+        "body": "{name} ne l’a pas encore indiqué. La liste reste telle quelle, et les personnes qui attendent ce logement apprennent qu’il est prêt.",
+        "yes": "Oui, il est terminé",
+        "no": "Pas encore"
+      }
     },
     "errors": {
       "taskGone": "Cette tâche n'existe plus. Rechargez la page."
@@ -3784,6 +3849,8 @@
     "next": "Photo suivante",
     "remove": "Supprimer",
     "removed": "Photo supprimée.",
+    "sure": "Supprimer cette photo définitivement ?",
+    "keep": "La garder",
     "waiting": "Pas encore envoyée",
     "gone": "Cette photo ne peut pas s’afficher : pas de connexion, ou elle n’est plus conservée."
   },
@@ -8214,6 +8281,7 @@
     "settledHint": "Le montant ne peut plus être modifié ici : il est approuvé ou figure sur un relevé.",
     "openExpenses": "Ouvrir les dépenses propriétaires",
     "openThread": "Ouvrir la conversation",
+    "openClean": "Ouvrir le ménage où cela a été trouvé",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "saved": "Enregistré.",
@@ -8508,6 +8576,8 @@
       "title": "Envoyer le lien à {name}",
       "fresh": "{name} fait partie de l'équipe. Envoyez ce message : le lien ouvre sa page tout de suite.",
       "lead": "Envoyez ce message : le lien ouvre la page de {name}.",
+      "askTitle": "Demander à {name}",
+      "askLead": "Envoyez ce message : le lien ouvre ce ménage sur sa page, pour répondre oui ou non.",
       "more": "Autre application…",
       "mail": "E-mail",
       "mailing": "Envoi…",
@@ -8545,7 +8615,8 @@
       "mayNot": "Cela permet plus de choses que votre rôle : une personne avec plus de droits doit le faire.",
       "noAddress": "Il n'y a pas d'adresse e-mail à laquelle envoyer le lien.",
       "failed": "Cela n'a pas fonctionné. Rechargez la page et réessayez.",
-      "samePhone": "{name} a déjà ce numéro."
+      "samePhone": "{name} a déjà ce numéro.",
+      "answered": "La réponse est déjà là, ou quelqu’un d’autre a ce ménage maintenant. Rechargez la page."
     }
   },
   "rooms": {

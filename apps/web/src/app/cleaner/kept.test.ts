@@ -11,10 +11,12 @@ import {
   keptAhead,
   keptDay,
   keptRepairs,
+  lineUp,
   markTaken,
   nextToSend,
   takenSoFar,
   taskPath,
+  ticksPath,
   repairPath,
   withSaidNo,
   type Coming,
@@ -256,6 +258,45 @@ describe("the order in which updates go to the office (OPS-6)", () => {
         }
       }),
     );
+  });
+});
+
+describe("the list as it is ticked so far (OPS-20)", () => {
+  const ticked = (id: string, ...keys: string[]): Sent => ({
+    ...update(ticksPath(id), { progress: keys.map((key) => ({ key, done: true })) }),
+    method: "PUT",
+  });
+  const says = (id: string, state: string): Sent => update(taskPath(id), { state });
+
+  it("waits once: the newest list is the whole list, and a finished clean takes it along", () => {
+    const [there, one, two] = [
+      says("c1", "on_site"),
+      ticked("c1", "beds"),
+      ticked("c1", "beds", "bath"),
+    ];
+    const other = ticked("c2", "beds");
+    expect(lineUp([there, one, other], [two])).toEqual([there, other, two]);
+    const done = says("c1", "done");
+    expect(lineUp([there, other, two], [done])).toEqual([there, other, done]);
+    // a yes to another clean, a photo or a problem leaves it where it is
+    expect(lineUp([two], [says("c2", "accepted")])).toEqual([two, says("c2", "accepted")]);
+    // "pressed by mistake? go back": what is ticked after that goes again
+    expect(lineUp([done, says("c1", "on_site")], [one])).toHaveLength(3);
+  });
+
+  it("goes behind the step it belongs to, and is on the phone whether it went or not", () => {
+    vi.stubGlobal("localStorage", storage());
+    const from = (i: Sent): Sent => ({ ...i, by: "ana" });
+    const q = [says("c7", "on_site"), ticked("c7", "beds")];
+    expect(nextToSend(q, new Set())).toBe(q[0]);
+    expect(nextToSend(q, new Set([taskPath("c7")]))).toBeUndefined();
+    const keys = () => keptDay("ana", DAY)?.[0]?.progress.map((p) => p.key);
+    keepDay("ana", DAY, [clean({ id: "c7", state: "on_site" })], takenSoFar());
+    localStorage.setItem("pms.cleaner.queue", JSON.stringify([from(ticked("c7", "beds"))]));
+    expect(keys()).toEqual(["beds"]);
+    localStorage.removeItem("pms.cleaner.queue");
+    markTaken("ana", from(ticked("c7", "beds", "bath")));
+    expect(keys()).toEqual(["beds", "bath"]);
   });
 });
 

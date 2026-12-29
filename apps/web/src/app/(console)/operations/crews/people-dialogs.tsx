@@ -27,7 +27,7 @@ import {
 import { languageName } from "@/lib/format";
 import type { CrewView } from "@/server/crews";
 import type { LinkPerson, LinksView, LinkToSend } from "@/server/links";
-import { workOf, type Ask, type Show } from "./people";
+import { workOf, type Ask, type Show, type WhySent } from "./people";
 import {
   addPersonAction,
   changePersonAction,
@@ -100,7 +100,7 @@ export function Details({
     if (who === null)
       return act(
         () => addPersonAction({ ...said, crewId: crewId || null }),
-        ({ link }) => ask({ at: "send", link, fresh: true }),
+        ({ link }) => ask({ at: "send", link, why: "fresh" }),
       );
     act(
       () => changePersonAction({ ...said, userId: who.id }),
@@ -267,13 +267,13 @@ const canShare = () => typeof navigator.share === "function";
  */
 export function SendLink({
   link,
-  fresh,
-  ask,
+  why,
+  onClose,
   show,
 }: {
   link: LinkToSend;
-  fresh: boolean;
-  ask: Ask;
+  why: WhySent;
+  onClose: () => void;
   show: Show;
 }) {
   const t = useTranslations("byLink.share");
@@ -286,12 +286,12 @@ export function SendLink({
   return (
     <Dialog
       open
-      onClose={() => ask(null)}
-      title={t("title", { name })}
-      description={t(fresh ? "fresh" : "lead", { name })}
+      onClose={onClose}
+      title={t(why === "clean" ? "askTitle" : "title", { name })}
+      description={t(why === "fresh" ? "fresh" : why === "clean" ? "askLead" : "lead", { name })}
       testId="link-send"
       footer={
-        <Button variant="secondary" onClick={() => ask(null)}>
+        <Button variant="secondary" onClick={onClose}>
           {t("done")}
         </Button>
       }
@@ -339,7 +339,7 @@ export function SendLink({
                   () => mailLinkAction({ userId: link.id }),
                   (r) => {
                     const text = t("mailed", { email: r.email });
-                    ask(null);
+                    onClose();
                     announce(text);
                     show({ text });
                   },
@@ -404,7 +404,7 @@ export function MakeNewLink({ who, ask }: { who: LinkPerson; ask: Ask }) {
             onClick={() =>
               act(
                 () => newLinkAction({ userId: who.id }),
-                ({ link }) => ask({ at: "send", link, fresh: false }),
+                ({ link }) => ask({ at: "send", link, why: "again" }),
               )
             }
             data-testid="link-answer"

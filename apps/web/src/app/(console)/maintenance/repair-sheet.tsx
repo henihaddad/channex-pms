@@ -183,6 +183,13 @@ export function RepairSheet({
           </Link>
         </p>
       ) : null}
+      {r.taskId && can.cleans ? (
+        <p className="text-sm">
+          <Link href={`/operations/cleans/${r.taskId}`} className={linkLook}>
+            {t("openClean")}
+          </Link>
+        </p>
+      ) : null}
       {can.change ? (
         <form
           ref={form}

@@ -233,6 +233,7 @@ export {
   type RecentIssue,
   type StayTimes,
   type SaidNo,
+  type CleanStory,
   type TaskRow,
 } from "./operations.js";
 export { DrizzleCleaningRepository } from "./cleaning.js";

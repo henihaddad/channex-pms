@@ -59,17 +59,22 @@ function amount(minor: number, currency: string, language: LinkLanguage): string
   }).format(Money.of(minor, currency).toDecimalString() as `${number}`);
 }
 
-/** "Fri 1 Jan", "ven. 1er janv.". */
-const weekday = (iso: string, language: LinkLanguage): string =>
+/** "Fri 1 Jan", "ven. 1er janv."; in a letter or a chat "Friday 1 January". */
+const weekday = (iso: string, language: LinkLanguage, how: "short" | "long" = "short"): string =>
   plainDate(
     new Intl.DateTimeFormat(writtenLocale(language), {
-      weekday: "short",
+      weekday: how,
       day: "numeric",
-      month: "short",
+      month: how,
       timeZone: "UTC",
     }),
     new Date(`${iso}T00:00:00Z`),
   );
+/** The hours of a clean; only the first one where nothing presses that day. */
+const cleanHours = (c: CleanTime, language: LinkLanguage): string =>
+  c.to === "23:59"
+    ? filler(language)(NOTICE_WORDS[language].cleanFrom, { time: c.from })
+    : `${c.from}–${c.to}`;
 
 const nightsBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -109,9 +114,7 @@ export function noticeText(
     return at.date === today ? at.time : `${weekday(at.date, language)}, ${at.time}`;
   };
   const clean = (c: CleanTime | undefined): string =>
-    c
-      ? `${day(c.date)}, ${c.to === "23:59" ? fill(w.cleanFrom, { time: c.from }) : `${c.from}–${c.to}`}`
-      : "";
+    c ? `${day(c.date)}, ${cleanHours(c, language)}` : "";
   const say = (sentence: string, more: Record<string, string> = {}): string =>
     fill(sentence, {
       place: names.place,
@@ -485,10 +488,13 @@ export function noticePath(
       return "/sync-health";
     case "calendar_unreadable":
       return calendar ?? "/channels";
+    // everybody who could take it is on the board, beside the others that wait
     case "changeover_open":
+      return `/operations${f.clean ? `?date=${f.clean.date}` : ""}`;
+    // who said no and why, and what was ticked and photographed
     case "clean_declined":
     case "place_ready":
-      return `/operations${f.clean ? `?date=${f.clean.date}` : ""}`;
+      return `/operations/cleans/${n.subjectId}`;
     case "problem_reported":
       return thread ?? `/maintenance?issue=${n.subjectId}`;
     case "repair_done":
@@ -521,3 +527,19 @@ export function openThread(at: string): string | null {
 /** Two notices with the same mark are one on a phone: the later one takes the place of the first. */
 export const noticeMark = (n: Notice): string =>
   topicOf(n.kind) === "messages" ? `thread:${n.subjectId}` : `${topicOf(n.kind)}:${n.subjectId}`;
+
+/**
+ * "Can you clean …?" for a chat (spec 08 OPS-20), in the language of whoever is asked. Somebody of
+ * the office sends it themselves, and the address stands alone, so that every chat makes a link of it.
+ */
+export function askChat(
+  language: LinkLanguage,
+  { url, clean, ...who }: { name: string; place: string; clean: CleanTime; url: string },
+): string {
+  const asked = filler(language)(NOTICE_WORDS[language].cleanAsk, {
+    ...who,
+    day: weekday(clean.date, language, "long"),
+    hours: cleanHours(clean, language),
+  });
+  return `${asked}\n${url}`;
+}
