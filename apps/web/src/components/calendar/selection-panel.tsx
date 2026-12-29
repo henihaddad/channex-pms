@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { guestPrice, Money } from "@pms/core";
+import { guestPrice, Money, parseAmount } from "@pms/core";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import {
   cellOn,
@@ -14,7 +14,7 @@ import {
   type RateCell,
   type Values,
 } from "@/components/calendar-shared";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { priceInput } from "@/components/calendar-price";
 import { channelNameOf } from "@/lib/channels";
 import { money as moneyText } from "@/lib/format";
 import { KeptNote } from "./kept";
@@ -114,7 +114,7 @@ export function SelectionPanel({
   const ctd = uniform("closedToDeparture") === true;
 
   // null: typed but not a price; undefined: left empty
-  const priceMinor = price.trim() === "" ? undefined : parsePrice(price, currency);
+  const priceMinor = price.trim() === "" ? undefined : parseAmount(price, currency);
   const otas = [...new Set(props.flatMap((p) => p.channels))].filter(
     (c) => c !== "direct" && c !== "other",
   );

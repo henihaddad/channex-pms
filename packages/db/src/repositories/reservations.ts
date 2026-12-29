@@ -215,12 +215,12 @@ export class DrizzleReservationRepository {
           or ${IN_CREDIT} or ${DEPOSIT_TO_GIVE_BACK(today)})`,
       );
     if (view.view === "balance_due") where.push(sql`${owedNow(today)} > 0`);
-    if (view.q?.trim()) where.push(await this.typed(view.q.trim(), view.people));
+    if (view.q?.trim()) where.push(await this.about(view.q.trim(), view.people));
     return sql.join(where, sql` and `);
   }
 
-  /** Bookings something typed is about: a code or a part of it, who booked, or who comes along. */
-  private async typed(q: string, known?: readonly string[]): Promise<SQL> {
+  /** Which `booking b` something typed is about: a code or a part of it, who booked, or who comes along. */
+  async about(q: string, known?: readonly string[]): Promise<SQL> {
     const people =
       known ?? (await new DrizzleGuestRepository(this.tx, this.orgId, this.crypto).matching(q));
     const like = `%${q.replaceAll(/[\\%_]/g, String.raw`\$&`)}%`;

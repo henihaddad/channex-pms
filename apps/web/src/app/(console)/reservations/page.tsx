@@ -20,6 +20,7 @@ import {
   Th,
   Tr,
   cn,
+  pillClass,
 } from "@/components/ui";
 import { channelLabel, money, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
@@ -91,13 +92,6 @@ export default async function ReservationsPage({
   ).toString();
   const filtersOpen =
     sp.filters === "1" || Boolean(sp.dateType ?? sp.from ?? sp.to ?? sp.channel ?? sp.q);
-  const pill = (active: boolean) =>
-    cn(
-      "inline-flex h-8.5 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors",
-      active
-        ? "bg-foreground text-background"
-        : "border border-border bg-surface text-muted hover:text-foreground",
-    );
 
   return (
     <div className="flex flex-col gap-5">
@@ -114,7 +108,7 @@ export default async function ReservationsPage({
             <Link
               key={v}
               href={sp.view === v ? "/reservations" : `/reservations?view=${v}`}
-              className={pill(sp.view === v)}
+              className={pillClass(sp.view === v)}
               aria-current={sp.view === v ? "true" : undefined}
               data-pill={v}
             >
@@ -127,7 +121,7 @@ export default async function ReservationsPage({
           {sp.view && !(LIST_PILLS as readonly string[]).includes(sp.view) ? (
             <Link
               href="/reservations"
-              className={pill(true)}
+              className={pillClass(true)}
               aria-label={t("removeFilter", { name: t(`views.${sp.view}`) })}
             >
               {t(`views.${sp.view}`)} <span aria-hidden="true">✕</span>
@@ -136,7 +130,7 @@ export default async function ReservationsPage({
           {sp.q ? (
             <Link
               href={params({ q: undefined })}
-              className={pill(true)}
+              className={pillClass(true)}
               aria-label={t("removeFilter", { name: `“${sp.q}”` })}
             >
               “{sp.q}” <span aria-hidden="true">✕</span>

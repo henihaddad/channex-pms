@@ -30,6 +30,8 @@ export interface ReportFileFacts {
   period: DateRange;
   /** The one listing it is about; null for all of them. */
   property: string | null;
+  /** What else somebody narrowed it down to, in words. */
+  only?: string;
   /** ISO day. */
   madeOn: string;
 }

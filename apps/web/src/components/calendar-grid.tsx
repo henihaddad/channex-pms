@@ -44,7 +44,8 @@ import {
   type Values,
 } from "@/components/calendar-shared";
 import { ListingThumb } from "@/components/listing-thumb";
-import { parsePrice, priceFigure, priceInput, priceText } from "@/components/calendar-price";
+import { parseAmount } from "@pms/core";
+import { priceFigure, priceInput, priceText } from "@/components/calendar-price";
 import { Dock, DOCK_W, liftAboveDock } from "@/components/calendar/dock";
 import { evaluateDrop, draggedDates } from "@/components/calendar/drop";
 import { CalendarHints } from "@/components/calendar/hints";
@@ -747,7 +748,7 @@ export function CalendarGrid({
     setIsEditing(false);
     if (!row || row.kind !== "rate_plan" || !cell) return;
     // "120,50" is a price too: read in either decimal mark, with the currency's exponent
-    const n = parsePrice(editing, row.property.currency);
+    const n = parseAmount(editing, row.property.currency);
     if (n === null) {
       if (editing.trim() !== "") setMessage(L.priceUnreadable, true);
       return;

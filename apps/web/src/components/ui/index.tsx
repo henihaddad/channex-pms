@@ -63,6 +63,15 @@ export function LinkButton({
   return <NextLink className={buttonClasses(variant, size, className, fullWidth)} {...rest} />;
 }
 
+/** One of the pills above a list, each a link to the list it names: the one that is open is dark. */
+export const pillClass = (active: boolean): string =>
+  cn(
+    "inline-flex h-8.5 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors",
+    active
+      ? "bg-foreground text-background"
+      : "border border-border bg-surface text-muted hover:text-foreground",
+  );
+
 /** A plain anchor that looks like a button, for downloads and API links. */
 export function AnchorButton({
   variant = "secondary",

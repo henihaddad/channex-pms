@@ -79,6 +79,13 @@ export const fr: ReportWords = {
       counted:
         "Selon le jour où l’argent a bougé. Une caution seulement bloquée n’y figure pas, car elle n’est pas à vous.",
     },
+    transactions: {
+      name: "Argent entré et sorti",
+      about:
+        "Chaque paiement, remboursement, dépense et versement à un propriétaire, une ligne chacun, pour qui tient les comptes.",
+      counted:
+        "Selon le jour où l’argent a bougé, ou le jour de la dépense. Un remboursement compte dès qu’il est décidé. Un remboursement refusé par la banque, un versement qui n’est pas encore parti et une caution seulement bloquée sur une carte n’y figurent pas. Une dépense compte avant d’être approuvée, une dépense refusée non.",
+    },
     city_tax: {
       name: "Taxe de séjour à déclarer",
       about:
@@ -164,6 +171,7 @@ export const fr: ReportWords = {
     budget: "Budget",
     cancellation_rate: "Taux d’annulation",
     cancelled: "Annulée le",
+    category: "Catégorie",
     change: "Évolution",
     channel: "Canal",
     child_nights: "Nuits d’enfants",
@@ -191,6 +199,7 @@ export const fr: ReportWords = {
     event: "Ce qui s’est passé",
     extras: "Extras",
     first_stay: "Premier séjour",
+    for_what: "Pour",
     given_back: "Rendu",
     guest: "Voyageur",
     guest_nights: "Nuitées",
@@ -203,7 +212,10 @@ export const fr: ReportWords = {
     median_days: "Médiane, en jours",
     median_minutes: "Délai médian de réponse",
     method: "Moyen",
+    money_in: "Entrée",
+    money_out: "Sortie",
     month: "Mois",
+    movement: "Type",
     net_adr: "Prix moyen par nuit après frais",
     net_due: "Dû au propriétaire",
     net_received: "Reste",
@@ -238,6 +250,7 @@ export const fr: ReportWords = {
     unit: "Unité",
     value: "Valeur",
     vat: "TVA",
+    who: "Qui",
     withheld_tax: "Taxes gardées par le canal",
   },
   words: {
@@ -250,6 +263,16 @@ export const fr: ReportWords = {
     bank_transfer: "Virement",
     ota_collected: "Payé via le canal",
     virtual_card: "Carte du canal",
+    by_processor: "Par le prestataire de paiement",
+    payment: "Paiement d’un voyageur",
+    refund: "Remboursement",
+    expense: "Dépense",
+    owner_payout: "Versement au propriétaire",
+    cleaning: "Ménage",
+    consumables: "Consommables",
+    maintenance: "Entretien",
+    linen: "Linge",
+    other: "Autre",
     invoice: "Facture",
     credit_note: "Avoir",
     draft: "Brouillon",
@@ -318,6 +341,7 @@ export const fr: ReportWords = {
     report: "Rapport",
     period: "Période",
     property: "Hébergement",
+    only: "Seulement",
     made: "Établi le",
     counted: "Comment on compte",
   },

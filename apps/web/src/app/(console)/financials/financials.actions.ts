@@ -4,17 +4,17 @@ import {
   financialOverview,
   guestsOwing,
   moneyQueue,
-  transactions,
   type FinancialOverview,
   type GuestsOwing,
   type MoneyQueue,
-  type TransactionRow,
 } from "@pms/jobs";
+import type { Said } from "@/lib/report-address";
 import { giveBackList, type GiveBackRow } from "@/server/booking-money";
-import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { readTransactions, type TransactionsRead } from "@/server/transactions";
+import { withPermission } from "@/server/with-permission";
 
-export type { FinancialOverview, MoneyQueue, TransactionRow };
+export type { FinancialOverview, MoneyQueue };
 
 /** Guests who should have paid by now, whose turn it is, and what happens next. */
 export const loadGuestsOwing = withPermission<[], GuestsOwing>(
@@ -44,9 +44,9 @@ export const loadFinancialOverview = withPermission<[], FinancialOverview>(
   async (ctx) => financialOverview(await container(), ctx.tx, ctx.orgId),
 );
 
-/** Every payment, refund, expense and owner payout, newest first. */
-export const loadTransactions = withPermission<[], TransactionRow[]>(
+/** Every movement of money the address of the page asks for (spec 11 FIN-9), the newest first. */
+export const loadTransactions = withPermission<[Said], TransactionsRead>(
   "statement:read",
   { scope: "organization", audit: false },
-  async (ctx) => transactions(ctx.tx, 200),
+  readTransactions,
 );

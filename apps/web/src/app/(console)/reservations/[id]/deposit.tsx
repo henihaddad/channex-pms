@@ -2,9 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { DEPOSIT_DAYS, mayHaveGone, planDeposit } from "@pms/core";
+import { DEPOSIT_DAYS, mayHaveGone, parseAmount, planDeposit } from "@pms/core";
 import { Button, Choices, DateInput, Description, Dialog, Input, Label } from "@/components/ui";
-import { parsePrice } from "@/components/calendar-price";
 import { SeeToIt } from "@/components/money-back";
 import { dateThere, day, dayMonth, moment, oneStop } from "@/lib/format";
 import { whyNotBack } from "@/lib/refund-words";
@@ -488,7 +487,7 @@ function SettleForm({ d, ...p }: FormProps & { d: Shown }) {
   const [what, setWhat] = useState<"none" | "some" | "wait">("none");
   const [typed, setTyped] = useState("");
   const [until, setUntil] = useState(d.returnOn);
-  const damageMinor = what === "some" ? (parsePrice(typed, p.currency) ?? 0) : 0;
+  const damageMinor = what === "some" ? (parseAmount(typed, p.currency) ?? 0) : 0;
   const kept = Math.min(damageMinor, d.amountMinor);
   const back = d.amountMinor - kept;
   const open = what === "some" && kept === 0;

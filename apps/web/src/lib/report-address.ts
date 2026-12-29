@@ -86,7 +86,8 @@ export const reportAddress = (key: ReportKey, said: Said, today: LocalDate): Rep
   wide: said.wide === "1",
 });
 
-const daysOf = (period: DateRange): { from: string; to: string } => ({
+/** The first and the last day of a period, both in it, as an address writes them. */
+export const daysOf = (period: DateRange): { from: string; to: string } => ({
   from: period.start.toString(),
   to: period.end.minusDays(1).toString(),
 });
@@ -103,7 +104,11 @@ const daysSaid = (
       ? { period: a.preset }
       : {};
 
-function address(path: string, words: Record<string, string | false | null | undefined>): string {
+/** A path with the words that say something behind it. */
+export function address(
+  path: string,
+  words: Record<string, string | false | null | undefined>,
+): string {
   const query = new URLSearchParams(
     Object.entries(words).filter((w): w is [string, string] => Boolean(w[1])),
   ).toString();

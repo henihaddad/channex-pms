@@ -73,6 +73,13 @@ export const en: ReportWords = {
       counted:
         "By the day the money moved. A deposit that is only held is not in here, because it is not yours.",
     },
+    transactions: {
+      name: "Money in and out",
+      about:
+        "Every payment, refund, expense and owner payout, one line each, for whoever keeps the books.",
+      counted:
+        "By the day the money moved, or the day of the expense. A refund counts from the moment it is decided. A refund the bank refused, a payout that has not left and a deposit that is only blocked on a card are not in here. An expense counts before it is approved, a rejected one does not.",
+    },
     city_tax: {
       name: "City tax to declare",
       about:
@@ -155,6 +162,7 @@ export const en: ReportWords = {
     budget: "Budget",
     cancellation_rate: "Cancellation rate",
     cancelled: "Cancelled on",
+    category: "Category",
     change: "Change",
     channel: "Channel",
     child_nights: "Nights of children",
@@ -182,6 +190,7 @@ export const en: ReportWords = {
     event: "What happened",
     extras: "Extras",
     first_stay: "First stay",
+    for_what: "For",
     given_back: "Given back",
     guest: "Guest",
     guest_nights: "Guest nights",
@@ -194,7 +203,10 @@ export const en: ReportWords = {
     median_days: "Median, days",
     median_minutes: "Median time to answer",
     method: "Method",
+    money_in: "In",
+    money_out: "Out",
     month: "Month",
+    movement: "Type",
     net_adr: "Avg nightly rate after fees",
     net_due: "Owner gets",
     net_received: "Left",
@@ -229,6 +241,7 @@ export const en: ReportWords = {
     unit: "Unit",
     value: "Value",
     vat: "VAT",
+    who: "Who",
     withheld_tax: "Taxes kept by the channel",
   },
   words: {
@@ -241,6 +254,16 @@ export const en: ReportWords = {
     bank_transfer: "Bank transfer",
     ota_collected: "Paid through the channel",
     virtual_card: "Card from the channel",
+    by_processor: "Through the card processor",
+    payment: "Guest payment",
+    refund: "Refund",
+    expense: "Expense",
+    owner_payout: "Owner payout",
+    cleaning: "Cleaning",
+    consumables: "Consumables",
+    maintenance: "Maintenance",
+    linen: "Linen",
+    other: "Other",
     invoice: "Invoice",
     credit_note: "Credit note",
     draft: "Draft",
@@ -309,6 +332,7 @@ export const en: ReportWords = {
     report: "Report",
     period: "Period",
     property: "Property",
+    only: "Only",
     made: "Made on",
     counted: "How this is counted",
   },

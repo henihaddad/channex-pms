@@ -10,7 +10,7 @@ import {
   moveReturn,
   waiveDeposit,
 } from "@pms/jobs";
-import { parsePrice } from "@/components/calendar-price";
+import { parseAmount } from "@pms/core";
 import { HANDED_OVER } from "@/lib/deposit-words";
 import { askThisGuest, depositOf, linkToDeposit, typedDay } from "@/server/booking-deposit";
 import { engineDeps } from "@/server/booking-engine";
@@ -55,7 +55,7 @@ export const askDepositAction = withPermission<[FormData], MoneyDone>(
     const currency = await bookingCurrency(ctx, bookingId);
     const r = await askThisGuest(ctx, {
       bookingId,
-      amountMinor: parsePrice(text(fd, "amount"), currency) ?? 0,
+      amountMinor: parseAmount(text(fd, "amount"), currency) ?? 0,
       opensDaysBefore: days(fd, "opens"),
       returnDaysAfter: days(fd, "returns"),
     });
@@ -132,7 +132,7 @@ export const settleDepositAction = withPermission.outside<
   async (ctx, fd) => {
     const { id, currency } = await depositOf(ctx, fd);
     if (text(fd, "keep") !== "some") return { id, damageMinor: 0 };
-    const damageMinor = parsePrice(text(fd, "amount"), currency) ?? 0;
+    const damageMinor = parseAmount(text(fd, "amount"), currency) ?? 0;
     if (damageMinor <= 0) return "amount";
     return text(fd, "reason") ? { id, damageMinor } : "reason";
   },

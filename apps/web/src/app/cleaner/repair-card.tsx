@@ -3,7 +3,8 @@
 import { useId, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { RepairStep } from "@pms/core";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { parseAmount } from "@pms/core";
+import { priceInput } from "@/components/calendar-price";
 import { GuestsThere } from "@/components/guests-there";
 import { Button, Chip, FieldError, Figure, Label, TextareaField } from "@/components/ui";
 import { elapsed } from "@/lib/format";
@@ -131,7 +132,7 @@ function Finish({
     const outcome = String(new FormData(e.currentTarget).get("outcome") ?? "").trim();
     const written = cost.trim();
     // read here, where a mistake can still be put right: the office may hear of it hours later
-    const costMinor = written === "" ? null : parsePrice(written, r.currency);
+    const costMinor = written === "" ? null : parseAmount(written, r.currency);
     if (written !== "" && costMinor === null) {
       setBad(true);
       return document.getElementById(costId)?.focus();

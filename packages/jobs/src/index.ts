@@ -210,7 +210,7 @@ export {
   type AnalyticsDeps,
   type DashboardKpis,
 } from "./analytics.js";
-export { runReport, type ReportQuestion } from "./reports.js";
+export { runReport, transactionTable, type ReportQuestion } from "./reports.js";
 export {
   isReportFormat,
   REPORT_FORMATS,
@@ -445,11 +445,9 @@ export {
   financialOverview,
   guestPaymentStats,
   paymentPlansView,
-  transactions,
   type FinancialOverview,
   type GuestPaymentStats,
   type PaymentPlansView,
-  type TransactionRow,
 } from "./financial-overview.js";
 export { integrationUsage, type IntegrationUsage } from "./integrations.js";
 export { reportsOverview, type PropertyNumbers, type ReportsOverview } from "./reports-overview.js";

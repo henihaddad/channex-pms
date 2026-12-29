@@ -712,6 +712,7 @@
       "statement_send": "Statement sent",
       "statement_send__organization": "Days for statements changed",
       "statement_read_own": "Statement opened or questioned by its owner",
+      "statement_read__transaction_list": "Transactions downloaded",
       "statement_any": "Statement opened",
       "template_manage": "Saved reply changed",
       "template_manage__property": "Answer about a property saved",
@@ -4472,6 +4473,7 @@
     "property": "Property",
     "currency": "Currency",
     "otherDays": "Other days…",
+    "anyTime": "Any time",
     "excel": "Excel",
     "csv": "CSV",
     "pdf": "PDF",
@@ -6064,6 +6066,28 @@
     "noRevenueYet": "No nights stayed in these months yet. Revenue from a stay appears here within a quarter of an hour.",
     "transactions": "Transactions",
     "transactionsLead": "Every payment, refund, expense and owner payout, newest first.",
+    "kindsLabel": "Which transactions",
+    "kinds": {
+      "all": "Everything",
+      "payment": "Guest payments",
+      "refund": "Refunds",
+      "expense": "Expenses",
+      "owner_payout": "Owner payouts"
+    },
+    "how": "How it was paid",
+    "anyWay": "Any way of paying",
+    "searchTransactions": "Name, code or amount",
+    "search": "Search",
+    "nothingFits": "Nothing fits these filters",
+    "nothingFitsHint": "Choose other days or another word, or look at everything again.",
+    "clearFilters": "Show everything",
+    "moneyIn": "In",
+    "moneyOut": "Out",
+    "showing": "{shown, number} of {total, number}",
+    "showMore": "Show more",
+    "excel": "Excel",
+    "csv": "CSV",
+    "byMail": "Email it monthly",
     "expense": "Expense",
     "seeAll": "See all",
     "seeAllN": "See all {n}",
@@ -6114,25 +6138,17 @@
       },
       "all": "Show all {n}"
     },
-    "date": "Date",
-    "type": "Type",
-    "reservationProperty": "Reservation / property",
-    "status": "Status",
     "noTransactions": "No payments, expenses or payouts yet.",
     "method": {
       "card": "Card",
       "cash": "Cash",
       "bank_transfer": "Bank transfer",
-      "ota_collected": "Channel",
+      "ota_collected": "Through the channel",
+      "by_processor": "Through the card processor",
       "virtual_card": "Virtual card",
       "manual": "bank transfer",
       "stripe_connect": "Stripe Connect",
       "fake": "test provider"
-    },
-    "tx": {
-      "payment": "Payment · {method}",
-      "refund": "Refund · {method}",
-      "payout": "Owner payout · {owner}"
     },
     "category": {
       "cleaning": "Cleaning",
@@ -6141,16 +6157,18 @@
       "linen": "Linen",
       "other": "Other"
     },
+    "tx": {
+      "payment": "Payment",
+      "refund": "Refund",
+      "owner_payout": "Owner payout"
+    },
     "txState": {
       "toApprove": "To approve",
-      "expense": "Expense",
-      "paid": "Paid",
+      "pending": "Not sent yet",
+      "sending": "On its way",
       "failed": "Failed",
-      "pending": "Pending",
-      "refunded": "Refunded",
       "refunding": "On its way back",
-      "notBack": "Did not go back",
-      "received": "Received"
+      "notBack": "Did not go back"
     }
   },
   "whoseTurn": {

@@ -26,6 +26,7 @@ import {
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
   DrizzleSmartPricingRepository,
+  DrizzleTransactionRepository,
   loadDoubleBookings,
   rawRows,
   schema,
@@ -38,7 +39,6 @@ import { createLogger } from "@pms/runtime";
 import { createHold, enableDirectChannel } from "./booking-engine.js";
 import { expireHolds } from "./checkout.js";
 import { watchDoubleBookings } from "./double-bookings.js";
-import { transactions } from "./financial-overview.js";
 import { generateDueStatements } from "./owners.js";
 import { sendScheduledReports } from "./scheduled-reports.js";
 import { acceptSuggestions, runSmartPricing } from "./smart-pricing.js";
@@ -275,10 +275,8 @@ describe("on an evening in New York", () => {
         });
       });
     }
-    const received = (await run((tx) => transactions(tx, 10))).map((t) => [
-      t.propertyTitle,
-      t.date,
-    ]);
+    const list = await run((tx) => new DrizzleTransactionRepository(tx, ORG, crypto).list({}));
+    const received = list.rows.map((t) => [t.propertyTitle, t.date]);
     expect(Object.fromEntries(received)).toEqual({
       "Brooklyn Loft": "2026-12-28",
       "Alfama Loft": "2026-12-29",

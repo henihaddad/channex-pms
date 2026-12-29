@@ -11,7 +11,7 @@ import {
   loadGiveBack,
   loadGuestsOwing,
 } from "./financials.actions";
-import { TransactionsTable } from "./transactions-table";
+import { Transactions } from "./transactions-list";
 import { WaitingOnYou } from "./waiting";
 
 export async function generateMetadata() {
@@ -157,7 +157,7 @@ export default async function FinancialsPage() {
               </>
             }
           >
-            <TransactionsTable rows={o.transactions} />
+            <Transactions rows={o.transactions} today={o.today} />
           </Card>
         </div>
 

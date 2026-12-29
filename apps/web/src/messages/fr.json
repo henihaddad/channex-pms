@@ -712,6 +712,7 @@
       "statement_send": "Relevé envoyé",
       "statement_send__organization": "Dates des relevés modifiées",
       "statement_read_own": "Relevé consulté ou contesté par son propriétaire",
+      "statement_read__transaction_list": "Transactions téléchargées",
       "statement_any": "Relevé consulté",
       "template_manage": "Réponse enregistrée modifiée",
       "template_manage__property": "Réponse sur un logement enregistrée",
@@ -4472,6 +4473,7 @@
     "property": "Hébergement",
     "currency": "Devise",
     "otherDays": "D’autres jours…",
+    "anyTime": "Toutes les dates",
     "excel": "Excel",
     "csv": "CSV",
     "pdf": "PDF",
@@ -6064,6 +6066,28 @@
     "noRevenueYet": "Aucune nuit passée sur ces mois. Le revenu d'un séjour apparaît ici en moins d'un quart d'heure.",
     "transactions": "Transactions",
     "transactionsLead": "Chaque paiement, remboursement, dépense et versement propriétaire, du plus récent au plus ancien.",
+    "kindsLabel": "Quelles transactions",
+    "kinds": {
+      "all": "Tout",
+      "payment": "Paiements des voyageurs",
+      "refund": "Remboursements",
+      "expense": "Dépenses",
+      "owner_payout": "Versements aux propriétaires"
+    },
+    "how": "Mode de paiement",
+    "anyWay": "Tous les modes",
+    "searchTransactions": "Nom, code ou montant",
+    "search": "Rechercher",
+    "nothingFits": "Rien ne correspond à ces filtres",
+    "nothingFitsHint": "Choisissez d’autres dates ou un autre mot, ou affichez tout de nouveau.",
+    "clearFilters": "Tout afficher",
+    "moneyIn": "Entrées",
+    "moneyOut": "Sorties",
+    "showing": "{shown, number} sur {total, number}",
+    "showMore": "Afficher plus",
+    "excel": "Excel",
+    "csv": "CSV",
+    "byMail": "Envoyer chaque mois",
     "expense": "Dépense",
     "seeAll": "Tout voir",
     "seeAllN": "Voir les {n}",
@@ -6114,25 +6138,17 @@
       },
       "all": "Tout afficher ({n})"
     },
-    "date": "Date",
-    "type": "Type",
-    "reservationProperty": "Réservation / logement",
-    "status": "Statut",
     "noTransactions": "Aucun paiement, dépense ou versement pour l'instant.",
     "method": {
       "card": "Carte",
       "cash": "Espèces",
       "bank_transfer": "Virement",
-      "ota_collected": "Canal",
+      "ota_collected": "Par le canal",
+      "by_processor": "Par le prestataire de paiement",
       "virtual_card": "Carte virtuelle",
       "manual": "virement",
       "stripe_connect": "Stripe Connect",
       "fake": "prestataire de test"
-    },
-    "tx": {
-      "payment": "Paiement · {method}",
-      "refund": "Remboursement · {method}",
-      "payout": "Versement propriétaire · {owner}"
     },
     "category": {
       "cleaning": "Ménage",
@@ -6141,16 +6157,18 @@
       "linen": "Linge",
       "other": "Autre"
     },
+    "tx": {
+      "payment": "Paiement",
+      "refund": "Remboursement",
+      "owner_payout": "Versement au propriétaire"
+    },
     "txState": {
       "toApprove": "À approuver",
-      "expense": "Dépense",
-      "paid": "Payé",
+      "pending": "Pas encore envoyé",
+      "sending": "En route",
       "failed": "Échec",
-      "pending": "En attente",
-      "refunded": "Remboursé",
       "refunding": "Remboursement en cours",
-      "notBack": "Non abouti",
-      "received": "Reçu"
+      "notBack": "Non abouti"
     }
   },
   "whoseTurn": {

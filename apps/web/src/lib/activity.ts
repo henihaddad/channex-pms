@@ -30,7 +30,7 @@ export const isArea = (v: string | undefined): v is Area => v !== undefined && v
 const LOOK = /:read(_own|_financial|_pii)?$/;
 /** Seeing these is something to know about, whoever only looked. */
 const TOLD = new Set(["access_credential:read", "booking:read_payment_instrument"]);
-/** What is done with no more than the right to look: small things of one's own, a guest's copy. */
+/** What is done with no more than the right to look: small things of one's own, a list taken along. */
 const DONE_WITH_A_LOOK = [
   "alert",
   "budget",
@@ -38,6 +38,7 @@ const DONE_WITH_A_LOOK = [
   "report_schedule",
   "saved_view",
   "mail_template",
+  "transaction_list",
 ];
 export const looks = { pattern: LOOK.source, told: [...TOLD], done: DONE_WITH_A_LOOK };
 

@@ -19,7 +19,7 @@ import {
   Td,
   Th,
   Tr,
-  cn,
+  pillClass,
 } from "@/components/ui";
 import { asWritten, channelLabel, commas, figure, percent } from "@/lib/format";
 import { GUESTS_SHOWN, guestAddress, guestHref, guestWords } from "@/lib/guest-address";
@@ -32,14 +32,6 @@ export async function generateMetadata() {
   const t = await getTranslations("guests");
   return { title: t("title") };
 }
-
-const pillClass = (active: boolean) =>
-  cn(
-    "inline-flex h-8.5 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap",
-    active
-      ? "bg-foreground text-background"
-      : "border border-border bg-surface text-muted hover:text-foreground",
-  );
 
 /**
  * Everybody who booked (spec 08 §8.12, design canvas November 2026): who came back, who may be

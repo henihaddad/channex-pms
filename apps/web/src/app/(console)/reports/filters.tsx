@@ -16,9 +16,11 @@ export async function PeriodFilter({
   path,
   keep,
   language,
+  anyTime,
 }: {
   preset: ReportPeriod | null;
-  period: DateRange;
+  /** Null for any time, which only a page with `anyTime` knows. */
+  period: DateRange | null;
   offered: readonly ReportPeriod[];
   /** Where a stretch leads; null writes the days that are shown out, to be changed. */
   to: (preset: ReportPeriod | null) => string;
@@ -26,6 +28,8 @@ export async function PeriodFilter({
   /** What else the address says, for the form with the two days. */
   keep: Record<string, string | null | undefined>;
   language: AccountLanguage;
+  /** Where any time leads, on a page that lists everything as long as nobody asks for less. */
+  anyTime?: string;
 }) {
   const t = await getTranslations("reports");
   const { periods } = reportWords(language);
@@ -35,19 +39,20 @@ export async function PeriodFilter({
     <>
       <NavSelect
         label={t("period")}
-        value={preset ?? "days"}
+        value={preset ?? (period ? "days" : "any")}
         options={[
+          ...(anyTime ? [{ value: "any", label: t("anyTime"), href: anyTime }] : []),
           ...all.map((p) => ({ value: p, label: periods[p], href: to(p) })),
           { value: "days", label: t("otherDays"), href: to(null) },
         ]}
         className="min-w-0 flex-1 sm:w-44 sm:flex-none"
         testId="report-period"
       />
-      {preset ? null : (
+      {preset || !period ? null : (
         <form
           method="get"
           action={path}
-          className="order-last flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto"
+          className="order-last col-span-2 flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto"
         >
           {Object.entries(keep).map(([name, value]) =>
             value ? <input key={name} type="hidden" name={name} value={value} /> : null,

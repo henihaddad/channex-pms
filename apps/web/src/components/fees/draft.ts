@@ -2,9 +2,11 @@ import {
   AIRBNB_SHORT_STAY,
   FEE_UNITS_OF,
   freeFeeId,
+  latinDigits,
   MAX_DISCOUNT_BPS,
   MAX_MARKUP_BPS,
   OTA_CHANNELS,
+  parseAmount,
   stayFeeProblem,
   type FeeKind,
   type FeeProblem,
@@ -13,7 +15,7 @@ import {
   type OtaChannel,
   type StayFee,
 } from "@pms/core";
-import { latinDigits, parsePrice, priceInput } from "@/components/calendar-price";
+import { priceInput } from "@/components/calendar-price";
 import { bpsToPercent, percentToBps } from "@/lib/amounts";
 import type { ChannelAdds, Charges } from "./types";
 
@@ -139,7 +141,7 @@ export function readDraft(d: Draft, currency: string): ReadDraft {
       id: f.id,
       kind: f.kind,
       name: f.kind === "other" ? f.name.trim() : null,
-      amountMinor: parsePrice(f.amount, currency) ?? 0,
+      amountMinor: parseAmount(f.amount, currency) ?? 0,
       per: f.per,
       includedGuests: f.kind === "extra_guest" ? f.included : null,
       minNights,
@@ -162,7 +164,7 @@ export function readDraft(d: Draft, currency: string): ReadDraft {
     const bps = percent(`markup-${ch}`, typed, MAX_MARKUP_BPS, "markup");
     if (bps !== null) markupBps[ch] = bps;
   }
-  const city = d.cityTax.trim() === "" ? 0 : parsePrice(d.cityTax, currency);
+  const city = d.cityTax.trim() === "" ? 0 : parseAmount(d.cityTax, currency);
   if (city === null) troubles.set("cityTax", "amount");
   return {
     charges: {

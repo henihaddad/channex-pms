@@ -32,6 +32,8 @@ export interface ReportWords {
     report: string;
     period: string;
     property: string;
+    /** In front of what somebody narrowed a list down to: "Guest payments · Cash". */
+    only: string;
     made: string;
     counted: string;
   };

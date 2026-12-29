@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { localToInstant, STUCK_STEPS } from "@pms/core";
+import { localToInstant, parseAmount, STUCK_STEPS } from "@pms/core";
 import {
   askConfirmation,
   askForPayment,
@@ -14,7 +14,6 @@ import {
   type GivenBack,
   type StuckEnd,
 } from "@pms/jobs";
-import { parsePrice } from "@/components/calendar-price";
 import { HANDED_OVER } from "@/lib/deposit-words";
 import { engineDeps } from "@/server/booking-engine";
 import {
@@ -76,7 +75,7 @@ async function typedAmount(
 ): Promise<{ bookingId: string; currency: string; amountMinor: number } | string> {
   const bookingId = await assertBookingInProperty(ctx, fd);
   const currency = await bookingCurrency(ctx, bookingId);
-  const amountMinor = parsePrice(text(fd, "amount"), currency);
+  const amountMinor = parseAmount(text(fd, "amount"), currency);
   if (amountMinor === null || amountMinor === 0) return (await words(ctx.locale))("badAmount");
   return { bookingId, currency, amountMinor };
 }

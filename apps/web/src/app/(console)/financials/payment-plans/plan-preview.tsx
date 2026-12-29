@@ -2,8 +2,15 @@
 
 import { useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { atTheDoor, LocalDate, Money, planDeposit, quotePayment } from "@pms/core";
-import { latinDigits, parsePrice } from "@/components/calendar-price";
+import {
+  atTheDoor,
+  latinDigits,
+  LocalDate,
+  Money,
+  parseAmount,
+  planDeposit,
+  quotePayment,
+} from "@pms/core";
 import { Amount } from "@/components/editor-parts";
 import { cn } from "@/components/ui/cn";
 import { minorToDecimal } from "@/lib/amounts";
@@ -58,7 +65,7 @@ export function PlanPreview({
   const [lead, setLead] = useState(String(usual.leadDays));
   const [nights, setNights] = useState(String(usual.nights));
 
-  const totalMinor = (price === null ? start : parsePrice(price, currency)) || start;
+  const totalMinor = (price === null ? start : parseAmount(price, currency)) || start;
   const arrivalDay = LocalDate.parse(today).plusDays(whole(lead, 700, usual.leadDays));
   const arrival = arrivalDay.toString();
   const departure = arrivalDay.plusDays(Math.max(1, whole(nights, 365, usual.nights))).toString();

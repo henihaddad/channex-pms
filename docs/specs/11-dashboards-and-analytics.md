@@ -197,6 +197,7 @@ that brings it every morning, every Monday or on the 1st.
 | **Money** | | |
 | Revenue per day (`daily_revenue`) | Nights, extras, commission and withheld taxes per day and property | `report:read_financial` |
 | Commission per reservation (`commission_reconciliation`) | What each channel took, reported or estimated | `report:read_financial` |
+| Money in and out (`transactions`) | Every payment, refund, expense and owner payout, one line each, for whoever keeps the books: who, for what, how and how much (FIN-9) | `report:read_financial` |
 | Payments by method (`payments_by_method`) | What came in and went back by card, cash, transfer, channel | `report:read_financial` |
 | City tax to declare (`city_tax`) | Stays, adults, children, their nights and the tax, collected here or by the channel | `report:read_financial` |
 | Invoices (`invoice_register`) | Every invoice and credit note with VAT and city tax | `report:read_financial` |
@@ -394,7 +395,7 @@ scattered.
   from `fact_room_night`, the same
   rows as Reports; every sum is per currency (FIN-3). Composed in `@pms/jobs`
   (`financialOverview`), bucketed in core (`revenueByMonth`, `sumByCurrency`).
-- **FIN-6 Tabs.** Overview, Transactions (every movement, newest first), Payment plans
+- **FIN-6 Tabs.** Overview, Transactions (every movement, FIN-9), Payment plans
   ([10 §10.4c](./10-booking-engine.md#104c-payment-plans); the old addresses redirect), Payouts and
   Expenses. Card processing fees are not recorded yet, so the fees card lists channel
   commission only; a tax report per municipality is not built.
@@ -411,6 +412,24 @@ scattered.
   longest; a stay for whose money nobody ever wrote anything down here, a channel's guest who pays at
   the desk, comes last. The tile "Balance due from guests" is the sum of the list (`guestsOwing` in
   `@pms/jobs`).
+- **FIN-9 Transactions.** *Personas: the bookkeeper (`finance`), the owner-operator.* Payments, refunds,
+  expenses and owner payouts are one list (`DrizzleTransactionRepository`), which the page, the latest
+  ones on the overview, the files and the monthly report all read.
+  - It reads like a bank statement: by day where the property is, who first, then what it was, how it
+    was paid, where and the booking's code; money in positive. A word stands only where something is
+    still open: a refund on its way or refused, an expense to approve, a payout that has not left.
+  - It can be narrowed to a kind, a stretch of time or two days, a property and a way of paying, and
+    searched: a guest, a booking code, a supplier, an owner, a listing, what an expense was for, or an
+    amount as it stands on a bank statement, read in the currency of each. All of it is in the address.
+  - What came in and what went out is added up over the whole filter and not over the rows on the
+    screen, each currency by itself. A refund counts from the moment it is decided; one the bank refused
+    and a payout that has not left count for nothing; an expense counts before it is approved, a rejected
+    one is not there.
+  - The same list as an Excel or CSV file holds only what moved money, the oldest first, in and out in
+    columns of their own, and says on its second sheet what it was narrowed down to. It needs
+    `export:execute`, and guests are named for whoever has `booking:read_pii`. "Email it monthly" sets the
+    report *Money in and out* up as a letter (REP-6): that is how an accountant gets it without an
+    account.
 
 Acceptance: a manager opens one page on the first of the month and knows every statement,
 expense and payout that needs them, and every guest who still owes.

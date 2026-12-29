@@ -8,6 +8,7 @@ import {
   hasLeft,
   Id,
   openReports,
+  parseAmount,
   splitFullName,
   timeOfDay,
   type OpenReports,
@@ -45,7 +46,6 @@ import {
   type StaffPrice,
   type StaffStay,
 } from "@pms/jobs";
-import { parsePrice } from "@/components/calendar-price";
 import type { SentFile } from "@/components/sent-files";
 import { exactMoney } from "@/lib/format";
 import {
@@ -694,7 +694,7 @@ export const createStaffBookingAction = withPermission<
       sql`select currency from property where id = ${input.propertyId}`,
     );
     const totalMinor = input.total?.trim()
-      ? parsePrice(input.total, prop?.currency ?? "EUR")
+      ? parseAmount(input.total, prop?.currency ?? "EUR")
       : null;
     if (input.total?.trim() && totalMinor === null)
       return { error: t("checkFields"), fieldErrors: { total: t("fields.total") } };

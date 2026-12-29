@@ -4,7 +4,7 @@ import { controlClasses, controlHeight } from "./controls";
 
 /**
  * A figure typed next to its unit, inside one box: "€ 60", "10 %", "3 nights". The text stays
- * what was typed; whoever uses it reads it (`parsePrice`, `percentToBps`).
+ * what was typed; whoever uses it reads it (`parseAmount`, `percentToBps`).
  */
 export function Figure({
   id,

@@ -13,6 +13,8 @@ describe("amounts", () => {
     expect(decimalToMinor("15 €", "EUR")).toBe(1500);
     expect(decimalToMinor("500", "JPY")).toBe(500);
     expect(decimalToMinor("12.500", "TND")).toBe(12500);
+    // three digits after the mark are thousands, as in every other price field
+    expect(decimalToMinor("1.234", "EUR")).toBe(123400);
   });
   it("tells an empty field from a wrong one", () => {
     expect(decimalToMinor("", "EUR")).toBeNull();
@@ -20,7 +22,7 @@ describe("amounts", () => {
     expect(decimalToMinor("abc", "EUR")).toBeUndefined();
     expect(decimalToMinor("-5", "EUR")).toBeUndefined();
     expect(decimalToMinor("1.5", "JPY")).toBeUndefined();
-    expect(decimalToMinor("1.234", "EUR")).toBeUndefined();
+    expect(decimalToMinor("1.2345", "EUR")).toBeUndefined();
   });
   it("shows a stored amount the way it would be typed back", () => {
     expect(minorToDecimal(1250, "EUR")).toBe("12.50");
@@ -41,6 +43,7 @@ describe("amounts", () => {
     expect(percentToBps("20")).toBe(2000);
     expect(percentToBps("7.5")).toBe(750);
     expect(percentToBps("7,25 %")).toBe(725);
+    expect(percentToBps("٧٫٢٥٪")).toBe(725);
     expect(percentToBps("0")).toBe(0);
     expect(percentToBps("")).toBeNull();
     expect(percentToBps("7.255")).toBeUndefined();

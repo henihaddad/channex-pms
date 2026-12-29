@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { agreeStayChange } from "@pms/core";
+import { agreeStayChange, parseAmount } from "@pms/core";
 import { Alert, Button, Checkbox, FieldError, Input, Segmented } from "@/components/ui";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { priceInput } from "@/components/calendar-price";
 import { channelLabel, exactMoney, money, stay as stayRange } from "@/lib/format";
 import { changeStayAction, quoteStayAction } from "@/app/(console)/calendar/rooms.actions";
 import type { StayQuote, StayUndo } from "@/server/stays";
@@ -75,7 +75,7 @@ export function StayDates({
   const quote = answer?.key === key ? answer.quote : undefined;
   const offer = quote?.ok ? quote : null;
   const wasMinor = offer?.price.before.totalMinor ?? 0;
-  const typed = offer ? parsePrice(other, offer.currency) : null;
+  const typed = offer ? parseAmount(other, offer.currency) : null;
   const wanted = choice === "keep" ? wasMinor : typed;
   // the same rule the save applies, so the parts and the payments follow while the host types
   const price = !offer

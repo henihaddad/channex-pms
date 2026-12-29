@@ -12,6 +12,7 @@ export { firstOfMonth, frenchSpacing, plainDate, plainRange } from "./shared/typ
 export { withoutEnding } from "./shared/trim.js";
 export { byText } from "./shared/order.js";
 export { latinDigits } from "./shared/digits.js";
+export { parseAmount } from "./shared/typed-amount.js";
 export { callingCode, onlyCallingCode, phoneDigits, phoneText } from "./shared/phone.js";
 export { qrPath } from "./shared/qr.js";
 export { readLanguages, type Reads } from "./shared/reads.js";

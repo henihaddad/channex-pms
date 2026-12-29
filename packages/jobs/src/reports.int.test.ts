@@ -540,6 +540,26 @@ beforeAll(async () => {
       bookingId: vrbo.id,
     });
     expect(pounds.id).toBeTruthy();
+
+    const cost = (date: string, amountMinor: number, description: string, state = "submitted") => ({
+      ...{ id: Id.next(), orgId: ORG, propertyId: beach.id, currency: "EUR" },
+      ...{ date, category: "linen", vendor: "Lava & Seca", description, amountMinor, state },
+    });
+    await tx
+      .insert(schema.ownerExpense)
+      .values([
+        cost("2026-11-21", 4500, "Four sets of sheets"),
+        cost("2026-11-22", 9900, "Not ours", "rejected"),
+      ]);
+    const payout = (createdAt: string, state: string, method: string, paidAt?: string) => ({
+      ...{ id: Id.next(), orgId: ORG, statementId: statement, ownerId: owner, currency: "EUR" },
+      ...{ amountMinor: 48_000, method, state, createdAt, paidAt, reference: "November" },
+    });
+    await tx.insert(schema.ownerPayout).values([
+      payout("2026-11-25T09:00:00Z", "failed", "stripe_connect"),
+      // half past midnight on the 30th in Lisbon: the money left on that day
+      payout("2026-11-26T09:00:00Z", "paid", "manual", "2026-11-30T00:30:00Z"),
+    ]);
   });
   await rollup({ db: handle.db, ...deps }, ORG, "2026-10-01", "2027-02-28");
 });
@@ -554,6 +574,7 @@ const ADDED_UP: ReadonlySet<ColumnKey> = new Set<ColumnKey>([
   ...(["vat", "city_tax", "statement_revenue", "net_due", "guests", "guest_nights"] as const),
   ...(["times", "reviews", "answers", "nights_booked", "revenue_booked"] as const),
   ...(["days_0", "days_1_3", "days_4_7", "days_8_14", "days_15_30", "days_31_60"] as const),
+  ...(["money_in", "money_out"] as const),
 ]);
 
 describe("the report catalogue", () => {
@@ -675,6 +696,41 @@ describe("the report catalogue", () => {
       ["EUR", "cash", 1, 3700, 0, 3700],
       ["TND", "bank_transfer", 1, 3 * PALACE, 0, 3 * PALACE],
     ]);
+  });
+
+  it("writes down everything that moved, for the books: in and out, who, for what and how", async () => {
+    const table = await report("transactions", "2026-11-01", "2026-11-30");
+    const stays = await report("arrivals", "2026-11-01", "2026-11-30");
+    const codeOf = (guest: string) =>
+      cellOf(
+        stays,
+        stays.rows.find((r) => cellOf(stays, r, "guest") === guest)!,
+        "reference",
+      );
+    const [ana, leila] = [codeOf("Ana Silva"), codeOf("Leïla Ben Salah")];
+    const casa = ["Ana Silva", "Casa do Largo", ana, null, null];
+    expect(table.rows.map((r) => r.cells)).toEqual([
+      ["EUR", "2026-11-13", "payment", ...casa, "card", 32_000, null],
+      ["EUR", "2026-11-13", "payment", ...casa, "cash", 3700, null],
+      ["EUR", "2026-11-14", "refund", ...casa, "card", null, 2500],
+      ...[["EUR", "2026-11-21", "expense", "Lava & Seca", "Foz House", null, "linen"]].map((r) => [
+        ...r,
+        ...["Four sets of sheets", null, null, 4500],
+      ]),
+      ...[["TND", "2026-11-28", "payment", "Leïla Ben Salah", "Dar Sidi", leila, null, null]].map(
+        (r) => [...r, "bank_transfer", 3 * PALACE, null],
+      ),
+      ...[["EUR", "2026-11-30", "owner_payout", "Rui Costa", "Foz House", null, null]].map((r) => [
+        ...r,
+        ...["November", "bank_transfer", null, 48_000],
+      ]),
+    ]);
+    // each way of paying adds up to the same as in "Payments by method"
+    const by = await report("payments_by_method", "2026-11-01", "2026-11-30");
+    expect(inTotal(table, "money_in")).toEqual(inTotal(by, "received"));
+    // who may not read guests' names still reads those of suppliers and owners
+    const hidden = await report("transactions", "2026-11-01", "2026-11-30", { names: false });
+    expect(column(hidden, "who")).toEqual([null, null, null, "Lava & Seca", null, "Rui Costa"]);
   });
 
   it("says what a town asks for: who slept there, and who collected the tax", async () => {

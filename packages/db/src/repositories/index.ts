@@ -393,6 +393,15 @@ export {
   type WentBack,
 } from "./refunds.js";
 export { moneyInSql, OWED, owedNow } from "./money.js";
+export {
+  DrizzleTransactionRepository,
+  TRANSACTION_KINDS,
+  type TransactionFilter,
+  type TransactionKind,
+  type TransactionList,
+  type TransactionRow,
+  type TransactionSum,
+} from "./transactions.js";
 export { lastSentAt, ofItsPlaces } from "./its-places.js";
 export {
   DrizzlePlatformRepository,

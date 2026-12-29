@@ -104,7 +104,7 @@ export async function readReport(ctx: ActorCtx, key: ReportKey, said: Said): Pro
     table: address.sort ? { ...table, rows: sortRows(table, address.sort, language) } : table,
     place,
     language,
-    namesHidden: !names && columns.includes("guest"),
+    namesHidden: !names && (columns.includes("guest") || columns.includes("who")),
   };
 }
 

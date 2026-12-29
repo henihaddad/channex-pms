@@ -26,7 +26,8 @@ import {
   cn,
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
-import { parsePrice, priceText } from "@/components/calendar-price";
+import { parseAmount } from "@pms/core";
+import { priceText } from "@/components/calendar-price";
 import { Dotted } from "@/components/dotted";
 import { fold } from "@/lib/fold";
 import { day, exactMoney, languageName, stay } from "@/lib/format";
@@ -182,7 +183,7 @@ export function StaffBookingForm({
       const h = setTimeout(() => show(null), 0);
       return () => clearTimeout(h);
     }
-    const typed = total.trim() ? parsePrice(total, quote?.currency ?? "EUR") : null;
+    const typed = total.trim() ? parseAmount(total, quote?.currency ?? "EUR") : null;
     const h = setTimeout(() => {
       void quoteStaffBookingAction({
         propertyId,

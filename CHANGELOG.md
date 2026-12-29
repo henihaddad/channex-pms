@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Transactions you can search, add up and hand to the accountant** (spec 11 §11.5b FIN-9; personas:
+  `finance`, the owner-operator).
+  - Every payment, refund, expense and owner payout reads like a bank statement: by day, who first, then
+    what and where, with a word only where something is still open. Narrow it to a kind, a stretch of
+    time, a property or a way of paying, or look for a name, a booking code or the amount on your bank
+    statement. What came in and went out is added up for all of it, each currency by itself.
+  - The same list as an Excel or CSV file, in and out in columns of their own.
+  - A new report, *Money in and out*, brings it by email on the 1st of every month to whoever keeps your
+    books, without an account.
 - **Guests who booked on Booking.com, Expedia or another channel and pay you are asked like your own**
   (spec 10 PAY-4 and PAY-12, spec 08 DEP-3; personas: the owner-operator, `finance`, the guest who pays
   the host).
@@ -190,7 +199,7 @@ All notable changes to this project are documented here. The format follows
 
 - **Reports that say how they count** (spec 11 §11.2b and §11.3; personas: the `portfolio_manager`, the
   `revenue_manager`, `finance`, the `reservations_agent`).
-  - Twenty-three reports, each with a page and an address of its own: any period, any property, totals
+  - Twenty-four reports, each with a page and an address of its own: any period, any property, totals
     per currency, sorting, and one paragraph that says what is counted and what is left out. New are
     Month by month beside last year and the budget, Room types compared, City tax to declare, Payments
     by method, Cancellations and Guests by country.
@@ -462,6 +471,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- An amount is read the same in every field: with a decimal comma or a point, thousands set apart, the
+  currency's sign or name, and Arabic digits. "1.234" is one thousand two hundred and thirty-four euros,
+  and one dinar and 234 millimes (personas: everybody who types an amount; spec 14 §14.8).
 - Guests of Vrbo, Agoda and every other channel that passes on no messages are written to by email:
   automatic messages, your answers from the inbox and everything about money. Without an address the
   message waits for one (personas: `guest_relations`, the guest; spec 09 §9.5a and §9.10).

@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  parseAmount,
   PRICING_STRATEGIES,
   PRICING_TOGGLES,
   type PricingMode,
@@ -19,7 +20,7 @@ import {
   savePricingAction,
   stopPricingAction,
 } from "@/app/(console)/calendar/pricing/pricing.actions";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { priceInput } from "@/components/calendar-price";
 import {
   Alert,
   Button,
@@ -121,7 +122,7 @@ export function PricingStudio({ detail }: { detail: PricingDetail }) {
   };
   const changeAmount = (key: keyof Amounts, value: string) => {
     setAmounts((a) => ({ ...a, [key]: value }));
-    const minor = value.trim() === "" ? null : parsePrice(value, cur);
+    const minor = value.trim() === "" ? null : parseAmount(value, cur);
     if (value.trim() !== "" && !minor) {
       setProblems(["not_a_price"]);
       return;

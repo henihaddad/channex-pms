@@ -2,8 +2,8 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { mayHaveGone, planRefund, type MoneyMove, type MoneyReason } from "@pms/core";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { mayHaveGone, parseAmount, planRefund, type MoneyMove, type MoneyReason } from "@pms/core";
+import { priceInput } from "@/components/calendar-price";
 import { SeeToIt } from "@/components/money-back";
 import {
   Alert,
@@ -774,7 +774,7 @@ function BackForm(p: DialogProps & { payment: Received | null; minor: number }) 
   const [then, setThen] = useState<"less" | "owed">("less");
   const from = payment ? [payment] : refundable(m.moves);
   const left = from.reduce((sum, x) => sum + x.leftMinor, 0);
-  const minor = Math.min(parsePrice(typed, currency) ?? 0, left);
+  const minor = Math.min(parseAmount(typed, currency) ?? 0, left);
   // only the processor that took a payment can send it back to its card
   const byCard = m.online && from.some((x) => x.byProcessor);
   const { parts } = planRefund(

@@ -13,7 +13,8 @@ import {
   type Stay,
   type Values,
 } from "@/components/calendar-shared";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { parseAmount } from "@pms/core";
+import { priceInput } from "@/components/calendar-price";
 import { Button } from "@/components/ui";
 import { channelColour } from "@/lib/channels";
 import { channelLabel, money, shortStay, stay as stayRange } from "@/lib/format";
@@ -98,7 +99,7 @@ export function MonthSheet({
   };
 
   const save = async () => {
-    const r = price.trim() === "" ? undefined : parsePrice(price, currency);
+    const r = price.trim() === "" ? undefined : parseAmount(price, currency);
     if (r === null) {
       setError(L.priceUnreadable);
       return;

@@ -712,6 +712,7 @@
       "statement_send": "إرسال كشف",
       "statement_send__organization": "تعديل مواعيد الكشوف",
       "statement_read_own": "اطلاع المالك على كشفه أو اعتراضه عليه",
+      "statement_read__transaction_list": "تنزيل المعاملات",
       "statement_any": "الاطلاع على كشف",
       "template_manage": "تعديل رد محفوظ",
       "template_manage__property": "حفظ إجابة عن عقار",
@@ -4472,6 +4473,7 @@
     "property": "العقار",
     "currency": "العملة",
     "otherDays": "أيام أخرى…",
+    "anyTime": "كل التواريخ",
     "excel": "Excel",
     "csv": "CSV",
     "pdf": "PDF",
@@ -6064,6 +6066,28 @@
     "noRevenueYet": "لا ليالي مقضية في هذه الأشهر بعد. يظهر إيراد الإقامة هنا خلال ربع ساعة.",
     "transactions": "المعاملات",
     "transactionsLead": "كل دفعة واسترداد ومصروف وتحويل للمالك، الأحدث أولاً.",
+    "kindsLabel": "أي معاملات",
+    "kinds": {
+      "all": "الكل",
+      "payment": "مدفوعات الضيوف",
+      "refund": "مبالغ مُعادة",
+      "expense": "مصروفات",
+      "owner_payout": "تحويلات للمالكين"
+    },
+    "how": "طريقة الدفع",
+    "anyWay": "كل طرق الدفع",
+    "searchTransactions": "اسم أو رمز أو مبلغ",
+    "search": "بحث",
+    "nothingFits": "لا شيء يطابق هذه المرشحات",
+    "nothingFitsHint": "اختر أيامًا أخرى أو كلمة أخرى، أو اعرض الكل من جديد.",
+    "clearFilters": "عرض الكل",
+    "moneyIn": "الوارد",
+    "moneyOut": "الصادر",
+    "showing": "{shown, number} من {total, number}",
+    "showMore": "عرض المزيد",
+    "excel": "Excel",
+    "csv": "CSV",
+    "byMail": "إرسال شهري بالبريد",
     "expense": "مصروف",
     "seeAll": "عرض الكل",
     "seeAllN": "عرض الكل ({n})",
@@ -6114,25 +6138,17 @@
       },
       "all": "عرض الكل ({n})"
     },
-    "date": "التاريخ",
-    "type": "النوع",
-    "reservationProperty": "الحجز / العقار",
-    "status": "الحالة",
     "noTransactions": "لا مدفوعات ولا مصاريف ولا تحويلات بعد.",
     "method": {
       "card": "بطاقة",
       "cash": "نقداً",
       "bank_transfer": "تحويل بنكي",
-      "ota_collected": "القناة",
+      "ota_collected": "عبر القناة",
+      "by_processor": "عبر مزوّد الدفع",
       "virtual_card": "بطاقة افتراضية",
       "manual": "تحويل بنكي",
       "stripe_connect": "Stripe Connect",
       "fake": "مزود تجريبي"
-    },
-    "tx": {
-      "payment": "دفعة · {method}",
-      "refund": "استرداد · {method}",
-      "payout": "تحويل للمالك · {owner}"
     },
     "category": {
       "cleaning": "تنظيف",
@@ -6141,16 +6157,18 @@
       "linen": "مفروشات",
       "other": "أخرى"
     },
+    "tx": {
+      "payment": "دفعة",
+      "refund": "استرداد",
+      "owner_payout": "تحويل للمالك"
+    },
     "txState": {
       "toApprove": "للموافقة",
-      "expense": "مصروف",
-      "paid": "مدفوع",
+      "pending": "لم يُرسل بعد",
+      "sending": "في الطريق",
       "failed": "فشل",
-      "pending": "قيد الانتظار",
-      "refunded": "مسترد",
       "refunding": "في طريقه إلى الضيف",
-      "notBack": "تعذّرت الإعادة",
-      "received": "مستلم"
+      "notBack": "تعذّرت الإعادة"
     }
   },
   "whoseTurn": {

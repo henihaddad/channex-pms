@@ -3,11 +3,12 @@ import {
   checkPlan,
   DEPOSIT_DAYS,
   hasAmounts,
+  latinDigits,
   MAX_PARTS,
+  parseAmount,
   type InstalmentTerms,
   type PaymentPlan,
 } from "@pms/core";
-import { latinDigits, parsePrice } from "@/components/calendar-price";
 import { bpsToPercent, minorToDecimal, percentToBps } from "@/lib/amounts";
 
 /**
@@ -171,7 +172,7 @@ function amountOf(p: PartDraft, currency: string): InstalmentTerms["amount"] {
   if (p.share === "rest") return { kind: "remainder" };
   return p.share === "percent"
     ? { kind: "percent", percentBps: percentToBps(latin(p.percent)) ?? 0 }
-    : { kind: "fixed", amountMinor: parsePrice(p.amount, currency) ?? 0 };
+    : { kind: "fixed", amountMinor: parseAmount(p.amount, currency) ?? 0 };
 }
 
 const termsOf = (p: PartDraft, currency: string): PlanFields["parts"][number] => ({
@@ -184,7 +185,7 @@ const termsOf = (p: PartDraft, currency: string): PlanFields["parts"][number] =>
 const depositOf = (d: DepositDraft, currency: string): PaymentPlan["deposit"] =>
   d.on
     ? {
-        amountMinor: parsePrice(d.amount, currency) ?? 0,
+        amountMinor: parseAmount(d.amount, currency) ?? 0,
         opensDaysBefore: days(d.opens),
         returnDaysAfter: days(d.returns),
       }

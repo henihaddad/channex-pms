@@ -260,7 +260,7 @@ function sheetCell(
 export function reportWorkbook(
   table: ReportTable,
   language: AccountLanguage,
-  about: { period: DateRange; property: string | null; madeOn: string },
+  about: { period: DateRange; property: string | null; only?: string; madeOn: string },
 ): Workbook {
   const say = reportWords(language);
   const text = say.reports[table.key];
@@ -293,6 +293,7 @@ export function reportWorkbook(
           fact(say.sheet.report, text.name),
           fact(say.sheet.period, periodText(about.period, language)),
           fact(say.sheet.property, about.property ?? say.allProperties),
+          ...(about.only ? [fact(say.sheet.only, about.only)] : []),
           fact(say.sheet.made, cellText("day", about.madeOn, null, language)),
           ...table.facts.map((f) =>
             fact(say.facts[f.key], cellText(REPORT_FACTS[f.key], f.value, null, language)),

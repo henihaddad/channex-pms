@@ -181,6 +181,11 @@ a Postgres pool. Therefore:
 - **Strict TypeScript**; no `any` outside typed boundary adapters.
 - **`packages/core` imports no framework.** Enforced by lint, checked in CI.
 - **No cross-module table access** — modules own their vertical slice.
+- **An amount somebody types is read in one place** (`parseAmount` in
+  `packages/core/src/shared/typed-amount.ts`, `decimalToMinor` for a form), in the currency it is meant
+  in: "1.234" is a thousand euros and one dinar and a bit. A decimal comma, thousands set apart, the
+  currency's name or sign and Arabic digits are read; what cannot be read is refused and never taken
+  for an empty field.
 - **Every exported action/handler is permission-wrapped** — build-time enforced.
 - **Every PR:** tests for new behaviour, migration reviewed, spec updated if
   behaviour changed, CHANGELOG entry.

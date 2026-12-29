@@ -475,3 +475,94 @@ test("a guest who booked on Booking.com and pays here: asked in their conversati
   await dialog.getByTestId("money-submit").click();
   await expect(moves(page, "unplanned")).toContainText("only be asked for money on Airbnb itself");
 });
+
+test("every movement once: found by who and by amount, added up, and taken along as a file", async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  const slug = `moves-${Date.now().toString(36)}`;
+  const orgId = await signUp(page, "Mia", slug);
+  test.skip(!(await samplePlaces(request, orgId)), "test hooks disabled");
+  const alfama = await idOfAlfama(page);
+  await page.goto("/financials/transactions");
+  await expect(page.getByTestId("transactions")).toContainText("No payments, expenses or payouts");
+
+  // a guest pays everything and gets something back, and a supplier sends a bill
+  await page.goto("/financials/payment-plans");
+  await page.getByTestId("ready-all_now").click();
+  await hydrated(page.getByTestId("save-plan"));
+  await page.getByTestId("save-plan").click();
+  await expect(page.getByTestId("plan-notice")).toBeVisible();
+  const guest = await somebody(browser);
+  await checkout(guest, alfama, 60, 63);
+  const total = minor(await guest.getByTestId("quote-total").textContent());
+  await bookWith(guest, `ana-${slug}@example.com`, "tok_visa");
+  await expect(guest.getByTestId("booking-confirmed")).toBeVisible();
+  await page.goto("/reservations");
+  const booked = page.getByTestId("reservations-table").getByRole("row", { name: "Ana" });
+  await booked.getByRole("link").first().click();
+  await hydrated(moves(page, "received").getByTestId("give-back"));
+  await moves(page, "received").getByTestId("give-back").click();
+  const dialog = page.getByTestId("money-dialog");
+  await dialog.getByTestId("money-amount").fill("30");
+  await dialog.locator('input[name="reason"]').fill("The shower was cold");
+  await dialog.getByTestId("money-submit").click();
+  await expect(moves(page, "returned")).toContainText(euros(3000));
+  await page.goto("/owners/expenses");
+  const bill = page.getByTestId("expense-form");
+  await bill.locator('[name="vendor"]').fill("Makro");
+  await bill.locator('[name="description"]').fill("New kettle");
+  await bill.locator('[name="amount"]').fill("45");
+  await page.getByTestId("create-expense").click();
+  await expect(page.getByTestId("expense-row")).toHaveCount(1);
+
+  // the page about money shows the latest, and leads to all of them
+  await page.goto("/financials");
+  await expect(page.getByTestId("transaction-row")).toHaveCount(3);
+  await page.goto("/financials/transactions");
+  const rows = page.getByTestId("transaction-row");
+  const sums = page.getByTestId("transaction-sums");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Payment" })).toContainText(`+${euros(total)}`);
+  await expect(rows.filter({ hasText: "Refund" })).toContainText("−€30.00");
+  await expect(rows.filter({ hasText: "Makro" })).toContainText("−€45.00");
+  await expect(rows.filter({ hasText: "Makro" })).toContainText("To approve");
+  await expect(sums).toContainText(euros(total));
+  await expect(sums).toContainText("€75.00");
+
+  // narrowed by a pill, by a name, by the amount on a bank statement, by days
+  await page.getByTestId("transaction-kinds").getByRole("link", { name: "Refunds" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(page).toHaveURL(/kind=refund/);
+  await expect(sums).toContainText("€30.00");
+  await page.goto("/financials/transactions");
+  const search = page.getByRole("searchbox", { name: "Name, code or amount" });
+  await search.fill("silva");
+  await search.press("Enter");
+  await expect(rows).toHaveCount(2);
+  await search.fill("45,00");
+  await search.press("Enter");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Makro");
+  const days = page.getByTestId("report-period");
+  await hydrated(days);
+  await days.selectOption({ label: "Last month" });
+  await expect(main(page)).toContainText("Nothing fits these filters");
+  await page.getByTestId("clear-filters").click();
+  await expect(rows).toHaveCount(3);
+
+  // the same list for the books, and every month by itself
+  const file = await page.request.get(
+    (await page.getByTestId("export-csv").getAttribute("href")) ?? "",
+  );
+  expect(file.ok()).toBe(true);
+  expect(file.headers()["content-type"]).toContain("text/csv");
+  const text = await file.text();
+  for (const word of ["Ana Silva", "Makro", "New kettle", "45.00", "30.00"])
+    expect(text).toContain(word);
+  await page.getByRole("link", { name: "Email it monthly" }).click();
+  await expect(page).toHaveURL(/\/reports\/transactions#email$/);
+  await expect(main(page)).toContainText("Money in and out");
+});

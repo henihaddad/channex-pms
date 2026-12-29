@@ -24,10 +24,12 @@ import {
 import {
   DrizzleAnalyticsRepository,
   DrizzleReportRepository,
+  DrizzleTransactionRepository,
   type ChannelSum,
   type FactSum,
   type ReportSpan,
   type StayLine,
+  type TransactionList,
   type Tx,
 } from "@pms/db";
 
@@ -45,6 +47,8 @@ export interface ReportQuestion {
 interface Sources {
   facts: DrizzleAnalyticsRepository;
   lists: DrizzleReportRepository;
+  moves: DrizzleTransactionRepository;
+  names: boolean;
   span: ReportSpan;
   today: string;
 }
@@ -428,6 +432,9 @@ const RUN: Readonly<Record<ReportKey, (s: Sources) => Promise<Parts>>> = {
     };
   },
 
+  transactions: async ({ moves, names, span }) =>
+    movements(await moves.list({ ...span, moved: true }, { names })),
+
   city_tax: async ({ lists, span }) => {
     const rows = await lists.cityTax(span);
     const line = (own: typeof rows): NamedRow => ({
@@ -686,6 +693,36 @@ function stayList(stays: readonly StayLine[]): Parts {
   };
 }
 
+/** Every movement of money as books are kept: the oldest first, in and out in columns of their own. */
+function movements({ rows, sums }: TransactionList): Parts {
+  return {
+    rows: rows.toReversed().map((r) => ({
+      currency: r.currency,
+      ...(r.bookingId ? { about: reservation(r.bookingId) } : {}),
+      values: {
+        day: r.date,
+        movement: r.kind,
+        who: r.party,
+        property: r.propertyTitle,
+        reference: r.reference,
+        category: r.category,
+        for_what: r.note,
+        method: r.method,
+        money_in: r.movedMinor > 0 ? r.movedMinor : null,
+        money_out: r.movedMinor < 0 ? -r.movedMinor : null,
+      },
+    })),
+    totals: sums.map((s) => ({
+      currency: s.currency,
+      values: { money_in: s.inMinor, money_out: s.outMinor },
+    })),
+  };
+}
+
+/** The page Transactions as a file: what moved money of the rows somebody narrowed it down to. */
+export const transactionTable = (list: TransactionList): ReportTable =>
+  reportTable("transactions", movements(list));
+
 /** Run one report of the catalogue (spec 11 §11.3). Every ratio goes through core, as on every screen. */
 export async function runReport(
   tx: Tx,
@@ -696,6 +733,8 @@ export async function runReport(
   const parts = await RUN[q.key]({
     facts: new DrizzleAnalyticsRepository(tx, orgId),
     lists: new DrizzleReportRepository(tx, orgId, crypto, q.names),
+    moves: new DrizzleTransactionRepository(tx, orgId, crypto),
+    names: q.names,
     span: {
       from: q.period.start.toString(),
       to: q.period.end.toString(),

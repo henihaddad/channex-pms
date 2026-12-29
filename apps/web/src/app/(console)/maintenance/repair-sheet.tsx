@@ -4,7 +4,8 @@ import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import type { RepairRow } from "@pms/db";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { parseAmount } from "@pms/core";
+import { priceInput } from "@/components/calendar-price";
 import { Dotted } from "@/components/dotted";
 import { GuestsThere } from "@/components/guests-there";
 import { default as Link } from "@/components/link";
@@ -71,7 +72,7 @@ export function RepairSheet({
   const save = (fixed?: boolean) => {
     const fd = new FormData(form.current!);
     const written = cost.trim();
-    const costMinor = written === "" ? null : parsePrice(written, r.currency);
+    const costMinor = written === "" ? null : parseAmount(written, r.currency);
     setBadCost(written !== "" && costMinor === null);
     setError(null);
     if (written !== "" && costMinor === null) return document.getElementById(costId)?.focus();

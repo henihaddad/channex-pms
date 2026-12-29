@@ -22,11 +22,13 @@ import {
   DrizzleOwnerRepository,
   DrizzlePaymentPlanRepository,
   DrizzlePropertyRepository,
+  DrizzleTransactionRepository,
   onDaysThere,
   owedNow,
   portfolioToday,
   rawRows,
   sql,
+  type TransactionRow,
   type Tx,
   inTurn,
 } from "@pms/db";
@@ -39,24 +41,6 @@ import { canHold } from "./deposit-days.js";
  * received from folio payments, expenses and owner payables from the owner ledger; what guests
  * still owe is `guestsOwing`. Sums are kept per currency and never added across currencies (rule 4).
  */
-
-export interface TransactionRow {
-  id: string;
-  kind: "payment" | "refund" | "expense" | "owner_payout";
-  /** A calendar day for expenses, the day of the instant for payments and payouts. */
-  date: string;
-  /** "card", "cash", "ota_collected"…; the expense category; the payout method. */
-  method: string;
-  /** Who: the vendor of an expense, the owner of a payout. */
-  party: string | null;
-  propertyTitle: string | null;
-  reference: string | null;
-  bookingId: string | null;
-  /** Signed: money in positive, money out negative. */
-  amountMinor: number;
-  currency: string;
-  state: string;
-}
 
 export interface FinancialOverview {
   today: string;
@@ -85,36 +69,6 @@ const nextMonth = (iso: string): string => {
   return m === 12 ? `${String(y + 1)}-01-01` : `${String(y)}-${String(m + 1).padStart(2, "0")}-01`;
 };
 const prevMonth = (iso: string): string => monthStart(shiftDate(monthStart(iso), -1));
-
-/** Payments, refunds, expenses and owner payouts, newest first. */
-export async function transactions(tx: Tx, limit: number): Promise<TransactionRow[]> {
-  return rawRows<TransactionRow>(
-    tx,
-    sql`select * from (
-          select p.id, case when p.amount_minor < 0 or p.state = 'refunded' then 'refund' else 'payment' end as kind,
-                 ${dayThere(sql`p.received_at`, sql`pr.timezone`)}::text as date, p.method, null::text as party,
-                 pr.title as "propertyTitle",
-                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 b.id as "bookingId", p.amount_minor::int as "amountMinor", f.currency, p.state,
-                 p.received_at as at
-          from payment p join folio f on f.id = p.folio_id
-            join property pr on pr.id = f.property_id
-            left join booking b on b.id = f.booking_id
-          union all
-          select e.id, 'expense', e.date::text, e.category, e.vendor, pr.title, e.description, null,
-                 -e.amount_minor::int, e.currency, e.state, e.date::timestamptz
-          from owner_expense e join property pr on pr.id = e.property_id
-          where e.state <> 'rejected'
-          union all
-          select op.id, 'owner_payout', ${dayThere(sql`coalesce(op.paid_at, op.created_at)`, sql`pr.timezone`)}::text, op.method,
-                 o.name, pr.title, op.reference, null, -op.amount_minor::int, op.currency, op.state,
-                 coalesce(op.paid_at, op.created_at)
-          from owner_payout op join owner o on o.id = op.owner_id
-            join owner_statement st on st.id = op.statement_id
-            join property pr on pr.id = st.property_id
-        ) t order by at desc, id limit ${limit}`,
-  );
-}
 
 export async function financialOverview(
   deps: { crypto: Crypto; clock: Clock },
@@ -168,6 +122,7 @@ export async function financialOverview(
     sql`select currency, sum(amount_minor)::int as minor, count(*)::int as n from owner_expense
         where state <> 'rejected' and date >= ${from} and date < ${to} group by 1`,
   );
+  const moves = new DrizzleTransactionRepository(tx, orgId, deps.crypto);
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
   const [drafts, approved] = await inTurn([
     () => owners.statements({ state: "draft" }),
@@ -213,7 +168,7 @@ export async function financialOverview(
     ),
     draftStatements: drafts.length,
     revenueByMonth: revenueByMonth(monthly, months, currency),
-    transactions: await transactions(tx, 8),
+    transactions: (await moves.list({}, { limit: 8 })).rows,
     touristTax: {
       amounts: sumByCurrency(tax),
       stays: tax.reduce((a, r) => a + r.stays, 0),
