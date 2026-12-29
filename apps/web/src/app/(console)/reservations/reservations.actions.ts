@@ -538,6 +538,8 @@ export interface StaffQuote {
   blocked: string[];
   /** The host's own rules it breaks, which they may set aside. */
   broken: string[];
+  /** The linked site whose guest has exactly these nights: this booking is taken to be theirs. */
+  typesIn: string | null;
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
   crowded: { guests: number; sleeps: number } | null;
@@ -578,6 +580,7 @@ export const quoteStaffBookingAction = withPermission<[StaffStay], StaffQuote>(
       nights: p.nights,
       blocked: await sellReasonWords(ctx, p.blocked),
       broken: await sellReasonWords(ctx, p.broken),
+      typesIn: p.typesIn?.site ?? null,
       minStay: p.minStay,
       crowded: p.crowded,
       rows: p.priced

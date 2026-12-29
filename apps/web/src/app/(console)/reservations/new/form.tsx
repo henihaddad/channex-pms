@@ -402,6 +402,10 @@ export function StaffBookingForm({
                   <Answer tone="warning" state="unavailable" title={tr("unavailable")}>
                     <Reasons list={quote.blocked} />
                   </Answer>
+                ) : quote.typesIn ? (
+                  <Answer tone="ok" state="types_in" title={tr("typesIn", { site: quote.typesIn })}>
+                    {tr("typesInDetail")}
+                  </Answer>
                 ) : quote.broken.length > 0 ? (
                   <Answer tone="warning" state="rules" title={tr("broken")}>
                     <Reasons list={quote.broken} />

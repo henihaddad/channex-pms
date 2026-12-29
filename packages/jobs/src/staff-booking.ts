@@ -66,7 +66,10 @@ export interface StaffPrice {
   nights: number;
   /** Why the stay cannot be booked: a night that is taken, or one without a price. */
   blocked: string[];
-  /** The property's own rules this stay breaks. They bind guests, not the host. */
+  /**
+   * The property's own rules this stay breaks. They bind guests, not the host, and nobody who has
+   * booked already on a linked site.
+   */
   broken: string[];
   /**
    * The linked calendar that has a guest on exactly these nights (spec 06 §6.7a): the booking is
@@ -197,7 +200,7 @@ export async function priceStaffStay(
     currency,
     nights,
     blocked,
-    broken: reasons.filter((r) => !BLOCKS.test(r)),
+    broken: typesIn ? [] : reasons.filter((r) => !BLOCKS.test(r)),
     typesIn,
     minStay: longest > 1 ? longest : null,
     crowded: place?.sleeps && guests > place.sleeps ? { guests, sleeps: place.sleeps } : null,

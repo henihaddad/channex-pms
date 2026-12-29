@@ -15,6 +15,7 @@ import {
   DrizzleOperationsRepository,
   DrizzleRoomsRepository,
   enqueueOutbox,
+  GUEST_ELSEWHERE,
   rawRows,
   sql,
   type PropertyRoomPlan,
@@ -345,17 +346,40 @@ export async function blockRoom(ctx: ActorCtx, i: BlockInput): Promise<Blocked> 
 export const leavesACleanBehind = (reason: string): boolean =>
   reason === "owner_stay" || reason === "staff";
 
+/** A block of this property that people made: what a linked calendar closed follows that calendar. */
+async function blockByHand(ctx: ActorCtx, propertyId: string, blockId: string) {
+  const [b] = await rawRows<{
+    unitId: string | null;
+    roomTypeId: string;
+    from: string;
+    to: string;
+    reason: string;
+    site: string | null;
+  }>(
+    ctx.tx,
+    sql`select b.unit_id as "unitId", b.room_type_id as "roomTypeId", b.date_from::text as "from",
+          b.date_to::text as "to", b.reason, l.name as site
+        from unit_block b left join calendar_link l on l.id = b.calendar_link_id
+        where b.id = ${blockId} and b.property_id = ${propertyId}`,
+  );
+  if (!b) throw notFound("Block");
+  if (b.site !== null)
+    throw new HttpProblem(
+      409,
+      "linked_calendar",
+      `${b.site} closed these nights`,
+      "They open here once they are open in that calendar",
+    );
+  return b;
+}
+
 /** Undo of a block, or its end: the nights go back on sale. */
 export async function unblockRoom(
   ctx: ActorCtx,
   propertyId: string,
   blockId: string,
 ): Promise<void> {
-  const [own] = await rawRows<{ id: string }>(
-    ctx.tx,
-    sql`select id from unit_block where id = ${blockId} and property_id = ${propertyId}`,
-  );
-  if (!own) throw notFound("Block");
+  await blockByHand(ctx, propertyId, blockId);
   const b = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).cancelBlock(blockId);
   if (b)
     await recomputeAvailability(
@@ -376,19 +400,7 @@ export async function restoreBlock(
   propertyId: string,
   blockId: string,
 ): Promise<Blocked> {
-  const [b] = await rawRows<{
-    unitId: string | null;
-    roomTypeId: string;
-    from: string;
-    to: string;
-    reason: string;
-  }>(
-    ctx.tx,
-    sql`select unit_id as "unitId", room_type_id as "roomTypeId", date_from::text as "from",
-          date_to::text as "to", reason
-        from unit_block where id = ${blockId} and property_id = ${propertyId}`,
-  );
-  if (!b) throw notFound("Block");
+  const b = await blockByHand(ctx, propertyId, blockId);
   if (b.unitId !== null) {
     const { unit, guest } = await lookInto(ctx, { propertyId, ...b, unitId: b.unitId });
     if (guest !== null) return { ok: false, guest, room: unit.name };
@@ -412,6 +424,8 @@ export interface NightsOffSale {
   note: string | null;
   owner: string | null;
   repairId: string | null;
+  /** The linked calendar that keeps them closed; they open again when it does. */
+  link: { id: string; name: string } | null;
   /** Under way today, at the place. */
   now: boolean;
 }
@@ -422,7 +436,10 @@ export interface RoomNow {
   state: string;
 }
 
-/** Every room with its state, and the nights kept off sale from today on. */
+/**
+ * Every room with its state, and the nights kept off sale from today on. Guests of linked sites
+ * keep them off sale too, but they are guests: the calendar shows them.
+ */
 export async function roomsNow(
   ctx: ActorCtx,
   nowMs: number,
@@ -444,10 +461,14 @@ export async function roomsNow(
           nullif(b.note, 'Owner stay: ' || coalesce(o.name, '')) as note,
           b.date_from::text as "from", (b.date_to - 1)::text as "lastNight",
           b.reduces_availability as "offSale", o.name as owner, b.maintenance_issue_id as "repairId",
+          case when l.id is not null then jsonb_build_object('id', l.id, 'name', l.name) end as link,
           b.date_from <= ${today} as now
         from unit_block b join property p on p.id = b.property_id
         left join unit u on u.id = b.unit_id left join owner o on o.id = b.owner_id
+        left join calendar_link l on l.id = b.calendar_link_id
+        left join calendar_link_entry e on e.block_id = b.id
         where b.cancelled_at is null and p.archived_at is null and b.date_to > ${today}
+          and not ${GUEST_ELSEWHERE}
         order by b.date_from, p.title, u.name`,
   );
   return {

@@ -491,7 +491,7 @@ export const quoteStay = op({
   name: "quote_stay",
   title: "Price a direct stay",
   description:
-    "What a direct stay would cost and whether it can be booked, without booking it: the total with every fee, tax and discount, when each amount is due, and what stands in the way. `blocked` cannot be booked; `ownRules` are the property's own rules (minimum stay, closed arrival) that the host may set aside. Get roomTypeId and ratePlanId from list_properties.",
+    "What a direct stay would cost and whether it can be booked, without booking it: the total with every fee, tax and discount, when each amount is due, and what stands in the way. `blocked` cannot be booked; `ownRules` are the property's own rules (minimum stay, closed arrival) that the host may set aside. `guestOfLinkedCalendar` names the site whose guest has exactly these nights: booking them types that guest in. Get roomTypeId and ratePlanId from list_properties.",
   permission: "ari:read",
   scope: "property",
   write: false,
@@ -508,6 +508,10 @@ export const quoteStay = op({
       bookable: p.priced !== null && p.broken.length === 0,
       blocked: p.blocked,
       ownRules: p.broken,
+      guestOfLinkedCalendar: p.typesIn && {
+        linkedCalendarId: p.typesIn.linkId,
+        site: p.typesIn.site,
+      },
       tooManyGuestsFor: p.crowded?.sleeps ?? null,
       ...stayPriceOf(p),
     };
@@ -518,7 +522,7 @@ export const createReservation = op({
   name: "create_reservation",
   title: "Create a direct reservation",
   description:
-    "Book a stay directly (a phone or repeat guest, no OTA). Checks availability and the property's rules first and blocks the nights on every channel. arrivalDate is the first night, departureDate the check-out day. Priced like the property's website, fees and taxes included, unless totalMinor is given; quote_stay shows the price first. Writes to the guest only when sendConfirmation or askForPayments is true: ask the host before setting them.",
+    "Book a stay directly (a phone or repeat guest, no OTA). Checks availability and the property's rules first and blocks the nights on every channel. For exactly the nights of a guest in a linked calendar it is that guest's booking, with a name and a price. arrivalDate is the first night, departureDate the check-out day. Priced like the property's website, fees and taxes included, unless totalMinor is given; quote_stay shows the price first. Writes to the guest only when sendConfirmation or askForPayments is true: ask the host before setting them.",
   permission: "booking:create",
   scope: "property",
   write: true,

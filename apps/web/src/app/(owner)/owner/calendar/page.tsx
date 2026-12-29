@@ -42,8 +42,12 @@ export default async function OwnerCalendar() {
             data-reason={b.reason}
           >
             {range(b.dateFrom, b.dateTo)} ·{" "}
-            {b.reason === "owner_stay" ? t("ownerStayReason") : b.reason.replace(/_/g, " ")} ·{" "}
-            {b.propertyTitle}
+            {b.site
+              ? t(b.guest ? "guestOf" : "closedOn", { site: b.site })
+              : b.reason === "owner_stay"
+                ? t("ownerStayReason")
+                : b.reason.replace(/_/g, " ")}{" "}
+            · {b.propertyTitle}
           </p>
         ))}
       </Card>

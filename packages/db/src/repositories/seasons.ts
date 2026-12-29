@@ -2,6 +2,7 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { SeasonRange, YearNight } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { WHY_BLOCKED } from "./calendar-links.js";
 import { roomsPerNight } from "./inventory.js";
 
 export interface SeasonRow {
@@ -99,11 +100,14 @@ export async function loadYearNights(
       from rooms r left join bk on bk.date = r.date left join rd on rd.date = r.date
       order by r.date`,
   );
+  // nights a guest of a linked site has are nobody's to book here either, but they are not closed
   const blocked = await rawRows<{ reason: string; nights: number }>(
     tx,
-    sql`select reason, sum(least(date_to, ${to}::date + 1) - greatest(date_from, ${from}::date))::int as nights
-      from unit_block where property_id = ${propertyId} and cancelled_at is null and date_to > ${from} and date_from <= ${to}
-      group by reason order by 2 desc`,
+    sql`select ${WHY_BLOCKED} as reason,
+        sum(least(b.date_to, ${to}::date + 1) - greatest(b.date_from, ${from}::date))::int as nights
+      from unit_block b left join calendar_link_entry e on e.block_id = b.id
+      where b.property_id = ${propertyId} and b.cancelled_at is null and b.date_to > ${from} and b.date_from <= ${to}
+      group by 1 order by 2 desc`,
   );
   let revenueMinor = 0;
   const nights: YearNight[] = rows.map((r) => {

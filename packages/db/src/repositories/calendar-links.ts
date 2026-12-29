@@ -21,6 +21,9 @@ import { BOOKED_AT_ISO } from "./booked-at.js";
 /** `countsAs` of core in SQL: whether an entry `e` stands for a guest there; false without one. */
 export const GUEST_ELSEWHERE = sql`coalesce(e.outcome = 'clash' or (e.kind = 'stay' and e.outcome = 'adds'), false)`;
 
+/** Why nights of a `unit_block` b are taken, with its entry `e`: a guest over there is no closure. */
+export const WHY_BLOCKED = sql`case when ${GUEST_ELSEWHERE} then 'linked_guest' else b.reason end`;
+
 /** Bookings the team typed in, as opposed to guests who booked on the own site. */
 const TYPED_IN = DIRECT_SOURCES.filter((x) => x !== "direct");
 

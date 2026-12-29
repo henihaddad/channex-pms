@@ -15,6 +15,7 @@ import { CANCELLED_AT, dayThere } from "../moments.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
 import { WAY_IN } from "./access.js";
 import { BOOKED_AT } from "./booked-at.js";
+import { WHY_BLOCKED } from "./calendar-links.js";
 import { OTHER_CHARGES, OWED, owesBy, PAID, ROOM_CHARGES } from "./money.js";
 import { HOUSE_TIMES } from "./operations.js";
 
@@ -808,7 +809,11 @@ export class DrizzleReservationRepository {
       reason: string;
     }>(
       this.tx,
-      sql`select unit_id as "unitId", date_from::text as "from", date_to::text as "to", reason from unit_block where property_id = ${propertyId} and cancelled_at is null and date_to > ${from} and date_from <= ${to}`,
+      // closed for "any room" of a type means its only one, where there is just one
+      sql`select coalesce(b.unit_id, one.id) as "unitId", b.date_from::text as "from", b.date_to::text as "to", ${WHY_BLOCKED} as reason
+        from unit_block b left join calendar_link_entry e on e.block_id = b.id
+        left join lateral (select min(u.id::text)::uuid as id from unit u where u.room_type_id = b.room_type_id and u.archived_at is null having count(*) = 1) one on true
+        where b.property_id = ${propertyId} and b.cancelled_at is null and b.date_to > ${from} and b.date_from <= ${to}`,
     );
     return units.map((u) => ({
       ...u,

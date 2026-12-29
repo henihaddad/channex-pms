@@ -23,9 +23,12 @@ import {
   DrizzleAnalyticsRepository,
   DrizzleCalendarLinkRepository,
   DrizzleNoticeRepository,
+  DrizzleOwnerRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   loadDoubleBookings,
   loadStays,
+  loadYearNights,
   rawRows,
   schema,
   sql,
@@ -785,6 +788,19 @@ describe("a guest of the site who is typed in here", () => {
     expect((await cleans()).filter((c) => c.state === "planned")).toHaveLength(1);
   });
 
+  it("has booked already, whatever the host asks of guests who still can", async () => {
+    await run((tx) =>
+      tx.execute(
+        sql`update rate_day set values = jsonb_set(values, '{minStayArrival}', '5') where rate_plan_id = ${home.ratePlanId}`,
+      ),
+    );
+    const priced = () =>
+      run((tx) => priceStaffStay(engine, tx, ORG, typed("2026-10-10", "2026-10-13")));
+    expect((await priced()).broken).toHaveLength(1);
+    await link([["2026-10-10", "2026-10-13"]]);
+    expect(await priced()).toMatchObject({ blocked: [], broken: [], typesIn: { site: "Vrbo" } });
+  });
+
   it("is that also on a site that does not say who is a guest", async () => {
     const id = await link([["2026-10-10", "2026-10-13", SHUT]], { host: BOOKING });
     expect(await cleans()).toEqual([]);
@@ -951,5 +967,47 @@ describe("the reports", () => {
   it("do not count a night another site sold as one nobody wanted", async () => {
     await link([["2026-10-10", "2026-10-12"]]);
     expect((await facts()).map((f) => f.rooms)).toEqual([1, 0, 0, 1, 1, 1]);
+  });
+
+  it("tell a guest of the site from nights it only keeps closed", async () => {
+    await link([
+      ["2026-10-10", "2026-10-13"],
+      ["2026-10-20", "2026-10-22", "Blocked"],
+    ]);
+    const owner = Id.next();
+    const nothing = { model: {}, cleaningFees: {}, ownerStays: {}, payout: {}, vat: {} };
+    await run(async (tx) => {
+      await tx.insert(schema.owner).values({ id: owner, orgId: ORG, name: "Rui" });
+      await tx.insert(schema.ownerAgreement).values({
+        ...nothing,
+        id: Id.next(),
+        orgId: ORG,
+        agreementKey: Id.next(),
+        ownerId: owner,
+        propertyId: home.propertyId,
+        commissionBasis: "gross",
+        currency: "EUR",
+        effectiveFrom: "2026-01-01",
+      });
+    });
+    const october = ["2026-10-01", "2026-10-31"] as const;
+    const year = await run((tx) => loadYearNights(tx, home.propertyId, ...october));
+    expect(year.blocked).toEqual([
+      { reason: "linked_guest", nights: 3 },
+      { reason: "calendar_link", nights: 2 },
+    ]);
+    // what the owner sees, and the front desk beside the only room there is
+    expect(
+      await run((tx) =>
+        new DrizzleOwnerRepository(tx, ORG, crypto).portalBlocks(owner, ...october),
+      ),
+    ).toMatchObject([
+      { dateFrom: "2026-10-10", site: "Vrbo", guest: true },
+      { dateFrom: "2026-10-20", site: "Vrbo", guest: false },
+    ]);
+    const rack = await run((tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).roomRack(home.propertyId, ...october),
+    );
+    expect(rack[0]!.blocks.map((b) => b.reason).sort()).toEqual(["calendar_link", "linked_guest"]);
   });
 });

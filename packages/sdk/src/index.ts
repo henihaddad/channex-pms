@@ -421,6 +421,8 @@ export interface StayQuote extends StayPrice {
   blocked: string[];
   /** The property's own rules it breaks, which the host may set aside. */
   ownRules: string[];
+  /** The linked calendar with a guest on exactly these nights: a reservation for them is that guest's. */
+  guestOfLinkedCalendar: { linkedCalendarId: string; site: string } | null;
   /** What the room sleeps, when the party is larger. */
   tooManyGuestsFor: number | null;
 }

@@ -16,6 +16,7 @@ import {
 import * as s from "../schema/index.js";
 import { dayThere } from "../moments.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { GUEST_ELSEWHERE } from "./calendar-links.js";
 import { askNews } from "./outbox.js";
 
 export interface OwnerRow {
@@ -1392,6 +1393,9 @@ export class DrizzleOwnerRepository {
       dateTo: string;
       reason: string;
       note: string | null;
+      /** The linked site they are sold or closed on (spec 06 §6.7a), and whether a guest is why. */
+      site: string | null;
+      guest: boolean;
     }>
   > {
     const rows = await rawRows<{
@@ -1401,9 +1405,13 @@ export class DrizzleOwnerRepository {
       date_to: string;
       reason: string;
       note: string | null;
+      site: string | null;
+      guest: boolean;
     }>(
       this.tx,
-      sql`select b.id, p.title as property_title, b.date_from::text, b.date_to::text, b.reason, b.note from unit_block b join property p on p.id = b.property_id
+      sql`select b.id, p.title as property_title, b.date_from::text, b.date_to::text, b.reason, b.note, l.name as site, ${GUEST_ELSEWHERE} as guest
+          from unit_block b join property p on p.id = b.property_id
+            left join calendar_link l on l.id = b.calendar_link_id left join calendar_link_entry e on e.block_id = b.id
           where b.cancelled_at is null and b.date_from < ${to} and b.date_to > ${from} and b.property_id in (select property_id from owner_agreement where owner_id = ${ownerId}) order by b.date_from`,
     );
     return rows.map((r) => ({
@@ -1413,6 +1421,8 @@ export class DrizzleOwnerRepository {
       dateTo: r.date_to,
       reason: r.reason,
       note: r.note,
+      site: r.site,
+      guest: r.guest,
     }));
   }
 

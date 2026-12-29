@@ -5,7 +5,16 @@ import { useLocale, useTranslations } from "next-intl";
 import { ROOM_STATES, type RoomState } from "@pms/core";
 import Link from "@/components/link";
 import { Dotted } from "@/components/dotted";
-import { Button, Card, Chip, EmptyState, Input, PageHeader, Select } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  Input,
+  LinkButton,
+  PageHeader,
+  Select,
+} from "@/components/ui";
 import { nightsBetween, shortStay } from "@/lib/format";
 import { unblockRoomAction } from "../../calendar/rooms.actions";
 import { useChange, type Change } from "@/components/use-change";
@@ -99,9 +108,11 @@ function OffSale({
                   <span className="text-muted wrap-anywhere">
                     <Dotted
                       parts={[
-                        to.has(`blockReason.${b.reason}`)
-                          ? to(`blockReason.${b.reason}`)
-                          : t("otherReason"),
+                        b.link
+                          ? t("closedOn", { site: b.link.name })
+                          : to.has(`blockReason.${b.reason}`)
+                            ? to(`blockReason.${b.reason}`)
+                            : t("otherReason"),
                         b.owner,
                         b.anyRoom ? t("anyRoom") : null,
                         b.note,
@@ -118,16 +129,27 @@ function OffSale({
                     />
                   </span>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  aria-label={t("freeOf", { room: b.place, nights })}
-                  onClick={() => free(b, nights)}
-                  data-testid="block-free"
-                >
-                  {tb("free")}
-                </Button>
+                {b.link ? (
+                  <LinkButton
+                    href={`/channels/calendars/${b.link.id}`}
+                    variant="outline"
+                    size="sm"
+                    aria-label={t("linkedOf", { room: b.place, nights })}
+                  >
+                    {t("linked")}
+                  </LinkButton>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    aria-label={t("freeOf", { room: b.place, nights })}
+                    onClick={() => free(b, nights)}
+                    data-testid="block-free"
+                  >
+                    {tb("free")}
+                  </Button>
+                )}
               </li>
             );
           })}

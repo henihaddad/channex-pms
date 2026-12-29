@@ -61,8 +61,10 @@ export default async function OwnerHome() {
     if (b.status !== "cancelled")
       for (const date of nights)
         if (date >= b.arrivalDate && date < b.departureDate) booked.add(date);
+  // a guest of a linked site has the nights as much as one who booked here
   for (const b of cal.blocks)
-    for (const date of nights) if (date >= b.dateFrom && date < b.dateTo) blocked.add(date);
+    for (const date of nights)
+      if (date >= b.dateFrom && date < b.dateTo) (b.guest ? booked : blocked).add(date);
   const upcoming = cal.bookings
     .filter((b) => b.status !== "cancelled" && b.departureDate > cal.today)
     .slice(0, 5);

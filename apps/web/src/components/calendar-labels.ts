@@ -29,6 +29,8 @@ export const CALENDAR_LABEL_KEYS = [
   "block_owner_stay",
   "block_renovation",
   "block_closed_before",
+  "block_calendar_link",
+  "block_linked_guest",
   "block_staff",
   "blocked",
   "booked",
