@@ -17,7 +17,6 @@ import {
 } from "@pms/core";
 import {
   asSystem,
-  DrizzleAccessRepository,
   DrizzleAriStore,
   DrizzleGuideRepository,
   DrizzleMessagingRepository,
@@ -25,10 +24,8 @@ import {
   DrizzlePropertyRepository,
   DrizzleRoomsRepository,
   rawRows,
-  saveArrivalHour,
   sql,
   withoutTenant,
-  type Db,
   type MessageRow,
   type PropertyRoomPlan,
   type ThreadDetail,
@@ -37,8 +34,8 @@ import {
 import { guestAccess, isOff, type GuestAccess } from "./access.js";
 import { freeForGuest } from "./availability.js";
 import { eachOrg } from "./each-org.js";
-import { deliverOutbound, type MessagingDeps } from "./messaging.js";
-import { sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
+import type { MessagingDeps } from "./messaging.js";
+import type { ReplyLanguage } from "./reply-phrases.js";
 import { datesDifference } from "./stay-change.js";
 import {
   answeredIn,
@@ -439,64 +436,6 @@ function tellable(access: GuestAccess, covered: boolean): WayInFact | null {
           }
         : { state: "open", codes: access.codes, note: access.note };
   }
-}
-
-/** Organizations with a reply due or a property that answers by itself, for the minute tick. */
-export async function orgsWithInboxWork(db: Db, nowIso: string): Promise<string[]> {
-  const rows = await withoutTenant(db, (tx) =>
-    rawRows<{ org_id: string }>(
-      tx,
-      sql`select org_id from message where delivery_state = 'scheduled' and scheduled_for <= ${nowIso}
-        union select org_id from property where archived_at is null and (settings -> 'auto_answer' ->> 'on')::boolean is true`,
-    ),
-  );
-  return rows.map((r) => r.org_id);
-}
-
-/**
- * The inbox's own minute (spec 09 §9.2a, §9.3): replies whose time has come go out, and questions
- * the guide or the house answers settle get their answer when nobody has replied in the minutes
- * the property chose. Anything with a decision, a problem or an upset guest waits for a person.
- */
-export async function runInbox(
-  deps: MessagingDeps,
-  orgId: string,
-): Promise<{ released: number; answered: number }> {
-  const nowIso = deps.clock.now().toString();
-  const out = await asSystem(deps.db, orgId, async (tx) => {
-    const repo = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
-    const released = await repo.releaseScheduled(nowIso);
-    let answered = 0;
-    for (const t of await repo.threadsForAutoAnswer(nowIso)) {
-      const detail = await repo.detail(t.id, nowIso);
-      if (!detail) continue;
-      const a = await answersFor({ tx, orgId, crypto: deps.crypto, clock: deps.clock }, detail);
-      if (!a.alone || a.draft === "") continue;
-      const kinds: string[] = a.cards.map((c) => c.ask.kind);
-      // asked again after an automatic answer: it did not help, so a person takes it
-      const again = detail.messages.some(
-        (m) => m.assist?.automatic && (m.assist.asks ?? []).some((k) => kinds.includes(k)),
-      );
-      if (again) continue;
-      await repo.queueGuestMessage(t.id, {
-        authorType: "automation",
-        authorId: null,
-        body: `${a.draft}\n\n${sayToGuest("automatic_note", {}, { language: a.language, currency: a.currency })}`,
-        sentAt: nowIso,
-        assist: { by: "guide", asks: kinds, automatic: true },
-      });
-      // the guest wrote when they come: it stands on the booking without anybody typing it (BK-12)
-      const comes = a.cards.flatMap((c) => c.options).find((o) => o.recommended && o.expect);
-      if (detail.booking && comes?.expect)
-        await saveArrivalHour(tx, detail.booking.id, comes.expect);
-      if (detail.booking && a.cards.some((c) => c.fact === "door_code"))
-        await new DrizzleAccessRepository(tx, orgId, deps.crypto).markTold(detail.booking.id);
-      answered++;
-    }
-    return { released, answered };
-  });
-  if (out.released + out.answered > 0) await deliverOutbound(deps, orgId);
-  return out;
 }
 
 /** After an update of the word lists: conversations still waiting are read again. */

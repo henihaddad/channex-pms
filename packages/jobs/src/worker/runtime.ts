@@ -23,7 +23,8 @@ import {
   reconcileStatements,
   snapshotSource,
 } from "../analytics.js";
-import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js";
+import { refreshInboxReading } from "../answers.js";
+import { orgsWithInboxWork, runInbox } from "../auto-answers.js";
 import { moveBookingRules } from "../availability.js";
 import { readDueCalendars } from "../calendar-links.js";
 import { sendAbandonmentMails } from "../booking-engine.js";

@@ -29,7 +29,8 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import { guestAccess, planAccess, randomBelow, replaceCode } from "./access.js";
-import { answersFor, runInbox } from "./answers.js";
+import { answersFor } from "./answers.js";
+import { runInbox } from "./auto-answers.js";
 import { draftMaterial } from "./assistant.js";
 import { syncThreads } from "./messaging.js";
 import { markNoShow, undoNoShow } from "./no-show.js";
@@ -438,6 +439,8 @@ describe("what the guest sees, and when (GUIDE-2)", () => {
 });
 
 describe("what the conversation answers (§9.2a)", () => {
+  const answersByItself = (on: boolean) =>
+    inbox((r) => r.setAutoAnswer(flat.id, { on, minutes: 5, hours: null, keep: [] }, nowIso()));
   const writes = async (b: { remote: string }, body: string): Promise<string> => {
     fake.emitGuestMessage({ propertyId: flat.id, bookingId: b.remote, body, guestName: "Ana" });
     await syncThreads(deps(), { orgId: ORG, propertyId: flat.id });
@@ -484,13 +487,13 @@ describe("what the conversation answers (§9.2a)", () => {
     expect(covered.draft).not.toContain("•");
 
     // nobody is at the desk: it goes out by itself, and the reservation shows that they were told
-    await inbox((r) => r.setAutoAnswer(flat.id, { on: true, minutes: 5 }));
+    await answersByItself(true);
     await writes(b, "Hello? What is the door code please?");
     clock.advance({ minutes: 6 });
     expect((await runInbox(deps(), ORG)).answered).toBe(1);
     expect(fake.ledger.messagesSent.at(-1)!.body).toContain(code);
     expect(await access((r) => r.ofStay(b.id))).toMatchObject([{ told: true }]);
-    await inbox((r) => r.setAutoAnswer(flat.id, { on: false, minutes: 5 }));
+    await answersByItself(false);
   });
 
   it("to “what time is check-in?” is the hour and never the code; “what is the address?” is the street", async () => {
@@ -498,6 +501,7 @@ describe("what the conversation answers (§9.2a)", () => {
     await getIn(flat, way({ way: "fixed", code: "C 4711" }));
     const b = await book(flat, "2026-10-20", "2026-10-22");
     await plan(flat, b.id);
+    await answersByItself(true);
     const t = await writes(b, "What time is check-in today? And what is the address?");
     const without = await answers(t);
     expect(without.cards.map((c) => c.fact)).toEqual(["hours_in", "no_address"]);
@@ -515,14 +519,13 @@ describe("what the conversation answers (§9.2a)", () => {
     expect((await answers(t)).cards[1]!.fact).toBe("no_address");
     await at({ street: "Rua dos Remédios 41", ...town });
 
-    await inbox((r) => r.setAutoAnswer(flat.id, { on: true, minutes: 5 }));
     clock.advance({ minutes: 6 });
     expect((await runInbox(deps(), ORG)).answered).toBe(1);
     const said = fake.ledger.messagesSent.at(-1)!.body;
     expect(said).toContain("Check-in is from 15:00.");
     expect(said).toContain("Rua dos Remédios 41, 1100-442 Lisbon");
     expect(said).not.toContain("4711");
-    await inbox((r) => r.setAutoAnswer(flat.id, { on: false, minutes: 5 }));
+    await answersByItself(false);
     await at({});
   });
 
@@ -580,15 +583,15 @@ describe("what the conversation answers (§9.2a)", () => {
     );
     const b = await book(flat, "2026-11-05", "2026-11-07");
     clock.set("2026-11-05T20:00:00Z");
+    await answersByItself(true);
     const t = await writes(b, "How do we get in?");
     expect((await answers(t)).draft).toContain("4711");
 
     const room = { bookingId: b.id, bookingRoomId: b.roomId, by: "test" };
     await db((tx) => markNoShow(deps(), tx, ORG, room));
-    await inbox((r) => r.setAutoAnswer(flat.id, { on: true, minutes: 5 }));
     clock.advance({ minutes: 6 });
     expect((await runInbox(deps(), ORG)).answered).toBe(0);
-    await inbox((r) => r.setAutoAnswer(flat.id, { on: false, minutes: 5 }));
+    await answersByItself(false);
     const off = await answers(t);
     expect(off.cards[0]).toMatchObject({ fact: "stay_no_show", automatic: false });
     expect(JSON.stringify(off)).not.toContain("4711");

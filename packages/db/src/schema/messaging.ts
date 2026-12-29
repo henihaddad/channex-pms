@@ -61,6 +61,8 @@ export const messageThread = pgTable(
     triage: jsonb("triage").$type<StoredTriage | null>(),
     /** False when the guest only said thank you: the thread is open and nobody owes it an answer. */
     answerNeeded: boolean("answer_needed").notNull().default(true),
+    /** People answer here: nothing goes out by itself, whatever the place allows (spec 09 §9.2b). */
+    byHand: boolean("by_hand").notNull().default(false),
     providerUpdatedAt: ts("provider_updated_at"),
     /** The guest was forgotten: what the channel repeats of it is not taken in again. */
     erasedAt: ts("erased_at"),

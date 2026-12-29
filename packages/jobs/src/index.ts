@@ -162,14 +162,8 @@ export {
   type Trial,
   type TrialGuest,
 } from "./journey-view.js";
-export {
-  answersFor,
-  orgsWithInboxWork,
-  refreshInboxReading,
-  runInbox,
-  waitingMessages,
-  type ThreadAnswers,
-} from "./answers.js";
+export { answersFor, refreshInboxReading, waitingMessages, type ThreadAnswers } from "./answers.js";
+export { autoAnswerNow, orgsWithInboxWork, runInbox, type AutoAnswerNow } from "./auto-answers.js";
 export type { AnswerChoice, WrittenAnswer } from "./written-answers.js";
 export { draftMaterial, type DraftMaterial } from "./assistant.js";
 export {

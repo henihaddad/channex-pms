@@ -140,12 +140,15 @@ export function writeAnswers(
       })),
   );
   const quotes = (from: "guide" | "way_in"): boolean => told.some((o) => o.quotes.includes(from));
-  const unsure = doubts(said, told, {
-    language: who.wrote ?? language,
-    names: [who.name, ...facts.names],
-    asked: who.asked,
-    waits: cards.filter((c) => !settles(c)).map((c) => c.ask.kind),
-  });
+  const unsure =
+    read.mood === "upset"
+      ? []
+      : doubts(said, told, {
+          language: who.wrote ?? language,
+          names: [who.name, ...facts.names],
+          asked: who.asked,
+          waits: cards.filter((c) => !settles(c)).map((c) => c.ask.kind),
+        });
   const reasons = whyNotAlone(cards, read, {
     unsure: unsure.length > 0,
     unwritten: who.unwritten !== null,

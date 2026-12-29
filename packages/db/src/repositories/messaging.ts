@@ -6,6 +6,7 @@ import {
   givenName,
   guestGuideVariables,
   Id,
+  isTopic,
   LocalDate,
   localTime,
   matchesView,
@@ -22,6 +23,7 @@ import {
   storedTriage,
   triage,
   TRIAGE_VERSION,
+  type AutoAnswer,
   type Crypto,
   type InboxView,
   type MessageTemplate,
@@ -98,6 +100,10 @@ export interface ThreadRow {
   triage: StoredTriage | null;
   /** False when nobody owes this conversation an answer: the guest said thank you. */
   answerNeeded: boolean;
+  /** People answer here, whatever the place allows (§9.2b). */
+  byHand: boolean;
+  /** When an answer goes out by itself, unless somebody is quicker. */
+  autoAnswerAt: string | null;
   /** Who wrote the last line, so the list can say "You:". */
   previewBy: "guest" | "staff" | "automation" | null;
   /** When a reply that is already written goes out. */
@@ -116,7 +122,7 @@ const autoAnswerMinutes = (v: unknown): number => {
 
 export interface InboxSettings {
   houseAnswers: HouseAnswers;
-  autoAnswer: { on: boolean; minutes: number };
+  autoAnswer: AutoAnswer;
 }
 
 export interface PropertyAnswerSettings extends InboxSettings {
@@ -127,10 +133,24 @@ export interface PropertyAnswerSettings extends InboxSettings {
   guide: boolean;
 }
 
+type StoredAutoAnswer = Partial<Record<keyof AutoAnswer, unknown>> | null | undefined;
+
+const HOUR = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const hoursOf = (v: unknown): AutoAnswer["hours"] => {
+  const { from, to } = (v ?? {}) as { from?: unknown; to?: unknown };
+  return typeof from === "string" && typeof to === "string" && HOUR.test(from) && HOUR.test(to)
+    ? { from, to }
+    : null;
+};
+
+/** Since when a place (`p`) answers by itself: what it was, or from now on when it is switched on. */
+const sinceSql = (p: SQL, on: SQL, nowIso: string): SQL =>
+  sql`jsonb_build_object('since', case when ${on} then case when (${p}.settings -> 'auto_answer' ->> 'on')::boolean then ${p}.settings -> 'auto_answer' -> 'since' else to_jsonb(${nowIso}::text) end end)`;
+
 /** What `property.settings` holds, read with care: it is JSON that older versions wrote too. */
 function readInboxSettings(
   house: Record<string, unknown> | null | undefined,
-  auto: { on?: unknown; minutes?: unknown } | null | undefined,
+  auto: StoredAutoAnswer,
 ): InboxSettings {
   return {
     houseAnswers: Object.fromEntries(
@@ -139,7 +159,13 @@ function readInboxSettings(
         return v === "yes" || v === "no" ? [[k, v] as const] : [];
       }),
     ),
-    autoAnswer: { on: auto?.on === true, minutes: autoAnswerMinutes(auto?.minutes) },
+    autoAnswer: {
+      on: auto?.on === true,
+      minutes: autoAnswerMinutes(auto?.minutes),
+      hours: hoursOf(auto?.hours),
+      keep: Array.isArray(auto?.keep) ? auto.keep.filter(isTopic) : [],
+      since: typeof auto?.since === "string" ? auto.since : null,
+    },
   };
 }
 
@@ -596,6 +622,8 @@ export class DrizzleMessagingRepository {
       preview_by: string | null;
       triage: StoredTriage | null;
       answer_needed: boolean;
+      by_hand: boolean;
+      auto_answer_at: string | null;
       scheduled_reply_at: string | null;
       drafts: Array<{ userId: string; name: string; at: string }> | null;
     }>(
@@ -604,7 +632,8 @@ export class DrizzleMessagingRepository {
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
             t.booking_id, t.guest_id, t.erased_at::text, b.arrival_date::text, b.departure_date::text, b.status as booking_status, ${STAY_STATES} as stay_states,
-            t.triage, t.answer_needed, last.id as last_id, last.body_enc as preview_enc, last.author_type as preview_by,
+            t.triage, t.answer_needed, t.by_hand, (select ${isoAt(sql`a.due_at`)} from auto_answer a where a.thread_id = t.id and a.state = 'waiting' limit 1) as auto_answer_at,
+            last.id as last_id, last.body_enc as preview_enc, last.author_type as preview_by,
             (select min(m.scheduled_for)::text from message m where m.thread_id = t.id and m.delivery_state = 'scheduled') as scheduled_reply_at,
             (select jsonb_agg(jsonb_build_object('userId', d.user_id, 'name', du.name, 'at', d.updated_at) order by d.updated_at desc)
                from message_draft d join "user" du on du.id = d.user_id where d.thread_id = t.id) as drafts
@@ -654,6 +683,8 @@ export class DrizzleMessagingRepository {
         stayStates: r.stay_states,
         triage: r.triage,
         answerNeeded: r.answer_needed,
+        byHand: r.by_hand,
+        autoAnswerAt: r.auto_answer_at,
         previewBy: r.preview_by as ThreadRow["previewBy"],
         scheduledReplyAt: r.scheduled_reply_at,
         drafts: r.drafts ?? [],
@@ -1017,7 +1048,7 @@ export class DrizzleMessagingRepository {
   async inboxSettings(propertyId: string): Promise<InboxSettings> {
     const [r] = await rawRows<{
       house: Record<string, unknown> | null;
-      auto: { on?: unknown; minutes?: unknown } | null;
+      auto: StoredAutoAnswer;
     }>(
       this.tx,
       sql`select settings -> 'house_answers' as house, settings -> 'auto_answer' as auto from property where id = ${propertyId}`,
@@ -1032,7 +1063,7 @@ export class DrizzleMessagingRepository {
       title: string;
       kill: boolean | null;
       house: Record<string, unknown> | null;
-      auto: { on?: unknown; minutes?: unknown } | null;
+      auto: StoredAutoAnswer;
       guide: boolean;
     }>(
       this.tx,
@@ -1051,16 +1082,17 @@ export class DrizzleMessagingRepository {
   }
 
   /** One property's answers and automatic answers, given to every other property of the organization. */
-  async copyAnswerSettings(fromPropertyId: string): Promise<number> {
+  async copyAnswerSettings(fromPropertyId: string, nowIso: string): Promise<number> {
     const rows = await rawRows<{ id: string }>(
       this.tx,
       sql`update property p set settings = coalesce(p.settings, '{}'::jsonb) || jsonb_build_object(
               'house_answers', coalesce(f.settings -> 'house_answers', '{}'::jsonb),
-              'auto_answer', coalesce(f.settings -> 'auto_answer', '{"on": false}'::jsonb)), updated_at = now()
+              'auto_answer', coalesce(f.settings -> 'auto_answer', '{"on": false}'::jsonb) || ${sinceSql(sql`p`, sql`(f.settings -> 'auto_answer' ->> 'on')::boolean`, nowIso)}), updated_at = now()
           from property f
           where f.id = ${fromPropertyId} and f.org_id = ${this.orgId} and p.org_id = f.org_id and p.id <> f.id and p.archived_at is null
           returning p.id`,
     );
+    await this.lookAgain(sql`property_id <> ${fromPropertyId}`, nowIso);
     return rows.length;
   }
 
@@ -1080,33 +1112,33 @@ export class DrizzleMessagingRepository {
       where id = ${propertyId}`);
   }
 
-  async setAutoAnswer(propertyId: string, v: { on: boolean; minutes: number }): Promise<void> {
+  /**
+   * How a place answers by itself (§9.2b). What guests wrote before it was switched on stays with
+   * people, and what waits there at this moment is looked at again.
+   */
+  async setAutoAnswer(
+    propertyId: string,
+    v: Omit<AutoAnswer, "since">,
+    nowIso: string,
+  ): Promise<void> {
+    const { on, hours } = v;
+    const auto = {
+      on,
+      minutes: autoAnswerMinutes(v.minutes),
+      hours: hoursOf(hours),
+      keep: v.keep.filter(isTopic),
+    };
     await this.tx.execute(sql`
-      update property set settings = coalesce(settings, '{}'::jsonb)
-        || jsonb_build_object('auto_answer', jsonb_build_object('on', ${v.on}::boolean, 'minutes', ${autoAnswerMinutes(v.minutes)}::int)), updated_at = now()
-      where id = ${propertyId}`);
+      update property p set settings = coalesce(p.settings, '{}'::jsonb)
+        || jsonb_build_object('auto_answer', ${JSON.stringify(auto)}::jsonb || ${sinceSql(sql`p`, sql`${on}::boolean`, nowIso)}), updated_at = now()
+      where p.id = ${propertyId}`);
+    await this.lookAgain(sql`property_id = ${propertyId}`, nowIso);
   }
 
-  /**
-   * Conversations an automatic answer may look at now: the property allows it, the guest has waited
-   * the agreed minutes and not half a day, nobody is writing, nothing is scheduled, and it has not
-   * already answered twice today. Whether the question is one it may answer comes after.
-   */
-  async threadsForAutoAnswer(nowIso: string): Promise<Array<{ id: string; propertyId: string }>> {
-    return rawRows<{ id: string; propertyId: string }>(
-      this.tx,
-      sql`select t.id, t.property_id as "propertyId" from message_thread t join property p on p.id = t.property_id
-        where t.org_id = ${this.orgId} and p.archived_at is null and t.state = 'open' and t.answer_needed
-          and (p.settings -> 'auto_answer' ->> 'on')::boolean is true
-          and coalesce((p.settings ->> 'automation_kill_switch')::boolean, false) = false
-          and (t.last_outbound_at is null or t.last_outbound_at < t.last_inbound_at)
-          and t.last_inbound_at <= ${nowIso}::timestamptz - make_interval(mins => least(120, greatest(1, coalesce((p.settings -> 'auto_answer' ->> 'minutes')::int, ${AUTO_ANSWER_MINUTES}))))
-          and t.last_inbound_at > ${nowIso}::timestamptz - interval '12 hours'
-          and not exists (select 1 from message_draft d where d.thread_id = t.id and d.updated_at > ${nowIso}::timestamptz - interval '15 minutes')
-          and not exists (select 1 from message m where m.thread_id = t.id and m.delivery_state in ('scheduled', 'held'))
-          and (select count(*) from message m where m.thread_id = t.id and (m.assist ->> 'automatic')::boolean is true
-                and m.sent_at > ${nowIso}::timestamptz - interval '24 hours') < 2
-        order by t.last_inbound_at limit 100`,
+  /** Answers that wait there are looked at again within a minute, by the new rules. */
+  private async lookAgain(where: SQL, nowIso: string): Promise<void> {
+    await this.tx.execute(
+      sql`update auto_answer set due_at = ${nowIso} where org_id = ${this.orgId} and state = 'waiting' and ${where}`,
     );
   }
 

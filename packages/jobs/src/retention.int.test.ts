@@ -35,7 +35,7 @@ const ago = (days: number) =>
 const purge = () => forgetWhatIsOver({ db: b.db, clock: b.clock, crypto: b.crypto, log: b.log });
 const NOTHING = {
   ...{ cards: 0, notices: 0, calendars: 0, prices: 0, photos: 0, reasons: 0 },
-  ...{ webhooks: 0, events: 0, followed: 0, decisions: 0 },
+  ...{ webhooks: 0, events: 0, followed: 0, decisions: 0, answers: 0 },
   ...{ exports: 0, holds: 0, cardholders: 0, sealed: 0, tidied: 0, guests: 0 },
 };
 
@@ -215,6 +215,7 @@ describe("what is over its time (spec 13 §13.4)", () => {
     const seen = { old: Id.next(), fresh: Id.next() };
     const hook = { old: Id.next(), fresh: Id.next() };
     const decided = { old: Id.next(), fresh: Id.next() };
+    const answered = { old: Id.next(), fresh: Id.next() };
     await outside(async (tx) => {
       // what the listing itself left behind, all of it from today
       await tx
@@ -249,9 +250,33 @@ describe("what is over its time (spec 13 §13.4)", () => {
         { ...notNow, id: decided.old, decidedAt: ago(401) },
         { ...notNow, id: decided.fresh, decidedAt: ago(399) },
       ]);
+      // what a guest asked, and what became of it: the conversation itself stays
+      const threadId = Id.next();
+      await tx.insert(schema.messageThread).values({
+        ...{
+          ...mine,
+          id: threadId,
+          provider: "booking_com",
+          providerThreadId: "t",
+          kind: "booking",
+        },
+      });
+      for (const [id, createdAt] of [
+        [answered.old, ago(401)],
+        [answered.fresh, ago(399)],
+      ] as const) {
+        await tx.insert(schema.message).values({
+          ...{ id, orgId: b.orgId, threadId, kind: "guest_message", direction: "inbound" },
+          ...{ authorType: "guest", sentAt: createdAt, deliveryState: "received" },
+          bodyEnc: await b.crypto.seal("Is there parking?"),
+        });
+        await tx.insert(schema.autoAnswer).values({
+          ...{ ...mine, id, threadId, messageId: id, state: "closed", createdAt },
+        });
+      }
     });
 
-    const gone = { events: 1, webhooks: 1, followed: 1, decisions: 1 };
+    const gone = { events: 1, webhooks: 1, followed: 1, decisions: 1, answers: 1 };
     expect(await purge()).toEqual({ ...NOTHING, ...gone });
     const left = async (table: string, column: string, ids: string[]) => {
       const rows = await outside((tx) =>
@@ -270,6 +295,8 @@ describe("what is over its time (spec 13 §13.4)", () => {
     expect(await left("opportunity_decision", "id", Object.values(decided))).toEqual([
       decided.fresh,
     ]);
+    expect(await left("auto_answer", "id", Object.values(answered))).toEqual([answered.fresh]);
+    expect(await left("message", "id", Object.values(answered))).toHaveLength(2);
 
     // once the plugin has been told, that event goes as well
     await outside((tx) =>

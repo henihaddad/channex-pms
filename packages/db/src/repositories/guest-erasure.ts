@@ -306,6 +306,7 @@ export async function forgetConversations(
   const those = sql`thread_id = any(${uuids(threads)})`;
   await tx.execute(sql`delete from attachment where ${those}`);
   await tx.execute(sql`delete from message_draft where ${those}`);
+  await tx.execute(sql`delete from auto_answer where ${those}`);
   await tx.execute(sql`delete from message where ${those} and ${NEVER_SAID}`);
   const notes = await count(
     tx,

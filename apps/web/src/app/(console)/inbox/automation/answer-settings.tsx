@@ -2,7 +2,7 @@
 
 import { useOptimistic } from "react";
 import { useTranslations } from "next-intl";
-import { HOUSE_ASKS, type HouseAsk } from "@pms/core";
+import { HOUSE_ASKS, type AutoAnswer, type HouseAsk } from "@pms/core";
 import type { PropertyAnswerSettings } from "@pms/db";
 import { Button, Card, Chip, Segmented, Select, Switch } from "@/components/ui";
 import type { Change } from "@/components/use-change";
@@ -44,10 +44,11 @@ export function AnswerSettings({
       meanwhile: () => put(next),
       back: () => send(row),
     });
-  const setAuto = (row: PropertyAnswerSettings, autoAnswer: { on: boolean; minutes: number }) =>
-    save(row, { ...row, autoAnswer }, (to) =>
-      autoAnswerAction({ propertyId: row.id, ...to.autoAnswer }),
-    );
+  const setAuto = (row: PropertyAnswerSettings, autoAnswer: AutoAnswer) =>
+    save(row, { ...row, autoAnswer }, (to) => {
+      const { on, minutes, hours, keep } = to.autoAnswer;
+      return autoAnswerAction({ propertyId: row.id, on, minutes, hours, keep: [...keep] });
+    });
   const setHouse = (row: PropertyAnswerSettings, ask: HouseAsk, answer: "yes" | "no" | null) => {
     const houseAnswers = { ...row.houseAnswers };
     if (answer) houseAnswers[ask] = answer;

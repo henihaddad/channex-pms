@@ -8,9 +8,11 @@ import {
   hasLeft,
   HOUSE_ASKS,
   interpolate,
+  isTopic,
   parseInquiry,
   type InboxView,
   type MessageTemplate,
+  type Topic,
 } from "@pms/core";
 import {
   DrizzleChannelRepository,
@@ -423,11 +425,8 @@ export const answerNeededAction = withPermission<[FormData], void>(
   },
 );
 
-const hour = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-  .nullable()
-  .optional();
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const hour = time.nullable().optional();
 const hoursSchema = z.object({
   propertyId: z.uuid(),
   bookingId: z.uuid(),
@@ -478,8 +477,10 @@ const autoSchema = z.object({
   propertyId: z.uuid(),
   on: z.boolean(),
   minutes: z.number().int().min(1).max(120),
+  hours: z.object({ from: time, to: time }).nullable(),
+  keep: z.array(z.custom<Topic>(isTopic)),
 });
-/** Whether a property answers by itself what its guide already says, and after how long. */
+/** Whether a property answers by itself what its guide already says, when, and what not (§9.2b). */
 export const autoAnswerAction = withPermission<[z.infer<typeof autoSchema>], void>(
   "automation:manage",
   {
@@ -488,7 +489,8 @@ export const autoAnswerAction = withPermission<[z.infer<typeof autoSchema>], voi
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
   },
   async (ctx, i) => {
-    await (await messaging(ctx)).setAutoAnswer(i.propertyId, i);
+    const now = (await container()).clock.now().toString();
+    await (await messaging(ctx)).setAutoAnswer(i.propertyId, i, now);
     revalidatePath("/inbox/automation");
   },
 );
@@ -502,7 +504,8 @@ export const copyAnswersAction = withPermission<[{ fromPropertyId: string }], nu
     subject: (i) => ({ kind: "property", id: i.fromPropertyId }),
   },
   async (ctx, i) => {
-    const n = await (await messaging(ctx)).copyAnswerSettings(i.fromPropertyId);
+    const now = (await container()).clock.now().toString();
+    const n = await (await messaging(ctx)).copyAnswerSettings(i.fromPropertyId, now);
     revalidatePath("/inbox/automation");
     return n;
   },

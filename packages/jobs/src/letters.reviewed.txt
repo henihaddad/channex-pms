@@ -306,9 +306,9 @@ The flat is dirty
 The neighbours are very loud
     left   problem (problem)
 This is not what we expected
-    left   upset · unsure (not, expected)
+    left   upset
 We are disappointed
-    left   upset · unsure (disappointed)
+    left   upset
 Thanks!
     closed
 Perfect, thank you so much!
@@ -877,7 +877,7 @@ Parfait, à demain !
 L'appartement est sale
     left   problem (problem)
 Nous sommes très déçus
-    left   upset · unsure (déçus)
+    left   upset
 J'ai oublié ma veste
     left   yours (lost_item)
 Ça sent le gaz

@@ -9,6 +9,8 @@ export {
   isHouseAsk,
   TURNAROUND_MINUTES,
 } from "./answers.js";
+export type * from "./turn.js";
+export { askedFor, ANSWER_OUTCOMES, verdictOn } from "./turn.js";
 export type * from "./alone.js";
 export {
   ANSWER_WITHIN_MS,

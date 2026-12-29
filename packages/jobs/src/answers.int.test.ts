@@ -1,181 +1,26 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
-import {
-  createProperty,
-  FakeClock,
-  Id,
-  FakeAssistant,
-  ingestProperty,
-  writeDraft,
-  type Crypto,
-  type GuideSection,
-} from "@pms/core";
-import { FakeProvider } from "@pms/connectivity";
-import { createTestDb } from "@pms/db/testing";
-import {
-  asSystem,
-  BookingRepositoryPerCall,
-  DrizzleGuideRepository,
-  DrizzleMessagingRepository,
-  DrizzlePropertyRepository,
-  rawRows,
-  schema,
-  sql,
-  withoutTenant,
-  withTenant,
-  type DbHandle,
-} from "@pms/db";
-import { createLogger } from "@pms/runtime";
-import { answersFor, orgsWithInboxWork, refreshInboxReading, runInbox } from "./answers.js";
+import { FakeAssistant, writeDraft } from "@pms/core";
+import { sql } from "@pms/db";
+import { refreshInboxReading } from "./answers.js";
 import { draftMaterial } from "./assistant.js";
-import { recomputeAvailability } from "./availability.js";
-import { deliverOutbound, syncThreads } from "./messaging.js";
+import { runInbox } from "./auto-answers.js";
+import { deliverOutbound } from "./messaging.js";
+import { inboxBench } from "./testing/inbox.js";
 
 /**
  * Spec 09 §9.2a: answers come from the calendar, the booking, the guide and what the house said
  * once; the ones without a decision may go out alone, inside their limits; replies can wait for a
  * time and are held back when the guest writes first.
  */
-let handle: DbHandle;
-const ORG = Id.next();
-const STAFF = Id.next();
-const log = createLogger({ level: "silent", service: "test" });
-const clock = new FakeClock("2026-10-01T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  fingerprint: (x: string) => `f:${x}`,
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
-const fake = new FakeProvider({ seed: 11, rules: [] });
-fake.nowSource = () => clock.now().toString();
-let propertyId: string;
-let roomTypeId: string;
-let ratePlanId: string;
-const parking: GuideSection = {
-  kind: "parking",
-  body: "Garage under the house, space 4.",
-  fields: {},
-  sensitive: false,
-};
-const wifi: GuideSection = {
-  kind: "wifi",
-  body: "",
-  fields: { name: "Alfama", password: "saudade" },
-  sensitive: true,
-};
-const deps = () => ({ db: handle.db, provider: fake, clock, crypto, log });
-const now = () => clock.now().toString();
-const repo = <T>(fn: (r: DrizzleMessagingRepository) => Promise<T>) =>
-  asSystem(handle.db, ORG, (tx) => fn(new DrizzleMessagingRepository(tx, ORG, crypto)));
+const bench = inboxBench({ slug: "o-ans", seed: 11, at: "2026-10-01T09:00:00Z" });
+const { clock, crypto, orgId: ORG, inOrg, repo, now, deps, detail, answers, reply } = bench;
+const { sell, guestWrites } = bench;
+const STAFF = bench.staff.id;
+const states = async (threadId: string) =>
+  (await detail(threadId)).messages.map((m) => [m.direction, m.deliveryState]);
 
-/** A stay sold on Booking.com, on the calendar. Returns the provider's booking id. */
-async function sell(from: string, to: string): Promise<string> {
-  const days: Record<string, number> = {};
-  for (let d = Date.parse(from); d < Date.parse(to); d += 86_400_000)
-    days[new Date(d).toISOString().slice(0, 10)] = 10000;
-  fake.emitBooking({
-    propertyId,
-    roomTypeId,
-    ratePlanId,
-    arrivalDate: from,
-    departureDate: to,
-    days,
-  });
-  const r = new BookingRepositoryPerCall(handle.db, ORG, crypto);
-  await ingestProperty({ provider: fake, repo: r, clock, orgId: ORG, log }, propertyId, {
-    dedupeKey: `t:${from}:${to}`,
-    requestId: "t",
-  });
-  await asSystem(handle.db, ORG, (tx) =>
-    recomputeAvailability(tx, ORG, roomTypeId, from, to, clock.now().epochMilliseconds, "test"),
-  );
-  return fake.ledger.emitted.at(-1)!.bookingId;
-}
-
-async function guestWrites(
-  bookingId: string,
-  body: string,
-  name = "Ana Guest",
-  files: Array<{ filename: string; contentType: string; bytes: Uint8Array }> = [],
-): Promise<string> {
-  fake.emitGuestMessage({
-    propertyId,
-    bookingId,
-    body,
-    guestName: name,
-    guestLanguage: "en",
-    files,
-  });
-  await syncThreads(deps(), { orgId: ORG, propertyId });
-  const [t] = await asSystem(handle.db, ORG, (tx) =>
-    rawRows<{ id: string }>(
-      tx,
-      sql`select t.id from message_thread t join booking b on b.id = t.booking_id where b.channex_booking_id = ${bookingId}`,
-    ),
-  );
-  return t!.id;
-}
-const answers = (threadId: string) =>
-  asSystem(handle.db, ORG, async (tx) => {
-    const detail = await new DrizzleMessagingRepository(tx, ORG, crypto).detail(threadId, now());
-    return answersFor({ tx, orgId: ORG, crypto, clock }, detail!);
-  });
-const states = (threadId: string) =>
-  repo((r) => r.detail(threadId, now())).then((d) =>
-    d!.messages.map((m) => [m.direction, m.deliveryState]),
-  );
-const reply = (threadId: string, body: string) =>
-  repo((r) =>
-    r.queueGuestMessage(threadId, { authorType: "staff", authorId: STAFF, body, sentAt: now() }),
-  );
-
-beforeAll(async () => {
-  handle = await createTestDb();
-  await withoutTenant(handle.db, async (tx) => {
-    await tx
-      .insert(schema.organization)
-      .values({ id: ORG, name: "O", slug: "o-ans", country: "PT", defaultCurrency: "EUR" });
-    await tx.insert(schema.user).values({
-      id: STAFF,
-      email: "staff@example.com",
-      name: "Sam Staff",
-      passwordHash: "x",
-      locale: "en",
-    });
-  });
-  const created = await withTenant(
-    handle.db,
-    { orgId: ORG, actor: { type: "system", id: "t" } },
-    (tx) =>
-      createProperty(
-        {
-          repo: new DrizzlePropertyRepository(tx, ORG),
-          clock,
-          orgId: ORG,
-          horizonDays: 90,
-          webhookCredentials: async () => ({ token: "tok-ans", secretSealed: "s:x" }),
-        },
-        { title: "Alfama Loft", kind: "single_unit", currency: "EUR", timezone: "Europe/Lisbon" },
-      ),
-  );
-  if (!created.ok) throw created.error;
-  propertyId = created.value.property.id;
-  roomTypeId = created.value.roomTypes[0]!.id;
-  ratePlanId = created.value.ratePlans[0]!.id;
-  await asSystem(handle.db, ORG, async (tx) => {
-    await tx.update(schema.property).set({ state: "live", channexPropertyId: propertyId });
-    await tx.execute(sql`update room_type set max_occupancy = 4 where id = ${roomTypeId}`);
-    await new DrizzleGuideRepository(tx, ORG).save(
-      propertyId,
-      "en",
-      { published: true, sections: [parking, wifi] },
-      null,
-    );
-  });
-});
-afterAll(() => handle.close());
+beforeAll(bench.open);
+afterAll(bench.close);
 
 describe("answers from the calendar and the booking (§9.2a)", () => {
   it("offers the early arrival and the extra night when the calendar has room for them", async () => {
@@ -217,9 +62,9 @@ describe("answers from the calendar and the booking (§9.2a)", () => {
     expect(a.draft).toContain("you can check in from 13:30");
     expect(a.draft).toContain("the night of 15 October is not available");
     // the hour agreed with the one who leaves moves what we can offer the next
-    await asSystem(handle.db, ORG, (tx) =>
+    await inOrg((tx) =>
       tx.execute(
-        sql`update booking set agreed_checkout = '09:00' where property_id = ${propertyId} and departure_date = '2026-10-12'`,
+        sql`update booking set agreed_checkout = '09:00' where property_id = ${bench.house.id} and departure_date = '2026-10-12'`,
       ),
     );
     expect((await answers(t!.id)).cards[0]!.options[0]).toMatchObject({
@@ -230,130 +75,6 @@ describe("answers from the calendar and the booking (§9.2a)", () => {
     const after = await answers(t!.id);
     expect(after.cards).toEqual([]);
     expect(after.draft).toBe("");
-  });
-});
-
-describe("automatic answers (§9.2a)", () => {
-  let booking: string;
-  let thread: string;
-  const run = () => runInbox(deps(), ORG);
-
-  it("stays silent until the property switches it on, and then waits its minutes", async () => {
-    booking = await sell("2026-11-02", "2026-11-05");
-    thread = await guestWrites(booking, "Hello, is there parking at the apartment?");
-    clock.advance({ minutes: 30 });
-    expect(await run()).toEqual({ released: 0, answered: 0 });
-    expect(await orgsWithInboxWork(handle.db, now())).toEqual([]);
-    await repo((r) => r.setAutoAnswer(propertyId, { on: true, minutes: 40 }));
-    expect(await orgsWithInboxWork(handle.db, now())).toEqual([ORG]);
-    expect(await run()).toEqual({ released: 0, answered: 0 });
-    // somebody is typing: a colleague comes before the machine
-    clock.advance({ minutes: 11 });
-    await repo((r) => r.saveDraft(thread, STAFF, "Yes, there"));
-    await asSystem(handle.db, ORG, (tx) =>
-      tx.execute(sql`update message_draft set updated_at = ${now()}`),
-    );
-    expect((await run()).answered).toBe(0);
-    await repo((r) => r.saveDraft(thread, STAFF, ""));
-    await repo((r) => r.setKillSwitch(propertyId, true));
-    expect((await run()).answered).toBe(0);
-    await repo((r) => r.setKillSwitch(propertyId, false));
-    expect((await run()).answered).toBe(1);
-    const d = await repo((r) => r.detail(thread, now()));
-    const sent = d!.messages.at(-1)!;
-    expect(sent).toMatchObject({
-      authorType: "automation",
-      deliveryState: "sent",
-      assist: { by: "guide", asks: ["parking"], automatic: true },
-    });
-    expect(sent.body).toContain("Garage under the house, space 4.");
-    expect(sent.body).toContain("sent automatically");
-    // the guest has an answer: the clock stopped and the thread left the queue
-    expect(d!.sla.needsReply).toBe(false);
-    expect((await run()).answered).toBe(0);
-  });
-
-  it("does not repeat itself: the same question again goes to a person", async () => {
-    clock.advance({ minutes: 60 });
-    await guestWrites(booking, "Where is the parking exactly? I can't find the garage");
-    clock.advance({ minutes: 45 });
-    expect((await run()).answered).toBe(0);
-    const d = await repo((r) => r.detail(thread, now()));
-    expect(d!.sla.needsReply).toBe(true);
-    await reply(thread, "I will call you.");
-  });
-
-  it("puts the hour the guest named on the booking, and not that of their plane (BK-12)", async () => {
-    const stay = await sell("2026-11-12", "2026-11-14");
-    const expected = async () =>
-      (await repo(async (r) => r.detail(await guest, now())))!.booking!.arrivalHour;
-    const guest = guestWrites(stay, "Hi! Our flight lands at 17:40.");
-    await guest;
-    clock.advance({ minutes: 45 });
-    expect((await run()).answered).toBe(1);
-    expect(await expected()).toBeNull();
-    clock.advance({ minutes: 60 });
-    await guestWrites(stay, "We will be at the door around 19:15.");
-    clock.advance({ minutes: 45 });
-    // asked again after an automatic answer: a person takes it, and the answer notes the hour
-    expect((await run()).answered).toBe(0);
-    const [card] = (await answers(await guest)).cards;
-    expect(card!.options[0]).toMatchObject({ key: "reply", expect: "19:15" });
-    await reply(await guest, "See you then!");
-    const other = await sell("2026-11-16", "2026-11-18");
-    const thread2 = await guestWrites(other, "Good morning, we will arrive around 18:30.");
-    clock.advance({ minutes: 45 });
-    expect((await run()).answered).toBe(1);
-    expect((await repo((r) => r.detail(thread2, now())))!.booking!.arrivalHour).toBe("18:30");
-  });
-
-  it("leaves a question to people when a photo came with it (MSG-30)", async () => {
-    const stay = await sell("2026-11-20", "2026-11-22");
-    const asked = "Hello, is there parking at the apartment?";
-    const van = { filename: "van.jpg", contentType: "image/jpeg", bytes: new Uint8Array(20) };
-    const t = await guestWrites(stay, asked, "Ana Guest", [van]);
-    clock.advance({ minutes: 45 });
-    expect((await run()).answered).toBe(0);
-    await reply(t, "It will not fit into the garage.");
-    // the same words without a photo are what the guide is for
-    const other = await sell("2026-11-23", "2026-11-25");
-    await guestWrites(other, asked);
-    clock.advance({ minutes: 45 });
-    expect((await run()).answered).toBe(1);
-  });
-
-  it("leaves decisions, problems and upset guests to people", async () => {
-    clock.advance({ minutes: 60 });
-    for (const body of [
-      "Is there parking? And could we check in at noon?",
-      "There is no hot water and where can we park?",
-      "This is unacceptable, nobody answers. Is there parking?",
-      "Do you accept pets?",
-    ]) {
-      const t = await guestWrites(booking, body);
-      clock.advance({ minutes: 45 });
-      expect((await run()).answered, body).toBe(0);
-      await reply(t, "ok");
-      clock.advance({ minutes: 5 });
-    }
-    // answered once by the house, it is a fact from then on
-    await repo((r) => r.setHouseAnswer(propertyId, "pets", "no"));
-    expect((await repo((r) => r.inboxSettings(propertyId))).houseAnswers).toEqual({ pets: "no" });
-    await guestWrites(booking, "Do you accept pets?");
-    clock.advance({ minutes: 45 });
-    expect((await run()).answered).toBe(1);
-    expect(fake.ledger.messagesSent.at(-1)!.body).toContain("we cannot take pets");
-    await repo((r) => r.setHouseAnswer(propertyId, "pets", null));
-    expect((await repo((r) => r.inboxSettings(propertyId))).houseAnswers).toEqual({});
-  });
-
-  it("says that the Wi-Fi password comes later, and not what it is (GUIDE-2)", async () => {
-    await guestWrites(await sell("2026-11-27", "2026-11-29"), "What is the wifi password?");
-    clock.advance({ minutes: 45 });
-    expect((await run()).answered).toBe(1);
-    const { body } = fake.ledger.messagesSent.at(-1)!;
-    expect(body).toContain("You get the name and the password shortly before you arrive.");
-    expect(body).not.toContain("saudade");
   });
 });
 
@@ -417,7 +138,7 @@ describe("replies that wait for their time (§9.3)", () => {
   });
 
   it("reads waiting conversations again when the word lists change", async () => {
-    await asSystem(handle.db, ORG, (tx) =>
+    await inOrg((tx) =>
       tx.execute(sql`update message_thread set triage = null where provider <> 'direct'`),
     );
     expect(await refreshInboxReading(deps(), 1)).toBe(1);
@@ -440,10 +161,7 @@ describe("the language of a conversation (§9.2a)", () => {
 
     // whoever reads the inbox in English sees what the French sentences say
     await guestWrites(b, "Et pourrions-nous arriver à 13h ?");
-    const read = await asSystem(handle.db, ORG, async (tx) => {
-      const detail = await new DrizzleMessagingRepository(tx, ORG, crypto).detail(t, now());
-      return answersFor({ tx, orgId: ORG, crypto, clock }, detail!, "en");
-    });
+    const read = await answers(t, "en");
     const options = read.cards.flatMap((c) => c.options).filter((o) => o.phrase);
     expect(options.length).toBeGreaterThan(0);
     for (const o of options) {
@@ -457,10 +175,9 @@ describe("the language of a conversation (§9.2a)", () => {
 
 describe("what a model is given to write from (§9.3a)", () => {
   const material = (threadId: string, decided: string[] = []) =>
-    asSystem(handle.db, ORG, async (tx) => {
-      const detail = await new DrizzleMessagingRepository(tx, ORG, crypto).detail(threadId, now());
-      return draftMaterial({ tx, orgId: ORG, crypto, clock }, detail!, decided);
-    });
+    inOrg(async (tx) =>
+      draftMaterial({ tx, orgId: ORG, crypto, clock }, await detail(threadId), decided),
+    );
 
   it("is the question, the stay, the open guide and what was decided, in the guest's own language", async () => {
     const b = await sell("2026-12-10", "2026-12-12");

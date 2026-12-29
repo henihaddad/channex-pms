@@ -133,6 +133,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
     "price_suggestion",
   ]),
   ...because("how this product does its work, of no use elsewhere", [
+    "auto_answer",
     "automation_run",
     "booking_acknowledgement",
     "booking_hold",

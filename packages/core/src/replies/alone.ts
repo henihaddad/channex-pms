@@ -157,7 +157,8 @@ export function whyNotAlone(
     });
   }
   if (cards.length > MOST_AT_ONCE) add("many");
-  if (cards.length === 0 || unsure) add("unsure");
+  // whoever is upset says so in words of their own, and a person reads them anyway
+  if (t.mood !== "upset" && (cards.length === 0 || unsure)) add("unsure");
   if (unwritten) add("language");
   if (foreign) add("other_language");
   if (found.size === 0 && t.urgency !== "normal") add("problem");
@@ -235,6 +236,8 @@ export interface AutoAnswer {
   hours: Hours | null;
   /** The questions people answer here. */
   keep: readonly Topic[];
+  /** When it was switched on: what guests wrote before that is for people. Null: not known. */
+  since: string | null;
 }
 
 /** An answer to what was asked half a day ago is an answer to nobody. */

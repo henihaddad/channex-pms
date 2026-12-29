@@ -160,6 +160,12 @@ async function everythingOf(who: Customer) {
     await tx.insert(s.messageDraft).values({
       ...{ threadId: thread, userId: MARTA, orgId: book.org, bodyEnc: await seal("No bagpipe") },
     });
+    // why no answer went out by itself, with the words nobody was sure of
+    await tx.insert(s.autoAnswer).values({
+      ...{ ...ids(), propertyId: book.property, threadId: thread, messageId: messages[0]!.id },
+      ...{ state: "left", reasons: [{ why: "unsure" }], asks: [{ kind: "pets" }] },
+      unsureEnc: await seal(JSON.stringify([{ quote: "…", words: ["vuvuzela"] }])),
+    });
     await tx.insert(s.attachment).values({
       ...{ ...ids(), threadId: thread, messageId: messages[0]!.id, contentType: "image/png" },
       ...{ filename: "vuvuzela.png", storageRef: "provider:1", providerRef: "1" },
@@ -295,6 +301,7 @@ describe("forgetting a guest (GST-6)", () => {
     // the test is worth something only when they stand everywhere first
     expect(await tellsOf(WORDS)).toEqual([
       "attachment.filename",
+      "auto_answer.unsure_enc",
       "booking.address_enc",
       "booking.wishes_enc",
       "booking_hold.guest_enc",

@@ -154,6 +154,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   clean_photo: "org",
   // what somebody did about an opportunity, or does not want to hear about (spec 11 §11.8)
   opportunity_decision: "org",
+  // what became of each time a guest waited (spec 09 §9.2b)
+  auto_answer: "org",
 };
 
 export const ORG_TABLES = Object.entries(TENANCY)

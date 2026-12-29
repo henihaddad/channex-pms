@@ -81,6 +81,13 @@ const KINDS = {
       (limit) => sql`delete from opportunity_decision where id in (
         select id from opportunity_decision where decided_at < ${ago(d, 400)} limit ${limit})`,
     ),
+  /** What became of a guest's question: the page looks back thirty days. */
+  answers: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`delete from auto_answer where id in (
+        select id from auto_answer where created_at < ${ago(d, 400)} limit ${limit})`,
+    ),
   exports: (d: RetentionDeps) =>
     inParts(
       d,

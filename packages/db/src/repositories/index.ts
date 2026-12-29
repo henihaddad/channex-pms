@@ -466,6 +466,7 @@ export {
   type TodayNumbers,
   type WaitingElsewhere,
 } from "./today.js";
+export { DrizzleAutoAnswerRepository, type OpenTurn } from "./auto-answers.js";
 export {
   DrizzleBookingRulesRepository,
   placesWithRules,

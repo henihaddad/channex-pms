@@ -84,7 +84,7 @@ describe("whether an answer may leave without a person (spec 09 §9.2b)", () => 
         open("invoice", "needs_details"),
       ],
       { mood: "upset", urgency: "today", files: true },
-      { unsure: true, foreign: true },
+      { foreign: true },
     );
     expect(whys(all)).toEqual([
       "problem",
@@ -93,7 +93,6 @@ describe("whether an answer may leave without a person (spec 09 §9.2b)", () => 
       "decision",
       "yours",
       "not_written",
-      "unsure",
       "many",
       "other_language",
     ]);
@@ -102,6 +101,11 @@ describe("whether an answer may leave without a person (spec 09 §9.2b)", () => 
 
   it("leaves to a person what nobody understood, and what sounds urgent for no reason we know", () => {
     expect(whys(whyNotAlone([], quiet))).toEqual(["unsure"]);
+    expect(whys(whyNotAlone([said("wifi")], quiet, { unsure: true }))).toEqual(["unsure"]);
+    // whoever is upset says so in words of their own: that is reason enough
+    expect(
+      whys(whyNotAlone([said("wifi")], { ...quiet, mood: "upset" }, { unsure: true })),
+    ).toEqual(["upset"]);
     expect(whys(whyNotAlone([said("wifi")], quiet, { unwritten: true }))).toEqual(["language"]);
     expect(whys(whyNotAlone([said("wifi")], { ...quiet, urgency: "today" }))).toEqual(["problem"]);
     // a card nobody has chosen an answer for is not settled, whatever it says of itself
