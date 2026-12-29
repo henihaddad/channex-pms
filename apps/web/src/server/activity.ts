@@ -199,6 +199,7 @@ export const FIND: Record<string, (ids: SQL) => SQL> = {
 /** The same thing by another name: in older entries, or to have words of its own. */
 const SAME: Record<string, string> = {
   thread: "message_thread",
+  automatic_answer: "message_thread",
   airbnb_listing: "property",
   guest_copy: "guest",
   guest_news: "guest",

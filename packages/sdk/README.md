@@ -44,6 +44,15 @@ await pms.ari.undo(undoId, gap.propertyId); // back to how it was
 const { guestsOwe } = await pms.moneyDue(); // who should have paid by now, and whose turn it is
 const [late] = guestsOwe.filter((g) => g.whoseTurn === "host" && g.canAsk);
 if (late) await pms.reservations.askToPay(late.reservationId, late.propertyId); // one letter
+const { writtenNowhere } = await pms.answers.get(); // what guests ask and nobody has written down
+await pms.properties.writeInGuide(propertyId, {
+  section: "amenities",
+  text: "The iron is in the hall cupboard.",
+  confirm: true,
+});
+const { lastMonth } = await pms.answers.set({ propertyId, on: true }); // only plays last month
+if (lastMonth && lastMonth.withoutAPerson > 0)
+  await pms.answers.set({ propertyId, on: true, confirm: true });
 ```
 
 The same operations are an MCP server at `/api/mcp` for Claude. The OpenAPI document is served at `/api/v1/openapi.json`. Money is integer minor units; dates are

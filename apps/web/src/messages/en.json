@@ -663,6 +663,7 @@
       "member_any": "Team opened",
       "message_close_thread": "Conversation closed or reopened",
       "message_send": "Message to a guest",
+      "message_send__automatic_answer": "Automatic answer held back, let go or marked as wrong",
       "message_any": "Conversation opened",
       "note_any": "Note added to a reservation",
       "note_create__booking_note": "Note on a reservation removed",

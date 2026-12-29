@@ -272,6 +272,37 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("asks what goes out without a person, tries it first, and writes what is missing", async () => {
+    const calls: Array<[string | undefined, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method,
+        input instanceof Request ? input.url : input.toString(),
+        JSON.parse((init?.body as string | undefined) ?? "null"),
+      ]);
+      return new Response("{}", { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    const rules = { propertyId: "p", on: true, onlyBetween: { from: "22:00", to: "08:00" } };
+    await c.answers.get({ questions: 5 });
+    await c.answers.try("p", "Is there an iron?");
+    await c.answers.try("p", "Is there an iron?", "coming");
+    await c.answers.set(rules);
+    await c.answers.set({ ...rules, confirm: true });
+    await c.conversations.automaticAnswer("t1", "p", "stop");
+    await c.properties.writeInGuide("p", { section: "amenities", text: "The iron is there." });
+    const at = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      ["GET", `${at}/answers?questions=5`, null],
+      ["GET", `${at}/answers/try?propertyId=p&text=Is+there+an+iron%3F`, null],
+      ["GET", `${at}/answers/try?propertyId=p&text=Is+there+an+iron%3F&asker=coming`, null],
+      ["PUT", `${at}/answers`, rules],
+      ["PUT", `${at}/answers`, { ...rules, confirm: true }],
+      ["POST", `${at}/conversations/t1/automatic-answer`, { propertyId: "p", what: "stop" }],
+      ["PUT", `${at}/properties/p/guide`, { section: "amenities", text: "The iron is there." }],
+    ]);
+  });
+
   it("reads the reports there are, and one of them", async () => {
     const urls: string[] = [];
     const c = createClient({

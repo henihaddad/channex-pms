@@ -42,9 +42,11 @@ import {
   openQuestions,
   readingOf,
 } from "./conversation-ops";
+import { ANSWER_OPS } from "./answer-ops";
 import { CALENDAR_OPS } from "./calendar-ops";
 import { FEE_OPS } from "./fee-ops";
 import { GUEST_OPS, guestFor } from "./guest-ops";
+import { GUIDE_OPS } from "./guide-ops";
 import { MONEY_OPS, paymentsOf } from "./money-ops";
 import { MOVE_OPS } from "./move-ops";
 import { OPPORTUNITY_OPS } from "./opportunity-ops";
@@ -648,7 +650,7 @@ export const listConversations = op({
   name: "list_conversations",
   title: "List guest conversations",
   description:
-    "List guest conversations from every channel (Airbnb, Booking.com, direct email). filter=needs_reply (default) gives the ones waiting for the host, most urgent first; all gives every open one. Each has the last message preview, what the guest asks for (asks), how urgent it is and the reservation it belongs to. needsAnswer false: the guest only said thank you.",
+    "List guest conversations from every channel (Airbnb, Booking.com, direct email). filter=needs_reply (default) gives the ones waiting for the host, most urgent first; all gives every open one. Each has the last message preview, what the guest asks for (asks), how urgent it is and the reservation it belongs to. needsAnswer false: the guest only said thank you. automaticAnswerAt: an answer goes out by itself then, unless somebody answers first.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -707,7 +709,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes) with the photos and documents that came with it, the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, and suggestedReply, the whole reply already written from those facts. Prefer those facts over guesses; where hostDecides is true, ask the host. Door codes stay covered (fact door_code, shown as •••1): the guest reads theirs on their own page and in the host's automatic message, never from you. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes) with the photos and documents that came with it, the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, suggestedReply, the whole reply already written from those facts, and automatic: whether an answer goes out by itself and when, or why it is left to a person (null: the property does not answer by itself, or that is not decided yet). Prefer those facts over guesses; where hostDecides is true, ask the host. Door codes stay covered (fact door_code, shown as •••1): the guest reads theirs on their own page and in the host's automatic message, never from you. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -734,6 +736,7 @@ export const readConversation = op({
         from: m.kind === "note" ? "note" : m.direction === "inbound" ? "guest" : m.authorType,
         author: m.authorName,
         text: m.body,
+        ...(m.assist?.automatic ? { answeredByItself: true } : {}),
         ...(m.attachments.length > 0 ? { files: m.attachments.map(fileOf) } : {}),
         ...(m.deliveryState ? { delivery: m.deliveryState } : {}),
         ...(m.scheduledFor && !hasLeft(m) ? { sendAt: m.scheduledFor } : {}),
@@ -1042,6 +1045,8 @@ export const OPS: readonly Op[] = [
   sendMessage,
   ...CONVERSATION_OPS,
   addNote,
+  ...ANSWER_OPS,
+  ...GUIDE_OPS,
   listReviews,
   replyToReview,
   ...REPORT_OPS,

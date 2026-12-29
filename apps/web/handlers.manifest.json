@@ -3223,6 +3223,27 @@
     "publicReason": "mcp"
   },
   {
+    "file": "src/app/api/v1/answers/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:read"
+  },
+  {
+    "file": "src/app/api/v1/answers/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "automation:manage"
+  },
+  {
+    "file": "src/app/api/v1/answers/try/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "template:read"
+  },
+  {
     "file": "src/app/api/v1/ari/availability/route.ts",
     "export": "PUT",
     "kind": "route",
@@ -3627,6 +3648,13 @@
     "permission": "room_type:update"
   },
   {
+    "file": "src/app/api/v1/conversations/[id]/automatic-answer/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:send"
+  },
+  {
     "file": "src/app/api/v1/conversations/[id]/messages/route.ts",
     "export": "POST",
     "kind": "route",
@@ -3885,6 +3913,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/properties/[id]/guide/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "property:publish_content"
   },
   {
     "file": "src/app/api/v1/properties/[id]/regular-cleaner/route.ts",

@@ -663,6 +663,7 @@
       "member_any": "الاطلاع على الفريق",
       "message_close_thread": "إغلاق محادثة أو إعادة فتحها",
       "message_send": "رسالة إلى ضيف",
+      "message_send__automatic_answer": "إيقاف رد تلقائي أو السماح به أو تسجيله كخطأ",
       "message_any": "الاطلاع على محادثة",
       "note_any": "إضافة ملاحظة إلى حجز",
       "note_create__booking_note": "إزالة ملاحظة من حجز",

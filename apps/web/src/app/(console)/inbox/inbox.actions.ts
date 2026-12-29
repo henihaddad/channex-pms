@@ -429,11 +429,17 @@ export const answerNeededAction = withPermission<[FormData], void>(
 
 const threadIds = { threadId: z.uuid(), propertyId: z.uuid() };
 
+/** No message has gone to a guest, so the activity log says it in other words. */
+const automatic = {
+  ...inThread,
+  subject: (i: InThread) => ({ kind: "automatic_answer", id: i.threadId }),
+};
+
 const hereSchema = z.object({ ...threadIds, what: z.enum(HERE) });
 /** "Don't send it", or let it go after all; or only people answer in this conversation (§9.2b). */
 export const autoAnswerHereAction = withPermission<[z.infer<typeof hereSchema>], boolean>(
   "message:send",
-  { ...inThread, schema: hereSchema },
+  { ...automatic, schema: hereSchema },
   async (ctx, i) => {
     await assertThreadInProperty(ctx, i.threadId, i.propertyId);
     const done = await answerHere(ctx, i.threadId, i.what);
@@ -446,7 +452,7 @@ const wrongSchema = z.object({ ...threadIds, messageId: z.uuid(), wrong: z.boole
 /** An automatic answer was wrong, or it was not: people answer here from then on, or no longer have to. */
 export const wrongAnswerAction = withPermission<[z.infer<typeof wrongSchema>], void>(
   "message:send",
-  { ...inThread, schema: wrongSchema },
+  { ...automatic, schema: wrongSchema },
   async (ctx, i) => {
     await assertThreadInProperty(ctx, i.threadId, i.propertyId);
     const now = (await container()).clock.now().toString();

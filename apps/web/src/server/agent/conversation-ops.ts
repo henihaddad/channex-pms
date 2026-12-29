@@ -8,6 +8,7 @@ import { HttpProblem } from "../errors";
 import { agreeHours } from "../hours";
 import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
 import { reportProblem } from "../replies";
+import { automaticHere } from "./answer-ops";
 import { byProperty, hour, id, op } from "./op";
 
 /**
@@ -23,6 +24,7 @@ export const readingOf = (t: ThreadRow) => ({
   urgency: t.triage?.urgency ?? "normal",
   mood: t.triage?.mood ?? "neutral",
   replyScheduledAt: t.scheduledReplyAt,
+  automaticAnswerAt: t.autoAnswerAt,
 });
 
 /** The open questions with the fact, the possible answers, and the whole reply as it would go out. */
@@ -55,6 +57,7 @@ export async function openQuestions(ctx: ActorCtx, detail: ThreadDetail) {
       })),
     })),
     suggestedReply: a.draft === "" ? null : { language: a.language, text: a.draft },
+    automatic: await automaticHere(ctx, detail, a),
   };
 }
 

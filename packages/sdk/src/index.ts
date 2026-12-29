@@ -578,6 +578,8 @@ export interface ConversationReading {
   mood: "pleased" | "neutral" | "upset";
   /** When a reply that is already written goes out. */
   replyScheduledAt: string | null;
+  /** When an answer goes out by itself, unless somebody answers first. */
+  automaticAnswerAt: string | null;
 }
 export interface OpenQuestions {
   /** This guest's hours, "HH:MM": agreed with them, or the house times. */
@@ -601,6 +603,12 @@ export interface OpenQuestions {
     }>;
   }>;
   suggestedReply: { language: string; text: string } | null;
+  /** Null when the property does not answer by itself, or that is not decided yet. */
+  automatic:
+    | { becomes: "goes out by itself"; at: string; waitsWhileSomebodyWrites?: true }
+    | { becomes: "held back"; by: string | null }
+    | { becomes: "left to a person"; because: string[] }
+    | null;
 }
 export interface Conversation extends ConversationReading {
   id: string;
@@ -620,6 +628,8 @@ export interface Conversation extends ConversationReading {
     author: string | null;
     /** Empty when somebody sent nothing but a file. */
     text: string;
+    /** From the guide, without a person. */
+    answeredByItself?: true;
     /** Photos and documents sent along; `url` is a path of this API and takes the same key. */
     files?: Array<{ name: string; type: string; url: string }>;
     delivery?: string;
@@ -627,6 +637,157 @@ export interface Conversation extends ConversationReading {
     sendAt?: string;
   }>;
 }
+
+/** What a guest may ask, as the host sorts it: any of these can be left to people. */
+export type QuestionKind =
+  | "wifi"
+  | "way_in"
+  | "hours"
+  | "address"
+  | "parking"
+  | "place"
+  | "rules"
+  | "leaving"
+  | "nearby"
+  | "booking";
+/** Welcome, included, there, possible: one answer for every guest. */
+export type StandingAnswers = Partial<
+  Record<"pets" | "breakfast" | "children" | "luggage", "yes" | "no">
+>;
+export interface AnswerSettings {
+  propertyId: string;
+  property: string;
+  answersByItself: boolean;
+  afterMinutes: number;
+  /** "HH:MM" on the property's clock; null at any time. */
+  onlyBetween: { from: string; to: string } | null;
+  leftToPeople: QuestionKind[];
+  standingAnswers: StandingAnswers;
+  /** Without a published guide only the standing answers can be given. */
+  guidePublished: boolean;
+  /** The property's own switch for everything that goes out without a person. */
+  automaticSendingStopped?: true;
+}
+interface AnswerCounts {
+  /** Times a guest waited for an answer. */
+  questions: number;
+  ofThoseAtNight: number;
+  teamWasQuicker: number;
+  leftToPeople: number;
+  because: Array<{ why: string; times: number }>;
+}
+/** Questions of the last 30 days, played again with what is written down today. */
+export interface PlayedMonth extends AnswerCounts {
+  withoutAPerson: number;
+  /** The middle one of the times these guests waited for a person. */
+  peopleTookMinutes: number | null;
+  examples: Array<{ guestAsked: string; answer: string; inEnglish?: string }>;
+}
+/** A line nobody has written, and the page where somebody writes it. */
+export interface WrittenNowhere {
+  what: string;
+  /** The `section` that `properties.writeInGuide` takes. */
+  guideSection?: GuideSectionKind;
+  writeItAt: string;
+}
+export interface AutomaticAnswers {
+  days: number;
+  places: AnswerSettings[];
+  /** Null where no property has ever answered by itself. */
+  record:
+    (AnswerCounts & { answeredByItself: number; markedWrong: number; heldBack: number }) | null;
+  /** What the record knows nothing of, played again; null when nobody wrote. */
+  lastMonth: PlayedMonth | null;
+  writtenNowhere: Array<
+    WrittenNowhere & {
+      timesAsked: number;
+      lastAskedAs: string;
+      places: Array<{ propertyId: string; property: string; timesAsked: number }>;
+    }
+  >;
+  questions: Array<{
+    conversationId: string;
+    property: string;
+    guest: string | null;
+    at: string;
+    asked: string;
+    became: string;
+    because?: string[];
+    by?: string;
+    answer?: string;
+    markedWrong?: true;
+  }>;
+}
+export interface AnswerSettingsInput {
+  propertyId: string;
+  on?: boolean;
+  /** 1 to 120: somebody on the team can be quicker. */
+  afterMinutes?: number;
+  onlyBetween?: { from: string; to: string } | null;
+  /** The whole list: a kind left out is allowed. */
+  leaveToPeople?: QuestionKind[];
+  /** Null takes an answer away. */
+  standingAnswers?: { [K in keyof StandingAnswers]?: "yes" | "no" | null };
+  /** Without it nothing is saved: the answer says what these rules would have done last month. */
+  confirm?: boolean;
+}
+export interface AnswerSettingsChange extends AnswerSettings {
+  saved: boolean;
+  before: AnswerSettings;
+  days?: number;
+  lastMonth?: PlayedMonth | null;
+}
+export interface TriedAnswer {
+  propertyId: string;
+  property: string;
+  becomes: "answered by itself" | "left to a person" | "nobody waits for an answer to this";
+  goesOutAt?: string;
+  /** Whether the host has let this property. */
+  answersByItself: boolean;
+  because: string[];
+  answer: { language: string; text: string } | null;
+  inEnglish?: string;
+  writtenNowhere: WrittenNowhere[];
+}
+export type GuideSectionKind =
+  | "arrival"
+  | "parking"
+  | "wifi"
+  | "house_rules"
+  | "amenities"
+  | "heating"
+  | "local_tips"
+  | "departure"
+  | "emergency";
+export interface GuideLineInput {
+  section: GuideSectionKind;
+  text?: string;
+  /** In place of the section's whole text. */
+  instead?: boolean;
+  /** For the section `wifi`. */
+  wifi?: { name?: string; password?: string };
+  /** For the section `emergency`. */
+  emergencyPhone?: string;
+  /** "en", "fr", "es", "pt", "it", "de", "nl" or "ar". */
+  language?: string;
+  /** Without it nothing is saved: the answer shows how the section would read. */
+  confirm?: boolean;
+}
+export interface GuideLine {
+  saved: boolean;
+  propertyId: string;
+  property: string;
+  section: GuideSectionKind;
+  language: string;
+  now: { text: string; fields?: Record<string, string> };
+  then: { text: string; fields?: Record<string, string> };
+  /** Until the host publishes it, no guest reads it and no answer quotes it. */
+  published: boolean;
+  /** Written guides that do not say it yet. */
+  otherLanguages: string[];
+  link: string;
+}
+
 /** One step of a suggested price: the reason and the money it moved. */
 export interface PriceReason {
   reason: string;
@@ -1332,6 +1493,9 @@ export function createClient(opts: ClientOptions) {
       inventory: () => call<InventoryProperty[]>("GET", "/api/v1/properties/inventory"),
       /** Say which listings are the same rooms. Saves nothing unless `dryRun` is false. */
       combine: (input: CombineInput) => call<Combined>("POST", "/api/v1/combined-listings", input),
+      /** A line in the guest guide, which guests read and answers quote. `confirm: true` saves it. */
+      writeInGuide: (id: string, input: GuideLineInput) =>
+        call<GuideLine>("PUT", `/api/v1/properties/${id}/guide`, input),
     },
     today: () => call<Today>("GET", "/api/v1/today"),
     reports: {
@@ -1523,6 +1687,39 @@ export function createClient(opts: ClientOptions) {
         ),
       note: (id: string, propertyId: string, text: string) =>
         call<{ noteId: string }>("POST", `/api/v1/conversations/${id}/notes`, { propertyId, text }),
+      /**
+       * `stop` keeps back the answer that is about to go out by itself and `resume` lets it go;
+       * with `by_hand` people answer in this conversation, until `by_itself`. An `ApiError` with
+       * status 409: it has gone out, or somebody has answered.
+       */
+      automaticAnswer: (
+        id: string,
+        propertyId: string,
+        what: "stop" | "resume" | "by_hand" | "by_itself",
+      ) =>
+        call<{ conversationId: string; done: string }>(
+          "POST",
+          `/api/v1/conversations/${id}/automatic-answer`,
+          { propertyId, what },
+        ),
+    },
+    answers: {
+      /** What each property answers by itself, how that goes, and what guests ask that is written nowhere. */
+      get: (q: { propertyId?: string; questions?: number } = {}) =>
+        call<AutomaticAnswers>(
+          "GET",
+          "/api/v1/answers",
+          undefined,
+          Object.fromEntries(
+            Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+          ),
+        ),
+      /** Says what these rules would have done last month; `confirm: true` saves them. */
+      set: (input: AnswerSettingsInput) =>
+        call<AnswerSettingsChange>("PUT", "/api/v1/answers", input),
+      /** What a guest who writes this now would get. Nothing is sent, nothing is kept. */
+      try: (propertyId: string, text: string, asker?: "asking" | "coming" | "there") =>
+        call<TriedAnswer>("GET", "/api/v1/answers/try", undefined, { propertyId, text, asker }),
     },
     reviews: {
       list: (q: { filter?: "all" | "needs_reply"; propertyId?: string; maxRating?: number } = {}) =>

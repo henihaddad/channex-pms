@@ -5,10 +5,10 @@ import { dayMonth, languageName, listed } from "./format";
 /** The words of automatic answers (spec 09 §9.2b), for every page that speaks of them. */
 
 /** A translator of the `replies` words. */
-type Say = (key: string, values?: Record<string, string | number>) => string;
+export type SayAnswers = (key: string, values?: Record<string, string | number>) => string;
 
 /** What a reason is about: what nobody has written down, the words nobody knew, or the question. */
-function about(t: Say, r: Reason, unsure: readonly Doubt[], locale: string): string {
+function about(t: SayAnswers, r: Reason, unsure: readonly Doubt[], locale: string): string {
   if (r.why === "unsure") {
     const words = [...new Set(unsure.flatMap((d) => d.words))];
     return words.slice(0, 3).join(", ") || (unsure[0]?.quote.slice(0, 80) ?? "");
@@ -22,7 +22,7 @@ function about(t: Say, r: Reason, unsure: readonly Doubt[], locale: string): str
 
 /** Why a person answers, in one sentence: "It is written nowhere: iron." */
 export function whyWords(
-  t: Say,
+  t: SayAnswers,
   reason: Reason,
   locale: string,
   unsure: readonly Doubt[] = [],
@@ -32,7 +32,7 @@ export function whyWords(
 }
 
 /** What nobody has written down, in a few words: "garage: the price". */
-export function gapWords(t: Say, gap: Gap, locale: string): string {
+export function gapWords(t: SayAnswers, gap: Gap, locale: string): string {
   switch (gap.at) {
     case "guide": {
       const { section, thing, want } = gap;
@@ -74,7 +74,7 @@ export interface AutoLine {
   press: "stop" | "resume" | "by_itself" | null;
 }
 export function autoLine(
-  t: Say,
+  t: SayAnswers,
   now: AutoAnswerHere,
   at: {
     /** The reply box holds exactly what goes out. */

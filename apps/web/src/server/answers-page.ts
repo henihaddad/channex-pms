@@ -10,6 +10,7 @@ import {
   tryAnswer,
   type AskerKind,
   type LookBack,
+  type Rehearsed,
   type TriedAnswer,
 } from "@pms/jobs";
 import { INVENTED, writingLanguage } from "./automatic";
@@ -42,17 +43,18 @@ export interface AnswersPage {
 
 const LINES = 60;
 
-async function proof(ctx: ActorCtx): Promise<DrizzleAnswersProofRepository> {
+export async function answersProof(ctx: ActorCtx): Promise<DrizzleAnswersProofRepository> {
   return new DrizzleAnswersProofRepository(ctx.tx, ctx.orgId, (await container()).crypto);
 }
 
-/** What the record says of the last 30 days; null where nobody has let any place answer. */
+/** What the record says of the last 30 days; null where nobody has let any of these places answer. */
 export async function answerFigures(
   ctx: ActorCtx,
   places: readonly PropertyAnswerSettings[],
+  propertyId?: string,
 ): Promise<AnswerFigures | null> {
   const since = (await container()).clock.now().subtract({ hours: 24 * LOOK_BACK_DAYS });
-  const figures = await (await proof(ctx)).figures(since.toString());
+  const figures = await (await answersProof(ctx)).figures(since.toString(), propertyId);
   return figures.waited > 0 || places.some((p) => p.autoAnswer.on) ? figures : null;
 }
 
@@ -63,7 +65,7 @@ export async function answersPage(ctx: ActorCtx): Promise<AnswersPage> {
   return {
     places,
     figures: await answerFigures(ctx, places),
-    log: read ? await (await proof(ctx)).log({ limit: LINES }) : [],
+    log: read ? await (await answersProof(ctx)).log({ limit: LINES }) : [],
     may: {
       manage: may("automation:manage") && may("template:manage"),
       read,
@@ -73,25 +75,34 @@ export async function answersPage(ctx: ActorCtx): Promise<AnswersPage> {
 }
 
 /** Who looks at an answer that nobody has got: in their language, and the door covered. */
-async function looking(ctx: ActorCtx) {
+async function looking(ctx: ActorCtx, reader: string) {
   const { crypto, clock } = await container();
   const may = await rightsOf(ctx);
   return [
     { tx: ctx.tx, orgId: ctx.orgId, crypto, clock },
-    { reader: ctx.locale, covered: !may("access_credential:read") },
+    { reader, covered: !may("access_credential:read") },
   ] as const;
 }
 
-/** The last 30 days, played again with what is written down today. */
-export async function lastMonth(ctx: ActorCtx): Promise<LookBack> {
-  return lookBack(...(await looking(ctx)));
+/** The last 30 days, played again with what is written down today, or as if it were otherwise. */
+export async function lastMonth(
+  ctx: ActorCtx,
+  { reader = ctx.locale, ...only }: Partial<Rehearsed> & { reader?: string } = {},
+): Promise<LookBack> {
+  return lookBack(...(await looking(ctx, reader)), only);
+}
+
+interface Asked {
+  propertyId: string;
+  text: string;
+  asker: AskerKind;
 }
 
 /** A question somebody makes up, answered as a guest's would be. Nothing is sent or kept. */
 export async function tryQuestion(
   ctx: ActorCtx,
-  i: { propertyId: string; text: string; asker: AskerKind },
+  { reader = ctx.locale, ...i }: Asked & { reader?: string },
 ): Promise<TriedAnswer | null> {
-  const [deps, look] = await looking(ctx);
+  const [deps, look] = await looking(ctx, reader);
   return tryAnswer(deps, { ...i, name: INVENTED, language: await writingLanguage() }, look);
 }

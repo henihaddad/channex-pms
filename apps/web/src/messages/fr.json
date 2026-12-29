@@ -663,6 +663,7 @@
       "member_any": "Équipe consultée",
       "message_close_thread": "Conversation fermée ou rouverte",
       "message_send": "Message à un client",
+      "message_send__automatic_answer": "Réponse automatique retenue, relâchée ou signalée comme fausse",
       "message_any": "Conversation consultée",
       "note_any": "Remarque ajoutée à une réservation",
       "note_create__booking_note": "Remarque retirée d’une réservation",
