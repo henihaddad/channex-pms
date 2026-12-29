@@ -140,6 +140,9 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   notification_watch: "org",
   push_device: "global",
   push_key: "global",
+  // calendars shared with sites that have no connection (spec 06 §6.7a)
+  calendar_link: "org",
+  calendar_link_entry: "org",
 };
 
 export const ORG_TABLES = Object.entries(TENANCY)

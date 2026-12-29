@@ -49,11 +49,13 @@ export const unitBlock = pgTable(
     dateFrom: date("date_from", { mode: "string" }).notNull(),
     /** Exclusive. */
     dateTo: date("date_to", { mode: "string" }).notNull(),
-    reason: text("reason").notNull(), // maintenance|owner_stay|staff|renovation
+    reason: text("reason").notNull(), // maintenance|owner_stay|staff|renovation|calendar_link
     reducesAvailability: boolean("reduces_availability").notNull().default(true),
     note: text("note"),
     ownerId: uuid("owner_id"),
     maintenanceIssueId: uuid("maintenance_issue_id"),
+    /** Closed by another site's calendar (spec 06 §6.7a), not by a person here. */
+    calendarLinkId: uuid("calendar_link_id"),
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),
     /** Also when it ends early, is taken back or comes back: the figures of the place follow it. */
