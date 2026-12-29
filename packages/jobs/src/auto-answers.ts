@@ -122,7 +122,7 @@ export async function runInbox(
 }
 
 /** One conversation: what becomes of it is written down, and an answer that is due goes out. */
-async function lookAt(ctx: Ctx, threadId: string, nowIso: string): Promise<boolean> {
+export async function lookAt(ctx: Ctx, threadId: string, nowIso: string): Promise<boolean> {
   const { tx, orgId, crypto } = ctx;
   const record = new DrizzleAutoAnswerRepository(tx, orgId, crypto);
   await record.hold(threadId);

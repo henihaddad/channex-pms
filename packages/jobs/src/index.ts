@@ -163,7 +163,13 @@ export {
   type TrialGuest,
 } from "./journey-view.js";
 export { answersFor, refreshInboxReading, waitingMessages, type ThreadAnswers } from "./answers.js";
-export { autoAnswerNow, orgsWithInboxWork, runInbox, type AutoAnswerNow } from "./auto-answers.js";
+export {
+  autoAnswerNow,
+  lookAt as lookAtConversation,
+  orgsWithInboxWork,
+  runInbox,
+  type AutoAnswerNow,
+} from "./auto-answers.js";
 export {
   ASKERS,
   LOOK_BACK_DAYS,
@@ -381,7 +387,7 @@ export {
   type Quiet,
 } from "./asking.js";
 export { amountToAskFor, askForAmount, whomNotToAsk, type NotAsked } from "./ask-to-pay.js";
-export { asksWhenDue, askWhenDue, type WhenDue } from "./agreement.js";
+export { agreeWithPlan, asksWhenDue, askWhenDue, type WhenDue } from "./agreement.js";
 export {
   guestsOwing,
   outlook,
@@ -395,6 +401,7 @@ export {
   askConfirmation,
   confirmationMail,
   guestPageLink,
+  moneyLetterFor,
   sendConfirmation,
   type GuestMail,
   type GuestMailDeps,

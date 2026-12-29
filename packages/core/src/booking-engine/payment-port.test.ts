@@ -74,4 +74,14 @@ describe("the provider of the tests loses answers the way a real one does", () =
     expect(await p.release(other.intentId)).toEqual({ released: true });
     expect((await p.read(other.intentId)).status).toBe("failed");
   });
+
+  it("knows what the sample company holds, after a restart as well, and nothing else it never saw", async () => {
+    const p = new FakePaymentProvider();
+    expect(await p.release("sample:one")).toEqual({ released: true });
+    expect(await p.release("sample:one")).toEqual({ released: true });
+    expect(await p.capture("sample:two", 1_200)).toMatchObject({ status: "succeeded" });
+    expect(p.captures).toEqual([{ intentId: "sample:two", amountMinor: 1_200 }]);
+    expect((await p.release("sample:two")).released).toBe(false);
+    expect((await p.release("pi_other")).released).toBe(false);
+  });
 });

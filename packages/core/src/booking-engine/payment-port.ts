@@ -134,7 +134,9 @@ export type SavedCardCharge = Pick<
  * "3ds" needs an action first, one containing "lost" goes through while its answer gets lost on
  * the way, everything else succeeds. A card kept from a token containing "later" is good once and
  * declined when charged again; what was paid with one containing "empty" is refused the first time it
- * is to go back. Idempotent per key, and it remembers what it did.
+ * is to go back. Idempotent per key, and it remembers what it did. What the sample company was paid
+ * before anybody asked this one stands on references that begin with `sample:`: each is a hold that
+ * is still good.
  */
 export class FakePaymentProvider implements PaymentProvider {
   readonly kind = "fake";
@@ -173,6 +175,17 @@ export class FakePaymentProvider implements PaymentProvider {
 
   createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
     return this.answer(() => this.make(req), req.paymentMethodToken.includes("lost"));
+  }
+  private intent(intentId: string): (PaymentIntent & { req: PaymentIntentRequest }) | undefined {
+    if (intentId.startsWith("sample:") && !this.intents.has(intentId))
+      this.intents.set(intentId, {
+        ...{ intentId, status: "requires_capture" },
+        req: {
+          ...{ amountMinor: 0, currency: "EUR", capture: "manual", description: "sample" },
+          ...{ paymentMethodToken: "sample", idempotencyKey: intentId, metadata: {} },
+        },
+      });
+    return this.intents.get(intentId);
   }
   private make(req: PaymentIntentRequest): PaymentIntent {
     const existing = [...this.intents.values()].find(
@@ -241,7 +254,7 @@ export class FakePaymentProvider implements PaymentProvider {
   }
   capture(intentId: string, amountMinor?: number): Promise<PaymentIntent> {
     return this.answer(() => {
-      const i = this.intents.get(intentId);
+      const i = this.intent(intentId);
       if (!i) return unknownIntent(intentId);
       if (i.status === "requires_capture") {
         i.status = "succeeded";
@@ -253,7 +266,7 @@ export class FakePaymentProvider implements PaymentProvider {
   release(intentId: string): Promise<{ released: boolean; reason?: string }> {
     return this.answer(() => {
       if (this.released.includes(intentId)) return { released: true };
-      const i = this.intents.get(intentId);
+      const i = this.intent(intentId);
       if (i?.status !== "requires_capture" && i?.status !== "requires_action")
         return { released: false, reason: i?.status ?? "unknown intent" };
       i.status = "failed";
