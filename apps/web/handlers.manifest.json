@@ -854,6 +854,14 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "autoAnswerHereAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "copyAnswersAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1031,6 +1039,14 @@
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "waitingReplyAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "wrongAnswerAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "message:send",

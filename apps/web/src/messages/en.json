@@ -7329,6 +7329,55 @@
       "write": "Write it"
     },
     "automatic": "Automatic answer from your guide: {about}",
+    "auto": {
+      "title": "Automatic answers here",
+      "hereHint": "Questions your guide answers get their answer without you.",
+      "here": "Goes out by itself {later, select, yes {on {day} at {time}} other {at {time}}}, as it stands here.",
+      "hereSoon": "Goes out by itself any moment, as it stands here.",
+      "other": "An answer from your guide goes out by itself {later, select, yes {on {day} at {time}} other {at {time}}}.",
+      "otherSoon": "An answer from your guide goes out by itself any moment.",
+      "paused": "The automatic answer waits while somebody is writing.",
+      "stopped": "{named, select, yes {{name} held the automatic answer back.} other {The automatic answer was held back.}}",
+      "left": "Left to you.",
+      "late": "It has already gone out, or somebody has answered.",
+      "marked": "Marked as wrong.",
+      "press": {
+        "stop": "Don’t send it",
+        "resume": "Let it go out",
+        "by_itself": "Allow automatic answers here",
+        "wrong": "That was wrong",
+        "right": "It was right after all"
+      },
+      "said": {
+        "stop": "It does not go out by itself. The guest waits for you.",
+        "resume": "It goes out by itself again.",
+        "by_hand": "From now on, people answer in this conversation.",
+        "by_itself": "From the next message on, automatic answers go out here again.",
+        "wrong": "Noted. From now on, people answer in this conversation.",
+        "right": "Taken back. Automatic answers go out here again."
+      }
+    },
+    "why": {
+      "problem": "Something is wrong, or somebody stands outside.",
+      "upset": "The guest is not happy.",
+      "file": "They sent a photo or a file.",
+      "stay_off": "The booking is cancelled, or nobody came.",
+      "stay_over": "Their stay is over.",
+      "no_code": "Their door code is not set yet.",
+      "decision": "{named, select, yes {This needs your yes or no: {what}.} other {This needs your yes or no.}}",
+      "yours": "{named, select, yes {Only you can say: {what}.} other {Only you can say.}}",
+      "not_written": "{named, select, yes {It is written nowhere: {what}.} other {It is written nowhere.}}",
+      "not_yet": "It is too early to tell them.",
+      "unsure": "{named, select, yes {Not sure what this means: “{what}”.} other {Not sure what they mean.}}",
+      "many": "They ask many things at once.",
+      "language": "There are no ready sentences in their language.",
+      "other_language": "Your guide is not written in their language.",
+      "by_hand": "People answer in this conversation.",
+      "not_chosen": "{named, select, yes {You answer this yourself: {what}.} other {You answer this kind of question yourself.}}",
+      "again": "They asked this before, and the automatic answer did not help.",
+      "enough": "They have had many automatic answers today.",
+      "hours": "Nothing goes out by itself at this hour."
+    },
     "needed": {
       "no": "No answer needed",
       "yes": "It needs an answer",
@@ -7338,6 +7387,7 @@
     "list": {
       "more": "+{n}",
       "leaves": "Leaves {when}",
+      "auto": "Automatic answer: {when}",
       "draftBy": "{name} has a draft",
       "yourDraft": "Your draft"
     },
@@ -7407,7 +7457,7 @@
     "settings": {
       "title": "Answers to guests’ questions",
       "lead": "Every question gets a written answer from the calendar, the booking and your guide. You check it and send it, unless you let a property answer by itself.",
-      "limits": "By itself, a property answers only what its guide or the answers above fully cover, at most twice a day per guest, and never while a colleague is writing. Problems, prices, changes, refunds and unhappy guests always wait for you.",
+      "limits": "By itself, a property answers only what its guide or the answers above fully cover, at most six times a day per guest, and never while a colleague is writing. Problems, prices, changes, refunds and unhappy guests always wait for you.",
       "noneGiven": "No standing answers yet",
       "given": "{ask}: {answer, select, yes {yes} other {no}}",
       "youSend": "You send",

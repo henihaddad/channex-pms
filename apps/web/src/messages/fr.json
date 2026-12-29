@@ -7329,6 +7329,55 @@
       "write": "L’écrire"
     },
     "automatic": "Réponse automatique, d’après votre guide : {about}",
+    "auto": {
+      "title": "Réponses automatiques ici",
+      "hereHint": "Les questions auxquelles votre guide répond reçoivent leur réponse sans vous.",
+      "here": "Cette réponse part d’elle-même {later, select, yes {le {day} à {time}} other {à {time}}}, telle quelle.",
+      "hereSoon": "Cette réponse part d’elle-même d’un instant à l’autre, telle quelle.",
+      "other": "Une réponse tirée de votre guide part d’elle-même {later, select, yes {le {day} à {time}} other {à {time}}}.",
+      "otherSoon": "Une réponse tirée de votre guide part d’elle-même d’un instant à l’autre.",
+      "paused": "La réponse automatique attend tant que quelqu’un écrit.",
+      "stopped": "{named, select, yes {{name} a retenu la réponse automatique.} other {La réponse automatique a été retenue.}}",
+      "left": "À vous de répondre.",
+      "late": "Elle est déjà partie, ou quelqu’un a répondu.",
+      "marked": "Signalée comme fausse.",
+      "press": {
+        "stop": "Ne pas l’envoyer",
+        "resume": "La laisser partir",
+        "by_itself": "Autoriser les réponses automatiques ici",
+        "wrong": "C’était faux",
+        "right": "Elle était juste, finalement"
+      },
+      "said": {
+        "stop": "Elle ne part pas d’elle-même. Le client attend votre réponse.",
+        "resume": "Elle partira de nouveau d’elle-même.",
+        "by_hand": "Désormais, c’est l’équipe qui répond dans cette conversation.",
+        "by_itself": "Dès le prochain message, des réponses automatiques partent de nouveau ici.",
+        "wrong": "C’est noté. Désormais, c’est l’équipe qui répond dans cette conversation.",
+        "right": "C’est retiré. Des réponses automatiques partent de nouveau ici."
+      }
+    },
+    "why": {
+      "problem": "Quelque chose ne va pas, ou quelqu’un attend dehors.",
+      "upset": "Le client est mécontent.",
+      "file": "Une photo ou un fichier accompagne le message.",
+      "stay_off": "La réservation est annulée, ou personne n’est venu.",
+      "stay_over": "Son séjour est terminé.",
+      "no_code": "Son code de porte n’est pas encore prêt.",
+      "decision": "{named, select, yes {Il faut votre oui ou votre non : {what}.} other {Il faut votre oui ou votre non.}}",
+      "yours": "{named, select, yes {C’est à vous de le dire : {what}.} other {C’est à vous de le dire.}}",
+      "not_written": "{named, select, yes {Ce n’est écrit nulle part : {what}.} other {Ce n’est écrit nulle part.}}",
+      "not_yet": "Il est trop tôt pour le lui dire.",
+      "unsure": "{named, select, yes {Le sens n’est pas sûr : « {what} ».} other {Le sens du message n’est pas sûr.}}",
+      "many": "Le message pose beaucoup de questions à la fois.",
+      "language": "Aucune phrase n’est prête dans sa langue.",
+      "other_language": "Votre guide n’est pas écrit dans sa langue.",
+      "by_hand": "Dans cette conversation, c’est l’équipe qui répond.",
+      "not_chosen": "{named, select, yes {Vous y répondez vous-même : {what}.} other {Vous répondez vous-même à ce genre de question.}}",
+      "again": "La question est déjà venue, et la réponse automatique n’a pas suffi.",
+      "enough": "Beaucoup de réponses automatiques sont déjà parties aujourd’hui.",
+      "hours": "Rien ne part tout seul à cette heure-ci."
+    },
     "needed": {
       "no": "Pas de réponse nécessaire",
       "yes": "Il faut répondre",
@@ -7338,6 +7387,7 @@
     "list": {
       "more": "+{n}",
       "leaves": "Part le {when}",
+      "auto": "Réponse automatique : {when}",
       "draftBy": "Brouillon de {name}",
       "yourDraft": "Votre brouillon"
     },
@@ -7407,7 +7457,7 @@
     "settings": {
       "title": "Réponses aux questions des clients",
       "lead": "Chaque question reçoit une réponse rédigée d’après le calendrier, la réservation et votre guide. Vous la relisez et l’envoyez, sauf si vous laissez un logement répondre seul.",
-      "limits": "Seul, un logement ne répond qu’à ce que son guide ou les réponses ci-dessus couvrent entièrement, au plus deux fois par jour et par client, et jamais pendant qu’un collègue écrit. Les problèmes, prix, changements, remboursements et clients mécontents vous attendent toujours.",
+      "limits": "Seul, un logement ne répond qu’à ce que son guide ou les réponses ci-dessus couvrent entièrement, au plus six fois par jour et par client, et jamais pendant qu’un collègue écrit. Les problèmes, prix, changements, remboursements et clients mécontents vous attendent toujours.",
       "noneGiven": "Aucune réponse permanente",
       "given": "{ask} : {answer, select, yes {oui} other {non}}",
       "youSend": "Vous envoyez",

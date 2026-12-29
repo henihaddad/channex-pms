@@ -56,11 +56,14 @@ async function Marks({ r, me }: { r: ThreadRow; me: string }) {
     !mine &&
     !foreign &&
     !r.scheduledReplyAt &&
+    !r.autoAnswerAt &&
     r.tags.length === 0
   )
     return null;
   const color =
     r.triage?.urgency === "now" ? "danger" : r.triage?.urgency === "today" ? "warning" : "default";
+  const at = (iso: string): string =>
+    `${dayMonth(dateThere(iso, r.timezone), locale)}, ${clock(iso, r.timezone, locale)}`;
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1" data-testid="thread-marks">
       {asks.slice(0, ASKS_SHOWN).map((a, i) => (
@@ -77,9 +80,12 @@ async function Marks({ r, me }: { r: ThreadRow; me: string }) {
       ) : null}
       {r.scheduledReplyAt ? (
         <Chip size="sm" color="info">
-          {t("list.leaves", {
-            when: `${dayMonth(dateThere(r.scheduledReplyAt, r.timezone), locale)}, ${clock(r.scheduledReplyAt, r.timezone, locale)}`,
-          })}
+          {t("list.leaves", { when: at(r.scheduledReplyAt) })}
+        </Chip>
+      ) : null}
+      {r.autoAnswerAt ? (
+        <Chip size="sm" color="info">
+          {t("list.auto", { when: clock(r.autoAnswerAt, r.timezone, locale) })}
         </Chip>
       ) : null}
       {other ? (

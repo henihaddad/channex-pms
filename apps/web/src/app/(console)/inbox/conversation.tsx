@@ -27,6 +27,7 @@ import type { ReplyDesk } from "@/server/replies";
 import { AnswerCards } from "./answer-cards";
 import { AssistantMenu } from "./assistant-menu";
 import { AssistantLine, AssistantNote, Meaning } from "./assistant-note";
+import { AutoLine } from "./auto-line";
 import {
   addNoteAction,
   previewTemplateAction,
@@ -110,12 +111,17 @@ export function Conversation(p: Props) {
   const t = useTranslations("replies");
   const locale = useLocale();
   const { answers } = p.desk;
+  const auto = p.desk.auto.now;
+  /** What goes out by itself, where anything does. */
+  const automatic = composed(answers, recommended(answers));
   const [mode, setMode] = useState<"guest" | "note">(p.canSend ? "guest" : "note");
   const [choices, setChoices] = useState(() => recommended(answers));
   const [text, setText] = useState(() => p.desk.mine ?? composed(answers, recommended(answers)));
   const [note, setNote] = useState("");
   // true once the words are the person's own: from then on nothing rewrites them unasked
   const [touched, setTouched] = useState(p.desk.mine !== null);
+  // words of their own since the page was opened: nothing goes out by itself meanwhile
+  const [writing, setWriting] = useState(false);
   const [templateId, setTemplateId] = useState("");
   const [missing, setMissing] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
@@ -147,6 +153,7 @@ export function Conversation(p: Props) {
 
   const keep = useCallback(
     (body: string) => {
+      setWriting(body.trim() !== "");
       if (saver.current) clearTimeout(saver.current);
       saver.current = setTimeout(() => {
         void saveDraftAction({ threadId: p.threadId, propertyId: p.propertyId, body }).catch(
@@ -224,6 +231,7 @@ export function Conversation(p: Props) {
     if (sent.ok) {
       setText("");
       setTouched(false);
+      setWriting(false);
       setTemplateId("");
       setMissing([]);
       setLeaving(null);
@@ -252,8 +260,11 @@ export function Conversation(p: Props) {
     const options = answers.cards[card]?.options ?? [];
     const words = (k: string | null | undefined) => options.find((o) => o.key === k)?.text ?? "";
     if (!touched || text.trim() === "") {
-      setText(composed(answers, next));
+      const body = composed(answers, next);
+      setText(body);
       setTouched(false);
+      // another answer than the one about to go out by itself: that one waits for this person
+      if (auto?.state === "goes") keep(body === automatic ? "" : body);
     } else type(swapParagraph(text, words(choices[card]), words(key), answers.closing));
   };
   const applicable = p.templates.filter(
@@ -467,6 +478,16 @@ export function Conversation(p: Props) {
             </>
           ) : null}
         </div>
+        {auto ? (
+          <AutoLine
+            now={auto}
+            here={mode === "guest" && text === automatic}
+            writing={writing || (auto.state === "goes" && auto.writing)}
+            threadId={p.threadId}
+            propertyId={p.propertyId}
+            show={show}
+          />
+        ) : null}
         {mode === "guest" ? (
           <form
             action={sendAction}

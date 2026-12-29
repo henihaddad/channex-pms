@@ -27,6 +27,7 @@ import {
 import { guard } from "@/server/guard";
 import { firstOf, guestNames } from "@/server/guest-name";
 import { providerLabel } from "@/server/inbox";
+import { AutoHere } from "./auto-here";
 import { Conversation } from "./conversation";
 import { GuestPanel, GuestPanelButton } from "./guest-panel";
 import {
@@ -504,6 +505,9 @@ async function ThreadTools({ open }: { open: ThreadView }) {
               </SubmitButton>
             </form>
           )}
+          {open.desk.settings.autoAnswer.on || detail.byHand ? (
+            <AutoHere threadId={detail.id} propertyId={detail.propertyId} byHand={detail.byHand} />
+          ) : null}
           <form action={snoozeThreadAction} className="flex flex-col gap-2">
             {ids}
             <p className="text-xs font-semibold">

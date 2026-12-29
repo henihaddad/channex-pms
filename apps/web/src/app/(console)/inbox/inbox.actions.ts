@@ -26,7 +26,7 @@ import {
 import { firstResponseKpi, renderTemplate, type FirstResponseKpi } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
-import { HttpProblem } from "@/server/errors";
+import { HttpProblem, notFound } from "@/server/errors";
 import { firstOf } from "@/server/guest-name";
 import { guestHere, type GuestHere } from "@/server/guests";
 import {
@@ -36,6 +36,7 @@ import {
   queueDelivery,
   queueThreadClose,
 } from "@/server/inbox";
+import { answerHere, autoAnswers, HERE } from "@/server/auto-answers";
 import { reviewAsk, type ReviewAsk } from "@/server/automatic";
 import { agreeHours } from "@/server/hours";
 import { replyDesk, reportProblem, urgentFirst, type ReplyDesk } from "@/server/replies";
@@ -421,6 +422,36 @@ export const answerNeededAction = withPermission<[FormData], void>(
     const threadId = String(fd.get("threadId"));
     await assertThreadInProperty(ctx, threadId, String(fd.get("propertyId")));
     await (await messaging(ctx)).setAnswerNeeded(threadId, fd.get("needed") === "1");
+    revalidatePath("/inbox");
+  },
+);
+
+const threadIds = { threadId: z.uuid(), propertyId: z.uuid() };
+
+const hereSchema = z.object({ ...threadIds, what: z.enum(HERE) });
+/** "Don't send it", or let it go after all; or only people answer in this conversation (§9.2b). */
+export const autoAnswerHereAction = withPermission<[z.infer<typeof hereSchema>], boolean>(
+  "message:send",
+  { ...inThread, schema: hereSchema },
+  async (ctx, i) => {
+    await assertThreadInProperty(ctx, i.threadId, i.propertyId);
+    const done = await answerHere(ctx, i.threadId, i.what);
+    revalidatePath("/inbox");
+    return done;
+  },
+);
+
+const wrongSchema = z.object({ ...threadIds, messageId: z.uuid(), wrong: z.boolean() });
+/** An automatic answer was wrong, or it was not: people answer here from then on, or no longer have to. */
+export const wrongAnswerAction = withPermission<[z.infer<typeof wrongSchema>], void>(
+  "message:send",
+  { ...inThread, schema: wrongSchema },
+  async (ctx, i) => {
+    await assertThreadInProperty(ctx, i.threadId, i.propertyId);
+    const now = (await container()).clock.now().toString();
+    const answer = { messageId: i.messageId, threadId: i.threadId };
+    const said = await (await autoAnswers(ctx)).setWrong(answer, i.wrong, ctx.userId, now);
+    if (!said) throw notFound();
     revalidatePath("/inbox");
   },
 );

@@ -13,6 +13,7 @@ import { container } from "./container";
 import { messaging } from "./inbox";
 import { stayCard, type StayCard } from "./stay-card";
 import { assistantRepo, mayDo } from "./assistant";
+import { autoAnswerDesk, type AutoAnswerDesk } from "./auto-answers";
 
 /** Text the composer can drop in at the cursor: the guide, section by section. */
 export interface ReplyInsert {
@@ -41,6 +42,8 @@ export interface ThreadIssue {
 /** Everything beside the messages of an open conversation (spec 09 §9.2a, §9.4). */
 export interface ReplyDesk {
   answers: ThreadAnswers;
+  /** Whether the answer goes out by itself, and what did (spec 09 §9.2b). */
+  auto: AutoAnswerDesk;
   /** This person's own unsent text. */
   mine: string | null;
   /** Colleagues with something typed here, the most recent first. */
@@ -61,11 +64,12 @@ export interface ReplyDesk {
 export async function replyDesk(ctx: ActorCtx, detail: ThreadDetail): Promise<ReplyDesk> {
   const c = await container();
   const repo = await messaging(ctx);
+  const look = { covered: !(await mayDo(ctx, "access_credential:read")) };
   const answers = await answersFor(
     { tx: ctx.tx, orgId: ctx.orgId, crypto: c.crypto, clock: c.clock },
     detail,
     ctx.locale,
-    { covered: !(await mayDo(ctx, "access_credential:read")) },
+    look,
   );
   const model = await (await assistantRepo(ctx)).get();
   const issues = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).issuesForThread(
@@ -84,6 +88,7 @@ export async function replyDesk(ctx: ActorCtx, detail: ThreadDetail): Promise<Re
     : [];
   return {
     answers,
+    auto: await autoAnswerDesk(ctx, detail, answers, look),
     mine: await repo.draftOf(detail.id, ctx.userId),
     others: detail.drafts
       .filter((d) => d.userId !== ctx.userId)

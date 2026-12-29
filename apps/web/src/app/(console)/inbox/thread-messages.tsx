@@ -14,6 +14,7 @@ import {
 } from "./inbox.actions";
 import { MessageTranslation } from "./message-translation";
 import type { ThreadWords } from "./words";
+import { WrongAnswer } from "./wrong-answer";
 
 /**
  * The messages as a chat (spec 09 §9.2): who wrote each one, by which rule or from which part of
@@ -113,6 +114,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
         const theirWords =
           m.direction === "inbound" && m.authorType === "guest" ? foreign(m.body) : null;
         const about = (m.assist?.asks ?? []).map((a) => tr(`asks.${a}`)).join(", ");
+        const byItself = open.desk.auto.given.find((g) => g.messageId === m.id);
         const author = note
           ? `${t("note")} · ${m.authorName ?? ""}`
           : m.assist?.automatic
@@ -191,6 +193,14 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
                 ]}
               />
             </span>
+            {byItself ? (
+              <WrongAnswer
+                threadId={detail.id}
+                propertyId={detail.propertyId}
+                messageId={m.id}
+                wrong={byItself.wrong}
+              />
+            ) : null}
             {m.deliveryState === "failed" ? (
               <form action={retryMessageAction} className="mt-1.5 flex items-center gap-2">
                 {ids}
