@@ -1,5 +1,5 @@
-import { accountLanguage, filler, monthName, plainDay, stayDates } from "../mail/fill.js";
-import type { AccountLanguage } from "../mail/types.js";
+import { filler, linkLanguage, monthName, plainDay, stayDates } from "../mail/fill.js";
+import type { LinkLanguage } from "../mail/types.js";
 import { channelTitle } from "../channels/names.js";
 import { writtenLocale } from "../shared/amount-text.js";
 import { Money } from "../shared/money.js";
@@ -50,7 +50,7 @@ export function firstWords(text: string, max = WORDS_MAX): string {
 }
 
 /** "€1,214", and "€1,214.50" where there are cents. */
-function amount(minor: number, currency: string, language: AccountLanguage): string {
+function amount(minor: number, currency: string, language: LinkLanguage): string {
   return new Intl.NumberFormat(writtenLocale(language), {
     style: "currency",
     currency,
@@ -60,7 +60,7 @@ function amount(minor: number, currency: string, language: AccountLanguage): str
 }
 
 /** "Fri 1 Jan", "ven. 1er janv.". */
-const weekday = (iso: string, language: AccountLanguage): string =>
+const weekday = (iso: string, language: LinkLanguage): string =>
   plainDate(
     new Intl.DateTimeFormat(writtenLocale(language), {
       weekday: "short",
@@ -74,7 +74,7 @@ const weekday = (iso: string, language: AccountLanguage): string =>
 const nightsBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
-const pick = (p: Plural, n: number, language: AccountLanguage): string =>
+const pick = (p: Plural, n: number, language: LinkLanguage): string =>
   p[new Intl.PluralRules(language).select(n)] ?? p.other;
 
 /** Five stars from a rating out of ten: the same in every language. */
@@ -90,7 +90,7 @@ export function noticeText(
   locale: string,
   nowMs: number,
 ): NoticeText {
-  const language = accountLanguage(locale);
+  const language = linkLanguage(locale);
   const w = NOTICE_WORDS[language];
   const fill = filler(language);
   const f = n.facts;
@@ -395,7 +395,7 @@ export function noticeText(
 
 /** Several at once on a phone: how many, and of what. */
 export function manyText(topics: readonly NoticeTopic[], locale: string): NoticeText {
-  const language = accountLanguage(locale);
+  const language = linkLanguage(locale);
   const w = NOTICE_WORDS[language];
   const each = new Map<NoticeTopic, number>();
   for (const t of topics) each.set(t, (each.get(t) ?? 0) + 1);
@@ -406,11 +406,11 @@ export function manyText(topics: readonly NoticeTopic[], locale: string): Notice
 }
 
 /** What the "send a test" button shows. */
-export const testText = (locale: string): NoticeText => NOTICE_WORDS[accountLanguage(locale)].test;
+export const testText = (locale: string): NoticeText => NOTICE_WORDS[linkLanguage(locale)].test;
 
 /** "New booking: Alfama Loft, and 3 more". */
 export function moreText(first: string, others: number, locale: string): string {
-  const language = accountLanguage(locale);
+  const language = linkLanguage(locale);
   if (others <= 0) return first;
   // the first one is a sentence of its own already: only the number is set in
   return pick(NOTICE_WORDS[language].more, others, language)

@@ -1,10 +1,11 @@
-import type { AccountLanguage } from "../mail/types.js";
+import type { LinkLanguage } from "../mail/types.js";
 import type { NoticeTopic } from "./types.js";
+import { es, pt } from "./words-es-pt.js";
 
 /** One form per plural of a language; Arabic has six. */
 export type Plural = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 
-/** What notices say, in the languages of the console: on the bell, on a phone and in a mail. */
+/** What notices say to whoever works here, however they come in: on the bell, on a phone and in a mail. */
 export interface NoticeWords {
   /** A guest nobody can name here. */
   someone: string;
@@ -66,7 +67,9 @@ export interface NoticeWords {
   test: { title: string; body: string };
 }
 
-export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
+export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
+  es,
+  pt,
   en: {
     someone: "A guest",
     direct: "direct",

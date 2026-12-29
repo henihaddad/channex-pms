@@ -1,7 +1,7 @@
 import { frenchSpacing, plainDate, plainRange } from "../shared/typography.js";
 import { ISOLATE } from "./html.js";
-import type { AccountLanguage, GuestLanguage } from "./types.js";
-import { ACCOUNT_LANGUAGES, GUEST_LANGUAGES } from "./types.js";
+import type { AccountLanguage, GuestLanguage, LinkLanguage } from "./types.js";
+import { ACCOUNT_LANGUAGES, GUEST_LANGUAGES, LINK_LANGUAGES } from "./types.js";
 
 /** The language a letter is written in, from whatever a booking or an account says ("pt-BR", "de"). */
 export function guestLanguage(locale: string | null | undefined): GuestLanguage {
@@ -12,6 +12,12 @@ export function guestLanguage(locale: string | null | undefined): GuestLanguage 
 export function accountLanguage(locale: string | null | undefined): AccountLanguage {
   const l = guestLanguage(locale);
   return ACCOUNT_LANGUAGES.find((x) => x === l) ?? "en";
+}
+
+/** The language of a notice: whoever reads it signs in, or comes by a link of their own. */
+export function linkLanguage(locale: string | null | undefined): LinkLanguage {
+  const l = guestLanguage(locale);
+  return LINK_LANGUAGES.find((x) => x === l) ?? "en";
 }
 
 /**

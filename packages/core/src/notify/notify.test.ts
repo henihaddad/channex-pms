@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ISOLATE } from "../mail/html.js";
+import { LINK_LANGUAGES } from "../mail/types.js";
 import { channelTitle } from "../channels/names.js";
 import {
   afterQuiet,
@@ -32,7 +33,7 @@ import {
 } from "./index.js";
 import { localTime } from "../shared/zone-time.js";
 
-const LANGUAGES = ["en", "fr", "ar"] as const;
+const LANGUAGES = LINK_LANGUAGES;
 /** The sentences of the kinds: not the words shared by several, nor those a count chooses. */
 const kindsOf = (w: NoticeWords): object =>
   Object.fromEntries(
@@ -389,6 +390,16 @@ describe("what a notice says", () => {
     );
     for (const locale of LANGUAGES) expect(testText(locale).title).not.toBe("");
   });
+
+  it("left nothing in English for whoever reads another language", () => {
+    const lines = (o: unknown): string[] =>
+      typeof o === "string" ? [o] : Object.values(o as object).flatMap(lines);
+    const words = (x: string) => x.replace(/\{\w+\}/g, "").match(/\p{L}+/gu)?.length ?? 0;
+    const english = new Set(lines(NOTICE_WORDS.en).filter((x) => words(x) > 1));
+    for (const locale of LANGUAGES)
+      if (locale !== "en")
+        expect(lines(NOTICE_WORDS[locale]).filter((x) => english.has(x))).toEqual([]);
+  });
 });
 
 describe("where a notice leads", () => {
@@ -457,7 +468,7 @@ describe("where a notice leads", () => {
 describe("when a notice is told", () => {
   const quiet = { on: true, from: "22:00", to: "07:00" };
   const s = DEFAULT_NOTICE_SETTINGS;
-  const person = { devices: true, active: false, zone: "Europe/Lisbon" };
+  const person = { devices: true, mail: true, active: false, zone: "Europe/Lisbon" };
   const at = Date.parse("2027-01-05T09:00:00Z");
 
   it("rings at once, and mails what nobody looked at", () => {
@@ -488,6 +499,12 @@ describe("when a notice is told", () => {
     const off = parseNoticeSettings({ topics: { bookings: { push: false, mail: false } } });
     expect(whenToTell({ kind: "booking_new", urgent: false, atMs: at }, off, person)).toEqual({
       pushAt: null,
+      mailAt: null,
+    });
+    // somebody with a link of their own, and nobody knows an address of theirs
+    const noAddress = { ...person, mail: false };
+    expect(whenToTell({ kind: "clean_given", urgent: false, atMs: at }, s, noAddress)).toEqual({
+      pushAt: at,
       mailAt: null,
     });
   });

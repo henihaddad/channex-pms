@@ -12,6 +12,13 @@ export type GuestLanguage = (typeof GUEST_LANGUAGES)[number];
 export const ACCOUNT_LANGUAGES = ["en", "fr", "ar"] as const;
 export type AccountLanguage = (typeof ACCOUNT_LANGUAGES)[number];
 
+/**
+ * The languages of whoever works with a link of their own (spec 08 §8.7a): their page is small
+ * enough to be whole in two more, and so is what reaches them.
+ */
+export const LINK_LANGUAGES = ["en", "fr", "es", "pt", "ar"] as const;
+export type LinkLanguage = (typeof LINK_LANGUAGES)[number];
+
 /** One arrival or departure: its word, the day and the hour. */
 export interface LetterDay {
   label: string;

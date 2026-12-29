@@ -1,7 +1,7 @@
 import { ACCOUNT_WORDS } from "./account-words.js";
 import { NOTICE_WORDS } from "../notify/words.js";
 import type { Cadence } from "../analytics/reports.js";
-import { accountLanguage, filler, listParam, monthName, plainDay } from "./fill.js";
+import { accountLanguage, filler, linkLanguage, listParam, monthName, plainDay } from "./fill.js";
 import type { Letter, LetterFact, LetterFile, LetterItem, LetterTable } from "./types.js";
 
 /** The letters of the product itself: signing in, invitations, statements, news, reports, billing. */
@@ -217,10 +217,14 @@ export function accountLetter(
         footer: mine,
       });
     case "notices": {
-      const n = NOTICE_WORDS[language].mail;
+      // read by people who come by link too, in the two languages the console has not got
+      const theirs = linkLanguage(locale);
+      const n = NOTICE_WORDS[theirs].mail;
+      const put = (sentence: string): string => filler(theirs)(sentence, values);
       const items = newsItems(p.items);
       const [only] = items.length === 1 ? items : [];
       return letter({
+        language: theirs,
         subject: p.subject ?? n.title,
         ...(p.org ? { about: p.org } : {}),
         title: only?.title ?? n.title,
@@ -229,11 +233,11 @@ export function accountLetter(
         preview: items.map((i) => (only ? i.text : i.title)).join(" · "),
         ...(only ? {} : { items }),
         ...(p.url
-          ? { button: { label: only ? n.open : say(n.see), url: only?.url ?? p.url } }
+          ? { button: { label: only ? n.open : put(n.see), url: only?.url ?? p.url } }
           : {}),
         footer: [
           {
-            text: say(n.why),
+            text: put(n.why),
             ...(p.choose ? { link: { label: n.choose, url: p.choose } } : {}),
           },
         ],

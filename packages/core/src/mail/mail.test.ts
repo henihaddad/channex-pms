@@ -349,6 +349,11 @@ describe("writeMail", () => {
     );
     expect(odd.html).not.toContain("javascript:");
     expect(send("nonsense", "s").text).toContain("New for you");
+    // whoever works with a link of their own is written to in two languages the console has not got
+    const pt = writeMail({ template: "notices", locale: "pt-PT", params: PARAMS.notices! }, house);
+    expect(pt.text).toContain("Novidades para si");
+    expect(pt.text).toContain("Abrir OTAbridge:");
+    expect(pt.html).toContain('<html lang="pt"');
   });
 
   it("changed dates are not told as a new booking", () => {
