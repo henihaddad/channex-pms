@@ -102,7 +102,7 @@ export async function writes(
 
 /** The place answers by itself what its guide says, by the switch a host presses. Returns its row. */
 export async function answersAlone(page: Page, place: string): Promise<Locator> {
-  await page.goto("/inbox/automation");
+  await page.goto("/inbox/automation/answers");
   const row = main(page).getByTestId("answer-property").filter({ hasText: place });
   await hydrated(row);
   await row.locator("summary").click();
@@ -125,13 +125,13 @@ export async function openThread(page: Page, guest: string): Promise<void> {
   await hydrated(main(page).getByTestId("mode-note"));
 }
 
-export async function idOfAlfama(page: Page): Promise<string> {
+/** The id of one of the sample's places, by its name. */
+export async function idOf(page: Page, place: string): Promise<string> {
   await page.goto("/properties");
-  const link = main(page)
-    .getByRole("link", { name: /Alfama Loft/ })
-    .first();
+  const link = main(page).getByRole("link", { name: place }).first();
   return (await link.getAttribute("href"))!.split("/properties/")[1]!.split(/[?#/]/)[0]!;
 }
+export const idOfAlfama = (page: Page): Promise<string> => idOf(page, "Alfama Loft");
 
 export const pathOf = (page: Page): string => new URL(page.url()).pathname;
 

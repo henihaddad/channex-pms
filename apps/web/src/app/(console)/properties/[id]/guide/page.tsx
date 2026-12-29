@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getTranslations } from "next-intl/server";
 import {
+  GUEST_LANGUAGES,
   GUIDE_SECTIONS,
   emptyGuide,
   guideCompleteness,
   guideVariables,
+  pickGuide,
   sectionSensitive,
   sectionWritten,
   type GuideSectionKind,
@@ -28,17 +30,18 @@ import {
 import { elapsed } from "@/lib/format";
 import { publishGuideAction, saveGuideSectionAction } from "./guide.actions";
 
-const LOCALES = ["en", "fr", "ar", "es", "pt"] as const;
-
 /** "saved just now", "saved 12 min ago". */
 function savedAgo(iso: string, t: (k: "savedNow" | "savedAgo", v?: { ago: string }) => string) {
   const ago = elapsed(iso);
   return ago === "0 min" ? t("savedNow") : t("savedAgo", { ago });
 }
 
+/** One of the languages a guide can be written in. */
+const oneOf = (raw?: string) => GUEST_LANGUAGES.find((l) => l === raw);
+
 const loadGuide = withPermission<
-  [{ propertyId: string; locale: string }],
-  { title: string; guide: PropertyGuide; written: string[] } | null
+  [{ propertyId: string; asked?: string | undefined }],
+  { title: string; locale: string; guide: PropertyGuide; written: string[] } | null
 >(
   "property:read",
   {
@@ -46,7 +49,7 @@ const loadGuide = withPermission<
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
     audit: false,
   },
-  async (ctx, { propertyId, locale }) => {
+  async (ctx, { propertyId, asked }) => {
     const [p] = await rawRows<{ title: string }>(
       ctx.tx,
       sql`select title from property where id = ${propertyId} and archived_at is null`,
@@ -54,20 +57,23 @@ const loadGuide = withPermission<
     if (!p) return null;
     const repo = new DrizzleGuideRepository(ctx.tx, ctx.orgId);
     const all = await repo.forProperty(propertyId);
+    const written = all.filter((g) => g.sections.some(sectionWritten));
+    // a link that names no language opens the guide that is written, whichever language it is in
+    const locale =
+      oneOf(asked) ?? pickGuide(written, ctx.locale)?.locale ?? oneOf(ctx.locale) ?? "en";
     return {
       title: p.title,
+      locale,
       guide: all.find((g) => g.locale === locale) ?? emptyGuide(propertyId, locale),
-      written: all.filter((g) => g.sections.some(sectionWritten)).map((g) => g.locale),
+      written: written.map((g) => g.locale),
     };
   },
 );
 
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string, locale: string) =>
-  guard(() => loadGuide({ propertyId, locale })),
+const load = cache((propertyId: string, asked?: string) =>
+  guard(() => loadGuide({ propertyId, asked })),
 );
-const guideLocale = (raw?: string) =>
-  LOCALES.includes((raw ?? "en") as (typeof LOCALES)[number]) ? (raw ?? "en") : "en";
 
 export async function generateMetadata({
   params,
@@ -77,7 +83,7 @@ export async function generateMetadata({
   searchParams: Promise<{ locale?: string }>;
 }) {
   const [{ id }, sp, t] = await Promise.all([params, searchParams, getTranslations("guides")]);
-  const d = await load(id, guideLocale(sp.locale));
+  const d = await load(id, sp.locale);
   return { title: d ? `${t("title")} · ${d.title}` : t("title") };
 }
 
@@ -96,9 +102,9 @@ export default async function GuidePage({
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const locale = guideLocale(sp.locale);
-  const d = await load(id, locale);
+  const d = await load(id, sp.locale);
   if (!d) notFound();
+  const { locale } = d;
   const t = await getTranslations("guides");
   const tp = await getTranslations("properties");
   const g = d.guide;
@@ -126,7 +132,7 @@ export default async function GuidePage({
 
       <nav aria-label={t("locale")} className="flex flex-wrap items-center gap-1.5 text-sm">
         <span className="me-1 text-muted">{t("locale")}</span>
-        {LOCALES.map((l) => (
+        {GUEST_LANGUAGES.map((l) => (
           <Link
             key={l}
             href={`/properties/${id}/guide?locale=${l}&section=${spec.kind}`}

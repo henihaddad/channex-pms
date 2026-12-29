@@ -9,6 +9,10 @@ import { channelLabel, listed } from "@/lib/format";
 import { toWords } from "@/lib/text-fields";
 import type { AutomaticPage, DraftInput, ListedMessage, OfferedMessage } from "@/server/automatic";
 
+/** Where the answers to guests' own questions are set (spec 09 §9.2c). */
+export const ANSWERS = "/inbox/automation/answers";
+export const answersAlone = (p: AutomaticPage["answers"][number]): boolean => p.autoAnswer.on;
+
 /** What a message is about, past its greeting: the first sentence worth reading. */
 export function gist(text: string): string {
   const lines = text.split("\n").flatMap((l) => l.trim() || []);
@@ -37,7 +41,7 @@ export function Journey({
   busy: boolean;
 }) {
   const t = useTranslations("automatic");
-  const answering = page.answers.filter((p) => p.autoAnswer.on).length;
+  const answering = page.answers.filter(answersAlone).length;
   return (
     <Card data-testid="journey">
       <div className="relative -my-1">
@@ -76,12 +80,13 @@ export function Journey({
                         {t("answers.places", { n: answering })}
                       </span>
                     </span>
-                    <a
-                      href="#answers"
+                    <Link
+                      href={ANSWERS}
                       className="inline-flex shrink-0 items-center font-semibold text-accent hover:underline pointer-coarse:min-h-11"
+                      data-testid="open-answers"
                     >
                       {t("answers.open")}
-                    </a>
+                    </Link>
                   </li>
                 ) : null}
                 {here.length === 0 && offer ? (

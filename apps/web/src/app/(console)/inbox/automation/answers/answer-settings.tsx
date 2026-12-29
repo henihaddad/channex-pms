@@ -1,20 +1,46 @@
 "use client";
 
-import { useOptimistic } from "react";
+import { useEffect, useOptimistic, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { HOUSE_ASKS, type AutoAnswer, type HouseAsk } from "@pms/core";
 import type { PropertyAnswerSettings } from "@pms/db";
 import { Button, Card, Chip, Segmented, Select, Switch } from "@/components/ui";
 import type { Change } from "@/components/use-change";
 import Link from "@/components/link";
-import { autoAnswerAction, copyAnswersAction, houseAnswerAction } from "../inbox.actions";
+import { autoAnswerAction, copyAnswersAction, houseAnswerAction } from "../../inbox.actions";
+import { AnswerRules } from "./answer-rules";
+import { useFirst } from "./use-first";
 
 const MINUTES = [1, 5, 10, 15, 30, 60] as const;
 
+/** Which place a link has asked for last: saving something takes the `#` off the address again. */
+function askedLast() {
+  let place: string | null = null;
+  return {
+    subscribe: (told: () => void) => {
+      window.addEventListener("hashchange", told);
+      return () => window.removeEventListener("hashchange", told);
+    },
+    read: () => (place = /^#answers-(.+)$/.exec(window.location.hash)?.[1] ?? place),
+  };
+}
+const nobodyAsked = () => null;
+
+/** The place that a link asks for (`#answers-<id>`): it opens, however long the list is. */
+function usePlaceAsked(): string | null {
+  const [{ subscribe, read }] = useState(askedLast);
+  const asked = useSyncExternalStore(subscribe, read, nobodyAsked);
+  useEffect(() => {
+    if (asked) document.getElementById(`answers-${asked}`)?.scrollIntoView({ block: "center" });
+  }, [asked]);
+  return asked;
+}
+
 /**
- * What a property answers by itself (spec 09 §9.2a): whether the guide's answers may leave without
- * a person, after how long, and the few questions a guide rarely holds, answered once. Each change
- * is saved as it is made, and one property's answers can be given to all the others.
+ * What a property answers by itself (spec 09 §9.2a, §9.2b): whether the guide's answers may leave
+ * without a person, when, after how long and which of them, and the few questions a guide rarely
+ * holds, answered once. Each change is saved as it is made, and one property's answers can be given
+ * to all the others.
  */
 export function AnswerSettings({
   properties,
@@ -30,10 +56,12 @@ export function AnswerSettings({
   const t = useTranslations("replies.settings");
   const tr = useTranslations("replies");
   const tp = useTranslations("perPlace");
+  const asked = usePlaceAsked();
   // shown at once, and back to what it was by itself when it could not be saved
   const [rows, put] = useOptimistic(properties, (all, row: PropertyAnswerSettings) =>
     all.map((r) => (r.id === row.id ? row : r)),
   );
+  const [first, more] = useFirst(rows, asked ? rows.length : 8);
 
   const save = (
     row: PropertyAnswerSettings,
@@ -70,17 +98,18 @@ export function AnswerSettings({
   return (
     <Card id="answers" title={t("title")} description={t("lead")} data-testid="answer-settings">
       <ul className="-mt-1 divide-y divide-default">
-        {rows.map((row) => {
+        {first.map((row) => {
           const given = HOUSE_ASKS.filter((k) => row.houseAnswers[k]);
+          const { on, hours } = row.autoAnswer;
           // with neither a guide nor an answer of its own, it has nothing to say by itself
           const able = row.guide || given.length > 0;
           return (
             <li key={row.id}>
               <details
                 className="group"
-                open={rows.length === 1}
+                open={rows.length === 1 || asked === row.id}
                 data-testid="answer-property"
-                data-on={row.autoAnswer.on ? "1" : "0"}
+                data-on={on ? "1" : "0"}
               >
                 <summary className="flex cursor-pointer list-none items-center gap-3 py-2.5 text-sm pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
                   <span
@@ -94,39 +123,38 @@ export function AnswerSettings({
                       {row.title}
                     </strong>
                     <span className="block truncate text-xs text-muted">
-                      {given.length === 0
-                        ? t("noneGiven")
-                        : given
-                            .map((k) =>
-                              t("given", {
-                                ask: tr(`asks.${k}`),
-                                answer: row.houseAnswers[k] ?? "no",
-                              }),
-                            )
-                            .join(" · ")}
+                      {[
+                        ...(on && hours ? [t("between", { from: hours.from, to: hours.to })] : []),
+                        ...given.map((k) =>
+                          t("given", { ask: tr(`asks.${k}`), answer: row.houseAnswers[k] ?? "no" }),
+                        ),
+                      ].join(" · ") || t("noneGiven")}
                     </span>
                   </span>
-                  <Chip size="sm" color={row.autoAnswer.on && able ? "success" : "default"}>
-                    {!row.autoAnswer.on
+                  <Chip size="sm" color={on && able ? "success" : "default"}>
+                    {!on
                       ? t("youSend")
                       : able
                         ? t("byItself", { n: row.autoAnswer.minutes })
                         : t("needsGuide")}
                   </Chip>
                 </summary>
-                <div className="flex flex-col gap-3 pb-4 ps-5">
+                <div
+                  id={`answers-${row.id}`}
+                  className="flex scroll-mt-24 flex-col gap-3 pb-4 ps-5"
+                >
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
                     <Switch
-                      checked={row.autoAnswer.on}
+                      checked={on}
                       disabled={!may}
-                      onChange={(on) => setAuto(row, { ...row.autoAnswer, on })}
+                      onChange={(to) => setAuto(row, { ...row.autoAnswer, on: to })}
                       description={t("autoHint")}
                       className="min-w-60 flex-1"
                       testId="auto-answer"
                     >
                       {t("auto")}
                     </Switch>
-                    {row.autoAnswer.on ? (
+                    {on ? (
                       <Select
                         aria-label={t("after")}
                         value={String(row.autoAnswer.minutes)}
@@ -156,6 +184,13 @@ export function AnswerSettings({
                       </Link>
                     </p>
                   )}
+                  {on ? (
+                    <AnswerRules
+                      set={row.autoAnswer}
+                      may={may}
+                      onChange={(to) => setAuto(row, to)}
+                    />
+                  ) : null}
                   <ul className="flex flex-col gap-2">
                     {HOUSE_ASKS.map((k) => (
                       <li key={k} className="flex flex-wrap items-center justify-between gap-2">
@@ -194,6 +229,7 @@ export function AnswerSettings({
           );
         })}
       </ul>
+      {more}
       <p className="mt-3 text-xs text-muted">{t("limits")}</p>
     </Card>
   );

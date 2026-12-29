@@ -3,16 +3,15 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Alert, Button, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { Alert, Button, Card, cn, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { GuestLine, GuestMessages, GuestPicker } from "@/components/automatic/guest-view";
 import { useSwitching } from "@/components/automatic/use-switching";
 import { whenWords } from "@/components/automatic/words";
 import { useChange } from "@/components/use-change";
 import type { AutomaticPage, ListedMessage, Whose } from "@/server/automatic";
 import { AddDialog } from "./add-dialog";
-import { AnswerSettings } from "./answer-settings";
 import { addReadyMadeAction, putAwayAction, stopPlaceAction } from "./automation.actions";
-import { Journey } from "./journey";
+import { ANSWERS, answersAlone, Journey } from "./journey";
 import { SentLog } from "./sent-log";
 import { Stops } from "./stops";
 import { Waiting } from "./waiting";
@@ -191,7 +190,17 @@ export function MessagesPage({ page, added }: { page: AutomaticPage; added: stri
         )}
         <div className="flex min-w-0 flex-col gap-5">
           {empty && page.log.length === 0 ? null : <SentLog log={page.log} />}
-          <AnswerSettings properties={page.answers} may={may} busy={busy} change={change} />
+          {empty ? (
+            <Card
+              title={t("answers.title")}
+              description={t("answers.places", { n: answers.filter(answersAlone).length })}
+              actions={
+                <LinkButton href={ANSWERS} size="sm" variant="secondary">
+                  {t("answers.open")}
+                </LinkButton>
+              }
+            />
+          ) : null}
           <Stops places={answers} may={may} onStop={stopHere} />
         </div>
       </div>

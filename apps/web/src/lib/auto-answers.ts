@@ -1,6 +1,6 @@
-import type { Doubt, Reason } from "@pms/core";
+import type { Doubt, Gap, Reason } from "@pms/core";
 import type { AutoAnswerHere } from "@/server/auto-answers";
-import { dayMonth, listed } from "./format";
+import { dayMonth, languageName, listed } from "./format";
 
 /** The words of automatic answers (spec 09 §9.2b), for every page that speaks of them. */
 
@@ -29,6 +29,43 @@ export function whyWords(
 ): string {
   const what = about(t, reason, unsure, locale);
   return t(`why.${reason.why}`, { named: what === "" ? "no" : "yes", what });
+}
+
+/** What nobody has written down, in a few words: "garage: the price". */
+export function gapWords(t: Say, gap: Gap, locale: string): string {
+  switch (gap.at) {
+    case "guide": {
+      const { section, thing, want } = gap;
+      const what = thing
+        ? t(`things.${thing}`)
+        : t(`asks.${section === "emergency" ? "emergency_number" : section}`);
+      return want ? t("gap.pair", { what, want: t(`wants.${want}`) }) : what;
+    }
+    case "house":
+      return t(`settings.questions.${gap.ask}`);
+    case "translation":
+      return t("gap.translation", { language: languageName(gap.language, locale) });
+    case "address":
+      return t("asks.address");
+    case "way_in":
+      return t("gap.way_in");
+  }
+}
+
+/** The page where somebody writes it down. */
+export function gapHref(gap: Gap, propertyId: string): string {
+  switch (gap.at) {
+    case "guide":
+      return `/properties/${propertyId}/guide?section=${gap.section}`;
+    case "house":
+      return `/inbox/automation/answers#answers-${propertyId}`;
+    case "translation":
+      return `/properties/${propertyId}/guide?locale=${gap.language}`;
+    case "address":
+      return `/properties/${propertyId}`;
+    case "way_in":
+      return `/properties/getting-in?propertyId=${propertyId}`;
+  }
 }
 
 /** The line over the reply box, and what one press on it does. */

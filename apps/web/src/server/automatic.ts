@@ -145,7 +145,7 @@ export interface Whose {
 
 const DAYS = 30;
 /** The name of the invented guest; the same in all our languages. */
-const INVENTED = "Ana";
+export const INVENTED = "Ana";
 
 async function deps(ctx: ActorCtx): Promise<JourneyDeps> {
   const { crypto, clock } = await container();
@@ -157,7 +157,7 @@ const journeys = async (ctx: ActorCtx): Promise<DrizzleJourneyRepository> =>
 const nowIso = async (): Promise<string> => (await container()).clock.now().toString();
 
 /** The language to write in first: the reader's own when guests can be written to in it. */
-async function writingLanguage(): Promise<(typeof GUEST_LANGUAGES)[number]> {
+export async function writingLanguage(): Promise<(typeof GUEST_LANGUAGES)[number]> {
   const own = await resolveLocale();
   return GUEST_LANGUAGES.find((l) => l === own) ?? "en";
 }

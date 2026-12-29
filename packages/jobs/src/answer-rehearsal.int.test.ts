@@ -109,6 +109,35 @@ describe("last month, played again", () => {
     await guide([PARKING, WIFI]);
   });
 
+  it("names the guide in their language, where it is what they asked about", async () => {
+    const heating = {
+      kind: "heating",
+      body: "Press the button on the boiler.",
+      fields: {},
+    } as const;
+    await guide([PARKING, WIFI, { ...heating, sensitive: false }]);
+    for (const body of ["Bonjour, où est le parking ?", "Le chauffage ne marche pas."]) {
+      const t = await (await guest())(body);
+      minutes(20);
+      await reply(t, "Un instant.");
+    }
+    const inFrench = (await back()).nowhere.filter((x) => x.gap.at === "translation");
+    expect(inFrench).toEqual([
+      {
+        gap: { at: "translation", language: "fr" },
+        n: 1,
+        places: [{ id: house.id, title: "Alfama Loft", n: 1 }],
+        quote: "Bonjour, où est le parking ?",
+      },
+    ]);
+    await guide([PARKING, WIFI], "fr");
+    expect((await back()).nowhere.filter((x) => x.gap.at === "translation")).toEqual([]);
+    await inOrg((tx) =>
+      tx.execute(sql`update property_guide set published = false where locale = 'fr'`),
+    );
+    await guide([PARKING, WIFI]);
+  });
+
   it("counts whoever was quicker, and whoever never got an answer", async () => {
     const t = await (await guest())("Is there parking?");
     minutes(3);

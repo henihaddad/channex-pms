@@ -5841,7 +5841,10 @@
       "fr": "Français",
       "ar": "العربية",
       "es": "Español",
-      "pt": "Português"
+      "pt": "Português",
+      "it": "Italiano",
+      "de": "Deutsch",
+      "nl": "Nederlands"
     },
     "hints": {
       "arrival": "How to get in: the address, the door, the key or code, and what to do when arriving late.",
@@ -7519,6 +7522,27 @@
       "autoHint": "When nobody on your team has replied by then.",
       "after": "Answer after",
       "minutes": "{n, plural, one {After # minute} other {After # minutes}}",
+      "when": "When it may answer",
+      "any": "Day and night",
+      "only": "Only at these hours",
+      "from": "From",
+      "until": "Until",
+      "hoursHint": "By the clock there. A question from outside these hours is answered when they begin, or left to you when that is more than twelve hours away.",
+      "between": "only {from} to {to}",
+      "topics": "What it may answer",
+      "topicsHint": "What you untick always waits for you.",
+      "topic": {
+        "wifi": "Wi-Fi",
+        "way_in": "How to get in",
+        "hours": "Check-in and check-out times",
+        "address": "The address",
+        "parking": "Parking",
+        "place": "What the place has and how it works",
+        "rules": "House rules and pets",
+        "leaving": "Leaving, and luggage",
+        "nearby": "The neighbourhood",
+        "booking": "Their booking, and your emergency number"
+      },
       "noGuide": "This property has no published guide, so it can only use the four answers below.",
       "questions": {
         "pets": "Are pets welcome?",
@@ -7669,6 +7693,11 @@
       "hour": "the hours",
       "distance": "how far it is",
       "how": "how it works"
+    },
+    "gap": {
+      "pair": "{what}: {want}",
+      "translation": "Your guide in {language}",
+      "way_in": "Who lets guests in, and where they wait"
     }
   },
   "assistant": {
@@ -9423,7 +9452,7 @@
       "when": "When a guest asks something",
       "title": "Answers from your calendar and guide",
       "places": "{n, plural, =0 {You send them yourself everywhere.} one {# place answers by itself.} other {# places answer by themselves.}}",
-      "open": "Set them"
+      "open": "Open"
     },
     "adding": {
       "lead": "Ready to use, in eight languages. You can change every word.",
@@ -9558,6 +9587,106 @@
       "nobody": "Nobody in the next weeks.",
       "failed": "That did not work. Try again."
     }
+  },
+  "answersPage": {
+    "title": "Automatic answers",
+    "lead": "What your properties answer by themselves, and what they leave to you.",
+    "month": {
+      "title": "The last 30 days",
+      "waited": "Questions",
+      "waitedHint": "Each time a guest waited for an answer",
+      "sent": "Answered by itself",
+      "night": "{n, plural, =0 {none of them at night} one {# of them at night} other {# of them at night}}",
+      "left": "Left to you",
+      "passed": "You were quicker",
+      "stopped": "Held back",
+      "wrong": "Marked as wrong",
+      "why": "Why they were left to you",
+      "none": "Nobody has asked anything since it was switched on."
+    },
+    "back": {
+      "title": "What it would have answered last month",
+      "lead": "What guests really asked in the last 30 days, with what your guide, your settings and their booking say today. Nothing was sent.",
+      "none": "No guest has written in the last 30 days, so there is nothing to look back on. Try it with a question of your own.",
+      "headline": "{n, plural, =0 {None of {all} questions would have had an answer without you.} one {# of {all} questions would have had an answer without you.} other {# of {all} questions would have had an answer without you.}}",
+      "took": "Guests usually waited {time} for these.",
+      "night": "{n, plural, one {# came in at night.} other {# came in at night.}}",
+      "never": "{n, plural, one {# was never answered.} other {# were never answered.}}",
+      "quicker": "{n, plural, one {For one more, your team was quicker.} other {For # more, your team was quicker.}}",
+      "more": "From the {n} newest conversations; there were more.",
+      "show": "Show",
+      "sent": "Without you ({n})",
+      "left": "Left to you ({n})",
+      "after": "You answered after {time}",
+      "nobody": "No answer yet",
+      "why": "Why the others wait for you",
+      "places": "Property by property",
+      "of": "{n} of {all}",
+      "loading": "Reading last month’s conversations…"
+    },
+    "nowhere": {
+      "title": "Asked, and written nowhere",
+      "lead": "Write it down once, and the next guest has the answer at once.",
+      "none": "Everything guests asked about is written down.",
+      "times": "{n, plural, =1 {asked once} one {asked # time} other {asked # times}}",
+      "write": "Write it down",
+      "say": "Say yes or no",
+      "quote": "“{quote}”",
+      "more": "{n, plural, one {and # more property} other {and # more properties}}"
+    },
+    "try": {
+      "title": "Try a question",
+      "lead": "Write what a guest might write. Nothing is sent.",
+      "place": "Property",
+      "who": "Who asks",
+      "askers": {
+        "asking": "Has not booked",
+        "coming": "Arrives in two weeks",
+        "there": "Is there now"
+      },
+      "text": "Their message",
+      "placeholder": "Hi! Is there parking, and what’s the Wi-Fi password?",
+      "run": "See the answer",
+      "examples": "Or take one of these:",
+      "example": {
+        "wifi": "What’s the Wi-Fi password?",
+        "iron": "Is there an iron?",
+        "early": "Could we check in at 11?"
+      },
+      "goes": "This would go out by itself at {time}.",
+      "would": "This would go out by itself, once you let it.",
+      "left": "It would leave this to you.",
+      "closed": "Nobody waits for an answer to this.",
+      "ready": "In the reply box you would find:",
+      "failed": "That did not work. Try again."
+    },
+    "log": {
+      "title": "Question by question",
+      "filter": "Show",
+      "states": {
+        "all": "All",
+        "sent": "Answered",
+        "left": "Left to you",
+        "waiting": "On its way",
+        "passed": "You were quicker",
+        "stopped": "Held back"
+      },
+      "one": {
+        "sent": "Answered by itself",
+        "left": "Left to you",
+        "waiting": "Goes out at {time}",
+        "passed": "{named, select, yes {{name} was quicker} other {Somebody was quicker}}",
+        "stopped": "{named, select, yes {{name} held it back} other {Held back}}"
+      },
+      "wrong": "Marked as wrong",
+      "photo": "With a photo or a file",
+      "none": "No questions yet. Each one gets its line here as soon as a guest writes.",
+      "noneOf": "None among the last questions."
+    },
+    "answer": "What they read",
+    "more": "{n, plural, one {Show # more} other {Show # more}}",
+    "guest": "A guest",
+    "meaning": "In your language"
   },
   "wayIn": {
     "title": "How guests get in",

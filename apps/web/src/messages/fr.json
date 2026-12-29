@@ -5841,7 +5841,10 @@
       "fr": "Français",
       "ar": "العربية",
       "es": "Español",
-      "pt": "Português"
+      "pt": "Português",
+      "it": "Italiano",
+      "de": "Deutsch",
+      "nl": "Nederlands"
     },
     "hints": {
       "arrival": "Comment entrer : l'adresse, la porte, la clé ou le code, et que faire en cas d'arrivée tardive.",
@@ -7519,6 +7522,27 @@
       "autoHint": "Si personne de l’équipe n’a répondu d’ici là.",
       "after": "Répondre après",
       "minutes": "{n, plural, one {Après # minute} other {Après # minutes}}",
+      "when": "Quand répondre seul",
+      "any": "Jour et nuit",
+      "only": "À ces heures seulement",
+      "from": "De",
+      "until": "À",
+      "hoursHint": "À l’heure du logement. Une question venue en dehors de ces heures a sa réponse quand elles commencent, ou vous attend si c’est dans plus de douze heures.",
+      "between": "de {from} à {to} seulement",
+      "topics": "À quoi répondre seul",
+      "topicsHint": "Ce que vous décochez vous attend toujours.",
+      "topic": {
+        "wifi": "Le Wi-Fi",
+        "way_in": "Comment entrer",
+        "hours": "Les horaires d’arrivée et de départ",
+        "address": "L’adresse",
+        "parking": "Le stationnement",
+        "place": "L’équipement et son mode d’emploi",
+        "rules": "Le règlement et les animaux",
+        "leaving": "Le départ et les bagages",
+        "nearby": "Le quartier",
+        "booking": "Leur réservation et votre numéro d’urgence"
+      },
       "noGuide": "Ce logement n’a pas de guide publié : il ne peut utiliser que les quatre réponses ci-dessous.",
       "questions": {
         "pets": "Les animaux sont-ils acceptés ?",
@@ -7669,6 +7693,11 @@
       "hour": "les horaires",
       "distance": "la distance",
       "how": "le mode d’emploi"
+    },
+    "gap": {
+      "pair": "{what} : {want}",
+      "translation": "Votre guide, dans cette langue : {language}",
+      "way_in": "Qui accueille les clients, et où ils attendent"
     }
   },
   "assistant": {
@@ -9423,7 +9452,7 @@
       "when": "Quand un client pose une question",
       "title": "Réponses tirées du calendrier et du livret",
       "places": "{n, plural, =0 {Partout, c'est vous qui envoyez.} one {# logement répond tout seul.} other {# logements répondent tout seuls.}}",
-      "open": "Les régler"
+      "open": "Ouvrir"
     },
     "adding": {
       "lead": "Prêts à l'emploi, en huit langues. Vous pouvez changer chaque mot.",
@@ -9558,6 +9587,106 @@
       "nobody": "Personne dans les prochaines semaines.",
       "failed": "Cela n'a pas fonctionné. Réessayez."
     }
+  },
+  "answersPage": {
+    "title": "Réponses automatiques",
+    "lead": "Ce à quoi vos logements répondent seuls, et ce qu’ils vous laissent.",
+    "month": {
+      "title": "Les 30 derniers jours",
+      "waited": "Questions",
+      "waitedHint": "Chaque fois qu’un client attendait une réponse",
+      "sent": "Parties toutes seules",
+      "night": "{n, plural, =0 {aucune la nuit} one {dont # la nuit} other {dont # la nuit}}",
+      "left": "À vous de répondre",
+      "passed": "Vous étiez plus rapides",
+      "stopped": "Retenues",
+      "wrong": "Signalées comme fausses",
+      "why": "Pourquoi elles vous attendaient",
+      "none": "Personne n’a rien demandé depuis l’activation."
+    },
+    "back": {
+      "title": "Ce qui serait parti tout seul le mois dernier",
+      "lead": "Ce que les clients ont vraiment demandé ces 30 derniers jours, avec ce que disent aujourd’hui votre guide, vos réglages et leur réservation. Rien n’a été envoyé.",
+      "none": "Aucun client n’a écrit ces 30 derniers jours : il n’y a rien à relire. Essayez avec une question à vous.",
+      "headline": "{n, plural, =0 {Aucune des {all} questions n’aurait eu sa réponse sans vous.} one {# question sur {all} aurait eu sa réponse sans vous.} other {# questions sur {all} auraient eu leur réponse sans vous.}}",
+      "took": "D’ordinaire, les clients les ont attendues {time}.",
+      "night": "{n, plural, one {# est arrivée la nuit.} other {# sont arrivées la nuit.}}",
+      "never": "{n, plural, one {# est restée sans réponse.} other {# sont restées sans réponse.}}",
+      "quicker": "{n, plural, one {Pour une autre, votre équipe a été plus rapide.} other {Pour # autres, votre équipe a été plus rapide.}}",
+      "more": "D’après les {n} conversations les plus récentes ; il y en avait d’autres.",
+      "show": "Afficher",
+      "sent": "Sans vous ({n})",
+      "left": "À vous ({n})",
+      "after": "Réponse de l’équipe après {time}",
+      "nobody": "Pas encore de réponse",
+      "why": "Pourquoi les autres vous attendent",
+      "places": "Logement par logement",
+      "of": "{n} sur {all}",
+      "loading": "Relecture des conversations du mois dernier…"
+    },
+    "nowhere": {
+      "title": "Demandé, et écrit nulle part",
+      "lead": "Écrivez-le une fois, et le prochain client aura la réponse aussitôt.",
+      "none": "Tout ce que les clients ont demandé est écrit.",
+      "times": "{n, plural, one {demandé une fois} other {demandé # fois}}",
+      "write": "L’écrire",
+      "say": "Dire oui ou non",
+      "quote": "« {quote} »",
+      "more": "{n, plural, one {et # autre logement} other {et # autres logements}}"
+    },
+    "try": {
+      "title": "Essayer une question",
+      "lead": "Écrivez ce qu’un client pourrait écrire. Rien n’est envoyé.",
+      "place": "Logement",
+      "who": "Qui demande",
+      "askers": {
+        "asking": "N’a pas réservé",
+        "coming": "Arrive dans deux semaines",
+        "there": "Est sur place"
+      },
+      "text": "Son message",
+      "placeholder": "Bonjour ! Peut-on se garer, et quel est le mot de passe du Wi-Fi ?",
+      "run": "Voir la réponse",
+      "examples": "Ou prenez l’une de celles-ci :",
+      "example": {
+        "wifi": "Quel est le mot de passe du Wi-Fi ?",
+        "iron": "Y a-t-il un fer à repasser ?",
+        "early": "Est-ce qu’on peut arriver à 11 h ?"
+      },
+      "goes": "Cette réponse partirait toute seule à {time}.",
+      "would": "Cette réponse partirait toute seule, dès que vous le permettez.",
+      "left": "Cette question vous attendrait.",
+      "closed": "Personne n’attend de réponse à ce message.",
+      "ready": "Vous trouveriez déjà ceci à envoyer :",
+      "failed": "Cela n’a pas fonctionné. Réessayez."
+    },
+    "log": {
+      "title": "Question par question",
+      "filter": "Afficher",
+      "states": {
+        "all": "Toutes",
+        "sent": "Parties",
+        "left": "À vous",
+        "waiting": "En route",
+        "passed": "Vous avant",
+        "stopped": "Retenues"
+      },
+      "one": {
+        "sent": "Partie toute seule",
+        "left": "À vous de répondre",
+        "waiting": "Part à {time}",
+        "passed": "{named, select, yes {{name} a été plus rapide} other {Quelqu’un a été plus rapide}}",
+        "stopped": "{named, select, yes {Retenue par {name}} other {Retenue}}"
+      },
+      "wrong": "Signalée comme fausse",
+      "photo": "Avec une photo ou un fichier",
+      "none": "Aucune question pour l’instant. Chacune a sa ligne ici dès qu’un client écrit.",
+      "noneOf": "Aucune parmi les dernières questions."
+    },
+    "answer": "Ce que le client a lu",
+    "more": "{n, plural, one {En voir # de plus} other {En voir # de plus}}",
+    "guest": "Un client",
+    "meaning": "Dans votre langue"
   },
   "wayIn": {
     "title": "Comment vos voyageurs entrent",

@@ -14,6 +14,7 @@ import {
   stayStands,
   triage,
   verdictOn,
+  type AnswerOption,
   type AskKind,
   type Clock,
   type Crypto,
@@ -328,11 +329,17 @@ function missingIn(
   says: PlaceSays,
 ): Array<[Gap, string]> {
   const lines = cards.flatMap((c) => gapsIn([c]).map((g): [Gap, string] => [g, c.ask.quote]));
+  // the guide says it, in a language that is not theirs; somebody comes about a problem anyway
+  const told = cards.find(
+    (c) => c.ask.kind !== "problem" && c.options.some((o) => o.recommended && fromGuide(o)),
+  );
   const there = says.guides.some((g) => g.locale.slice(0, 2) === language);
-  if (!there && reasons.some((r) => r.why === "other_language") && canBeWritten(language))
-    lines.push([{ at: "translation", language }, cards[0]?.ask.quote ?? ""]);
+  const foreign = !there && reasons.some((r) => r.why === "other_language");
+  if (told && foreign && canBeWritten(language))
+    lines.push([{ at: "translation", language }, told.ask.quote]);
   return lines;
 }
+const fromGuide = (o: AnswerOption): boolean => o.quotes?.includes("guide") ?? false;
 const canBeWritten = (language: string): boolean =>
   (GUEST_LANGUAGES as readonly string[]).includes(language);
 

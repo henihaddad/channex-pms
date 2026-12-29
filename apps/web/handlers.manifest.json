@@ -709,6 +709,22 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/inbox/automation/answers/answers.actions.ts",
+    "export": "loadAnswers",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/answers/answers.actions.ts",
+    "export": "tryAnswerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/inbox/automation/automation.actions.ts",
     "export": "addReadyMadeAction",
     "kind": "action",

@@ -501,7 +501,7 @@ export const houseAnswerAction = withPermission<[z.infer<typeof houseSchema>], v
   async (ctx, i) => {
     await (await messaging(ctx)).setHouseAnswer(i.propertyId, i.ask, i.answer);
     revalidatePath("/inbox");
-    revalidatePath("/inbox/automation");
+    revalidatePath("/inbox/automation", "layout");
   },
 );
 
@@ -523,7 +523,7 @@ export const autoAnswerAction = withPermission<[z.infer<typeof autoSchema>], voi
   async (ctx, i) => {
     const now = (await container()).clock.now().toString();
     await (await messaging(ctx)).setAutoAnswer(i.propertyId, i, now);
-    revalidatePath("/inbox/automation");
+    revalidatePath("/inbox/automation", "layout");
   },
 );
 
@@ -538,7 +538,7 @@ export const copyAnswersAction = withPermission<[{ fromPropertyId: string }], nu
   async (ctx, i) => {
     const now = (await container()).clock.now().toString();
     const n = await (await messaging(ctx)).copyAnswerSettings(i.fromPropertyId, now);
-    revalidatePath("/inbox/automation");
+    revalidatePath("/inbox/automation", "layout");
     return n;
   },
 );
