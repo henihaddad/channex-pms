@@ -69,14 +69,27 @@ async function openCalendar(page: Page): Promise<void> {
   await expect(row(page, "101")).toBeVisible();
 }
 
+/** Where it stands once it stands still: the rows make room for what is still being loaded. */
+async function atRest(page: Page, what: Locator) {
+  const place = async () => (await what.boundingBox())!;
+  let at = await place();
+  await expect(async () => {
+    const before = at;
+    await page.waitForTimeout(250);
+    at = await place();
+    expect(at).toEqual(before);
+  }).toPass();
+  return at;
+}
+
 /** Press, move in steps and let go: what a hand does, so the browser sees every move. */
 async function drag(page: Page, from: Locator, to: Locator): Promise<void> {
   await from.scrollIntoViewIfNeeded();
-  const a = (await from.boundingBox())!;
-  const b = (await to.boundingBox())!;
+  const a = await atRest(page, from);
   await page.mouse.move(a.x + 14, a.y + a.height / 2);
   await page.mouse.down();
-  await page.mouse.move(a.x + 20, (a.y + b.y) / 2, { steps: 4 });
+  await page.mouse.move(a.x + 20, a.y + a.height + 12, { steps: 4 });
+  const b = await atRest(page, to);
   await page.mouse.move(a.x + 14, b.y + b.height / 2, { steps: 6 });
   await expect(page.getByTestId("drag-label")).toBeVisible();
   await page.mouse.up();
