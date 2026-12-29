@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { Id } from "@pms/core";
+import { Id, readNotice } from "@pms/core";
 import { rawRows, type Tx } from "../tenant.js";
 
 /** Persist-first webhook store (HOOK-1, HOOK-2). Returns false when the dedupe key was already seen. */
@@ -47,6 +47,28 @@ export async function markWebhook(
           payload = case when ${state} = 'processed' and event = 'ari' then payload - 'payload' else payload end
         where id = ${id}`,
   );
+}
+
+/**
+ * Notices were once kept whole, a guest's words and all. At most `limit` of those are made like the
+ * ones received today; how many they were.
+ */
+export async function trimOldWebhooks(tx: Tx, limit: number): Promise<number> {
+  const old = await rawRows<{ id: string; state: string; body: string }>(
+    tx,
+    sql`select id, state, payload::text as body from inbound_webhook where payload ? 'property_id' limit ${limit} for update skip locked`,
+  );
+  if (old.length === 0) return 0;
+  const rows = old.map(({ id, state, body }) => {
+    const notice = readNotice(body, Buffer.byteLength(body));
+    const { payload, ...rest } = notice?.kept ?? {};
+    const over = state === "processed" && notice?.kind === "ari";
+    return { id, payload: over || payload === undefined ? rest : { ...rest, payload } };
+  });
+  await tx.execute(sql`
+    update inbound_webhook w set payload = x.payload
+    from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as x(id uuid, payload jsonb) where w.id = x.id`);
+  return old.length;
 }
 
 /** Resolve the receiver path token to (org, property, secret). Runs without a tenant (the token is the credential). */

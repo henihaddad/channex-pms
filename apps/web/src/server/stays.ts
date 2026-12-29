@@ -10,14 +10,15 @@ import {
   priceStayChange,
   soldHere,
   stayFixed,
-  type BookingRevisionPayload,
   type StayChangePrice,
   type StayDiscount,
   type StayFixed,
+  type StoredRevision,
   byText,
 } from "@pms/core";
 import {
   DrizzleAriStore,
+  DrizzleBookingRepository,
   DrizzlePropertyRepository,
   DrizzleRoomsRepository,
   rawRows,
@@ -320,35 +321,22 @@ export type StayChanged =
   | { ok: true; undo: StayUndo; totalMinor: number; currency: string; waiting: boolean }
   | { ok: false; quote: Refusal };
 
-interface StoredRevision {
-  id: string;
-  normalised: BookingRevisionPayload;
-  n: number;
-}
-const lastRevisions = (ctx: ActorCtx, bookingId: string): Promise<StoredRevision[]> =>
-  rawRows<StoredRevision>(
-    ctx.tx,
-    sql`select channex_revision_id as id, normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n
-      from booking_revision where booking_id = ${bookingId} order by inserted_at desc, system_id desc limit 2`,
-  );
-
 async function writeDates(
   ctx: ActorCtx,
-  last: StoredRevision,
+  bookingId: string,
   to: { from: string; to: string; nightly: Record<string, number> },
 ): Promise<string> {
   const c = await container();
-  const rev = directBookingChange(
-    { ...last.normalised, raw: {} },
-    {
-      status: "modified",
-      arrivalDate: to.from,
-      departureDate: to.to,
-      nightly: to.nightly,
-      nowIso: c.clock.now().toString(),
-      sequence: last.n + 1,
-    },
-  );
+  const bookings = new DrizzleBookingRepository(ctx.tx, ctx.orgId, c.crypto);
+  const last = (await bookings.lastRevision(bookingId))!;
+  const rev = directBookingChange(last.revision, {
+    status: "modified",
+    arrivalDate: to.from,
+    departureDate: to.to,
+    nightly: to.nightly,
+    nowIso: c.clock.now().toString(),
+    sequence: last.count + 1,
+  });
   await applyDirect(ctx, rev);
   return rev.revisionId;
 }
@@ -395,8 +383,7 @@ export async function changeStay(
         words: [exactMoney(p.quote.price.leastMinor, currency, ctx.locale)],
       },
     };
-  const [last] = await lastRevisions(ctx, p.bookingId);
-  const revisionId = await writeDates(ctx, last!, {
+  const revisionId = await writeDates(ctx, p.bookingId, {
     from: change.from,
     to: change.to,
     nightly: price.nightly,
@@ -429,9 +416,13 @@ export async function changeStay(
 export async function undoStayChange(ctx: ActorCtx, undo: StayUndo): Promise<{ ok: boolean }> {
   await new DrizzleRoomsRepository(ctx.tx).lockProperty(undo.propertyId);
   const stay = await loadStay(ctx, undo.propertyId, undo.bookingRoomId);
-  const [last, before] = await lastRevisions(ctx, stay.bookingId);
-  if (!last || last.id !== undo.revisionId || !before) return { ok: false };
-  const room = before.normalised.rooms[0]!;
+  const [last, before] = await rawRows<{ id: string; room: StoredRevision["rooms"][number] }>(
+    ctx.tx,
+    sql`select channex_revision_id as id, normalised->'rooms'->0 as room from booking_revision
+        where booking_id = ${stay.bookingId} order by inserted_at desc, system_id desc limit 2`,
+  );
+  if (last?.id !== undo.revisionId || !before) return { ok: false };
+  const { room } = before;
   const left = await new DrizzleAriStore(ctx.tx).roomsLeft(
     undo.propertyId,
     room.checkinDate,
@@ -444,7 +435,7 @@ export async function undoStayChange(ctx: ActorCtx, undo: StayUndo): Promise<{ o
       (left.find((n) => n.roomTypeId === stay.roomTypeId && n.date === d)?.available ?? 0) < 1,
   );
   if (gone) return { ok: false };
-  await writeDates(ctx, last, {
+  await writeDates(ctx, stay.bookingId, {
     from: room.checkinDate,
     to: room.checkoutDate,
     nightly: room.days,

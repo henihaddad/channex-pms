@@ -410,6 +410,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- **Who a guest is stands encrypted, in one place, and is forgotten on time** (spec 13 PRIV-1, PCI-3 and
+  §13.4; personas: the guest, the `platform_operator`).
+  - What a channel sends about a booking is kept encrypted and without the card, for a dispute. The
+    history of a booking holds rooms, nights and money, and names nobody. The name on a booking request
+    is encrypted, the activity log says that somebody searched for a returning guest and not for whom,
+    and whose card it is is not stored at all.
+  - Every night, notices from the channel manager go that are older than 90 days, events that went out
+    more than 30 days ago, and what somebody typed who began to book and did not finish.
+  - What was stored before is converted by the same night job, up to 50,000 rows a night. Migration 0063.
+
+- An account's export holds everything the host made or received: 69 lists instead of 16, payments,
+  reviews, owners, guides and tasks among them. It is stored encrypted and deleted after 30 days, and
+  Settings › Billing says until when it can be downloaded (spec 12 §12.3; persona: the `org_owner`).
+
 - A key for the API, or an app connected by sign-in, gets a permission only where its author holds it
   for the whole organization and for every row (spec 02 §2.8). What somebody may do for their own rows
   alone is no longer given on.

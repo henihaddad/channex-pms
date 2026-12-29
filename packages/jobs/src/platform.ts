@@ -23,6 +23,7 @@ import {
   type WorkKind,
 } from "@pms/core";
 import {
+  accountExport,
   asSystem,
   DrizzleAuditWriter,
   DrizzleOperatorRepository,
@@ -807,7 +808,7 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
       const repo = repoFor(deps, tx, org);
       let done = 0;
       for (const id of await repo.pendingExports()) {
-        const tables = await repo.exportTables();
+        const tables = await accountExport(tx, org, deps.crypto);
         const counts = Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length]));
         const bundle = JSON.stringify(
           {

@@ -8,10 +8,9 @@ import {
   type TenantState,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx, inTurn } from "../tenant.js";
+import { rawRows, type Tx } from "../tenant.js";
 import type { Db } from "../client.js";
 import { ORG_TABLES } from "../schema/registry.js";
-import { ofItsPlaces } from "./its-places.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -54,6 +53,21 @@ export interface InvoiceRow {
   issuedAt: string;
   paidAt: string | null;
 }
+
+export interface ExportRow {
+  id: string;
+  /** requested | ready | failed | expired */
+  state: string;
+  bytes: number | null;
+  counts: Record<string, number> | null;
+  /** Until when it can be downloaded. */
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+/** A bundle whose time is over, whether the night job has been there or not. */
+const overdue = (nowIso: string) =>
+  sql`(state = 'ready' and coalesce(expires_at <= ${nowIso}::timestamptz, false))`;
 
 export interface PluginRow {
   id: string;
@@ -727,37 +741,30 @@ export class DrizzlePlatformRepository {
     return id;
   }
 
-  async exports(): Promise<
-    Array<{
-      id: string;
-      state: string;
-      bytes: number | null;
-      counts: Record<string, number> | null;
-      readyAt: string | null;
-      createdAt: string;
-    }>
-  > {
-    const rows = await this.tx
-      .select()
-      .from(s.dataExport)
-      .where(eq(s.dataExport.orgId, this.orgId))
-      .orderBy(desc(s.dataExport.createdAt));
+  /** The bundles somebody asked for; one that is over its thirty days is only a line that says so. */
+  async exports(nowIso: string): Promise<ExportRow[]> {
+    const rows = await rawRows<ExportRow>(
+      this.tx,
+      sql`select id, case when ${overdue(nowIso)} then 'expired' else state end as state, bytes, counts,
+            expires_at::text as "expiresAt", created_at::text as "createdAt"
+          from data_export where org_id = ${this.orgId} order by created_at desc`,
+    );
     return rows.map((r) => ({
-      id: r.id,
-      state: r.state,
-      bytes: r.bytes,
-      counts: r.counts ?? null,
-      readyAt: r.readyAt ? new Date(r.readyAt).toISOString() : null,
+      ...r,
+      expiresAt: r.expiresAt ? new Date(r.expiresAt).toISOString() : null,
       createdAt: new Date(r.createdAt).toISOString(),
     }));
   }
 
-  async exportBundle(id: string): Promise<string | null> {
-    const [r] = await this.tx
-      .select({ b: s.dataExport.bundle })
-      .from(s.dataExport)
-      .where(and(eq(s.dataExport.id, id), eq(s.dataExport.orgId, this.orgId)));
-    return r?.b ?? null;
+  /** A bundle holds everything there is about every guest: it is sealed, and gone after thirty days. */
+  async exportBundle(id: string, nowIso: string): Promise<string | null> {
+    const [r] = await rawRows<{ bundle: string | null }>(
+      this.tx,
+      sql`select bundle from data_export where id = ${id} and org_id = ${this.orgId} and not ${overdue(nowIso)}`,
+    );
+    if (!r?.bundle) return null;
+    // one from before they were sealed stands there as it is, until its thirty days are over
+    return r.bundle.startsWith("{") ? r.bundle : this.crypto.open(r.bundle);
   }
 
   async pendingExports(): Promise<string[]> {
@@ -778,116 +785,13 @@ export class DrizzlePlatformRepository {
       .update(s.dataExport)
       .set({
         state: "ready",
-        bundle,
+        bundle: await this.crypto.seal(bundle),
         bytes: Buffer.byteLength(bundle),
         counts,
         readyAt: sql`now()`,
         expiresAt,
       })
       .where(eq(s.dataExport.id, id));
-  }
-
-  /** The documented JSON export (§12.3): bookings, guests, ARI history, messages, invoices; the tenant owns all of it. */
-  async exportTables(): Promise<Record<string, unknown[]>> {
-    const q = async (name: string, query: ReturnType<typeof sql>) =>
-      [name, await rawRows<Record<string, unknown>>(this.tx, query)] as const;
-    const parts = await inTurn([
-      () =>
-        q(
-          "organization",
-          sql`select id, name, slug, country, default_currency, locale, created_at from organization where id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "properties",
-          sql`select id, title, kind, currency, timezone, address, state, created_at from property where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "room_types",
-          sql`select id, property_id, title, count_of_rooms, created_at from room_type where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "rate_plans",
-          sql`select id, property_id, room_type_id, title, currency, created_at from rate_plan where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "bookings",
-          sql`select id, property_id, channex_booking_id, ota_name, ota_reservation_code, status, arrival_date, departure_date, currency, total_amount_minor, created_at from booking where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "booking_revisions",
-          sql`select id, booking_id, revision_type, system_id, normalised, inserted_at from booking_revision where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "guests",
-          sql`select id, name_enc, surname_enc, email_enc, phone_enc, language, country from guest where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "availability_history",
-          sql`select property_id, room_type_id, date, available, kept, kept_why, open_channels as offered_on_channels, updated_at from availability_day where ${ofItsPlaces(this.orgId)}`,
-        ),
-      () =>
-        q(
-          "rate_history",
-          sql`select property_id, rate_plan_id, date, values, updated_at from rate_day where ${ofItsPlaces(this.orgId)}`,
-        ),
-      () =>
-        q(
-          "threads",
-          sql`select id, property_id, provider, booking_id, kind, state, created_at from message_thread where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "messages",
-          sql`select id, thread_id, kind, direction, author_type, body_enc, sent_at from message where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "folios",
-          sql`select id, booking_id, property_id, label, currency, state from folio where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "folio_lines",
-          sql`select id, folio_id, kind, description, date, amount_minor from folio_line where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "invoices",
-          sql`select id, folio_id, number, kind, total_minor, issued_at from invoice where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "owner_statements",
-          sql`select id, owner_id, property_id, period_from, period_to, state, totals from owner_statement where org_id = ${this.orgId}`,
-        ),
-      () =>
-        q(
-          "audit_log",
-          sql`select seq, actor, action, subject, occurred_at from audit_log where org_id = ${this.orgId} order by seq`,
-        ),
-    ]);
-    const out: Record<string, unknown[]> = {};
-    for (const [name, rows] of parts) out[name] = rows;
-    // sealed columns are opened so the tenant leaves with readable data, not ciphertext
-    for (const g of out.guests as Array<Record<string, unknown>>)
-      for (const k of ["name_enc", "surname_enc", "email_enc", "phone_enc"])
-        if (typeof g[k] === "string") {
-          g[k.replace("_enc", "")] = await this.crypto.open(g[k]);
-          delete g[k];
-        }
-    for (const m of out.messages as Array<Record<string, unknown>>)
-      if (typeof m.body_enc === "string") {
-        m.body = await this.crypto.open(m.body_enc);
-        delete m.body_enc;
-      }
-    return out;
   }
 }
 

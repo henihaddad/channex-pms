@@ -1,14 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
-import {
-  createProperty,
-  FakeClock,
-  FakePaymentProvider,
-  Id,
-  type Crypto,
-  type DomainEvent,
-} from "@pms/core";
-import { createTestDb } from "@pms/db/testing";
+import { createProperty, FakeClock, FakePaymentProvider, Id, type DomainEvent } from "@pms/core";
+import { columnsWith, createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   drainOutbox,
@@ -25,7 +17,7 @@ import {
   type DbHandle,
   DrizzleAccessRepository,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import {
   createHold,
   enableDirectChannel,
@@ -55,12 +47,7 @@ let handle: DbHandle;
 const ORG = Id.next();
 const log = createLogger({ level: "silent", service: "test" });
 const clock = new FakeClock("2026-05-03T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const payments = new FakePaymentProvider();
 const mails: Array<{ to: string; template: string; params: Record<string, string> }> = [];
 let deps: EngineDeps;
@@ -375,13 +362,13 @@ describe("confirm (BE-6, BE-7)", () => {
     expect(pay?.state).toBe("captured");
     expect(pay?.provider_ref).toMatch(/^pi_fake_/);
     const [cred] = await run((tx) =>
-      rawRows<{ opens: string; made_by: string; code: string; set: boolean; gone: boolean }>(
+      rawRows<{ opens: string; made_by: string; sealed: string; set: boolean; gone: boolean }>(
         tx,
-        sql`select opens, made_by, substr(value_enc, 3) as code, set_at is not null as set, revoked_at is not null as gone from access_credential where booking_id = ${bookingId}`,
+        sql`select opens, made_by, value_enc as sealed, set_at is not null as set, revoked_at is not null as gone from access_credential where booking_id = ${bookingId}`,
       ),
     );
     expect(cred).toMatchObject({ opens: "door", made_by: "guest", set: false, gone: false });
-    expect(cred?.code).toMatch(/^[1-9]{5}$/);
+    expect(await crypto.open(cred!.sealed)).toMatch(/^[1-9]{5}$/);
     const [thread] = await run((tx) =>
       rawRows<{ provider: string }>(
         tx,
@@ -774,5 +761,12 @@ describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
     } finally {
       clock.set(start);
     }
+  });
+});
+
+describe("who the guests are, at rest (spec 13 PRIV-1)", () => {
+  it("is readable nowhere but where a room says who sleeps in it", async () => {
+    const names = ["Silva", "ana@example.com"];
+    expect(await columnsWith(handle.db, names)).toEqual(["booking_room.guest_names"]);
   });
 });

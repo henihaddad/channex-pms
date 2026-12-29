@@ -176,7 +176,8 @@ Non-negotiables in this flow:
 
 - **Acknowledge the HTTP request before doing work.** A slow webhook handler
   causes retries and duplicates.
-- **Persist the raw payload before parsing it.** A parse bug must never lose data.
+- **Persist before working on it.** What a notice is about is stored first, a booking's message
+  together with what we read in it (sealed, [13 §13.3](./13-nfr-security-compliance.md#133-privacy-gdpr-and-equivalents)). A parse bug must never lose data.
 - **Treat the webhook as a trigger, not as truth** — Channex documents that
   webhooks can arrive out of order, so we always pull current state.
 - **Ack only after the transaction commits.** Channex stops re-serving an

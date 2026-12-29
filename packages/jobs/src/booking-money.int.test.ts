@@ -13,7 +13,6 @@ import {
   priceStayChange,
   UnconfiguredPaymentProvider,
   writeMail,
-  type BookingRevisionPayload,
   type CancellationPolicy,
   type Crypto,
   type DomainEvent,
@@ -28,6 +27,7 @@ import {
   drainOutbox,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleBookingRepository,
   DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
@@ -213,11 +213,7 @@ async function move(
   agreed?: Record<string, number>,
 ): Promise<void> {
   await run(async (tx) => {
-    const [last] = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-      tx,
-      sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n
-          from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-    );
+    const last = await new DrizzleBookingRepository(tx, ORG, crypto).lastRevision(bookingId);
     const nightly: Record<string, number> = {};
     for (let d = LocalDate.parse(from); d.isBefore(LocalDate.parse(to)); d = d.plusDays(1))
       nightly[d.toString()] = agreed?.[d.toString()] ?? 10_000;
@@ -226,17 +222,14 @@ async function move(
       deps,
       tx,
       ORG,
-      directBookingChange(
-        { ...last!.normalised, raw: {} },
-        {
-          status: "modified",
-          arrivalDate: from,
-          departureDate: to,
-          nightly,
-          nowIso: clock.now().toString(),
-          sequence: last!.n + 1,
-        },
-      ),
+      directBookingChange(last!.revision, {
+        status: "modified",
+        arrivalDate: from,
+        departureDate: to,
+        nightly,
+        nowIso: clock.now().toString(),
+        sequence: last!.count + 1,
+      }),
       "direct_booking",
     );
   });
@@ -999,17 +992,17 @@ describe("a reduction on a stay that is cancelled (spec 08 §8.4)", () => {
   it("asks a fee for the rooms that came, once a room of the party did not", async () => {
     const id = await book("2026-03-04", "2026-03-06");
     const second = Id.next();
+    const party = Id.next();
     await run(async (tx) => {
       await tx.execute(sql`insert into booking_room (id, org_id, booking_id, room_type_id, rate_plan_id, checkin_date, checkout_date, occupancy, guest_names, amount_minor)
         select ${second}, org_id, booking_id, room_type_id, rate_plan_id, checkin_date, checkout_date, occupancy, guest_names, 14000 from booking_room where booking_id = ${id}`);
       await tx.execute(sql`insert into booking_room_day (org_id, booking_room_id, property_id, room_type_id, date, amount_minor)
         select d.org_id, ${second}, d.property_id, d.room_type_id, d.date, 7000 from booking_room_day d join booking_room r on r.id = d.booking_room_id where r.booking_id = ${id} and r.id <> ${second}`);
-      await tx.execute(
-        sql`update booking set total_amount_minor = total_amount_minor + 14000 where id = ${id}`,
-      );
       // the cancellation is written from what the last revision says of the party
+      await tx.execute(sql`insert into booking_revision (id, org_id, booking_id, channex_revision_id, system_id, revision_type, normalised, inserted_at, applied_at)
+        select ${party}, org_id, booking_id, ${party}, ${party}, 'modified', jsonb_set(normalised, '{rooms}', (normalised->'rooms') || (normalised->'rooms')), inserted_at, now() from booking_revision where booking_id = ${id}`);
       await tx.execute(
-        sql`update booking_revision set normalised = jsonb_set(normalised, '{rooms}', (normalised->'rooms') || (normalised->'rooms')) where booking_id = ${id}`,
+        sql`update booking set total_amount_minor = total_amount_minor + 14000, last_revision_id = ${party} where id = ${id}`,
       );
       await followMoney(deps, tx, ORG, id);
     });

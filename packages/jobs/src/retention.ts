@@ -1,5 +1,15 @@
-import type { Clock } from "@pms/core";
-import type { Db } from "@pms/db";
+import type { Clock, Crypto } from "@pms/core";
+import {
+  asSystem,
+  DrizzleBookingRepository,
+  DrizzleMessagingRepository,
+  rawRows,
+  sql,
+  trimOldWebhooks,
+  withoutTenant,
+  type Db,
+  type Tx,
+} from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { forgetOldCalendarEntries } from "./calendar-links.js";
 import { forgetOldNotices } from "./notices.js";
@@ -8,6 +18,7 @@ import { purgeCardMetadata } from "./operations.js";
 export interface RetentionDeps {
   db: Db;
   clock: Clock;
+  crypto: Crypto;
   log: Logger;
 }
 
@@ -16,6 +27,50 @@ const KINDS = {
   cards: async (d: RetentionDeps) => (await purgeCardMetadata(d)).purged,
   notices: (d: RetentionDeps) => forgetOldNotices(d),
   calendars: (d: RetentionDeps) => forgetOldCalendarEntries(d),
+  /** What the channel manager told us is kept for finding out what went wrong. */
+  webhooks: (d: RetentionDeps) =>
+    inParts(d, (limit) => {
+      const over = sql`state = any(array['received', 'processed', 'failed', 'dead']) and received_at < ${ago(d, 90)}`;
+      return sql`delete from inbound_webhook where id in (select id from inbound_webhook where ${over} limit ${limit})`;
+    }),
+  /** What happened here, once everybody has been told: a plugin that was not reached yet still is. */
+  events: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`delete from outbox_event where id in (
+        select o.id from outbox_event o where o.published_at < ${ago(d, 30)}
+          and not exists (select 1 from plugin_delivery p where p.event_id = o.id and p.state in ('pending', 'failed'))
+        limit ${limit})`,
+    ),
+  /** Who has seen which event is only of use as long as the event can come again. */
+  followed: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`delete from processed_event where (consumer, dedupe_key) in (
+        select consumer, dedupe_key from processed_event where processed_at < ${ago(d, 30)} limit ${limit})`,
+    ),
+  exports: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`update data_export set state = 'expired', bundle = null where id in (
+        select id from data_export where bundle is not null and expires_at <= ${ago(d, 0)} limit ${limit})`,
+    ),
+  /** What somebody typed who began to book and did not finish, or has booked since. */
+  holds: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`update booking_hold set guest_enc = null where id in (
+        select id from booking_hold where guest_enc is not null and state <> 'held' and expires_at < ${ago(d, 30)} limit ${limit})`,
+    ),
+  /** Whose card it is was stored once, and never shown to anybody. */
+  cardholders: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`update payment_instrument set cardholder = null where id in (
+        select id from payment_instrument where cardholder is not null limit ${limit})`,
+    ),
+  /** Not gone, but no longer in the open. */
+  sealed: (d: RetentionDeps) => sealWhatWasOpen(d),
 };
 
 export type Forgotten = Partial<Record<keyof typeof KINDS, number>>;
@@ -23,7 +78,7 @@ export type Forgotten = Partial<Record<keyof typeof KINDS, number>>;
 /**
  * `retention.purge`, every night: every kind has its turn, whatever became of the one before it.
  * If any of them went wrong the job has failed all the same, because what stays behind is what
- * should no longer be here (PCI-4).
+ * should no longer be here (PCI-4, PRIV-1).
  */
 export async function forgetWhatIsOver(deps: RetentionDeps): Promise<Forgotten> {
   const gone: Forgotten = {};
@@ -38,4 +93,65 @@ export async function forgetWhatIsOver(deps: RetentionDeps): Promise<Forgotten> 
   deps.log.info(gone, "retention.purge.run");
   if (failed.length > 0) throw new Error(`not purged: ${failed.join(", ")}`);
   return gone;
+}
+
+const ago = ({ clock }: RetentionDeps, days: number) =>
+  sql`${new Date(clock.now().epochMilliseconds - days * 86_400_000).toISOString()}::timestamptz`;
+
+/** Rows a statement touches at once, so that no statement holds the table for long. */
+const PART = 5_000;
+
+async function inParts(
+  { db }: RetentionDeps,
+  statement: (limit: number) => ReturnType<typeof sql>,
+): Promise<number> {
+  let all = 0;
+  for (let n = PART; n === PART; all += n)
+    n = await withoutTenant(
+      db,
+      async (tx) => (await rawRows(tx, sql`${statement(PART)} returning 1`)).length,
+    );
+  return all;
+}
+
+/** What was written of a guest before the history was kept without names, made like today's. */
+const WRITTEN_BEFORE: ReadonlyArray<{
+  /** The organizations that have any. */
+  whose: ReturnType<typeof sql>;
+  seal: (tx: Tx, orgId: string, crypto: Crypto, limit: number) => Promise<number>;
+}> = [
+  {
+    whose: sql`select distinct org_id from booking_revision where raw_payload is not null`,
+    seal: (tx, orgId, crypto, limit) =>
+      new DrizzleBookingRepository(tx, orgId, crypto).sealOldRevisions(limit),
+  },
+  {
+    whose: sql`select distinct org_id from inbound_webhook where payload ? 'property_id'`,
+    seal: (tx, _orgId, _crypto, limit) => trimOldWebhooks(tx, limit),
+  },
+  {
+    whose: sql`select distinct org_id from booking_request where details ? 'guestName'`,
+    seal: (tx, orgId, crypto, limit) =>
+      new DrizzleMessagingRepository(tx, orgId, crypto).sealOldRequests(limit),
+  },
+];
+/** Rows in one transaction, and in one night: a large installation is done in a few of them. */
+const AT_ONCE = 500;
+const A_NIGHT = 50_000;
+/** What a transaction costs that finds next to nothing, in rows. */
+const A_PART = 10;
+
+/** A night's worth of the old rows; once there are none left, this finds nothing. */
+async function sealWhatWasOpen({ db, crypto }: RetentionDeps): Promise<number> {
+  let sealed = 0;
+  let room = A_NIGHT;
+  for (const { whose, seal } of WRITTEN_BEFORE) {
+    const orgs = await withoutTenant(db, (tx) => rawRows<{ org_id: string }>(tx, whose));
+    for (const { org_id: orgId } of orgs)
+      for (let n = AT_ONCE; n === AT_ONCE && room > 0; room -= Math.max(n, A_PART)) {
+        n = await asSystem(db, orgId, (tx) => seal(tx, orgId, crypto, AT_ONCE));
+        sealed += n;
+      }
+  }
+  return sealed;
 }

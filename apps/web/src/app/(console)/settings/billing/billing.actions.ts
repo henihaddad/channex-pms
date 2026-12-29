@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   DrizzlePlatformRepository,
   portfolioDayOf,
+  type ExportRow,
   type InvoiceRow,
   type SubscriptionRow,
 } from "@pms/db";
@@ -16,6 +17,7 @@ import {
 } from "@pms/jobs";
 import { purgedAfter, stateHere, type Plan, type QuotaMeter, type TenantState } from "@pms/core";
 import type { PasswordNeeded } from "@/components/password-again";
+import { portfolioZone } from "@/server/portfolio-day";
 import { goTo, withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -33,13 +35,9 @@ export interface BillingView {
   usage: { activeUnits: number; properties: number; users: number };
   peak: number;
   invoices: InvoiceRow[];
-  exports: Array<{
-    id: string;
-    state: string;
-    bytes: number | null;
-    readyAt: string | null;
-    createdAt: string;
-  }>;
+  exports: ExportRow[];
+  /** Where the times on the page are. */
+  zone: string;
   /** Limits of the plan from 80 % on. */
   meters: QuotaMeter[];
 }
@@ -82,7 +80,8 @@ export const loadBilling = withPermission<[], BillingView>(
       usage: { activeUnits: usage.activeUnits, properties: usage.properties, users: usage.users },
       peak,
       invoices: await repo.invoices(),
-      exports: await repo.exports(),
+      exports: await repo.exports(c.clock.now().toString()),
+      zone: await portfolioZone(ctx),
       meters: q.meters,
     };
   },

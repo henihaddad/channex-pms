@@ -452,10 +452,10 @@ function redact(input: unknown, keys: readonly string[] = []): unknown {
   if (!input || typeof input !== "object") return input;
   const secret = new Set([...keys, "password", "token", "secret", "refreshToken"]);
   return Object.fromEntries(
-    Object.entries(input as Record<string, unknown>).map(([k, v]) => [
-      k,
-      secret.has(k) ? "[redacted]" : v,
-    ]),
+    Object.entries(input as Record<string, unknown>)
+      // how the framework finds the action a form belongs to: nothing somebody did
+      .filter(([k]) => !k.startsWith("$ACTION_"))
+      .map(([k, v]) => [k, secret.has(k) ? "[redacted]" : v]),
   );
 }
 

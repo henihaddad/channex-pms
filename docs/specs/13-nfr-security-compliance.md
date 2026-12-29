@@ -31,8 +31,8 @@ permanently, so this spec is a gate, not a wish list.
   cached, or transmitted through our servers — ever, in any environment.
 - **PCI-2** Card entry uses provider-hosted fields (Stripe Elements or equivalent);
   we receive tokens only.
-- **PCI-3** OTA-supplied card metadata is stored as masked digits + type + expiry +
-  cardholder only. Enforced by an `INV-7` check constraint and a repository-level
+- **PCI-3** OTA-supplied card metadata is stored as masked digits + type + expiry only,
+  in one place: the message the card came in is kept without it. Enforced by an `INV-7` check constraint and a repository-level
   PAN-shaped-string scanner that raises rather than writes.
 - **PCI-4** Card metadata is purged on the Channex-mandated retention schedule; the
   purge job is monitored and its failure is a P1.
@@ -60,10 +60,31 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Sub-processors | Channex, the payment provider, email/SMS transport and object storage — listed, versioned, and change-notified. The push service of each person's browser (Google, Mozilla, Apple, Microsoft) carries notifications it cannot read: they are sealed for that browser (RFC 8291), and only people who allow it are sent any. A model that an organization connects with its own key ([09 §9.3a](./09-messaging-and-inbox.md)) is that organization's processor, under its own contract; the settings page says so before it is connected. |
 | DPIA | A template covering guest messaging and any AI-assisted features. |
 
-- **PRIV-1** PII is encrypted at rest with per-tenant keys; keys are managed by a
-  KMS in SaaS mode and by an operator-supplied master key when self-hosted. An empty text
-  (a guest with one name, a photo sent without a word) is sealed like any other and opens as an
-  empty text.
+- **PRIV-1** PII is encrypted at rest, before it reaches the database, and stands in one place, so
+  that it can be forgotten there. Today one operator-supplied master key (`PMS_MASTER_KEY`,
+  AES-256-GCM) seals it for every tenant; the target is a key per tenant, managed by a KMS in SaaS
+  mode. A sealed value names its version (`v1.`), so both can live side by side while it changes over.
+  An empty text (a guest with one name, a photo sent without a word) is sealed like any other and
+  opens as an empty text.
+
+  | What | Where | How |
+  |---|---|---|
+  | Name, e-mail, phone | `guest` | Encrypted. A returning guest is found by a hash. |
+  | What the channel sent about a booking | `booking_revision.raw_sealed` | Encrypted, without the card. What we read in it (`normalised`) holds rooms, nights and money and no guest. |
+  | Messages, drafts and translations, who wrote them, who asks to stay, who wrote a review | `message`, `message_draft`, `message_thread`, `booking_request`, `review` | Encrypted. |
+  | What another site's calendar says about a stay, which can be a name | `calendar_link_entry.summary_enc` | Encrypted, deleted 90 days after the stay. |
+  | What somebody typed who began to book | `booking_hold.guest_enc` | Encrypted, emptied 30 days after the hold ended. |
+  | Notices from the channel | `inbound_webhook` | Only which record they are about ([05 HOOK-1](./05-channex-integration.md#552-handling-contract)). |
+  | News for the team | `notification` | Only which record it is about; names are read when it is shown. |
+  | The account export | `data_export.bundle` | Encrypted, deleted after 30 days. |
+  | A search for returning guests | `audit_log` | That somebody searched, not for whom. Entries from before that change may hold the e-mail address or phone number that was searched for: the chain cannot be rewritten, and they leave with it. |
+  | **Readable:** names of the people who stay | `booking_room.guest_names`, `pre_checkin` | The calendar, the search and the owner's page work with them. Names and what a guest writes about their arrival, no e-mail address, phone number or document. |
+  | **Readable:** the text of a review | `review.body` | It is public on the channel. |
+
+  A test follows a booking from its first notice to its cancellation, then looks for the guest in every
+  column of every table (`at-rest.int.test.ts`, `retention.int.test.ts`); two more do the same after
+  a stay on the booking site and a conversation. What was stored before the history was kept this way
+  is converted by the night job, 50,000 rows a night.
 - **PRIV-2** PII never appears in logs, traces, error reports, or analytics
   payloads. A CI check greps log/telemetry calls for known-sensitive field names.
   An error of the database would carry them there by itself: the query builder writes the values
@@ -87,12 +108,19 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | What linked calendars say about a stay | 90 days after the stay | It can be a guest's name; the nights themselves stay. |
 | Notifications to the team | 60 days | Hold ids, dates and amounts; names and words are read when shown. |
 | ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
-| Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
+| Payment instrument metadata | 30 days after departure | Per Channex/OTA window. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
 | ARI history | 13 months | Enough for YoY comparison. |
-| Inbound webhook payloads | 90 days | Debugging window. |
+| Inbound webhook payloads | 90 days | Debugging window. The list of an `ari` notice goes once it was read. |
+| Our own events (`outbox_event`) and who has followed them | 30 days after they went out | An event a plugin still waits for stays. |
+| What was typed into a booking that was not finished | 30 days after the hold ended | |
+| Account exports | 30 days | |
 | Provider call logs (redacted) | 30 days | |
 | Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task. |
+
+One job does it, `retention.purge` (`forgetWhatIsOver`), every night at 04:40 UTC and from the
+operator's Jobs page. It deletes in parts, so that no table is held for long, and one kind of record
+that goes wrong does not keep the others.
 
 A tenant's purge (spec 12 §12.3) also removes append-only history: the guards on booking revisions,
 invoiced folio lines and sent statements yield to that job for that one organization and to nothing

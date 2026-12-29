@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { sql } from "drizzle-orm";
 import pg from "pg";
-import { connectPg, connectPglite, type DbHandle } from "../client.js";
+import { connectPg, connectPglite, type Db, type DbHandle } from "../client.js";
+import { rawRows, withoutTenant } from "../tenant.js";
 
 /**
  * Test database: DATABASE_URL (CI service container) or in-process PGlite.
@@ -34,4 +36,31 @@ export async function createTestDb(): Promise<DbHandle> {
       await cleanup.end();
     },
   };
+}
+
+/** Every column of any table, as `table.column`, that holds one of these words in the open. */
+export function columnsWith(db: Db, words: readonly string[]): Promise<string[]> {
+  const like = sql.join(
+    words.map((w) => sql`${`%${w}%`}`),
+    sql`, `,
+  );
+  return withoutTenant(db, async (tx) => {
+    const columns = await rawRows<{ t: string; c: string }>(
+      tx,
+      sql`select c.table_name as t, c.column_name as c
+          from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
+          where table_schema = 'public' and t.table_type = 'BASE TABLE'
+            and c.data_type in ('text', 'character varying', 'json', 'jsonb', 'ARRAY')
+          order by 1, 2`,
+    );
+    const found: string[] = [];
+    for (const { t, c } of columns) {
+      const hit = await rawRows(
+        tx,
+        sql`select 1 from ${sql.identifier(t)} where ${sql.identifier(c)}::text ilike any(array[${like}]) limit 1`,
+      );
+      if (hit.length > 0) found.push(`${t}.${c}`);
+    }
+    return found;
+  });
 }

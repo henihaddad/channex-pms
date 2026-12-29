@@ -63,5 +63,13 @@ export {
   type OpenReports,
   type ReportedStay,
 } from "./channel-reports.js";
+export {
+  asKeptToday,
+  channelCodes,
+  withGuest,
+  withoutCard,
+  withoutGuest,
+  type StoredRevision,
+} from "./at-rest.js";
 export { rankPlaces, type FreePlace, type StayNeeds } from "./places.js";
 export { stayMovedMessage, type StayMoved } from "./moved-message.js";

@@ -1002,20 +1002,17 @@ export async function cancelStay(
   bookingId: string,
   c: Pick<CancelCost, "feeMinor" | "goneMinor" | "today"> & { reason: string; createdBy?: string },
 ): Promise<{ backMinor: number }> {
-  const [last] = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-    tx,
-    sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n
-        from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-  );
+  const last = await new DrizzleBookingRepository(tx, orgId, deps.crypto).lastRevision(bookingId);
   if (!last) throw new EngineError("not_found", "Booking not found");
   await applyDirectRevision(
     deps,
     tx,
     orgId,
-    directBookingChange(
-      { ...last.normalised, raw: {} },
-      { status: "cancelled", nowIso: deps.clock.now().toString(), sequence: last.n + 1 },
-    ),
+    directBookingChange(last.revision, {
+      status: "cancelled",
+      nowIso: deps.clock.now().toString(),
+      sequence: last.count + 1,
+    }),
     "direct_cancel",
   );
   const billing = new DrizzleBillingRepository(tx, orgId);

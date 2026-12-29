@@ -78,12 +78,13 @@ function revision(n: number, over: Partial<BookingRevisionPayload> = {}): Bookin
         days: { "2026-10-04": 10000, "2026-10-05": 10000, "2026-10-06": 10000 },
         occupancy: { adults: 2, children: 0, infants: 0 },
         guests: [{ name: "Ana", surname: "Silva" }],
+        meta: { roomTypeCode: "R1", ratePlanCode: "STD" },
       },
     ],
     customer: { name: "Ana", surname: "Silva", email: "ana@example.com" },
     services: [],
     taxes: [{ name: "City tax", amount: 600, isInclusive: false, withheldByOta: true }],
-    raw: { attributes: { rooms: [{ ota_room_code: "R1", ota_rate_code: "STD" }] } },
+    raw: null,
     ...over,
   };
 }
@@ -485,22 +486,26 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
         customer: { name: "Cy", surname: "Ng" },
       }),
     );
-    // Booking.com names the channel's room and rate in the room's meta (seen on a live booking:
-    // room_type_code / rate_plan_code), so the queue shows those too
+    // a booking of two rooms: each shows its own code
+    const nowhere = { ...revision(1).rooms[0]!, roomTypeId: null, ratePlanId: null };
     await apply(
       revision(5, {
         bookingId: "cx-b4",
-        rooms: [{ ...revision(1).rooms[0]!, roomTypeId: null, ratePlanId: null }],
+        rooms: [
+          { ...nowhere, meta: { roomTypeCode: "651942002", ratePlanCode: "18527583" } },
+          { ...nowhere, meta: { roomTypeCode: "651942003" } },
+        ],
         customer: { name: "Di", surname: "Ng" },
-        raw: {
-          attributes: {
-            rooms: [{ meta: { room_type_code: "651942002", rate_plan_code: 18527583 } }],
-          },
-        },
       }),
     );
     const q = await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).unmappedQueue());
     expect(q).toHaveLength(2);
+    expect(
+      q.find((b) => b.rooms.length === 2)?.rooms.map((r) => [r.otaRoomCode, r.otaRateCode]),
+    ).toEqual([
+      ["651942002", "18527583"],
+      ["651942003", null],
+    ]);
     expect(q.map((b) => b.rooms[0]?.otaRoomCode).sort()).toEqual(["651942002", "R1"]);
     expect(q.map((b) => b.rooms[0]?.otaRateCode).sort()).toEqual(["18527583", "STD"]);
     await run((tx) =>

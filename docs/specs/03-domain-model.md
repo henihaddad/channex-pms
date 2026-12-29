@@ -17,7 +17,8 @@
    no concept of "Apartment 3B" or "room 214". `Unit` is native and never leaves for
    the connectivity layer.
 5. **Bookings are append-only.** A `Booking` is a projection of its ordered
-   `BookingRevision`s. We never overwrite revision history.
+   `BookingRevision`s. We never overwrite revision history; the one thing that can be taken out of it
+   is the person it names ([13 §13.3](./13-nfr-security-compliance.md#133-privacy-gdpr-and-equivalents)).
 6. **UUIDv7 primary keys** — time-sortable, safe to expose, no cross-tenant
    sequence contention.
 7. **Money is integer minor units + ISO-4217 currency.** No floats, ever. We always
@@ -218,7 +219,7 @@ erDiagram
 | `ChannelMapping` | `connection_id`, `rate_plan_id`, `ota_room_code`, `ota_rate_code`, `occupancy`, `rate_type`, `derived_option`, `status` | One row per mapped pair, mirroring the Channex mapping item. |
 | `ChannelEvent` | `connection_id`, `type`, `severity`, `payload`, `acknowledged_at` | Feeds the health board from `sync_error`, `rate_error`, `disconnect_channel`, etc. |
 | `SyncOperation` | `property_id`, `kind`, `payload_hash`, `date_range`, `state`, `attempts`, `dedupe_key` | The outbound ARI unit of work, coalescable. |
-| `InboundWebhook` | `event`, `channex_property_id`, `payload`, `received_at`, `processed_at`, `dedupe_key`, `state` | Persist first, process second. Always. |
+| `InboundWebhook` | `event`, `channex_property_id`, `payload`, `received_at`, `processed_at`, `dedupe_key`, `state` | Persist first, process second. Always. `payload` is what says where to look (event, time, ids), not the words of a guest ([05 HOOK-1](./05-channex-integration.md#552-handling-contract)). |
 
 ## 3.5 Reservations
 
@@ -242,13 +243,13 @@ erDiagram
 | Entity | Key fields | Notes |
 |---|---|---|
 | `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. Who has arrived, left or not come is noted per room (`stay_state`), never on the booking. |
-| `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_payload` (immutable), `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only. `system_id` is Channex's idempotency key. Raw payload retained verbatim for disputes. |
+| `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_sealed`, `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only, held by a trigger. `system_id` is Channex's idempotency key. `raw_sealed` is what the channel sent, encrypted and without the card, kept for disputes; `normalised` is what we read in it (rooms, nights, prices, taxes) without the guest. |
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?`, `placement?`, `here_since?` | Nullable inventory refs — Channex sends `null` when unmapped. `placement` is what the channel sold when a person put the guest somewhere else; `here_since` the first night there of a guest who was moved in the middle of a stay ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `BookingRoomDay` | `booking_room_id`, `date`, `property_id`, `room_type_id`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. Each night names where it was slept, which need not be where the guest is now. |
 | `StayMove` | `booking_id`, `booking_room_id`, `from_room_type_id`, `from_rate_plan_id?`, `from_unit_id?`, `to_room_type_id`, `block_id?`, `moved_by`, `moved_at` | Each time a person moved a stay ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)); what "Move back" restores. `block_id` is the block that keeps the old place closed. |
-| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Known again in the organization by email, phone and surname together; with neither address nor number a guest belongs to the one booking, because a surname is not a person. |
+| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Known again in the organization by email, phone and surname together; with neither address nor number a guest belongs to the one booking, because a surname is not a person. `language` follows the latest booking that names one: it is the language we write to them in. |
 | `AccessCredential` | `booking_id`, `unit_id?` (none: the door of the whole place), `opens`, `made_by` (`fixed`: the place's own code; `guest`: made for this stay; `hand`: typed for this stay), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `set_at?` (since when the door knows it), `set_from?`/`set_to?` (the hours the lock has with it), `set_by?`, `removed_at?`, `revoked_at?`, `revoke_reason?`, `delivery_state` | **STR-critical.** One per door a stay passes, time-boxed, gone with the stay, told once the door knows it (OPS-15). Never logged. |
-| `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
+| `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |
 | `Folio` / `FolioLine` / `Payment` / `Invoice` | see [08](./08-operations-and-turnover.md) | Native. Channex has no billing concept. |
 | `PaymentSchedule` | `booking_id`, `kind` (`rule`\|`request`), `due_on`, `amount_minor`, `state`, `attempts`, `last_error`, `link_token_hash/enc`, `asks`, `asked_at` | What a guest is still to pay and when, worked out again when the stay changes ([10 PAY-6](./10-booking-engine.md#104b-money-that-follows-the-booking)). |
@@ -341,7 +342,7 @@ by test.
 | Entity | Notes |
 |---|---|
 | `Review` / `ReviewResponse` | Mirrors the Channex reviews collection; responds where the OTA allows. |
-| `AuditLog` | `org_id`, `actor`, `action`, `subject`, `before`, `after`, `surface`, `ip`, `request_id`, `occurred_at`. Append-only, hash-chained per org. |
+| `AuditLog` | `org_id`, `actor`, `action`, `subject`, `before`, `after`, `surface`, `ip`, `request_id`, `occurred_at`. Append-only, hash-chained per org: the hash is of the entry as the database gives it back. |
 | `OutboxEvent` | Transactional outbox: domain events written in the same transaction as the state change, then published. How "no silently lost booking" is guaranteed. |
 | `Notification` | One row per person and piece of news: kind, place, what it is about (ids, dates, amounts, never a name or a guest's words), when it was seen, read, sent and dealt with ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
 | `NotificationSettings` / `PushDevice` | What each person wants on their devices and by mail, their quiet hours; the browsers they allowed, sealed. Slack is a plugin ([12 §12.7](./12-platform-admin-and-billing.md)). |

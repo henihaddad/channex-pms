@@ -196,6 +196,25 @@ export interface BookingSpec {
   guarantee?: BookingRevisionPayload["guarantee"];
 }
 
+/** The message a revision comes in, guest and card and all (docs: bookings-collection). */
+function asChannexWrites(rev: BookingRevisionPayload) {
+  const { customer, rooms, guarantee } = rev;
+  const { email, ...who } = customer;
+  return {
+    ...{ type: "booking_revision", id: rev.revisionId },
+    attributes: {
+      ...{ booking_id: rev.bookingId, status: rev.status, ota_name: rev.otaName },
+      ...{ arrival_date: rev.arrivalDate, departure_date: rev.departureDate },
+      customer: { ...who, mail: email },
+      rooms: rooms.map(({ guests, occupancy, meta }) => ({
+        ...{ guests, occupancy },
+        meta: { room_type_code: meta?.roomTypeCode, rate_plan_code: meta?.ratePlanCode },
+      })),
+      ...(guarantee ? { guarantee: { card_number: guarantee.maskedNumber } } : {}),
+    },
+  };
+}
+
 /** Lists come ten at a time here, so whoever forgets to turn the page finds out. */
 function pageOf<T>(all: readonly T[], cursor: string | undefined) {
   const page = cursor ? Number(cursor) : 1;
@@ -1066,7 +1085,7 @@ export class FakeProvider implements ConnectivityProvider {
         services: spec.services ?? [],
         taxes: spec.taxes ?? [],
         ...(spec.guarantee ? { guarantee: spec.guarantee } : {}),
-        raw: { fake: true },
+        raw: null,
       },
       "booking_new",
     );
@@ -1129,7 +1148,8 @@ export class FakeProvider implements ConnectivityProvider {
     if (report.kind !== "invalid_card") this.cancelBooking(ref.id);
   }
 
-  private emitRevision(rev: BookingRevisionPayload, event: string): BookingRevisionPayload {
+  private emitRevision(said: BookingRevisionPayload, event: string): BookingRevisionPayload {
+    const rev = { ...said, raw: asChannexWrites(said) };
     this.bookings.set(rev.bookingId, rev);
     this.unacked.set(rev.revisionId, rev);
     this.ledger.emitted.push(rev);

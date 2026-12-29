@@ -62,6 +62,27 @@ describe("audit writer", () => {
     });
   });
 
+  it("an entry without anything to say, or with a day in it, reads back as it was written", async () => {
+    const orgId = Id.next();
+    await withoutTenant(handle.db, (tx) =>
+      tx
+        .insert(s.organization)
+        .values({ id: orgId, name: "O3", slug: "o3", country: "PT", defaultCurrency: "EUR" }),
+    );
+    await withTenant(handle.db, { orgId, actor }, async (tx) => {
+      const w = new DrizzleAuditWriter(tx, sha);
+      const about = { orgId, actor, subject: { kind: "guest", id: "search" }, surface: "test" };
+      const said = [
+        { before: null, after: null },
+        { after: { on: new Date(0), nobody: null, left: undefined, list: [undefined, 1] } },
+        { before: 0, after: "" },
+      ];
+      for (const [i, x] of said.entries())
+        await w.append({ ...about, ...x, action: `x.${i}`, occurredAt: "2026-09-02T00:00:00Z" });
+      expect(await w.verify(orgId)).toEqual({ ok: true, checked: 3 });
+    });
+  });
+
   it("concurrent appenders keep a valid chain", async () => {
     const org2 = Id.next();
     await withoutTenant(handle.db, (tx) =>

@@ -1,6 +1,10 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  asKeptToday,
   Id,
+  withGuest,
+  withoutCard,
+  withoutGuest,
   type BookingProjection,
   type BookingRepository,
   type BookingRevisionPayload,
@@ -8,6 +12,7 @@ import {
   type DomainEvent,
   ProjectionConflict,
   type RevisionDiff,
+  type StoredRevision,
   type StoredRevisionRef,
 } from "@pms/core";
 import * as s from "../schema/index.js";
@@ -21,7 +26,8 @@ const ROW_VERSION = sql<string>`${s.booking}.xmin::text`;
 /**
  * Booking persistence for ingestion (spec 04 §4.4): one transaction writes the
  * immutable revision, upserts the projection, rewrites room nights, seals the
- * guest's PII and enqueues the outbox events.
+ * guest's PII and enqueues the outbox events. The guest stands in one place, sealed;
+ * the revision, which never changes, names nobody (spec 13 PRIV-1).
  */
 export class DrizzleBookingRepository implements BookingRepository {
   constructor(
@@ -211,8 +217,8 @@ export class DrizzleBookingRepository implements BookingRepository {
       channexRevisionId: rev.revisionId,
       systemId: rev.systemId,
       revisionType: rev.status,
-      rawPayload: rev.raw,
-      normalised: { ...rev, raw: undefined },
+      rawSealed: await this.sealed(withoutCard(rev.raw)),
+      normalised: withoutGuest(rev),
       diffFromPrevious: input.diff,
       insertedAt: rev.insertedAt,
       receivedAt: input.now,
@@ -220,6 +226,71 @@ export class DrizzleBookingRepository implements BookingRepository {
     });
     for (const e of input.events) await enqueueOutbox(this.tx, e);
     return { revisionId };
+  }
+
+  private async sealed(message: unknown): Promise<string | null> {
+    return message === null ? null : this.crypto.seal(JSON.stringify(message));
+  }
+
+  /**
+   * The latest word on a booking, whole again, and how many there were: what a change or a
+   * cancellation made here continues. Who the guest is comes from the guest, not from the history.
+   */
+  async lastRevision(
+    bookingId: string,
+  ): Promise<{ revision: BookingRevisionPayload; count: number } | null> {
+    const [last] = await rawRows<{
+      normalised: StoredRevision;
+      count: number;
+      name: string;
+      surname: string;
+      email: string | null;
+      phone: string | null;
+      country: string | null;
+      language: string | null;
+      guests: Array<BookingRevisionPayload["rooms"][number]["guests"]> | null;
+    }>(
+      this.tx,
+      sql`select r.normalised, (select count(*)::int from booking_revision x where x.booking_id = b.id) as count,
+          g.name_enc as name, g.surname_enc as surname, g.email_enc as email, g.phone_enc as phone, g.country, g.language,
+          (select jsonb_agg(br.guest_names order by br.id) from booking_room br where br.booking_id = b.id) as guests
+        from booking b
+        join booking_revision r on r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text
+        join guest g on g.id = b.guest_id
+        where b.id = ${bookingId}`,
+    );
+    if (!last) return null;
+    const customer = {
+      name: await this.crypto.open(last.name),
+      surname: await this.crypto.open(last.surname),
+      ...(last.email ? { email: await this.crypto.open(last.email) } : {}),
+      ...(last.phone ? { phone: await this.crypto.open(last.phone) } : {}),
+      ...(last.country ? { country: last.country } : {}),
+      ...(last.language ? { language: last.language } : {}),
+    };
+    return {
+      revision: withGuest(last.normalised, customer, last.guests ?? []),
+      count: last.count,
+    };
+  }
+
+  /** Rows from before the history was kept without names, made like today's: at most `limit`, and how many they were. */
+  async sealOldRevisions(limit: number): Promise<number> {
+    const old = await rawRows<{ id: string; raw: unknown; normalised: StoredRevision }>(
+      this.tx,
+      sql`select id, raw_payload as raw, normalised from booking_revision where raw_payload is not null limit ${limit} for update skip locked`,
+    );
+    if (old.length === 0) return 0;
+    const rows = [];
+    for (const r of old) {
+      const { normalised, message } = asKeptToday(r.normalised, r.raw);
+      rows.push({ id: r.id, normalised, message: await this.sealed(message) });
+    }
+    await this.tx.execute(sql`
+      update booking_revision r set raw_payload = null, raw_sealed = x.message, normalised = x.normalised
+      from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as x(id uuid, message text, normalised jsonb)
+      where r.id = x.id`);
+    return old.length;
   }
 
   /**
@@ -238,7 +309,6 @@ export class DrizzleBookingRepository implements BookingRepository {
       type: card.isVirtual || vcc ? "virtual_card" : "card",
       cardType: card.cardType || null,
       expiry: card.expiry || null,
-      cardholder: card.cardholder || null,
       vccBalanceMinor: vcc?.balanceMinor ?? null,
       vccEffectiveFrom: vcc?.effectiveDate ?? null,
       vccEffectiveTo: vcc?.expirationDate ?? null,

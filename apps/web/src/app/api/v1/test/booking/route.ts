@@ -55,12 +55,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     customer: { name, surname: surname.join(" "), email: "guest@example.com" },
     ...(body.card
       ? {
-          guarantee: {
-            cardType: "VI",
-            maskedNumber: "411111******1111",
-            expiry: "12/2030",
-            cardholder: body.guest,
-          },
+          guarantee: { cardType: "VI", maskedNumber: "411111******1111", expiry: "12/2030" },
         }
       : {}),
   });

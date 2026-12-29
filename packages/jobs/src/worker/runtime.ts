@@ -786,7 +786,7 @@ export async function runSystemJob(
         }),
         daily_close: async () => ({ ...(await runDailyCloses({ db, clock: w.clock, log })) }),
         "retention.purge": async () => ({
-          ...(await forgetWhatIsOver({ db, clock: w.clock, log })),
+          ...(await forgetWhatIsOver({ db, clock: w.clock, crypto: w.crypto, log })),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -799,7 +799,7 @@ export async function runSystemJob(
       return;
     }
     case "retention.purge":
-      await forgetWhatIsOver({ db, clock: w.clock, log });
+      await forgetWhatIsOver({ db, clock: w.clock, crypto: w.crypto, log });
       return;
     case "audit.verify": {
       for (const r of await verifyAllAuditChains(db, w.sha256Hex, log))

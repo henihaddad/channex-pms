@@ -489,7 +489,7 @@ What the code does, where it refines the text above:
   `requests.sync` runs on the `inquiry`, `reservation_request`, `alteration_request`,
   `accepted_reservation` and `declined_reservation` webhooks and every two minutes, reads from the
   newest event we hold (or the oldest still open) minus slack, and mirrors each event into
-  `booking_request` with its stay, guest first name, payout text and `respond_by` (Airbnb's
+  `booking_request` with its stay, guest first name (encrypted), payout text and `respond_by` (Airbnb's
   `non_response_at`; else a day after the guest asked, which is what Airbnb gives; for a change of
   a stay the end of the arrival day). A decision taken on Airbnb closes the open row with the OTA's
   own word (`accepted`, `declined`, `expired`, `resolved_elsewhere`). A request nobody answered is

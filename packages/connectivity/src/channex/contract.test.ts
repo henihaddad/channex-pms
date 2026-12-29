@@ -221,7 +221,6 @@ describe("ChannexProvider contract (fixtures)", () => {
       cardType: "VI",
       maskedNumber: "411111******1111",
       expiry: "10/2020",
-      cardholder: "Channex User",
       isVirtual: true,
       // "6755" with two decimal places is 67.55: already minor units (docs: Guarantee › meta)
       virtualCard: {
@@ -406,6 +405,25 @@ describe("ChannexProvider contract (fixtures)", () => {
       ...{ arrivalDate: "2019-04-26", departureDate: "2019-04-28", amount: 3752 },
     });
     expect(revisions[1]!.rooms.map((r) => Object.values(r.days))).toEqual([[1251], [2501]]);
+  });
+
+  it("keeps what the channel calls each room and its rate, whether it writes text or a number", async () => {
+    const said = [
+      { room_type_code: "3636404", rate_plan_code: 117855, room_remarks: [] }, // Booking.com
+      { room_type_code: "15200264119", rate_plan_code: "910020446642" }, // Goibibo
+      { room_remarks: [], smoking_preferences: null },
+    ];
+    const rooms = said.map((m) => ({
+      ...{ checkin_date: "2019-04-26", checkout_date: "2019-04-27", days: {} },
+      ...{ rate_plan_id: null, room_type_id: null, meta: m },
+    }));
+    const p = feedOf({ id: "codes", attributes: { rooms } });
+    const { revisions } = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(revisions[0]!.rooms.map((r) => r.meta)).toEqual([
+      { roomTypeCode: "3636404", ratePlanCode: "117855" },
+      { roomTypeCode: "15200264119", ratePlanCode: "910020446642" },
+      undefined,
+    ]);
   });
 
   it("lists the bookings of one property that are not over yet, with their latest revision (BK-11)", async () => {

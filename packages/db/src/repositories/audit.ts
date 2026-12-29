@@ -23,8 +23,7 @@ export class DrizzleAuditWriter {
   ) {}
 
   async append(raw: AuditInput): Promise<AuditEntry> {
-    // Timestamps are normalised to ISO so the hash input matches what the database gives back.
-    const input: AuditInput = { ...raw, occurredAt: new Date(raw.occurredAt).toISOString() };
+    const input = asStored(raw);
     await this.tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.orgId}))`);
     const [last] = await this.tx
       .select({ seq: s.auditLog.seq, hash: s.auditLog.hash })
@@ -82,4 +81,18 @@ export class DrizzleAuditWriter {
     });
     return verifyChain(this.sha256Hex, entries);
   }
+}
+
+/**
+ * An entry as the database gives it back, or its fingerprint could not be worked out again: values
+ * the way JSON writes them, the time in ISO, and nothing at all where there was null.
+ */
+function asStored(raw: AuditInput): AuditInput {
+  const { before, after, ...rest } = JSON.parse(JSON.stringify(raw)) as AuditInput;
+  return {
+    ...rest,
+    occurredAt: new Date(raw.occurredAt).toISOString(),
+    ...(before === null || before === undefined ? {} : { before }),
+    ...(after === null || after === undefined ? {} : { after }),
+  };
 }

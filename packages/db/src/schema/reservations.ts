@@ -38,7 +38,13 @@ export const inboundWebhook = pgTable(
     receivedAt: ts("received_at").notNull().default(now()),
     processedAt: ts("processed_at"),
   },
-  (t) => [index("inbound_webhook_state_idx").on(t.state, t.receivedAt)],
+  (t) => [
+    index("inbound_webhook_state_idx").on(t.state, t.receivedAt),
+    // the notices that were kept whole, with what they say about a guest
+    index("inbound_webhook_open_idx")
+      .on(t.orgId)
+      .where(sql`${t.payload} ? 'property_id'`),
+  ],
 );
 
 /** Guest PII: sealed columns, hashed lookup key, erasable (spec 03 §3.5). */
@@ -130,7 +136,11 @@ export const bookingRevision = pgTable(
     channexRevisionId: text("channex_revision_id").notNull().unique(),
     systemId: text("system_id").notNull().unique(),
     revisionType: text("revision_type").notNull(), // new|modified|cancelled
-    rawPayload: jsonb("raw_payload").notNull(),
+    /** Only old rows have it, until the night job (`retention.purge`) has made them like the others. */
+    rawPayload: jsonb("raw_payload"),
+    /** The channel's message as it came, without the card: sealed, for a dispute. Null for our own. */
+    rawSealed: text("raw_sealed"),
+    /** What was read from it, without the guest (`StoredRevision`): the name must be forgettable. */
     normalised: jsonb("normalised").notNull(),
     diffFromPrevious: jsonb("diff_from_previous"),
     insertedAt: text("inserted_at").notNull(),
@@ -144,6 +154,9 @@ export const bookingRevision = pgTable(
     index("booking_revision_booking_idx").on(t.bookingId, t.insertedAt),
     index("booking_revision_unacked_idx").on(t.orgId, t.ackedAt),
     index("booking_revision_received_idx").on(t.orgId, t.receivedAt),
+    index("booking_revision_open_idx")
+      .on(t.orgId, t.id)
+      .where(sql`${t.rawPayload} is not null`),
   ],
 );
 
@@ -282,6 +295,7 @@ export const paymentInstrument = pgTable(
     cardType: text("card_type"),
     maskedNumber: text("masked_number"),
     expiry: text("expiry"),
+    /** Not written any more, and emptied at night: nobody was ever shown whose card it is. */
     cardholder: text("cardholder"),
     providerTokenRef: text("provider_token_ref"),
     /** Virtual card: balance and charge window surfaced with a deadline reminder (spec 08 §8.9). */

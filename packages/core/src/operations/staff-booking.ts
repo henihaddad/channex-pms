@@ -132,7 +132,7 @@ export function directBookingRevision(
     customer: input.customer,
     services: [],
     taxes: [],
-    raw: { source: input.source },
+    raw: null,
   });
 }
 

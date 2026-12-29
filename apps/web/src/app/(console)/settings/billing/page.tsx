@@ -23,7 +23,17 @@ import { container } from "@/server/container";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
 import { addDays } from "@/components/calendar-shared";
 import { accountState } from "@/lib/account-state";
-import { colon, dayMonthYear, exactMoney, listed, moment, percent, shortStay } from "@/lib/format";
+import {
+  colon,
+  dateThere,
+  dayMonth,
+  dayMonthYear,
+  exactMoney,
+  listed,
+  moment,
+  percent,
+  shortStay,
+} from "@/lib/format";
 import { CloseAccount, ClosingNotice } from "./closing";
 import { InvoiceLines } from "./invoice-lines";
 import {
@@ -325,18 +335,27 @@ export default async function BillingPage({
         </form>
         <ul className="mt-2 text-sm" data-testid="exports">
           {v.exports.map((e) => (
-            <li key={e.id} data-testid="export-row" data-state={e.state}>
-              {moment(e.createdAt, locale)} ·{" "}
-              {e.state === "ready" ? t("exportReady") : t("exportRequested")}
+            <li
+              key={e.id}
+              data-testid="export-row"
+              data-state={e.state}
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1"
+            >
+              <span>{moment(e.createdAt, locale, v.zone)}</span>
               {e.state === "ready" ? (
                 <a
-                  className="ms-2 underline"
+                  className="underline"
                   href={`/api/v1/exports/${e.id}`}
                   data-testid="download-export"
                 >
                   {t("downloadSize", { size: kb(e.bytes ?? 0) })}
                 </a>
               ) : null}
+              <span className="text-muted">
+                {e.state === "ready" && e.expiresAt
+                  ? t("exportUntil", { day: dayMonth(dateThere(e.expiresAt, v.zone), locale) })
+                  : t(e.state === "expired" ? "exportExpired" : "exportRequested")}
+              </span>
             </li>
           ))}
         </ul>
