@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
-import { SystemClock, type Clock } from "@pms/core";
+import { FakeCalendarReader, SystemClock, type Clock } from "@pms/core";
 import { connect, type DbHandle } from "@pms/db";
 import {
   argon2Hasher,
   createCrypto,
   createLogger,
   createTokenService,
+  fetchCalendarReader,
   isHosted,
   loadConfig,
+  nodeCalendarReader,
   selectMailer,
   sendsMail,
   totpVerifier,
@@ -20,6 +22,7 @@ import {
 } from "@pms/runtime";
 import {
   type BillingProvider,
+  type CalendarReader,
   type PaymentProvider,
   type PayoutProvider,
   type ConnectivityProvider,
@@ -53,6 +56,10 @@ export interface WebContainer {
   /** Channex or the process-wide FakeProvider (spec 05 §5.2). */
   provider: ConnectivityProvider;
   fake?: FakeProvider;
+  /** Asks sites without a connection for their calendars (spec 06 §6.7a). */
+  calendars: CalendarReader;
+  /** With test hooks on: calendars that say what a test told them to say. */
+  fakeCalendars?: FakeCalendarReader;
   /** Realtime fan-in from the worker; null without REDIS_URL (the SSE endpoint then polls only). */
   redis: Redis | null;
   /** Owner payouts (spec 17 §17.4): Stripe Connect with STRIPE_SECRET_KEY, the fake otherwise. */
@@ -106,6 +113,7 @@ async function build(): Promise<WebContainer> {
     ? new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 })
     : null;
   redis?.on("error", (e: Error) => log.warn({ err: e.message }, "redis.error"));
+  const fakeCalendars = testHooksEnabled() ? new FakeCalendarReader() : null;
   return {
     config,
     log,
@@ -113,6 +121,8 @@ async function build(): Promise<WebContainer> {
     db,
     provider: selected.provider,
     ...(selected.fake ? { fake: selected.fake } : {}),
+    calendars: fakeCalendars ?? (cfContext() ? fetchCalendarReader() : nodeCalendarReader()),
+    ...(fakeCalendars ? { fakeCalendars } : {}),
     redis,
     payouts: money.payouts,
     payments: money.payments,
