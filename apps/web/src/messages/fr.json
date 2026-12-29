@@ -3571,6 +3571,8 @@
       "tooLate": "Ce ménage a déjà commencé, ou quelqu’un vient de le modifier. Vous voyez maintenant où il en est.",
       "way": "environ {n} min de trajet",
       "tooFull": "{n, plural, one {Trop pour une journée : # ménage serait prêt trop tard.} many {Trop pour une journée : # ménages seraient prêts trop tard.} other {Trop pour une journée : # ménages seraient prêts trop tard.}}",
+      "sendDay": "Envoyer",
+      "sendDayTo": "Envoyer à {name} les ménages du {day}",
       "allRepairs": "Toutes les réparations",
       "repairsNobody": "{n, plural, =0 {toutes attribuées} one {# à attribuer} other {# à attribuer}}",
       "own": {
@@ -8409,7 +8411,7 @@
       "ready": "Un logement est propre et prêt pour le prochain client",
       "problems": "Problèmes signalés par les clients et le ménage, et réparations terminées",
       "owners": "Propriétaires qui bloquent des nuits ou contestent un relevé",
-      "my_work": "Ménages et réparations qui vous sont confiés, déplacés ou repris"
+      "my_work": "Ménages et réparations qui vous sont confiés, déplacés ou repris, et le soir vos ménages du lendemain"
     }
   },
   "crews": {
@@ -8605,6 +8607,8 @@
       "lead": "Envoyez ce message : le lien ouvre la page de {name}.",
       "askTitle": "Demander à {name}",
       "askLead": "Envoyez ce message : le lien ouvre ce ménage sur sa page, pour répondre oui ou non.",
+      "dayTitle": "Envoyer sa journée à {name}",
+      "dayLead": "Tout ce que {name} a ce jour-là, dans sa langue. Le lien l'ouvre sur sa page.",
       "more": "Autre application…",
       "mail": "E-mail",
       "mailing": "Envoi…",
@@ -8645,7 +8649,8 @@
       "noAddress": "Il n'y a pas d'adresse e-mail à laquelle envoyer le lien.",
       "failed": "Cela n'a pas fonctionné. Rechargez la page et réessayez.",
       "samePhone": "{name} a déjà ce numéro.",
-      "answered": "La réponse est déjà là, ou quelqu’un d’autre a ce ménage maintenant. Rechargez la page."
+      "answered": "La réponse est déjà là, ou quelqu’un d’autre a ce ménage maintenant. Rechargez la page.",
+      "noneThatDay": "Cette personne n'a plus rien à faire ce jour-là. Rechargez la page."
     }
   },
   "rooms": {

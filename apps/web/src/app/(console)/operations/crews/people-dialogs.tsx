@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ComponentProps,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -24,6 +30,7 @@ import {
   Segmented,
   Select,
 } from "@/components/ui";
+import { useChange } from "@/components/use-change";
 import { languageName } from "@/lib/format";
 import type { CrewsPage } from "@/server/crews";
 import type { LinkPerson, LinksView, LinkToSend } from "@/server/links";
@@ -286,6 +293,39 @@ export function Details({
 const never = () => () => undefined;
 const canShare = () => typeof navigator.share === "function";
 
+const SAYS = {
+  fresh: { title: "title", lead: "fresh" },
+  again: { title: "title", lead: "lead" },
+  clean: { title: "askTitle", lead: "askLead" },
+  day: { title: "dayTitle", lead: "dayLead" },
+} as const satisfies Record<WhySent, { title: string; lead: string }>;
+
+/** A button for a message to somebody with a link: it gets the words, then shows the ways to send them. */
+export function SendThem({
+  get,
+  why,
+  ...button
+}: {
+  get: () => Promise<Answer<{ link: LinkToSend }>>;
+  why: WhySent;
+} & Omit<ComponentProps<typeof Button>, "onClick" | "disabled">) {
+  const { toast, show } = useChange();
+  const { act, busy } = useAct((error) => show({ text: error, error: true }));
+  const [link, setLink] = useState<LinkToSend | null>(null);
+  return (
+    <>
+      <Button
+        {...button}
+        disabled={busy}
+        aria-busy={busy || undefined}
+        onClick={() => act(get, (r) => setLink(r.link))}
+      />
+      {link ? <SendLink link={link} why={why} onClose={() => setLink(null)} show={show} /> : null}
+      {toast}
+    </>
+  );
+}
+
 /**
  * The ways to hand somebody their link. A chat opens with the words written, in the language of
  * whoever reads them, and it is the person of the office who sends it: a message from a number
@@ -316,8 +356,8 @@ export function SendLink({
     <Dialog
       open
       onClose={onClose}
-      title={t(why === "clean" ? "askTitle" : "title", { name })}
-      description={t(why === "fresh" ? "fresh" : why === "clean" ? "askLead" : "lead", { name })}
+      title={t(SAYS[why].title, { name })}
+      description={t(SAYS[why].lead, { name })}
       testId="link-send"
       footer={
         <Button variant="secondary" onClick={onClose}>

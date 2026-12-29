@@ -7,6 +7,7 @@ import {
   afterQuiet,
   DEFAULT_NOTICE_SETTINGS,
   askChat,
+  dayChat,
   firstWords,
   groupPushes,
   isQuiet,
@@ -51,17 +52,28 @@ const kindsOf = (w: NoticeWords): object =>
           "bookingsNew",
           "cleansGiven",
           "cleansGone",
+          "dayCleans",
+          "dayAnswers",
         ].includes(k),
     ),
   );
 const NOW = Date.parse("2027-01-05T09:00:00Z");
-const names: NoticeNames = {
+const clean = { date: "2027-01-08", from: "11:00", to: "15:00" };
+const loft = { place: "Alfama Loft", clean, sameDay: true, open: false };
+const casa = {
+  place: "Casa do Largo · 102",
+  clean: { ...clean, to: "23:59" },
+  sameDay: false,
+  open: true,
+};
+const names = {
   place: "Alfama Loft",
   guest: "Camille L.",
   who: "Ana Marques",
   words: "The shower drips\nand the door sticks",
   zone: "Europe/Lisbon",
-};
+  cleans: [loft, casa],
+} satisfies NoticeNames;
 const stay = {
   bookingId: "b1",
   channel: "BookingCom",
@@ -70,7 +82,8 @@ const stay = {
   minor: 121_400,
   currency: "EUR",
 } satisfies NoticeFacts;
-const clean = { date: "2027-01-08", from: "11:00", to: "15:00" };
+/** The cleans of a day, two of them. */
+const dayOf = (date: string): NoticeFacts => ({ clean: { ...clean, date }, cleans: ["c1", "c2"] });
 
 /** One of every kind, with everything it can say, and every way it can happen. */
 const EVERY: Record<NoticeKind, NoticeFacts[]> = {
@@ -170,6 +183,7 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
     { clean, why: "taken" },
   ],
   cleans_gone: [{ clean, count: 4 }],
+  cleans_tomorrow: [dayOf("2027-01-06"), dayOf("2027-01-05"), dayOf("2027-01-08")],
   repair_given: [{}],
 };
 const every = (Object.keys(EVERY) as NoticeKind[]).flatMap((kind) =>
@@ -182,6 +196,11 @@ const plain = (s: string): string =>
 const CODES = Object.keys(NOTICE_WORDS.en.payoutFailed.why);
 const en = (n: Notice, who: Partial<NoticeNames> = {}) =>
   noticeText(n, { ...names, ...who }, "en", NOW);
+const rosas = {
+  name: "Rosa",
+  date: clean.date,
+  url: "https://app.example.com/cleaner/abc?date=2027-01-08",
+};
 
 describe("what a notice says", () => {
   it("has a title and a line for every kind, in every language, with nothing left open", () => {
@@ -224,12 +243,16 @@ describe("what a notice says", () => {
       const w = NOTICE_WORDS[locale];
       const said = every
         .flatMap((n) =>
-          [names, { ...names, words: null }, ...CODES.map((words) => ({ ...names, words }))].map(
-            (x) => noticeText(n, x, locale, NOW),
-          ),
+          [
+            names,
+            { ...names, words: null },
+            { ...names, cleans: [casa] },
+            ...CODES.map((words) => ({ ...names, words })),
+          ].map((x) => noticeText(n, x, locale, NOW)),
         )
         .flatMap((x) => [x.title, x.body])
         .concat(askChat(locale, { name: "Rosa", place: "Alfama Loft", clean, url: "https://x.y" }))
+        .concat([loft, casa].map((c) => dayChat(locale, { ...rosas, cleans: [c] })))
         .map(plain)
         .join("\n");
       const ones = kindsOf(w);
@@ -418,6 +441,84 @@ describe("what a notice says", () => {
     for (const locale of LANGUAGES)
       if (locale !== "en")
         expect(lines(NOTICE_WORDS[locale]).filter((x) => english.has(x))).toEqual([]);
+  });
+});
+
+describe("the evening before (CLN-3)", () => {
+  const tomorrow: Notice = {
+    kind: "cleans_tomorrow",
+    facts: dayOf("2027-01-06"),
+    subjectId: "c1",
+  };
+  const only = (over: Partial<(typeof names.cleans)[number]>) =>
+    en(tomorrow, { cleans: [{ ...loft, ...over }] });
+
+  it("names everything of the day in order, and what still has no answer", () => {
+    expect(en(tomorrow)).toEqual({
+      title: "Tomorrow: 2 cleans",
+      body: "11:00–15:00 Alfama Loft, from 11:00 Casa do Largo · 102. 1 still needs your yes or no.",
+    });
+    expect(only({})).toEqual({
+      title: "Tomorrow: Alfama Loft",
+      body: "11:00–15:00. The next guest comes the same day.",
+    });
+    expect(only({ sameDay: false, open: true }).body).toBe("11:00–15:00. Please say yes or no.");
+    expect(only({ sameDay: false }).body).toBe("11:00–15:00");
+  });
+
+  it("is right whenever somebody looks: on the day itself, and after it", () => {
+    const at = (hours: number) => noticeText(tomorrow, names, "en", NOW + hours * 3_600_000).title;
+    expect([at(14), at(24), at(48)]).toEqual([
+      "Tomorrow: 2 cleans",
+      "Today: 2 cleans",
+      "Wed 6 Jan: 2 cleans",
+    ]);
+  });
+
+  it("says it with the right form of the number, in Arabic too", () => {
+    const cleans = (n: number, locale: string) =>
+      plain(
+        noticeText(
+          tomorrow,
+          { ...names, cleans: Array.from({ length: n }, () => loft) },
+          locale,
+          NOW,
+        ).title,
+      );
+    expect([2, 3, 11].map((n) => cleans(n, "ar"))).toEqual([
+      "غدًا: مهمتا تنظيف",
+      "غدًا: 3 مهام تنظيف",
+      "غدًا: 11 مهمة تنظيف",
+    ]);
+    expect(cleans(2, "fr")).toBe("Demain : 2 ménages");
+    expect(cleans(2, "pt")).toBe("Amanhã: 2 limpezas");
+  });
+
+  it("is one message on a phone, beside those about a single clean", () => {
+    const given: Notice = { kind: "clean_given", facts: { clean }, subjectId: "c1" };
+    expect(noticeMark(tomorrow)).toBe("day:2027-01-06");
+    expect(noticeMark(tomorrow)).not.toBe(noticeMark(given));
+    expect(noticePath(tomorrow, "p1", () => false)).toBe("/cleaner?date=2027-01-06");
+  });
+
+  it("is written for a chat too, a line for each clean and the address alone on its own", () => {
+    expect(dayChat("en", { ...rosas, cleans: [loft, casa] })).toBe(
+      [
+        "Hello Rosa, your cleans on Friday 8 January:",
+        "11:00–15:00 Alfama Loft",
+        "from 11:00 Casa do Largo · 102",
+        "Please say yes or no here:",
+        rosas.url,
+      ].join("\n"),
+    );
+    for (const locale of LANGUAGES) {
+      const lines = plain(dayChat(locale, { ...rosas, cleans: [loft] })).split("\n");
+      expect(lines).toHaveLength(4);
+      expect(lines[0]).toMatch(/Rosa.*8.*:$/);
+      expect(lines[1]).toBe("11:00–15:00 Alfama Loft");
+      expect(lines[3]).toBe(rosas.url);
+      expect(lines.join(" ")).not.toMatch(/[{}]/);
+    }
   });
 });
 

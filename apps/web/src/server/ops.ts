@@ -6,10 +6,11 @@ import {
   leftToDo,
   LocalDate,
   localTime,
+  stillToDo,
   type ChecklistItem,
-  type TaskState,
 } from "@pms/core";
 import {
+  cleaningJob,
   DrizzleCleaningRepository,
   DrizzleOperationsRepository,
   rawRows,
@@ -22,7 +23,6 @@ import { container } from "./container";
 import { notFound, Refusal } from "./errors";
 import { portfolioToday } from "./portfolio-day";
 import { doorsOf, waysThere, type WayThere } from "./staff-ways";
-import { cleaningJob } from "./today/cleans";
 
 /** How far a person is with a clean of theirs. */
 export interface TaskUpdate {
@@ -255,7 +255,6 @@ export interface MyDay {
 const isNear = (t: TaskRow, nowMs: number): boolean =>
   Math.abs(LocalDate.parse(localTime(nowMs, t.timezone).date).daysUntil(LocalDate.parse(t.date))) <=
   1;
-const TO_DO: readonly TaskState[] = ["assigned", "accepted", "on_site"];
 
 export interface DayAsked {
   /** Left out: today. */
@@ -272,13 +271,13 @@ export async function myDay(ctx: ActorCtx, asked: DayAsked): Promise<MyDay> {
   const ahead =
     asked.ahead > 0
       ? (await ops.tasksBetween(after(1), after(asked.ahead), { assigneeId: ctx.userId }))
-          .filter((t) => TO_DO.includes(t.state))
+          .filter(stillToDo)
           .map(inOneLine)
       : null;
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
   const lists = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklists();
   const nowMs = (await container()).clock.now().epochMilliseconds;
-  const near = tasks.filter((t) => TO_DO.includes(t.state) && isNear(t, nowMs));
+  const near = tasks.filter((t) => stillToDo(t) && isNear(t, nowMs));
   const waysTo = await waysThere(ctx, near);
   const codes = new Map(
     (await (await doorsOf(ctx)).forCleans(near.map((t) => t.id))).map(({ taskId, ...c }) => [

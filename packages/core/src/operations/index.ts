@@ -6,6 +6,7 @@ export {
   CLEANS_AHEAD_DAYS,
   cleanSteps,
   mayDecline,
+  stillToDo,
   howFar,
   leftToDo,
   RUNNING_OUT,

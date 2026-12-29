@@ -3571,6 +3571,8 @@
       "tooLate": "This clean has already begun, or somebody changed it a moment ago. You now see how it stands.",
       "way": "about {n} min on the way",
       "tooFull": "{n, plural, one {Too much for one day: # clean would be ready too late.} other {Too much for one day: # cleans would be ready too late.}}",
+      "sendDay": "Send",
+      "sendDayTo": "Send {name} the cleans of {day}",
       "allRepairs": "All repairs",
       "repairsNobody": "{n, plural, =0 {all given to somebody} one {# with nobody} other {# with nobody}}",
       "own": {
@@ -8409,7 +8411,7 @@
       "ready": "A place is clean and ready for the next guest",
       "problems": "Problems guests and cleaners report, and repairs that are finished",
       "owners": "Owners who block nights or question a statement",
-      "my_work": "Cleans and repairs given to you, moved or taken back"
+      "my_work": "Cleans and repairs given to you, moved or taken back, and in the evening your cleans of the next day"
     }
   },
   "crews": {
@@ -8605,6 +8607,8 @@
       "lead": "Send this message: the link opens the page of {name}.",
       "askTitle": "Ask {name}",
       "askLead": "Send this message: the link opens this clean on their page, where they say yes or no.",
+      "dayTitle": "Send {name} their day",
+      "dayLead": "Everything {name} has that day, in their language. The link opens it on their page.",
       "more": "Another app…",
       "mail": "Email",
       "mailing": "Sending…",
@@ -8645,7 +8649,8 @@
       "noAddress": "There is no email address to send the link to.",
       "failed": "That did not work. Reload the page and try again.",
       "samePhone": "{name} has this number already.",
-      "answered": "They have answered already, or somebody else has this clean now. Reload the page."
+      "answered": "They have answered already, or somebody else has this clean now. Reload the page.",
+      "noneThatDay": "They have nothing to do on that day any more. Reload the page."
     }
   },
   "rooms": {

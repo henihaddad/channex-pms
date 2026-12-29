@@ -6,6 +6,8 @@ import {
   FakeClock,
   Id,
   ingestProperty,
+  LocalDate,
+  localToInstant,
   noticePath,
   noticeText,
   type Crypto,
@@ -1123,6 +1125,90 @@ describe("the minute tick", () => {
       rawRows<{ n: number }>(tx, sql`select count(*)::int as n from notification`),
     );
     expect(theirs[0]!.n).toBe(0);
+  });
+});
+
+describe("the evening before (CLN-3)", () => {
+  /** The clock of the places, on a day from the first of these tests on. */
+  const start = day(1);
+  const on = (plus: number): string => LocalDate.parse(start).plusDays(plus).toString();
+  const at = async (plus: number, time: string): Promise<string[]> => {
+    clock.set(new Date(localToInstant(on(plus), time, "Europe/Lisbon")).toISOString());
+    await lookForNews(deps, ORG);
+    const heard = await told();
+    return heard.filter((x) => x.includes("clean"));
+  };
+  const give = (place: typeof loft, date: string, to: string, who = RUI) =>
+    as(INES, async (tx) => {
+      const id = await new DrizzleOperationsRepository(tx, ORG).addClean({
+        ...{ propertyId: place.id, unitId: place.unitId, date, type: "deep" },
+        ...{ from: "10:00", to, notes: null, assigneeId: who, crewId: null },
+      });
+      return id!;
+    });
+  const says = async (): Promise<{ title: string; body: string }> => {
+    const [n] = await org((tx) =>
+      new DrizzleNoticeRepository(tx, ORG, crypto).list(
+        { id: RUI, can: () => false },
+        { limit: 1 },
+      ),
+    );
+    return noticeText(n!, n!.names, "en", clock.now().epochMilliseconds);
+  };
+
+  it("says once what tomorrow brings, in the order of the day, and what became of it", async () => {
+    await clear();
+    const later = await give(flat, on(1), "23:59");
+    const first = await give(loft, on(1), "13:00");
+    expect(await at(0, "16:40")).toEqual(["Rui clean_given", "Rui clean_given"]);
+    await clear();
+    expect(await at(0, "17:05")).toEqual(["Rui cleans_tomorrow"]);
+    expect(await says()).toEqual({
+      title: "Tomorrow: 2 cleans",
+      body: "10:00–13:00 Alfama Loft, from 10:00 Foz Beach Flat. 2 still need your yes or no.",
+    });
+    await as(RUI, (tx) => new DrizzleOperationsRepository(tx, ORG).setState(first, "accepted"));
+    // somebody else does one of them: the message names what is left, and is not sent again
+    await as(INES, (tx) => new DrizzleOperationsRepository(tx, ORG).reassign(later, MAYA, null));
+    expect(await at(0, "17:20")).toEqual([
+      "Maya cleans_tomorrow",
+      "Rui clean_gone",
+      "Rui cleans_tomorrow",
+    ]);
+    const mine = await org((tx) =>
+      new DrizzleNoticeRepository(tx, ORG, crypto).list(
+        { id: RUI, can: () => false },
+        { limit: 9 },
+      ),
+    );
+    const evening = mine.filter((n) => n.kind === "cleans_tomorrow");
+    expect(evening).toHaveLength(1);
+    expect(evening[0]!.names.cleans).toEqual([
+      {
+        place: "Alfama Loft",
+        clean: { date: on(1), from: "10:00", to: "13:00" },
+        sameDay: false,
+        open: false,
+      },
+    ]);
+    // done: it asks for nothing any more
+    await as(RUI, async (tx) => {
+      for (const to of ["on_site", "done"] as const)
+        await new DrizzleOperationsRepository(tx, ORG).setState(first, to);
+    });
+    expect(await at(1, "12:00")).toEqual(["Maya cleans_tomorrow", "Rui clean_gone"]);
+  });
+
+  it("says nothing before the evening, after it, or to whoever has nothing", async () => {
+    await clear();
+    await give(loft, on(4), "13:00");
+    await at(2, "12:00");
+    await clear();
+    // that is not tomorrow yet
+    expect(await at(2, "18:00")).toEqual([]);
+    expect(await at(3, "16:59")).toEqual([]);
+    expect(await at(3, "20:00")).toEqual([]);
+    expect(await at(3, "19:59")).toEqual(["Rui cleans_tomorrow"]);
   });
 });
 

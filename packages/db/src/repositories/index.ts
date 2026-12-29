@@ -226,6 +226,7 @@ export {
 } from "./calendar.js";
 export { DrizzleSeasonRepository, loadYearNights, type SeasonRow } from "./seasons.js";
 export {
+  cleaningJob,
   DrizzleOperationsRepository,
   HOUSE_TIMES,
   type NoteRow,

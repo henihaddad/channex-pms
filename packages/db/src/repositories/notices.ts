@@ -1,12 +1,15 @@
 import { sql, type SQL } from "drizzle-orm";
 import { evaluate } from "@pms/authz";
 import {
+  EVENING,
+  eveningKey,
   Id,
   isNoticeKind,
   parseNoticeSettings,
   placeName,
   shortName,
   soldHere,
+  type CleanOfDay,
   type Crypto,
   type GrantRecord,
   type Notice,
@@ -18,11 +21,11 @@ import {
   type Unseen,
   type WrittenSince,
 } from "@pms/core";
-import { dayThere } from "../moments.js";
+import { dayThere, todayThere } from "../moments.js";
 import { zoneOfMost } from "../portfolio-day.js";
 import { inTurn, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { evaluated, scopeGraph } from "./identity.js";
-import { HOUSE_TIMES } from "./operations.js";
+import { cleaningJob, DrizzleOperationsRepository, HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
 import { LISTENING } from "./push.js";
 import { UNANSWERED } from "./unanswered.js";
@@ -231,15 +234,17 @@ export class DrizzleNoticeRepository {
       () => this.refusedSyncs(),
       () => this.unreadableCalendars(),
     ]);
-    const [openCleans, declinedCleans, readyCleans, givenCleans, repairs, doneRepairs] =
-      await inTurn([
-        () => this.openCleans(nowIso),
-        () => this.declinedCleans(since, nowIso),
-        () => this.readyCleans(since),
-        () => this.givenCleans(nowIso),
-        () => this.givenRepairs(),
-        () => this.doneRepairs(since),
-      ]);
+    const [openCleans, declinedCleans, readyCleans, givenCleans, cleansAhead] = await inTurn([
+      () => this.openCleans(nowIso),
+      () => this.declinedCleans(since, nowIso),
+      () => this.readyCleans(since),
+      () => this.givenCleans(nowIso),
+      () => this.cleansAhead(nowIso),
+    ]);
+    const [repairs, doneRepairs] = await inTurn([
+      () => this.givenRepairs(),
+      () => this.doneRepairs(since),
+    ]);
     const [problems, ownerBlocks, disputes] = await inTurn([
       () => this.problems(since),
       () => this.ownerBlocks(since),
@@ -265,6 +270,7 @@ export class DrizzleNoticeRepository {
       declinedCleans,
       readyCleans,
       givenCleans,
+      cleansAhead,
       repairs,
       doneRepairs,
       problems,
@@ -595,6 +601,42 @@ export class DrizzleNoticeRepository {
     }));
   }
 
+  /** In the evening at the place: the cleans of tomorrow of whoever has not been told of the day yet. */
+  private async cleansAhead(nowIso: string): Promise<WrittenSince["cleansAhead"]> {
+    const hour = sql`(${nowIso}::timestamptz at time zone p.timezone)::time`;
+    const days = await rawRows<{ who: string; date: string }>(
+      this.tx,
+      sql`select distinct t.assignee_id as who, t.date::text as date
+        from turnover_task t join property p on p.id = t.property_id
+        where t.org_id = ${this.orgId} and t.date between ${nowIso}::timestamptz::date and ${nowIso}::timestamptz::date + 2
+          and t.state in ('assigned', 'accepted') and t.assignee_id is not null
+          and t.date = ${todayThere(nowIso)} + 1 and ${hour} >= ${EVENING.from}::time and ${hour} < ${EVENING.to}::time
+        order by 2, 1`,
+    );
+    const known = await this.already(days.map((d) => ({ userId: d.who, key: eveningKey(d.date) })));
+    const open = days.filter((d) => !known.has(`${d.who} ${eveningKey(d.date)}`));
+    const [first] = open;
+    if (!first) return [];
+    // all of that day, also what is in another time zone
+    const tasks = await new DrizzleOperationsRepository(this.tx, this.orgId).tasksBetween(
+      first.date,
+      open.at(-1)!.date,
+    );
+    return tasks.flatMap((t) =>
+      (t.state === "assigned" || t.state === "accepted") &&
+      open.some((d) => d.who === t.assigneeId && d.date === t.date)
+        ? [
+            {
+              ...{ id: t.id, propertyId: t.propertyId, unitId: t.unitId, sameDay: t.isSameDay },
+              clean: { date: t.date, from: t.windowFrom, to: t.windowTo },
+              who: t.assigneeId!,
+              job: cleaningJob(t),
+            },
+          ]
+        : [],
+    );
+  }
+
   private givenRepairs(): Promise<WrittenSince["repairs"]> {
     return rawRows(
       this.tx,
@@ -741,6 +783,8 @@ export class DrizzleNoticeRepository {
         when n.kind = 'repair_done' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'closed')
         when n.kind = 'owner_dispute' then not exists (select 1 from owner_statement st where st.id = ${subject} and st.dispute_state = 'open')
         when n.kind in ('clean_given', 'clean_changed') then not exists (select 1 from turnover_task t where t.id = ${subject} and t.assignee_id = n.user_id and t.state = 'assigned')
+        when n.kind = 'cleans_tomorrow' then (n.facts->'clean'->>'date')::date < ${nowIso}::timestamptz::date - 1
+          or not exists (select 1 from turnover_task t where t.org_id = n.org_id and t.assignee_id = n.user_id and t.date = (n.facts->'clean'->>'date')::date and t.state in ('assigned', 'accepted', 'on_site'))
         when n.kind = 'repair_given' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.assignee_id = n.user_id and i.state = 'assigned')
         else false end`);
   }
@@ -839,6 +883,7 @@ export class DrizzleNoticeRepository {
         person: string | null;
         owner: string | null;
         site: string | null;
+        cleans: Array<CleanOfDay & { unit: string | null }> | null;
         org: string;
       }
     >(
@@ -849,6 +894,7 @@ export class DrizzleNoticeRepository {
           g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.guest_name_enc as "requestGuest", h.guest_enc as "checkoutGuest", r.guest_name_enc as reviewer,
           m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason,
           (select x.n->>'why' from jsonb_array_elements(nc.declined) as x(n) where x.n->>'by' = n.facts->>'by' limit 1) as cannot, usr.name as person, o.name as owner, cl.name as site,
+          case when n.kind = 'cleans_tomorrow' then ${THEIR_DAY} end as cleans,
           (select name from organization where id = n.org_id) as org
         from notification n
           left join property p on p.id = n.property_id
@@ -906,6 +952,14 @@ export class DrizzleNoticeRepository {
           who: r.owner ?? r.person ?? r.site,
           words: message ?? r.review ?? r.issue ?? r.reason ?? r.cannot,
           zone: r.zone ?? "UTC",
+          ...(r.cleans
+            ? {
+                cleans: r.cleans.map(({ unit, ...c }) => ({
+                  ...c,
+                  place: placeName(c.place, unit),
+                })),
+              }
+            : {}),
         },
       });
     }
@@ -1053,6 +1107,12 @@ const taskOf = (t: TaskShape) => ({
   clean: { date: t.date, from: t.from, to: t.to },
   sameDay: t.sameDay,
 });
+/** Of the cleans a notice names, those that are still its reader's that day, in its order. */
+const THEIR_DAY = sql`(select coalesce(jsonb_agg(jsonb_build_object('place', tp.title, 'unit', case when tu.is_system_managed then null else tu.name end,
+      'clean', jsonb_build_object('date', t.date, 'from', t.window_from, 'to', t.window_to), 'sameDay', t.is_same_day, 'open', t.state = 'assigned') order by x.n), '[]'::jsonb)
+    from jsonb_array_elements_text(n.facts->'cleans') with ordinality as x(id, n)
+      join turnover_task t on t.id = x.id::uuid and t.assignee_id = n.user_id and t.state <> 'cancelled' and t.date = (n.facts->'clean'->>'date')::date
+      join property tp on tp.id = t.property_id join unit tu on tu.id = t.unit_id)`;
 /** When the next guest may come: agreed with them, or the hour of the house. */
 const ARRIVES = sql`coalesce((select a.agreed_checkin from booking a where a.id = t.arriving_booking_id),
   (select pol.check_in_time from policy pol where pol.property_id = t.property_id order by pol.id limit 1), ${HOUSE_TIMES.checkIn})`;

@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { runningOut } from "@pms/core";
+import { runningOut, stillToDo } from "@pms/core";
 import type { TaskRow } from "@pms/db";
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
@@ -12,6 +12,7 @@ import { endOf } from "@/server/today/cleans";
 import { WhoSaidNo } from "@/components/today/said-no";
 import { AddButton, Assignee } from "./assignee";
 import { taskStateAction } from "./operations.actions";
+import { SendDay } from "./send-day";
 
 type Tone = "warning" | "default" | "info" | "success";
 
@@ -287,7 +288,17 @@ export async function PeopleView({ board }: { board: WeekBoard }) {
                 const late = list.filter((x) => board.stops[x.id]?.late).length;
                 return (
                   <section key={d}>
-                    <h3 className="font-sans text-xs font-semibold text-muted">{day(d, locale)}</h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-sans text-xs font-semibold text-muted">
+                        {day(d, locale)}
+                      </h3>
+                      {id !== null &&
+                      board.links.includes(id) &&
+                      d >= board.today &&
+                      list.some(stillToDo) ? (
+                        <SendDay who={{ id, name }} date={d} />
+                      ) : null}
+                    </div>
                     {late > 0 && id !== null ? (
                       <p className="mt-1 text-xs font-medium text-warning">
                         {tb("tooFull", { n: late })}

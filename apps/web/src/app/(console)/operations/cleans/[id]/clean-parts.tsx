@@ -1,12 +1,11 @@
 "use client";
 
-import { useOptimistic, useState, type FormEvent } from "react";
+import { useOptimistic, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Photos, type PhotoShown } from "@/components/photos";
 import { Button, Card, TextareaField } from "@/components/ui";
 import { useChange } from "@/components/use-change";
-import type { LinkToSend } from "@/server/links";
-import { SendLink, useAct } from "../../crews/people-dialogs";
+import { SendThem } from "../../crews/people-dialogs";
 import { askAboutAction, noteOnCleanAction, takePhotoAwayAction } from "./clean.actions";
 
 /** The photos of one thing. Whoever gives out the cleans can take one away for good. */
@@ -55,27 +54,14 @@ export function AskThem({
   person: { id: string; name: string };
 }) {
   const t = useTranslations("operations.clean");
-  const { toast, show } = useChange();
-  const { act, busy } = useAct((error) => show({ text: error, error: true }));
-  const [link, setLink] = useState<LinkToSend | null>(null);
   return (
-    <>
-      <Button
-        disabled={busy}
-        aria-busy={busy || undefined}
-        onClick={() =>
-          act(
-            () => askAboutAction({ taskId, userId: person.id }),
-            (r) => setLink(r.link),
-          )
-        }
-        data-testid="ask-them"
-      >
-        {t("ask", { name: person.name })}
-      </Button>
-      {link ? <SendLink link={link} why="clean" onClose={() => setLink(null)} show={show} /> : null}
-      {toast}
-    </>
+    <SendThem
+      why="clean"
+      get={() => askAboutAction({ taskId, userId: person.id })}
+      data-testid="ask-them"
+    >
+      {t("ask", { name: person.name })}
+    </SendThem>
   );
 }
 

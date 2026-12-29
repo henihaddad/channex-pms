@@ -6,6 +6,7 @@ export {
   NOTICE_TOPICS,
   parseNoticeSettings,
   topicOf,
+  type CleanOfDay,
   type CleanTime,
   type Notice,
   type NoticeFacts,
@@ -31,6 +32,7 @@ export {
 } from "./when.js";
 export {
   askChat,
+  dayChat,
   firstWords,
   manyText,
   moreText,
@@ -64,6 +66,9 @@ export {
   CLEANS_TOGETHER,
   disputeNews,
   doubleNews,
+  EVENING,
+  eveningKey,
+  eveningNews,
   messageNews,
   newsIn,
   openCleanNews,
@@ -91,6 +96,7 @@ export {
   unreadNews,
   type BarredBooking,
   type ChannelTrouble,
+  type CleanAhead,
   type CleanRow,
   type DoubleBooked,
   type GivenClean,

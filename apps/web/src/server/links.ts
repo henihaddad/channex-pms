@@ -3,11 +3,14 @@ import type { SystemRole } from "@pms/authz";
 import {
   askChat,
   callingCode,
+  dayChat,
+  dayRoute,
   linkChat,
   linkLanguage,
   personalPage,
   phoneText,
   qrPath,
+  stillToDo,
   withoutEnding,
   type DomainError,
   type Id,
@@ -15,6 +18,7 @@ import {
   type LinkWork,
 } from "@pms/core";
 import {
+  cleaningJob,
   DrizzleIdentityRepository,
   DrizzleOperationsRepository,
   DrizzleTeamRepository,
@@ -110,6 +114,13 @@ export async function linksView(ctx: ActorCtx): Promise<LinksView> {
   };
 }
 
+/** Everybody whose link whoever looks may send. */
+export async function reachedByLink(ctx: ActorCtx): Promise<string[]> {
+  const giving = await givingOf(ctx);
+  const members = await new DrizzleTeamRepository(ctx.tx, ctx.orgId).members();
+  return members.flatMap((m) => (onALink(m) && giving(m.roleKey) ? [m.userId] : []));
+}
+
 type Ahead = Pick<LinkPerson, "ahead" | "unanswered">;
 async function workOf(
   ctx: ActorCtx,
@@ -139,7 +150,7 @@ async function workOf(
 const no = async (
   status: number,
   code: string,
-  key: "gone" | "mayNot" | "noAddress" | "failed" | "answered",
+  key: "gone" | "mayNot" | "noAddress" | "failed" | "answered" | "noneThatDay",
 ): Promise<Refusal> => new Refusal(status, code, (await getTranslations("byLink.errors"))(key));
 const refused = (e: DomainError): Promise<Refusal> =>
   no(409, e.code, e.code === "identity.no_address" ? "noAddress" : "failed");
@@ -188,26 +199,29 @@ const letterOf = async (ctx: ActorCtx, m: OnALink, key: string) => {
   };
 };
 
-/** The link as it goes out; with a clean it asks for that one, and opens on its day. */
+/** Something to say about a day, which the link then opens. */
+interface AboutDay {
+  date: string;
+  words: (language: LinkLanguage, who: { name: string; url: string }) => string;
+}
+
+/** The link as it goes out: by itself, or with words about a day of theirs. */
 async function toSend(
   ctx: ActorCtx,
   userId: string,
   key: string,
-  clean?: TaskRow,
+  about?: AboutDay,
 ): Promise<LinkToSend> {
   const m = await person(ctx, userId);
   const { name, orgName: org, url: page, locale, work } = await letterOf(ctx, m, key);
-  const url = clean ? `${page}?date=${clean.date}` : page;
-  const words = clean
-    ? askChat(locale, {
-        ...{ name, url, place: placeName(clean.propertyTitle, clean.unitName) },
-        clean: { date: clean.date, from: clean.windowFrom, to: clean.windowTo },
-      })
+  const url = about ? `${page}?date=${about.date}` : page;
+  const words = about
+    ? about.words(locale, { name, url })
     : linkChat(locale, work, { name, org, url });
   return {
     ...{ id: m.userId, name, roleKey: m.roleKey, url, words, phone: m.link.phone },
-    // the letter only brings the link; of a clean they are given they hear by mail anyway
-    ...{ email: clean ? null : m.link.email, code: qrPath(url) },
+    // the letter only brings the link; of their cleans they hear by mail anyway
+    ...{ email: about ? null : m.link.email, code: qrPath(url) },
   };
 }
 
@@ -261,6 +275,11 @@ export async function theirLink(ctx: ActorCtx, userId: string): Promise<LinkToSe
   return toSend(ctx, userId, await (await identity(ctx.tx)).keyOf(link));
 }
 
+const inWords = (t: TaskRow) => ({
+  place: placeName(t.propertyTitle, t.unitName),
+  clean: { date: t.date, from: t.windowFrom, to: t.windowTo },
+});
+
 /** "Can you clean …?", for a chat with whoever has a clean and has not answered yet (OPS-20). */
 export async function askAbout(
   ctx: ActorCtx,
@@ -270,7 +289,30 @@ export async function askAbout(
   if (clean?.assigneeId !== userId || clean.state !== "assigned")
     throw await no(409, "answered", "answered");
   const link = await kept(ctx, userId);
-  return toSend(ctx, userId, await (await identity(ctx.tx)).keyOf(link), clean);
+  return toSend(ctx, userId, await (await identity(ctx.tx)).keyOf(link), {
+    date: clean.date,
+    words: (language, who) => askChat(language, { ...who, ...inWords(clean) }),
+  });
+}
+
+/** Everything somebody has on a day, in its order, for a chat: not every phone shows notices (CLN-3). */
+export async function dayToSend(
+  ctx: ActorCtx,
+  { userId, date }: { userId: string; date: string },
+): Promise<LinkToSend> {
+  const tasks = (
+    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).tasksOn(date, { assigneeId: userId })
+  ).filter(stillToDo);
+  if (tasks.length === 0) throw await no(409, "none_that_day", "noneThatDay");
+  const cleans = dayRoute(tasks.map(cleaningJob)).map((stop) => {
+    const t = tasks.find((x) => x.id === stop.jobId)!;
+    return { ...inWords(t), sameDay: t.isSameDay, open: t.state === "assigned" };
+  });
+  const link = await kept(ctx, userId);
+  return toSend(ctx, userId, await (await identity(ctx.tx)).keyOf(link), {
+    date,
+    words: (language, who) => dayChat(language, { ...who, date, cleans }),
+  });
 }
 
 /** For a telephone that is lost: another link, and the one before opens nothing from now on. */

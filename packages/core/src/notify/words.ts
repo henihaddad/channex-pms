@@ -62,6 +62,13 @@ export interface NoticeWords {
   cleanChanged: { title: string; body: string };
   cleanGone: { title: string; unneeded: string; other: string };
   cleansGone: Plural;
+  /** All the cleans of one day, told the evening before. */
+  dayAhead: { tomorrow: string; today: string; on: string; answer: string };
+  dayCleans: Plural;
+  /** Some of them have no answer yet; `dayAhead.answer` is for the only one of a day. */
+  dayAnswers: Plural;
+  /** The same for a chat: the cleans follow the greeting, a line each, then the address. */
+  cleanDay: { hello: string; answer: string; more: string };
   repairGiven: string;
   topics: Record<NoticeTopic, string>;
   /** Several at once: on a phone, and in the subject of a mail. */
@@ -220,6 +227,22 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       other: "{when}. Somebody else does this clean.",
     },
     cleansGone: { one: "{n} clean is no longer yours", other: "{n} cleans are no longer yours" },
+    dayAhead: {
+      tomorrow: "Tomorrow: {what}",
+      today: "Today: {what}",
+      on: "{day}: {what}",
+      answer: "Please say yes or no.",
+    },
+    dayCleans: { one: "{n} clean", other: "{n} cleans" },
+    dayAnswers: {
+      one: "{n} still needs your yes or no.",
+      other: "{n} still need your yes or no.",
+    },
+    cleanDay: {
+      hello: "Hello {name}, your cleans on {day}:",
+      answer: "Please say yes or no here:",
+      more: "Everything about them is here:",
+    },
     repairGiven: "Repair for you: {place}",
     topics: {
       bookings: "Bookings",
@@ -409,6 +432,22 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
     cleansGone: {
       one: "{n} ménage n'est plus pour vous",
       other: "{n} ménages ne sont plus pour vous",
+    },
+    dayAhead: {
+      tomorrow: "Demain : {what}",
+      today: "Aujourd'hui : {what}",
+      on: "{day} : {what}",
+      answer: "Merci de répondre oui ou non.",
+    },
+    dayCleans: { one: "{n} ménage", other: "{n} ménages" },
+    dayAnswers: {
+      one: "{n} attend encore votre réponse.",
+      other: "{n} attendent encore votre réponse.",
+    },
+    cleanDay: {
+      hello: "Bonjour {name}, vos ménages du {day} :",
+      answer: "Répondez oui ou non ici :",
+      more: "Tous les détails sont ici :",
     },
     repairGiven: "Réparation pour vous : {place}",
     topics: {
@@ -600,6 +639,31 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       few: "{n} مهام تنظيف لم تعد لك",
       many: "{n} مهمة تنظيف لم تعد لك",
       other: "{n} مهمة تنظيف لم تعد لك",
+    },
+    dayAhead: {
+      tomorrow: "غدًا: {what}",
+      today: "اليوم: {what}",
+      on: "{day}: {what}",
+      answer: "يُرجى الرد بنعم أو لا.",
+    },
+    dayCleans: {
+      one: "مهمة تنظيف واحدة",
+      two: "مهمتا تنظيف",
+      few: "{n} مهام تنظيف",
+      many: "{n} مهمة تنظيف",
+      other: "{n} مهمة تنظيف",
+    },
+    dayAnswers: {
+      one: "مهمة واحدة ما زالت تنتظر ردك.",
+      two: "مهمتان ما زالتا تنتظران ردك.",
+      few: "{n} مهام ما زالت تنتظر ردك.",
+      many: "{n} مهمة ما زالت تنتظر ردك.",
+      other: "{n} مهمة ما زالت تنتظر ردك.",
+    },
+    cleanDay: {
+      hello: "مرحبًا {name}، مهام التنظيف يوم {day}:",
+      answer: "يُرجى الرد بنعم أو لا هنا:",
+      more: "كل التفاصيل هنا:",
     },
     repairGiven: "إصلاح مطلوب منك: {place}",
     topics: {

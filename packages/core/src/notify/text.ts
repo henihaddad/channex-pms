@@ -7,11 +7,13 @@ import { plainDate } from "../shared/typography.js";
 import { NOTICE_WORDS, type Plural } from "./words.js";
 import {
   topicOf,
+  type CleanOfDay,
   type CleanTime,
   type Notice,
   type NoticeNames,
   type NoticeTopic,
 } from "./types.js";
+import { LocalDate } from "../shared/local-date.js";
 import { localTime } from "../shared/zone-time.js";
 
 /** What a notice says (spec 09 §9.11): one title and one short line, the same on every screen. */
@@ -75,6 +77,10 @@ const cleanHours = (c: CleanTime, language: LinkLanguage): string =>
   c.to === "23:59"
     ? filler(language)(NOTICE_WORDS[language].cleanFrom, { time: c.from })
     : `${c.from}–${c.to}`;
+
+/** "11:00–15:30 Alfama Loft": one clean of a day that has several. */
+const inTheDay = (c: CleanOfDay, language: LinkLanguage): string =>
+  filler(language)("{hours} {place}", { hours: cleanHours(c.clean, language), place: c.place });
 
 const nightsBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -402,6 +408,37 @@ export function noticeText(
                 when: clean(f.clean),
               }),
       };
+    case "cleans_tomorrow": {
+      const words = w.dayAhead;
+      const all = names.cleans ?? [];
+      const [only] = all.length === 1 ? all : [];
+      const count = pick(w.dayCleans, all.length, language);
+      const today = LocalDate.parse(localTime(nowMs, names.zone).date);
+      const date = f.clean?.date ?? "";
+      const when =
+        date === today.plusDays(1).toString()
+          ? words.tomorrow
+          : date === today.toString()
+            ? words.today
+            : words.on;
+      const open = all.filter((c) => c.open).length;
+      return {
+        title: say(when, {
+          day: day(date),
+          what: only ? only.place : fill(count, { n: String(all.length) }),
+        }),
+        body: only
+          ? sentence(
+              cleanHours(only.clean, language),
+              only.sameDay ? w.cleanGiven.sameDay : "",
+              only.open ? words.answer : "",
+            )
+          : sentence(
+              all.map((c) => inTheDay(c, language)).join(language === "ar" ? "، " : ", "),
+              open > 0 ? fill(pick(w.dayAnswers, open, language), { n: String(open) }) : "",
+            ),
+      };
+    }
     case "repair_given":
       return { title: say(w.repairGiven), body: quoted(names.words) };
   }
@@ -507,7 +544,8 @@ export function noticePath(
     case "cleans_given":
     case "clean_changed":
     case "clean_gone":
-    case "cleans_gone": {
+    case "cleans_gone":
+    case "cleans_tomorrow": {
       const date = f.clean ? `?date=${f.clean.date}` : "";
       return can("turnover:read") ? `/operations${date}` : `/cleaner${date}`;
     }
@@ -529,7 +567,12 @@ export function openThread(at: string): string | null {
 
 /** Two notices with the same mark are one on a phone: the later one takes the place of the first. */
 export const noticeMark = (n: Notice): string =>
-  topicOf(n.kind) === "messages" ? `thread:${n.subjectId}` : `${topicOf(n.kind)}:${n.subjectId}`;
+  topicOf(n.kind) === "messages"
+    ? `thread:${n.subjectId}`
+    : // the list of a day stays when one of its cleans changes
+      n.kind === "cleans_tomorrow"
+      ? `day:${n.facts.clean?.date ?? n.subjectId}`
+      : `${topicOf(n.kind)}:${n.subjectId}`;
 
 /**
  * "Can you clean …?" for a chat (spec 08 OPS-20), in the language of whoever is asked. Somebody of
@@ -545,4 +588,27 @@ export function askChat(
     hours: cleanHours(clean, language),
   });
   return `${asked}\n${url}`;
+}
+
+/**
+ * All the cleans somebody has on a day, for a chat: the office sends it itself, to people whose
+ * phone shows no notices (CLN-3). Each clean has a line, in the order of the day.
+ */
+export function dayChat(
+  language: LinkLanguage,
+  {
+    name,
+    date,
+    url,
+    cleans,
+  }: { name: string; date: string; url: string; cleans: readonly CleanOfDay[] },
+): string {
+  const words = NOTICE_WORDS[language].cleanDay;
+  const fill = filler(language);
+  return [
+    fill(words.hello, { name, day: weekday(date, language, "long") }),
+    ...cleans.map((c) => inTheDay(c, language)),
+    fill(cleans.some((c) => c.open) ? words.answer : words.more),
+    url,
+  ].join("\n");
 }

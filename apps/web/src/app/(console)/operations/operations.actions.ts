@@ -19,6 +19,7 @@ import {
   type RoomOnDay,
 } from "@/server/today/own-cleans";
 import { weekBoard, type WeekBoard } from "@/server/cleaning-board";
+import { dayToSend, type LinkToSend } from "@/server/links";
 
 /** Operations: a week of turnovers from a day (today when null), the issues and the people. */
 export const loadWeekBoard = withPermission<[string | null], WeekBoard>(
@@ -52,6 +53,21 @@ const inPlace = {
   resolveScope: (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId }),
 };
 const refused = (error: string) => ({ error });
+
+/** What somebody has on a day, with their link: the log says whose link was opened. */
+export const sendDayAction = withPermission<
+  [{ userId: string; date: string }],
+  { link: LinkToSend; error?: undefined } | { error: string }
+>(
+  "turnover:assign",
+  {
+    scope: "organization",
+    schema: z.object({ userId: uuid, date: z.iso.date() }),
+    subject: (i) => ({ kind: "personal_link", id: i.userId }),
+    refused,
+  },
+  async (ctx, i) => ({ link: await dayToSend(ctx, i) }),
+);
 const oneClean = {
   scope: "organization" as const,
   schema: uuid,

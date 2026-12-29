@@ -7,7 +7,9 @@ import {
   reconcileTasks,
   takenBy,
   transitionTask,
+  cleanMinutes,
   type CleanedBefore,
+  type CleaningJob,
   type ExistingTask,
   type GuestsThere,
   type PlannedTask,
@@ -104,6 +106,25 @@ export interface TaskRow {
   lat: string | null;
   lng: string | null;
 }
+
+const degrees = (v: string | null): number | null => {
+  const n = v === null ? NaN : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+/** A clean as the planner sees it: where, from when, by when, and how long it takes. */
+export const cleaningJob = (t: TaskRow): CleaningJob => ({
+  id: t.id,
+  date: t.date,
+  propertyId: t.propertyId,
+  unitId: t.unitId,
+  windowFrom: t.windowFrom,
+  windowTo: t.windowTo,
+  minutes: cleanMinutes(t.type, t.wholeMinutes),
+  town: t.address["city"]?.trim() || null,
+  lat: degrees(t.lat),
+  lng: degrees(t.lng),
+  declined: t.declined.map((d) => d.by),
+});
 
 /** When a stay starts and ends on its days, "HH:MM": the house times unless the guest agreed others. */
 export interface StayTimes {

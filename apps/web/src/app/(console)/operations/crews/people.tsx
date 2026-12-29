@@ -18,8 +18,8 @@ export type Asked =
   | { at: "add" }
   | { at: "change" | "renew" | "remove"; who: LinkPerson }
   | { at: "send"; link: LinkToSend; why: WhySent; theirs?: number };
-/** Why somebody gets their link: they are new, they have to have it again, or a clean waits for their yes. */
-export type WhySent = "fresh" | "again" | "clean";
+/** Why somebody gets their link: they are new, need it again, a clean waits for their yes, or for a day of theirs. */
+export type WhySent = "fresh" | "again" | "clean" | "day";
 export type Ask = (next: Asked | null) => void;
 export type Show = ReturnType<typeof useChange>["show"];
 

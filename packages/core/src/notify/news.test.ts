@@ -7,6 +7,7 @@ import {
   declinedNews,
   doneRepairNews,
   doubleNews,
+  eveningNews,
   messageNews,
   NOTICE_KINDS,
   openCleanNews,
@@ -28,6 +29,7 @@ import {
   unreadableNews,
   unreadNews,
   type BarredBooking,
+  type CleanAhead,
   type GivenClean,
   type News,
   type NoticeKind,
@@ -548,6 +550,91 @@ describe("somebody's own cleans", () => {
           !(r.byItself && r.was.date === "2027-01-20") &&
           (r.assigneeId !== r.was.who || !["assigned", "accepted"].includes(r.state));
         expect(first.news.some((n) => n.kind === "clean_gone")).toBe(!!lost);
+      }),
+    );
+  });
+});
+
+describe("the evening before (CLN-3)", () => {
+  /** A clean of tomorrow, which has to be done by an hour; without one, the whole day will do. */
+  const ahead = (
+    id: string,
+    over: { who?: string; date?: string; to?: string } = {},
+  ): CleanAhead => {
+    const { who = "ana", date = "2027-01-06", to = "23:59" } = over;
+    const at = { id, propertyId: `p-${id}`, unitId: `u-${id}` };
+    return {
+      ...at,
+      ...{ who, clean: { date, from: "11:00", to }, sameDay: to !== "23:59" },
+      job: {
+        ...{ ...at, date, windowFrom: "11:00", windowTo: to, minutes: 90 },
+        ...{ town: "Lisbon", lat: null, lng: null },
+      },
+    };
+  };
+
+  it("is one message for each person, with their day in the order of their page", () => {
+    const news = eveningNews(
+      [ahead("late"), ahead("rui", { who: "rui" }), ahead("first", { to: "13:30" })],
+      NOW,
+    );
+    expect(news.map((n) => [n.only, n.facts.cleans])).toEqual([
+      [["ana"], ["first", "late"]],
+      [["rui"], ["rui"]],
+    ]);
+    expect(news[0]).toMatchObject({
+      kind: "cleans_tomorrow",
+      // the first one of the day is what it is about
+      subjectId: "first",
+      propertyId: "p-first",
+      facts: { unitId: "u-first", clean: { date: "2027-01-06", from: "11:00", to: "13:30" } },
+      urgent: false,
+      key: "tomorrow:2027-01-06",
+      by: null,
+    });
+    expect(eveningNews([], NOW)).toEqual([]);
+  });
+
+  it("says it once when a clean of tomorrow is given to them in the evening", () => {
+    const everybody: NoticePerson[] = ["ana", "rui"].map((id) => ({ id, can: () => false }));
+    const given = ["a", "b", "c"].map((id) => ({
+      ...{ ...clean, id, clean: { date: "2027-01-06", from: "11:00", to: "15:00" } },
+    }));
+    const other = { ...clean, id: "d" };
+    const news = [
+      ...ownCleanNews([...given, other], NOW).news,
+      ...eveningNews(
+        given.map(({ id }) => ahead(id)),
+        NOW,
+      ),
+    ];
+    const [hers] = tellings(news, everybody);
+    expect(hers!.news.map((n) => [n.kind, n.subjectId])).toEqual([
+      ["clean_given", "d"],
+      ["cleans_tomorrow", "a"],
+    ]);
+  });
+
+  it("leaves nothing out and says nothing twice, whoever has what", () => {
+    const row = fc.record({
+      who: fc.constantFrom("ana", "rui", "zé"),
+      date: fc.constantFrom("2027-01-06", "2027-01-07"),
+      to: fc.constantFrom("13:30", "16:00", "23:59"),
+    });
+    fc.assert(
+      fc.property(fc.array(row, { maxLength: 12 }), (rows) => {
+        const all = rows.map((r, i) => ahead(`c${String(i)}`, r));
+        const news = eveningNews(all, NOW);
+        expect(news.flatMap((n) => n.facts.cleans ?? []).sort()).toEqual(
+          all.map((r) => r.id).sort(),
+        );
+        const told = news.map((n) => `${n.only![0]!} ${n.key}`);
+        expect(new Set(told).size).toBe(told.length);
+        for (const n of news)
+          for (const id of n.facts.cleans!) {
+            const r = all.find((x) => x.id === id)!;
+            expect([r.who, r.clean.date]).toEqual([n.only![0], n.facts.clean!.date]);
+          }
       }),
     );
   });

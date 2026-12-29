@@ -66,6 +66,8 @@ export const NOTICE_KINDS = {
   clean_changed: "my_work",
   clean_gone: "my_work",
   cleans_gone: "my_work",
+  /** The evening before: everything they have tomorrow, in the order of the day. */
+  cleans_tomorrow: "my_work",
   repair_given: "my_work",
 } as const satisfies Record<string, NoticeTopic>;
 export type NoticeKind = keyof typeof NOTICE_KINDS;
@@ -78,6 +80,16 @@ export interface CleanTime {
   date: string;
   from: string;
   to: string;
+}
+
+/** One of the cleans somebody has on a day. */
+export interface CleanOfDay {
+  /** With the room, where the place has several. */
+  place: string;
+  clean: CleanTime;
+  sameDay: boolean;
+  /** Whoever has it has not said yes to it yet. */
+  open: boolean;
 }
 
 /**
@@ -115,6 +127,8 @@ export interface NoticeFacts {
   next?: { date: string; time: string } | null;
   clean?: CleanTime;
   wasClean?: CleanTime;
+  /** All the cleans of a day by their ids, in the order of the day. */
+  cleans?: readonly string[];
   sameDay?: boolean;
   /** Out of ten, as every channel's reviews are kept. */
   rating?: number;
@@ -140,6 +154,8 @@ export interface NoticeNames {
   words: string | null;
   /** The clock of the place. */
   zone: string;
+  /** Of the cleans a notice names, those that are still its reader's, in order. */
+  cleans?: readonly CleanOfDay[];
 }
 
 export interface Notice {

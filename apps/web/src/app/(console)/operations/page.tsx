@@ -131,7 +131,9 @@ export default async function OperationsPage({
         </div>
       ) : null}
 
-      <ClientMessages namespaces={["today", "operations.board"]}>
+      <ClientMessages
+        namespaces={["today", "operations.board", "byLink.share", "byLink.errors", "perPlace"]}
+      >
         {w.need ? <CleansCard need={w.need} /> : null}
 
         <Assigning

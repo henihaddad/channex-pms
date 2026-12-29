@@ -1,5 +1,4 @@
 import {
-  cleanMinutes,
   coveredTowns,
   isClean,
   planCleaners,
@@ -11,6 +10,7 @@ import {
   type TakenJob,
 } from "@pms/core";
 import {
+  cleaningJob,
   DrizzleCleaningRepository,
   DrizzleOperationsRepository,
   type SaidNo,
@@ -74,21 +74,6 @@ const number = (v: string | null): number | null => {
 /** Until when it has to be done; null where the whole day is as good as the morning. */
 export const endOf = (t: Pick<TaskRow, "windowTo">): string | null =>
   t.windowTo === "23:59" ? null : t.windowTo;
-
-/** A clean as the planner sees it: where, from when, by when, and how long it takes. */
-export const cleaningJob = (t: TaskRow): CleaningJob => ({
-  id: t.id,
-  date: t.date,
-  propertyId: t.propertyId,
-  unitId: t.unitId,
-  windowFrom: t.windowFrom,
-  windowTo: t.windowTo,
-  minutes: cleanMinutes(t.type, t.wholeMinutes),
-  town: t.address["city"]?.trim() || null,
-  lat: number(t.lat),
-  lng: number(t.lng),
-  declined: t.declined.map((d) => d.by),
-});
 
 type Crews = Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
 

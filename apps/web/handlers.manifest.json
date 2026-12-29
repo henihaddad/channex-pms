@@ -1246,6 +1246,14 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "sendDayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "skipCleanAction",
     "kind": "action",
     "wrapper": "withPermission",

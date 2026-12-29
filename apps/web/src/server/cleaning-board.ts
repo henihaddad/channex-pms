@@ -1,5 +1,6 @@
 import { checklistFor, dayRoute, dueEscalations, howFar, LocalDate, type DayStop } from "@pms/core";
 import {
+  cleaningJob,
   DrizzleCleaningRepository,
   DrizzleOperationsRepository,
   DrizzleRepairRepository,
@@ -9,9 +10,10 @@ import {
 } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
+import { reachedByLink } from "./links";
 import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
-import { cleaningJob, cleanersNeed, whoCleans, withMe, type CleanersNeed } from "./today/cleans";
+import { cleanersNeed, whoCleans, withMe, type CleanersNeed } from "./today/cleans";
 import { DAYS, plus, type Person } from "./today/week";
 import { placeName } from "@/lib/place";
 
@@ -34,6 +36,8 @@ export interface WeekBoard {
   places: RepairPlace[];
   /** Who cleans each place regularly (CLN-2), by its id; empty for who may only look. */
   regular: Record<string, string>;
+  /** Whoever works with a link that whoever looks may send (CLN-1). */
+  links: string[];
   me: string;
   /** Today's guests whose room nobody is cleaning, whichever week is shown (OPS-4). */
   escalations: Array<{ taskId: string; place: string; level: string; minutesLeft: number }>;
@@ -103,6 +107,7 @@ export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<Week
         )
       : [],
     regular: mayGive ? await regularOf(ctx) : {},
+    links: mayGive ? await reachedByLink(ctx) : [],
     me: ctx.userId,
     escalations: dueEscalations(await ops.openSameDayTasks(today), c.clock.now().toString()).map(
       ({ task, level, minutesLeft }) => ({

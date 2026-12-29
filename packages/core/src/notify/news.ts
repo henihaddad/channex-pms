@@ -2,6 +2,7 @@ import { triedAgain } from "../booking-engine/collecting.js";
 import { channelKey } from "../pricing/defaults.js";
 import type { CleanTime, Notice, NoticeFacts, NoticeKind, NoticeTopic } from "./types.js";
 import { NOTICE_KINDS, NOTICE_TOPICS, topicOf } from "./types.js";
+import { dayRoute, type CleaningJob } from "../operations/cleaners.js";
 import { LocalDate } from "../shared/local-date.js";
 import { localTime } from "../shared/zone-time.js";
 
@@ -801,6 +802,45 @@ export function ownCleanNews(
   return { news, told };
 }
 
+/** The hours at which people look at what tomorrow brings, by the clock of the place. */
+export const EVENING = { from: "17:00", to: "20:00" } as const;
+
+/** A clean of tomorrow, with what the order of the day depends on. */
+export interface CleanAhead extends CleanRow {
+  who: string;
+  job: CleaningJob;
+}
+
+/**
+ * The evening before: one message with everything somebody has tomorrow, in the order in which their
+ * page shows it (CLN-3). Once for each day; what comes after it is told by itself.
+ */
+export function eveningNews(rows: readonly CleanAhead[], nowMs: number): News[] {
+  const days = new Map<string, CleanAhead[]>();
+  for (const r of rows) {
+    const key = `${r.who} ${r.clean.date}`;
+    days.set(key, [...(days.get(key) ?? []), r]);
+  }
+  return [...days.values()].map((mine) => {
+    const byId = new Map(mine.map((r) => [r.job.id, r]));
+    const inOrder = dayRoute(mine.map((r) => r.job)).map((stop) => byId.get(stop.jobId)!);
+    const first = inOrder[0]!;
+    return {
+      kind: "cleans_tomorrow",
+      subjectId: first.id,
+      propertyId: first.propertyId,
+      facts: { unitId: first.unitId, clean: first.clean, cleans: inOrder.map((r) => r.id) },
+      urgent: false,
+      key: eveningKey(first.clean.date),
+      atMs: nowMs,
+      only: [first.who],
+      by: null,
+    };
+  });
+}
+/** What says that somebody was told of a day already. */
+export const eveningKey = (date: string): string => `tomorrow:${date}`;
+
 export interface GivenRepair {
   id: string;
   propertyId: string;
@@ -948,6 +988,7 @@ export interface WrittenSince {
   declinedCleans: Parameters<typeof declinedNews>[0][number][];
   readyCleans: Parameters<typeof readyNews>[0][number][];
   givenCleans: GivenClean[];
+  cleansAhead: CleanAhead[];
   repairs: GivenRepair[];
   doneRepairs: Parameters<typeof doneRepairNews>[0][number][];
   problems: Parameters<typeof problemNews>[0][number][];
@@ -982,6 +1023,7 @@ export function newsIn(
     ...declinedNews(w.declinedCleans, nowMs),
     ...readyNews(w.readyCleans),
     ...own.news,
+    ...eveningNews(w.cleansAhead, nowMs),
     ...repairNews(w.repairs, nowMs),
     ...doneRepairNews(w.doneRepairs),
     ...problemNews(w.problems),
@@ -1070,16 +1112,25 @@ const firstOf = (news: readonly News[]): News =>
     return day(a).localeCompare(day(b));
   })[0]!;
 
+/** What the message of the evening names is not told a second time as a clean of its own. */
+function withoutTwice(mine: readonly News[]): News[] {
+  const named = new Set(
+    mine.flatMap((n) => (n.kind === "cleans_tomorrow" ? (n.facts.cleans ?? []) : [])),
+  );
+  return mine.filter((n) => n.kind !== "clean_given" || !named.has(n.subjectId));
+}
+
 /** Many of a kind at once are one line for the person who hears of them. */
-function together(mine: readonly News[]): News[] {
+function together(all: readonly News[]): News[] {
+  const mine = withoutTwice(all);
   const bookings = mine.filter((n) => n.kind === "booking_new");
   const cleans = [
     { one: "clean_given", many: "cleans_given" },
     { one: "clean_gone", many: "cleans_gone" },
   ] as const;
   const gathered = cleans.flatMap(({ one, many }) => {
-    const all = mine.filter((n) => n.kind === one);
-    return all.length >= CLEANS_TOGETHER ? [{ one, many, all }] : [];
+    const each = mine.filter((n) => n.kind === one);
+    return each.length >= CLEANS_TOGETHER ? [{ one, many, each }] : [];
   });
   const out = mine.filter(
     (n) =>
@@ -1102,13 +1153,13 @@ function together(mine: readonly News[]): News[] {
       key: `bookings_new:${last.key}`,
     });
   }
-  for (const { many, all } of gathered) {
-    const first = firstOf(all);
+  for (const { many, each } of gathered) {
+    const first = firstOf(each);
     out.push({
       ...first,
       kind: many,
-      facts: { ...first.facts, count: all.length },
-      urgent: all.some((n) => n.urgent),
+      facts: { ...first.facts, count: each.length },
+      urgent: each.some((n) => n.urgent),
       key: `${many}:${first.key}`,
     });
   }

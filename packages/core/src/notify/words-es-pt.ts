@@ -155,6 +155,22 @@ export const es: NoticeWords = {
     other: "{when}. La hace otra persona.",
   },
   cleansGone: { one: "{n} limpieza ya no es suya", other: "{n} limpiezas ya no son suyas" },
+  dayAhead: {
+    tomorrow: "Mañana: {what}",
+    today: "Hoy: {what}",
+    on: "{day}: {what}",
+    answer: "Responda sí o no.",
+  },
+  dayCleans: { one: "{n} limpieza", other: "{n} limpiezas" },
+  dayAnswers: {
+    one: "{n} todavía espera su respuesta.",
+    other: "{n} todavía esperan su respuesta.",
+  },
+  cleanDay: {
+    hello: "Hola, {name}. Sus limpiezas del {day}:",
+    answer: "Responda sí o no aquí:",
+    more: "Todos los detalles están aquí:",
+  },
   repairGiven: "Reparación para usted: {place}",
   topics: {
     bookings: "Reservas",
@@ -331,6 +347,22 @@ export const pt: NoticeWords = {
     other: "{when}. Outra pessoa trata dela.",
   },
   cleansGone: { one: "{n} limpeza já não é sua", other: "{n} limpezas já não são suas" },
+  dayAhead: {
+    tomorrow: "Amanhã: {what}",
+    today: "Hoje: {what}",
+    on: "{day}: {what}",
+    answer: "Responda sim ou não.",
+  },
+  dayCleans: { one: "{n} limpeza", other: "{n} limpezas" },
+  dayAnswers: {
+    one: "{n} ainda espera a sua resposta.",
+    other: "{n} ainda esperam a sua resposta.",
+  },
+  cleanDay: {
+    hello: "Olá, {name}! As suas limpezas de {day}:",
+    answer: "Responda sim ou não aqui:",
+    more: "Todos os detalhes estão aqui:",
+  },
   repairGiven: "Reparação para si: {place}",
   topics: {
     bookings: "Reservas",

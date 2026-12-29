@@ -191,9 +191,13 @@ export function cleanSteps(
 /** So many days ahead somebody who cleans sees what is coming, to say yes or no in time (CLN-4). */
 export const CLEANS_AHEAD_DAYS = 60;
 
+const TO_DO: readonly TaskState[] = ["assigned", "accepted", "on_site"];
+/** A clean somebody has and has not finished yet. */
+export const stillToDo = (t: { state: TaskState }): boolean => TO_DO.includes(t.state);
+
 /** CLN-5: whoever has a clean may say that they cannot do it, until it is done or its day is over. */
 export const mayDecline = (t: { state: TaskState; date: string }, today: string): boolean =>
-  (t.state === "assigned" || t.state === "accepted" || t.state === "on_site") && t.date >= today;
+  stillToDo(t) && t.date >= today;
 
 /**
  * What is left of its list before a clean is finished (OPS-8): the steps nobody ticked, and those
