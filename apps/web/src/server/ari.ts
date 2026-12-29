@@ -22,7 +22,6 @@ import {
 } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
-import { planRanges } from "./ari-ranges";
 import { listingToday } from "./portfolio-day";
 
 export interface EditResult {
@@ -45,11 +44,12 @@ export async function applyCellEdits(
     propertyId,
     edits.map((e) => e.ratePlanId),
   );
+  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+  // held before the look at its version, or somebody could still change a night in between
+  const current = await repo.holdNights(propertyId, edits);
   const outcomes = await checkCellVersions(ctx.tx, edits);
   const conflicts = outcomes.filter((o) => !o.ok);
   if (conflicts.length > 0) return { outcomes, undoId: null };
-  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const current = await currentValues(repo, edits);
   const inverse: RateCell[] = edits.map((e) => ({
     ratePlanId: e.ratePlanId,
     date: e.date,
@@ -98,7 +98,8 @@ export async function applyPrices(
   changes: readonly PriceChange[],
   source: string,
 ): Promise<{ nights: number; changed: number; undoId: string | null }> {
-  const current = await currentValues(new DrizzlePropertyRepository(ctx.tx, ctx.orgId), changes);
+  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+  const current = await repo.holdNights(propertyId, changes);
   const still = changes.filter(
     (c) => current.get(`${c.ratePlanId}|${c.date}`)?.rate === c.nowMinor,
   );
@@ -236,7 +237,7 @@ export async function undoOperation(
     throw new HttpProblem(404, "not_found", "Operation not found");
   if (op.state === "undone")
     throw new HttpProblem(409, "already_undone", "Operation already undone");
-  const current = await currentValues(repo, op.inverse);
+  const current = await repo.holdNights(op.propertyId, op.inverse);
   const before: RateCell[] = op.inverse.map((c) => ({
     ratePlanId: c.ratePlanId,
     date: c.date,
@@ -278,21 +279,6 @@ function isAcceptedPricing(input: unknown): { ratePlanId: string } | null {
   return i.kind === "smart_pricing" && i.how === "accepted" && i.ratePlanId
     ? { ratePlanId: i.ratePlanId }
     : null;
-}
-
-/**
- * The stored values of the given cells, keyed `plan|date`: one read per rate plan over the nights
- * the cells span, instead of one per cell (a 200-night drag was 200 round trips).
- */
-async function currentValues(
-  repo: DrizzlePropertyRepository,
-  cells: ReadonlyArray<{ ratePlanId: string; date: string }>,
-): Promise<Map<string, RestrictionValues>> {
-  const out = new Map<string, RestrictionValues>();
-  for (const [planId, r] of planRanges(cells))
-    for (const c of await repo.rateCells(planId, r.from, r.to))
-      out.set(`${planId}|${c.date}`, c.values);
-  return out;
 }
 
 async function assertPlansInProperty(

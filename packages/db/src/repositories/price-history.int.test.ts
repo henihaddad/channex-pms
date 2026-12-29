@@ -40,6 +40,12 @@ const write = (list: RateCell[], source: string, by?: string) =>
   run((tx) => new DrizzlePropertyRepository(tx, ORG).applyRateCells(home, list, source, by));
 const history = (plan: string, n: number) =>
   run((tx) => new DrizzlePriceHistoryRepository(tx, ORG).ofNight(plan, night(n), 30));
+/** One transaction waits here for another. */
+const signal = () => {
+  let give = (): void => undefined;
+  const given = new Promise<void>((r) => (give = r));
+  return { given, give: () => give() };
+};
 const stored = async (plan: string, n: number) =>
   (
     await run((tx) => new DrizzlePropertyRepository(tx, ORG).rateCells(plan, night(n), night(n)))
@@ -219,6 +225,31 @@ describe("price history (CAL-8)", () => {
       kept: 1,
       over: 1,
     });
+  });
+
+  it("whoever writes a night waits for the one who is at it, and sees what they did (CAL-5)", async () => {
+    const [held, letGo] = [signal(), signal()];
+    const first = run(async (tx) => {
+      const repo = new DrizzlePropertyRepository(tx, ORG);
+      await repo.holdNights(home, cells(standard, [18], {}));
+      held.give();
+      await letGo.given;
+      await repo.applyRateCells(home, cells(standard, [18], { rate: 7000 }), "manual", ANA);
+    });
+    await held.given;
+    // of the rate that follows, too
+    const second = run(async (tx) => {
+      const now = await new DrizzlePropertyRepository(tx, ORG).holdNights(
+        home,
+        cells(saver, [18], {}),
+      );
+      return now.get(`${saver}|${night(18)}`)?.rate;
+    });
+    const waits = new Promise((r) => setTimeout(r, 100, "waits"));
+    expect(await Promise.race([second, waits])).toBe("waits");
+    letGo.give();
+    await first;
+    expect(await second).toBe(6300);
   });
 
   it("a night that had been full, not closed, says that it was opened", async () => {

@@ -962,6 +962,29 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   }
 
   /**
+   * What these nights say now, keyed `plan|date`, and nobody else writes them until the transaction
+   * ends (CAL-5). The rates that follow are held with them, as every writer does and in one order, so
+   * two people at the same night wait for each other and never get stuck.
+   */
+  async holdNights(
+    propertyId: string,
+    nights: ReadonlyArray<Pick<RateCell, "ratePlanId" | "date">>,
+  ): Promise<Map<string, RestrictionValues>> {
+    return this.holdFamily(await this.planGraph(propertyId), nights);
+  }
+
+  private holdFamily(
+    graph: Parameters<typeof descendants>[1],
+    nights: ReadonlyArray<Pick<RateCell, "ratePlanId" | "date">>,
+  ): Promise<Map<string, RestrictionValues>> {
+    const plans = [...new Set(nights.map((n) => n.ratePlanId))];
+    return new DrizzleAriStore(this.tx).lockRates(
+      [...new Set(plans.flatMap((id) => [id, ...descendants(id, graph)]))],
+      [...new Set(nights.map((n) => n.date))],
+    );
+  }
+
+  /**
    * Write rate cells and re-derive every descendant for the same dates in the same transaction, so a
    * parent edit never leaves a child stale (spec 06 §6.1). Every change of a price or a stay rule goes
    * through here, and here it is written down what changed, and who changed it (CAL-8).
@@ -977,12 +1000,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     const nightsOf = new Map<string, Set<string>>();
     for (const c of cells)
       nightsOf.set(c.ratePlanId, (nightsOf.get(c.ratePlanId) ?? new Set()).add(c.date));
-    const plans = [...nightsOf.keys()];
-    const followers = new Map(plans.map((id) => [id, descendants(id, graph)]));
-    const before = await store.lockRates(
-      [...new Set([...plans, ...[...followers.values()].flat()])],
-      [...new Set(cells.map((c) => c.date))],
-    );
+    const before = await this.holdFamily(graph, cells);
     const after = new Map(before);
     const put = (c: RateCell): string => {
       const key = `${c.ratePlanId}|${c.date}`;
@@ -992,11 +1010,11 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     const typed = new Set(cells.map(put));
     // parents first: whoever follows a follower follows what that one has just become
     const followed = new Map<string, RateCell>();
-    for (const [planId, childIds] of followers)
-      for (const childId of childIds) {
+    for (const [planId, nights] of nightsOf)
+      for (const childId of descendants(planId, graph)) {
         const { parentRatePlanId, derivedOption } = graph.get(childId)!;
         if (!derivedOption) continue;
-        const parent = [...nightsOf.get(planId)!].flatMap((date) => {
+        const parent = [...nights].flatMap((date) => {
           const values = after.get(`${parentRatePlanId!}|${date}`);
           return values ? [{ ratePlanId: parentRatePlanId!, date, values }] : [];
         });
