@@ -167,19 +167,30 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   // manager: the dispute is a thread in the inbox; the statement stays sent; record the payout
   await page.goto("/inbox?view=all");
   await expect(page.getByTestId("thread-row").first()).toContainText("Rui Owner");
+  // what moves money wants the password again (spec 02 §2.6), and it is asked over the page: whoever
+  // would rather not finds the form as they filled it in
+  const again = page.getByTestId("password-again");
+  const rule = page.getByTestId("payment-rule");
+  await page.goto("/financials/payment-rules");
+  await page.getByTestId("add-payment-rule").click();
+  await rule.locator("input").first().fill("The rest at the door");
+  await rule.getByRole("button", { name: "Save" }).click();
+  await again.getByRole("button", { name: "Not now" }).click();
+  await expect(rule.locator("input").first()).toHaveValue("The rest at the door");
   await page.goto(statementUrl);
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "sent");
   await expect(page.getByText("disputed")).toBeVisible();
   await page.locator('input[name="reference"]').fill("SEPA-1234");
   await page.getByTestId("initiate-payout").click();
-  // payout:execute is step-up gated (spec 02 §2.6): re-authenticate and come back
-  await expect(page.getByRole("heading", { name: "Confirm it is you" })).toBeVisible();
-  await page.getByLabel("Password").fill("correct horse battery staple");
-  await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByTestId("statement-detail")).toBeVisible();
-  await page.locator('input[name="reference"]').fill("SEPA-1234");
+  await again.getByRole("button", { name: "Not now" }).click();
+  await expect(again).toBeHidden();
+  await expect(page.getByTestId("payout-row")).toHaveCount(0);
+  await expect(page.locator('input[name="reference"]')).toHaveValue("SEPA-1234");
+  // and once it is typed the payout goes out, with the reference from before
   await page.getByTestId("initiate-payout").click();
-  await expect(page.getByTestId("payout-row")).toBeVisible();
+  await again.getByLabel("Password").fill("correct horse battery staple");
+  await again.getByTestId("password-confirm").click();
+  await expect(page.getByTestId("payout-row")).toContainText("SEPA-1234");
   await request.post("/api/v1/test/drain", { data: { orgId } });
   await page.reload();
   await expect(page.getByTestId("payout-row")).toHaveAttribute("data-state", "paid");

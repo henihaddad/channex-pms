@@ -366,6 +366,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Paying an owner asks for the password over the page, and then the payout goes out with the bank
+  reference that was typed. It led to a page for the password and back to a statement that looked as
+  before, and only a second press paid anybody. Changing or removing a payment rule asks the same
+  way and keeps what was filled in. Whoever started a payout that needs a second person is told so,
+  instead of being offered a button that led to an error page (spec 02 §2.6, spec 17 PAY-1).
+  Persona: finance.
 - **A guest of Airbnb owes nothing for the nights** (spec 08 §8.1; personas: the `reservations_agent`, the
   `property_manager`, `finance`, the guest). Channex leaves open who collects the money of an Airbnb booking,
   and that was read as "the property does". The list, *Balance due*, Financials and the guest's own page asked

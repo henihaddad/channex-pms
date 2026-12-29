@@ -3277,6 +3277,7 @@
     "noPayoutsHint": "تُسجَّل الدفعة من كشف مُرسل.",
     "openStatements": "فتح الكشوف",
     "approvePayout": "اعتماد الدفعة (شخص ثانٍ)",
+    "approvedByAnother": "أنت من بدأ هذه الدفعة، لذلك يجب أن يعتمدها شخص آخر.",
     "totals": {
       "grossRevenue": "إجمالي إيراد الحجوزات",
       "otaCommission": "عمولة القنوات",

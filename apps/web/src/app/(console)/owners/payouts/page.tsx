@@ -12,7 +12,7 @@ export async function generateMetadata() {
 /** Payouts (PAY-1..3): state per statement, four-eyes queue, provider reasons on failure. */
 export default async function PayoutsPage() {
   const t = await getTranslations("owners");
-  const rows = await guard(() => listPayouts());
+  const { payouts: rows, me } = await guard(() => listPayouts());
   return (
     <div className="space-y-4">
       <PageHeader title={t("payouts")} />
@@ -29,7 +29,7 @@ export default async function PayoutsPage() {
           />
         ) : null}
         {rows.map((p) => (
-          <PayoutLine key={p.id} payout={p} withOwner />
+          <PayoutLine key={p.id} payout={p} me={me} withOwner />
         ))}
       </Card>
     </div>

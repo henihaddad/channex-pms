@@ -115,7 +115,8 @@ gross booking revenue (nights in period, per BookingRoomDay)
   service, which runs on Whop without Stripe, every payout is a recorded bank transfer: an
   automatic transfer fails with that reason and is never reported as sent.
 - **PAY-1** `payout:execute` is step-up gated; four-eyes above a configurable
-  amount. Bank details are stored as provider tokens or encrypted references, never
+  amount: whoever started such a payout reads that somebody else has to approve it, and the button
+  for that is there for the others. Bank details are stored as provider tokens or encrypted references, never
   plain, and are never displayed in full after entry.
 - **PAY-2** Payout state (`pending` → `in_transit` → `paid` / `failed`) reflects to
   the statement and the portal. Failures alert `finance` with the provider reason.

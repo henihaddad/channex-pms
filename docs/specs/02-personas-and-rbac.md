@@ -297,9 +297,11 @@ access).
   An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.
-- **The password is asked where the work is.** Holding a deposit, charging a card, refunding and
-  reading card details ask for it in a dialog over the page and then carry on with what was typed;
-  an action without such a dialog goes to `/step-up` and comes back. Writing down money that came
+- **The password is asked where the work is.** Holding a deposit, charging a card, refunding,
+  reading card details, paying an owner and changing a payment rule ask for it in a dialog over the
+  page and then carry on with what was typed. An action without such a dialog goes to `/step-up` and
+  comes back to a page that looks as before, so nothing that moves money may be one of those
+  (`check:handlers`). Writing down money that came
   another way (cash, a transfer) and asking a guest to pay touch no card: they need `folio:update`
   and no password.
 - **The activity log is for people.** Settings → Activity log says in words who did what to which

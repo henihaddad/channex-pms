@@ -1,9 +1,16 @@
 "use client";
 
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useId,
+  useState,
+  useTransition,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 import { confirmPasswordAction } from "@/app/(auth)/auth.actions";
-import { Button, Dialog, FieldError, Input, Label } from "@/components/ui";
+import { Button, Dialog, FieldError, Input, KeptForm, Label } from "@/components/ui";
 
 /** An action's answer when the password has to be typed once more (`passwordNeeded`). */
 export interface PasswordNeeded {
@@ -32,6 +39,34 @@ export function usePasswordAgain(): [
     return yes ? send() : first;
   };
   return [<Ask key="password" open={asking !== null} onDone={done} />, run];
+}
+
+/**
+ * A form for something sensitive, whose action answers with `passwordNeeded`: the password is asked
+ * over the form and then what was filled in goes out. Sent away and back instead, a person finds
+ * the page as it was, and takes a payout that never left for one that did.
+ */
+export function SensitiveForm({
+  action,
+  ...form
+}: Omit<ComponentProps<typeof KeptForm>, "action"> & {
+  action: (fd: FormData) => Promise<PasswordNeeded>;
+}) {
+  const [password, withPassword] = usePasswordAgain();
+  const [, start] = useTransition();
+  return (
+    <>
+      {password}
+      <KeptForm
+        {...form}
+        action={(fd) =>
+          start(async () => {
+            await withPassword(() => action(fd));
+          })
+        }
+      />
+    </>
+  );
 }
 
 function Ask({ open, onDone }: { open: boolean; onDone: (yes: boolean) => void }) {

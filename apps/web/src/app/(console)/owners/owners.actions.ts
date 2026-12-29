@@ -22,6 +22,7 @@ import {
   initiatePayout,
   sendStatement,
 } from "@pms/jobs";
+import type { PasswordNeeded } from "@/components/password-again";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -406,6 +407,7 @@ export interface StatementView {
   agreement: AgreementRow | null;
   fourEyesThreshold: number;
   payoutProvider: string;
+  me: string;
 }
 export const loadStatement = withPermission<[{ id: string }], StatementView | null>(
   "statement:read",
@@ -435,6 +437,7 @@ export const loadStatement = withPermission<[{ id: string }], StatementView | nu
       agreement,
       fourEyesThreshold: await repo.fourEyesThreshold(),
       payoutProvider: c.payouts.kind,
+      me: ctx.userId,
     };
   },
 );
@@ -510,9 +513,13 @@ export const resolveDisputeAction = withPermission<[FormData], void>(
 // ---- payouts (spec 17 §17.4, PAY-1..3) -----------------------------------------------------
 
 /** `payout:execute` is `!` in the matrix: step-up applies; four-eyes above the threshold parks the payout for a second person. */
-export const initiatePayoutAction = withPermission<[FormData], void>(
+export const initiatePayoutAction = withPermission<[FormData], PasswordNeeded>(
   "payout:execute",
-  { ...org, subject: (fd) => ({ kind: "owner_statement", id: String(fd.get("statementId")) }) },
+  {
+    ...org,
+    subject: (fd) => ({ kind: "owner_statement", id: String(fd.get("statementId")) }),
+    passwordNeeded: { password: true },
+  },
   async (ctx, fd) => {
     const c = await container();
     const r = await initiatePayout(ctx.tx, ctx.orgId, c.crypto, {
@@ -528,12 +535,17 @@ export const initiatePayoutAction = withPermission<[FormData], void>(
       await askPayout(ctx.tx, ctx.orgId, r.payoutId, new Date().toISOString());
     revalidatePath(`/owners/statements/${String(fd.get("statementId"))}`);
     revalidatePath("/owners/payouts");
+    return {};
   },
 );
 
-export const approvePayoutAction = withPermission<[FormData], void>(
+export const approvePayoutAction = withPermission<[FormData], PasswordNeeded>(
   "payout:execute",
-  { ...org, subject: (fd) => ({ kind: "owner_payout", id: String(fd.get("id")) }) },
+  {
+    ...org,
+    subject: (fd) => ({ kind: "owner_payout", id: String(fd.get("id")) }),
+    passwordNeeded: { password: true },
+  },
   async (ctx, fd) => {
     await (
       await owners(ctx)
@@ -544,11 +556,12 @@ export const approvePayoutAction = withPermission<[FormData], void>(
       });
     await askPayout(ctx.tx, ctx.orgId, String(fd.get("id")), new Date().toISOString());
     revalidatePath("/owners/payouts");
+    return {};
   },
 );
 
-export const listPayouts = withPermission<[], PayoutRow[]>(
+export const listPayouts = withPermission<[], { payouts: PayoutRow[]; me: string }>(
   "payout:read",
   { ...org, audit: false },
-  async (ctx) => (await owners(ctx)).payouts({}),
+  async (ctx) => ({ payouts: await (await owners(ctx)).payouts({}), me: ctx.userId }),
 );

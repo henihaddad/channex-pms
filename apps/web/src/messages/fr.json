@@ -3277,6 +3277,7 @@
     "noPayoutsHint": "Un versement s'enregistre depuis un relevé envoyé.",
     "openStatements": "Ouvrir les relevés",
     "approvePayout": "Approuver le versement (seconde personne)",
+    "approvedByAnother": "C'est vous qui l'avez lancé : quelqu'un d'autre doit l'approuver.",
     "totals": {
       "grossRevenue": "Revenus bruts des réservations",
       "otaCommission": "Commission des canaux",

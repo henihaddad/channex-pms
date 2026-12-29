@@ -18,6 +18,7 @@ import {
   Th,
   Tr,
 } from "@/components/ui";
+import { usePasswordAgain, type PasswordNeeded } from "@/components/password-again";
 import { channelLabel, money } from "@/lib/format";
 import { deletePaymentRule, savePaymentRule, type PaymentRulesView } from "./payments.actions";
 
@@ -45,6 +46,7 @@ function RuleForm({
 }) {
   const t = useTranslations("payments");
   const [r, setR] = useState(rule);
+  const [password, withPassword] = usePasswordAgain();
   const [pending, start] = useTransition();
   const value =
     r.amount.kind === "percent"
@@ -52,9 +54,14 @@ function RuleForm({
       : r.amount.kind === "fixed"
         ? r.amount.amountMinor / 100
         : 0;
-  const submit = () =>
+  // without the password nothing is saved, and the form stays open as it was filled in
+  const send = (action: () => Promise<PasswordNeeded>) =>
     start(async () => {
-      await savePaymentRule({
+      if (!(await withPassword(action)).password) onDone();
+    });
+  const submit = () =>
+    send(() =>
+      savePaymentRule({
         id: r.id || undefined,
         name: r.name,
         trigger: r.trigger,
@@ -65,14 +72,14 @@ function RuleForm({
         channels: r.channels,
         enabled: r.enabled,
         position: r.position,
-      });
-      onDone();
-    });
+      }),
+    );
   return (
     <div
       className="grid items-end gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-[2fr_1.4fr_1fr_1.4fr_1fr]"
       data-testid="payment-rule"
     >
+      {password}
       <div>
         <Label>{t("name")}</Label>
         <Input
@@ -198,7 +205,7 @@ function RuleForm({
             size="sm"
             className="ms-auto"
             disabled={pending}
-            onClick={() => start(async () => (await deletePaymentRule({ id: r.id }), onDone()))}
+            onClick={() => send(() => deletePaymentRule({ id: r.id }))}
           >
             {t("remove")}
           </Button>

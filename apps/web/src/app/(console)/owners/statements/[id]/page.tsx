@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
+import { SensitiveForm } from "@/components/password-again";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { statementOtherLines, statementReservations } from "@pms/core";
@@ -354,7 +355,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                 </form>
               ) : null}
               {st.state === "sent" && st.payouts.every((p) => p.state === "failed") ? (
-                <form action={initiatePayoutAction} className="flex flex-col gap-2">
+                <SensitiveForm action={initiatePayoutAction} className="flex flex-col gap-2">
                   <input type="hidden" name="statementId" value={st.id} />
                   <div className="grid grid-cols-2 gap-2">
                     <Select name="method" defaultValue="manual" size="sm" aria-label={t("method")}>
@@ -369,7 +370,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                   <span className="text-xs text-muted">
                     {t("fourEyesAbove", { amount: fmt(v.fourEyesThreshold) })}
                   </span>
-                </form>
+                </SensitiveForm>
               ) : null}
               {st.pdfRef ? (
                 <a
@@ -413,7 +414,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
               <p className="text-sm text-muted">{t("noPayouts")}</p>
             ) : null}
             {st.payouts.map((p) => (
-              <PayoutLine key={p.id} payout={p} />
+              <PayoutLine key={p.id} payout={p} me={v.me} />
             ))}
           </Card>
 

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Id } from "@pms/core";
 import { DrizzlePaymentRuleRepository } from "@pms/db";
 import { paymentRulesView, type PaymentRulesView } from "@pms/jobs";
+import type { PasswordNeeded } from "@/components/password-again";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -36,12 +37,13 @@ export const loadPaymentRules = withPermission<[], PaymentRulesView>(
     ),
 );
 
-export const savePaymentRule = withPermission<[z.input<typeof ruleSchema>], void>(
+export const savePaymentRule = withPermission<[z.input<typeof ruleSchema>], PasswordNeeded>(
   "payment:capture",
   {
     scope: "organization",
     schema: ruleSchema,
     subject: (i) => ({ kind: "payment_rule", id: i.id ?? "new" }),
+    passwordNeeded: { password: true },
   },
   async (ctx, input) => {
     const r = ruleSchema.parse(input);
@@ -62,14 +64,20 @@ export const savePaymentRule = withPermission<[z.input<typeof ruleSchema>], void
       position: r.position,
     });
     revalidatePath("/financials/payment-rules");
+    return {};
   },
 );
 
-export const deletePaymentRule = withPermission<[{ id: string }], void>(
+export const deletePaymentRule = withPermission<[{ id: string }], PasswordNeeded>(
   "payment:capture",
-  { scope: "organization", subject: (i) => ({ kind: "payment_rule", id: i.id }) },
+  {
+    scope: "organization",
+    subject: (i) => ({ kind: "payment_rule", id: i.id }),
+    passwordNeeded: { password: true },
+  },
   async (ctx, { id }) => {
     await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).deleteRule(id);
     revalidatePath("/financials/payment-rules");
+    return {};
   },
 );

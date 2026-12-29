@@ -3277,6 +3277,7 @@
     "noPayoutsHint": "A payout is recorded from a sent statement.",
     "openStatements": "Open statements",
     "approvePayout": "Approve payout (second person)",
+    "approvedByAnother": "You started this one, so somebody else has to approve it.",
     "totals": {
       "grossRevenue": "Gross booking revenue",
       "otaCommission": "Channel commission",
