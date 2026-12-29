@@ -355,7 +355,8 @@ reservation lists (Arrivals, Departures) rather than on this board.
   exists, mid-stay per configured cadence for long stays (OPS-13), but none the day before the
   guests leave. An arrival through another listing of the same rooms counts
   ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)): the flat that is
-  left at 11 for the party that has the villa from 15:00 is a changeover. An owner's own stay and a stay of the team are followed by a clean like any other;
+  left at 11 for the party that has the villa from 15:00 is a changeover. An owner's own stay and a stay of the team are followed by a clean like any other,
+  and so is a guest of a site that only shares its calendar ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection));
   a room closed for a repair or a renovation is not, because nobody knows how it is left.
 - **OPS-2** A cleaner's day is put in order when it is read, never stored: among all
   orders of the day's cleans (every one of them up to six, greedy by deadline beyond),
@@ -473,7 +474,8 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   ahead, and the state of every room. Blocks are entered as first and last night (the block is
   stored half-open, ending the morning after) with their reason. "Put back on sale" is one press
   with undo. Nights a guest has are refused, with the guest's name, by the page and by everything
-  else that blocks a room.
+  else that blocks a room. Nights another site keeps closed say so ("Closed on Vrbo") and lead to its
+  linked calendar instead: they open here when they open there ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)).
 - A room set to "out of order" leaves the sale on every night of the calendar until somebody changes
   it back, and the page says how many coming stays are still in it.
 - A room kept off sale for a repair is never blocked over a guest: the page says who is in it. When
@@ -559,7 +561,10 @@ already paid. The guest gets the same confirmation a booking on the website gets
 `quote_stay` gives Claude and the API the same price. The availability check under section 1 is the same check the
 create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). A night the
 booking rules keep from guests ([06 §6.4](./06-inventory-and-rates.md)) is a remark, like a minimum
-stay: the form names it and staff can go on. Typing a
+stay: the form names it and staff can go on. A reservation for exactly the nights of a guest of a
+linked site ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection),
+LINK-10) is taken to be theirs, and the form says so: "Vrbo has a guest on exactly these nights. This
+reservation is taken to be theirs: you add the name and the price, and the nights count once." Typing a
 name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one
 fills the contact and language (an ARIA combobox: Up/Down, Enter, Esc). Create is off while
 the check says the stay cannot be sold; a failed create says why next to the button, field by

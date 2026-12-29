@@ -85,12 +85,13 @@ fails closed") is satisfied without a framework. The same check writes `handlers
 one's own rows, each with the reason it is safe (RBAC-10). A route whose input cannot be read
 answers 400 with the fields that are wrong, before anything else happens.
 
-An action that has to call somebody else's server (a model, today) must not hold a database
+An action that has to call somebody else's server (a model, another site's calendar) must not hold a database
 transaction open while it waits ([ADR-0007](../adr/0007-single-connection-transactions.md)).
 `withPermission.outside(permission, opts, read, act)` splits it: `read` runs like any handler, in the
 transaction and with the audit entry; `act` runs after the commit, with what `read` returned and a
 `write` that opens a new short transaction for the result. The build check accepts it like
-`withPermission`.
+`withPermission`. A route handler and an operation of the API ([04 §4.7a](./04-architecture.md)) return the
+second half instead (`Later`), and it runs the same way.
 
 **C3 — The worker is a separate process from day one.**
 Next.js has no worker model, and this product is queue-shaped: per-property

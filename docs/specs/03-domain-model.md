@@ -152,6 +152,8 @@ erDiagram
   ROOM_TYPE ||--o{ RATE_PLAN : "sold via"
   ROOM_TYPE ||--o{ ROOM_TYPE_PART : "made of"
   ROOM_TYPE ||--o{ AVAILABILITY_DAY : "inventory per date"
+  ROOM_TYPE ||--o{ CALENDAR_LINK : "shares a calendar"
+  CALENDAR_LINK ||--o{ CALENDAR_LINK_ENTRY : "read from"
   RATE_PLAN ||--o{ RATE_DAY : "price+restrictions per date"
   RATE_PLAN ||--o{ OCCUPANCY_PRICE : "per-occupancy pricing"
   RATE_PLAN }o--|| RATE_PLAN : "derived from (parent)"
@@ -172,6 +174,8 @@ erDiagram
 | `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `kept`, `kept_why`, `kept_direct`, `open_direct`, `open_channels`, `taken`, `overbooked`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is the rooms really free; `kept` and `kept_direct` are what the booking rules hold back ([06 §6.4](./06-inventory-and-rates.md)). `open_direct` and `open_channels` are generated from them: what the booking site offers and what Channex is sent. `synced_available` is what Channex confirmed. `taken` is how many are gone because the rooms were sold under another name, `overbooked` how many were sold beyond what exists. |
 | `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. |
 | `BookingRules` | `property_id` (key), `notice_days`, `notice_until`, `window_months`, `gap_nights`, `keep_rooms`, `release_days`, `applied` | How guests may book one place ([06 §6.4](./06-inventory-and-rates.md)); no row is no limit. `applied` holds the first and last night its calendar was last counted with, empty until a save has been counted. |
+| `CalendarLink` | `room_type_id`, `name`, `site`, `url_enc` (with `url_host` and `url_hash`), `take_closed`, `state` (`active`\|`paused`\|`removed`), `next_read_at`, `read_at`, `failing_since`, `problem`, `empty_since`, `left_out`, `fetched_at` | A site that only shares its calendar, linked with one listing, both ways ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)). `fetched_at` is when that site last came for ours. |
+| `CalendarLinkEntry` | `link_id`, `date_from/to`, `kind` (`stay`\|`closed`\|`taken`), `summary_enc`, `outcome` (`adds`\|`same`\|`clash`\|`left`), `booking_id?`, `block_id?`, `first_seen_at`, `alone_since`, `settled_at/by`, `gone_at` | One range of nights in that calendar and what it means here. Recognised by its nights, never by the site's own id: some sites make up new ones for every reading. |
 | `YieldRule` | `scope`, `priority`, `trigger`, `action`, `guard_rails`, `enabled` | Deterministic, auditable, dry-runnable ([06](./06-inventory-and-rates.md)). |
 | `Season` | `name`, `date_ranges[]`, `colour` | Calendar readability and bulk-edit targeting. |
 | `TaxSet` / `Tax` | `logic`, `rate`, `applies_to`, `is_inclusive` | Mirrors Channex taxes and tax sets. Tourist tax per jurisdiction lives here. |
@@ -268,7 +272,7 @@ review and a refund.
 | `Crew` | `org_id`, `name`, `members[]`, `service_area`, `skills` | Cleaners and companies serving many properties. |
 | `TaskAssignment` | `task_id`, `assignee_id`, `sequence`, `travel_minutes_estimate`, `accepted_at` | Ordered day route per cleaner — units are spread across a city, not a corridor. |
 | `MaintenanceIssue` | `unit_id`, `reported_by`, `severity`, `category`, `description`, `photos[]`, `state`, `blocks_availability`, `vendor_id?`, `cost` | Raised from a turnover; may create a `UnitBlock` and become an owner-billable expense. |
-| `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`\|`closed_before`, which came along with a listing, 05 MOVE-3), `reduces_availability` | Owner stays are a defining STR case and feed the statement. |
+| `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`\|`closed_before`, which came along with a listing, 05 MOVE-3\|`calendar_link`, nights a linked site has closed, [06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)), `reduces_availability`, `calendar_link_id?` | Owner stays are a defining STR case and feed the statement. |
 | `Checklist` | `org_id`, `task_type`, `property_id?`, `items[]` (each with `requires_photo`) | One per kind of clean for all places, and one per kind for what a single place needs besides; completion is evidence for owners and for disputes. |
 | `SupplyItem` / `SupplyCount` | `unit_id`, `item`, `par_level`, `counted` | Linen and consumables. v2. |
 | `Note` | `subject_type/id`, `body`, `pinned`, `visibility` | Attachable to booking, guest, unit, property or owner. |

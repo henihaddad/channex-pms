@@ -207,7 +207,8 @@ the built-in stand-in) or **Planned**. `integrationState()` decides; filter chip
 and told to the guest ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)), and no lock
 is spoken to yet; it counts as connected once a place has said how guests get in.
 Claude in the inbox ([09 §9.3a](./09-messaging-and-inbox.md)) is listed as built and counts as
-connected once the organization has connected its key. WhatsApp and Home Assistant are listed as planned; the iCal export (closed nights per property, CX-9) is listed as partly built, since importing from iCal is not.
+connected once the organization has connected its key. WhatsApp and Home Assistant are listed as planned.
+Linked calendars (iCal in both directions, [06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)) are listed as built and count as connected once one is linked.
 
 ## 12.8 Upgrades and operations
 

@@ -332,7 +332,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`; a channel named in `channelMarkups` is told at once) | `yield_rule:update` | `set_fees` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
-  | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way) | `ari:read` | `quote_stay` |
+  | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way; `guestOfLinkedCalendar` when a linked site has a guest on exactly these nights) | `ari:read` | `quote_stay` |
   | `POST /api/v1/reservations` (direct booking, priced like the website) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/room` (a room of the same type, by its name) | `booking:assign_unit` | `assign_room` |
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
@@ -361,6 +361,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/repairs` (`assignTo` also needs `maintenance:assign`, `offSale` also `block:manage`) | `maintenance:create` | `open_repair` |
   | `POST /api/v1/repairs/{id}` (who, what was done, the cost and whether the owner pays, fixed; only what is given changes) | `maintenance:update` | `update_repair` |
   | `GET /api/v1/channels` | `channel:read` | `list_channels` |
+  | `GET /api/v1/channels/calendars?propertyId` (sites linked by their calendar only, both directions, and the listings one can be linked to, [06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)) | `channel:read` | `list_calendar_links` |
+  | `POST /api/v1/channels/calendars` (reads the address and says what it would close here; `confirm` links it and answers with the address the host pastes there) | `channel:create` | `add_calendar_link` |
   | `GET /api/v1/sync-health` | `ari:read` | `get_sync_health` |
   | `GET /api/v1/channels/airbnb/connect-link?propertyId` | `channel:read` | `connect_airbnb` |
   | `GET /api/v1/channels/airbnb/listings?connectionId` (reads Airbnb live) | `channel:read` | `list_airbnb_listings` |
@@ -424,7 +426,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   host's request. A preview mode (dry run returned to the model, a person confirms in the
   console) is the candidate for general availability. Where a change is hard to see through or
   cannot be taken back (booking rules, a stay's dates, an answer to an Airbnb request, combined
-  listings), the operation first answers with what it would do, and does it when it is called
+  listings, the calendar of another site), the operation first answers with what it would do, and does it when it is called
   again with `confirm: true` (`dryRun: false` for combined listings). A call that only asked is
   not in the activity log: nobody has done anything.
 

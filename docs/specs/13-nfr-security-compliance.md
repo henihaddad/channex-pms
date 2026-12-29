@@ -18,6 +18,7 @@ permanently, so this spec is a gate, not a wish list.
 | ARI integrity | Malicious or accidental mass rate change; overbooking | Guard rails, blast-radius limits, optional four-eyes, full audit, reversible bulk ops |
 | Availability integrity | Overbooking via race conditions | Per-property serialised pushes, one count of free rooms behind a lock on the place ([05 §5.4.2](./05-channex-integration.md)), holds during checkout, overbooking alerts |
 | Audit log | Tampering to hide an action | Append-only, per-org hash chain, no update/delete grants |
+| Addresses a person types (calendars of other sites) | Our server made to fetch from a private network, or an answer without an end | Checked for what the address says and for where every connection leads, redirects included; ten seconds, two megabytes; sealed ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection), LINK-2) |
 | Webhook endpoint | Forged bookings, replay, DoS | Path token + secret header, IP allowlist, size limits, pull-authoritative-state, dedupe |
 | Tenant isolation | One customer reading another's data | RLS + tenant-scoped repositories + CI cross-tenant tests + prefixed storage keys |
 | Availability of service | DoS, provider outage, queue saturation | Rate limits, circuit breakers, priority lanes, graceful degradation |
@@ -83,6 +84,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Booking + revisions (financial core) | 7 years | Usually a legal minimum for tax. |
 | Guest PII on bookings | 25 months after departure, then pseudonymised | Configurable per jurisdiction. |
 | Message bodies + attachments | 25 months after departure | Metadata retained for aggregates. |
+| What linked calendars say about a stay | 90 days after the stay | It can be a guest's name; the nights themselves stay. |
 | Notifications to the team | 60 days | Hold ids, dates and amounts; names and words are read when shown. |
 | ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |

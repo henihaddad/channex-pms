@@ -8,6 +8,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Sites that only share a calendar close nights too** (spec 06 §6.7a, LINK-1 to LINK-10; personas: the
+  owner-operator who also sells on a site Channex does not cover, or keeps a family calendar in Google,
+  and the `reservations_agent`). Channels › Linked calendars: paste the address of a site's calendar and
+  see what it would do here before anything is saved, then give the site yours.
+  - A guest over there closes the nights here on every channel within minutes, also for every listing of
+    the same rooms, and opens them again when they cancel. Trouble on that site opens nothing: when its
+    calendar cannot be read or is suddenly empty, the nights stay closed and the team is told.
+  - A guest over there who wants the nights of a guest here is a double booking like any other: first on
+    Today and on the phone, with the place the guest here can move to. Two entries for one guest are
+    settled with "Same guest as Ana".
+  - Such guests are on the calendar ("Guest from Vrbo") and can be typed in from there with a name and a
+    price; the nights then count once. Cleans are planned after them, and smart pricing and the reports
+    know that the nights are sold.
+  - The page of a link says what each range of nights means here, when each side last read the other, and
+    where to paste the address, in the words of Airbnb, Booking.com and Vrbo.
+  - Two tools for the API and AI assistants: `list_calendar_links` and `add_calendar_link`, which says
+    what it would do unless told to do it. Migration 0060.
+
 - **Nothing sold twice** (spec 06 §6.2a and §6.2b, spec 08 §8.4b; personas: the `property_manager`, the
   `reservations_agent`, the owner-operator).
   - Say that the villa and its two flats, or the guesthouse and its rooms, are the same rooms

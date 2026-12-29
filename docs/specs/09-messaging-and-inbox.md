@@ -573,7 +573,7 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
 | Messages | a guest's message; a guest who is still waiting past the answer time | `message:send` |
 | Reviews | a new review | `review:respond` |
 | Money | a payment that came in, a card that was refused; a failed payout | `folio:update`; `payout:execute` |
-| Channels | a connection that stopped or is about to be deleted; prices or nights a channel refused | `channel:update_settings`; `ari:update_rate` |
+| Channels | a connection that stopped or is about to be deleted; a linked calendar that cannot be read; prices or nights a channel refused | `channel:update_settings`; `ari:update_rate` |
 | Cleaning | a changeover of today that has nobody | `turnover:assign` |
 | Places ready | a place is clean, with the next guest's day and hour | `booking:check_in_out` |
 | Problems | what a guest, a cleaner or an owner reported; a repair that is done | `maintenance:assign` |

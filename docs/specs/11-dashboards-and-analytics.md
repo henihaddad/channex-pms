@@ -14,7 +14,7 @@ Two rules keep this module honest:
 
 | KPI | Definition | Notes |
 |---|---|---|
-| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. Room types that are archived, and houses made only of rooms that are counted already ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), are not counted. |
+| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. Room types that are archived, and houses made only of rooms that are counted already ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), are not counted. Neither is a night sold on a site that only shares its calendar ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)): what it was sold for is not known here, and it is no night that nobody wanted. |
 | **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`, each night where it was slept. Two rooms on one booking are two; a house of seven rooms is seven. |
 | **Occupancy %** | rooms sold ÷ rooms available | The single most-quoted number; must never disagree between screens. |
 | **ADR** | room revenue ÷ rooms sold | Room revenue only — no extras, no taxes. |
@@ -202,6 +202,8 @@ notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a
 - a listing that came here with a calendar that had stopped (`calendar_ended`,
   [05 MOVE-4](./05-channex-integration.md#53a-a-listing-that-lived-elsewhere-before)): its later nights
   stay closed until somebody opens them, and nobody would notice;
+- a linked calendar that cannot be read (`calendar_unreadable`, [06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection) LINK-6): guests who book on
+  that site close no nights here until it can;
 - SLA breaches and review-score drops.
 
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is

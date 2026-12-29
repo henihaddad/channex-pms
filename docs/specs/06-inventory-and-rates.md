@@ -123,6 +123,11 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)), because there is more to a move
   than a line on a calendar: dragging alone never moves anybody to another place. "Move the stay" on
   the stay's card does the same without a mouse.
+- **CAL-2e** A guest of a site that only shares its calendar (§6.7a) is known by the nights and no
+  more: a bar in outline, in the colour of the site ("Guest from Vrbo"), on the strip and in the
+  month. A type with several rooms gives such guests lines of their own, because nobody knows in
+  which room they sleep. A press says what is known and leads on: to the linked calendar, or to a new
+  reservation with these nights filled in.
 - **CAL-2b** Private notes on nights are kept with the property, keyed by plan and night,
   seen by the team and never sent to a channel; an empty note removes it.
 - **CAL-3** Optimistic rendering: edits appear immediately, marked `pending`, with
@@ -241,6 +246,10 @@ within seconds of each other. Nobody can prevent it, so it is said at once and t
   the reservation says that the team accepted it, and it speaks up again only if the stays change.
 - **DBL-5** A guest at the checkout whose room is only held is not a double booking, and neither are
   the nights of a guest who never came.
+- **DBL-6** A guest of a site that only shares its calendar (§6.7a) is one of the guests like any
+  other, named after the site. Only that site can let them go, so they are never the one to move;
+  when everybody involved is elsewhere, Today leads to the linked calendar. "Same guest as Ana" says
+  that the two are one, for a stay in the very listing the calendar belongs to.
 
 The API and AI tools are `list_double_bookings`, `find_other_places`, `move_reservation` and
 `combine_listings` ([04 §4.7a](./04-architecture.md)).
@@ -513,10 +522,109 @@ should cost and why), migration 0032.
   and dry run before commit. Realistically, most properties arrive with a
   spreadsheet. **Shipped for rates in §6.5b**; restrictions beyond minimum stay, and XLSX,
   are still to come.
-- Export of any calendar view, plus an iCal feed per room type for owners.
+- Export of any calendar view, plus an iCal feed per property for owners. The calendars of sites that
+  have no connection are read and answered: §6.7a.
 - **Rolling horizon job** extends the seeded date range daily so the far edge never
   runs out; new dates inherit from the same weekday pattern of the prior year, or a
   configured default, and are pushed like any other change.
+
+## 6.7a Linked calendars: sites without a connection
+
+Personas: the owner-operator who also sells on a site Channex does not cover, or who keeps a family
+calendar in Google, and the `reservations_agent` who answers for every double booking
+([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)).
+
+Many sites share a calendar (iCal) and nothing else. *Channels → Linked calendars*
+(`/channels/calendars`) reads theirs and gives them ours. Such a calendar is slow and says little: which
+nights are gone, sometimes who has them, never since when. So it is judged, not copied, and the page
+of a link says what every range of nights means here:
+
+| Outcome | When | What happens |
+|---|---|---|
+| *adds* | Nobody here has these nights. | They close here: a `UnitBlock` with the reason `calendar_link`, on every channel like any other closed night. |
+| *same* | It is what we have already: the guest the host typed in, a stay that came through the channel's own connection, or our own closed nights coming back. | Nothing to open or close, except nights which that guest has only over there. |
+| *clash* | A guest there and a guest here want the same room. | Both count, and it is a double booking like any other (§6.2b). |
+| *left* | Nights the host closed on the site, and chose not to take over. | They stay open here. |
+
+- **LINK-1 Every ten minutes.** Each calendar is asked every ten minutes (`calendar.sweep` looks every
+  two whose turn it is), with `ETag` and `If-Modified-Since`, so a site with nothing new answers in a
+  few bytes. No transaction is open while it takes its time. Nights close as soon as they show up and
+  open when the calendar no longer has them; a stay whose dates moved never leaves its nights open in
+  between. Nobody opens them by hand: they would close again ten minutes later. The page of blocked
+  nights lists what a site keeps closed with the site's name and the way to its calendar.
+- **LINK-2 The address is typed by a person and fetched by our server**, so it is checked twice: for
+  what it says (http or https on the public internet, no user name or password, no port, no private
+  name, not the page guests see), and for where every connection really leads, redirects included
+  (`isPublicAddress`). Ten seconds, two megabytes unpacked, four redirects. Whoever has the address
+  can read the stays, so it is sealed, kept out of the activity log, and only its host is shown.
+- **LINK-3 Never open a night in silence.** Only whole calendars count: a file that stops in the
+  middle, an error page or a sign-in page changes nothing. A calendar that had stays and suddenly has
+  none is far more often a site with a problem than a host whose guests all cancelled in the same ten
+  minutes, so its nights stay closed for an hour; the page says so and offers "That's right, open the
+  nights". With a new address the known nights stay closed until it has been read. What a reading
+  leaves out (an entry without a night in it, dates that make no sense, a repeating entry, more than
+  2,000) is counted on the page.
+- **LINK-4 One count of the rooms, and judged again with it.** What a range means depends on what is
+  here: the stay a host types in is the guest over there, and a booking that was cancelled was the
+  reason why the site had closed the nights. So whatever counts the rooms of a listing (a booking, a
+  block, a rule, a combination) judges its calendars first, under the same lock and without asking
+  the site. Their nights are part of that one count: a guest on Vrbo closes the villa the flat belongs
+  to (§6.2a) and keeps the nights to prepare the place free (§6.4). Nights a site keeps closed, or does
+  not explain, take a room as long as one is left and are never one too many.
+- **LINK-5 Nothing goes round in circles.** Each linked site gets an address of its own for our
+  calendar, and the nights that site has taken itself are left out of it, with the nights kept free
+  around them. Events we wrote are recognised by their id. A site that writes our closed nights into
+  its own calendar shows them for hours after a cancellation here, so such a range closes nothing for
+  48 hours, and longer when the site has not come for our calendar since; only then does it count as
+  closed for a reason of its own. The far end of a calendar moves by a day every day: a range that
+  grows with it is still ours.
+- **LINK-6 A calendar that cannot be read is a danger, not a detail.** The nights we know of stay
+  closed. The page says in words what is wrong and what to do ("Vrbo has no calendar at this address.
+  Copy it again, it may have changed"), the site is asked less and less often (every ten minutes for an
+  hour, every 30 for a day, then every two hours), and an alert and a notice (`calendar_unreadable`)
+  tell whoever looks after the channels: after an hour when the problem will not go away by itself,
+  after three otherwise.
+- **LINK-7 Say what the site does not say.** Airbnb and Vrbo have one word for a guest and another for a
+  night the host closed; there the host can choose whether closed nights are taken over. Booking.com
+  uses the same words for both, and most calendars say only that somebody is busy. Such a range is
+  called *taken*, never a guest, and is held against the stays here by its nights and by when it first
+  showed up.
+- **LINK-8 A link has two directions and both are shown.** The page of a link says when we last read
+  their calendar and when the site last came for ours: "Vrbo hasn't read your calendar yet. Until it
+  does, nights that are taken here can still be sold there." Until it has, our address stands first,
+  with where to paste it in the words of Airbnb, Booking.com and Vrbo, and how often each of them reads
+  (every three hours at Airbnb, about every half hour at Vrbo, every couple of hours at Booking.com, by
+  their help pages in December 2026). Google, Outlook and iCloud are calendars of the host's own, where
+  nobody books: there this half is an offer and no step. An address ends with its link, and all of them
+  when the property's webhook token is changed.
+- **LINK-9 Somebody sleeps there.** A guest of a linked site leaves a flat to clean, is on the calendar
+  (CAL-2e), in the year view, on the front desk and in the owner's portal, counts as a sold night for
+  smart pricing, and their nights are no empty ones in the reports
+  ([11 §11.1](./11-dashboards-and-analytics.md#111-kpi-dictionary)). What the site wrote may be a
+  guest's name: it is sealed, shown to whoever may see guests, kept out of events and notices, and
+  deleted 90 days after the stay.
+- **LINK-10 The guest can be typed in.** A reservation made here for exactly the nights of such a guest
+  is taken to be theirs, and the form says so
+  ([08 §8.11](./08-operations-and-turnover.md#811-direct-and-staff-bookings)): the nights they closed
+  are no obstacle, the host's own rules (§6.4) do not bind somebody who has booked already, and the
+  nights stay closed when the reservation is cancelled here. Where the dates differ, "Same guest as
+  Ana" on the page of the link says it, for that stay and as long as it is there: the next guest on
+  those nights is somebody else.
+
+**Seen before it is saved.** "See what's in it" reads the calendar and says how many stays close their
+nights, what is on the calendar already, and which guests want nights that are taken here. It is worked
+out by linking the calendar and taking that back (`onlyLooking`, as in SHR-4), so it is what happens.
+A listing that is connected to the same channel for real is told that it needs no link. Linking needs
+`channel:create`, changing a link `channel:update_settings`, removing one `channel:delete`; "Same guest"
+is a change of the booking (`booking:modify`).
+
+**For the assistant and scripts:** `list_calendar_links` and `add_calendar_link`, which first says what
+the calendar would do ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)).
+
+*Admitted:* a range the site does not explain raises no alarm next to a guest of another listing of the
+same rooms, because it may be our own nights coming back. With several rooms of a type, one calendar
+stands for the whole type. No clean is planned where a site does not say that it is a guest. The other
+site is not told to keep nights free after its own guests: it is their calendar.
 
 ## 6.8 Acceptance criteria
 
@@ -527,3 +635,5 @@ should cost and why), migration 0032.
 - A derived plan can never be edited directly, and always reflects its parent.
 - Every cell can answer "who set this, when, and is it live?" without leaving the
   calendar.
+- A guest who shows up in the calendar of a site without a connection closes the nights here, on every
+  channel, within twelve minutes, and nothing that goes wrong on that site opens a night.

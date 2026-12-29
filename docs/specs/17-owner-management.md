@@ -154,7 +154,8 @@ read with every request, never from the browser.
   ARI pipeline — an owner stay is distribution-relevant inventory, not a note. The
   portal asks for the first and the last night (the block ends the morning after the
   last night, like a stay); nights already booked or dates the wrong way round come
-  back as a sentence on the form, with the dates kept.
+  back as a sentence on the form, with the dates kept. Nights a linked site has taken
+  ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)) are named after it, as a guest's or as closed there.
 
 ## 17.6 Owner acquisition surface (v1.1)
 

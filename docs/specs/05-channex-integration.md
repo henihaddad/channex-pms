@@ -655,4 +655,5 @@ language, and a runbook entry. "Sync failed" with no explanation is a bug.
   channel room it maps to. For channels we do not connect, each property publishes a
   read-only iCal feed of its closed nights at an unguessable address derived from the
   property's webhook token (persona: the independent host who also lists on a site Channex
-  does not cover).
+  does not cover). "Any other site" is a card as well: it links the calendar such a site shares, in
+  both directions ([06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)).
