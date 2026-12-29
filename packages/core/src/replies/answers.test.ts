@@ -2,13 +2,8 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { triage } from "../triage/index.js";
 import type { PropertyGuide } from "../guides/types.js";
-import {
-  answerAsks,
-  composeAnswers,
-  mayAnswerAlone,
-  type StayFacts,
-  type WayInFact,
-} from "./answers.js";
+import { mayAnswerAlone } from "./alone.js";
+import { answerAsks, composeAnswers, type StayFacts, type WayInFact } from "./answers.js";
 
 const stay: StayFacts = {
   arrivalDate: "2027-01-04",
@@ -209,10 +204,11 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
     expect(parking.alone).toBe(true);
     // with a photo beside the question, somebody looks first
     expect(mayAnswerAlone(parking.cards, { ...parking.t, files: true })).toBe(false);
+    // too early for the password, and not too early to say when they get it
     const early = ask("What is the wifi password?");
     expect(early.cards[0]!.fact).toBe("in_guide_locked");
-    expect(chosen(early)).toBeUndefined();
-    expect(early.alone).toBe(false);
+    expect(chosen(early)).toEqual({ key: "reply", recommended: true, phrase: "wifi_later" });
+    expect(early.alone).toBe(true);
     expect(chosen(ask("What is the wifi password?", {}, { open: true }))!.text).toBe(
       "Network: Loft\npassword: azulejo",
     );

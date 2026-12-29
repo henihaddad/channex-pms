@@ -168,9 +168,9 @@ export {
   refreshInboxReading,
   runInbox,
   waitingMessages,
-  type AnswerChoice,
   type ThreadAnswers,
 } from "./answers.js";
+export type { AnswerChoice, WrittenAnswer } from "./written-answers.js";
 export { draftMaterial, type DraftMaterial } from "./assistant.js";
 export {
   isReplyLanguage,

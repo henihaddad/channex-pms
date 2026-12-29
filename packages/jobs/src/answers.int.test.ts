@@ -322,13 +322,12 @@ describe("automatic answers (§9.2a)", () => {
     expect((await run()).answered).toBe(1);
   });
 
-  it("leaves decisions, problems, upset guests and locked sections to people", async () => {
+  it("leaves decisions, problems and upset guests to people", async () => {
     clock.advance({ minutes: 60 });
     for (const body of [
       "Is there parking? And could we check in at noon?",
       "There is no hot water and where can we park?",
       "This is unacceptable, nobody answers. Is there parking?",
-      "What is the wifi password?",
       "Do you accept pets?",
     ]) {
       const t = await guestWrites(booking, body);
@@ -346,6 +345,15 @@ describe("automatic answers (§9.2a)", () => {
     expect(fake.ledger.messagesSent.at(-1)!.body).toContain("we cannot take pets");
     await repo((r) => r.setHouseAnswer(propertyId, "pets", null));
     expect((await repo((r) => r.inboxSettings(propertyId))).houseAnswers).toEqual({});
+  });
+
+  it("says that the Wi-Fi password comes later, and not what it is (GUIDE-2)", async () => {
+    await guestWrites(await sell("2026-11-27", "2026-11-29"), "What is the wifi password?");
+    clock.advance({ minutes: 45 });
+    expect((await run()).answered).toBe(1);
+    const { body } = fake.ledger.messagesSent.at(-1)!;
+    expect(body).toContain("You get the name and the password shortly before you arrive.");
+    expect(body).not.toContain("saudade");
   });
 });
 

@@ -5,6 +5,7 @@ import {
   type PhraseParams,
   type ReplyPhrases,
 } from "@pms/core";
+import { thingsIn } from "./reply-things.js";
 
 /**
  * The sentences a guest reads when the inbox answers from the calendar, the booking and the guide
@@ -47,6 +48,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "I'm sorry, an earlier check-in is not possible that day. Your place is ready from {time}.",
       arrival_ok: "That works: you can check in from {time}.",
       late_yes: "Yes, you can stay until {time} on your last day.",
+      leave_ok: "That works: you can leave any time until {time}.",
       late_no_arrival: "I'm sorry, another guest arrives that day, so check-out stays at {time}.",
       late_no: "I'm sorry, a later check-out is not possible. Check-out is at {time}.",
       night_yes_direct:
@@ -84,6 +86,10 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "I'm sorry about this. Your code is {codes}. Please type it once more, slowly, and tell me right away if the door stays shut.",
       way_later: "I will tell you how to get in shortly before you arrive.",
+      wifi_later: "We have Wi-Fi. You get the name and the password shortly before you arrive.",
+      we_have: "Yes, we have that:",
+      has_things: "Yes, we have {things}.",
+      booking_is: "Yes, we have your booking: {date} to {until}.",
       hours_in: "Check-in is from {time}.",
       hours_out: "Check-out is until {time}.",
       address_is: "The address is: {address}",
@@ -105,6 +111,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Je suis désolé, une arrivée plus tôt n'est pas possible ce jour-là. Le logement est prêt à partir de {time}.",
       arrival_ok: "C'est parfait : vous pouvez arriver à partir de {time}.",
       late_yes: "Oui, vous pouvez rester jusqu'à {time} le dernier jour.",
+      leave_ok: "C'est parfait : vous pouvez partir quand vous voulez jusqu'à {time}.",
       late_no_arrival:
         "Je suis désolé, d'autres voyageurs arrivent ce jour-là : le départ reste à {time}.",
       late_no: "Je suis désolé, un départ plus tard n'est pas possible. Le départ est à {time}.",
@@ -147,6 +154,11 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Je suis désolé pour ce problème. Votre code est {codes}. Tapez-le encore une fois, lentement, et dites-moi tout de suite si la porte reste fermée.",
       way_later: "Je vous dirai comment entrer peu avant votre arrivée.",
+      wifi_later:
+        "Il y a le Wi-Fi. Vous recevrez le nom du réseau et le mot de passe peu avant votre arrivée.",
+      we_have: "Oui, vous trouverez sur place :",
+      has_things: "Oui, nous avons {things}.",
+      booking_is: "Oui, nous avons bien votre réservation : du {date} au {until}.",
       hours_in: "L'arrivée se fait à partir de {time}.",
       hours_out: "Le départ se fait avant {time}.",
       address_is: "L'adresse est : {address}",
@@ -168,6 +180,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Lo siento, ese día no es posible entrar antes. El alojamiento estará listo a partir de las {time}.",
       arrival_ok: "Perfecto: puede entrar a partir de las {time}.",
       late_yes: "Sí, puede quedarse hasta las {time} el último día.",
+      leave_ok: "Perfecto: puede salir cuando quiera hasta las {time}.",
       late_no_arrival:
         "Lo siento, ese día llegan otros huéspedes, así que la salida sigue siendo a las {time}.",
       late_no: "Lo siento, no es posible salir más tarde. La salida es a las {time}.",
@@ -207,6 +220,11 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Siento mucho lo ocurrido. Su código es {codes}. Márquelo otra vez, despacio, y dígame enseguida si la puerta sigue cerrada.",
       way_later: "Le diré cómo entrar poco antes de su llegada.",
+      wifi_later:
+        "Hay wifi. Recibirá el nombre de la red y la contraseña poco antes de su llegada.",
+      we_have: "Sí, lo hay en el alojamiento:",
+      has_things: "Sí, tenemos {things}.",
+      booking_is: "Sí, tenemos su reserva: del {date} al {until}.",
       hours_in: "La entrada es a partir de las {time}.",
       hours_out: "La salida es hasta las {time}.",
       address_is: "La dirección es: {address}",
@@ -228,6 +246,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Lamento, nesse dia não é possível entrar mais cedo. O alojamento está pronto a partir das {time}.",
       arrival_ok: "Está ótimo: pode entrar a partir das {time}.",
       late_yes: "Sim, pode ficar até às {time} no último dia.",
+      leave_ok: "Está ótimo: pode sair quando quiser até às {time}.",
       late_no_arrival:
         "Lamento, nesse dia chegam outros hóspedes, por isso a saída mantém-se às {time}.",
       late_no: "Lamento, não é possível sair mais tarde. A saída é às {time}.",
@@ -264,6 +283,11 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Lamento o sucedido. O seu código é {codes}. Marque-o mais uma vez, devagar, e diga-me logo se a porta continuar fechada.",
       way_later: "Digo-lhe como entrar pouco antes da sua chegada.",
+      wifi_later:
+        "Há Wi-Fi. Vai receber o nome da rede e a palavra-passe pouco antes da sua chegada.",
+      we_have: "Sim, há no alojamento:",
+      has_things: "Sim, temos {things}.",
+      booking_is: "Sim, temos a sua reserva: de {date} a {until}.",
       hours_in: "A entrada é a partir das {time}.",
       hours_out: "A saída é até às {time}.",
       address_is: "A morada é: {address}",
@@ -285,6 +309,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Mi dispiace, quel giorno non è possibile entrare prima. L'alloggio è pronto dalle {time}.",
       arrival_ok: "Va benissimo: potete entrare dalle {time}.",
       late_yes: "Sì, l'ultimo giorno potete restare fino alle {time}.",
+      leave_ok: "Va benissimo: potete partire quando volete entro le {time}.",
       late_no_arrival:
         "Mi dispiace, quel giorno arrivano altri ospiti, quindi il check-out resta alle {time}.",
       late_no: "Mi dispiace, non è possibile uscire più tardi. Il check-out è alle {time}.",
@@ -324,6 +349,11 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Mi dispiace per il problema. Il vostro codice è {codes}. Digitatelo ancora una volta, lentamente, e ditemi subito se la porta resta chiusa.",
       way_later: "Vi dirò come entrare poco prima del vostro arrivo.",
+      wifi_later:
+        "C'è il Wi-Fi. Riceverete il nome della rete e la password poco prima del vostro arrivo.",
+      we_have: "Sì, nell'alloggio c'è:",
+      has_things: "Sì, abbiamo {things}.",
+      booking_is: "Sì, abbiamo la vostra prenotazione: arrivo {date}, partenza {until}.",
       hours_in: "Il check-in è a partire dalle {time}.",
       hours_out: "Il check-out è entro le {time}.",
       address_is: "L'indirizzo è: {address}",
@@ -345,6 +375,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Es tut mir leid, an dem Tag ist ein früherer Check-in nicht möglich. Die Unterkunft ist ab {time} Uhr bereit.",
       arrival_ok: "Das passt gut: Sie können ab {time} Uhr einchecken.",
       late_yes: "Ja, am letzten Tag können Sie bis {time} Uhr bleiben.",
+      leave_ok: "Das passt gut: Sie können bis {time} Uhr jederzeit abreisen.",
       late_no_arrival:
         "Es tut mir leid, an dem Tag kommen andere Gäste. Der Check-out bleibt um {time} Uhr.",
       late_no:
@@ -385,6 +416,10 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Das tut mir leid. Ihr Code ist {codes}. Geben Sie ihn bitte noch einmal langsam ein und sagen Sie mir sofort, falls die Tür zu bleibt.",
       way_later: "Wie Sie hineinkommen, schreibe ich Ihnen kurz vor Ihrer Anreise.",
+      wifi_later: "Es gibt WLAN. Den Namen und das Passwort erhalten Sie kurz vor Ihrer Anreise.",
+      we_have: "Ja, das gibt es hier:",
+      has_things: "Ja, wir haben {things}.",
+      booking_is: "Ja, Ihre Buchung ist bei uns eingetragen: {date} bis {until}.",
       hours_in: "Der Check-in ist ab {time} Uhr möglich.",
       hours_out: "Der Check-out ist bis {time} Uhr.",
       address_is: "Die Adresse lautet: {address}",
@@ -407,6 +442,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Het spijt me, eerder inchecken kan die dag niet. De accommodatie is klaar vanaf {time} uur.",
       arrival_ok: "Dat is prima: u kunt inchecken vanaf {time} uur.",
       late_yes: "Ja, op uw laatste dag kunt u blijven tot {time} uur.",
+      leave_ok: "Dat is prima: u kunt tot {time} uur vertrekken wanneer u wilt.",
       late_no_arrival:
         "Het spijt me, die dag komen er andere gasten, dus uitchecken blijft om {time} uur.",
       late_no: "Het spijt me, later uitchecken kan niet. Uitchecken is om {time} uur.",
@@ -445,6 +481,10 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "Het spijt me. Uw code is {codes}. Toets hem nog een keer rustig in en laat het me meteen weten als de deur dicht blijft.",
       way_later: "Kort voor uw aankomst laat ik u weten hoe u binnenkomt.",
+      wifi_later: "Er is wifi. De naam en het wachtwoord krijgt u kort voor uw aankomst.",
+      we_have: "Ja, dat is er:",
+      has_things: "Ja, we hebben {things}.",
+      booking_is: "Ja, we hebben uw boeking: {date} tot {until}.",
       hours_in: "Inchecken kan vanaf {time} uur.",
       hours_out: "Uitchecken kan tot {time} uur.",
       address_is: "Het adres is: {address}",
@@ -466,6 +506,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "نعتذر، لا يمكن الدخول قبل الموعد في ذلك اليوم. المكان جاهز ابتداءً من الساعة {time}.",
       arrival_ok: "هذا مناسب: يمكنكم الدخول ابتداءً من الساعة {time}.",
       late_yes: "نعم، يمكنكم البقاء حتى الساعة {time} في اليوم الأخير.",
+      leave_ok: "هذا مناسب: يمكنكم المغادرة في أي وقت حتى الساعة {time}.",
       late_no_arrival: "نعتذر، يصل ضيوف آخرون في ذلك اليوم، لذلك يبقى موعد المغادرة الساعة {time}.",
       late_no: "نعتذر، لا يمكن تأخير المغادرة. موعد المغادرة الساعة {time}.",
       night_yes_direct:
@@ -496,6 +537,10 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       code_again:
         "نعتذر عن هذه المشكلة. رمزكم هو {codes}. أدخلوه مرة أخرى ببطء، وأخبروني فورًا إن بقي الباب مغلقًا.",
       way_later: "سأخبركم بطريقة الدخول قبل وصولكم بقليل.",
+      wifi_later: "تتوفر خدمة الواي فاي. سيصلكم اسم الشبكة وكلمة المرور قبل وصولكم بقليل.",
+      we_have: "نعم، يوجد في المكان:",
+      has_things: "نعم، لدينا {things}.",
+      booking_is: "نعم، حجزكم مسجل لدينا: من {date} إلى {until}.",
       hours_in: "تسجيل الدخول ابتداءً من الساعة {time}.",
       hours_out: "تسجيل الخروج حتى الساعة {time}.",
       address_is: "العنوان هو: {address}",
@@ -557,6 +602,8 @@ export function sayToGuest(
   const values: Record<string, string> = {
     ...(params.time ? { time: params.time } : {}),
     ...(params.date ? { date: day(params.date, o.language) } : {}),
+    ...(params.until ? { until: day(params.until, o.language) } : {}),
+    ...(params.has ? { things: thingsIn(params.has, o.language, tag(o.language)) } : {}),
     ...(params.priceMinor !== undefined
       ? { price: price(params.priceMinor, o.currency, o.language) }
       : {}),

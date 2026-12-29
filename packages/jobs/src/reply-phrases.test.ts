@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { triage, type AnswerPhrase } from "@pms/core";
+import { HAS, triage, type AnswerPhrase, type PhraseParams } from "@pms/core";
 import { REPLY_LANGUAGES, replyGlue, replyLanguage, sayToGuest } from "./reply-phrases.js";
 
 const FULL = {
   time: "13:00",
   date: "2027-01-07",
+  until: "2027-01-16",
   priceMinor: 8500,
   n: 4,
   channel: "Airbnb",
   address: "Rua dos Remédios 41, 1100-442 Lisbon",
-};
+  has: ["hair_dryer", "iron"],
+} satisfies PhraseParams;
 const ALL: AnswerPhrase[] = [
   "early_yes",
   "early_from",
   "early_no",
   "arrival_ok",
   "late_yes",
+  "leave_ok",
   "late_no_arrival",
   "late_no",
   "night_yes_direct",
@@ -41,6 +44,10 @@ const ALL: AnswerPhrase[] = [
   "hours_in",
   "hours_out",
   "address_is",
+  "wifi_later",
+  "we_have",
+  "has_things",
+  "booking_is",
   "will_answer",
 ];
 
@@ -57,7 +64,7 @@ describe("what guests read", () => {
   it("the same facts appear in every translation of a sentence", () => {
     const values = (phrase: AnswerPhrase, language: (typeof REPLY_LANGUAGES)[number]) => {
       const t = sayToGuest(phrase, FULL, { language, currency: "EUR" });
-      return ["13:00", "7", "85", "4", "Airbnb", "Remédios"].filter((v) => t.includes(v));
+      return ["13:00", "7", "16", "85", "4", "Airbnb", "Remédios"].filter((v) => t.includes(v));
     };
     for (const phrase of ALL)
       for (const language of REPLY_LANGUAGES)
@@ -92,5 +99,30 @@ describe("what guests read", () => {
       const letter = ALL.map((p) => sayToGuest(p, FULL, { language, currency: "EUR" }));
       expect(triage(letter).language, language).toBe(language);
     }
+  });
+
+  it("names what a place has the way guests ask for it", () => {
+    const elsewhere: Record<string, string> = {
+      cot: "children",
+      high_chair: "children",
+      fireplace: "heating",
+      ev_charger: "parking",
+      wifi: "wifi",
+      parking: "parking",
+      heating: "heating",
+    };
+    for (const language of REPLY_LANGUAGES)
+      for (const has of HAS) {
+        const said = sayToGuest("has_things", { has: [has] }, { language, currency: "EUR" });
+        // "Yes, we have a cot." without the yes, and asked instead of told
+        const asked = said.replace(/^[^,،]*[,،]\s*/u, "").replace(/\.$/u, "?");
+        const kinds = triage([asked], { before: language }).asks.map((a) => a.kind);
+        expect(kinds, `${language} ${asked}`).toEqual([elsewhere[has] ?? "amenities"]);
+      }
+    const both = { has: ["hair_dryer", "iron"] } as const;
+    expect(sayToGuest("has_things", both, { language: "de", currency: "EUR" })).toBe(
+      "Ja, wir haben einen Föhn und ein Bügeleisen.",
+    );
+    expect(sayToGuest("has_things", both, { language: "ar", currency: "EUR" })).toContain("ومكواة");
   });
 });

@@ -2,9 +2,16 @@ import { guideSectionSpec, sectionSensitive, sectionWritten } from "../guides/se
 import type { GuideSection, GuideSectionKind, PropertyGuide } from "../guides/types.js";
 import type { DoorCode } from "../operations/way-in.js";
 import type { StayStands } from "../reservations/front-office.js";
+import type { AmenityKey } from "../properties/amenities.js";
 import { afterMidnight } from "../reservations/told.js";
 import type { ProblemKind } from "../triage/phrases.js";
-import type { Ask, AskKind, GuideAsk, Triage } from "../triage/types.js";
+import type { Ask, AskKind, GuideAsk } from "../triage/types.js";
+import { HOUSE_THINGS } from "../triage/sentence.js";
+import { THINGS, type Thing } from "../triage/things.js";
+import type { Want } from "../triage/types.js";
+import { tells } from "../triage/wants.js";
+import { listed, lists, type Has } from "./listed.js";
+import { isListed, quoteAbout } from "./quote.js";
 import { sectionText } from "./service.js";
 import type { ReplyPhrases } from "./types.js";
 
@@ -13,7 +20,7 @@ import type { ReplyPhrases } from "./types.js";
  * room the night before, when the next guest arrives, whether the extra night is free and what it
  * costs. Each answer is one press and becomes one paragraph of the reply, in the guest's language.
  *
- * Persona: `guest_services` and `property_manager`, who today look each of these up in another tab.
+ * Persona: `guest_relations` and `property_manager`, who today look each of these up in another tab.
  */
 
 /** Yes-or-no questions with the same answer for every guest of a property. */
@@ -63,6 +70,7 @@ export type AnswerPhrase =
   | "early_no"
   | "arrival_ok"
   | "late_yes"
+  | "leave_ok"
   | "late_no_arrival"
   | "late_no"
   | "night_yes_direct"
@@ -92,18 +100,30 @@ export type AnswerPhrase =
   | "hours_in"
   | "hours_out"
   | "address_is"
+  | "wifi_later"
+  | "we_have"
+  | "has_things"
+  | "booking_is"
   | "will_answer";
 
 export interface PhraseParams {
   time?: string;
   /** A night or a day, "YYYY-MM-DD". */
   date?: string;
+  until?: string;
   priceMinor?: number;
   n?: number;
   channel?: string;
   /** What opens the doors of this guest. */
   codes?: readonly DoorCode[];
   address?: string;
+  /** What was asked about and stands nowhere, for the person who may want to write it down. */
+  things?: readonly Thing[];
+  wants?: readonly Want[];
+  /** The part of the guide where it belongs. */
+  section?: GuideSectionKind;
+  /** What the listing says is there. */
+  has?: readonly Has[];
 }
 
 /** Why an answer is possible or not, for the person deciding; the caller has the words. */
@@ -132,6 +152,8 @@ export type AnswerFact =
   | "house_unknown"
   | "in_guide"
   | "in_guide_locked"
+  | "guide_partly"
+  | "in_listing"
   | "not_in_guide"
   | "door_code"
   | "let_in"
@@ -141,6 +163,7 @@ export type AnswerFact =
   | "hours_out"
   | "the_address"
   | "no_address"
+  | "booking_known"
   | "changed_on_channel"
   | "changed_here"
   | "needs_you"
@@ -193,6 +216,10 @@ export interface AnswerInput {
   asks: readonly Ask[];
   stay: StayFacts | null;
   guide: PropertyGuide | null;
+  /** The guide is in another language than the reply: only names, numbers and codes are told of it. */
+  foreignGuide?: boolean;
+  /** What the listing says the place has, as the host or a channel wrote it. */
+  amenities?: readonly string[];
   /** Whether held-back sections (the Wi-Fi password, the way in) may be told yet (GUIDE-2). */
   accessOpen: boolean;
   /** Null where nobody has said how guests get in, and for whoever has no stay. */
@@ -223,8 +250,13 @@ const card = (
 function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
   if (s.phase === "in_house") return card(ask, "look", "stay_started", []);
   if (s.phase === "over") return card(ask, "look", "stay_over", []);
-  const wanted = ask.time ?? null;
-  const comes = wanted !== null && !ask.landing && wanted !== s.expected ? { expect: wanted } : {};
+  // "before three", where three is when check-in opens: earlier than that, and no hour named
+  const early = ask.before === true && minutes(ask.time ?? "00:00") <= minutes(s.checkIn);
+  const wanted = early ? null : (ask.time ?? null);
+  const comes =
+    wanted !== null && !ask.landing && !ask.before && wanted !== s.expected
+      ? { expect: wanted }
+      : {};
   // "we will be there at half past midnight" is long after check-in opens, not before
   const night = wanted !== null && ask.kind === "arrival_time" && afterMidnight(wanted);
   // "can we come at 16:00?" is within the house hours: nothing to decide
@@ -261,9 +293,12 @@ function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
       agree: { checkIn: time },
       ...(time === wanted ? comes : {}),
     }) satisfies AnswerOption;
+  // nobody named an hour: offer noon, or the house time when that is earlier
+  const offered = hhmm(
+    Math.min(12 * 60, minutes(s.checkIn), early ? minutes(ask.time!) - 60 : 24 * 60),
+  );
   if (s.before.state === "free") {
-    // nobody named an hour: offer noon, or the house time when that is earlier
-    const time = wanted ?? hhmm(Math.min(12 * 60, minutes(s.checkIn)));
+    const time = wanted ?? offered;
     return card(ask, "choose", "room_free_before", [yes(time, true), no], { time });
   }
   if (s.before.state !== "leaving")
@@ -271,7 +306,7 @@ function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
       ask,
       "choose",
       s.before.state === "blocked" ? "blocked_before" : "no_room_yet",
-      [yes(wanted ?? hhmm(Math.min(12 * 60, minutes(s.checkIn))), false), no],
+      [yes(wanted ?? offered, false), no],
       wanted ? { time: wanted } : {},
     );
   const ready = hhmm(minutes(s.before.leavesAt ?? s.house.checkOut) + TURNAROUND_MINUTES);
@@ -300,10 +335,11 @@ function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
 function lateDeparture(ask: Ask, s: StayFacts): AnswerCard {
   if (s.phase === "over") return card(ask, "look", "stay_over", []);
   const wanted = ask.time ?? null;
+  // "we leave at six" is told that they may, not that they can stay until eleven
   const reply = (time: string): AnswerOption => ({
     key: "reply",
     recommended: true,
-    phrase: "late_yes",
+    phrase: wanted !== null && minutes(wanted) < minutes(time) ? "leave_ok" : "late_yes",
     params: { time },
   });
   if (wanted !== null && minutes(wanted) <= minutes(s.checkOut))
@@ -442,14 +478,63 @@ function extraGuest(ask: Ask, s: StayFacts): AnswerCard {
 
 const seen = (): AnswerOption => ({ key: "reply", recommended: false, phrase: "will_answer" });
 
-function houseAnswer(ask: Ask, kind: HouseAsk, house: HouseAnswers): AnswerCard {
-  const known = house[kind];
-  const option = (answer: "yes" | "no"): AnswerOption => ({
+/** What a house answer says beside yes or no: "breakfast is included" is a price, too. */
+const HOUSE_TELLS: Partial<Record<HouseAsk, readonly Want[]>> = { breakfast: ["price"] };
+
+/** Under which names a listing says so. */
+const HOUSE_LISTED: Partial<Record<Thing, readonly AmenityKey[]>> = {
+  pets: ["pets_welcome"],
+  breakfast: ["breakfast"],
+  crib: ["cot"],
+  high_chair: ["high_chair"],
+  luggage: ["luggage"],
+};
+
+/**
+ * The yes or no the house always gives. While nobody has said one, or when more is asked than
+ * that ("how much is it for a dog?"), what the guide says about it answers.
+ */
+function houseAnswer(ask: Ask, kind: HouseAsk, input: AnswerInput): AnswerCard {
+  const known = input.house[kind];
+  const option = (answer: "yes" | "no", recommended = known === answer): AnswerOption => ({
     key: answer,
-    recommended: known === answer,
+    recommended,
     phrase: `${kind}_${answer}`,
     remember: { ask: kind, answer },
   });
+  const wants = (ask.wants ?? []).filter((w) => !(HOUSE_TELLS[kind] ?? []).includes(w));
+  if (known === undefined || (known === "yes" && wants.length > 0)) {
+    const things = ask.things ?? HOUSE_THINGS[kind]!.slice(0, 1);
+    const said = quoteAbout(input.guide, things, wants, input.accessOpen);
+    if (said.text !== "" && said.missing.length === 0 && said.unsaid.length === 0)
+      return card(
+        ask,
+        "ready",
+        "in_guide",
+        [fromTheGuide(said.text), option("yes", false), option("no", false)],
+        {},
+        true,
+      );
+    if (known === "yes")
+      return card(ask, "look", "guide_partly", [option("yes")], {
+        things,
+        wants,
+        section: placeOf(things[0]!),
+      });
+    if (
+      wants.length === 0 &&
+      things.every((t) => lists(input.amenities ?? [], ...(HOUSE_LISTED[t] ?? [])))
+    )
+      // a cot has to be put up: whoever promises it, knows it
+      return card(
+        ask,
+        kind === "children" ? "choose" : "ready",
+        "in_listing",
+        [option("yes", true), option("no", false)],
+        {},
+        kind !== "children",
+      );
+  }
   return card(
     ask,
     known ? "ready" : "choose",
@@ -460,6 +545,9 @@ function houseAnswer(ask: Ask, kind: HouseAsk, house: HouseAnswers): AnswerCard 
   );
 }
 
+/** Where in the guide a guest would look for it. */
+const placeOf = (thing: Thing): GuideSectionKind => THINGS[thing].in[0];
+
 const written = (kind: GuideAsk, input: AnswerInput): GuideSection | undefined =>
   (input.guide?.sections ?? []).find(
     (s: GuideSection) => s.kind === (kind as GuideSectionKind) && sectionWritten(s),
@@ -467,23 +555,153 @@ const written = (kind: GuideAsk, input: AnswerInput): GuideSection | undefined =
 
 function fromGuide(ask: Ask, kind: GuideAsk, input: AnswerInput): AnswerCard {
   const section = written(kind, input);
+  if (ask.things && kind !== "arrival") return aboutThings(ask, ask.things, input);
+  const own = kind === "wifi" || kind === "parking" || kind === "heating" ? kind : null;
+  const there = own !== null && ask.exists === true && lists(input.amenities ?? [], own);
   if (!section || guideSectionSpec(kind) === null)
-    return card(ask, "look", "not_in_guide", [seen()]);
+    return there
+      ? inTheListing(ask, [own])
+      : card(ask, "look", "not_in_guide", [seen()], { section: kind });
   const locked = sectionSensitive(section) && !input.accessOpen;
+  if (input.foreignGuide && !locked) {
+    const told = kind === "wifi" && inAnyLanguage(section, ["name", "password"], input);
+    if (told) return card(ask, "ready", "in_guide", [told], {}, true);
+    if (there) return inTheListing(ask, [own]);
+  }
+  if (locked && kind === "wifi" && (input.stay === null || comesStill(input.stay)))
+    return card(
+      ask,
+      "ready",
+      "in_guide_locked",
+      [
+        { key: "reply", recommended: true, phrase: "wifi_later" },
+        fromTheGuide(sectionText(section, input.phrases), false),
+      ],
+      {},
+      true,
+    );
+  const unsaid = (ask.wants ?? []).filter((w) => !tells(w, section.body));
+  if (!locked && unsaid.length > 0)
+    return card(ask, "look", "guide_partly", [fromTheGuide(sectionText(section, input.phrases))], {
+      wants: unsaid,
+      section: kind,
+    });
   return card(
     ask,
     locked ? "choose" : "ready",
     locked ? "in_guide_locked" : "in_guide",
-    [
-      {
-        key: "guide",
-        recommended: !locked,
-        text: sectionText(section, input.phrases),
-        quotes: ["guide"],
-      },
-    ],
+    [fromTheGuide(sectionText(section, input.phrases), !locked)],
     {},
     !locked,
+  );
+}
+
+const fromTheGuide = (text: string, recommended = true): AnswerOption => ({
+  key: "guide",
+  recommended,
+  text,
+  quotes: ["guide"],
+});
+
+/** The fields of a section without its prose, when all of them are filled in: they say it all. */
+function inAnyLanguage(
+  section: GuideSection,
+  fields: readonly string[],
+  input: AnswerInput,
+): AnswerOption | null {
+  if (!fields.every((f) => section.fields?.[f]?.trim())) return null;
+  return {
+    key: "guide",
+    recommended: true,
+    text: sectionText({ ...section, body: "" }, input.phrases),
+  };
+}
+
+/** "Yes, we have a hairdryer": nobody has to write that down who has said it on Airbnb. */
+const inTheListing = (ask: Ask, has: readonly Has[]): AnswerCard =>
+  card(
+    ask,
+    "ready",
+    "in_listing",
+    [{ key: "reply", recommended: true, phrase: "has_things", params: { has } }],
+    { has },
+    true,
+  );
+
+const comesStill = (s: StayFacts): boolean => s.phase === "ahead" || s.phase === "today";
+
+/**
+ * "Is there an iron?": the sentences about the iron. What the guide does not say is named, so that
+ * whoever reads the message knows what to look up, and what to write down for the next guest.
+ */
+function aboutThings(ask: Ask, things: readonly Thing[], input: AnswerInput): AnswerCard {
+  const amenities = ask.exists === true ? (input.amenities ?? []) : [];
+  if (input.foreignGuide) {
+    const all = listed(amenities, things);
+    if (all.missing.length === 0) return inTheListing(ask, all.has);
+  }
+  const said = quoteAbout(input.guide, things, ask.wants ?? [], input.accessOpen);
+  const also = listed(amenities, said.missing);
+  if (said.missing.length > 0 && also.missing.length === 0) {
+    if (said.text === "") return inTheListing(ask, also.has);
+    const params = { has: also.has };
+    return card(
+      ask,
+      "ready",
+      "in_guide",
+      [{ ...fromTheGuide(said.text), phrase: "has_things", params }],
+      params,
+      true,
+    );
+  }
+  if (said.text === "")
+    return said.locked
+      ? card(ask, "choose", "in_guide_locked", [seen()])
+      : card(ask, "look", "not_in_guide", [seen()], {
+          things: said.missing,
+          section: placeOf(said.missing[0]!),
+        });
+  // "Hairdryer, iron" in a list says that they are there, and is no sentence
+  const inAList = ask.kind === "amenities" && isListed(said.text);
+  const text = { ...fromTheGuide(said.text), ...(inAList ? { phrase: "we_have" as const } : {}) };
+  if (said.missing.length > 0 || said.unsaid.length > 0)
+    return card(ask, "look", "guide_partly", [text], {
+      ...(said.missing.length > 0 ? { things: said.missing } : {}),
+      ...(said.unsaid.length > 0 ? { wants: said.unsaid } : {}),
+      section: said.missing.length > 0 ? placeOf(said.missing[0]!) : said.from[0]!,
+    });
+  return card(ask, "ready", "in_guide", [text], {}, true);
+}
+
+/** Whom to call when something is wrong, asked while nothing is. */
+function whomToCall(ask: Ask, input: AnswerInput): AnswerCard {
+  const section = (input.guide?.sections ?? []).find(
+    (s) => s.kind === "emergency" && sectionWritten(s),
+  );
+  if (!section || (sectionSensitive(section) && !input.accessOpen))
+    return card(ask, "look", "not_in_guide", [seen()], { section: "emergency" });
+  const number = input.foreignGuide ? inAnyLanguage(section, ["phone"], input) : null;
+  return card(
+    ask,
+    "ready",
+    "in_guide",
+    [number ?? fromTheGuide(sectionText(section, input.phrases))],
+    {},
+    true,
+  );
+}
+
+/** "Is our booking confirmed?": it stands in the calendar, and these are its days. */
+function theBooking(ask: Ask, s: StayFacts): AnswerCard {
+  if (s.phase === "over") return card(ask, "look", "stay_over", [seen()]);
+  const params = { date: s.arrivalDate, until: s.departureDate };
+  return card(
+    ask,
+    "ready",
+    "booking_known",
+    [{ key: "reply", recommended: true, phrase: "booking_is", params }],
+    params,
+    true,
   );
 }
 
@@ -523,7 +741,9 @@ function howToGetIn(ask: Ask, input: AnswerInput): AnswerCard {
   const { codes } = way;
   if (way.covered)
     return card(ask, "look", codes.length === 0 ? "let_in" : "door_code", [seen()], { codes });
-  const said = saidOfTheWayIn(way.note, input);
+  // "what is the code?" from somebody who cannot read the rest: the code is the answer
+  const told = ask.code && input.foreignGuide && codes.length > 0;
+  const said = told ? {} : saidOfTheWayIn(way.note, input);
   if (codes.length === 0 && said.text === undefined) return card(ask, "look", "let_in", [seen()]);
   return card(
     ask,
@@ -594,7 +814,7 @@ function somethingWrong(ask: Ask, input: AnswerInput): AnswerCard {
     key: "reply",
     recommended: !help || lockedOut,
     phrase:
-      lockedOut || ask.problem === "power" || ask.problem === "water"
+      lockedOut || ["danger", "power", "water"].includes(ask.problem ?? "")
         ? "problem_now"
         : "problem_seen",
   };
@@ -630,6 +850,8 @@ const FOR_THE_STAY: ReadonlySet<AskKind> = new Set<AskKind>([
   "hours_in",
   "hours_out",
   "address",
+  "booking",
+  "emergency_number",
 ]);
 
 /** Why a stay is off, when it is. */
@@ -654,7 +876,8 @@ export function answerAsks(input: AnswerInput): AnswerCard[] {
     if (off !== undefined && ask.problem === "locked_out")
       return card(ask, "look", off, [{ key: "reply", recommended: true, phrase: "problem_now" }]);
     if (kind === "problem") return somethingWrong(ask, input);
-    if (isHouseAsk(kind)) return houseAnswer(ask, kind, input.house);
+    if (isHouseAsk(kind)) return houseAnswer(ask, kind, input);
+    if (kind === "emergency_number") return whomToCall(ask, input);
     if (kind === "arrival") return howToGetIn(ask, input);
     if (GUIDE_KINDS.has(kind)) return fromGuide(ask, kind as GuideAsk, input);
     if (kind === "invoice")
@@ -677,6 +900,8 @@ export function answerAsks(input: AnswerInput): AnswerCard[] {
         return stayHour(ask, s, kind);
       case "address":
         return whereItIs(ask, input.address);
+      case "booking":
+        return theBooking(ask, s);
       case "extra_night":
         return extraNight(ask, s);
       case "extra_guest":
@@ -722,26 +947,6 @@ export function answerAsks(input: AnswerInput): AnswerCard[] {
         return card(ask, "look", "needs_you", [seen()]);
     }
   });
-}
-
-/**
- * Whether a reply made of these cards may go out without a person (spec 09 §9.2a): everything
- * asked is answered by the guide, the house hours or an answer the manager already gave, the
- * guest is not upset, nothing is broken, and they sent no photo that says what no word does. One
- * doubt is enough to leave it to a person.
- */
-export function mayAnswerAlone(
-  cards: readonly AnswerCard[],
-  t: Pick<Triage, "mood" | "urgency" | "files">,
-): boolean {
-  return (
-    cards.length > 0 &&
-    cards.length <= 3 &&
-    !t.files &&
-    t.mood !== "upset" &&
-    t.urgency === "normal" &&
-    cards.every((c) => c.automatic && c.state === "ready" && c.options.some((o) => o.recommended))
-  );
 }
 
 /**

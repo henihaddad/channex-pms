@@ -5,7 +5,7 @@ import { doorCodesText } from "@pms/core";
 import type { ThreadAnswers } from "@pms/jobs";
 import Link from "@/components/link";
 import { Chip, cn } from "@/components/ui";
-import { dayMonth, languageName, money } from "@/lib/format";
+import { dayMonth, languageName, listed, money } from "@/lib/format";
 import type { Choices } from "./reply-text";
 
 type Card = ThreadAnswers["cards"][number];
@@ -39,11 +39,20 @@ export function AnswerCards({
   const say = (p: Card["params"]) => ({
     time: p.time ?? "",
     date: p.date ? dayMonth(p.date, locale) : "",
+    until: p.until ? dayMonth(p.until, locale) : "",
     price: p.priceMinor !== undefined ? money(p.priceMinor, answers.currency, locale) : "",
     priced: p.priceMinor !== undefined ? "yes" : "no",
     n: p.n ?? 0,
     channel: p.channel ?? "",
     codes: p.codes ? doorCodesText(p.codes, locale) : "",
+    named: p.things?.length ? "yes" : "no",
+    what: listed(
+      [
+        ...(p.things ?? []).map((k) => t(`things.${k}`)),
+        ...(p.wants ?? []).map((k) => t(`wants.${k}`)),
+      ],
+      locale,
+    ),
   });
   const { read } = answers;
   return (
@@ -89,11 +98,16 @@ export function AnswerCards({
               </p>
               <p className="text-[12.5px] leading-snug text-muted">
                 {t(`facts.${c.fact}`, say(c.params))}{" "}
-                {c.fact === "not_in_guide" ||
-                c.fact === "in_guide" ||
-                c.fact === "problem_guide" ? (
+                {c.params.section ? (
+                  <Link
+                    href={`/properties/${propertyId}/guide?section=${c.params.section}`}
+                    className="underline"
+                  >
+                    {t("writeGuide")}
+                  </Link>
+                ) : c.fact === "in_guide" || c.fact === "problem_guide" ? (
                   <Link href={`/properties/${propertyId}/guide`} className="underline">
-                    {t(c.fact === "not_in_guide" ? "writeGuide" : "openGuide")}
+                    {t("openGuide")}
                   </Link>
                 ) : null}
                 {c.fact === "no_address" ? (

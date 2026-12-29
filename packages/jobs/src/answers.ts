@@ -1,19 +1,14 @@
 import {
   addressLine,
-  answerAsks,
-  composeAnswers,
-  givenName,
+  asksSomething,
   hasLeft,
   LocalDate,
   maskCredential,
-  mayAnswerAlone,
   openDirect,
   pickGuide,
   soldHere,
   stayStands,
   triage,
-  type AnswerCard,
-  type AnswerOption,
   type Clock,
   type Crypto,
   type StayFacts,
@@ -43,8 +38,15 @@ import { guestAccess, isOff, type GuestAccess } from "./access.js";
 import { freeForGuest } from "./availability.js";
 import { eachOrg } from "./each-org.js";
 import { deliverOutbound, type MessagingDeps } from "./messaging.js";
-import { replyGlue, replyLanguage, sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
+import { sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
 import { datesDifference } from "./stay-change.js";
+import {
+  answeredIn,
+  writeAnswers,
+  type HouseFacts,
+  type Writer,
+  type WrittenAnswer,
+} from "./written-answers.js";
 
 /**
  * The facts behind an answer, gathered for one conversation (spec 09 §9.2a): the guest's hours,
@@ -282,30 +284,15 @@ async function extraNight(
   );
 }
 
-export interface AnswerChoice extends AnswerOption {
-  /** The paragraph the guest would read, in `ThreadAnswers.language`. */
-  text: string;
-  /** The same in the language of whoever reads the inbox, when that is another one we write. */
-  meaning?: string;
-}
-export interface ThreadAnswers {
+export interface ThreadAnswers extends WrittenAnswer {
   read: Triage;
   /** The language the reply is written in. */
   language: ReplyLanguage;
   /** What the guest writes in, when we have no sentences for it and answer in `language` instead. */
   unwritten: string | null;
-  /** The guide that was quoted is in another language than the reply. */
-  guideLocale: string | null;
   currency: string;
   /** The stay as the calendar knows it, for the panel beside the conversation. */
   stay: StayFacts | null;
-  greeting: string;
-  closing: string;
-  cards: Array<Omit<AnswerCard, "options"> & { options: AnswerChoice[] }>;
-  /** The reply made of the recommended answers; empty when a person has to decide first. */
-  draft: string;
-  /** Everything asked has an answer nobody needs to decide. */
-  alone: boolean;
 }
 
 /** Everything a guest is waiting to hear, answered as far as we know it (spec 09 §9.2a). */
@@ -319,90 +306,106 @@ export async function answersFor(
 ): Promise<ThreadAnswers> {
   const { tx, orgId, crypto, clock } = deps;
   const waiting = waitingMessages(detail.messages);
-  const read = triage(
-    waiting.map((m) => m.body),
-    { files: waiting.some((m) => m.attachments.length > 0) },
-  );
+  const said = waiting.map((m) => m.body);
+  const before = detail.triage?.language ?? detail.guestLanguage;
+  const asked = asksSomething(detail.messages.filter(answersGuest).at(-1)?.body ?? "");
+  const read = triage(said, {
+    files: waiting.some((m) => m.attachments.length > 0),
+    before,
+    asked,
+  });
   // "ok, 14h" says no language: then the one they wrote in before, then the booking's
-  const wrote = read.language ?? detail.triage?.language ?? null;
-  const guest = wrote ?? detail.guestLanguage;
-  const language = replyLanguage(wrote, detail.guestLanguage);
-  const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
-  const glue = replyGlue(language, givenName(detail.guestName));
-  const empty: ThreadAnswers = {
+  const who: Writer = {
+    name: detail.guestName,
+    ...answeredIn(read.language ?? detail.triage?.language ?? null, detail.guestLanguage),
+    currency: detail.booking?.currency ?? "EUR",
+    asked,
+  };
+  const { language } = who;
+  const stay = await stayFacts({ crypto, clock }, tx, orgId, detail);
+  const facts =
+    read.asks.length === 0 ? NOTHING_ASKED : await houseFacts(deps, detail, read, language, look);
+  return {
     read,
     language,
-    unwritten: guest && guest.slice(0, 2).toLowerCase() !== language ? guest : null,
-    guideLocale: null,
-    currency: detail.booking?.currency ?? "EUR",
-    stay: await stayFacts({ crypto, clock }, tx, orgId, detail),
-    greeting: glue.greeting,
-    closing: glue.closing,
-    cards: [],
-    draft: "",
-    alone: false,
-  };
-  if (read.asks.length === 0) return empty;
-  // GUIDE-1: a guide still being written is quoted to nobody
-  const guides = (
-    await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId)
-  ).filter((g) => g.published);
-  const { houseAnswers } = await repo.inboxSettings(detail.propertyId);
-  const { access, guideOpen } = await wayInOf(deps, detail, language);
-  const guide = isOff(access) ? null : pickGuide(guides, language);
-  const own = replyLanguage(reader, language);
-  const say = (o: AnswerOption, to: ReplyLanguage): string =>
-    [
-      // the guide's own words, introduced by a sentence of ours when there is one
-      ...(o.phrase
-        ? [sayToGuest(o.phrase, o.params ?? {}, { language: to, currency: empty.currency })]
-        : []),
-      ...(o.text ? [o.text] : []),
-    ].join("\n\n");
-  const cards = answerAsks({
-    asks: read.asks,
-    stay: empty.stay,
-    guide,
-    accessOpen: guideOpen,
-    wayIn: tellable(access, look.covered === true),
-    address: read.asks.some((a) => a.kind === "address")
-      ? await placeAddress(tx, detail.propertyId, language)
-      : null,
-    house: houseAnswers,
-    phrases: glue,
-  }).map((c) => ({
-    ...c,
-    options: c.options.map((o) => ({
-      ...o,
-      text: say(o, language),
-      ...(own !== language && o.phrase ? { meaning: say(o, own) } : {}),
-    })),
-  }));
-  const quoted = new Set(cards.flatMap((c) => c.options.flatMap((o) => o.quotes ?? [])));
-  const foreign = quoted.has("guide") && guide !== null && guide.locale.slice(0, 2) !== language;
-  const foreignNote = quoted.has("way_in") && access.state === "revealed" && access.foreign;
-  return {
-    ...empty,
-    guideLocale: foreign ? guide.locale : null,
-    cards,
-    draft: composeAnswers(
-      cards.flatMap((c) => c.options.filter((o) => o.recommended).map((o) => o.text)),
-      glue,
-      { problem: cards.some((c) => c.ask.kind === "problem") },
-    ),
-    alone: !foreign && !foreignNote && empty.unwritten === null && mayAnswerAlone(cards, read),
+    unwritten: who.unwritten,
+    currency: who.currency,
+    stay,
+    ...writeAnswers(said, read, who, { ...facts, stay }, reader),
   };
 }
 
-/** The street and the town in one line; null while nobody has written the street down. */
-async function placeAddress(tx: Tx, propertyId: string, language: string): Promise<string | null> {
-  const [p] = await rawRows<{ address: Record<string, string> | null }>(
-    tx,
-    sql`select address from property where id = ${propertyId}`,
+type AskedOfTheHouse = Omit<HouseFacts, "stay">;
+
+const NOTHING_ASKED: AskedOfTheHouse = {
+  guide: null,
+  guideOpen: false,
+  wayIn: null,
+  foreignNote: false,
+  address: null,
+  house: {},
+  amenities: [],
+  names: [],
+};
+
+/** What the house can say to this, as far as this guest may hear it by now. */
+async function houseFacts(
+  deps: { tx: Tx; orgId: string; crypto: Crypto; clock: Clock },
+  detail: ThreadDetail,
+  read: Triage,
+  language: ReplyLanguage,
+  look: { covered?: boolean },
+): Promise<AskedOfTheHouse> {
+  const { tx, orgId, crypto } = deps;
+  const { propertyId } = detail;
+  // GUIDE-1: a guide still being written is quoted to nobody
+  const guides = (await new DrizzleGuideRepository(tx, orgId).forProperty(propertyId)).filter(
+    (g) => g.published,
   );
-  const { city: _town, postcode: _code, country: _land, ...where } = p?.address ?? {};
-  // "Lisbon, Portugal" tells nobody where to go
-  return Object.values(where).some((v) => v?.trim()) ? addressLine(p?.address, language) : null;
+  const { houseAnswers } = await new DrizzleMessagingRepository(tx, orgId, crypto).inboxSettings(
+    propertyId,
+  );
+  const { access, guideOpen } = await wayInOf(deps, detail, language);
+  const place = await placeOf(tx, propertyId, language);
+  return {
+    guide: isOff(access) ? null : pickGuide(guides, language),
+    guideOpen,
+    wayIn: tellable(access, look.covered === true),
+    foreignNote: access.state === "revealed" && access.foreign,
+    address: read.asks.some((a) => a.kind === "address") ? place.address : null,
+    house: houseAnswers,
+    amenities: place.amenities,
+    names: [detail.propertyTitle, ...place.names],
+  };
+}
+
+/**
+ * What stands at the listing itself: the street and the town in one line, null while nobody has
+ * written the street down; and what it has, by the listing or by its page on the host's own site.
+ */
+async function placeOf(
+  tx: Tx,
+  propertyId: string,
+  language: string,
+): Promise<{ address: string | null; amenities: string[]; names: string[] }> {
+  const [p] = await rawRows<{
+    address: Record<string, string> | null;
+    amenities: unknown;
+    site: unknown;
+  }>(
+    tx,
+    sql`select p.address, p.settings #> '{content,amenities}' as amenities, b.attributes as site
+        from property p left join booking_engine_settings b on b.property_id = p.id where p.id = ${propertyId}`,
+  );
+  const { city, postcode: _code, country: _land, ...where } = p?.address ?? {};
+  const words = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  return {
+    // "Lisbon, Portugal" tells nobody where to go
+    address: Object.values(where).some((v) => v?.trim()) ? addressLine(p?.address, language) : null,
+    amenities: [...words(p?.amenities), ...words(p?.site)],
+    names: city?.trim() ? [city.trim()] : [],
+  };
 }
 
 /** GUIDE-2: what is told in a conversation, and from when on, is what the guest's page shows. */
