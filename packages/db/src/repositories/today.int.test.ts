@@ -30,6 +30,7 @@ const TODAY = "2026-09-10";
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };

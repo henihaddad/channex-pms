@@ -65,7 +65,10 @@ gross booking revenue (nights in period, per BookingRoomDay)
   ([11 §11.5](./11-dashboards-and-analytics.md#115-data-architecture)).
 - **STMT-4** A revision arriving after `sent` (late cancellation, OTA correction)
   creates an adjustment line on the **next** statement linking back to the origin —
-  a sent statement is never edited (INV-13).
+  a sent statement is never edited (INV-13). Only the name of a guest who was
+  forgotten becomes "Guest" in its lines
+  ([08 GST-6](./08-operations-and-turnover.md#812-guests)): the stay, the nights and every
+  amount stay, and the PDF the owner has is not touched.
 - **STMT-5** Workflow: `draft` → (review, with a diff against the previous period
   and anomaly flags) → `approved` → `sent` (PDF + portal + email) → `paid`.
   Approval is `statement:approve`; sending can be automated after N days if the org

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { EXPENSE_CATEGORIES } from "@/server/owners";
-import { money, percent } from "@/lib/format";
+import { languageItself, money, percent } from "@/lib/format";
 import {
   addDocumentAction,
   generateStatementAction,
@@ -34,16 +34,6 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const [v, t] = await Promise.all([ownerFor(id), getTranslations("owners")]);
   return { title: v?.owner.name ?? t("owner") };
 }
-
-/** A language named in itself ("Français"); the code when the runtime does not know it. */
-const languageName = (code: string): string => {
-  try {
-    const n = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
-    return n.charAt(0).toLocaleUpperCase(code) + n.slice(1);
-  } catch {
-    return code;
-  }
-};
 
 /**
  * Owner detail: agreements with every term visible, portal access, payout destination, documents,
@@ -83,7 +73,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
         <Card className="space-y-3 text-sm">
           <p>
             {label("ownerType", v.owner.type)} · {v.owner.email ?? "—"} · {v.owner.phone ?? "—"} ·{" "}
-            {languageName(v.owner.locale)}
+            {languageItself(v.owner.locale)}
           </p>
           <p>
             {t("payoutDestination")}:{" "}

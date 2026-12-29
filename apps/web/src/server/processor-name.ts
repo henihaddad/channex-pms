@@ -1,8 +1,9 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
-/** The card processor as people know it. */
-export async function processorName(kind: string): Promise<string> {
+/** The card processor as people know it; `written` is the language of a text for somebody else. */
+export async function processorName(kind: string, written?: string): Promise<string> {
   if (kind === "stripe") return "Stripe";
   if (kind === "whop") return "Whop";
-  return (await getTranslations("paymentPlans.itself"))("test");
+  const locale = written ?? (await getLocale());
+  return (await getTranslations({ locale, namespace: "paymentPlans.itself" }))("test");
 }

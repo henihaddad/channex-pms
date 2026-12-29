@@ -61,7 +61,11 @@ export const EXPORTED: Readonly<Record<string, Exported>> = {
   moves: { table: "stay_move" },
   channel_reports: { table: "channel_report" },
   registrations: { table: "pre_checkin", without: ["id_document_ref"] },
-  guests: { table: "guest", without: ["dedupe_hash"] },
+  guests: {
+    table: "guest",
+    without: ["dedupe_hash", "email_key", "phone_key", "name_key", "keys_version"],
+  },
+  guests_apart: { table: "guest_apart" },
   notes: { table: "note" },
   threads: { table: "message_thread" },
   messages: { table: "message" },

@@ -273,6 +273,11 @@ notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a
   [10 PAY-9](./10-booking-engine.md#104b-money-that-follows-the-booking)): raised with the refusal, with
   the reason in words and the amount, and over as soon as somebody has settled it or it went through on
   another day;
+- a guest who is not wanted back has booked again
+  ([08 GST-5](./08-operations-and-turnover.md#812-guests)): critical when their address or number says
+  so, a warning when only the name does (`barred_guest_booked`), raised with the booking; and for two
+  weeks, that our own booking page turned one away (`barred_guest_refused`). The alert names the
+  listing and the night and never the guest;
 - SLA breaches and review-score drops.
 
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is

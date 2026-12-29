@@ -1,9 +1,10 @@
-import type { Clock, Crypto } from "@pms/core";
+import { GUEST_KEYS_VERSION, type Clock, type Crypto } from "@pms/core";
 import {
   asSystem,
   DrizzleBookingRepository,
   DrizzleMessagingRepository,
   rawRows,
+  renewGuests,
   sealOldForms,
   sql,
   trimOldWebhooks,
@@ -13,6 +14,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { forgetOldCalendarEntries } from "./calendar-links.js";
+import { forgetOldGuests, tidyGuests } from "./guest-care.js";
 import { forgetOldNotices } from "./notices.js";
 import { purgeCardMetadata } from "./operations.js";
 import { forgetOldPrices } from "./price-history.js";
@@ -76,8 +78,12 @@ const KINDS = {
       (limit) => sql`update payment_instrument set cardholder = null where id in (
         select id from payment_instrument where cardholder is not null limit ${limit})`,
     ),
-  /** Not gone, but no longer in the open. */
+  /** Not gone, but no longer in the open, and found again by its mark. */
   sealed: (d: RetentionDeps) => sealWhatWasOpen(d),
+  /** Rows of guests nobody booked with any more. Who is one person has to be known before the next. */
+  tidied: (d: RetentionDeps) => tidyGuests(d),
+  /** GST-6: whoever was last heard of longer ago than their host keeps guests. */
+  guests: (d: RetentionDeps) => forgetOldGuests(d),
 };
 
 export type Forgotten = Partial<Record<keyof typeof KINDS, number>>;
@@ -121,7 +127,7 @@ async function inParts(
   return all;
 }
 
-/** What a guest said or who they are, written before the history was kept without names, made like today's. */
+/** What was written of a guest before the history was kept without names, made like today's. */
 const WRITTEN_BEFORE: ReadonlyArray<{
   /** The organizations that have any. */
   whose: ReturnType<typeof sql>;
@@ -144,6 +150,10 @@ const WRITTEN_BEFORE: ReadonlyArray<{
   {
     whose: sql`select distinct org_id from pre_checkin where preferences is not null or arrival_time is not null`,
     seal: (tx, _orgId, crypto, limit) => sealOldForms(tx, crypto, limit),
+  },
+  {
+    whose: sql`select distinct org_id from guest where keys_version < ${GUEST_KEYS_VERSION}`,
+    seal: (tx, orgId, crypto, limit) => renewGuests({ tx, orgId, crypto }, limit),
   },
 ];
 /** Rows in one transaction, and in one night: a large installation is done in a few of them. */

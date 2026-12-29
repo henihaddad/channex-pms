@@ -25,6 +25,8 @@ export interface NoticeWords {
     "title" | "act" | "elsewhere" | "bothElsewhere" | "closed" | "closedAct",
     string
   >;
+  /** `maybe`: only the name is the same. Neither says who it is, nor why. */
+  barredGuest: Record<"title" | "act" | "maybe" | "compare", string>;
   requestNew: { inquiry: string; request: string; change: string; until: string };
   requestEnding: { title: string; body: string };
   message: { title: string; file: string };
@@ -100,6 +102,12 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       bothElsewhere: "Two other sites sold the same nights. Cancel one of the stays there.",
       closed: "Booked while it was closed: {place}",
       closedAct: "The guest is still coming. Move the stay, or open the nights again.",
+    },
+    barredGuest: {
+      title: "Booked by a guest you do not want back: {place}",
+      act: "The reservation says why, and what you can do now.",
+      maybe: "Booked under the name of a guest you do not want back: {place}",
+      compare: "It may be somebody else. Compare the two on the reservation.",
     },
     requestNew: {
       inquiry: "Question before booking: {place}",
@@ -268,6 +276,12 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
         "Deux autres sites ont vendu les mêmes nuits. Annulez l'un des séjours là-bas.",
       closed: "Réservé alors que c'était fermé : {place}",
       closedAct: "Le client vient quand même. Déplacez le séjour, ou rouvrez les nuits.",
+    },
+    barredGuest: {
+      title: "Réservé par un client à ne plus accueillir : {place}",
+      act: "La réservation rappelle la raison et ce que vous pouvez faire.",
+      maybe: "Réservé au nom d'un client à ne plus accueillir : {place}",
+      compare: "C'est peut-être quelqu'un d'autre. Comparez les deux sur la réservation.",
     },
     requestNew: {
       inquiry: "Question avant de réserver : {place}",
@@ -449,6 +463,12 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       bothElsewhere: "باع موقعان آخران الليالي نفسها. ألغِ إحدى الإقامتين هناك.",
       closed: "حُجز وهو مغلق: {place}",
       closedAct: "الضيف قادم رغم ذلك. انقل الإقامة أو أعد فتح الليالي.",
+    },
+    barredGuest: {
+      title: "حجز ضيف لا تريد استضافته مجددًا: {place}",
+      act: "تجد في صفحة الحجز السبب وما يمكنك فعله الآن.",
+      maybe: "حجز باسم ضيف لا تريد استضافته مجددًا: {place}",
+      compare: "قد يكون شخصًا آخر. قارن بينهما في صفحة الحجز.",
     },
     requestNew: {
       inquiry: "سؤال قبل الحجز: {place}",

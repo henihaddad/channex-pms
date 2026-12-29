@@ -1,14 +1,10 @@
+import { latinDigits } from "../shared/digits.js";
 import { readTime } from "../triage/service.js";
 
 /**
  * The numbers in a text, in one spelling: a wrong hour or a wrong price is the mistake a guest acts
  * on, so whatever a model writes is compared with what it was given (spec 09 §9.3a).
  */
-
-const digits = (s: string): string =>
-  s
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
 
 /** "13:30", "1.30 pm", "13h30", "14 Uhr": an hour, with whatever says that it is one. */
 const HOUR =
@@ -33,7 +29,7 @@ function plain(raw: string): string {
 
 export function figuresIn(text: string): Figure[] {
   const out: Figure[] = [];
-  let rest = digits(text);
+  let rest = latinDigits(text);
   rest = rest.replace(HOUR, (m) => {
     const time = readTime(m);
     if (!time) return m;

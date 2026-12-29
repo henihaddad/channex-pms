@@ -1,4 +1,5 @@
 import { detectIntents, normaliseQuestion } from "../replies/intents.js";
+import { latinDigits } from "../shared/digits.js";
 import { detectLanguage } from "./language.js";
 import {
   ADDRESS,
@@ -49,10 +50,7 @@ const pad2 = (n: number): string => String(n).padStart(2, "0");
  * bare small hour: guests who ask to arrive "at 1" mean the afternoon.
  */
 export function readTime(sentence: string): string | null {
-  const text = sentence
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
+  const text = latinDigits(sentence.toLowerCase().normalize("NFKC"));
   const at = (h: number, m: number): string | null =>
     h >= 0 && h <= 23 && m >= 0 && m <= 59 ? `${pad2(h)}:${pad2(m)}` : null;
   const clock =

@@ -12,6 +12,7 @@ import {
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
+import { guestNames } from "../guest-name";
 
 /** Who comes, who leaves, who stays, and the press that says they are here or gone. */
 
@@ -65,11 +66,12 @@ export async function todayStays(
     today,
   );
   const wishes = await reservations.wishesOf(live(arriving.rows).map((r) => r.id));
+  const { named } = await guestNames();
   const view = (r: ReservationRow): TodayStay => ({
     bookingId: r.id,
     propertyId: r.propertyId,
     place: r.propertyTitle,
-    guest: r.guestFullName || r.guestName,
+    guest: named(r.guestFullName),
     channel: r.otaName,
     adults: r.adults,
     children: r.children,

@@ -99,6 +99,10 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
     { bookingId: "b2", linkId: "l1", from: "2027-01-12", to: "2027-01-14" },
     { bookingId: null, linkId: "l1", from: "2027-01-12", to: "2027-01-14" },
   ],
+  barred_guest: [
+    { bookingId: "b1", from: "2027-01-12", to: "2027-01-15" },
+    { bookingId: "b1", from: "2027-01-12", to: "2027-01-15", why: "name" },
+  ],
   request_new: [
     { ...stay, why: "inquiry", at: "2027-01-06T10:00:00Z" },
     { ...stay, why: "reservation_request", at: "2027-01-06T10:00:00Z" },
@@ -271,6 +275,15 @@ describe("what a notice says", () => {
       "12–14 January. Two other sites sold the same nights. Cancel one of the stays there.",
     );
     expect(site("calendar_unreadable").title).toBe("The Vrbo calendar cannot be read: Alfama Loft");
+    // whoever may see the name reads it on the reservation, not on a phone that lies on a table
+    expect(say("barred_guest")).toEqual({
+      title: "Booked by a guest you do not want back: Alfama Loft",
+      body: "12–15 January. The reservation says why, and what you can do now.",
+    });
+    expect(say("barred_guest", 1)).toEqual({
+      title: "Booked under the name of a guest you do not want back: Alfama Loft",
+      body: "12–15 January. It may be somebody else. Compare the two on the reservation.",
+    });
     expect(say("request_new")).toEqual({
       title: "Question before booking: Alfama Loft",
       body: "Camille L. · 12–15 January. Answer by Wed 6 Jan, 10:00.",

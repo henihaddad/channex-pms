@@ -7,9 +7,9 @@ import {
   createStaffBookingAction,
   findReturningGuestsAction,
   quoteStaffBookingAction,
-  type ReturningGuest,
   type StaffQuote,
 } from "../reservations.actions";
+import type { ReturningGuest } from "@/server/guests";
 import { loadProperty } from "../../properties/[id]/property.actions";
 import {
   Alert,
@@ -27,7 +27,9 @@ import {
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
 import { parsePrice, priceText } from "@/components/calendar-price";
-import { countryName, day, exactMoney, languageName, stay } from "@/lib/format";
+import { Dotted } from "@/components/dotted";
+import { fold } from "@/lib/fold";
+import { day, exactMoney, languageName, stay } from "@/lib/format";
 import { placeName } from "@/lib/place";
 
 type Tr = (key: string, values?: Record<string, string | number>) => string;
@@ -36,12 +38,7 @@ export interface Inventory {
   ratePlans: Array<{ id: string; title: string; roomTypeId: string }>;
 }
 
-const fold = (x: string) =>
-  x
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
+const wholeName = (g: { name: string; surname: string }) => `${g.name} ${g.surname}`.trim();
 const nextDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
@@ -61,6 +58,7 @@ const count = (text: string, least: number) => Math.max(least, Math.trunc(Number
 export function StaffBookingForm({
   properties,
   initial = {},
+  guest = null,
   initialInventory,
   messages,
   locale,
@@ -75,6 +73,8 @@ export function StaffBookingForm({
     departureDate?: string;
     guest?: string;
   };
+  /** The guest whose page this form was opened from. */
+  guest?: ReturningGuest | null;
   /** The first property's rooms and rate plans, already loaded by the page. */
   initialInventory: Inventory;
   /** The `reservations.new` messages, ICU as written: plurals are formatted here. */
@@ -111,10 +111,10 @@ export function StaffBookingForm({
   const [adults, setAdults] = useState("2");
   const [children, setChildren] = useState("0");
   const [pets, setPets] = useState("0");
-  const [fullName, setFullName] = useState(initial.guest ?? "");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [language, setLanguage] = useState("");
+  const [fullName, setFullName] = useState(guest ? wholeName(guest) : (initial.guest ?? ""));
+  const [email, setEmail] = useState(guest?.email ?? "");
+  const [phone, setPhone] = useState(guest?.phone ?? "");
+  const [language, setLanguage] = useState(guest?.language ?? "");
   const [total, setTotal] = useState("");
   const [waived, setWaived] = useState<string[]>([]);
   const [source, setSource] = useState("phone");
@@ -129,7 +129,7 @@ export function StaffBookingForm({
   const asked = useRef(0);
   const [matches, setMatches] = useState<ReturningGuest[]>([]);
   const [active, setActive] = useState(-1);
-  const [picked, setPicked] = useState<ReturningGuest | null>(null);
+  const [picked, setPicked] = useState<ReturningGuest | null>(guest);
   const [state, action, pending] = useActionState(createStaffBookingAction, {});
   const lookedUpInitial = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -217,7 +217,7 @@ export function StaffBookingForm({
 
   // returning guests: needs `booking:read_pii`; without it the box is a plain name field
   useEffect(() => {
-    if (picked && fold(`${picked.name} ${picked.surname}`) === fold(fullName)) return;
+    if (picked && fold(wholeName(picked)) === fold(fullName)) return;
     if (fold(fullName).length < 2) {
       const h = setTimeout(() => setMatches([]), 0);
       return () => clearTimeout(h);
@@ -229,9 +229,7 @@ export function StaffBookingForm({
           setActive(-1);
           if (!lookedUpInitial.current && initial.guest) {
             lookedUpInitial.current = true;
-            const exact = rows.filter(
-              (r) => fold(`${r.name} ${r.surname}`) === fold(initial.guest ?? ""),
-            );
+            const exact = rows.filter((r) => fold(wholeName(r)) === fold(initial.guest ?? ""));
             if (exact.length === 1) pick(exact[0]!);
           }
         })
@@ -253,7 +251,7 @@ export function StaffBookingForm({
     setPicked(g);
     setMatches([]);
     setActive(-1);
-    setFullName(`${g.name} ${g.surname}`);
+    setFullName(wholeName(g));
     setEmail(g.email ?? "");
     setPhone(g.phone ?? "");
     setLanguage(g.language ?? "");
@@ -278,6 +276,8 @@ export function StaffBookingForm({
       ? quote.nightly.every((n) => n.amountMinor === quote.nightly[0]!.amountMinor)
       : false;
   const open = matches.length > 0;
+  // somebody who is not wanted back: known as they are picked, or found by what was typed
+  const despite = picked?.barred ? picked.guestId : state.unwanted?.person;
   const fieldError = (name: string) => state.fieldErrors?.[name];
   const section = "flex flex-col gap-4";
   const grid = "grid grid-cols-1 gap-4 sm:grid-cols-2";
@@ -491,8 +491,20 @@ export function StaffBookingForm({
               {fieldError("fullName") ? <FieldError>{fieldError("fullName")}</FieldError> : null}
               {picked ? (
                 <span className="text-xs text-muted" data-testid="returning-guest">
-                  {tr("returning", { n: tr("stays", { n: picked.stays }) })}
+                  <input type="hidden" name="guestId" value={picked.guestId} />
+                  <Dotted parts={[tr("returning"), picked.line]} />
                 </span>
+              ) : null}
+              {picked?.barred ? (
+                <div
+                  className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger-soft-foreground"
+                  data-testid="picked-unwanted"
+                >
+                  <strong className="block">{tr("unwanted")}</strong>
+                  <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+                    {picked.barred}
+                  </p>
+                </div>
               ) : null}
               <ul
                 id={listId}
@@ -518,17 +530,14 @@ export function StaffBookingForm({
                       i === active ? "bg-selected" : "hover:bg-default",
                     )}
                   >
-                    <span className="font-semibold">
-                      {g.name} {g.surname}
+                    <span className="flex items-baseline justify-between gap-2 font-semibold">
+                      <bdi className="min-w-0 truncate">{wholeName(g)}</bdi>
+                      {g.barred ? (
+                        <span className="shrink-0 text-xs text-danger">{tr("unwanted")}</span>
+                      ) : null}
                     </span>
                     <span className="text-xs text-muted">
-                      {[
-                        g.email,
-                        g.country ? countryName(g.country, locale) : null,
-                        tr("stays", { n: g.stays }),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      <Dotted parts={[g.email, g.line]} />
                     </span>
                   </li>
                 ))}
@@ -806,6 +815,15 @@ export function StaffBookingForm({
           {state.error ? (
             <Alert ref={errorRef} tabIndex={-1} data-testid="create-error">
               {state.error}
+              {state.unwanted ? (
+                <p
+                  dir="auto"
+                  className="mt-1 whitespace-pre-wrap wrap-anywhere"
+                  data-testid="unwanted"
+                >
+                  {state.unwanted.why}
+                </p>
+              ) : null}
               {state.reasons?.length ? (
                 <ul className="mt-1 list-disc ps-4">
                   {state.reasons.map((r) => (
@@ -815,6 +833,7 @@ export function StaffBookingForm({
               ) : null}
             </Alert>
           ) : null}
+          {despite ? <input type="hidden" name="despite" value={despite} /> : null}
           <SubmitButton
             size="lg"
             fullWidth
@@ -822,7 +841,7 @@ export function StaffBookingForm({
             pendingLabel={tr("creating")}
             testId="create-booking"
           >
-            {tr("create")}
+            {tr(despite ? "createAnyway" : "create")}
           </SubmitButton>
           {unavailable || (rules !== "" && !anyway) ? (
             <p className="-mt-2 text-xs text-muted">

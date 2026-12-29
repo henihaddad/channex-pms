@@ -66,6 +66,10 @@ export function alertText(
       arrival && departure ? stay(String(arrival), String(departure), locale) : "none";
     values["who"] = from.filter((x) => x !== undefined).join(" ") || "none";
   }
+  if (a.type === "barred_guest_booked" || a.type === "barred_guest_refused") {
+    values["stay"] = stay(String(p["arrival"]), String(p["departure"]), locale);
+    if (p["on"] !== undefined) values["on"] = dayMonth(String(p["on"]), locale);
+  }
   if (a.type === "calendar_ended") {
     if (p["last"] === undefined) title = "none";
     else values["last"] = dayMonthYear(String(p["last"]), locale);

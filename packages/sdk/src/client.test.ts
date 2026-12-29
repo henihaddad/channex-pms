@@ -108,6 +108,38 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("knows a guest across their stays, and takes the word of the host that one is not wanted back", async () => {
+    const calls: Array<{ method: string | undefined; url: string; body: unknown }> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push({
+        method: init?.method,
+        url: input instanceof Request ? input.url : input.toString(),
+        body: JSON.parse((init?.body as string | undefined) ?? "null"),
+      });
+      return new Response("{}", { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", fetch: fake });
+    await c.guests.find({ q: "ana silva", show: "returning" });
+    await c.guests.get("g1");
+    await c.guests.contact("g1");
+    await c.guests.note("g1", "Allergic to feathers");
+    await c.guests.doNotHostAgain("g1", "Smoked in the room");
+    await c.guests.doNotHostAgain("g1", null);
+    const at = "https://pms.example/api/v1/guests";
+    expect(calls).toEqual([
+      { method: "GET", url: `${at}?q=ana+silva&show=returning`, body: null },
+      { method: "GET", url: `${at}/g1`, body: null },
+      { method: "GET", url: `${at}/g1/contact`, body: null },
+      { method: "POST", url: `${at}/g1/notes`, body: { text: "Allergic to feathers" } },
+      {
+        method: "PUT",
+        url: `${at}/g1/do-not-host-again`,
+        body: { doNotHostAgain: true, why: "Smoked in the room" },
+      },
+      { method: "PUT", url: `${at}/g1/do-not-host-again`, body: { doNotHostAgain: false } },
+    ]);
+  });
+
   it("runs the work in the places: who cleans what, and what is broken", async () => {
     const calls: Array<{ method: string | undefined; url: string; body: unknown }> = [];
     const fake: typeof fetch = async (input, init) => {

@@ -11,6 +11,7 @@ import { OPS } from "./ops";
 
 const INSTRUCTIONS = `OTAbridge is the host's channel manager: it holds the calendar (prices, availability, restrictions), reservations, guest conversations, reviews, cleans and repairs for every property, and pushes changes to Airbnb, Booking.com and the other connected channels.
 Start with get_today or list_properties. Ids returned by one tool are what the others take; write tools that change a property also need its propertyId.
+A guest is one person, whichever channel each stay came through: find_guests and get_guest know their earlier stays, what the team wrote about them and whether the host wants them back.
 Money is always an integer in minor units of the property's currency (12000 = 120.00 EUR). Dates are YYYY-MM-DD; a range is firstNight..lastNight, both included.
 Work in the places: list_cleans says who cleans what and who should take the cleans nobody has; list_repairs says what is broken and who has it. Whoever is given one is told on their phone.
 How the business is doing, and what the bookkeeper or the town wants to know: run_report. Say what the numbers count when it matters, and give the link so the host can open the same table.

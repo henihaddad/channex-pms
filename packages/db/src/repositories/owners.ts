@@ -687,7 +687,7 @@ export class DrizzleOwnerRepository {
       this.tx,
       sql`select b.id as booking_id, min((${unit})::text)::uuid as unit_id, min(d.property_id::text) as property_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
             b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text, ${dayThere(BOOKED_AT, sql`(select p.timezone from property p where p.id = b.property_id)`)}::text as booked_on,
-            coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
+            coalesce(nullif(min(br.guest_names->0->>'name'), ''), 'Guest') || coalesce(' ' || nullif(left(min(br.guest_names->0->>'surname'), 1), '') || '.', '') as guest_label,
             r.normalised,
             (select coalesce(sum(l.amount_minor), 0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind = 'cleaning_fee')::bigint as own_cleaning_minor
           from booking_room_day d

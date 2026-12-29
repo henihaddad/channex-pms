@@ -3,6 +3,7 @@ import { answersFor, type ThreadAnswers } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
 import { mayDo } from "../assistant";
 import { container } from "../container";
+import { guestNames } from "../guest-name";
 import { assertThreadInProperty, messaging, providerLabel } from "../inbox";
 import { urgentFirst } from "../replies";
 
@@ -18,6 +19,7 @@ export interface GuestsNeed {
 
 export async function guestsNeed(ctx: ActorCtx): Promise<GuestsNeed> {
   const rows = await waitingThreads(ctx);
+  const { named } = await guestNames();
   return {
     waiting: rows.length,
     late: rows.filter((r) => r.sla.breached).length,
@@ -25,7 +27,7 @@ export async function guestsNeed(ctx: ActorCtx): Promise<GuestsNeed> {
       (min, r) => (r.lastInboundAt && (!min || r.lastInboundAt < min) ? r.lastInboundAt : min),
       null,
     ),
-    names: rows.slice(0, 3).map((r) => r.guestName),
+    names: rows.slice(0, 3).map((r) => named(r.guestName)),
   };
 }
 
@@ -67,6 +69,7 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
   const repo = await messaging(ctx);
   const nowIso = c.clock.now().toString();
   const covered = !(await mayDo(ctx, "access_credential:read"));
+  const { named } = await guestNames();
   const out: WaitingGuest[] = [];
   for (const row of (await waitingThreads(ctx)).slice(0, GUESTS_HERE)) {
     const detail = await repo.detail(row.id, nowIso);
@@ -76,7 +79,7 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
       threadId: row.id,
       propertyId: row.propertyId,
       bookingId: row.bookingId,
-      guest: row.guestName,
+      guest: named(row.guestName),
       place: row.propertyTitle,
       channel: providerLabel(row.provider),
       said: last.body,

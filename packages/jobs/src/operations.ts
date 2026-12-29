@@ -23,6 +23,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { planAccess } from "./access.js";
+import { watchBarredGuests } from "./barred-guests.js";
 import { followMoney } from "./booking-money.js";
 import { eachOrg, oneByOne, orgsWithPlaces } from "./each-org.js";
 import { FOLLOWERS } from "./followers.js";
@@ -156,6 +157,8 @@ export async function followStay(
   ];
   // the places first, as whoever moves a guest in the console does: nobody waits for the other
   await lockPlaces(tx, places);
+  // GST-5: whether it is somebody who is not wanted back
+  await watchBarredGuests(tx, orgId, deps);
   const cleans = await planAround(tx, deps.clock, orgId, places);
   await askNews(tx, orgId);
   const done = { ...cleans, changed: cleans.changed.length, codes: 0 };

@@ -33,6 +33,7 @@ const OCTOBER = {
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `sealed:${p}`,
   open: async (p) => p.replace("sealed:", ""),
 };
@@ -309,11 +310,12 @@ describe("DrizzleBookingRepository", () => {
         await ingestProperty({ provider, repo, clock, orgId: ORG }, PROP, {
           ...{ dedupeKey: `g${one.systemId}`, requestId: "r" },
         });
-        const [b] = await rawRows<{ guest_id: string }>(
+        // every booking has a guest row of its own; the rows of one person point at one of them
+        const [b] = await rawRows<{ person: string }>(
           tx,
-          sql`select guest_id from booking where channex_booking_id = ${channexId}`,
+          sql`select coalesce(g.same_as, g.id) as person from booking b join guest g on g.id = b.guest_id where b.channex_booking_id = ${channexId}`,
         );
-        return b!.guest_id;
+        return b!.person;
       });
     };
     const rui = { customer: { name: "Rui", surname: "Costa" } };

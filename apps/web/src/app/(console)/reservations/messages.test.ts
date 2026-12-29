@@ -10,8 +10,8 @@ const leaves = (t: Tree, p = ""): string[] =>
     typeof v === "string" ? [`${p}${k}`] : leaves(v, `${p}${k}.`),
   );
 
-/** Every inbox and reservations message parses as ICU and formats, in every console language. */
-describe("inbox and reservations messages", () => {
+/** Every inbox, reservations and guests message parses as ICU and formats, in every console language. */
+describe("inbox, reservations and guests messages", () => {
   const values = {
     n: 3,
     nights: 2,
@@ -21,6 +21,7 @@ describe("inbox and reservations messages", () => {
     channel: "Airbnb",
     state: "closed",
     dates: "24 Nov",
+    rating: 4.5,
   };
   for (const [locale, messages] of [
     ["en", en],
@@ -35,7 +36,7 @@ describe("inbox and reservations messages", () => {
         onError: (e) => errors.push(e.message),
         getMessageFallback: ({ key }) => key,
       }) as unknown as (key: string, v?: Record<string, string | number>) => string;
-      for (const ns of ["inbox", "reservations"] as const)
+      for (const ns of ["inbox", "reservations", "guests"] as const)
         for (const key of leaves((messages as unknown as Record<string, Tree>)[ns]!, `${ns}.`))
           t(key, values);
       // values a message does not name are fine; a syntax error or a missing branch is not

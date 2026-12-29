@@ -74,6 +74,7 @@ const clock = new FakeClock("2026-10-01T09:00:00Z");
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `${randomBytes(4).toString("hex")}:${p}`,
   open: async (p) => p.slice(p.indexOf(":") + 1),
 };

@@ -33,6 +33,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { watchBarredGuests } from "./barred-guests.js";
 import { eachOrg, orgsWithPlaces } from "./each-org.js";
 import { watchDoubleBookings } from "./double-bookings.js";
 import { watchMoneyBack } from "./money-back.js";
@@ -303,6 +304,9 @@ export async function computeAlerts(
     const back = await watchMoneyBack(tx, orgId, deps.clock.now().epochMilliseconds);
     raised += back.raised;
     resolved += back.resolved;
+    const unwanted = await watchBarredGuests(tx, orgId, deps);
+    raised += unwanted.raised;
+    resolved += unwanted.resolved;
     if (raised > 0) deps.log.info({ orgId, raised, resolved }, "alerts.computed");
     return { raised, resolved };
   });

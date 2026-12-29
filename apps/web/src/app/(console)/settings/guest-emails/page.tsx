@@ -3,6 +3,7 @@ import { GUEST_LANGUAGES, guestLanguage } from "@pms/core";
 import { ClientMessages } from "@/components/client-messages";
 import { GuestEmailStudio } from "@/components/guest-emails/studio";
 import { Alert, Description, SectionTitle } from "@/components/ui";
+import { languageItself } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadGuestEmails } from "./guest-emails.actions";
 
@@ -10,12 +11,6 @@ export async function generateMetadata() {
   const t = await getTranslations("guestEmails");
   return { title: t("title") };
 }
-
-/** A language named in itself, first letter up ("français" → "Français"). */
-const nativeName = (code: string): string => {
-  const name = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
-  return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
-};
 
 /**
  * Settings → Guest emails (spec 09 §9.5a). Persona: the `org_owner` or `org_admin` who sells
@@ -44,7 +39,7 @@ export default async function GuestEmailsPage() {
         )}
         <GuestEmailStudio
           page={page}
-          languages={GUEST_LANGUAGES.map((code) => ({ code, name: nativeName(code) }))}
+          languages={GUEST_LANGUAGES.map((code) => ({ code, name: languageItself(code) }))}
           language={guestLanguage(await getLocale())}
         />
       </div>

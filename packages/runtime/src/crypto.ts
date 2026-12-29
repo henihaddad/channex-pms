@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import * as OTPAuth from "otpauth";
 import type { Crypto, PasswordHasher, TotpVerifier } from "@pms/core";
@@ -42,9 +42,12 @@ export const totpVerifier: TotpVerifier = {
 export function createCrypto(masterKeyHex: string): Crypto {
   const key = Buffer.from(masterKeyHex, "hex");
   if (key.length !== 32) throw new Error("master key must be 32 bytes");
+  // a key of its own: what seals never marks
+  const marking = createHmac("sha256", key).update("pms:fingerprint:v1").digest();
   return {
     randomToken: (bytes = 32) => randomBytes(bytes).toString("base64url"),
     sha256Hex: (input) => createHash("sha256").update(input).digest("hex"),
+    fingerprint: (input) => createHmac("sha256", marking).update(input).digest("base64url"),
     seal: async (plain) => {
       const iv = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, iv);

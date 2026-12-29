@@ -484,6 +484,13 @@
       "when": 1798533310493,
       "tag": "0068_whose_turn",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798536348871,
+      "tag": "0069_guests",
+      "breakpoints": true
     }
   ]
 }

@@ -59,6 +59,14 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
   booking_room: (ids) =>
     sql`${booking(sql`r.id`, sql`booking_room r join booking b on b.id = r.booking_id`)}
       where r.id = any(${ids})`,
+  // the stay they were known by, never their name, and the page with everything about them
+  guest: (ids) =>
+    sql`select g.id, p.title as place, null::text as room, b.arrival_date::text as "from",
+        b.departure_date::text as "to", '/reservations/guests/' || coalesce(g.same_as, g.id) as href
+      from guest g
+      left join lateral (select x.property_id, x.arrival_date, x.departure_date from booking x
+        where x.guest_id = g.id order by x.arrival_date desc limit 1) b on true
+      left join property p on p.id = b.property_id where g.id = any(${ids})`,
   folio: (ids) =>
     sql`${booking(sql`f.id`, sql`folio f join booking b on b.id = f.booking_id`)}
       where f.id = any(${ids})`,
@@ -163,8 +171,16 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
     sql`select a.id, ${PLACE}, '/alerts' as href
       from alert a left join property p on p.id = a.property_id where a.id = any(${ids})`,
 };
-/** Older entries call the same thing by another name. */
-const SAME: Record<string, string> = { thread: "message_thread", airbnb_listing: "property" };
+/** The same thing by another name: in older entries, or to have words of its own. */
+const SAME: Record<string, string> = {
+  thread: "message_thread",
+  airbnb_listing: "property",
+  guest_copy: "guest",
+  guest_news: "guest",
+  guest_note: "guest",
+  guest_same: "guest",
+  guest_welcome: "guest",
+};
 
 interface Subject {
   kind: string;

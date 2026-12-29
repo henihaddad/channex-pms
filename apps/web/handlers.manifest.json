@@ -1950,11 +1950,151 @@
   },
   {
     "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "addGuestNoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "note:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "askAgainAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "barGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "eraseGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "guest:erase"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "guestContactAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read_pii"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "guestNewsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "joinGuestsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "keepApartAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "loadDoubles",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "loadErasure",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "guest:erase",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "loadGuest",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "loadGuestCopy",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read_pii"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
     "export": "loadGuests",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:read",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "putBarBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "putGuestNoteBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "note:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "removeGuestNoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "note:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "searchGuestsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "separateGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "undoJoinAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/guests/guests.actions.ts",
+    "export": "welcomeGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
   },
   {
     "file": "src/app/(console)/reservations/money.actions.ts",
@@ -2138,6 +2278,14 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "message:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "loadGuestToBook",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read_pii",
     "scope": "organization"
   },
   {
@@ -2494,7 +2642,23 @@
   },
   {
     "file": "src/app/(console)/settings/organization/organization.actions.ts",
+    "export": "keepGuestsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "guest:erase",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/settings/organization/organization.actions.ts",
     "export": "loadOrganization",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/settings/organization/organization.actions.ts",
+    "export": "loadRetention",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "org:read",
@@ -3293,12 +3457,55 @@
     "publicReason": "guest_portal"
   },
   {
-    "file": "src/app/api/v1/guests/export/route.ts",
+    "file": "src/app/api/v1/guests/[id]/contact/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read_pii"
+  },
+  {
+    "file": "src/app/api/v1/guests/[id]/copy/route.ts",
     "export": "GET",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:read_pii",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/guests/[id]/do-not-host-again/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/guests/[id]/notes/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "note:create"
+  },
+  {
+    "file": "src/app/api/v1/guests/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/guests/export/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "export:execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/guests/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
   },
   {
     "file": "src/app/api/v1/ical/[propertyId]/[token]/route.ts",

@@ -74,7 +74,7 @@ export async function draftMaterial(
     known: { ...known, names: [detail.guestName, ...known.names] },
     facts: {
       guest: waitingMessages(detail.messages).map((m) => m.body),
-      // "Guest" and a phone number are not names anybody wants to be greeted by
+      // "Guest", as a channel calls some, and a phone number are not names to be greeted by
       guestName: /^\p{L}[\p{L}'’-]*$/u.test(first) && first !== "Guest" ? first : null,
       before: ours.at(-1)?.body ?? null,
       decided: decided.map((d) => d.trim()).filter(Boolean),

@@ -26,6 +26,7 @@ const clock = new FakeClock("2026-05-03T09:00:00Z");
 const crypto: Crypto = {
   randomToken: () => "t",
   sha256Hex: (x) => x,
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };

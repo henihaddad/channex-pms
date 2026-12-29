@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  barredNews,
   bookingNews,
   channelNews,
   doneRepairNews,
@@ -25,6 +26,7 @@ import {
   topicsFor,
   unreadableNews,
   unreadNews,
+  type BarredBooking,
   type GivenClean,
   type News,
   type NoticeKind,
@@ -180,6 +182,36 @@ describe("double bookings", () => {
       bookingId: null,
       linkId: "l1",
     });
+  });
+});
+
+describe("guests who are not wanted back (GST-5)", () => {
+  const barred: BarredBooking = {
+    ...{ alertId: "a1", propertyId: "p1", zone: "Europe/Lisbon", bookingId: "b1" },
+    ...{ from: "2027-02-12", to: "2027-02-15", maybe: false, by: null, atMs: NOW },
+  };
+  const tell = (over: Partial<BarredBooking> = {}) => barredNews([{ ...barred, ...over }], NOW)[0]!;
+
+  it("are told once, to whoever can change a booking, with the nights and nothing else", () => {
+    expect(tell()).toMatchObject({
+      ...{ kind: "barred_guest", subjectId: "a1", urgent: false, key: "barred:a1" },
+      facts: { bookingId: "b1", from: "2027-02-12", to: "2027-02-15" },
+    });
+    expect(Object.keys(tell().facts)).toEqual(["bookingId", "from", "to"]);
+    expect(tell({ maybe: true }).facts.why).toBe("name");
+    expect(rightFor("barred_guest")).toBe("booking:modify");
+  });
+
+  it("cannot wait when they are here today or tomorrow", () => {
+    expect(tell({ from: "2027-01-06" }).urgent).toBe(true);
+    expect(tell({ from: "2027-01-07" }).urgent).toBe(false);
+  });
+
+  it("are no news to who has just said so", () => {
+    const people = ["maya", "tom"].map((id) => ({ id, can: () => true }));
+    const told = (n: News) => tellings([n], people).map((t) => t.person.id);
+    expect(told(tell())).toEqual(["maya", "tom"]);
+    expect(told(tell({ by: "maya" }))).toEqual(["tom"]);
   });
 });
 

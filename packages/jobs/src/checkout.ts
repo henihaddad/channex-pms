@@ -19,6 +19,7 @@ import {
   asSystem,
   DrizzleBillingRepository,
   DrizzleDepositRepository,
+  DrizzleGuestRepository,
   DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
   DrizzlePaymentScheduleRepository,
@@ -468,6 +469,8 @@ async function makeBooking(
   const bookingId = await applyDirectRevision(deps, tx, orgId, rev.value, "direct_booking", {
     holdId: hold.id,
   });
+  if (hold.consentMarketing)
+    await new DrizzleGuestRepository(tx, orgId, deps.crypto).wantsNews(bookingId, nowIso);
   if (quote.promoCode) await repo.usePromo(quote.promoCode);
 
   // folio: fees, extras and taxes as lines of their own, the payment as captured (spec 10 §10.5),

@@ -5,6 +5,7 @@ import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Chip, EmptyState, LinkButton, cn } from "@/components/ui";
 import { channelLabel, clock, colon, dateThere, dayMonth, languageName } from "@/lib/format";
+import { guestNames } from "@/server/guest-name";
 import { providerLabel } from "@/server/inbox";
 import type { InboxListing } from "./inbox.actions";
 import { InboxFilter } from "./inbox-filter";
@@ -121,6 +122,7 @@ export async function ThreadList({
   words: ThreadWords;
 }) {
   const [t, locale] = await Promise.all([getTranslations("inbox"), getLocale()]);
+  const { named } = await guestNames();
   const keep = `${property ? `&property=${property}` : ""}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
   const qs = (view: string) => `/inbox?view=${view}${keep}${selected ? `&thread=${selected}` : ""}`;
   const searching = query !== "" || property !== "";
@@ -246,7 +248,7 @@ export async function ThreadList({
                         r.unreadCount > 0 ? "font-bold" : "font-medium",
                       )}
                     >
-                      {r.guestName}
+                      {named(r.guestName)}
                     </strong>
                     {r.unreadCount > 0 ? (
                       <>

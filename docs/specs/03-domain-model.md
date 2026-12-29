@@ -248,7 +248,8 @@ erDiagram
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?`, `placement?`, `here_since?` | Nullable inventory refs — Channex sends `null` when unmapped. `placement` is what the channel sold when a person put the guest somewhere else; `here_since` the first night there of a guest who was moved in the middle of a stay ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `BookingRoomDay` | `booking_room_id`, `date`, `property_id`, `room_type_id`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. Each night names where it was slept, which need not be where the guest is now. |
 | `StayMove` | `booking_id`, `booking_room_id`, `from_room_type_id`, `from_rate_plan_id?`, `from_unit_id?`, `to_room_type_id`, `block_id?`, `moved_by`, `moved_at` | Each time a person moved a stay ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)); what "Move back" restores. `block_id` is the block that keeps the old place closed. |
-| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Known again in the organization by email, phone and surname together; with neither address nor number a guest belongs to the one booking, because a surname is not a person. `language` follows the latest booking that names one: it is the language we write to them in. |
+| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `same_as?`, `email_key?`, `phone_key?`, `name_key?`, `keys_version`, `email_lent`, `phone_lent`, `news_at?`, `no_news_at?`, `barred_at?`, `barred_by?`, `barred_why_enc?`, `erased_at?` | Who booked one stay, as it was said then (§3.5a). PII: encrypted, access-logged, erasable. `same_as` names the row that stands for the person. The keys are fingerprints to find them by; `_lent` says that the address or the number belongs to the channel. `language` follows the latest booking that names one: it is the language we write to them in. |
+| `GuestApart` | `guest_id`, `other_id`, `said_by?`, `said_at` | Two rows a person said are two people, whatever their name and address say. |
 | `AccessCredential` | `booking_id`, `unit_id?` (none: the door of the whole place), `opens`, `made_by` (`fixed`: the place's own code; `guest`: made for this stay; `hand`: typed for this stay), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `set_at?` (since when the door knows it), `set_from?`/`set_to?` (the hours the lock has with it), `set_by?`, `removed_at?`, `revoked_at?`, `revoke_reason?`, `delivery_state` | **STR-critical.** One per door a stay passes, time-boxed, gone with the stay, told once the door knows it (OPS-15). Never logged. |
 | `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |
@@ -266,6 +267,33 @@ tasks, access credentials, notifications, statements, reports — subscribe to t
 diff. Late or out-of-order revisions are ordered by `(inserted_at, system_id)`; a
 stale revision updates history without regressing the projection.
 
+### 3.5a Who a guest is
+
+A booking says who booked it, and says it again differently next time: another spelling, an address
+the channel lends for one stay, a number and no address. So every booking has a `Guest` row of its
+own that keeps what was said then, and the rows of one person point at one of them (`same_as`, one
+step, never a chain). The **person** is that row and all that point at it. Whatever is known about
+somebody is read across their rows, so joining and taking apart are one column and lose nothing.
+
+- **By the rules.** Rows are one person when they share `email_key` or `phone_key` and the names can
+  be one person's ([08 GST-1](./08-operations-and-turnover.md#812-guests)). `email_key` is made of the
+  address in lower case, without a "+tag" and, at Gmail, without dots; `phone_key` of the last eight
+  digits; `name_key` of the first given name and the first surname, in whichever order they came. They
+  are HMAC-SHA256 under a key derived from the master key and hold the organization: nobody can try
+  addresses against a copy of the database, and one guest has other keys at another host's.
+  `keys_version` says by which rules they were made; the night job makes older ones again, also for
+  the rows from before there were keys, where one row could stand for several bookings.
+- **By a person.** "Same person" joins, "Two people" writes a `GuestApart`, and a stay that is taken
+  out of a person leaves with one against everything that stays. The rules never join two rows that a
+  person set apart, and never take apart what a person joined.
+- **When two write at once.** Two bookings of one new guest in the same second make two people; the
+  night job joins them. Whoever writes about several takes the bookings first, then the guests, then
+  the conversations.
+- **When they are gone.** An erased guest keeps the row with `erased_at`, the country and nothing
+  else, because the booking still points at it, and each row stands for itself again: that several
+  stays were one person's says who it was. A row that no booking, no conversation and no note names
+  is deleted at night.
+
 ## 3.6 Operations: turnover, cleaning, maintenance
 
 For STR this replaces the front desk. A missed same-day changeover is a one-star
@@ -281,7 +309,7 @@ review and a refund.
 | `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`\|`closed_before`, which came along with a listing, 05 MOVE-3\|`calendar_link`, nights a linked site has closed, [06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection)), `reduces_availability`, `calendar_link_id?` | Owner stays are a defining STR case and feed the statement. |
 | `Checklist` | `org_id`, `task_type`, `property_id?`, `items[]` (each with `requires_photo`) | One per kind of clean for all places, and one per kind for what a single place needs besides; completion is evidence for owners and for disputes. |
 | `SupplyItem` / `SupplyCount` | `unit_id`, `item`, `par_level`, `counted` | Linen and consumables. v2. |
-| `Note` | `subject_type/id`, `body`, `pinned`, `visibility` (`staff`\|`cleaners`), `author_id` | Attachable to booking, guest, unit, property or owner; today to a booking. `cleaners` is read by those who clean before the stay and after it as well ([08 OPS-19](./08-operations-and-turnover.md#86-the-turnover-board)). |
+| `Note` | `subject_type/id`, `body`, `pinned`, `visibility` (`staff`\|`cleaners`), `author_id` | Attachable to booking, guest, unit, property or owner; today to a booking or to a guest, as a person: it stands on every stay of theirs. `cleaners` is read by those who clean before the stay and after it as well ([08 OPS-19](./08-operations-and-turnover.md#86-the-turnover-board)). |
 
 ## 3.7 Messaging
 
@@ -384,7 +412,9 @@ Each gets a database constraint where possible, and an integration test always.
 - **INV-12** Overlapping `OwnerAgreement`s for the same property and date range are
   refused — otherwise a booking night could be paid out twice.
 - **INV-13** A `sent` `OwnerStatement` is immutable; its lines may not be inserted,
-  updated or deleted.
+  updated or deleted. One word of a line can change: the name of a guest who was forgotten
+  becomes "Guest" ([08 GST-6](./08-operations-and-turnover.md#812-guests)). The trigger lets
+  nothing else of the line through, no amount and no day.
 - **INV-14** A stay has exactly the `AccessCredential`s of the doors it passes, within one minute
   of the revision applying: none after a cancellation or a no-show, that of the new room after a
   move, and the hours of the new dates when they move (the code itself stays, its guest knows it).

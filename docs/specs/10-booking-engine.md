@@ -61,6 +61,10 @@ Requirements:
   While nobody knows what became of a payment the room is kept for 40 minutes from its start.
 - **BE-6** Idempotent submission — one checkout is one payment and one booking, however often
   the button is pressed, the page is opened again, or an answer is lost on the way (PAY-10).
+  A guest the host does not want back, recognised by their address or number and not by a name alone,
+  is not taken: nothing is charged, the nights are free again within a minute, and the page asks them
+  to contact the host directly, without a reason
+  ([08 GST-5](./08-operations-and-turnover.md#812-guests)).
 - **BE-7** Confirmation email in the guest's language with a portal magic link and
   an `.ics` attachment.
 - **BE-8** Full audit trail from search to confirmation for dispute resolution.
@@ -377,6 +381,9 @@ still ask with a button or copy the link.
 - **Abandonment recovery** — an optional email to a guest who entered contact
   details and did not complete, subject to consent, throttled, and off by default. It says for how
   long and what the stay costs, and its button brings them back to the same dates.
+- **News.** The box "send me offers" is never ticked beforehand. A yes stands on the guest's page with
+  its day and counts for the person, whichever stay it was given with; the latest answer counts, and
+  the host can write down a no at any time ([08 GST-4](./08-operations-and-turnover.md#812-guests)).
 - **Best-rate messaging** — an honest comparison against the mapped OTA price for
   the same dates, using our own parity data rather than a scraped guess.
 

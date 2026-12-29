@@ -60,11 +60,19 @@ import { rightsOf } from "@/server/rights";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { whereabouts, type Whereabouts } from "@/server/moves";
 import { listingToday, portfolioToday } from "@/server/portfolio-day";
-import { cancelDirectBooking, createStaffBooking } from "@/server/reservations";
+import { cancelDirectBooking, createStaffBooking, type Unwanted } from "@/server/reservations";
+import {
+  guestHere,
+  guestToBook,
+  returningGuests,
+  type GuestHere,
+  type ReturningGuest,
+} from "@/server/guests";
 import { assignWaiting, replanProperty, roomChoices, type RoomChoice } from "@/server/rooms";
 import { sellReasonWords } from "@/server/stays";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { guestLines } from "./guests/words";
 
 /** For a form about one room of a booking. */
 const aboutRoom = {
@@ -145,6 +153,8 @@ export interface ReservationView {
   units: Awaited<ReturnType<DrizzleOperationsRepository["unitIds"]>>;
   /** Where the stay has been, whether it is still elsewhere than sold, and what it collides with. */
   whereabouts: Whereabouts;
+  /** Who the guest is here, whether they are welcome, and what was written about them (GST-5). */
+  guest: GuestHere | null;
   /** The property-local date. */
   today: string;
 }
@@ -185,6 +195,7 @@ export const loadReservation = withPermission<[string], ReservationView>(
       mayNote: may("note:create"),
       units: await ops.unitIds(detail.propertyId),
       whereabouts: await whereabouts(ctx, { bookingId: id, propertyId: detail.propertyId }),
+      guest: detail.guest && (await guestHere(ctx, detail.guest.id)),
       today: c.clock.today(detail.timezone).toString(),
     };
   },
@@ -214,6 +225,8 @@ export interface BookingConversation {
   threadId: string;
   propertyId: string;
   channel: string;
+  /** When what was said until then was erased (spec 08 GST-6). */
+  erasedAt: string | null;
   messages: Array<{
     id: string;
     direction: "inbound" | "outbound";
@@ -238,6 +251,7 @@ export const loadBookingConversation = withPermission<[string], BookingConversat
       threadId: d.id,
       propertyId: d.propertyId,
       channel: d.provider,
+      erasedAt: d.erasedAt,
       messages: d.messages
         .filter((m) => m.kind === "guest_message" && m.authorType !== "system")
         .slice(-4)
@@ -508,6 +522,9 @@ const staffSchema = z.object({
   fullName: z.string().optional(),
   name: z.string().optional(),
   surname: z.string().optional(),
+  /** The guest on file whom somebody picked, and the unwanted one they book for all the same. */
+  guestId: z.string().uuid().optional(),
+  despite: z.string().uuid().optional(),
   email: z.union([z.literal(""), z.string().trim().email()]).optional(),
   phone: z.string().optional(),
   language: z.string().optional(),
@@ -534,6 +551,8 @@ export interface StaffBookingState {
   error?: string;
   bookingId?: string;
   reasons?: string[];
+  /** A guest who is not wanted back, and why: the form asks once more (GST-5). */
+  unwanted?: Unwanted;
   /** Per field, in the host's language, for the field's own error line. */
   fieldErrors?: Partial<Record<string, string>>;
 }
@@ -681,6 +700,7 @@ export const createStaffBookingAction = withPermission<
       waived: fd.getAll("waived").map(String),
     });
     if (!r.ok) {
+      if (r.unwanted) return { error: t("notWanted"), unwanted: r.unwanted };
       if (r.reasons.length > 0)
         return { error: t("notAvailable"), reasons: await sellReasonWords(ctx, r.reasons) };
       // no reason of the calendar's: the figure typed does not even cover the fees and taxes
@@ -700,17 +720,6 @@ export const createStaffBookingAction = withPermission<
   },
 );
 
-export interface ReturningGuest {
-  guestId: string;
-  name: string;
-  surname: string;
-  email: string | null;
-  phone: string | null;
-  language: string | null;
-  country: string | null;
-  stays: number;
-}
-
 /**
  * "Start typing to find a returning guest": opens sealed names, so `booking:read_pii`, audited. The
  * log says that somebody looked, not for whom: it is never erased, and a guest may ask to be.
@@ -722,10 +731,14 @@ export const findReturningGuestsAction = withPermission<[{ q: string }], Returni
     subject: () => ({ kind: "guest", id: "search" }),
     auditInput: () => null,
   },
-  async (ctx, { q }) => {
-    const c = await container();
-    return new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).findGuests(q, 6);
-  },
+  async (ctx, { q }) => returningGuests(ctx, q, await guestLines(ctx.locale)),
+);
+
+/** The guest whose page somebody came from, to book for again (spec 08 §8.12). */
+export const loadGuestToBook = withPermission<[string], ReturningGuest | null>(
+  "booking:read_pii",
+  { scope: "organization", subject: (id) => ({ kind: "guest", id }), auditInput: () => null },
+  async (ctx, id) => guestToBook(ctx, id, await guestLines(ctx.locale)),
 );
 
 /** OTA bookings are modified at the OTA (spec 08 §8.4); direct ones cancel here with the policy fee, or without it. */

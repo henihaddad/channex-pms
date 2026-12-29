@@ -149,6 +149,10 @@ export const dayMonth = (iso: string, locale = "en"): string =>
 export const dayMonthYear = (iso: string, locale = "en"): string =>
   written(parse(iso), { day: "numeric", month: "short", year: "numeric" }, locale);
 
+/** "14 Nov", and the year when it is not this one: "6 Mar 2024". */
+export const dayMonthNear = (iso: string, today: string, locale = "en"): string =>
+  (iso.slice(0, 4) === today.slice(0, 4) ? dayMonth : dayMonthYear)(iso, locale);
+
 /** "Nov", for the first night of a month in a small tile. */
 export function monthShort(iso: string, locale = "en"): string {
   return new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(
@@ -231,6 +235,18 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
     locale,
   );
 }
+
+/** The same stay in a list that goes back for years: "Sat 2 → Wed 6 Mar 2024". */
+export const stayNear = (
+  arrival: string,
+  departure: string,
+  today: string,
+  locale = "en",
+): string => {
+  const dates = stay(arrival, departure, locale);
+  const year = departure.slice(0, 4);
+  return year === today.slice(0, 4) ? dates : `${dates} ${year}`;
+};
 
 /** What stands between a label and its value: French sets a space before the colon as well. */
 export const colon = (locale = "en"): string => (locale.startsWith("fr") ? "\u00a0: " : ": ");
@@ -360,6 +376,11 @@ function named(type: "language" | "region", code: string, locale: string): strin
 /** A language in the reader's own words: "French", "français", "الفرنسية". */
 export const languageName = (code: string, locale: string): string =>
   named("language", code, locale);
+/** A language named in itself, first letter up: "Français". */
+export const languageItself = (code: string): string => {
+  const name = named("language", code, code);
+  return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+};
 /** A country by its two letters, likewise: "Portugal", "البرتغال". */
 export const countryName = (code: string, locale: string): string =>
   /^[a-z]{2}$/i.test(code) ? named("region", code.toUpperCase(), locale) : code;

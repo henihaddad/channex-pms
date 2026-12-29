@@ -24,6 +24,8 @@ import { firstResponseKpi, renderTemplate, type FirstResponseKpi } from "@pms/jo
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { firstOf } from "@/server/guest-name";
+import { guestHere, type GuestHere } from "@/server/guests";
 import {
   assertThreadInProperty,
   capabilitiesFor,
@@ -122,6 +124,8 @@ export const listInbox = withPermission<
 
 export interface ThreadView {
   detail: ThreadDetail;
+  /** Whoever writes, when they have booked: what the team wrote about them (spec 08 §8.12). */
+  guest: GuestHere | null;
   capabilities: ReturnType<typeof capabilitiesFor>;
   templates: MessageTemplate[];
   users: Array<{ id: string; name: string }>;
@@ -152,6 +156,8 @@ export const loadThread = withPermission<[{ threadId: string }], ThreadView | nu
         : null;
     return {
       detail,
+      guest:
+        detail.guestId && ctx.can("booking:read") ? await guestHere(ctx, detail.guestId) : null,
       timeZone: detail.timezone,
       desk: await replyDesk(ctx, detail),
       capabilities: capabilitiesFor(detail),
@@ -614,6 +620,8 @@ export const listReviews = withPermission<
     properties: Array<{ id: string; title: string }>;
     /** The message that asks for them; null for people who may not see the messages. */
     ask: ReviewAsk | null;
+    /** Whether whoever looks may open the reservations they are about. */
+    mayOpen: boolean;
   }
 >("review:read", { scope: "organization", audit: false }, async (ctx, f) => {
   const repo = await messaging(ctx);
@@ -622,6 +630,7 @@ export const listReviews = withPermission<
     rows: await repo.listReviews(f),
     properties: await repo.propertyIds(),
     ask: may("template:read") ? await reviewAsk(ctx) : null,
+    mayOpen: may("booking:read"),
   };
 });
 
@@ -702,6 +711,6 @@ export const interpolatePreview = withPermission<
   [{ body: string; guestName: string; propertyTitle: string }],
   { text: string; missing: string[] }
 >("template:read", { scope: "organization", audit: false }, async (_ctx, i) => {
-  const first = i.guestName.split(" ")[0] ?? "there";
+  const first = firstOf(i.guestName) || "there";
   return interpolate(i.body, { guest: { first_name: first }, property: { name: i.propertyTitle } });
 });

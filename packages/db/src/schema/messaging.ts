@@ -62,6 +62,8 @@ export const messageThread = pgTable(
     /** False when the guest only said thank you: the thread is open and nobody owes it an answer. */
     answerNeeded: boolean("answer_needed").notNull().default(true),
     providerUpdatedAt: ts("provider_updated_at"),
+    /** The guest was forgotten: what the channel repeats of it is not taken in again. */
+    erasedAt: ts("erased_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
   },
@@ -69,6 +71,7 @@ export const messageThread = pgTable(
     uniqueIndex("message_thread_provider_idx").on(t.propertyId, t.providerThreadId),
     index("message_thread_inbox_idx").on(t.orgId, t.state, t.lastInboundAt),
     index("message_thread_booking_idx").on(t.bookingId),
+    index("message_thread_guest_idx").on(t.guestId),
     index("message_thread_due_idx")
       .on(t.firstResponseDueAt)
       .where(sql`first_response_due_at is not null`),
@@ -332,6 +335,8 @@ export const review = pgTable(
     guestReview: jsonb("guest_review"),
     guestReviewState: text("guest_review_state"), // null|queued|sent|failed
     guestReviewedAt: ts("guest_reviewed_at"),
+    /** The guest was forgotten: the rating stays, and what the channel repeats is not taken in. */
+    erasedAt: ts("erased_at"),
     createdAt: ts("created_at").notNull().default(now()),
   },
   (t) => [

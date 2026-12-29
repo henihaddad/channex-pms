@@ -1,4 +1,4 @@
-import { soldHere, type BookingRevisionPayload } from "@pms/core";
+import { soldHere, turnedAway, type BookingRevisionPayload } from "@pms/core";
 import {
   DrizzleOperationsRepository,
   DrizzleReservationRepository,
@@ -19,6 +19,7 @@ import {
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
+import { guestsOf } from "./guests";
 import { moveRooms, roomChoices } from "./rooms";
 
 /** One apply path for staff, phone, walk-in and direct bookings (spec 08 §8.11); the engine uses the same function. */
@@ -31,10 +32,44 @@ export interface StaffBookingInput extends Omit<StaffBooking, "createdBy"> {
   /** The very room the guest was promised, where the type has several; otherwise given later. */
   unitId?: string | undefined;
   note?: string | undefined;
+  /** The guest on file whom somebody picked: the stay is theirs, whatever else is typed. */
+  guestId?: string | undefined;
+  /** The guest who is not wanted back, once somebody has read why and books anyway (GST-5). */
+  despite?: string | true | undefined;
 }
 export type StaffBookingResult =
   | { ok: true; bookingId: string; price: StaffPrice }
-  | { ok: false; error: string; reasons: string[]; price: StaffPrice | null };
+  | {
+      ok: false;
+      error: string;
+      reasons: string[];
+      price: StaffPrice | null;
+      unwanted?: Unwanted;
+    };
+
+/** Somebody the host does not want back: who, and what was written down about them. */
+export interface Unwanted {
+  person: string;
+  why: string;
+}
+
+/**
+ * Whether this is somebody whom the host does not want back: the one that was picked, or whoever has
+ * this address or number. A name alone is no reason to stop a booking; the reservation says it then.
+ */
+async function unwantedGuest(ctx: ActorCtx, input: StaffBookingInput): Promise<Unwanted | null> {
+  const guests = await guestsOf(ctx);
+  const picked = input.guestId ? (await guests.standing(input.guestId))?.unwanted : null;
+  if (picked && turnedAway(picked.by)) return { person: picked.person, why: picked.why };
+  const found = await guests.notWanted({
+    ...input.guest,
+    email: input.email ?? null,
+    phone: input.phone ?? null,
+  });
+  return found && turnedAway(found.by)
+    ? { person: found.guest.person, why: found.guest.why }
+    : null;
+}
 
 /**
  * A staff, phone, walk-in or API booking (spec 08 §8.11): checked against local availability
@@ -46,6 +81,15 @@ export async function createStaffBooking(
   input: StaffBookingInput,
 ): Promise<StaffBookingResult> {
   const c = await container();
+  const unwanted = await unwantedGuest(ctx, input);
+  if (unwanted && input.despite !== true && input.despite !== unwanted.person)
+    return {
+      ok: false,
+      error: "The host does not want this guest back",
+      reasons: [],
+      price: null,
+      unwanted,
+    };
   if (input.unitId) {
     // held until the booking is written, so nobody else can be given the room in between
     await new DrizzleRoomsRepository(ctx.tx).lockProperty(input.propertyId);
@@ -66,6 +110,7 @@ export async function createStaffBooking(
       reasons: [...r.price.blocked, ...r.price.broken],
       price: r.price,
     };
+  if (input.guestId) await giveGuest(ctx, r.bookingId, input.guestId);
   if (input.unitId) await giveRoom(ctx, input.propertyId, r.bookingId, input.unitId);
   if (input.note?.trim())
     await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
@@ -75,6 +120,13 @@ export async function createStaffBooking(
       authorId: ctx.userId,
     });
   return r;
+}
+
+/** The stay goes to the guest who was picked for it, unless they were erased meanwhile. */
+async function giveGuest(ctx: ActorCtx, bookingId: string, guestId: string): Promise<void> {
+  const guests = await guestsOf(ctx);
+  const known = await guests.standing(guestId);
+  if (known && !known.erasedAt) await guests.bookedFor(bookingId, known.person);
 }
 
 /** Put a booking's only room where the host asked. */

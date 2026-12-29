@@ -33,6 +33,33 @@ All notable changes to this project are documented here. The format follows
   - **Money to give back** on the Financials page lists what guests have to come from you: refunds that
     did not arrive, deposits you took in cash whose day has come, and what was paid too much.
     Migration 0067.
+- **Everybody who books has a page, and can be forgotten** (spec 08 §8.12, GST-1 to GST-7; personas: the
+  `property_manager`, the `reservations_agent`, `guest_relations`, and the `org_owner` who answers for the
+  data).
+  - Somebody who came through Booking.com and books again through Expedia, or directly, is recognised by
+    their address or number when the name does not say otherwise, and all their stays, wishes, reviews,
+    conversations and your notes stand together. Where only the name is the same, the list shows the two
+    side by side and asks; every answer can be undone. An address or a number that a channel lends for one
+    stay is marked, and never offered for the next booking.
+  - **Do not host again**, with the reason, for the whole team. A booking of theirs on any channel raises an
+    alert and a notice at once, your own booking page does not take them, a colleague who books for them is
+    stopped once and told why, and the page says how to keep them away on Airbnb and Booking.com, which sell
+    a night without asking you. The same name alone turns nobody away.
+  - A copy of everything on file about a guest who asks for it, in their language, on paper, as a PDF or as
+    a file.
+  - **Erase their data**, for an owner or an admin of the organization. One page says before what goes, what
+    stays and why, and who else has it. The money, the dates and the statements of owners stay as they are,
+    without a name, and a channel that repeats itself does not bring the name back.
+  - Guests are forgotten by themselves some time after their last stay: 13, 25, 37, 61 or 121 months, or
+    never, in Settings › Organization › Guest data, where each choice says how many guests it would forget
+    tonight. New accounts start with 25 months.
+  - Notes about a guest, not only about one stay: they stand on every reservation of theirs, above their
+    conversation and in ⌘K, which finds guests now and opens their page or books for them again.
+  - Five tools for the API and AI assistants: `find_guests`, `get_guest`, `get_guest_contact`,
+    `add_guest_note` and `set_do_not_host_again`. `get_reservation` says who the guest is here, and
+    `create_reservation` takes a `guestId`. The SDK has `client.guests`.
+  *After upgrading:* an account from before keeps everybody until somebody chooses in the settings. The night
+  job sorts the guests of before, 50,000 a night. Migration 0069.
 - **Damage deposits that come and go by themselves** (spec 08 §8.9b, DEP-1 to DEP-8; personas: the
   owner-operator, the guest, and whoever looks at the place after them).
   - A payment plan can ask for a deposit: how much, from how many days before arrival, and how many days
@@ -382,6 +409,13 @@ All notable changes to this project are documented here. The format follows
   spec 10 PAY-8, §10.4d).
 - Cards are charged, and damage deposits blocked, between nine and eight in the evening where the stay
   is, like the emails about them (persona: the guest; spec 10 §10.4d, 08 DEP-3).
+- The guest list is about people instead of bookings: who came back, who books direct now, who wants news,
+  whom you do not want back; by the latest booking, the most stays or the most nights, and with a search
+  that finds part of an address or a number for whoever may read them. Its export needs `export:execute`
+  like every other list, and holds how to reach the guests for whoever may read that (spec 08 GST-4;
+  personas: the `property_manager`, the `reservations_agent`, the `revenue_manager`).
+- Where no name is on file, pages say "Guest without a name", and the API and the SDK give an empty name
+  instead of a word that looks like one.
 - **A number in a report is the number everywhere** (spec 11 §11.1, spec 17; personas: the
   `portfolio_manager`, `finance`, the property owner). The pages, the files, the letters and the owner
   statements count the same way:
@@ -550,6 +584,15 @@ All notable changes to this project are documented here. The format follows
 - With Whop, a second refund of a part of the same payment is written down like the first (persona:
   `finance`; spec 10 PAY-9).
 - "Tourist tax" on the Financials page opens the report it comes from (persona: `finance`; spec 11 FIN-5).
+- A guest who is booked for again keeps the name and the address of each stay. One row held the latest of
+  everything before (spec 03 §3.5a).
+- Searching reservations for a whole name found nothing: "Ana Silva" is found now, in any order, and so are
+  whoever booked when somebody else stays, and a booking from years ago (persona: the `reservations_agent`;
+  spec 08 §8.1).
+- The reminder to fill in the arrival form comes in the language of the guest instead of that of whoever
+  pressed the button (persona: the guest; spec 10 §10.6).
+- A guest whose name is not on file is greeted without one in the reminder about the arrival form and in the
+  reply suggested for a review, instead of as "Guest" or as nobody (persona: the guest).
 - Whoever books directly after the last day to cancel for free reads what cancelling costs, on the page
   of the place and at the checkout, instead of a date that has passed (persona: a direct guest; spec 10
   §10.4).

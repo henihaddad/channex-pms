@@ -3,6 +3,7 @@ import { DEFAULT_SLA, detectLanguage } from "@pms/core";
 import { Dotted } from "@/components/dotted";
 import { SubmitButton, cn } from "@/components/ui";
 import { elapsed, languageName, stay } from "@/lib/format";
+import { firstOf } from "@/server/guest-name";
 import {
   answerNeededAction,
   retryMessageAction,
@@ -19,6 +20,7 @@ import type { ThreadWords } from "./words";
 export async function ThreadMessages({ open, words }: { open: ThreadView; words: ThreadWords }) {
   const t = await getTranslations("inbox");
   const tr = await getTranslations("replies");
+  const who = await getTranslations("guests");
   const locale = await getLocale();
   const { detail } = open;
   const ids = (
@@ -118,7 +120,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
             : m.authorType === "automation"
               ? `${t("automation")} · ${m.automationRuleName ?? ""}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`
               : m.authorType === "guest"
-                ? (detail.guestName.split(" ")[0] ?? detail.guestName)
+                ? firstOf(detail.guestName) || who("one.kind")
                 : (m.authorName ?? t("row.you"));
         return (
           <div

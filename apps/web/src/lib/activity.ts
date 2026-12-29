@@ -1,6 +1,6 @@
 /** What the activity log can be narrowed to: the first half of an action's name, by area. */
 export const AREAS = {
-  reservations: ["booking", "booking_engine", "access_credential", "note"],
+  reservations: ["booking", "booking_engine", "access_credential", "note", "guest"],
   prices: ["ari", "yield_rule", "rate_plan"],
   messages: ["message", "template", "automation", "review"],
   work: ["turnover", "checklist", "maintenance", "block", "unit"],
@@ -30,8 +30,15 @@ export const isArea = (v: string | undefined): v is Area => v !== undefined && v
 const LOOK = /:read(_own|_financial|_pii)?$/;
 /** Seeing these is something to know about, whoever only looked. */
 const TOLD = new Set(["access_credential:read", "booking:read_payment_instrument"]);
-/** Small things of one's own that need no more than the right to look. */
-const DONE_WITH_A_LOOK = ["alert", "budget", "report_schedule", "saved_view", "mail_template"];
+/** What is done with no more than the right to look: small things of one's own, a guest's copy. */
+const DONE_WITH_A_LOOK = [
+  "alert",
+  "budget",
+  "guest_copy",
+  "report_schedule",
+  "saved_view",
+  "mail_template",
+];
 export const looks = { pattern: LOOK.source, told: [...TOLD], done: DONE_WITH_A_LOOK };
 
 export function onlyLooked(action: string, kind: string): boolean {

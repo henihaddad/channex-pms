@@ -12,6 +12,8 @@ const CLOSED: ReadonlySet<string> = new Set([
   "impersonation:execute",
   "org:transfer_ownership",
   "org:delete",
+  // it cannot be taken back, and what is known of a guest is the host's to erase
+  "guest:erase",
   // what the people of a tenant are told is theirs, and no device of an operator hears it
   "notification:manage_own",
 ]);

@@ -16,6 +16,7 @@ const OF_THEIR_OWN = [
   "org:create",
   "member:accept_invitation",
   "booking_engine:hold",
+  "guest:forget",
   "tenant:payment_failed",
   "impersonation:requested",
   "impersonation:started",
@@ -51,6 +52,10 @@ describe("the activity log's words", () => {
         expect.arrayContaining([
           activityKeys("export:execute", "report_schedule")[0],
           activityKeys("report:read_financial", "budget")[0],
+          // two guests are one, a guest is not wanted back: the same right, and not the same news
+          activityKeys("booking:modify", "guest_same")[0],
+          activityKeys("booking:modify", "guest_welcome")[0],
+          activityKeys("booking:read_pii", "guest_copy")[0],
         ]),
       );
   });
@@ -58,6 +63,8 @@ describe("the activity log's words", () => {
   it("knows looking from doing, and never hides who saw a door code or a card", () => {
     expect(onlyLooked("message:read", "booking")).toBe(true);
     expect(onlyLooked("booking:read_pii", "guest")).toBe(true);
+    // a guest asked for their data and got it: that is something done
+    expect(onlyLooked("booking:read_pii", "guest_copy")).toBe(false);
     expect(onlyLooked("access_credential:read", "access_credential")).toBe(false);
     expect(onlyLooked("booking:read_payment_instrument", "booking")).toBe(false);
     expect(onlyLooked("report:read", "alert")).toBe(false);

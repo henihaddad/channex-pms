@@ -33,6 +33,8 @@ export const NOTICE_KINDS = {
   booking_unread: "bookings",
   /** Two stays are on their way to the same rooms, or one to rooms that are closed. */
   double_booked: "bookings",
+  /** Somebody the host does not want back has booked, or somebody with their name (spec 08 GST-5). */
+  barred_guest: "bookings",
   request_new: "requests",
   request_ending: "requests",
   message_new: "messages",

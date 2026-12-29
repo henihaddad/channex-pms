@@ -374,7 +374,12 @@ export const note = pgTable(
     authorId: uuid("author_id"),
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [index("note_subject_idx").on(t.subjectType, t.subjectId)],
+  (t) => [
+    index("note_subject_idx").on(t.subjectType, t.subjectId),
+    index("note_pinned_idx")
+      .on(t.orgId)
+      .where(sql`pinned`),
+  ],
 );
 
 /** Folio per booking, splittable (spec 08 §8.9). */

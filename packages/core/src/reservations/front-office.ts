@@ -69,6 +69,10 @@ export function bookingBalance(i: BalanceInput): BalanceState {
 export type StayStatus =
   "cancelled" | "needs_room" | "changed" | "no_show" | "checked_out" | "checked_in" | "confirmed";
 
+/** Nobody turned up, in any of the rooms: `stayStates` is what was noted per room. */
+export const nobodyCame = (stayStates: readonly string[]): boolean =>
+  stayStates.length > 0 && stayStates.every((x) => x === "no_show");
+
 /**
  * One word for the list. A booking that needs a room says so before anything else, and a
  * change nobody acknowledged stays visible until someone does (RES-3). A no-show stays one when
@@ -83,11 +87,11 @@ export function stayStatus(i: {
   stayStates: readonly string[];
 }): StayStatus {
   const s = i.stayStates;
-  const nobodyCame = s.length > 0 && s.every((x) => x === "no_show");
-  if (i.status === "cancelled") return nobodyCame ? "no_show" : "cancelled";
+  const absent = nobodyCame(s);
+  if (i.status === "cancelled") return absent ? "no_show" : "cancelled";
   if (i.mappingState !== "mapped" || i.unassignedRooms > 0) return "needs_room";
   if (i.unacknowledged) return "changed";
-  if (nobodyCame) return "no_show";
+  if (absent) return "no_show";
   if (s.length > 0 && s.every((x) => x === "checked_out")) return "checked_out";
   if (s.some((x) => x === "checked_in")) return "checked_in";
   return "confirmed";
@@ -145,7 +149,7 @@ export function stayStands(
 ): StayStands {
   const all = (...states: string[]): boolean =>
     s.stayStates.length > 0 && s.stayStates.every((x) => states.includes(x));
-  if (all("no_show")) return "no_show";
+  if (nobodyCame(s.stayStates)) return "no_show";
   if (s.status === "cancelled") return "cancelled";
   if (all("no_show", "checked_out") || today > s.departureDate) return "over";
   const came = s.stayStates.some((x) => x === "checked_in" || x === "checked_out");

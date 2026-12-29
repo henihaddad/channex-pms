@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { OwnersPreview } from "@/components/previews";
 import { amounts } from "@/components/finance";
-import { money } from "@/lib/format";
+import { languageItself, money } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { LOCALES } from "@/i18n/request";
 import {
@@ -39,12 +39,6 @@ const lastMonth = (today: string) => {
   const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - 1);
   return d.toISOString().slice(0, 7);
-};
-
-/** A language named in itself, first letter up ("français" → "Français"). */
-const nativeName = (code: string): string => {
-  const n = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
-  return n.charAt(0).toLocaleUpperCase(code) + n.slice(1);
 };
 
 const STATE_TONE: Record<string, "warning" | "info" | "success" | "default"> = {
@@ -290,7 +284,7 @@ export default async function OwnersPage() {
           >
             {LOCALES.map((code) => (
               <option key={code} value={code}>
-                {nativeName(code)}
+                {languageItself(code)}
               </option>
             ))}
           </Select>

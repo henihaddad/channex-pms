@@ -44,6 +44,7 @@ export {
 } from "./moves.js";
 export { onlyLooking } from "./only-looking.js";
 export { watchDoubleBookings } from "./double-bookings.js";
+export { takesGuest, watchBarredGuests, type BarredGuestDeps } from "./barred-guests.js";
 export {
   changeCalendarLink,
   closeCalendarLink,

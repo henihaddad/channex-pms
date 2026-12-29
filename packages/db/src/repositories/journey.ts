@@ -133,6 +133,9 @@ const texts = (list: readonly string[]): SQL =>
 const utc = (column: SQL): SQL => sql`(nullif(${column}, '')::timestamp at time zone 'UTC')`;
 const STOPPED = sql`coalesce((p.settings ->> 'automation_kill_switch')::boolean, false)`;
 
+/** The guest of booking `b` has not been forgotten: nothing is written to somebody nobody knows any more. */
+const KNOWN = sql`not exists (select 1 from guest f where f.id = b.guest_id and f.erased_at is not null)`;
+
 /** The reason of a message a person did not want to go out. */
 export const BY_HAND = "by_hand";
 
@@ -352,7 +355,7 @@ export class DrizzleJourneyRepository {
               where tt.unit_id = u.id and tt.state <> 'cancelled' and tt.date between b.arrival_date - 30 and b.arrival_date
               order by tt.date desc, tt.done_at desc nulls first limit 1) last on true
             where br.booking_id = b.id) clean on ${ready}
-          where ${which}`,
+          where ${which} and ${KNOWN}`,
     );
     return rows.map(({ otaName, way, codeId, codeFrom, codeAt, metSince, ...r }) => ({
       ...r,
@@ -372,7 +375,7 @@ export class DrizzleJourneyRepository {
       sql`(select b.id as "bookingId", g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", p.title as "propertyTitle", b.ota_name as "otaName",
              b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate", ${when} as "when"
            from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
-           where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and p.archived_at is null and ${which}
+           where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and p.archived_at is null and ${KNOWN} and ${which}
            order by ${order}, b.id limit ${limit})`;
     const rows = await rawRows<
       Omit<JourneyGuest, "name" | "provider"> & SealedName & { otaName: string | null }

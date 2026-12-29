@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   bookingBalance,
   firstResponseDue,
@@ -41,7 +41,9 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { nobodyCameSql } from "./absent.js";
 import { doorCodes, WAY_IN, wayInNote } from "./access.js";
+import { rowsOfPersonSql } from "./guest-writing.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { askNews } from "./outbox.js";
 import { STAY_STATES } from "./reservations.js";
@@ -63,6 +65,7 @@ export interface ThreadRow {
   providerThreadId: string;
   kind: "booking" | "inquiry";
   state: "open" | "closed" | "no_reply_needed";
+  /** Empty when nobody told us, or when the guest was forgotten. */
   guestName: string;
   guestLanguage: string | null;
   preview: string;
@@ -77,6 +80,10 @@ export interface ThreadRow {
   tags: string[];
   automationHandover: boolean;
   bookingId: string | null;
+  /** The guest's row, one of those of a person (spec 08 §8.12); null for an inquiry. */
+  guestId: string | null;
+  /** What was written up to then is erased, because the guest was forgotten (GST-6). */
+  erasedAt: string | null;
   arrivalDate: string | null;
   departureDate: string | null;
   bookingStatus: string | null;
@@ -255,6 +262,8 @@ export interface ReviewRow {
   bookingId: string | null;
   /** Airbnb: our review of the guest, once written (queued|sent|failed). */
   guestReview: (GuestReview & { deliveryState: string; reviewedAt: string | null }) | null;
+  /** The words are gone with the guest's data; the rating stays (GST-6). */
+  erased: boolean;
 }
 
 /**
@@ -267,6 +276,10 @@ const NOTICE_O = sql`(o.author_type = 'automation' and coalesce((o.assist->>'aut
 /** A message somebody took in hand and never reported back on: their worker died with it. */
 const LEFT_IN_HAND = sql`interval '5 minutes'`;
 const later = (a: string | undefined, b: string): string => (a !== undefined && a > b ? a : b);
+/** An instant as a number, to compare with one that came in another form. */
+const epochMs = (at: SQL): SQL => sql`(extract(epoch from ${at}) * 1000)::float8`;
+/** A moment as the channel manager writes it: in UTC, and mostly without saying so. */
+const utcMs = (at: string): number => Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(at) ? at : `${at}Z`);
 const preview = (body: string): string => (body.length > 90 ? `${body.slice(0, 90)}…` : body);
 
 /** Threads, messages, templates, automation and reviews (spec 09). Bodies and guest names are sealed. */
@@ -303,23 +316,29 @@ export class DrizzleMessagingRepository {
     // the guest may have been moved to another listing since they booked (spec 08 §8.4b): the
     // channel still writes to the old one, and it is still the same conversation
     const [booking] = t.bookingId
-      ? await rawRows<{ id: string; guest_id: string | null; property_id: string }>(
+      ? await rawRows<{
+          id: string;
+          guest_id: string | null;
+          property_id: string;
+          forgotten: number | null;
+        }>(
           this.tx,
-          sql`select id, guest_id, property_id from booking where org_id = ${this.orgId} and channex_booking_id = ${t.bookingId}`,
+          sql`select b.id, b.guest_id, b.property_id, (select ${epochMs(sql`g.erased_at`)} from guest g where g.id = b.guest_id) as forgotten
+              from booking b where b.org_id = ${this.orgId} and b.channex_booking_id = ${t.bookingId}`,
         )
       : [];
     const at = booking?.property_id ?? propertyId;
-    let [existing] = await rawRows<{ id: string; state: string }>(
-      this.tx,
-      sql`select id, state from message_thread where property_id in (${propertyId}, ${at}) and provider_thread_id = ${t.id} limit 1`,
-    );
+    const knownAs = async (id: string) =>
+      rawRows<{ id: string; forgotten: number | null }>(
+        this.tx,
+        sql`select id, ${epochMs(sql`erased_at`)} as forgotten from message_thread
+            where property_id in (${propertyId}, ${at}) and provider_thread_id = ${id} limit 1`,
+      );
+    let [existing] = await knownAs(t.id);
     if (!existing && booking) {
       // we wrote first through `booking:<id>`: from now on it is the provider's thread, and an
       // answer goes back the way the guest wrote
-      const [placeholder] = await rawRows<{ id: string; state: string }>(
-        this.tx,
-        sql`select id, state from message_thread where property_id in (${propertyId}, ${at}) and provider_thread_id = ${"booking:" + t.bookingId} limit 1`,
-      );
+      const [placeholder] = await knownAs(`booking:${t.bookingId!}`);
       if (placeholder) {
         await this.tx.execute(
           sql`update message_thread set provider_thread_id = ${t.id}, provider = ${provider} where id = ${placeholder.id}`,
@@ -327,6 +346,15 @@ export class DrizzleMessagingRepository {
         existing = placeholder;
       }
     }
+    // what was said before the guest was forgotten is not taken in again, and neither is their
+    // name, until they write once more (GST-6)
+    const forgotten = Math.max(existing?.forgotten ?? 0, booking?.forgotten ?? 0);
+    const said = forgotten
+      ? t.messages.filter((m) => !(utcMs(m.sentAt || nowIso) <= forgotten))
+      : t.messages;
+    const silent = forgotten > 0 && !said.some((m) => m.direction === "inbound");
+    const guestNameEnc = t.guestName && !silent ? await this.crypto.seal(t.guestName) : null;
+    const guestLanguage = silent ? null : (t.guestLanguage ?? null);
     let threadId = existing?.id;
     let created = false;
     if (!threadId) {
@@ -341,10 +369,11 @@ export class DrizzleMessagingRepository {
         bookingId: booking?.id ?? null,
         guestId: booking?.guest_id ?? null,
         kind: t.kind ?? (t.bookingId ? "booking" : "inquiry"),
-        state: t.state === "closed" ? "closed" : "open",
-        guestNameEnc: t.guestName ? await this.crypto.seal(t.guestName) : null,
-        guestLanguage: t.guestLanguage ?? null,
+        state: t.state === "closed" || silent ? "closed" : "open",
+        guestNameEnc,
+        guestLanguage,
         providerUpdatedAt: t.updatedAt ?? nowIso,
+        erasedAt: forgotten ? new Date(forgotten).toISOString() : null,
       });
     }
     // an automatic "we got your message" comes back from the provider too, and answers nobody
@@ -360,7 +389,7 @@ export class DrizzleMessagingRepository {
     let lastInbound: string | undefined;
     let lastOutbound: string | undefined;
     let lastAny: string | undefined;
-    for (const m of t.messages) {
+    for (const m of said) {
       // every outbound message the provider shows us, stored already or not: a thread whose
       // reply we recorded before we tracked this still heals itself on the next poll
       if (known.has(m.id)) {
@@ -411,7 +440,7 @@ export class DrizzleMessagingRepository {
         lastInbound = later(lastInbound, m.sentAt);
       }
     }
-    const lastBody = t.messages.at(-1)?.body;
+    const lastBody = said.at(-1)?.body;
     if (newInbound > 0 && lastInbound) {
       const due = firstResponseDue(lastInbound, sla);
       await this.tx.execute(sql`
@@ -438,9 +467,8 @@ export class DrizzleMessagingRepository {
     await this.tx.execute(sql`
       update message_thread set provider_updated_at = greatest(coalesce(provider_updated_at, ${t.updatedAt ?? nowIso}), ${t.updatedAt ?? nowIso}),
         last_message_at = greatest(last_message_at, ${lastAny ?? null}::timestamptz),
-        guest_name_enc = coalesce(guest_name_enc, ${t.guestName ? await this.crypto.seal(t.guestName) : null}),
-        guest_language = coalesce(guest_language, ${t.guestLanguage ?? null}),
-        booking_id = coalesce(booking_id, ${booking?.id ?? null}), guest_id = coalesce(guest_id, ${booking?.guest_id ?? null}),
+        guest_name_enc = coalesce(guest_name_enc, ${guestNameEnc}), guest_language = coalesce(guest_language, ${guestLanguage}),
+        booking_id = coalesce(booking_id, ${booking?.id ?? null}), guest_id = coalesce(${booking?.guest_id ?? null}::uuid, guest_id),
         state = case when ${t.state === "closed"} and state = 'open' and ${newInbound} = 0 then 'closed' else state end
       where id = ${threadId}`);
     if (lastBody !== undefined && newInbound === 0 && created)
@@ -495,6 +523,8 @@ export class DrizzleMessagingRepository {
       tags: string[];
       automation_handover: boolean;
       booking_id: string | null;
+      guest_id: string | null;
+      erased_at: string | null;
       arrival_date: string | null;
       departure_date: string | null;
       booking_status: string | null;
@@ -510,7 +540,7 @@ export class DrizzleMessagingRepository {
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.provider_thread_id, t.kind, t.state,
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
-            t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, ${STAY_STATES} as stay_states,
+            t.booking_id, t.guest_id, t.erased_at::text, b.arrival_date::text, b.departure_date::text, b.status as booking_status, ${STAY_STATES} as stay_states,
             t.triage, t.answer_needed, last.body_enc as preview_enc, last.author_type as preview_by,
             (select min(m.scheduled_for)::text from message m where m.thread_id = t.id and m.delivery_state = 'scheduled') as scheduled_reply_at,
             (select jsonb_agg(jsonb_build_object('userId', d.user_id, 'name', du.name, 'at', d.updated_at) order by d.updated_at desc)
@@ -536,7 +566,7 @@ export class DrizzleMessagingRepository {
         providerThreadId: r.provider_thread_id,
         kind: r.kind,
         state: r.state,
-        guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
+        guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "",
         guestLanguage: r.guest_language,
         preview: r.preview_enc ? preview(await this.crypto.open(r.preview_enc)) : "",
         unreadCount: r.unread_count,
@@ -550,6 +580,8 @@ export class DrizzleMessagingRepository {
         tags: r.tags,
         automationHandover: r.automation_handover,
         bookingId: r.booking_id,
+        guestId: r.guest_id,
+        erasedAt: r.erased_at,
         arrivalDate: r.arrival_date,
         departureDate: r.departure_date,
         bookingStatus: r.booking_status,
@@ -573,7 +605,8 @@ export class DrizzleMessagingRepository {
     provider?: string | null;
     search?: string | null;
   }): Promise<ThreadRow[]> {
-    const conds = [sql`true`];
+    // a conversation with a guest who was forgotten is empty until they write again
+    const conds = [sql`(t.erased_at is null or t.last_message_at > t.erased_at)`];
     if (f.propertyId) conds.push(sql`t.property_id = ${f.propertyId}`);
     if (f.provider) conds.push(sql`t.provider = ${f.provider}`);
     if (f.view !== "closed" && f.view !== "all" && f.view !== "snoozed")
@@ -668,7 +701,8 @@ export class DrizzleMessagingRepository {
             m.provider_message_id, m.sent_at::text, m.automation_rule_name, m.automation_rule_version, m.template_id,
             m.scheduled_for::text, m.hold_if_reply, m.assist, m.original_enc,
             m.translation_enc, m.translation_lang
-          from message m left join "user" u on u.id = m.author_id where m.thread_id = ${threadId}
+          from message m left join "user" u on u.id = m.author_id
+          where m.thread_id = ${threadId} and m.sent_at > coalesce(${row.erasedAt}::timestamptz, '-infinity')
           order by coalesce(m.delivery_state, '') in ('scheduled', 'held') asc, m.sent_at asc, m.created_at asc`,
     );
     const atts = await rawRows<{
@@ -734,7 +768,7 @@ export class DrizzleMessagingRepository {
         sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.currency,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
-              (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays,
+              (select count(*)::int from booking b2 where b2.guest_id in (${rowsOfPersonSql(sql`b.guest_id`)}) and b2.id <> b.id and b2.status <> 'cancelled' and not ${nobodyCameSql("b2")}) as previous_stays,
               ${ARRIVAL_HOUR} as arrival_hour, ${SEALED_WISHES} as wishes
             from booking b where b.id = ${row.bookingId}`,
       );
@@ -847,8 +881,8 @@ export class DrizzleMessagingRepository {
       sql`select x.body_enc from (
             select m.body_enc, m.sent_at, m.created_at from message m
             where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'inbound' and m.author_type = 'guest'
-              and m.sent_at > coalesce((select max(o.sent_at) from message o where o.thread_id = ${threadId} and o.kind = 'guest_message' and o.direction = 'outbound'
-                and o.delivery_state not in ('scheduled', 'held') and not ${NOTICE_O}), '-infinity'::timestamptz)
+              and m.sent_at > coalesce(greatest((select max(o.sent_at) from message o where o.thread_id = ${threadId} and o.kind = 'guest_message' and o.direction = 'outbound'
+                and o.delivery_state not in ('scheduled', 'held') and not ${NOTICE_O}), (select t.erased_at from message_thread t where t.id = ${threadId})), '-infinity'::timestamptz)
             order by m.sent_at desc, m.created_at desc limit 20) x
           order by x.sent_at asc, x.created_at asc`,
     );
@@ -1617,22 +1651,25 @@ export class DrizzleMessagingRepository {
   ): Promise<boolean> {
     // the stay: by the provider's booking id, else by the OTA's own reservation code; a guest who
     // was moved reviews the listing they booked, not the one they slept in
+    const forgotten = sql`(select g.erased_at::text from guest g where g.id = b.guest_id) as forgotten`;
     const [booking] = r.bookingId
-      ? await rawRows<{ id: string }>(
+      ? await rawRows<{ id: string; forgotten: string | null }>(
           this.tx,
-          sql`select id from booking where org_id = ${this.orgId} and channex_booking_id = ${r.bookingId}`,
+          sql`select b.id, ${forgotten} from booking b where b.org_id = ${this.orgId} and b.channex_booking_id = ${r.bookingId}`,
         )
       : r.otaReservationCode
-        ? await rawRows<{ id: string }>(
+        ? await rawRows<{ id: string; forgotten: string | null }>(
             this.tx,
-            sql`select b.id from booking b where b.ota_reservation_code = ${r.otaReservationCode} and (b.property_id = ${propertyId}
+            sql`select b.id, ${forgotten} from booking b where b.ota_reservation_code = ${r.otaReservationCode} and (b.property_id = ${propertyId}
                 or exists (select 1 from stay_move m join room_type rt on rt.id = m.from_room_type_id where m.booking_id = b.id and rt.property_id = ${propertyId})) limit 1`,
           )
         : [];
     const receivedAt = r.receivedAt ?? r.insertedAt;
+    // of a guest who was forgotten only the score is kept (GST-6)
+    const erasedAt = booking?.forgotten ?? null;
     const expired =
       r.replyExpiresAt !== undefined && Date.parse(r.replyExpiresAt) < Date.parse(nowIso);
-    const canRespond = (r.canRespond ?? true) && !expired;
+    const canRespond = (r.canRespond ?? true) && !expired && !erasedAt;
     const responseState = r.response
       ? "responded"
       : expired
@@ -1659,8 +1696,9 @@ export class DrizzleMessagingRepository {
         otaReservationCode: r.otaReservationCode ?? null,
         ota: providerCode(r.ota),
         rating: Math.max(0, Math.min(10, Math.round(r.rating))),
-        body: r.text,
-        guestNameEnc: r.guestName ? await this.crypto.seal(r.guestName) : null,
+        body: erasedAt ? "" : r.text,
+        guestNameEnc: r.guestName && !erasedAt ? await this.crypto.seal(r.guestName) : null,
+        erasedAt,
         insertedAt: r.insertedAt,
         receivedAt,
         canRespond,
@@ -1675,9 +1713,9 @@ export class DrizzleMessagingRepository {
         // review being revealed with its text and score, a reply posted elsewhere, the stay
         // turning up later, our reply refused
         set: {
-          body: r.text,
+          body: sql`case when ${s.review.erasedAt} is null then ${r.text} else '' end`,
           rating: Math.max(0, Math.min(10, Math.round(r.rating))),
-          canRespond,
+          canRespond: sql`${canRespond} and ${s.review.erasedAt} is null`,
           replyExpiresAt: r.replyExpiresAt ?? null,
           hidden: r.hidden ?? false,
           bookingId: sql`coalesce(${s.review.bookingId}, ${booking?.id ?? null}::uuid)`,
@@ -1732,11 +1770,12 @@ export class DrizzleMessagingRepository {
       guest_review: GuestReview | null;
       guest_review_state: string | null;
       guest_reviewed_at: string | null;
+      erased: boolean;
     }>(
       this.tx,
       sql`select r.id, r.property_id, p.title as property_title, r.ota, r.rating, r.body, r.guest_name_enc, r.inserted_at::text, r.received_at::text, r.can_respond, r.hidden,
             r.response_state, r.response_due_at::text, r.booking_id, rr.body as resp_body, rr.delivery_state as resp_state, rr.sent_at::text as resp_sent_at,
-            r.guest_review, r.guest_review_state, r.guest_reviewed_at::text
+            r.guest_review, r.guest_review_state, r.guest_reviewed_at::text, r.erased_at is not null as erased
           from review r join property p on p.id = r.property_id
           left join lateral (select body, delivery_state, sent_at from review_response x where x.review_id = r.id order by created_at desc limit 1) rr on true
           where ${sql.join(conds, sql` and `)} order by coalesce(r.received_at, r.inserted_at) desc limit 500`,
@@ -1750,7 +1789,7 @@ export class DrizzleMessagingRepository {
         provider: r.ota,
         rating: r.rating,
         body: r.body,
-        guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
+        guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "",
         insertedAt: r.inserted_at,
         receivedAt: r.received_at ?? r.inserted_at,
         canRespond: r.can_respond,
@@ -1768,6 +1807,7 @@ export class DrizzleMessagingRepository {
               reviewedAt: r.guest_reviewed_at,
             }
           : null,
+        erased: r.erased,
       });
     return out;
   }
@@ -1961,22 +2001,26 @@ export class DrizzleMessagingRepository {
    */
   async upsertRequest(propertyId: string, e: LiveFeedEvent, nowIso: string): Promise<boolean> {
     const [booking] = e.bookingId
-      ? await rawRows<{ id: string; property_id: string }>(
+      ? await rawRows<{ id: string; property_id: string; forgotten: number | null }>(
           this.tx,
-          sql`select id, property_id from booking where org_id = ${this.orgId} and channex_booking_id = ${e.bookingId}`,
+          sql`select b.id, b.property_id, (select ${epochMs(sql`g.erased_at`)} from guest g where g.id = b.guest_id) as forgotten
+              from booking b where b.org_id = ${this.orgId} and b.channex_booking_id = ${e.bookingId}`,
         )
       : [];
     const [thread] = e.threadId
-      ? await rawRows<{ id: string; booking_id: string | null }>(
+      ? await rawRows<{ id: string; booking_id: string | null; forgotten: number | null }>(
           this.tx,
-          sql`select id, booking_id from message_thread where property_id in (${propertyId}, ${booking?.property_id ?? propertyId}) and provider_thread_id = ${e.threadId} limit 1`,
+          sql`select id, booking_id, ${epochMs(sql`erased_at`)} as forgotten from message_thread where property_id in (${propertyId}, ${booking?.property_id ?? propertyId}) and provider_thread_id = ${e.threadId} limit 1`,
         )
       : [];
     const respondBy = requestDeadline(e);
     const remoteState = e.resolved ? requestOutcome(e.resolution ?? e.status) : "open";
     const undecided = sql`${s.bookingRequest.state} in ('open', 'expired')`;
     const { guestName, ...details } = e.details;
-    const guestNameEnc = guestName ? await this.crypto.seal(guestName) : null;
+    // a request from before its guest was forgotten comes without their name (GST-6)
+    const forgotten = Math.max(thread?.forgotten ?? 0, booking?.forgotten ?? 0);
+    const named = guestName && !(utcMs(e.insertedAt) <= forgotten);
+    const guestNameEnc = named ? await this.crypto.seal(guestName) : null;
     const rows = await this.tx
       .insert(s.bookingRequest)
       .values({

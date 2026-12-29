@@ -60,6 +60,18 @@ const FACTS: Record<string, AlertParams> = {
   calendar_ended: { place: "Casa do Largo", last: "2027-03-31" },
   calendar_unreadable: { place: "Casa do Largo", site: "Vrbo" },
   rate_import_pending: { provider: "PriceLabs", count: 4, nights: 90, refused: 1, held: 2 },
+  barred_guest_booked: {
+    place: "Casa do Largo",
+    arrival: "2027-03-12",
+    departure: "2027-03-15",
+    by: "guest",
+  },
+  barred_guest_refused: {
+    place: "Casa do Largo",
+    arrival: "2027-03-12",
+    departure: "2027-03-15",
+    on: "2027-03-01",
+  },
 };
 const words = (type: string, locale: keyof typeof LANGUAGES, params?: AlertParams | null) =>
   alertText(
@@ -223,6 +235,20 @@ describe("an alert in the reader's words", () => {
     expect(
       words("sync_degraded", "en", { place: "Loft", failed: 0, conflicted: 0, pending: 1 }).title,
     ).toBe("Loft: 1 change waits to be sent to the channels");
+  });
+  it("is sure of a guest nobody wants back, unless only the name is the same", () => {
+    const booked = FACTS["barred_guest_booked"]!;
+    expect(words("barred_guest_booked", "en", booked).title).toBe(
+      "Casa do Largo: a guest you do not want back has booked, Fri 12 → Mon 15 Mar",
+    );
+    expect(words("barred_guest_booked", "en", { ...booked, by: "name" })).toEqual({
+      title:
+        "Casa do Largo: somebody with the name of a guest you do not want back has booked, Fri 12 → Mon 15 Mar",
+      detail: "It may be somebody else. Compare the two on the reservation.",
+    });
+    expect(words("barred_guest_refused", "fr", FACTS["barred_guest_refused"]).detail).toMatch(
+      /, le 1er mars\. /,
+    );
   });
   it("keeps the stored words of an older alert, or one it has no sentence for", () => {
     const stored = { title: "stored title", detail: "stored detail" };

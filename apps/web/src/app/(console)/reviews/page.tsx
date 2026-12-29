@@ -1,5 +1,6 @@
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
+import { Stars } from "@/components/stars";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   Button,
@@ -15,6 +16,7 @@ import {
   cn,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
+import { firstOf, guestNames } from "@/server/guest-name";
 import { whenWords } from "@/components/automatic/words";
 import { providerLabel } from "@/server/inbox";
 import { dayHere } from "@/server/portfolio-day";
@@ -26,16 +28,9 @@ export async function generateMetadata() {
   return { title: t("reviews") };
 }
 
-/** Five stars from a rating out of ten (channels send 0–10; Airbnb's 1–5 arrive doubled). */
-function Stars({ rating }: { rating: number }) {
-  const n = Math.round(rating / 2);
-  return (
-    <span className="text-warning" aria-hidden="true">
-      {"★".repeat(n)}
-      <span className="text-border">{"★".repeat(5 - n)}</span>
-    </span>
-  );
-}
+/** Airbnb waits for our review of the guest; whoever was forgotten needs none any more. */
+const awaitsOurs = (r: { provider: string; guestReview: unknown; erased: boolean }): boolean =>
+  r.provider.toLowerCase().includes("airbnb") && !r.guestReview && !r.erased;
 
 /**
  * Reviews (spec 09 §9.7, design canvas board): the rating and reply rate on top, reviews that
@@ -51,7 +46,9 @@ export default async function ReviewsPage({
   const t = await getTranslations("inbox");
   const tr = await getTranslations("inbox.rev");
   const ta = await getTranslations("automatic");
-  const [{ rows: all, properties, ask }, { today, zone }, locale] = await Promise.all([
+  const tg = await getTranslations("guests.reviews");
+  const { named } = await guestNames();
+  const [{ rows: all, properties, ask, mayOpen }, { today, zone }, locale] = await Promise.all([
     guard(() => listReviews({})),
     dayHere(),
     getLocale(),
@@ -63,16 +60,14 @@ export default async function ReviewsPage({
   const answerable = all.filter((r) => r.responseState !== "not_supported");
   const replied = answerable.filter((r) => r.response !== null).length;
   const pending = all.filter((r) => r.responseState === "pending");
-  const toReviewGuests = all.filter(
-    (r) => r.provider.toLowerCase().includes("airbnb") && !r.guestReview,
-  );
+  const toReviewGuests = all.filter(awaitsOurs);
 
   const rows = all.filter(
     (r) =>
       (!sp.property || r.propertyId === sp.property) &&
       (!sp.state || r.responseState === sp.state) &&
       (!sp.low || r.rating <= 6) &&
-      (!sp.guest || (r.provider.toLowerCase().includes("airbnb") && !r.guestReview)),
+      (!sp.guest || awaitsOurs(r)),
   );
   const chip = (active: boolean) =>
     cn(
@@ -177,7 +172,8 @@ export default async function ReviewsPage({
           ) : null}
           {rows.map((r) => {
             const channel = channelLabel(providerLabel(r.provider));
-            const first = r.guestName.split(" ")[0] ?? r.guestName;
+            const first = firstOf(r.guestName);
+            const who = <bdi>{named(r.guestName)}</bdi>;
             return (
               <Card
                 key={r.id}
@@ -187,7 +183,17 @@ export default async function ReviewsPage({
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <p className="text-sm">
-                    <bdi className="font-semibold">{r.guestName}</bdi> · <Stars rating={r.rating} />
+                    {r.bookingId && mayOpen ? (
+                      <Link
+                        href={`/reservations/${r.bookingId}`}
+                        className="font-semibold hover:underline"
+                      >
+                        {who}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold">{who}</span>
+                    )}{" "}
+                    · <Stars rating={r.rating} />
                     <span className="sr-only" data-testid="rating">
                       {r.rating}/10
                     </span>
@@ -216,9 +222,13 @@ export default async function ReviewsPage({
                     ) : null}
                   </span>
                 </div>
-                <p dir="auto" className="text-sm leading-relaxed whitespace-pre-wrap">
-                  {r.body}
-                </p>
+                {r.body ? (
+                  <p dir="auto" className="text-sm leading-relaxed whitespace-pre-wrap">
+                    {r.body}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted">{tg(r.erased ? "erased" : "noWords")}</p>
+                )}
                 {r.response ? (
                   <p className="rounded-xl bg-selected p-3 text-sm" data-testid="review-response">
                     <strong className="block text-xs text-accent-soft-foreground">
@@ -246,6 +256,7 @@ export default async function ReviewsPage({
                       rows={3}
                       defaultValue={tr(r.rating >= 8 ? "draftGood" : "draftBad", {
                         name: first,
+                        named: first ? "yes" : "no",
                         property: r.propertyTitle,
                       })}
                     />
@@ -255,82 +266,80 @@ export default async function ReviewsPage({
                       </SubmitButton>
                     </div>
                   </form>
-                ) : r.responseState !== "expired" ? (
+                ) : r.responseState !== "expired" && !r.erased ? (
                   <p className="text-xs text-muted">{t("noResponseSupport", { channel })}</p>
                 ) : null}
-                {r.provider.toLowerCase().includes("airbnb") ? (
-                  r.guestReview ? (
-                    <p
-                      className="rounded-xl bg-surface-secondary p-3 text-xs"
-                      data-testid="guest-review"
-                      data-state={r.guestReview.deliveryState}
+                {r.guestReview ? (
+                  <p
+                    className="rounded-xl bg-surface-secondary p-3 text-xs"
+                    data-testid="guest-review"
+                    data-state={r.guestReview.deliveryState}
+                  >
+                    <strong>
+                      {t("yourGuestReview")} ({deliveryWord(r.guestReview.deliveryState)}):
+                    </strong>{" "}
+                    {r.guestReview.publicReview} ·{" "}
+                    {r.guestReview.scores
+                      .map((x) => `${t(`guestReviewCategories.${x.category}`)} ${x.rating}/5`)
+                      .join(" · ")}
+                    {r.guestReview.isRecommended ? ` · ${t("recommended")}` : ""}
+                  </p>
+                ) : awaitsOurs(r) ? (
+                  <details className="rounded-xl border border-border" open={r.hidden}>
+                    <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-muted select-none">
+                      {tr("reviewGuest")}
+                    </summary>
+                    <form
+                      action={reviewGuestAction}
+                      className="flex flex-wrap items-end gap-2 border-t border-border p-3 text-xs"
+                      data-testid="guest-review-form"
                     >
-                      <strong>
-                        {t("yourGuestReview")} ({deliveryWord(r.guestReview.deliveryState)}):
-                      </strong>{" "}
-                      {r.guestReview.publicReview} ·{" "}
-                      {r.guestReview.scores
-                        .map((x) => `${t(`guestReviewCategories.${x.category}`)} ${x.rating}/5`)
-                        .join(" · ")}
-                      {r.guestReview.isRecommended ? ` · ${t("recommended")}` : ""}
-                    </p>
-                  ) : (
-                    <details className="rounded-xl border border-border" open={r.hidden}>
-                      <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-muted select-none">
-                        {tr("reviewGuest")}
-                      </summary>
-                      <form
-                        action={reviewGuestAction}
-                        className="flex flex-wrap items-end gap-2 border-t border-border p-3 text-xs"
-                        data-testid="guest-review-form"
-                      >
-                        <input type="hidden" name="reviewId" value={r.id} />
-                        <input type="hidden" name="propertyId" value={r.propertyId} />
-                        <span className="w-full text-muted">{t("reviewTheGuest")}</span>
-                        {(["cleanliness", "respect_house_rules", "communication"] as const).map(
-                          (c) => (
-                            <label key={c} className="flex items-center gap-1">
-                              {t(`guestReviewCategories.${c}`)}
-                              <Select
-                                name={c}
-                                size="sm"
-                                defaultValue="5"
-                                aria-label={t(`guestReviewCategories.${c}`)}
-                              >
-                                {[5, 4, 3, 2, 1].map((n) => (
-                                  <option key={n} value={n}>
-                                    {n}
-                                  </option>
-                                ))}
-                              </Select>
-                            </label>
-                          ),
-                        )}
-                        <label className="flex items-center gap-1">
-                          <input type="checkbox" name="isRecommended" value="1" defaultChecked />
-                          {t("recommendGuest")}
-                        </label>
-                        <Textarea
-                          name="publicReview"
-                          required
-                          rows={2}
-                          placeholder={t("publicReviewPlaceholder")}
-                          aria-label={t("yourGuestReview")}
-                          className="w-full"
-                          data-testid="guest-review-public"
-                        />
-                        <Input
-                          name="privateReview"
-                          placeholder={t("privateReviewPlaceholder")}
-                          aria-label={t("privateReviewPlaceholder")}
-                          className="w-full"
-                        />
-                        <SubmitButton size="sm" variant="secondary" testId="submit-guest-review">
-                          {t("sendGuestReview")}
-                        </SubmitButton>
-                      </form>
-                    </details>
-                  )
+                      <input type="hidden" name="reviewId" value={r.id} />
+                      <input type="hidden" name="propertyId" value={r.propertyId} />
+                      <span className="w-full text-muted">{t("reviewTheGuest")}</span>
+                      {(["cleanliness", "respect_house_rules", "communication"] as const).map(
+                        (c) => (
+                          <label key={c} className="flex items-center gap-1">
+                            {t(`guestReviewCategories.${c}`)}
+                            <Select
+                              name={c}
+                              size="sm"
+                              defaultValue="5"
+                              aria-label={t(`guestReviewCategories.${c}`)}
+                            >
+                              {[5, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </Select>
+                          </label>
+                        ),
+                      )}
+                      <label className="flex items-center gap-1">
+                        <input type="checkbox" name="isRecommended" value="1" defaultChecked />
+                        {t("recommendGuest")}
+                      </label>
+                      <Textarea
+                        name="publicReview"
+                        required
+                        rows={2}
+                        placeholder={t("publicReviewPlaceholder")}
+                        aria-label={t("yourGuestReview")}
+                        className="w-full"
+                        data-testid="guest-review-public"
+                      />
+                      <Input
+                        name="privateReview"
+                        placeholder={t("privateReviewPlaceholder")}
+                        aria-label={t("privateReviewPlaceholder")}
+                        className="w-full"
+                      />
+                      <SubmitButton size="sm" variant="secondary" testId="submit-guest-review">
+                        {t("sendGuestReview")}
+                      </SubmitButton>
+                    </form>
+                  </details>
                 ) : null}
               </Card>
             );

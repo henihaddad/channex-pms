@@ -13,6 +13,7 @@ import { guestsOwing, markBrokenPending, queueAriPush, type GuestOwing } from "@
 import type { ActorCtx } from "../with-permission";
 import { dashboardRole, type DashboardRole } from "../analytics";
 import { container } from "../container";
+import { guestNames } from "../guest-name";
 import { dayOfPage, type DayOfPage } from "../portfolio-day";
 import { repairPeople } from "../repairs";
 import { doorsNeed, type DoorsNeed } from "../getting-in";
@@ -140,6 +141,7 @@ async function activity(
   const changes = await repo.changes(plus(today, -1));
   const { rows } = await reservations.list({ ids: changes.map((c) => c.bookingId) }, today);
   const bookings = new Map(rows.map((r) => [r.id, r]));
+  const { named } = await guestNames();
   return changes.flatMap((c) => {
     const b = bookings.get(c.bookingId);
     if (!b) return [];
@@ -148,7 +150,7 @@ async function activity(
         ...c,
         // Channex writes its times in UTC without saying so
         at: new Date(/(Z|[+-]\d\d:?\d\d)$/.test(c.at) ? c.at : `${c.at}Z`).toISOString(),
-        guest: b.guestFullName || b.guestName,
+        guest: named(b.guestFullName),
         place: b.propertyTitle,
         channel: b.otaName,
         arrivalDate: b.arrivalDate,

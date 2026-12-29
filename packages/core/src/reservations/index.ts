@@ -28,6 +28,7 @@ export { MemoryBookingRepository } from "./memory-repo.js";
 export { channelCharges, type ChannelCharges } from "./channel-charges.js";
 export {
   bookingBalance,
+  nobodyCame,
   owedMinor,
   stayTotalMinor,
   stayStatus,
@@ -65,6 +66,8 @@ export {
 } from "./channel-reports.js";
 export {
   asKeptToday,
+  customerIn,
+  ofNobody,
   withGuest,
   withoutCard,
   withoutGuest,
@@ -79,6 +82,7 @@ export {
   timeOfDay,
   toldWhenBooking,
   whereFrom,
+  whoBooked,
   wishLines,
   type BookingTerms,
   type CancellingStep,

@@ -69,6 +69,60 @@ export {
   type GuestWishes,
 } from "./told.js";
 export {
+  forgetConversations,
+  forgetGuests,
+  forgetPassersBy,
+  guestHoldings,
+  guestsDue,
+  guestsKept,
+  guestsToForget,
+  holdGuests,
+  keepGuests,
+  lastHeardOn,
+  withdrawExports,
+  type Due,
+  type Forgotten,
+  type GuestHoldings,
+  type GuestsDue,
+  type GuestsKept,
+} from "./guest-erasure.js";
+export { guestCopy, withoutOurNotes, type CopiedStay, type GuestCopy } from "./guest-copy.js";
+export {
+  dropGuestsOfNothing,
+  joinAlike,
+  renewGuests,
+  sealedGuest,
+  type GuestDesk,
+  type OpenGuest,
+} from "./guest-writing.js";
+export {
+  DrizzleGuestRepository,
+  GUEST_LISTS,
+  GUEST_ORDERS,
+  GUEST_PILLS,
+  type BarredGuest,
+  type BarredRow,
+  type BarredStay,
+  type Barring,
+  type GuestContact,
+  type GuestCounts,
+  type GuestCut,
+  type GuestListRow,
+  type GuestOrder,
+  type GuestPill,
+  type GuestQuery,
+  type GuestSearch,
+  type GuestStanding,
+  type MaybeSame,
+} from "./guests.js";
+export {
+  GuestStory,
+  type AboutStay,
+  type StoryNote,
+  type StoryReview,
+  type StoryTalk,
+} from "./guest-story.js";
+export {
   availableAhead,
   combinables,
   lastNightOf,
@@ -187,7 +241,6 @@ export {
   type ReservationRow,
   type ReservationDetail,
   type CheckinRow,
-  type GuestListRow,
 } from "./reservations.js";
 export {
   DrizzleMessagingRepository,

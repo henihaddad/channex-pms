@@ -6,6 +6,7 @@ import Link from "@/components/link";
 import {
   Alert,
   Card,
+  Chip,
   Input,
   LinkButton,
   PageHeader,
@@ -13,8 +14,17 @@ import {
   SubmitButton,
   cn,
 } from "@/components/ui";
-import { channelLabel, dayMonth, elapsed, nightsBetween } from "@/lib/format";
+import {
+  asWritten,
+  channelLabel,
+  dateThere,
+  dayMonth,
+  dayMonthNear,
+  elapsed,
+  nightsBetween,
+} from "@/lib/format";
 import { guard } from "@/server/guard";
+import { firstOf, guestNames } from "@/server/guest-name";
 import { providerLabel } from "@/server/inbox";
 import { Conversation } from "./conversation";
 import { GuestPanel, GuestPanelButton } from "./guest-panel";
@@ -167,6 +177,7 @@ export default async function InboxPage({
 /** Before a conversation is picked: where to start, and the keys that make it quick. */
 async function NothingOpen({ listing }: { listing: InboxListing }) {
   const t = await getTranslations("replies.start");
+  const { called } = await guestNames();
   const first = listing.rows[0];
   const keys = [["J", "K"], ["R"], ["S"], ["E"], ["⌘", "↵"]] as const;
   return (
@@ -184,7 +195,7 @@ async function NothingOpen({ listing }: { listing: InboxListing }) {
           variant="primary"
           className="mt-5"
         >
-          {t("open", { name: first.guestName })}
+          {t("open", { name: called(first.guestName) })}
         </LinkButton>
       ) : null}
       <dl className="mt-8 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-start text-[13px] text-muted">
@@ -224,13 +235,20 @@ async function OpenThread({
 }) {
   const t = await getTranslations("inbox");
   const tr = await getTranslations("replies");
+  const who = await getTranslations("guests");
+  const { named, called } = await guestNames();
   const locale = await getLocale();
-  const { detail } = open;
+  const { detail, guest } = open;
   const booking = detail.booking;
   const now = new Date();
+  // what the team wrote about whoever this is, whichever stay it was
+  const known = guest?.notes.map((n) => n.text) ?? [];
+  const unwanted = guest?.unwanted?.by === "guest" ? guest.unwanted : null;
+  // erased with the guest's data, and nobody has written since: there is nothing left to do here
+  const gone = detail.erasedAt !== null && detail.messages.length === 0;
   const panel = {
     desk: open.desk,
-    guestName: detail.guestName,
+    guestName: named(detail.guestName),
     guestLanguage: detail.triage?.language ?? detail.guestLanguage,
     previousStays: booking?.previousStays ?? 0,
     channel: channelLabel(providerLabel(detail.provider), t("direct")),
@@ -241,7 +259,7 @@ async function OpenThread({
       <section
         className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface outline-none"
         data-testid="conversation"
-        aria-label={t("threadRegion", { name: detail.guestName })}
+        aria-label={t("threadRegion", { name: called(detail.guestName) })}
         tabIndex={-1}
         data-inbox-region
       >
@@ -253,9 +271,32 @@ async function OpenThread({
               </span>{" "}
               {t("title")}
             </Link>
-            <h2 dir="auto" className="truncate text-base font-bold">
-              {detail.guestName}
+            <h2 className="flex min-w-0 items-center gap-2 text-base font-bold">
+              {guest ? (
+                <Link
+                  href={`/reservations/guests/${guest.person}`}
+                  dir="auto"
+                  className="truncate hover:underline"
+                  data-testid="guest-page"
+                >
+                  {named(detail.guestName)}
+                </Link>
+              ) : (
+                <span dir="auto" className="truncate">
+                  {named(detail.guestName)}
+                </span>
+              )}
+              {unwanted ? (
+                <Chip size="sm" color="danger" data-testid="unwanted-guest">
+                  {who("barred")}
+                </Chip>
+              ) : null}
             </h2>
+            {unwanted ? (
+              <p className="mt-0.5 line-clamp-2 text-[13px] text-danger-soft-foreground wrap-anywhere">
+                {asWritten([unwanted.why], locale)}
+              </p>
+            ) : null}
             <p
               className="mt-0.5 text-[13px] text-muted"
               data-testid="booking-sidebar"
@@ -277,13 +318,21 @@ async function OpenThread({
                 ]}
               />
             </p>
+            {known.length > 0 ? (
+              <p
+                className="mt-0.5 line-clamp-2 text-[13px] wrap-anywhere"
+                data-testid="about-guest"
+              >
+                {who("note", { note: asWritten(known, locale) })}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {open.desk.stay ? <GuestPanelButton {...panel} /> : null}
-            <ThreadTools open={open} />
+            {gone ? null : <ThreadTools open={open} />}
           </div>
         </header>
-        {detail.state !== "open" ? (
+        {detail.state !== "open" && !gone ? (
           // closing (E) is one click to undo, right where it happened
           <div
             className="flex flex-wrap items-center justify-between gap-2 border-b border-default bg-surface-secondary px-5 py-2.5 text-[13px]"
@@ -306,40 +355,56 @@ async function OpenThread({
             <RequestBar r={open.request} mayAnswer={open.mayAnswerRequest} />
           </>
         ) : null}
-        <Conversation
-          key={detail.id}
-          threadId={detail.id}
-          propertyId={detail.propertyId}
-          propertyTitle={detail.propertyTitle}
-          bookingId={detail.bookingId}
-          guestFirstName={detail.guestName.split(" ")[0] ?? "guest"}
-          providerLabel={providerLabel(detail.provider)}
-          provider={detail.provider}
-          templates={open.templates}
-          canSend={open.capabilities.messaging && detail.state !== "closed"}
-          desk={open.desk}
-          timeZone={open.timeZone}
-          sendOptions={sendPresets(now, open.timeZone).map((o) => ({
-            preset: o.preset,
-            label: tr(`later.presets.${o.preset}`, {
-              day: weekdayOf(o.date, locale),
-              time: o.time,
-            }),
-          }))}
-          newest={newest?.id ?? ""}
-          fromTop={open.request?.state === "open"}
-          presence={
-            <Presence
-              threadId={detail.id}
-              stamp={stamp}
-              others={detail.drafts
-                .filter((d) => d.userId !== me)
-                .map((d) => ({ name: d.name, ago: elapsed(d.at, now, locale) }))}
-            />
-          }
-        >
-          <ThreadMessages open={open} words={words} />
-        </Conversation>
+        {detail.erasedAt ? (
+          <p
+            className="border-b border-default px-5 py-2.5 text-[13px] text-muted"
+            data-testid="talk-erased"
+          >
+            {who("one.erasedTalk", {
+              date: dayMonthNear(
+                dateThere(detail.erasedAt, open.timeZone),
+                dateThere(now.toISOString(), open.timeZone),
+                locale,
+              ),
+            })}
+          </p>
+        ) : null}
+        {gone ? null : (
+          <Conversation
+            key={detail.id}
+            threadId={detail.id}
+            propertyId={detail.propertyId}
+            propertyTitle={detail.propertyTitle}
+            bookingId={detail.bookingId}
+            guestFirstName={called(firstOf(detail.guestName))}
+            providerLabel={providerLabel(detail.provider)}
+            provider={detail.provider}
+            templates={open.templates}
+            canSend={open.capabilities.messaging && detail.state !== "closed"}
+            desk={open.desk}
+            timeZone={open.timeZone}
+            sendOptions={sendPresets(now, open.timeZone).map((o) => ({
+              preset: o.preset,
+              label: tr(`later.presets.${o.preset}`, {
+                day: weekdayOf(o.date, locale),
+                time: o.time,
+              }),
+            }))}
+            newest={newest?.id ?? ""}
+            fromTop={open.request?.state === "open"}
+            presence={
+              <Presence
+                threadId={detail.id}
+                stamp={stamp}
+                others={detail.drafts
+                  .filter((d) => d.userId !== me)
+                  .map((d) => ({ name: d.name, ago: elapsed(d.at, now, locale) }))}
+              />
+            }
+          >
+            <ThreadMessages open={open} words={words} />
+          </Conversation>
+        )}
       </section>
       <GuestPanel
         {...panel}

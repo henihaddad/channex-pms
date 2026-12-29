@@ -23,6 +23,7 @@ import {
   BookingRepositoryPerCall,
   drainOutbox,
   DrizzleAnalyticsRepository,
+  DrizzleGuestRepository,
   DrizzleMessagingRepository,
   DrizzleNoticeRepository,
   DrizzleOperationsRepository,
@@ -39,6 +40,7 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import { recomputeAvailability } from "./availability.js";
+import { watchBarredGuests } from "./barred-guests.js";
 import { syncRequests, syncThreads } from "./messaging.js";
 import { moveStay } from "./moves.js";
 import {
@@ -63,6 +65,7 @@ const clock = new FakeClock(new Date().toISOString());
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };
@@ -424,6 +427,54 @@ describe("a look", () => {
     );
     await lookForNews(deps, ORG);
     expect((await mine()).settledAt).not.toBeNull();
+  });
+
+  it("tells of a guest who is not wanted back, and not to whoever has just said so (GST-5)", async () => {
+    const coming = await book(loft, 110, 2, "Olaf");
+    await lookForNews(deps, ORG);
+    await clear();
+    const guests = <T>(work: (g: DrizzleGuestRepository, person: string) => Promise<T>) =>
+      as(MAYA, async (tx) => {
+        const repo = new DrizzleGuestRepository(tx, ORG, crypto);
+        const [b] = await rawRows<{ guest: string }>(
+          tx,
+          sql`select guest_id as guest from booking where id = ${coming}`,
+        );
+        const done = await work(repo, (await repo.personOf(b!.guest))!);
+        await watchBarredGuests(tx, ORG, { clock, crypto });
+        return done;
+      });
+    // they are on their way already, and she knows that
+    await guests((g, person) =>
+      g.bar(person, { why: "Broke the door", by: MAYA, at: new Date().toISOString() }),
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Tom barred_guest"]);
+
+    const again = await book(loft, 114, 2, "Olaf");
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual([
+      ...["Maya barred_guest", "Maya booking_new"],
+      ...["Tom barred_guest", "Tom barred_guest", "Tom booking_new"],
+    ]);
+    const mine = () =>
+      org(async (tx) => {
+        const repo = new DrizzleNoticeRepository(tx, ORG, crypto);
+        const [reader] = await repo.people([MAYA]);
+        return (await repo.list(reader!, { limit: 10 })).find((n) => n.kind === "barred_guest")!;
+      });
+    const n = await mine();
+    const { title, body } = noticeText(n, n.names, "en", clock.now().epochMilliseconds);
+    expect(title).toBe("Booked by a guest you do not want back: Alfama Loft");
+    // a phone lies on a table
+    expect(`${title} ${body} ${JSON.stringify(n.facts)}`).not.toMatch(/Olaf|door/);
+    expect(noticePath(n, n.propertyId, () => true)).toBe(`/reservations/${again}`);
+    expect(await lookForNews(deps, ORG)).toBe(0);
+
+    await guests((g, person) => g.welcomeBack(person));
+    await lookForNews(deps, ORG);
+    expect((await mine()).settledAt).not.toBeNull();
+    await clear();
   });
 
   it("names whoever asks for a stay, also before there is a conversation with them", async () => {

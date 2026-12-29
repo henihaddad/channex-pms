@@ -13,6 +13,7 @@ import {
 } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { firstOf } from "@/server/guest-name";
 import { queueDelivery } from "@/server/inbox";
 import { portfolioToday } from "@/server/portfolio-day";
 
@@ -97,7 +98,8 @@ export const sendCheckinRemindersAction = withPermission<[FormData], void>(
         authorType: "staff",
         authorId: ctx.userId,
         body: t("reminderBody", {
-          name: r.guestName.split(" ")[0] ?? "",
+          name: firstOf(r.guestName),
+          named: r.guestName ? "yes" : "no",
           property: r.propertyTitle,
           url: `${c.config.NEXT_PUBLIC_APP_URL ?? ""}/guest?token=${token}`,
         }),

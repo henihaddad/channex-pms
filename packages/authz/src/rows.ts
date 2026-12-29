@@ -97,6 +97,7 @@ export const ROWS: Readonly<Record<string, RowDef>> = {
   },
   "Bookings (read)": { read: ["booking:read"], full: ["booking:read", "note:create"] },
   "Guest PII": { read: ["booking:read_pii"], full: ["booking:read_pii"] },
+  "Erase a guest's data": { read: [], full: ["guest:erase"] },
   "Payment instrument": { read: [], full: ["booking:read_payment_instrument"] },
   "Create / modify / cancel booking": {
     read: [],

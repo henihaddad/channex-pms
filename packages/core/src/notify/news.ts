@@ -180,6 +180,40 @@ export const doubleNews = (rows: readonly DoubleBooked[], nowMs: number): News[]
     ];
   });
 
+// ---- guests who are not wanted back ----------------------------------------------------------
+
+/** A stay to come of somebody the host does not want back, as its alert tells it (spec 08 GST-5). */
+export interface BarredBooking {
+  alertId: string;
+  propertyId: string;
+  zone: string;
+  bookingId: string;
+  from: string;
+  to: string;
+  /** Only the name is the same: it may be somebody else. */
+  maybe: boolean;
+  /** Who said so when the stay was booked already: they know. */
+  by: string | null;
+  atMs: number;
+}
+
+/** It never says who it is or why: a phone lies on a table. */
+export const barredNews = (rows: readonly BarredBooking[], nowMs: number): News[] =>
+  rows.map((r) => ({
+    kind: "barred_guest",
+    subjectId: r.alertId,
+    propertyId: r.propertyId,
+    facts: {
+      ...{ bookingId: r.bookingId, from: r.from, to: r.to },
+      ...(r.maybe ? { why: "name" } : {}),
+    },
+    urgent: soon(r.from, r.zone, nowMs),
+    key: `barred:${r.alertId}`,
+    atMs: r.atMs,
+    only: null,
+    by: r.by,
+  }));
+
 // ---- requests --------------------------------------------------------------------------------
 
 export interface OpenRequest {
@@ -855,6 +889,7 @@ export interface WrittenSince {
   bookings: WrittenBooking[];
   unread: UnreadBooking[];
   doubles: DoubleBooked[];
+  barred: BarredBooking[];
   requests: OpenRequest[];
   threads: WaitingThread[];
   reviews: WrittenReview[];
@@ -887,6 +922,7 @@ export function newsIn(
     ...bookingNews(w.bookings, nowMs),
     ...unreadNews(w.unread, nowMs),
     ...doubleNews(w.doubles, nowMs),
+    ...barredNews(w.barred, nowMs),
     ...requestNews(w.requests, sinceMs, nowMs),
     ...messageNews(w.threads, sinceMs, nowMs),
     ...reviewNews(w.reviews, nowMs),

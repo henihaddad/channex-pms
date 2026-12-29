@@ -15,6 +15,7 @@ import { comesSql, nobodyCameSql } from "./absent.js";
 import { ofListings, type FactScope } from "./analytics.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { providerCodeSql } from "./channel-name.js";
+import { PERSON } from "./guest-writing.js";
 import { WHOLES } from "./inventory.js";
 import { DrizzleMessagingRepository } from "./messaging.js";
 import { moneyInSql } from "./money.js";
@@ -625,10 +626,10 @@ export class DrizzleReportRepository {
     }>(
       this.tx,
       sql`with every as materialized (
-            select g.id as person, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last
-            from booking b join guest g on g.id = b.guest_id and g.erased_at is null
+            select w.person, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last
+            from booking b cross join lateral (select ${PERSON} as person from guest g where g.id = b.guest_id and g.erased_at is null offset 0) w
             where b.org_id = ${this.orgId} and b.status <> 'cancelled' and not ${nobodyCameSql()}
-            group by g.id having bool_or(b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${this.of("b", f)})),
+            group by w.person having bool_or(b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${this.of("b", f)})),
           known as materialized (
             select e.*, g.name_enc, g.surname_enc from every e
             cross join lateral (select x.name_enc, x.surname_enc from guest x where x.id = e.person offset 0) g)

@@ -80,9 +80,11 @@ export function CheckoutForm({
     return (
       <Section>
         <Problem round={round}>{problem}</Problem>
-        <LinkButton href={freeHref} variant="primary" size="lg" data-testid="see-free">
-          {labels.seeFree}
-        </LinkButton>
+        {state.refused ? null : (
+          <LinkButton href={freeHref} variant="primary" size="lg" data-testid="see-free">
+            {labels.seeFree}
+          </LinkButton>
+        )}
       </Section>
     );
   return (

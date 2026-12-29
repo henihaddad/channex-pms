@@ -36,7 +36,7 @@ What to watch, what runs when, and where to look when something is off.
 | `usage.meter`, `rollups.nightly`, `smart_pricing.nightly`                            | 02:45–02:55  | Active units (hosted); the nightly figures; price suggestions                    |
 | `tenants.purge`, `reconcile.nightly`                                                 | 03:15, 03:30 | Purge tenants 30 days into offboarding; read every cell back and repair drift    |
 | `cleaning.nightly`                                                                   | 03:20        | The cleans of the next 400 days, planned again for every place (OPS-11)          |
-| `statements.sweep`, `statements.autosend`, `retention.purge`, `statements.reconcile` | 04:00–04:45  | Owner statements; retention; statements checked against the books                |
+| `statements.sweep`, `statements.autosend`, `retention.purge`, `statements.reconcile` | 04:00–04:45  | Owner statements, checked against the books; what was kept long enough goes      |
 | `refunds.returned`                                                                   | 05:20        | Refunds that had gone through and that a bank sent back since                    |
 | `billing.close`, `dunning.run`                                                       | 05:00, 05:30 | Period invoices, dunning and trial expiry (hosted)                               |
 | `audit.verify`                                                                       | Sunday 03:00 | The audit log's hash chain                                                       |

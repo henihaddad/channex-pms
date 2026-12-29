@@ -34,6 +34,7 @@ const backwards = (x: string) => Array.from(x).reverse().join("");
 const crypto: Crypto = {
   randomToken: () => "t",
   sha256Hex: (x) => `h${String(x.length)}`,
+  fingerprint: (x) => `f:${backwards(x)}`,
   seal: async (p) => `s:${backwards(p)}`,
   open: async (p) => backwards(p.slice(2)),
 };
@@ -440,7 +441,8 @@ describe("an account's export (spec 12 §12.3)", () => {
     for (const { table, without = [], by } of Object.values(EXPORTED))
       for (const c of [...without, ...(by ? [by] : [])]) expect(there).toContain(`${table}.${c}`);
     // whatever opens something is sealed: only what the host can use elsewhere is opened for them
-    const secrets = /token|secret|password|settings_enc|code_enc|code_masked|dedupe_hash|url_hash/;
+    const secrets =
+      /token|secret|password|settings_enc|code_enc|code_masked|dedupe_hash|url_hash|(email|phone|name)_key/;
     const open = columns.filter(({ t, c }) => {
       const list = Object.values(EXPORTED).find((e) => e.table === t);
       return list && secrets.test(c) && !list.without?.includes(c);
@@ -451,22 +453,19 @@ describe("an account's export (spec 12 §12.3)", () => {
   it("leaves with the guests, readable, and which booking is whose", async () => {
     const all = await run((tx) => accountExport(tx, ORG, crypto));
     expect(Object.keys(all)).toEqual(["organization", "team", ...Object.keys(EXPORTED)]);
-    const [guest] = all.guests as Array<Record<string, unknown>>;
+    const rows = (list: string) => all[list] as Array<Record<string, unknown>>;
+    const told = rows("bookings").find((b) => b.channex_booking_id === "cx-told");
+    expect(told).toMatchObject({
+      ...{ arrival_hour: "21:15", wishes: ["Quiet room"] },
+      address: { company: { name: "Quill Ltd", number: "PT123" } },
+    });
+    // every booking says who made it, and every guest which one of them stands for the person
+    const guest = rows("guests").find((g) => g.id === told!.guest_id);
     expect(guest).toMatchObject({
       ...{ name: "Zephyrine", surname: "Quillfeather", email: "zeph@quill.example" },
     });
-    expect(all.bookings).toContainEqual(
-      expect.objectContaining({
-        ...{ channex_booking_id: "cx-told", guest_id: guest?.id, arrival_hour: "21:15" },
-        ...{
-          wishes: ["Quiet room"],
-          address: expect.objectContaining({
-            company: { name: "Quill Ltd", number: "PT123" },
-          }) as unknown,
-        },
-      }),
-    );
+    expect(new Set(rows("guests").map((g) => g.same_as ?? g.id)).size).toBe(1);
     const text = JSON.stringify(all);
-    expect(text).not.toMatch(/the-token|terces|"s:|org_id|dedupe_hash|_enc"/);
+    expect(text).not.toMatch(/the-token|terces|"s:|"f:|org_id|dedupe_hash|_enc"|_key"/);
   });
 });

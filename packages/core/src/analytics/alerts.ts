@@ -1,6 +1,8 @@
 import type { UnreadableRevision } from "../connectivity/port.js";
 import { mayHaveGone, refundRefusal } from "../operations/refund.js";
 import { amountText } from "../shared/amount-text.js";
+import { turnedAway } from "../guests/barred.js";
+import type { Likeness } from "../guests/who.js";
 
 /** Spec 11 §11.4: threshold and anomaly rules, pure; the job supplies the numbers and applies ALRT-1 rate limits. */
 export const ALERT_TYPES = [
@@ -31,6 +33,10 @@ export const ALERT_TYPES = [
   "calendar_unreadable",
   /** A guest has money to come that the card processor would not send back (spec 10 PAY-9). */
   "refund_refused",
+  /** A guest the host does not want back has booked, or looks like it (spec 08 GST-5). */
+  "barred_guest_booked",
+  /** One tried to on the host's own page, and was not taken. */
+  "barred_guest_refused",
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -330,6 +336,69 @@ export function calendarUnreadable(i: {
     detail: "The nights we know of stay closed. New stays there do not close nights here.",
     link: `/channels/calendars/${i.linkId}`,
     params: { place: i.propertyTitle, site: i.site },
+  };
+}
+
+/**
+ * A channel never asks whether a guest is welcome, so the host hears of it with the booking (GST-5).
+ * It does not say who it is or why: that stands on the reservation, for those who may read it.
+ */
+export function barredGuestBooked(i: {
+  bookingId: string;
+  propertyId: string;
+  propertyTitle: string;
+  arrivalDate: string;
+  departureDate: string;
+  by: Likeness;
+}): AlertCandidate {
+  const sure = turnedAway(i.by);
+  return {
+    type: "barred_guest_booked",
+    propertyId: i.propertyId,
+    key: i.bookingId,
+    severity: sure ? "critical" : "warning",
+    title: `${i.propertyTitle}: ${
+      sure
+        ? "a guest you do not want back has booked"
+        : "somebody booked who has the name of a guest you do not want back"
+    } (${i.arrivalDate} to ${i.departureDate})`,
+    detail: sure
+      ? "The reservation says why, and what you can do about it."
+      : "It may be somebody else. Compare them on the reservation.",
+    link: `/reservations/${i.bookingId}`,
+    params: {
+      ...{ place: i.propertyTitle, arrival: i.arrivalDate, departure: i.departureDate },
+      by: i.by,
+    },
+  };
+}
+
+/** For how long it is news that somebody tried. */
+export const REFUSED_IS_NEWS_DAYS = 14;
+
+/** The host's own page did not take a guest: they should know that it works, and who may write. */
+export function barredGuestRefused(i: {
+  person: string;
+  propertyId: string;
+  propertyTitle: string;
+  arrivalDate: string;
+  departureDate: string;
+  /** The day they tried. */
+  on: string;
+}): AlertCandidate {
+  return {
+    type: "barred_guest_refused",
+    propertyId: i.propertyId,
+    // one alert for one guest, however often they try
+    key: i.person,
+    severity: "info",
+    title: `${i.propertyTitle}: a guest you do not want back tried to book (${i.arrivalDate} to ${i.departureDate})`,
+    detail: "It was on your own page. They were not taken and may write to you.",
+    link: `/reservations/guests/${i.person}`,
+    params: {
+      ...{ place: i.propertyTitle, arrival: i.arrivalDate, departure: i.departureDate },
+      on: i.on,
+    },
   };
 }
 

@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   asKeptToday,
   Id,
+  ofNobody,
   withGuest,
   withoutCard,
   withoutGuest,
@@ -16,8 +17,10 @@ import {
   type StoredRevisionRef,
   type GuestTold,
 } from "@pms/core";
+import { listingDayOf } from "../portfolio-day.js";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { conversationsFollow, wasForgotten, writeGuest } from "./guest-writing.js";
 import { noteHereSince } from "./moves.js";
 import { enqueueOutbox } from "./outbox.js";
 import { ARRIVAL_HOUR, HOUR_ON_OLD_FORM, type GuestHome } from "./told.js";
@@ -163,19 +166,18 @@ export class DrizzleBookingRepository implements BookingRepository {
     now: string;
     bookedAt?: string;
   }): Promise<{ revisionId: string }> {
-    const rev = input.revision;
-    let bookingId = input.projection?.bookingId;
-    if (!bookingId) {
-      const [existing] = await this.tx
-        .select({ id: s.booking.id })
-        .from(s.booking)
-        .where(eq(s.booking.channexBookingId, rev.bookingId))
-        .limit(1);
-      bookingId = existing?.id ?? Id.next();
-    }
+    const [existing] = await this.tx
+      .select({ id: s.booking.id, guestId: s.booking.guestId })
+      .from(s.booking)
+      .where(eq(s.booking.channexBookingId, input.revision.bookingId))
+      .limit(1);
+    const bookingId = input.projection?.bookingId ?? existing?.id ?? Id.next();
+    const guest = await this.whoBooked(bookingId, existing?.guestId ?? null, input);
+    const rev = guest.forgotten ? ofNobody(input.revision) : input.revision;
     if (input.projection) {
-      const p = input.projection;
-      const guestId = await this.upsertGuest(rev, bookingId);
+      const p = guest.forgotten
+        ? { ...input.projection, rooms: input.projection.rooms.map((r) => ({ ...r, guests: [] })) }
+        : input.projection;
       const values = {
         propertyId: p.propertyId,
         status: p.status,
@@ -186,7 +188,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         otaCommissionMinor: p.otaCommissionMinor,
         paymentCollect: p.paymentCollect,
         paymentType: p.paymentType,
-        guestId,
+        guestId: guest.id,
         arrivalHour: p.arrivalHour ?? null,
         // what a revision leaves out is not taken back: it stays as it was
         ...(await this.toldSealed(rev, rev.customer)),
@@ -223,6 +225,8 @@ export class DrizzleBookingRepository implements BookingRepository {
               )
               .returning({ id: s.booking.id });
       if (written.length === 0) throw new ProjectionConflict(rev.bookingId);
+      if (existing && existing.guestId !== guest.id)
+        await conversationsFollow(this.tx, [bookingId]);
       await this.writeRooms(bookingId, p);
       if (rev.guarantee) await this.saveCard(bookingId, rev.guarantee);
     }
@@ -243,6 +247,23 @@ export class DrizzleBookingRepository implements BookingRepository {
     });
     for (const e of input.events) await enqueueOutbox(this.tx, e);
     return { revisionId };
+  }
+
+  /** The guest row of a booking after this word on it. A word that came too late changes no guest. */
+  private async whoBooked(
+    bookingId: string,
+    guestId: string | null,
+    { revision, projection: p, now }: Parameters<BookingRepository["applyRevision"]>[0],
+  ): Promise<{ id: string | null; forgotten: boolean }> {
+    if (!p) return { id: guestId, forgotten: await wasForgotten(this.tx, guestId) };
+    const isOver = async () =>
+      p.status === "cancelled" ||
+      p.departureDate <= (await listingDayOf(this.tx, p.propertyId, now));
+    return writeGuest(
+      { tx: this.tx, orgId: this.orgId, crypto: this.crypto },
+      { id: bookingId, guestId, isOver },
+      { customer: revision.customer, propertyId: p.propertyId, otaName: p.otaName },
+    );
   }
 
   /** What the guest wrote when booking and where they live, for the columns that hold it. */
@@ -508,44 +529,5 @@ export class DrizzleBookingRepository implements BookingRepository {
       ackedAt: null,
       receivedAt: new Date(r.received_at).toISOString(),
     }));
-  }
-
-  /**
-   * Somebody who booked before is known by their address or their number; PII columns are sealed
-   * (spec 03 §3.5). With neither, a guest is whoever made this booking: a surname is not a person.
-   */
-  private async upsertGuest(rev: BookingRevisionPayload, bookingId: string): Promise<string> {
-    const c = rev.customer;
-    const reached = `${(c.email ?? "").trim().toLowerCase()}|${(c.phone ?? "").replace(/\D/g, "")}`;
-    const dedupeHash = this.crypto.sha256Hex(
-      reached === "|" ? `booking|${bookingId}` : `${reached}|${c.surname.toLowerCase()}`,
-    );
-    const [existing] = await this.tx
-      .select({ id: s.guest.id, language: s.guest.language, country: s.guest.country })
-      .from(s.guest)
-      .where(eq(s.guest.dedupeHash, dedupeHash))
-      .limit(1);
-    if (existing) {
-      // they are written to in the language they booked in last
-      const language = c.language ?? existing.language;
-      const country = c.country ?? existing.country;
-      if (language !== existing.language || country !== existing.country)
-        await this.tx.update(s.guest).set({ language, country }).where(eq(s.guest.id, existing.id));
-      return existing.id;
-    }
-    const id = Id.next();
-    await this.tx.insert(s.guest).values({
-      id,
-      orgId: this.orgId,
-      propertyId: rev.propertyId,
-      nameEnc: await this.crypto.seal(c.name),
-      surnameEnc: await this.crypto.seal(c.surname),
-      emailEnc: c.email ? await this.crypto.seal(c.email) : null,
-      phoneEnc: c.phone ? await this.crypto.seal(c.phone) : null,
-      country: c.country ?? null,
-      language: c.language ?? null,
-      dedupeHash,
-    });
-    return id;
   }
 }

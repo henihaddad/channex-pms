@@ -41,7 +41,7 @@ import {
 } from "./conversation-ops";
 import { CALENDAR_OPS } from "./calendar-ops";
 import { FEE_OPS } from "./fee-ops";
-import { GUEST_OPS } from "./guest-ops";
+import { GUEST_OPS, guestFor } from "./guest-ops";
 import { MOVE_OPS } from "./move-ops";
 import { PRICING_OPS } from "./pricing-ops";
 import { REPORT_OPS } from "./report-ops";
@@ -338,19 +338,7 @@ export const listReservations = op({
   run: async (ctx, i) => {
     const today = await portfolioToday(ctx);
     const repo = await reservationsRepo(ctx);
-    let { rows, total } = await repo.list(i, today);
-    if (i.q) {
-      // guest names are sealed: SQL matches codes and channel guest lists; the lead guest's
-      // name is matched here, on the (bounded) decrypted page the list opens anyway
-      const needle = i.q.toLowerCase();
-      const wider = await repo.list({ ...i, q: undefined, limit: 500, offset: 0 }, today);
-      const seen = new Set(rows.map((r) => r.id));
-      const byName = wider.rows.filter(
-        (r) => !seen.has(r.id) && r.guestFullName.toLowerCase().includes(needle),
-      );
-      total += byName.length;
-      rows = [...rows, ...byName].slice(0, i.limit);
-    }
+    const { rows, total } = await repo.list(i, today);
     return {
       today,
       total,
@@ -365,6 +353,7 @@ export const listReservations = op({
         departure: r.departureDate,
         nights: r.nights,
         guest: r.guestFullName,
+        guestId: r.guestId,
         adults: r.adults,
         children: r.children,
         currency: r.currency,
@@ -380,7 +369,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, what the team wrote about this guest at any stay and whether the host does not want them back (more in get_guest), when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -403,6 +392,8 @@ export const getReservation = op({
       status: d.status,
       arrival: d.arrivalDate,
       departure: d.departureDate,
+      // the person, whichever channel their other stays came through
+      guest: await guestFor(ctx, d.guest?.id ?? null),
       // said last by the channel, by the guest or by the team
       expectedAt: d.arrivalHour,
       checkInFrom: d.checkInTime,
@@ -548,6 +539,13 @@ export const createReservation = op({
     guestName: z.string().trim().min(3).max(200).describe("First name and surname"),
     email: z.string().email().optional(),
     phone: z.string().max(40).optional(),
+    guestId: id.optional().describe("The guest on file who books again, as find_guests answers it"),
+    evenIfNotWanted: z
+      .boolean()
+      .default(false)
+      .describe(
+        "The host marked this guest as “Do not host again”: true only after they read why and still want the booking",
+      ),
     language: z.string().max(8).optional(),
     setRulesAside: z
       .boolean()
@@ -578,6 +576,7 @@ export const createReservation = op({
     const r = await createStaffBooking(ctx, {
       ...i,
       guest,
+      despite: i.evenIfNotWanted || undefined,
       totalMinor: i.totalMinor ?? null,
       waived: listOf(i.leaveOff),
       allowBroken: i.setRulesAside,
@@ -586,6 +585,10 @@ export const createReservation = op({
       payment: "later",
       source: "staff",
     });
+    if (!r.ok && r.unwanted)
+      throw new HttpProblem(409, "guest_not_wanted", r.error, r.unwanted.why, {
+        guestId: r.unwanted.person,
+      });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
     return { reservationId: r.bookingId, status: "new", ...stayPriceOf(r.price) };
   },

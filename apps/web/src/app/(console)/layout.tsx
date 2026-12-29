@@ -498,6 +498,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const paletteLabels = {
     placeholder: tp("placeholder"),
     empty: tp("empty"),
+    guests: tp("guests"),
     reservations: tp("reservations"),
     properties: tp("properties"),
     pages: tp("pages"),
@@ -508,8 +509,6 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     replySub: raw("replySub"),
     newFor: raw("newFor"),
     newForSub: raw("newForSub"),
-    block: raw("block"),
-    blockSub: raw("blockSub"),
     calendarOf: raw("calendarOf"),
     calendarOfSub: raw("calendarOfSub"),
     try: tp("try"),

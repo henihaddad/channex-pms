@@ -8,9 +8,11 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { organization, property } from "./identity.js";
 import { ratePlan, roomType } from "./inventory.js";
@@ -47,7 +49,11 @@ export const inboundWebhook = pgTable(
   ],
 );
 
-/** Guest PII: sealed columns, hashed lookup key, erasable (spec 03 §3.5). */
+/**
+ * Who booked, as they booked: a row per booking, so every stay keeps the address that works for it.
+ * Rows of one person point at one of them, which stands for the person; taking the pointer away takes
+ * the join back (spec 03 §3.5a). What says who they are is sealed and found by fingerprints.
+ */
 export const guest = pgTable(
   "guest",
   {
@@ -64,11 +70,70 @@ export const guest = pgTable(
     phoneEnc: text("phone_enc"),
     country: text("country"),
     language: text("language"),
-    dedupeHash: text("dedupe_hash").notNull(),
+    /** The row that stands for the person; null when this one does. Never more than one step. */
+    sameAs: uuid("same_as").references((): AnyPgColumn => guest.id),
+    emailKey: text("email_key"),
+    phoneKey: text("phone_key"),
+    nameKey: text("name_key"),
+    /** The rules the keys were made by; 0 for a row from before there were any. */
+    keysVersion: smallint("keys_version").notNull().default(0),
+    /** The address, or the number, is the channel's and lent for one stay. */
+    emailLent: boolean("email_lent").notNull().default(false),
+    phoneLent: boolean("phone_lent").notNull().default(false),
+    /** When they agreed to get news, and when they last said that they do not want any. */
+    newsAt: ts("news_at"),
+    noNewsAt: ts("no_news_at"),
+    /** Not to be hosted again: since when, who said so, and why (sealed). */
+    barredAt: ts("barred_at"),
+    barredBy: uuid("barred_by"),
+    barredWhyEnc: text("barred_why_enc"),
+    /** Of rows from before there were keys; emptied at night and dropped with a later release. */
+    dedupeHash: text("dedupe_hash"),
     createdAt: ts("created_at").notNull().default(now()),
     erasedAt: ts("erased_at"),
   },
-  (t) => [index("guest_dedupe_idx").on(t.orgId, t.dedupeHash)],
+  (t) => [
+    index("guest_same_as_idx")
+      .on(t.sameAs)
+      .where(sql`same_as is not null`),
+    index("guest_email_key_idx")
+      .on(t.orgId, t.emailKey)
+      .where(sql`email_key is not null`),
+    index("guest_phone_key_idx")
+      .on(t.orgId, t.phoneKey)
+      .where(sql`phone_key is not null`),
+    index("guest_name_key_idx")
+      .on(t.orgId, t.nameKey)
+      .where(sql`name_key is not null`),
+    index("guest_barred_idx")
+      .on(t.orgId)
+      .where(sql`barred_at is not null`),
+    index("guest_org_idx").on(t.orgId, t.keysVersion),
+  ],
+);
+
+/** Two guests somebody looked at and said they are not one: never joined or asked about again. */
+export const guestApart = pgTable(
+  "guest_apart",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    /** The smaller id of the two. */
+    guestId: uuid("guest_id")
+      .notNull()
+      .references(() => guest.id, { onDelete: "cascade" }),
+    otherId: uuid("other_id")
+      .notNull()
+      .references(() => guest.id, { onDelete: "cascade" }),
+    saidBy: uuid("said_by"),
+    saidAt: ts("said_at").notNull().default(now()),
+  },
+  (t) => [
+    primaryKey({ columns: [t.guestId, t.otherId] }),
+    index("guest_apart_other_idx").on(t.otherId),
+    index("guest_apart_org_idx").on(t.orgId),
+  ],
 );
 
 /** A projection of its ordered revisions (spec 03 §3.5). */

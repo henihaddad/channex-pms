@@ -137,7 +137,7 @@ Permissions are `resource:action`. Actions: `read`, `create`, `update`, `delete`
 | ARI | `ari:read`, `ari:update_availability`, `ari:update_rate`, `ari:update_restriction`, `ari:bulk_execute`, `ari:force_resync` |
 | Yielding | `yield_rule:read|create|update|delete`, `yield_rule:execute` |
 | Channels | `channel:read`, `channel:create`, `channel:update_settings`, `channel:update_mapping`, `channel:activate`, `channel:deactivate`, `channel:delete`, `channel:read_credentials`, `channel_account:manage` |
-| Reservations | `booking:read`, `booking:read_pii`, `booking:read_payment_instrument`, `booking:create`, `booking:modify`, `booking:cancel`, `booking:assign_unit`, `booking:check_in_out`, `booking:resolve_unmapped` |
+| Reservations | `booking:read`, `booking:read_pii`, `booking:read_payment_instrument`, `booking:create`, `booking:modify`, `booking:cancel`, `booking:assign_unit`, `booking:check_in_out`, `booking:resolve_unmapped`, `guest:erase` |
 | Access | `access_credential:read`, `access_credential:issue`, `access_credential:revoke` |
 | Operations | `turnover:read`, `turnover:read_own`, `turnover:update`, `turnover:assign`, `turnover:complete`, `unit:update_status`, `maintenance:read`, `maintenance:create`, `maintenance:update`, `maintenance:assign`, `block:manage`, `checklist:manage`, `note:create` |
 | Finance | `folio:read|update`, `charge:create`, `payment:capture`, `payment:refund`, `invoice:issue`, `tax:manage` |
@@ -161,6 +161,8 @@ Never included in any system role; granted deliberately only:
 - `org:delete` / `property:delete` — irreversible, step-up auth. An organization is deleted 30 days
   after it was closed, and kept if its owner says so before
   ([12 §12.3](./12-platform-admin-and-billing.md#123-tenant-lifecycle)).
+- `guest:erase` — takes everything about a person out of the records
+  ([08 §8.12](./08-operations-and-turnover.md#812-guests), GST-6): irreversible, step-up auth.
 
 ### `*_own` permissions
 
@@ -197,6 +199,7 @@ handler finds the filter in `ctx.rowFilter` and the person in `ctx.userId`.
 | Channel accounts / credentials | ! | ! | ○ | ○ | · | · | · | · | · | · | · | · | · |
 | Bookings (read) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ⊙ today | ⊙ | ✓ | ✓ | R⊙ limited | R aggregate |
 | Guest PII | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | ○ name only | · | · | ✓ | ✓ | · | ○ |
+| Erase a guest's data | ! | ! | ○ | ○ | · | · | · | · | · | · | · | · | · |
 | Payment instrument | ! | ! | ○ | ! | · | ! | · | · | · | · | ! | · | · |
 | Create / modify / cancel booking | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | · | · | · | · | · | · | · |
 | Assign unit, check in/out | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | · | · | · | · | · | · |
@@ -300,11 +303,11 @@ access).
 - **Step-up (`!`): the password again, for what cannot be taken back.** Three kinds of thing ask for
   it: what moves money (capture and refund, **executing an owner payout**), what shows a secret (card
   metadata, channel credentials) and what ends something (closing the organization or handing it
-  over, deleting a property). They are always audited with actor, reason and IP. Looking is not one of
-  them: a `!` cell asks for whatever a plain `R` of its row would not give, so finance opens the list
-  of payouts without it. An operation can say so against its row, in both directions
-  (`withPermission({ stepUp })`): keeping an account that was closed takes nothing away and asks for
-  nothing. A question asked at every turn is one people stop reading.
+  over, deleting a property, erasing what is on file about a guest). They are always audited with
+  actor, reason and IP. Looking is not one of them: a `!` cell asks for whatever a plain `R` of its
+  row would not give, so finance opens the list of payouts without it. An operation can say so against
+  its row, in both directions (`withPermission({ stepUp })`): keeping an account that was closed takes
+  nothing away and asks for nothing. A question asked at every turn is one people stop reading.
 - **It counts for five minutes,** and so does the password typed to sign in (with the second factor
   where there is one), to sign up, or to accept an invitation with a new account. A sign-in link by
   email does not count: whoever opens the mailbox has not shown that they know the password. Wrong
@@ -371,7 +374,7 @@ operators to authorise.
   `org:transfer_ownership`, `billing:manage`, `impersonation:execute`,
   `channel:read_credentials`, `channel_account:manage`, `channel:delete`,
   `booking:read_payment_instrument`, `payment:capture`, `payment:refund`, `payout:execute`,
-  `property:delete`, `plugin:install`, `plugin:configure`, `access_credential:*`,
+  `property:delete`, `guest:erase`, `plugin:install`, `plugin:configure`, `access_credential:*`,
   `audit:read`, `notification:manage_own`.
 - **Step-up never applies to a key.** A key cannot re-enter a password, so `withPermission`
   skips the step-up check for it; what needs step-up for a person (payouts, refunds, card

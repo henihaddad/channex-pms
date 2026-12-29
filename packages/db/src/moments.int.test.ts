@@ -19,6 +19,7 @@ const ORG = Id.next();
 const crypto = {
   randomToken: () => "t",
   sha256Hex: (x: string) => x,
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (x: string) => x,
   open: async (x: string) => x,
 };

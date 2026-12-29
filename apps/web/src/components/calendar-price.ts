@@ -1,20 +1,11 @@
-import { Money } from "@pms/core";
+import { latinDigits, Money } from "@pms/core";
 
 /**
  * Prices as a host types them and reads them in the calendar. Money stays integer minor units
  * (CLAUDE.md rule 4): text becomes minor units through `Money.parse`, with the currency's own
  * exponent, never through a float.
  */
-
-/** Arabic-Indic and extended Arabic-Indic digits, as an Arabic keyboard types them. */
-const DIGITS = /[٠-٩۰-۹]/g;
-const latinDigit = (d: string): string => {
-  const c = d.charCodeAt(0);
-  return String(c >= 0x06f0 ? c - 0x06f0 : c - 0x0660);
-};
-
-/** The text with its figures as an English keyboard types them. */
-export const latinDigits = (text: string): string => text.replace(DIGITS, latinDigit);
+export { latinDigits };
 
 /** The decimal mark of a locale ("," in French, "." in English), "." when it is neither. */
 export function decimalMark(locale: string): "," | "." {

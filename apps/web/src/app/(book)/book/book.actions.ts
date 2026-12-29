@@ -60,6 +60,8 @@ export interface ConfirmState extends PayStep {
   error?: string;
   /** The room has gone: there is nothing left to pay for here. */
   over?: boolean;
+  /** And other nights would not help: the host does not want this guest back (spec 08 GST-5). */
+  refused?: boolean;
   /** What the guest typed, so a retry after a decline does not start from an empty form (§10.4). */
   guest?: TypedGuest | undefined;
 }
@@ -86,11 +88,13 @@ const typedGuest = (fd: FormData): TypedGuest | undefined =>
     : undefined;
 
 /** `book.errors.<code>` when there is one, the "you haven't been charged" sentence otherwise. */
-async function problem(code: string): Promise<Pick<ConfirmState, "error" | "over">> {
+async function problem(code: string): Promise<Pick<ConfirmState, "error" | "over" | "refused">> {
   const t = await getTranslations("book.errors");
+  const refused = code === "not_taken";
   return {
     error: t.has(code) ? t(code) : t("generic"),
-    over: code === "hold_gone" || code === "paid_back",
+    over: code === "hold_gone" || code === "paid_back" || refused,
+    refused,
   };
 }
 
@@ -114,7 +118,7 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
     try {
       if (typed) {
         const { consent, requests, ...who } = typed;
-        await asSystem(deps.db, orgId, (tx) =>
+        const taken = await asSystem(deps.db, orgId, (tx) =>
           saveHoldGuest(
             deps,
             tx,
@@ -124,6 +128,7 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
             consent,
           ),
         );
+        if (!taken) return { round, ...(await problem("not_taken")) };
       }
       const r = await confirmBooking(
         deps,

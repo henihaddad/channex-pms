@@ -1,4 +1,4 @@
-import { byText } from "@pms/core";
+import { byText, type BookingRevisionPayload } from "@pms/core";
 import { withIdMap } from "@pms/connectivity";
 import { asSystem, DrizzlePropertyRepository, rawRows, sql } from "@pms/db";
 import { processBookings } from "@pms/jobs";
@@ -19,6 +19,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     orgId: string;
     propertyId: string;
     guest: string;
+    /** How the channel says to reach them, and where they are from. */
+    reach?: Pick<BookingRevisionPayload["customer"], "email" | "phone" | "country">;
     /** The nights and what each costs, minor units. */
     nights: Record<string, number>;
     channel?: "BookingCom" | "AirBNB" | "Expedia";
@@ -52,7 +54,11 @@ export const POST = publicRoute("test_hook", async (req) => {
     days: body.nights,
     otaName: body.channel ?? "BookingCom",
     paymentCollect: body.collect ?? "property",
-    customer: { name, surname: surname.join(" "), email: "guest@example.com" },
+    customer: {
+      name,
+      surname: surname.join(" "),
+      ...(body.reach ?? { email: "guest@example.com" }),
+    },
     ...(body.card
       ? {
           guarantee: { cardType: "VI", maskedNumber: "411111******1111", expiry: "12/2030" },

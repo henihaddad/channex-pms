@@ -83,6 +83,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { guestAccess, isOff, type GuestAccess } from "./access.js";
 import { offerNow, recomputeAvailability, recomputeNights } from "./availability.js";
+import { takesGuest } from "./barred-guests.js";
 import { bookedExtras, followMoney, stayCost } from "./booking-money.js";
 import { depositNow, type DepositNow } from "./deposit-days.js";
 import { askConfirmation } from "./guest-mail.js";
@@ -543,21 +544,29 @@ export async function createHold(
 
 /**
  * The guest-details step; the hold keeps the sealed details for the confirm step and, with consent,
- * recovery. Whether the room is still theirs is said when they confirm.
+ * recovery. Whether the room is still theirs is said when they confirm. A guest the host does not
+ * want back is not taken (GST-5): false, before anything is paid, and their time is over, so that
+ * the room is given back. It is no error: the host's alert has to be committed.
  */
 export async function saveHoldGuest(
-  deps: { crypto: Crypto },
+  deps: { clock: Clock; crypto: Crypto },
   tx: Tx,
   orgId: string,
   holdId: string,
   guest: NonNullable<HoldRow["guest"]>,
   consentMarketing: boolean,
-): Promise<void> {
+): Promise<boolean> {
   const repo = repoFor(deps, tx, orgId);
   const hold = await repo.hold(holdId);
   if (!hold) throw new EngineError("hold_gone", "Your hold has expired");
   // booked already, in another tab: what was booked stands
-  if (!hold.bookingId) await repo.updateHold(holdId, { guest, consentMarketing });
+  if (hold.bookingId) return true;
+  if (!(await takesGuest(tx, orgId, deps, guest, hold))) {
+    await repo.updateHold(holdId, { expiresAt: deps.clock.now().toString() });
+    return false;
+  }
+  await repo.updateHold(holdId, { guest, consentMarketing });
+  return true;
 }
 
 /** Spec 10 §10.5 abandonment recovery: off by default, consent required, exactly one mail per checkout. */

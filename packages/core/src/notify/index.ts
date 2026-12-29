@@ -56,6 +56,7 @@ export {
   type PushTarget,
 } from "./push.js";
 export {
+  barredNews,
   bookingNews,
   BOOKINGS_TOGETHER,
   channelNews,
@@ -86,6 +87,7 @@ export {
   topicsFor,
   unreadableNews,
   unreadNews,
+  type BarredBooking,
   type ChannelTrouble,
   type CleanRow,
   type DoubleBooked,

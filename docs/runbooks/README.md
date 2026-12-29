@@ -14,6 +14,6 @@ The fifteen runbooks of spec 12 §12.2. Each states symptom, confirmation, blast
 - [Payment provider failure](./payment-provider-failure.md)
 - [Restore from backup](./restore-from-backup.md)
 - [Rotate the Channex API key](./rotate-channex-key.md)
-- [GDPR erasure request](./gdpr-erasure-request.md)
+- [A guest asks what we keep, or to be forgotten](./gdpr-erasure-request.md)
 - [Security incident](./security-incident.md)
 - [Upgrade and rollback](./upgrade-and-rollback.md)

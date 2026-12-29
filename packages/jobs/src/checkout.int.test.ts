@@ -54,6 +54,7 @@ const clock = new FakeClock(START);
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };
@@ -143,7 +144,7 @@ beforeEach(() => {
 });
 
 /** Two nights at €100 each, chosen by a guest who has given their name: €100 is due now. */
-async function checkout(arrival: string, name = "Ana"): Promise<string> {
+async function checkout(arrival: string, name = "Ana", news = false): Promise<string> {
   const hold = await run((tx) =>
     createHold(deps, tx, ORG, {
       propertyId: place.property,
@@ -174,7 +175,7 @@ async function checkout(arrival: string, name = "Ana"): Promise<string> {
         language: "en",
         requests: null,
       },
-      false,
+      news,
     ),
   );
   return hold.holdId;
@@ -209,6 +210,25 @@ const captured = () => [...cards.intents.values()].filter((i) => i.status === "s
 /** The alerts about money that did not go back. */
 const stuck = () =>
   run((tx) => new DrizzleAnalyticsRepository(tx, ORG).standing(["refund_refused"]));
+
+describe("news from the host (spec 08 GST-3)", () => {
+  it("is wanted by the guest who ticked it, from their booking on", async () => {
+    const wants = async (arrival: string, name: string, news: boolean) => {
+      const id = await checkout(arrival, name, news);
+      const booking = bookingOf(await withCard(id, "tok_visa"));
+      const [g] = await run((tx) =>
+        rawRows<{ news: boolean }>(
+          tx,
+          sql`select g.news_at is not null as news
+              from booking b join guest g on g.id = b.guest_id where b.id = ${booking}`,
+        ),
+      );
+      return g!.news;
+    };
+    expect(await wants("2026-07-01", "Nora", true)).toBe(true);
+    expect(await wants("2026-07-04", "Otto", false)).toBe(false);
+  });
+});
 
 describe("an answer that gets lost on the way", () => {
   it("is asked for once more with the same key: the guest notices nothing", async () => {

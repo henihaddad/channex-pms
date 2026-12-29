@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { listProperties } from "../../properties/properties.actions";
 import { loadProperty } from "../../properties/[id]/property.actions";
+import { loadGuestToBook } from "../reservations.actions";
 import { StaffBookingForm, type Inventory } from "./form";
 
 export async function generateMetadata() {
@@ -12,7 +13,8 @@ export async function generateMetadata() {
 
 /**
  * New reservation (spec 08 §8.11): prefilled from ?propertyId, ?roomTypeId, ?unitId (a room picked
- * on the calendar), ?arrivalDate, ?departureDate and ?guest.
+ * on the calendar), ?arrivalDate, ?departureDate and ?guest (a name) or ?guestId (somebody on file,
+ * from their own page).
  */
 export default async function NewBookingPage({
   searchParams,
@@ -25,6 +27,8 @@ export default async function NewBookingPage({
     getLocale(),
     guard(() => listProperties()),
   ]);
+  const { guestId } = sp;
+  const guest = guestId ? await guard(() => loadGuestToBook(guestId)) : null;
   const first = properties.find((p) => p.id === sp.propertyId) ?? properties[0];
   // the first property's rooms come with the page: no request after the form appears
   const inventory: Inventory = first
@@ -56,6 +60,7 @@ export default async function NewBookingPage({
           departureDate: sp.departureDate,
           guest: sp.guest,
         }}
+        guest={guest}
         initialInventory={inventory}
         messages={messages}
         locale={locale}

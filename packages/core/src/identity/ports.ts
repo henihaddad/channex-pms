@@ -17,6 +17,11 @@ export interface TotpVerifier {
 export interface Crypto {
   randomToken(bytes?: number): string;
   sha256Hex(input: string): string;
+  /**
+   * The same text always gives the same mark, and without our key the mark says nothing about it:
+   * finds what is sealed, since no two seals are alike.
+   */
+  fingerprint(input: string): string;
   seal(plain: string): Promise<string>;
   open(sealed: string): Promise<string>;
 }

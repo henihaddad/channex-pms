@@ -1,53 +1,26 @@
 "use server";
 
-import { DrizzlePropertyRepository, DrizzleReservationRepository, inTurn } from "@pms/db";
-import { withPermission } from "@/server/with-permission";
 import { getLocale, getTranslations } from "next-intl/server";
-import { container } from "@/server/container";
-import { portfolioToday } from "@/server/portfolio-day";
-import { paletteRows, type PaletteResults } from "@/server/palette";
-
-export type { PaletteHit, PaletteResults } from "@/server/palette";
+import type { PaletteFound } from "@/components/ui/command-palette";
+import { findAnything } from "@/server/palette";
+import { withPermission } from "@/server/with-permission";
+import { paletteRows } from "./palette-rows";
 
 /**
- * What ⌘K searches: guests and reservations by name, reference or property,
- * and properties by title. A read of a few rows, never audited, so typing in
- * the palette does not fill the audit log.
+ * What ⌘K searches: guests, their reservations, and properties. A read of a few rows, never
+ * audited, so typing in the palette does not fill the activity log.
  */
-export const paletteSearch = withPermission<[{ q: string }], PaletteResults>(
+export const paletteSearch = withPermission<[{ q: string }], PaletteFound>(
   "booking:read",
   { scope: "organization", audit: false },
   async (ctx, { q }) => {
-    const query = q.trim();
-    if (query.length < 2) return { reservations: [], properties: [] };
-    const c = await container();
-    const today = await portfolioToday(ctx);
-    const [list, properties] = await inTurn([
-      () =>
-        new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
-          { q: query, limit: 6 },
-          today,
-        ),
-      () => new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list(),
+    const found = await findAnything(ctx, q);
+    const [row, guest, state, locale] = await Promise.all([
+      getTranslations("nav.palette.rows"),
+      getTranslations("guests"),
+      getTranslations("properties.states"),
+      getLocale(),
     ]);
-    const [t, locale] = await Promise.all([getTranslations("nav.palette.rows"), getLocale()]);
-    return paletteRows(
-      query,
-      list.rows,
-      properties,
-      today,
-      {
-        arrivesIn: (n) => t("arrivesIn", { n }),
-        arrivesToday: t("arrivesToday"),
-        inHouse: t("inHouse"),
-        checkedOut: t("checkedOut"),
-        confirmed: t("confirmed"),
-        cancelled: t("cancelled"),
-        due: (amount) => t("due", { amount }),
-        direct: t("direct"),
-        live: t("live"),
-      },
-      locale,
-    );
+    return paletteRows(found, { row, guest, state, locale });
   },
 );

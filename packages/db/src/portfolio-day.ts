@@ -65,15 +65,22 @@ export async function earliestToday(
   return days.reduce((a, b) => (b.isBefore(a) ? b : a), days[0] ?? clock.today(NOWHERE));
 }
 
-/** Today at one listing: what a page or a job about that listing goes by. */
-export async function listingToday(
-  tx: Tx,
-  propertyId: string,
-  clock: Pick<Clock, "today">,
-): Promise<LocalDate> {
+/** The clock of one listing. */
+async function listingZone(tx: Tx, propertyId: string): Promise<string> {
   const [p] = await rawRows<{ timezone: string }>(
     tx,
     sql`select timezone from property where id = ${propertyId}`,
   );
-  return clock.today(p?.timezone ?? NOWHERE);
+  return p?.timezone ?? NOWHERE;
 }
+
+/** Today at one listing: what a page or a job about that listing goes by. */
+export const listingToday = async (
+  tx: Tx,
+  propertyId: string,
+  clock: Pick<Clock, "today">,
+): Promise<LocalDate> => clock.today(await listingZone(tx, propertyId));
+
+/** The date a moment has at one listing. */
+export const listingDayOf = async (tx: Tx, propertyId: string, moment: string): Promise<string> =>
+  localTime(Date.parse(moment), await listingZone(tx, propertyId)).date;

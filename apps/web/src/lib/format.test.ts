@@ -7,8 +7,10 @@ import {
   channelLabel,
   day,
   dayMonth,
+  dayMonthNear,
   elapsed,
   exactMoney,
+  languageItself,
   languageName,
   listed,
   money,
@@ -18,6 +20,7 @@ import {
   shortStay,
   signed,
   stay,
+  stayNear,
 } from "./format";
 import { placeName } from "./place";
 
@@ -76,6 +79,13 @@ describe("format", () => {
     expect(nightRuns(["2027-04-01", "2027-04-05"], "fr")).toBe("1er avr., 5 avr.");
     expect(stay("2027-01-01", "2027-01-03", "en")).toBe("Fri 1 → Sun 3 Jan");
   });
+  it("says the year of a day only when it is another one", () => {
+    expect(dayMonthNear("2026-03-06", "2026-12-28")).toBe("6 Mar");
+    expect(dayMonthNear("2024-03-06", "2026-12-28")).toBe("6 Mar 2024");
+    expect(dayMonthNear("2027-01-01", "2026-12-28", "fr")).toBe("1er janv. 2027");
+    expect(stayNear("2026-11-14", "2026-11-17", "2026-12-28")).toBe("Sat 14 → Tue 17 Nov");
+    expect(stayNear("2024-03-02", "2024-03-06", "2026-12-28")).toBe("Sat 2 → Wed 6 Mar 2024");
+  });
   it("writes elapsed time", () => {
     const now = new Date("2026-11-08T12:00:00Z");
     expect(elapsed("2026-11-08T11:48:00Z", now)).toBe("12 mins");
@@ -106,6 +116,7 @@ describe("money without a currency", () => {
     expect(commas(["Ana 8", "Rui 6"], "ar")).toBe("\u200f\u2068Ana 8\u2069، \u2068Rui 6\u2069");
     expect(languageName("fr", "en")).toBe("French");
     expect(languageName("fr", "fr")).toBe("français");
+    expect([languageItself("fr"), languageItself("en")]).toEqual(["Français", "English"]);
   });
   it("keeps what a guest typed in its own direction inside a sentence of ours", () => {
     expect(asWritten(["Quiet room.", "Late arrival"])).toBe("Quiet room. · Late arrival");

@@ -222,6 +222,14 @@ export function noticeText(
                   : w.doubleBooked.bothElsewhere,
             ),
           };
+    case "barred_guest": {
+      const words = w.barredGuest;
+      const maybe = f.why === "name";
+      return {
+        title: say(maybe ? words.maybe : words.title),
+        body: sentence(facts(dates), maybe ? words.compare : words.act),
+      };
+    }
     case "request_new": {
       const title =
         f.why === "inquiry"
@@ -434,6 +442,7 @@ export function noticePath(
     case "booking_new":
     case "booking_changed":
     case "booking_cancelled":
+    case "barred_guest":
     case "payment_in":
     case "card_refused":
     case "refund_refused":

@@ -5,10 +5,12 @@ import {
   checkinFormState,
   comesEarly,
   localTime,
+  nobodyCame,
   revisionEvent,
   stayStatus,
   type RevisionEvent,
 } from "@pms/core";
+import type { ReservationDetail } from "@pms/db";
 import {
   Button,
   Card,
@@ -26,12 +28,12 @@ import {
   asWritten,
   comesAt,
   commas,
-  countryName,
+  dateThere,
   day,
   dayMonth,
+  dayMonthNear,
   exactMoney,
   instantOf,
-  languageName,
   nightsBetween,
   stay,
 } from "@/lib/format";
@@ -42,6 +44,7 @@ import { Dotted } from "@/components/dotted";
 import { StayDoors } from "@/components/doors/stay-doors";
 import { StayHours } from "@/components/stay-hours";
 import { placeName } from "@/lib/place";
+import { guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import { sendReplyAction } from "../../inbox/inbox.actions";
 import {
@@ -62,6 +65,7 @@ import { CancelWords, NoShowWords } from "./consequences";
 import { Bills } from "./folio";
 import { ClashNote, MovedNoteCard } from "./move/notes";
 import { Deposit } from "./deposit";
+import { GuestCard, UnwantedNote } from "./guest-card";
 import { Notes } from "./notes";
 import { Payments } from "./payments";
 import { cancellingWords } from "./terms";
@@ -69,10 +73,8 @@ import { ToldCard, ToldNoShow } from "./told";
 import { Wishes } from "./wishes";
 import {
   ChangeDates,
-  GuestContact,
   InstrumentPanel,
   Kbd,
-  OpenPortalButton,
   ReservationHotkeys,
   SendConfirmation,
   StayRoom,
@@ -85,10 +87,14 @@ const reservation = cache((id: string) => guard(() => loadReservation(id)));
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [t, v] = await Promise.all([getTranslations("reservations"), reservation(id)]);
-  const lead = v.detail.rooms[0]?.guestNames[0];
-  const name = lead ? `${lead.name} ${lead.surname}`.trim() : v.detail.otaReservationCode;
+  const name = fullName(v.detail.rooms[0]?.guestNames[0]) || v.detail.otaReservationCode;
   return { title: name ? `${name} · ${t("reservation")}` : t("reservation") };
 }
+
+type GuestName = ReservationDetail["rooms"][number]["guestNames"][number];
+
+/** "Ana Silva"; nothing when nobody is named, or no longer (spec 08 GST-6). */
+const fullName = (g: GuestName | undefined): string => (g ? `${g.name} ${g.surname}`.trim() : "");
 
 /** "14–17 Nov", "30 Nov–2 Dec". */
 function range(a: string, d: string, locale: string): string {
@@ -107,11 +113,13 @@ function range(a: string, d: string, locale: string): string {
 export default async function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // the reservation and its conversation are separate reads: fetch them together
-  const [t, tm, tplans, price, locale, v, convo] = await Promise.all([
+  const [t, tg, tm, tplans, price, names, locale, v, convo] = await Promise.all([
     getTranslations("reservations"),
+    getTranslations("guests"),
     getTranslations("reservations.move"),
     getTranslations("paymentPlans"),
     getTranslations("stayPrice"),
+    guestNames(),
     getLocale(),
     reservation(id),
     // no `message:read` (or an impersonating operator): the card is left out, the page still works
@@ -127,8 +135,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   const ch = { ...look, label: look.direct ? t("direct") : look.label };
   const live = d.status !== "cancelled";
   const lead = d.rooms[0]?.guestNames[0];
-  const guestName = lead ? `${lead.name} ${lead.surname}`.trim() : (d.otaReservationCode ?? "—");
-  const firstName = lead?.name ?? guestName;
+  const guestName = fullName(lead);
+  /** Inside a sentence. */
+  const firstName = names.called(lead?.name || lead?.surname);
   const ref = d.otaReservationCode ?? d.id.slice(0, 8).toUpperCase();
   const isSingle = d.propertyKind === "single_unit";
   const nights = nightsBetween(d.arrivalDate, d.departureDate);
@@ -160,6 +169,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       diff === 0 ? t("when.today") : diff === 1 ? t("when.yesterday") : dayMonth(date, locale);
     return time && diff <= 1 ? `${dword} ${time}` : dword;
   };
+
+  /** The day alone, inside a sentence. */
+  const on = (iso: string) => dayMonthNear(dateThere(iso, d.timezone), v.today, locale);
 
   // the readable timeline: revisions in words, then what happened here
   const chrono = [...d.revisions].reverse();
@@ -274,9 +286,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       ))}
     </>
   );
-  const nobodyCame = d.rooms.length > 0 && d.rooms.every((r) => r.stayState === "no_show");
+  const missed = nobodyCame(d.rooms.map((r) => r.stayState));
+  // a conversation that was erased with the guest's data, and nobody has written since
+  const silenced = convo?.erasedAt ? convo.messages.length === 0 : false;
   /** Nights are left that could be spent somewhere else. */
-  const canGo = live && !nobodyCame && d.departureDate > v.today;
+  const canGo = live && !missed && d.departureDate > v.today;
   // somebody who came leaves early or checks out: there is nothing left to cancel
   const arrived = d.rooms.some((r) => ["checked_in", "checked_out"].includes(r.stayState));
   const told = {
@@ -346,6 +360,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         "reservations.noteCard",
         "reservations.guestCard",
         "whoseTurn",
+        "guests.same",
         "doors",
         "perPlace",
       ]}
@@ -353,11 +368,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       <div className="flex flex-col gap-5" data-testid="reservation-detail" data-status={d.status}>
         <ReservationHotkeys />
         <PageHeader
-          title={guestName}
+          title={names.named(guestName)}
           tabs={false}
           crumb={[
             { href: "/reservations", label: t("title") },
-            { label: guestName, href: `/reservations/${d.id}` },
+            { label: names.named(guestName), href: `/reservations/${d.id}` },
             { label: ref },
           ]}
         />
@@ -382,6 +397,16 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             may={{ move: canGo && may.move, tell: may.tell }}
             when={when}
             t={tm}
+          />
+        ) : null}
+        {v.guest ? (
+          <UnwantedNote
+            guest={v.guest}
+            comes={awaited}
+            channel={direct ? null : ch.label}
+            today={v.today}
+            on={on}
+            locale={locale}
           />
         ) : null}
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
@@ -460,7 +485,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     }}
                     state={v.wayIn.state}
                     codes={v.wayIn.codes}
-                    closed={!live || nobodyCame || v.wayIn.over}
+                    closed={!live || missed || v.wayIn.over}
                     may={v.wayIn.may}
                   />
                 </div>
@@ -473,7 +498,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   checkIn={d.checkInTime}
                   checkOut={d.checkOutTime}
                   house={d.houseTimes}
-                  readOnly={!live || nobodyCame}
+                  readOnly={!live || missed}
                 />
                 <Wishes
                   wishes={d.wishes}
@@ -607,7 +632,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 className="max-lg:order-5"
                 title={t("conversation.title")}
                 actions={
-                  convo ? (
+                  convo && !silenced ? (
                     <Link
                       href={`/inbox?view=all&thread=${convo.threadId}`}
                       className="text-sm font-semibold text-accent hover:underline"
@@ -617,6 +642,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   ) : null
                 }
               >
+                {convo?.erasedAt ? (
+                  <p className="mb-3 text-sm text-muted" data-testid="talk-erased">
+                    {tg("one.erasedTalk", { date: on(convo.erasedAt) })}
+                  </p>
+                ) : null}
                 {convo && convo.messages.length > 0 ? (
                   <ol className="flex flex-col gap-3" data-testid="conversation">
                     {convo.messages.map((m) => (
@@ -637,17 +667,17 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                           )}
                         >
                           {m.direction === "inbound"
-                            ? firstName
+                            ? lead?.name || lead?.surname || t("guest")
                             : (m.author ?? t("conversation.you"))}{" "}
                           · {when(m.sentAt)}
                         </p>
                       </li>
                     ))}
                   </ol>
-                ) : (
+                ) : silenced ? null : (
                   <p className="text-sm text-muted">{t("conversation.empty")}</p>
                 )}
-                {convo ? (
+                {convo && !silenced ? (
                   <form action={sendReplyAction} className="mt-4 flex items-center gap-2">
                     <input type="hidden" name="threadId" value={convo.threadId} />
                     <input type="hidden" name="propertyId" value={convo.propertyId} />
@@ -726,7 +756,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       <StayRoom
                         propertyId={d.propertyId}
                         bookingRoomId={r.id}
-                        guest={guestName}
+                        guest={names.called(guestName)}
                         units={v.units.filter((u) => u.roomTypeId === r.roomTypeId)}
                         unitId={r.assignedUnitId}
                         locked={r.roomLocked}
@@ -741,7 +771,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                             variant="ghost"
                             tone="danger"
                             className="text-danger"
-                            title={t("noShowTitle", { name: guestName })}
+                            title={t("noShowTitle", { name: names.called(guestName) })}
                             body={
                               <NoShowWords
                                 cost={money.noShow[r.id]!}
@@ -771,7 +801,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     </div>
                   </div>
                 ))}
-                {nobodyCame ? (
+                {missed ? (
                   <div className="py-3">
                     <ToldNoShow {...told} />
                   </div>
@@ -803,73 +833,19 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
 
           {/* ------------------------------------------------ side column */}
           <div className="flex min-w-0 flex-col gap-5 max-lg:contents">
-            <Card title={t("guest")} className="max-lg:order-3">
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="grid size-11 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent-soft-foreground"
-                >
-                  {guestName
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((w) => w[0])
-                    .join("")
-                    .toUpperCase()}
-                </span>
-                <div className="min-w-0">
-                  <p className="font-semibold">{guestName}</p>
-                  <p className="text-xs text-muted">
-                    {[
-                      d.guestStays > 0 ? t("guestCard.nthStay", { n: d.guestStays }) : null,
-                      d.guest?.country ? countryName(d.guest.country, locale) : null,
-                      d.guest?.language
-                        ? t("guestCard.speaks", {
-                            language: languageName(d.guest.language, locale),
-                          })
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-              </div>
-              <dl className="mt-4 grid grid-cols-[max-content_1fr] items-baseline gap-x-6 gap-y-2 text-sm">
-                {d.guest ? (
-                  <GuestContact
-                    bookingId={d.id}
-                    guestId={d.guest.id}
-                    has={{
-                      email: d.guest.hasEmail,
-                      phone: d.guest.hasPhone,
-                      address: d.guest.hasAddress,
-                    }}
-                  />
-                ) : null}
-                <dt className="text-muted">{t("guestCard.portal")}</dt>
-                <dd>
-                  <OpenPortalButton bookingId={d.id} label={t("guestCard.openPortal")} />
-                </dd>
-                <dt className="text-muted">{t("guestCard.form")}</dt>
-                <dd>
-                  {form.kind === "done" ? (
-                    <Chip color="success" size="sm">
-                      {t("guestCard.formDone")}
-                    </Chip>
-                  ) : form.kind === "missing_guests" ? (
-                    <Chip color="warning" size="sm">
-                      {t("chips.formMissing", { n: form.missing })}
-                    </Chip>
-                  ) : (
-                    <Chip size="sm">{t("guestCard.formNotStarted")}</Chip>
-                  )}
-                </dd>
-              </dl>
-            </Card>
+            <GuestCard
+              view={v}
+              name={guestName}
+              names={names}
+              form={form}
+              on={on}
+              locale={locale}
+            />
 
             <Card
               title={t("actions.title")}
               // nobody came: what is left to do about it is under the room
-              className={cn("max-lg:order-2", nobodyCame && "hidden")}
+              className={cn("max-lg:order-2", missed && "hidden")}
             >
               <div className="flex flex-col gap-2.5">
                 {inHouseRoom ? (
@@ -907,7 +883,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     <Kbd>M</Kbd>
                   </LinkButton>
                 ) : null}
-                {direct && live && d.rooms.length > 0 && !nobodyCame ? (
+                {direct && live && d.rooms.length > 0 && !missed ? (
                   <details className="group">
                     <summary
                       className={cn(buttonClasses("secondary", "md", undefined, true), "list-none")}
@@ -924,11 +900,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     />
                   </details>
                 ) : null}
-                {direct && live && d.guest?.hasEmail && !nobodyCame ? (
+                {direct && live && d.guest?.hasEmail && !missed ? (
                   <SendConfirmation bookingId={d.id} propertyId={d.propertyId} name={firstName} />
                 ) : null}
-                {live && !nobodyCame ? <ToldCard {...told} /> : null}
-                {direct && live && !nobodyCame && !arrived ? (
+                {live && !missed ? <ToldCard {...told} /> : null}
+                {direct && live && !missed && !arrived ? (
                   <form action={cancelDirectBookingAction}>
                     {hidden()}
                     <ConfirmSubmit
@@ -948,7 +924,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       confirmLabel={t("actions.cancel")}
                       cancelLabel={t("keepReservation")}
                       pendingLabel={t("cancelling")}
-                      aria-label={t("cancelNamed", { name: guestName })}
+                      aria-label={t("cancelNamed", { name: names.called(guestName) })}
                       testId="cancel-reservation"
                     >
                       {t("actions.cancel")}
@@ -993,7 +969,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             <Card title={t("turnover.title")} className="max-lg:order-9">
               {v.tasks.length === 0 ? (
                 <p className="text-sm text-muted">
-                  {t(nobodyCame ? "turnover.nobodyCame" : "turnover.none")}
+                  {t(missed ? "turnover.nobodyCame" : "turnover.none")}
                 </p>
               ) : (
                 <ul className="flex flex-col gap-2 text-sm">

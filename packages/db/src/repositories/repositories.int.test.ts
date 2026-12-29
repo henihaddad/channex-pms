@@ -235,6 +235,7 @@ describe("identity repository", () => {
     const crypto = {
       randomToken: () => Id.next() + Id.next(),
       sha256Hex: sha,
+      fingerprint: (x: string) => `f:${x}`,
       seal: async (p: string) => p,
       open: async (p: string) => p,
     };

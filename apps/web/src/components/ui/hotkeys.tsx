@@ -3,16 +3,12 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import type { PaletteCan, PaletteItem, PaletteLabels } from "./command-palette";
+import type { PaletteCan, PaletteItem, PaletteLabels, PaletteSearch } from "./command-palette";
 import { OPEN_PALETTE_EVENT, shortcutsEnabled } from "./palette-event";
 
 // cmdk and the palette (about 20 KB gzipped) load on first use, not with every console page
 const loadPalette = () => import("./command-palette");
 const CommandPalette = dynamic(() => loadPalette().then((m) => m.CommandPalette), { ssr: false });
-
-type SearchFn = (q: {
-  q: string;
-}) => Promise<{ reservations: PaletteItem[]; properties: PaletteItem[] }>;
 
 export { OPEN_PALETTE_EVENT };
 
@@ -39,7 +35,7 @@ export function ConsoleHotkeys({
   onLocale,
   shortcutsHref = "/shortcuts",
 }: {
-  search: SearchFn;
+  search: PaletteSearch;
   pages: PaletteItem[];
   actions: PaletteItem[];
   /** Letter after "g" → href; a section the person cannot open has no letter. */

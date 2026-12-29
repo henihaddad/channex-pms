@@ -204,10 +204,11 @@ export class DrizzleNoticeRepository {
     nowIso: string,
     known: readonly string[] = [],
   ): Promise<WrittenSince> {
-    const [bookings, unread, doubles, requests, threads, reviews] = await inTurn([
+    const [bookings, unread, doubles, barred, requests, threads, reviews] = await inTurn([
       () => this.bookings(since, known),
       () => this.unreadBookings(),
       () => this.doubles(),
+      () => this.barred(),
       () => this.requests(since, nowIso),
       () => this.threads(since, nowIso),
       () => this.reviews(since),
@@ -240,6 +241,7 @@ export class DrizzleNoticeRepository {
       bookings,
       unread,
       doubles,
+      barred,
       requests,
       threads,
       reviews,
@@ -480,6 +482,22 @@ export class DrizzleNoticeRepository {
     }));
   }
 
+  /**
+   * Stays to come of somebody who is not wanted back, whenever that began: each alert is told once,
+   * and not to the person who has just said so of a guest who is on their way.
+   */
+  private barred(): Promise<WrittenSince["barred"]> {
+    return rawRows(
+      this.tx,
+      sql`select a.id as "alertId", a.property_id as "propertyId", p.timezone as zone, b.id as "bookingId",
+          a.params->>'arrival' as "from", a.params->>'departure' as "to", a.params->>'by' = 'name' as maybe, w.barred_by as by, ${ms(sql`a.created_at`)} as "atMs"
+        from alert a join property p on p.id = a.property_id join booking b on b.id = a.key::uuid
+          left join guest g on g.id = b.guest_id
+          left join guest w on w.id = coalesce(g.same_as, g.id) and w.barred_at > b.created_at
+        where a.org_id = ${this.orgId} and a.type = 'barred_guest_booked' and a.state = 'open' order by a.created_at`,
+    );
+  }
+
   private async openCleans(nowIso: string): Promise<WrittenSince["openCleans"]> {
     const rows = await rawRows<TaskShape & { level: string; arrives: string }>(
       this.tx,
@@ -688,7 +706,7 @@ export class DrizzleNoticeRepository {
         when n.kind = 'channel_stopped' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
         when n.kind = 'channel_ending' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
           or exists (select 1 from property p where p.id = ${subject} and p.expected_removal_date is null)
-        when n.kind in ('sync_refused', 'double_booked', 'booking_unread', 'calendar_unreadable', 'refund_refused') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
+        when n.kind in ('sync_refused', 'double_booked', 'barred_guest', 'booking_unread', 'calendar_unreadable', 'refund_refused') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
         when n.kind = 'changeover_open' then not exists (select 1 from turnover_task t where t.id = ${subject} and t.state = 'planned' and t.assignee_id is null)
         when n.kind = 'problem_reported' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'open')
         when n.kind = 'repair_done' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'closed')

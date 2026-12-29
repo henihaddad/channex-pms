@@ -39,6 +39,7 @@ const TOLD_WHEN_RAISED: ReadonlySet<AlertType> = new Set([
   "booking_not_taken",
   "calendar_unreadable",
   "refund_refused",
+  "barred_guest_booked",
 ]);
 
 /** Nights that are booked, and what they bring. */
@@ -1075,6 +1076,19 @@ export class DrizzleAnalyticsRepository {
         )})) as live`,
     );
     return r!.live;
+  }
+
+  /** What somebody closed by hand, by key: they have decided, and are not asked the same again. */
+  async closedByPerson(types: readonly AlertType[]): Promise<Set<string>> {
+    const rows = await rawRows<{ key: string }>(
+      this.tx,
+      sql`select distinct key from alert where org_id = ${this.orgId} and state in ('actioned', 'resolved') and acknowledged_by is not null
+        and type in (${sql.join(
+          types.map((t) => sql`${t}`),
+          sql`, `,
+        )})`,
+    );
+    return new Set(rows.map((r) => r.key));
   }
 
   async alerts(state: string | null = null, limit = 100): Promise<AlertRow[]> {

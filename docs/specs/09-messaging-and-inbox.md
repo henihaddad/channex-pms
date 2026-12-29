@@ -81,6 +81,9 @@ OTA references.
 - Delivery states per message: `queued`, `sent`, `failed` with a retry button. A
   failed OTA send is shown as failed. We never render an undelivered message as
   delivered.
+- Above a conversation stands who it is with: which of their stays this is, what the team noted
+  about them, and whether they are not wanted back, with the reason
+  ([08 §8.12](./08-operations-and-turnover.md#812-guests)).
 - Channel capability awareness: attachment upload, thread closing and Booking.com's
   **"no reply needed"** control appear only where the provider supports them.
 
@@ -397,7 +400,8 @@ wait for a reply and the guests asked for a review in 30 days, with how many of 
 property, channel and age, and, while it waits, a reply already started from its rating
 (edited before posting, posted through the channel). That start only thanks the guest and says
 nothing that was not done: it never claims that something was looked into, and never asks a guest
-of a channel to book elsewhere, which channels forbid. Beside the list: the message after check-out
+of a channel to book elsewhere, which channels forbid. A guest without a name on file is greeted
+without one. Beside the list: the message after check-out
 that asks for a review (§9.5), the Airbnb guests still to review, and the rating by property. The Inbox tab reads "Reviews · n" while replies wait.
 
 Reviews live next to messaging because it is the same team's job: list by property
@@ -409,11 +413,15 @@ reputation feed [11](./11-dashboards-and-analytics.md).
 
 - Message bodies and attachments are **guest PII**: encrypted at rest, gated by
   `message:read`, excluded from logs, and never sent to analytics.
-- Configurable retention (default: 25 months after departure) with automatic
-  purge; a GDPR erasure request removes bodies while retaining the non-personal
-  metadata needed for aggregate reporting.
+- Words go with their guest: when the guest is erased, or their time is over (25 months after the last
+  stay or message unless the host chose otherwise,
+  [13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)). When a message was written and
+  how fast it was answered stays for the numbers. A conversation that was emptied says so, and takes
+  back nothing the channel still shows from before; a guest who writes again is there again, with what
+  they write from then on.
 - Attachment scanning for malware before staff download.
-- An exportable per-guest conversation transcript for data-subject access requests.
+- A guest's copy of their data holds every message in both directions
+  ([08 GST-7](./08-operations-and-turnover.md#812-guests)).
 
 ## 9.9 Acceptance criteria
 
@@ -565,7 +573,7 @@ What the code does, where it refines the text above:
   (90 %).
 
 Deferred: rule-based assignment, attachment upload from the console and malware
-scanning, retention purge and the per-guest transcript export.
+scanning.
 
 ## 9.11 Notifications
 
@@ -575,7 +583,7 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
 
 | Topic (what a person switches) | News | Who hears it: the right to act on it |
 | --- | --- | --- |
-| Bookings | a new, changed or cancelled booking; one whose room is not linked here; rooms that two guests have on the same nights | `booking:modify` |
+| Bookings | a new, changed or cancelled booking; one whose room is not linked here; rooms that two guests have on the same nights; a guest nobody wants back who has booked again ([08 GST-5](./08-operations-and-turnover.md#812-guests)) | `booking:modify` |
 | Requests | an Airbnb question, request or change; one that is about to run out | `booking:modify` |
 | Messages | a guest's message; a guest who is still waiting past the answer time | `message:send` |
 | Reviews | a new review | `review:respond` |
@@ -622,7 +630,8 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
   is sent that can wait for the morning. These cannot: a booking for today or tomorrow that is
   new, changed or cancelled, one without a room, a new one that could not be read (its nights look
   free, [05 BK-10](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)), a
-  double booking that begins today or tomorrow, a request in its last three hours, a message the
+  double booking that begins today or tomorrow, a guest nobody wants back who comes today or tomorrow,
+  a request in its last three hours, a message the
   inbox marks as "now", a changeover of today that has nobody, a problem or a repair marked urgent
   or high, a clean that starts within ten hours. Cleaners and technicians have quiet hours from
   22:00 to 07:00 until they change them.

@@ -31,3 +31,5 @@ const asked = (when: SQL) =>
 export const owedNow = (today: string) =>
   sql`(case when b.arrival_date <= ${today}::date or b.status = 'cancelled' then greatest(${OWED} - ${asked(sql`> ${today}::date`)}, 0)
     when ${asked(sql`<= ${today}::date`)} > 0 then greatest(least(${OWED}, ${asked(sql`<= ${today}::date`)}), 0) else 0 end)`;
+/** Everything the stay of booking `b` costs its guest, whoever collects it: core's `stayTotalMinor`. */
+export const STAY_TOTAL = sql`(case when b.status = 'cancelled' then b.total_amount_minor else greatest(b.total_amount_minor, ${ROOM_CHARGES}) + ${OTHER_CHARGES} end)`;

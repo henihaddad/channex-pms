@@ -1,8 +1,9 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import {
   bookingTerms,
   channelCharges,
   owedMinor,
+  shortName,
   stayTotalMinor,
   type BookingRevisionPayload,
   type BookingTerms,
@@ -14,11 +15,14 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { CANCELLED_AT, dayThere } from "../moments.js";
-import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { isoAt, rawRows, uuids, type Tx } from "../tenant.js";
+import { nobodyCameSql } from "./absent.js";
 import { WAY_IN } from "./access.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { WHY_BLOCKED } from "./calendar-links.js";
 import { DEPOSIT_TO_GIVE_BACK } from "./deposits.js";
+import { rowsOfPersonSql } from "./guest-writing.js";
+import { DrizzleGuestRepository } from "./guests.js";
 import { IN_CREDIT, OTHER_CHARGES, OWED, owedNow, PAID, ROOM_CHARGES } from "./money.js";
 import { HOUSE_TIMES } from "./operations.js";
 import {
@@ -42,18 +46,24 @@ export interface ReservationFilters {
   ids?: readonly string[];
   propertyId?: string;
   groupId?: string;
+  /** Guest rows: the stays of one person. */
+  guestIds?: readonly string[];
   channel?: string;
   status?: string;
   mappingState?: string;
   unassigned?: boolean;
   noAccessCode?: boolean;
   q?: string;
+  /** Who `q` is about, when that was looked up already (`DrizzleGuestRepository.matching`). */
+  people?: readonly string[];
   limit?: number;
   offset?: number;
 }
 
 export interface ReservationRow {
   id: string;
+  /** Who booked, as one of the rows of a person (spec 08 §8.12). */
+  guestId: string | null;
   propertyId: string;
   propertyTitle: string;
   otaName: string | null;
@@ -68,7 +78,7 @@ export interface ReservationRow {
   /** Everything the stay costs the guest, whoever collects it (core `stayTotalMinor`). */
   stayTotalMinor: number;
   mappingState: string;
-  /** "Ana S.": what the CSV export carries. */
+  /** "Ana S.": what the CSV export carries. Empty when no name is on file, or none any more. */
   guestName: string;
   /** "Ana Silva": what the list shows (the lead guest's name is on the booking already). */
   guestFullName: string;
@@ -141,7 +151,7 @@ export class DrizzleReservationRepository {
     private readonly crypto: Crypto,
   ) {}
 
-  private where(f: ReservationFilters, today: string) {
+  private async where(f: ReservationFilters, today: string): Promise<SQL> {
     const view =
       f.view && SHIPPED_VIEWS[f.view]
         ? { ...SHIPPED_VIEWS[f.view]!(today), ...f, view: f.view }
@@ -154,15 +164,8 @@ export class DrizzleReservationRepository {
           : sql`b.arrival_date`;
     const where = [sql`true`];
     if (view.bookingId) where.push(sql`b.id = ${view.bookingId}`);
-    if (view.ids)
-      where.push(
-        view.ids.length === 0
-          ? sql`false`
-          : sql`b.id in (${sql.join(
-              view.ids.map((id) => sql`${id}`),
-              sql`, `,
-            )})`,
-      );
+    if (view.ids) where.push(sql`b.id = any(${uuids(view.ids)})`);
+    if (view.guestIds) where.push(sql`b.guest_id = any(${uuids(view.guestIds)})`);
     if (view.propertyId) where.push(sql`b.property_id = ${view.propertyId}`);
     if (view.groupId)
       where.push(
@@ -212,11 +215,17 @@ export class DrizzleReservationRepository {
           or ${IN_CREDIT} or ${DEPOSIT_TO_GIVE_BACK(today)})`,
       );
     if (view.view === "balance_due") where.push(sql`${owedNow(today)} > 0`);
-    if (view.q)
-      where.push(
-        sql`(b.ota_reservation_code ilike ${"%" + view.q + "%"} or g.dedupe_hash = ${this.crypto.sha256Hex(view.q.toLowerCase())} or exists (select 1 from booking_room br where br.booking_id = b.id and br.guest_names::text ilike ${"%" + view.q + "%"}))`,
-      );
+    if (view.q?.trim()) where.push(await this.typed(view.q.trim(), view.people));
     return sql.join(where, sql` and `);
+  }
+
+  /** Bookings something typed is about: a code or a part of it, who booked, or who comes along. */
+  private async typed(q: string, known?: readonly string[]): Promise<SQL> {
+    const people =
+      known ?? (await new DrizzleGuestRepository(this.tx, this.orgId, this.crypto).matching(q));
+    const like = `%${q.replaceAll(/[\\%_]/g, String.raw`\$&`)}%`;
+    return sql`(b.ota_reservation_code ilike ${like} or b.guest_id in (select x.id from guest x where coalesce(x.same_as, x.id) in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(people)}::jsonb)))
+      or exists (select 1 from booking_room br, jsonb_array_elements(br.guest_names) n where br.booking_id = b.id and concat_ws(' ', n->>'name', n->>'surname') ilike ${like}))`;
   }
 
   /**
@@ -231,9 +240,13 @@ export class DrizzleReservationRepository {
   }
 
   async count(f: ReservationFilters, today: string): Promise<number> {
+    return this.counted(await this.where(f, today));
+  }
+
+  private async counted(where: SQL): Promise<number> {
     const [count] = await rawRows<{ n: number }>(
       this.tx,
-      sql`select count(*)::int as n from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id where ${this.where(f, today)}`,
+      sql`select count(*)::int as n from booking b join property p on p.id = b.property_id where ${where}`,
     );
     return count?.n ?? 0;
   }
@@ -249,7 +262,7 @@ export class DrizzleReservationRepository {
     f: ReservationFilters,
     today: string,
   ): Promise<{ rows: ReservationRow[]; total: number }> {
-    const cond = this.where(f, today);
+    const cond = await this.where(f, today);
     const rows = await rawRows<
       Omit<ReservationRow, "guestName" | "guestFullName" | "balanceMinor" | "stayTotalMinor"> & {
         guestNameEnc: string;
@@ -257,7 +270,7 @@ export class DrizzleReservationRepository {
       }
     >(
       this.tx,
-      sql`select b.id, b.property_id as "propertyId", p.title as "propertyTitle", b.ota_name as "otaName", b.ota_reservation_code as "otaReservationCode", b.status, b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate",
+      sql`select b.id, b.guest_id as "guestId", b.property_id as "propertyId", p.title as "propertyTitle", b.ota_name as "otaName", b.ota_reservation_code as "otaReservationCode", b.status, b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate",
         (b.departure_date - b.arrival_date) as nights, b.currency, b.total_amount_minor as "totalAmountMinor", b.mapping_state as "mappingState", g.name_enc as "guestNameEnc", g.surname_enc as "guestSurnameEnc",
         coalesce((select sum((br.occupancy->>'adults')::int) from booking_room br where br.booking_id = b.id), 0)::int as adults,
         coalesce((select sum((br.occupancy->>'children')::int) from booking_room br where br.booking_id = b.id), 0)::int as children,
@@ -271,12 +284,13 @@ export class DrizzleReservationRepository {
         from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
         where ${cond} order by ${this.order(f, today)} limit ${f.limit ?? 200} offset ${f.offset ?? 0}`,
     );
-    const total = await this.count(f, today);
+    const total = await this.counted(cond);
     const out: ReservationRow[] = [];
     for (const r of rows) {
       const { guestNameEnc, guestSurnameEnc, ...rest } = r;
       const name = guestNameEnc ? await this.crypto.open(guestNameEnc) : "";
       const surname = guestSurnameEnc ? await this.crypto.open(guestSurnameEnc) : "";
+      const guestFullName = `${name} ${surname}`.trim();
       const cost = {
         status: rest.status,
         paymentCollect: rest.paymentCollect,
@@ -293,8 +307,8 @@ export class DrizzleReservationRepository {
         roomChargesMinor: cost.roomChargesMinor,
         otherChargesMinor: cost.otherChargesMinor,
         paidMinor,
-        guestName: guestNameEnc ? `${name} ${surname.slice(0, 1)}.` : "—",
-        guestFullName: guestNameEnc ? `${name} ${surname}`.trim() : "—",
+        guestName: shortName(guestFullName),
+        guestFullName,
       });
     }
     return { rows: out, total };
@@ -373,7 +387,7 @@ export class DrizzleReservationRepository {
       sql`select (select check_in_time from policy where property_id = ${b.propertyId} limit 1) as "checkInTime",
           (select check_out_time from policy where property_id = ${b.propertyId} limit 1) as "checkOutTime",
           (select agreed_checkin from booking where id = ${id}) as "agreedCheckIn", (select agreed_checkout from booking where id = ${id}) as "agreedCheckOut",
-          (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
+          (select count(*)::int from booking b2 where b2.guest_id in (${rowsOfPersonSql(sql`${b.guestId}::uuid`)}) and b2.status <> 'cancelled' and not ${nobodyCameSql("b2")} and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
           (select json_build_object('completedAt', pc.completed_at, 'guests', jsonb_array_length(pc.guests), 'idOnFile', pc.id_document_ref is not null) from pre_checkin pc where pc.booking_id = ${id}) as "preCheckin",
           ${ARRIVAL_HOUR} as "arrivalHour", ${SEALED_WISHES} as wishes from booking b where b.id = ${id}`,
     );
@@ -534,54 +548,7 @@ export class DrizzleReservationRepository {
         guestName:
           guestNameEnc && guestSurnameEnc
             ? `${await this.crypto.open(guestNameEnc)} ${await this.crypto.open(guestSurnameEnc)}`.trim()
-            : "—",
-      });
-    }
-    return out;
-  }
-
-  /**
-   * Every guest with what the guest list shows (design canvas, November 2026): stays,
-   * properties, lifetime value per currency, channels, what is happening now, marketing consent
-   * and pinned notes. Names are opened as on the reservation list; contact details stay sealed.
-   */
-  async guestList(today: string): Promise<GuestListRow[]> {
-    const rows = await rawRows<
-      Omit<GuestListRow, "name"> & { nameEnc: string; surnameEnc: string }
-    >(
-      this.tx,
-      sql`select g.id, g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", g.country, g.language,
-          (g.email_enc is not null) as "hasEmail", (g.phone_enc is not null) as "hasPhone",
-          (select count(*)::int from booking b where b.guest_id = g.id and b.status <> 'cancelled') as stays,
-          coalesce((select json_agg(distinct p.title) from booking b join property p on p.id = b.property_id where b.guest_id = g.id and b.status <> 'cancelled'), '[]'::json) as properties,
-          coalesce((select json_agg(x) from (select b.currency, sum(b.total_amount_minor)::bigint as "amountMinor" from booking b where b.guest_id = g.id and b.status <> 'cancelled' group by b.currency) x), '[]'::json) as value,
-          coalesce((select json_agg(distinct b.ota_name) from booking b where b.guest_id = g.id and b.status <> 'cancelled'), '[]'::json) as channels,
-          (select b.id from booking b where b.guest_id = g.id and b.status <> 'cancelled' and b.arrival_date <= ${today} and b.departure_date > ${today} limit 1) as "inHouseBookingId",
-          (select min(b.arrival_date)::text from booking b where b.guest_id = g.id and b.status <> 'cancelled' and b.arrival_date > ${today}) as "nextArrival",
-          (select r.rating from review r join booking b on b.id = r.booking_id where b.guest_id = g.id order by r.inserted_at desc limit 1) as "lastRating",
-          (select n.body from note n join booking b on b.id = n.subject_id where n.subject_type = 'booking' and n.pinned and b.guest_id = g.id order by n.created_at desc limit 1) as "pinnedNote",
-          exists (select 1 from booking_hold h join booking b on b.id = h.booking_id where b.guest_id = g.id and h.consent_marketing) as consent,
-          exists (select 1 from booking d join property p on p.id = d.property_id
-              join booking o on o.guest_id = d.guest_id
-            where d.guest_id = g.id and d.status <> 'cancelled' and o.status <> 'cancelled'
-              and lower(coalesce(d.ota_name, '')) in ('direct', 'staff', 'phone', 'walk_in')
-              and lower(coalesce(o.ota_name, '')) not in ('direct', 'staff', 'phone', 'walk_in')
-              and ${dayThere(sql`d.created_at`)} >= o.departure_date) as "directAfterOta",
-          (select b.id from booking b where b.guest_id = g.id order by b.arrival_date desc limit 1) as "lastBookingId",
-          g.created_at as "createdAt"
-        from guest g where g.erased_at is null order by g.created_at desc limit 2000`,
-    );
-    const out: GuestListRow[] = [];
-    for (const r of rows) {
-      const { nameEnc, surnameEnc, ...rest } = r;
-      out.push({
-        ...rest,
-        value: rest.value.map((v) => ({
-          currency: v.currency,
-          amountMinor: Number(v.amountMinor),
-        })),
-        channels: rest.channels.filter(Boolean),
-        name: `${await this.crypto.open(nameEnc)} ${await this.crypto.open(surnameEnc)}`.trim(),
+            : "",
       });
     }
     return out;
@@ -600,71 +567,6 @@ export class DrizzleReservationRepository {
         propertyIds: Array.isArray(ids) && ids.length > 0 ? (ids as string[]) : null,
       };
     });
-  }
-
-  /**
-   * Returning guests whose name or email contains `q` (accents and case ignored). Names are
-   * sealed, so this opens them in memory for the most recent guests; callers hold
-   * `booking:read_pii` and are audited.
-   */
-  async findGuests(
-    q: string,
-    limit: number,
-  ): Promise<
-    Array<{
-      guestId: string;
-      name: string;
-      surname: string;
-      email: string | null;
-      phone: string | null;
-      language: string | null;
-      country: string | null;
-      stays: number;
-    }>
-  > {
-    const fold = (x: string) =>
-      x
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "")
-        .toLowerCase()
-        .trim();
-    const needle = fold(q);
-    if (needle.length < 2) return [];
-    const rows = await rawRows<{
-      id: string;
-      name_enc: string;
-      surname_enc: string;
-      email_enc: string | null;
-      phone_enc: string | null;
-      language: string | null;
-      country: string | null;
-      stays: number;
-    }>(
-      this.tx,
-      sql`select g.id, g.name_enc, g.surname_enc, g.email_enc, g.phone_enc, g.language, g.country,
-          (select count(*)::int from booking b where b.guest_id = g.id and b.status <> 'cancelled') as stays
-        from guest g where g.erased_at is null order by g.created_at desc limit 2000`,
-    );
-    const out = [];
-    for (const r of rows) {
-      const name = await this.crypto.open(r.name_enc);
-      const surname = await this.crypto.open(r.surname_enc);
-      const email = r.email_enc ? await this.crypto.open(r.email_enc) : null;
-      if (!fold(`${name} ${surname}`).includes(needle) && !fold(email ?? "").includes(needle))
-        continue;
-      out.push({
-        guestId: r.id,
-        name,
-        surname,
-        email,
-        phone: r.phone_enc ? await this.crypto.open(r.phone_enc) : null,
-        language: r.language,
-        country: r.country,
-        stays: r.stays,
-      });
-      if (out.length >= limit) break;
-    }
-    return out;
   }
 
   async acknowledge(bookingId: string, revisionId: string, userId: string): Promise<void> {
@@ -877,33 +779,6 @@ export class DrizzleReservationRepository {
       blocks: blocks.filter((x) => x.unitId === u.unitId),
     }));
   }
-}
-
-export interface GuestListRow {
-  id: string;
-  name: string;
-  country: string | null;
-  language: string | null;
-  hasEmail: boolean;
-  hasPhone: boolean;
-  stays: number;
-  properties: string[];
-  /** Lifetime value per currency, non-cancelled stays. */
-  value: Array<{ currency: string; amountMinor: number }>;
-  /** Channex `ota_name`s the guest booked through. */
-  channels: string[];
-  inHouseBookingId: string | null;
-  nextArrival: string | null;
-  lastRating: number | null;
-  /** The latest pinned note on any of the guest's bookings: the guest is flagged. */
-  pinnedNote: string | null;
-  /** Ticked "keep me posted" on a direct booking. */
-  consent: boolean;
-  /** Booked direct after a stay that came through a channel. */
-  directAfterOta: boolean;
-  /** The most recent booking, for the link from the list. */
-  lastBookingId: string | null;
-  createdAt: string;
 }
 
 export interface CheckinRow {

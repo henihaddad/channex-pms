@@ -11,6 +11,7 @@ export { xlsx, XLSX_TYPE, type Workbook, type WorkbookCell } from "./shared/xlsx
 export { firstOfMonth, frenchSpacing, plainDate, plainRange } from "./shared/typography.js";
 export { withoutEnding } from "./shared/trim.js";
 export { byText } from "./shared/order.js";
+export { latinDigits } from "./shared/digits.js";
 export { readLanguages, type Reads } from "./shared/reads.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
@@ -33,6 +34,7 @@ export * from "./channels/index.js";
 export * from "./operations/index.js";
 export * from "./messaging/index.js";
 export * from "./guides/index.js";
+export * from "./guests/index.js";
 export * from "./assistant/index.js";
 export * from "./replies/index.js";
 export * from "./triage/index.js";

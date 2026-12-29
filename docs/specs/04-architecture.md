@@ -333,11 +333,16 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same; per channel what it adds, what it keeps and the markup that covers it) | `yield_rule:read` | `get_fees` |
   | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`; a channel named in `channelMarkups` is told at once) | `yield_rule:update` | `set_fees` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
-  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for and on which terms they booked, [05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) | `booking:read` | `get_reservation` |
+  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for and on which terms they booked, [05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop); `guest` with who they are here) | `booking:read` | `get_reservation` |
   | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way; `guestOfLinkedCalendar` when a linked site has a guest on exactly these nights) | `ari:read` | `quote_stay` |
-  | `POST /api/v1/reservations` (direct booking, priced like the website; `expectedAt`, `askedFor`) | `booking:create` | `create_reservation` |
+  | `POST /api/v1/reservations` (direct booking, priced like the website; `expectedAt`, `askedFor`, `guestId` for a guest on file; 409 `guest_not_wanted` with the reason unless `evenIfNotWanted`) | `booking:create` | `create_reservation` |
   | `PUT /api/v1/reservations/{id}/arrival-time` (when the guests come, `expectedAt` "HH:MM" or null; agrees nothing) | `note:create` | `set_arrival_time` |
   | `POST /api/v1/reservations/{id}/cleaner-notes` ([08 OPS-19](./08-operations-and-turnover.md#86-the-turnover-board)) | `note:create` | `tell_cleaners` |
+  | `GET /api/v1/guests?q&show&sort&limit&offset` ([08 §8.12](./08-operations-and-turnover.md#812-guests)) | `booking:read` | `find_guests` |
+  | `GET /api/v1/guests/{id}` (stays, notes, reviews, whether they are wanted back; no address and no number) | `booking:read` | `get_guest` |
+  | `GET /api/v1/guests/{id}/contact` (audited) | `booking:read_pii` | `get_guest_contact` |
+  | `POST /api/v1/guests/{id}/notes` | `note:create` | `add_guest_note` |
+  | `PUT /api/v1/guests/{id}/do-not-host-again` (`doNotHostAgain`, `why`) | `booking:modify` | `set_do_not_host_again` |
   | `POST /api/v1/reservations/{id}/room` (a room of the same type, by its name) | `booking:assign_unit` | `assign_room` |
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
   | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
@@ -392,12 +397,20 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   needs `channel_account:manage`. `list_airbnb_listings` shows every listing on the account,
   which property links it and with what connection state, and the closest property by name.
   `import_airbnb_listing` is the console's match-or-create import (shared code,
-  `server/airbnb.ts`) for one listing, and the only write landing on the organization rather
-  than one property (`orgWide`); a new property is provisioned by the worker, so
+  `server/airbnb.ts`) for one listing. It lands on the organization rather than one property
+  (`orgWide`), as only what is said about a guest does besides; a new property is provisioned by the
+  worker, so
   `activate_channel` answers "still being set up, try again in a minute" until the property
   and its plans exist on the channel manager. The connection tools take `propertyId` with the
   connection id, and refuse a connection of another property, so a key scoped to one property
   cannot reach another.
+
+  A guest is a person, not a stay: `find_guests` finds them by a name, a whole address or number, a
+  country or a reservation code, and by a part of an address or number only for a key that may read
+  them. Their address and number have an operation of their own, so that an answer never carries them
+  unasked and each look is written down. Joining two guests, writing down that somebody wants no news,
+  and erasing somebody have no operation: they are said by a person, on the guest's page
+  (`guest:erase` is one of the permissions a key can never hold).
 
   Range edits take `firstNight` and `lastNight`, both included, because that is how a host
   says it; core `nightRange` turns them into the half-open `DateRange` (rule 5), refuses
@@ -418,8 +431,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   is its own call: `agree_hours` moves the cleaning and the door code, `report_problem` opens
   the repair. A door code is never in an answer to a key ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)):
   the fact says that the door knows one, and no reply is written with it. `sendAt` keeps a reply until its moment, and holds it back when the guest writes
-  first unless `holdIfGuestWrites` is false. Searching reservations by `q` also matches the lead guest's decrypted
-  name on a bounded page, since names are sealed in SQL. The existing per-cell routes
+  first unless `holdIfGuestWrites` is false. Searching reservations by `q` finds what the console's
+  search finds ([08 §8.1](./08-operations-and-turnover.md#81-reservation-list)). The existing per-cell routes
   (`PATCH /api/v1/ari/rates`, `/restrictions`, `POST /api/v1/ari/bulk`, `GET
   /api/v1/ari/grid`, `GET|POST /api/v1/properties`) stay as they were. The OpenAPI document
   lists the operations from the same table; `@channex-pms/sdk` has a method for each, which a

@@ -86,7 +86,23 @@ export function toldWhenBooking(booking: Fields): GuestTold {
   return { ...(arrivalHour ? { arrivalHour } : {}), ...(wishes.length > 0 ? { wishes } : {}) };
 }
 
-/** Where the guest lives and for which company they travel (docs: Bookings Collection › customer). */
+/** Who booked, as the channel says it (docs: Bookings Collection › customer). */
+export function whoBooked(customer: Fields): Customer {
+  const { name, surname, mail, phone, country, language } = customer;
+  const text = (v: unknown): string =>
+    typeof v === "string" || typeof v === "number" ? String(v) : "";
+  return {
+    name: text(name),
+    surname: text(surname),
+    ...(text(mail) ? { email: text(mail) } : {}),
+    ...(text(phone) ? { phone: text(phone) } : {}),
+    ...(text(country) ? { country: text(country) } : {}),
+    ...(text(language) ? { language: text(language) } : {}),
+    ...whereFrom(customer),
+  };
+}
+
+/** Where the guest lives and for which company they travel. */
 export function whereFrom(customer: Fields): Pick<Customer, "address" | "company"> {
   const { address, zip, city, company } = customer;
   const at = {

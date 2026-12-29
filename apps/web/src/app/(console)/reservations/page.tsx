@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import { channelLabel, money, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { guestNames } from "@/server/guest-name";
 import { listReservations, saveViewAction } from "./reservations.actions";
 import { BalanceWords, ChannelDot, StatusChip, partyWords, phaseWords } from "./words";
 
@@ -56,6 +57,7 @@ export default async function ReservationsPage({
   const sp: Record<string, string | undefined> = { ...asked };
   if (sp.view && !(sp.view in SHIPPED_VIEWS)) delete sp.view;
   const t = await getTranslations("reservations");
+  const { named } = await guestNames();
   const locale = await getLocale();
   const limit = Math.min(Math.max(Number(sp.limit) || PAGE, PAGE), 1000);
   const filters: ReservationFilters = {
@@ -308,7 +310,9 @@ export default async function ReservationsPage({
               >
                 <span className="flex items-start justify-between gap-2">
                   <span className="min-w-0">
-                    <strong className="block truncate font-semibold">{r.guestFullName}</strong>
+                    <strong className="block truncate font-semibold">
+                      {named(r.guestFullName)}
+                    </strong>
                     <span className="block truncate text-xs text-muted">
                       {placeName(r.propertyTitle, r.unitNames)}
                     </span>
@@ -397,7 +401,7 @@ export default async function ReservationsPage({
                         href={`/reservations/${r.id}`}
                         className="font-semibold text-foreground hover:underline"
                       >
-                        {r.guestFullName}
+                        {named(r.guestFullName)}
                       </Link>
                     </span>
                     <span className="block text-xs text-muted">
