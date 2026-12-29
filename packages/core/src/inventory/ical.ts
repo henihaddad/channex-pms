@@ -4,6 +4,8 @@
  * Pure text building; the route that serves it decides which nights are closed.
  */
 
+import { icsFile, icsText } from "../shared/ics.js";
+
 /** Consecutive closed nights as half-open ranges: ["2026-11-07", "2026-11-08"] → [{from: 7th, to: 9th}]. */
 export function closedRanges(nights: readonly string[]): Array<{ from: string; to: string }> {
   const sorted = [...new Set(nights)].sort();
@@ -22,20 +24,6 @@ export function closedRanges(nights: readonly string[]): Array<{ from: string; t
 }
 
 const compact = (iso: string) => iso.replaceAll("-", "");
-/** RFC 5545 text escaping. */
-const esc = (s: string) =>
-  s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
-/** RFC 5545 lines fold at 75 octets; ours are short, but a long property name must not break a reader. */
-const fold = (line: string) => {
-  const parts: string[] = [];
-  let rest = line;
-  while (rest.length > 74) {
-    parts.push(rest.slice(0, 74));
-    rest = ` ${rest.slice(74)}`;
-  }
-  parts.push(rest);
-  return parts.join("\r\n");
-};
 
 export function icalFeed(i: {
   calendarName: string;
@@ -46,24 +34,23 @@ export function icalFeed(i: {
   summary?: string;
 }): string {
   const stamp = i.stamp.replace(/[-:]/g, "").replace(/\.\d+/, "").replace(/Z?$/, "Z");
-  const lines = [
+  return icsFile([
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//OTAbridge//Calendar export//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    `X-WR-CALNAME:${esc(i.calendarName)}`,
+    `X-WR-CALNAME:${icsText(i.calendarName)}`,
     ...i.ranges.flatMap((r) => [
       "BEGIN:VEVENT",
       `UID:${i.propertyId}-${compact(r.from)}@otabridge`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${compact(r.from)}`,
       `DTEND;VALUE=DATE:${compact(r.to)}`,
-      `SUMMARY:${esc(i.summary ?? "Not available")}`,
+      `SUMMARY:${icsText(i.summary ?? "Not available")}`,
       "TRANSP:OPAQUE",
       "END:VEVENT",
     ]),
     "END:VCALENDAR",
-  ];
-  return lines.map(fold).join("\r\n") + "\r\n";
+  ]);
 }
