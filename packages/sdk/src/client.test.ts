@@ -199,6 +199,34 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("links the calendar of a site without a connection, once it has said what that would do", async () => {
+    const calls: Array<[string | undefined, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method,
+        input instanceof Request ? input.url : input.toString(),
+        JSON.parse((init?.body as string | undefined) ?? "null"),
+      ]);
+      return new Response(JSON.stringify({ saved: false, inShort: ["3 stays close 9 nights"] }), {
+        status: 200,
+      });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    const calendar = { propertyId: "p", address: "https://www.vrbo.com/icalendar/a.ics" };
+    await c.channels.calendars({ propertyId: "p" });
+    await c.channels.calendars();
+    const seen = await c.channels.linkCalendar(calendar);
+    expect(seen.saved ? [] : seen.inShort).toEqual(["3 stays close 9 nights"]);
+    await c.channels.linkCalendar({ ...calendar, confirm: true });
+    const at = "https://pms.example/api/v1/channels/calendars";
+    expect(calls).toEqual([
+      ["GET", `${at}?propertyId=p`, null],
+      ["GET", at, null],
+      ["POST", at, calendar],
+      ["POST", at, { ...calendar, confirm: true }],
+    ]);
+  });
+
   it("a 409 that reports moved cells is an answer, a 409 that refuses is an error", async () => {
     const answer = (body: unknown) =>
       createClient({

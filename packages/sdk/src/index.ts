@@ -624,6 +624,56 @@ export interface DoubleBooking {
     movingThisOneSolvesIt: boolean;
   }>;
 }
+/** The calendar (iCal) of a site that has no connection. */
+export interface CalendarLink {
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  listing: string;
+  site: string;
+  /** In words: working, paused by the host, cannot be read, suddenly empty. */
+  status: string;
+  /** Why it cannot be read, and what the host can do about it. */
+  problem?: string;
+  /** When their bookings last closed nights here. */
+  weLastReadTheirs: string | null;
+  /** Null until `ourAddress` is pasted on that site: it cannot know about bookings from here. */
+  theyLastReadOurs: string | null;
+  ourAddress: string | null;
+  staysAhead: number;
+  closedAhead: number;
+  /** How many of their guests are booked twice; `reservations.doubleBookings()` says who. */
+  doubleBooked: number;
+  /** Google, Outlook or Apple: nobody books there, so it needs none of our calendar. */
+  hostsOwnCalendar?: true;
+  /** The site brings its bookings through a real connection: the link adds nothing. */
+  alsoConnectedAsChannel?: true;
+}
+export interface CalendarLinkInput {
+  propertyId: string;
+  /** Needed when the property has more than one listing. */
+  roomTypeId?: string;
+  /** The address of the calendar, as the other site gives it. */
+  address: string;
+  name?: string;
+  /** Also close nights the host closed there without a guest. True unless said otherwise. */
+  takeClosed?: boolean;
+  /** Without it nothing is saved, and the answer says what linking it would do. */
+  confirm?: boolean;
+}
+export type CalendarLinked =
+  | {
+      saved: false;
+      listing: string;
+      site: string;
+      /** The whole calendar in a few sentences. */
+      inShort: string[];
+      /** The first 40 ranges of nights, both ends included: what the site says, and what it does here. */
+      nights: Array<{ firstNight: string; lastNight: string; there: string; here: string }>;
+      alsoConnectedAsChannel?: true;
+      note: string;
+    }
+  | { saved: true; link: CalendarLink; note: string };
 /** A room type that is free on every night a stay has left. */
 export interface OtherPlace {
   propertyId: string;
@@ -1179,6 +1229,16 @@ export function createClient(opts: ClientOptions) {
     },
     channels: {
       list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels"),
+      /** Sites without a connection, linked by their calendar, and the listings one can be linked to. */
+      calendars: (q: { propertyId?: string } = {}) =>
+        call<{
+          everyMinutes: number;
+          links: CalendarLink[];
+          listings: Array<{ propertyId: string; roomTypeId: string; listing: string }>;
+        }>("GET", "/api/v1/channels/calendars", undefined, q),
+      /** Says what the calendar would close here; `confirm: true` links it. */
+      linkCalendar: (input: CalendarLinkInput) =>
+        call<CalendarLinked>("POST", "/api/v1/channels/calendars", input),
       activate: (id: string, propertyId: string) =>
         call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/activate`, { propertyId }),
       pause: (id: string, propertyId: string) =>

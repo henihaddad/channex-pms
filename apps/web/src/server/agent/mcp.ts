@@ -14,6 +14,7 @@ Start with get_today or list_properties. Ids returned by one tool are what the o
 Money is always an integer in minor units of the property's currency (12000 = 120.00 EUR). Dates are YYYY-MM-DD; a range is firstNight..lastNight, both included.
 Work in the places: list_cleans says who cleans what and who should take the cleans nobody has; list_repairs says what is broken and who has it. Whoever is given one is told on their phone.
 Airbnb: list_airbnb_listings shows every listing on the host's Airbnb account and which property links it; import_airbnb_listing links an unlinked one, then activate_channel switches it on. If no Airbnb account is connected, connect_airbnb gives the host a link to approve on airbnb.com: that approval is theirs to give, not yours.
+A site that has no connection (a local agency, a small booking site) is linked by its calendar: add_calendar_link first says what the calendar would close here, and list_calendar_links has the address the host pastes on that site.
 Write tools act immediately and are recorded in the host's activity log under this API key. Before sending a guest message, replying to a review or cancelling, be sure the host asked for it.`;
 
 /** Which access level would allow a permission this key lacks, in the words of Settings → Connect Claude & API. */

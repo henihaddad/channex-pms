@@ -72,6 +72,8 @@ describe("agent operations", () => {
         "open_repair",
         "update_repair",
         "list_channels",
+        "list_calendar_links",
+        "add_calendar_link",
         "get_sync_health",
         "get_today",
         "connect_airbnb",

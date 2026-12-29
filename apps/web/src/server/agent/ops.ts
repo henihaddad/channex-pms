@@ -39,6 +39,7 @@ import {
   openQuestions,
   readingOf,
 } from "./conversation-ops";
+import { CALENDAR_OPS } from "./calendar-ops";
 import { FEE_OPS } from "./fee-ops";
 import { MOVE_OPS } from "./move-ops";
 import { PRICING_OPS } from "./pricing-ops";
@@ -877,7 +878,7 @@ export const listChannels = op({
   name: "list_channels",
   title: "List channel connections",
   description:
-    "List the OTA connections (Airbnb, Booking.com, Expedia…) per property: state, whether it is active, the last push, any error, nights the channel refused, and whether the reservations the channel had before it was connected were brought in (earlierReservations: waiting, asked, refused, by_hand when this channel never hands them over, or null when nobody asked).",
+    "List the OTA connections (Airbnb, Booking.com, Expedia…) per property: state, whether it is active, the last push, any error, nights the channel refused, and whether the reservations the channel had before it was connected were brought in (earlierReservations: waiting, asked, refused, by_hand when this channel never hands them over, or null when nobody asked). Sites linked by their calendar only are in list_calendar_links.",
   permission: "channel:read",
   scope: "organization",
   write: false,
@@ -1007,6 +1008,7 @@ export const OPS: readonly Op[] = [
   replyToReview,
   ...WORK_OPS,
   listChannels,
+  ...CALENDAR_OPS,
   getSyncHealth,
   connectAirbnb,
   listAirbnbListings,
