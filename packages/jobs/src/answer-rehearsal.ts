@@ -33,6 +33,7 @@ import {
   placesSay,
   shownOf,
   waysIn,
+  type InboxSettings,
   type PastStay,
   type PlaceSays,
   type Tx,
@@ -264,12 +265,27 @@ const SOME = 6;
 const cut = (s: string, most: number): string =>
   s.length > most ? `${s.slice(0, most).trimEnd()}…` : s;
 
-export async function lookBack(deps: Deps, look: Looking): Promise<LookBack> {
+/** One place alone, and what it does not say or do yet. */
+export interface Rehearsed {
+  propertyId: string;
+  /** With these every question counts, also one of which the record knows what became. */
+  asIf?: Partial<InboxSettings>;
+}
+
+export async function lookBack(
+  deps: Deps,
+  look: Looking,
+  { propertyId, asIf }: Partial<Rehearsed> = {},
+): Promise<LookBack> {
   const { tx, orgId, crypto, clock } = deps;
   const nowMs = clock.now().epochMilliseconds;
   const sinceMs = nowMs - LOOK_BACK_DAYS * DAY_MS;
   const proof = new DrizzleAnswersProofRepository(tx, orgId, crypto);
-  const { talks, more } = await proof.talks(new Date(sinceMs).toISOString(), MOST_TALKS);
+  const { talks, more } = await proof.talks(
+    new Date(sinceMs).toISOString(),
+    MOST_TALKS,
+    propertyId,
+  );
   const ids = [...new Set(talks.map((t) => t.propertyId))];
   const places = await placesSay(tx, orgId, ids);
   const ways = await waysIn(tx, ids);
@@ -279,12 +295,15 @@ export async function lookBack(deps: Deps, look: Looking): Promise<LookBack> {
   for (const [i, talk] of talks.entries()) {
     // reading them all takes a second of a process that others wait for as well
     if (i % 20 === 19) await new Promise((next) => setTimeout(next, 0));
-    const says = places.get(talk.propertyId);
-    if (!says) continue;
+    const found = places.get(talk.propertyId);
+    if (!found) continue;
+    const says = { ...found, ...asIf };
+    // by other rules, nothing has gone out by itself yet
+    const heard = asIf ? talk.said.filter((m) => m.by !== "itself") : talk.said;
     const place: Place = { says, ways: ways.get(says.id) ?? [] };
     const asker: Asker = { name: talk.guestName, reads: talk.guestLanguage, stay: talk.stay };
     let wrote: string | null = null;
-    const turns = playAgain(talk.said, says.autoAnswer, says.timezone, nowMs, (said, ours) => {
+    const turns = playAgain(heard, says.autoAnswer, says.timezone, nowMs, (said, ours) => {
       const answered: Answered = answerAt(
         place,
         asker,
@@ -299,7 +318,7 @@ export async function lookBack(deps: Deps, look: Looking): Promise<LookBack> {
       if (turn.said[0]!.atMs < sinceMs || turn.outcome === "closed") continue;
       for (const [gap, quote] of missingIn(turn.read, says)) count(nowhere, gap, quote, says);
       // what the record knows, and what went out by itself before there was one, is told there
-      const known = turn.said.some((m) => talk.recorded.has(m.id));
+      const known = !asIf && turn.said.some((m) => talk.recorded.has(m.id));
       if (!known && turn.outcome !== "waiting" && turn.answered?.by !== "itself")
         all.push({ turn, says, threadId: talk.threadId, guestName: talk.guestName });
     }

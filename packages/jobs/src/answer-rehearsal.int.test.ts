@@ -1,13 +1,21 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { AutoAnswer } from "@pms/core";
+import { Id, type AutoAnswer } from "@pms/core";
 import {
   DrizzleAccessRepository,
   DrizzleAnswersProofRepository,
+  DrizzleAutoAnswerRepository,
   rawRows,
+  schema,
   sql,
   type LoggedState,
 } from "@pms/db";
-import { lookBack, tryAnswer, type AskerKind, type Looking } from "./answer-rehearsal.js";
+import {
+  lookBack,
+  tryAnswer,
+  type AskerKind,
+  type Looking,
+  type Rehearsed,
+} from "./answer-rehearsal.js";
 import { runInbox } from "./auto-answers.js";
 import { inboxBench, PARKING, WIFI } from "./testing/inbox.js";
 
@@ -19,8 +27,8 @@ const bench = inboxBench({ slug: "o-proof", seed: 21, at: "2026-10-01T09:00:00Z"
 const { clock, crypto, fake, house, orgId, staff, inOrg, repo, now, deps, reply, guide } = bench;
 
 const own: Looking = { reader: null, covered: false };
-const back = (look: Partial<Looking> = {}) =>
-  inOrg((tx) => lookBack({ tx, orgId, crypto, clock }, { ...own, ...look }));
+const back = (look: Partial<Looking> = {}, only: Partial<Rehearsed> = {}) =>
+  inOrg((tx) => lookBack({ tx, orgId, crypto, clock }, { ...own, ...look }, only));
 const tried = (text: string, asker: AskerKind = "there", look: Partial<Looking> = {}) =>
   inOrg((tx) =>
     tryAnswer(
@@ -184,6 +192,47 @@ describe("last month, played again", () => {
     ]);
     await reply(iron, "In the hall.");
   });
+
+  it("plays it by rules a place does not have yet, at that place alone", async () => {
+    const { autoAnswer, houseAnswers } = await repo((r) => r.inboxSettings(house.id));
+    const by = (over: Partial<AutoAnswer>, house1: Partial<typeof houseAnswers> = {}) =>
+      back(
+        {},
+        {
+          propertyId: house.id,
+          asIf: {
+            autoAnswer: { ...autoAnswer, ...over },
+            houseAnswers: { ...houseAnswers, ...house1 },
+          },
+        },
+      );
+    // the parking was answered by itself and the iron was not: by the same rules, once more
+    expect(await by({})).toMatchObject({
+      ...{ talks: 2, waited: 2, quicker: 0, byItself: { n: 1, took: null } },
+      left: { n: 1, why: [{ why: "not_written", n: 1 }] },
+    });
+    // both came in the morning, and nothing may leave before eleven at night
+    expect(await by({ hours: { from: "23:00", to: "08:00" } })).toMatchObject({
+      byItself: { n: 0 },
+      left: { n: 2, why: [{ n: 1 }, { n: 1 }] },
+    });
+    expect((await by({ keep: ["parking"] })).left.some[1]).toMatchObject({
+      said: "Is there parking?",
+      reasons: [{ why: "not_chosen", asks: ["parking"] }],
+    });
+
+    const t = await (await guest())("Are pets welcome?");
+    minutes(20);
+    await reply(t, "One moment.");
+    expect(await by({})).toMatchObject({ waited: 3, byItself: { n: 1 } });
+    const pets = await by({}, { pets: "yes" });
+    expect(pets).toMatchObject({ byItself: { n: 2, took: 20 }, nowhere: [{ n: 1 }] });
+    // nothing of it was saved, and no other place is looked at
+    expect(await repo((r) => r.inboxSettings(house.id))).toEqual({ autoAnswer, houseAnswers });
+    const other = await bench.place("Baixa Loft");
+    expect(await back({}, { propertyId: other.id })).toMatchObject({ talks: 0, waited: 0 });
+    expect(await back({}, { propertyId: house.id })).toMatchObject({ talks: 3, waited: 1 });
+  });
 });
 
 describe("a question somebody types", () => {
@@ -298,18 +347,37 @@ describe("what became of the questions (ANS-1)", () => {
     minutes(1);
     await runInbox(deps(), orgId);
     expect((await log("passed"))[0]).toMatchObject({ threadId: third, by: staff.name });
+    // an assistant has a name as well, where it held an answer back and where it wrote one
+    const claude = { id: Id.next(), orgId, name: "Claude", permissions: [] };
+    await inOrg((tx) => tx.insert(schema.serviceAccount).values(claude));
+    const fourth = await (await guest())("Is there parking?");
+    await inOrg(async (tx) => {
+      const record = new DrizzleAutoAnswerRepository(tx, orgId, crypto);
+      expect(await record.stop(fourth, claude.id, now())).toBe(true);
+      expect((await record.turn(fourth, now()))?.decided?.by?.name).toBe("Claude");
+    });
+    expect((await log("stopped"))[0]).toMatchObject({ threadId: fourth, by: "Claude" });
+    await repo((r) =>
+      r.queueGuestMessage(fourth, {
+        ...{ authorType: "staff", authorId: claude.id, body: "Yes.", sentAt: now() },
+      }),
+    );
+    expect((await bench.detail(fourth)).messages.at(-1)).toMatchObject({ authorName: "Claude" });
     await inOrg((tx) =>
       tx.execute(
         sql`update auto_answer set wrong_at = ${now()}, wrong_by = ${staff.id} where id = ${wrong.id}`,
       ),
     );
     expect(await proof((r) => r.figures("2026-12-01T00:00:00Z"))).toEqual({
-      ...{ waited: 3, sent: 1, atNight: 1, wrong: 1, passed: 1, stopped: 0 },
+      ...{ waited: 4, sent: 1, atNight: 1, wrong: 1, passed: 1, stopped: 1 },
       left: [{ why: "unsure", n: 1 }],
     });
+    const elsewhere = await proof((r) => r.figures("2026-12-01T00:00:00Z", orgId));
+    expect(elsewhere).toMatchObject({ waited: 0, left: [] });
+    expect(await proof((r) => r.log({ limit: 5, propertyId: orgId }))).toEqual([]);
     const [n] = await inOrg((tx) =>
       rawRows<{ n: number }>(tx, sql`select count(*)::int as n from auto_answer`),
     );
-    expect(n!.n).toBe(5);
+    expect(n!.n).toBe(6);
   });
 });

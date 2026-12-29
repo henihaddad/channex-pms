@@ -174,6 +174,7 @@ export {
   type LookBack,
   type Looking,
   type PlayedQuestion,
+  type Rehearsed,
   type TriedAnswer,
 } from "./answer-rehearsal.js";
 export type { AnswerChoice, WrittenAnswer } from "./written-answers.js";

@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import {
   NIGHT_HOURS,
   type AnswerOutcome,
@@ -87,6 +87,10 @@ export type LoggedState = Exclude<AnswerOutcome, "closed">;
 /** A turn that began before the days that are asked for is needed to read the first one in them. */
 const BEFORE = sql`interval '2 days'`;
 
+/** At one place alone, where one is named. */
+const at = (place: SQL, propertyId: string | undefined): SQL =>
+  propertyId === undefined ? sql`` : sql`and ${place} = ${propertyId}`;
+
 /** A message (`m`) that reached whom it was for. */
 const REACHED = sql`(m.delivery_state is null or m.delivery_state not in ('scheduled', 'held', 'failed'))`;
 
@@ -99,7 +103,11 @@ export class DrizzleAnswersProofRepository {
   ) {}
 
   /** The conversations in which a guest wrote since then, the newest first, and whether there are more. */
-  async talks(sinceIso: string, most: number): Promise<{ talks: PastTalk[]; more: boolean }> {
+  async talks(
+    sinceIso: string,
+    most: number,
+    propertyId?: string,
+  ): Promise<{ talks: PastTalk[]; more: boolean }> {
     const threads = await rawRows<{
       id: string;
       propertyId: string;
@@ -120,7 +128,7 @@ export class DrizzleAnswersProofRepository {
             select coalesce(sum(coalesce((br.occupancy ->> 'adults')::int, 0) + coalesce((br.occupancy ->> 'children')::int, 0)), 0)::int as guests,
               coalesce(jsonb_agg(br.assigned_unit_id) filter (where br.assigned_unit_id is not null), '[]') as units
             from booking_room br where br.booking_id = b.id) r on true
-          where t.org_id = ${this.orgId} and p.archived_at is null and t.last_inbound_at >= ${sinceIso}
+          where t.org_id = ${this.orgId} and p.archived_at is null and t.last_inbound_at >= ${sinceIso} ${at(sql`t.property_id`, propertyId)}
             and (t.erased_at is null or t.last_inbound_at > t.erased_at)
           order by t.last_inbound_at desc, t.id limit ${most + 1}`,
     );
@@ -172,7 +180,7 @@ export class DrizzleAnswersProofRepository {
   }
 
   /** What the record says of the days since then. */
-  async figures(sinceIso: string): Promise<AnswerFigures> {
+  async figures(sinceIso: string, propertyId?: string): Promise<AnswerFigures> {
     const rows = await rawRows<{
       state: AnswerOutcome;
       why: Why | null;
@@ -185,7 +193,7 @@ export class DrizzleAnswersProofRepository {
             count(*) filter (where there.hour >= ${NIGHT_HOURS.from} or there.hour < ${NIGHT_HOURS.to})::int as night
           from auto_answer a join message q on q.id = a.message_id join property p on p.id = a.property_id
           cross join lateral (select to_char(q.sent_at at time zone p.timezone, 'HH24:MI') as hour) there
-          where a.org_id = ${this.orgId} and a.created_at >= ${sinceIso}
+          where a.org_id = ${this.orgId} and a.created_at >= ${sinceIso} ${at(sql`a.property_id`, propertyId)}
           group by 1, 2 order by n desc, why`,
     );
     const of = (state: AnswerOutcome) => rows.filter((r) => r.state === state);
@@ -203,7 +211,11 @@ export class DrizzleAnswersProofRepository {
   }
 
   /** The last lines of the record, the newest first. A thank-you is no line to look at. */
-  async log(q: { limit: number; state?: LoggedState }): Promise<LoggedAnswer[]> {
+  async log(q: {
+    limit: number;
+    state?: LoggedState;
+    propertyId?: string | undefined;
+  }): Promise<LoggedAnswer[]> {
     const rows = await rawRows<
       Omit<LoggedAnswer, "guestName" | "said" | "unsure" | "answer"> & {
         name: string | null;
@@ -215,17 +227,17 @@ export class DrizzleAnswersProofRepository {
     >(
       this.tx,
       sql`select a.id, a.thread_id as "threadId", p.title as "propertyTitle", p.timezone, ${isoAt(sql`q.sent_at`)} as at, a.state, a.reasons, a.unsure_enc as unsure,
-            ${isoAt(sql`a.due_at`)} as "dueAt", u.name as by, a.wrong_at is not null as wrong, sent.body_enc as answer,
+            ${isoAt(sql`a.due_at`)} as "dueAt", coalesce(u.name, k.name) as by, a.wrong_at is not null as wrong, sent.body_enc as answer,
             coalesce(t.guest_name_enc, g.name_enc) as name, case when t.guest_name_enc is null then g.surname_enc end as surname, w.words, coalesce(w.files, false) as files
           from auto_answer a join message q on q.id = a.message_id join message_thread t on t.id = a.thread_id join property p on p.id = a.property_id
           left join booking b on b.id = t.booking_id left join guest g on g.id = b.guest_id
-          left join "user" u on u.id = a.settled_by left join message sent on sent.id = a.sent_message_id
+          left join "user" u on u.id = a.settled_by left join service_account k on k.id = a.settled_by left join message sent on sent.id = a.sent_message_id
           left join lateral (
             select array_agg(m.body_enc order by m.sent_at, m.created_at) as words, bool_or(exists (select 1 from attachment f where f.message_id = m.id)) as files
             from message m where m.thread_id = a.thread_id and m.kind = 'guest_message' and m.direction = 'inbound' and m.author_type = 'guest' and m.sent_at <= q.sent_at
               and m.sent_at > coalesce((select max(o.sent_at) from message o where o.thread_id = a.thread_id and o.kind = 'guest_message' and o.direction = 'outbound'
                 and o.sent_at < q.sent_at and not ${NOTICE_O}), '-infinity')) w on true
-          where a.org_id = ${this.orgId} and ${q.state ? sql`a.state = ${q.state}` : sql`a.state <> 'closed'`}
+          where a.org_id = ${this.orgId} and ${q.state ? sql`a.state = ${q.state}` : sql`a.state <> 'closed'`} ${at(sql`a.property_id`, q.propertyId)}
           order by q.sent_at desc, a.id desc limit ${q.limit}`,
     );
     const out: LoggedAnswer[] = [];
