@@ -21,6 +21,7 @@ import { HttpProblem } from "../errors";
 import { applyCellEdits } from "../ari";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
 import { clashesOf, whereabouts } from "../moves";
+import { askedToStayOn } from "../opportunities";
 import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { byProperty, day, hour, id, op, type Op } from "./op";
@@ -44,6 +45,7 @@ import { CALENDAR_OPS } from "./calendar-ops";
 import { FEE_OPS } from "./fee-ops";
 import { GUEST_OPS, guestFor } from "./guest-ops";
 import { MOVE_OPS } from "./move-ops";
+import { OPPORTUNITY_OPS } from "./opportunity-ops";
 import { PRICING_OPS } from "./pricing-ops";
 import { REPORT_OPS } from "./report-ops";
 import { REQUEST_OPS } from "./request-ops";
@@ -774,6 +776,11 @@ export const sendMessage = op({
       .boolean()
       .default(true)
       .describe("With sendAt: keep it back if the guest writes again before then"),
+    askedToStayLongerFor: id
+      .optional()
+      .describe(
+        "When this message asks a guest to stay longer: the reservationId of that `extend` opportunity, so that it is not suggested again",
+      ),
   }),
   rest: { method: "POST", path: "/api/v1/conversations/{id}/messages", idKey: "conversationId" },
   run: async (ctx, i) => {
@@ -790,6 +797,12 @@ export const sendMessage = op({
       scheduledFor,
       holdIfReply: i.holdIfGuestWrites,
     });
+    if (i.askedToStayLongerFor)
+      await askedToStayOn(ctx, {
+        bookingId: i.askedToStayLongerFor,
+        propertyId: i.propertyId,
+        messageId,
+      });
     return {
       messageId,
       delivery: await deliverOrWait(ctx, messageId, scheduledFor),
@@ -1019,6 +1032,7 @@ export const OPS: readonly Op[] = [
   setMinStay,
   ...RULE_OPS,
   ...PRICING_OPS,
+  ...OPPORTUNITY_OPS,
   ...FEE_OPS,
   listReservations,
   getReservation,

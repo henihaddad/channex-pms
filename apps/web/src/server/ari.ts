@@ -3,7 +3,9 @@ import {
   planBulkUpdate,
   planRateImport,
   stated,
+  takeBackCells,
   type BulkInput,
+  type OpportunityKind,
   type PricingGuardRails,
   type RateCell,
   type RateImportRow,
@@ -29,6 +31,13 @@ export interface EditResult {
   undoId: string | null;
 }
 
+/** What a press on Opportunities did to a listing (spec 11 OPP-2), as its operation keeps it. */
+export interface OpportunityWritten {
+  kind: "opportunity";
+  opportunity: OpportunityKind;
+  key: string;
+}
+
 /**
  * Calendar edits (CAL-3, CAL-4, CAL-5): version-checked, applied with derived
  * recompute, recorded as a reversible operation, and queued for push.
@@ -38,6 +47,8 @@ export async function applyCellEdits(
   propertyId: string,
   edits: readonly CellEdit[],
   source: string,
+  /** An opportunity writes stay rules only: whoever set the price stays its author. */
+  about?: OpportunityWritten,
 ): Promise<EditResult> {
   await assertPlansInProperty(
     ctx,
@@ -63,12 +74,13 @@ export async function applyCellEdits(
     edits.map((e) => ({ ratePlanId: e.ratePlanId, date: e.date, values: e.values })),
     source,
     ctx.userId,
+    { keepsPrice: about !== undefined },
   );
   const undoId = Id.next();
   await repo.insertBulkOperation({
     id: undoId,
     propertyId,
-    input: { kind: "cell_edit", edits },
+    input: { kind: "cell_edit", ...about, edits },
     cellCount: edits.length,
     inverse,
     createdBy: ctx.userId,
@@ -230,12 +242,16 @@ async function horizonEnd(ctx: ActorCtx, propertyId: string): Promise<string | n
   return r?.horizon_end ?? null;
 }
 
-/** CAL-4 / BULK-2: apply the recorded inverse; the undo is itself a new, reversible operation. */
+/**
+ * CAL-4 / BULK-2: apply the recorded inverse; the undo is itself a new, reversible operation.
+ * Opportunities offers its undo for weeks, so there the nights somebody has decided about since stay
+ * as they are, and `kept` counts them.
+ */
 export async function undoOperation(
   ctx: ActorCtx,
   operationId: string,
   propertyId: string,
-): Promise<{ cellCount: number; redoId: string }> {
+): Promise<{ cellCount: number; kept: number; redoId: string }> {
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
   const op = await repo.getBulkOperation(operationId);
   if (!op || op.propertyId !== propertyId)
@@ -243,7 +259,11 @@ export async function undoOperation(
   if (op.state === "undone")
     throw new HttpProblem(409, "already_undone", "Operation already undone");
   const current = await repo.holdNights(op.propertyId, op.inverse);
-  const before: RateCell[] = op.inverse.map((c) => ({
+  const found = isOpportunity(op.input);
+  const { cells, kept } = found
+    ? takeBackCells(found.edits, op.inverse, current, await listingToday(ctx, op.propertyId))
+    : { cells: op.inverse, kept: 0 };
+  const before: RateCell[] = cells.map((c) => ({
     ratePlanId: c.ratePlanId,
     date: c.date,
     values: pick(
@@ -256,14 +276,15 @@ export async function undoOperation(
   const accepted = isAcceptedPricing(op.input);
   await repo.applyRateCells(
     op.propertyId,
-    op.inverse,
+    cells,
     accepted ? "smart_pricing_undo" : "undo",
     ctx.userId,
+    { keepsPrice: found !== null },
   );
   if (accepted)
     await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).reopen(
       accepted.ratePlanId,
-      op.inverse.map((c) => c.date),
+      cells.map((c) => c.date),
     );
   await repo.markBulkUndone(operationId);
   const redoId = Id.next();
@@ -271,12 +292,17 @@ export async function undoOperation(
     id: redoId,
     propertyId: op.propertyId,
     input: { kind: "undo", of: operationId },
-    cellCount: op.inverse.length,
+    cellCount: cells.length,
     inverse: before,
     createdBy: ctx.userId,
   });
   await queueAriPush(ctx.tx, ctx.orgId, op.propertyId, Date.now(), "undo");
-  return { cellCount: op.inverse.length, redoId };
+  return { cellCount: cells.length, kept, redoId };
+}
+
+function isOpportunity(input: unknown): (OpportunityWritten & { edits: CellEdit[] }) | null {
+  const i = (input ?? {}) as { kind?: string };
+  return i.kind === "opportunity" ? (i as OpportunityWritten & { edits: CellEdit[] }) : null;
 }
 
 function isAcceptedPricing(input: unknown): { ratePlanId: string } | null {

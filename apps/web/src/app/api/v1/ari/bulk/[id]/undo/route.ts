@@ -1,17 +1,21 @@
 import { withPermission } from "@/server/with-permission";
-import { undoOperation } from "@/server/ari";
+import { restOptions, restRun } from "@/server/agent/op";
+import { undoChange } from "@/server/agent/opportunity-ops";
 
-/** CAL-4, BULK-2: server-backed undo of a recorded operation. The property comes from the query so the scope resolves without a database round trip. */
-export const POST = withPermission.route<{ id: string; propertyId: string }>(
+/**
+ * CAL-4, BULK-2: server-backed undo of a recorded operation; the MCP tool is `undo_change`. The
+ * property is the scope, so it resolves without a database round trip: from the query, as the
+ * console and the SDK say it, or from a JSON body like every other operation.
+ */
+export const POST = withPermission.route(
   "ari:bulk_execute",
   {
-    scope: "property",
-    input: (req, params) => ({
-      id: String(params.id),
-      propertyId: req.nextUrl.searchParams.get("propertyId") ?? "",
-    }),
-    resolveScope: ({ propertyId }) => ({ kind: "property", id: propertyId }),
-    subject: ({ id }) => ({ kind: "bulk_operation", id }),
+    ...restOptions(undoChange),
+    input: async (req, params) => {
+      const propertyId = req.nextUrl.searchParams.get("propertyId");
+      const said = propertyId === null ? ((await req.json()) as object) : { propertyId };
+      return undoChange.schema.parse({ ...said, undoId: params.id });
+    },
   },
-  async (ctx, { id, propertyId }) => Response.json(await undoOperation(ctx, id, propertyId)),
+  (ctx, input) => restRun(undoChange, ctx, input),
 );

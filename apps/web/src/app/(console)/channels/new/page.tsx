@@ -1,4 +1,6 @@
 import { getTranslations } from "next-intl/server";
+import { channelKey } from "@pms/core";
+import { ADAPTERS } from "@/api/adapters";
 import { ClientMessages } from "@/components/client-messages";
 import { Card, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
@@ -53,9 +55,10 @@ const PLAIN = [
 export default async function NewChannelPage({
   searchParams,
 }: {
-  searchParams: Promise<{ propertyId?: string }>;
+  /** A link from another page can have both chosen already; the channel by its key: `booking_com`. */
+  searchParams: Promise<{ propertyId?: string; channel?: string }>;
 }) {
-  const { propertyId } = await searchParams;
+  const { propertyId, channel } = await searchParams;
   const t = await getTranslations("channels");
   const tw = await getTranslations("channels.wizard");
   const [properties, board] = await guard(() => Promise.all([listProperties(), loadHealthBoard()]));
@@ -77,6 +80,7 @@ export default async function NewChannelPage({
               adapterCode: a.adapterCode,
             }))}
             initialPropertyId={propertyId}
+            initialChannel={ADAPTERS.find((a) => channelKey(a) === channel)}
             labels={labels}
           />
         </ClientMessages>

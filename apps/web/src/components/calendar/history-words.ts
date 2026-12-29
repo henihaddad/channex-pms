@@ -15,6 +15,7 @@ const WAYS = new Set([
   "smart_pricing_undo",
   "smart_pricing_off",
   "today",
+  "opportunity",
   "rate_import",
   "airbnb_import",
   "taken_over",

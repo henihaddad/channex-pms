@@ -74,6 +74,13 @@ const KINDS = {
       (limit) => sql`delete from processed_event where (consumer, dedupe_key) in (
         select consumer, dedupe_key from processed_event where processed_at < ${ago(d, 30)} limit ${limit})`,
     ),
+  /** What somebody said about an opportunity, which nobody looks at after thirteen months. */
+  decisions: (d: RetentionDeps) =>
+    inParts(
+      d,
+      (limit) => sql`delete from opportunity_decision where id in (
+        select id from opportunity_decision where decided_at < ${ago(d, 400)} limit ${limit})`,
+    ),
   exports: (d: RetentionDeps) =>
     inParts(
       d,

@@ -133,7 +133,9 @@ grouped by `PropertyGroup`, filterable, and virtualised.
 - **CAL-3** Optimistic rendering: edits appear immediately, marked `pending`, with
   a per-cell state that resolves over the realtime channel.
 - **CAL-4** Undo/redo is server-backed (an inverse operation, not a UI trick), so
-  it survives a page reload and works on bulk operations.
+  it survives a page reload and works on bulk operations. Only the undo of an opportunity, which is
+  offered for weeks, leaves the nights alone that somebody has decided about since
+  ([11 OPP-5](./11-dashboards-and-analytics.md#118-opportunities)).
 - **CAL-5** Conflict handling: a cell edited by someone else since load prompts
   with both values (`expected_version` mismatch). Never a silent last-write-wins: whoever writes a
   night holds it, and the same night of the rates that follow, until it is written, so of two people
@@ -202,7 +204,8 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   done without a mouse from the card.
 - **CAL-13** Nights nobody can book. Free nights between two stays that are fewer than the
   minimum stay are marked on the strip and the month, counted above them, and "Open them" sets
-  the minimum to the length of the gap, as one undoable step.
+  the minimum to the length of the gap, as one undoable step. Those of every place and of the next
+  180 nights stand on [Opportunities](./11-dashboards-and-analytics.md#118-opportunities).
 - **CAL-14** Public holidays of the listings' countries stand above the days, computed, never
   fetched (§6.5c), with the countries that keep them when the listings are in several.
 - **CAL-15** The number of rooms on a night is what guests can book, never "3 left" on a night

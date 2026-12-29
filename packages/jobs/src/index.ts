@@ -439,6 +439,7 @@ export {
 } from "./booking-money.js";
 export { rememberDiscount, stayChangeBasis, type StayChangeBasis } from "./stay-change.js";
 export { runScheduledRateImports, type RateImportDeps, type RateImportRun } from "./pricing.js";
+export { findOpportunities, type FoundOpportunities } from "./opportunities.js";
 export { moneyQueue, type MoneyQueue } from "./financials.js";
 export {
   financialOverview,

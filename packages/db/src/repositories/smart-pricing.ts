@@ -87,6 +87,24 @@ const list = (ids: readonly string[]) =>
     sql`, `,
   );
 
+const automated = new Set<string>(AUTOMATED_RATE_SOURCES);
+
+/**
+ * When a person last said something about a night, or null: it was one of us, or they said it before
+ * smart pricing was switched on (`enabledAt`), and those are the prices it was switched on over.
+ */
+export const handEditedAt = (
+  night: { source: string | null; editedAt: string | null },
+  enabledAt: string | null,
+): string | null =>
+  enabledAt !== null &&
+  night.source !== null &&
+  !automated.has(night.source) &&
+  night.editedAt !== null &&
+  Date.parse(night.editedAt) > Date.parse(enabledAt)
+    ? night.editedAt
+    : null;
+
 /** The day a booking was made, on the calendar of its listing. */
 const BOOKED_ON = dayThere(BOOKED_AT);
 
@@ -255,27 +273,17 @@ export class DrizzleSmartPricingRepository {
         left join availability_day ad on ad.room_type_id = ${plan.roomTypeId} and ad.date = d.date
         order by d.date`,
     );
-    const automated = new Set<string>(AUTOMATED_RATE_SOURCES);
-    const since = enabledAt === null ? null : Date.parse(enabledAt);
-    return rows.map((r) => {
-      const byHand =
-        since !== null &&
-        r.source !== null &&
-        !automated.has(r.source) &&
-        r.editedAt !== null &&
-        Date.parse(r.editedAt) > since;
-      return {
-        date: r.date,
-        rateMinor: r.rate === null ? null : Number(r.rate),
-        minStay: r.minStay,
-        units: plan.units,
-        sold: r.sold,
-        blocked: r.blocked,
-        closed: r.closed === true,
-        handEditedAt: byHand ? r.editedAt : null,
-        minStayBefore: r.minStayBefore,
-      };
-    });
+    return rows.map((r) => ({
+      date: r.date,
+      rateMinor: r.rate === null ? null : Number(r.rate),
+      minStay: r.minStay,
+      units: plan.units,
+      sold: r.sold,
+      blocked: r.blocked,
+      closed: r.closed === true,
+      handEditedAt: handEditedAt(r, enabledAt),
+      minStayBefore: r.minStayBefore,
+    }));
   }
 
   /** The furthest night the plan has a price for. */

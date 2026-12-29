@@ -21,6 +21,24 @@ All notable changes to this project are documented here. The format follows
     and to write the deposit into your listing on every channel. A message that does not get through is
     your turn, with the reason.
     Migration 0072.
+- **Opportunities: what would earn more, and the button that does it** (spec 11 §11.8, OPP-1 to OPP-7;
+  personas: the owner-operator, the `property_manager`, the `revenue_manager`).
+  - A page under Calendar finds, in your own calendar and bookings, free nights nobody can book because
+    your minimum stay is longer than the gap, nights that ask for more than guests who book late stay,
+    nights somebody closed without noting why, guests who leave while the nights after are free, and
+    channels your other places earn on. Each says what it can bring at most. Better prices stay where
+    they are: the page says how many wait there, and repeats none of them.
+  - One press accepts a shorter stay or opens the nights, on those nights only and on every channel;
+    "Do all" does up to 25. It never changes a price. What has changed since you looked is left alone and
+    counted. Undo is there for as long as one of the nights is ahead, and keeps what somebody has decided
+    about a night since. "Not now" means it.
+  - The question to a guest who could stay longer is written in their language. You read it and send it,
+    and have half a minute to call it back. Nobody is asked twice.
+  - "What you did, and what came of it" counts the nights that sold afterwards, and for how much. Today
+    shows the best three beside the week.
+  - Three tools for the API and AI assistants: `list_opportunities`, `take_opportunity` and
+    `undo_change`, which takes back any change of prices or stay rules by the undo id it returned. The SDK
+    has `client.opportunities`. Migration 0073.
 - **Whose turn it is with money** (spec 10 §10.4d PAY-8 and PAY-11, spec 11 §11.5b FIN-1 and FIN-8;
   personas: `finance`, the owner-operator, the `front_desk`, the guest who still pays).
   - Every amount a guest still owes says what happens next and on which day: their card is charged, it is

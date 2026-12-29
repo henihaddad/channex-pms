@@ -49,3 +49,4 @@ export * from "./agent/index.js";
 export * from "./mail/index.js";
 export * from "./notify/index.js";
 export * from "./calendar-links/index.js";
+export * from "./opportunities/index.js";

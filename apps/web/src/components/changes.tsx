@@ -3,7 +3,7 @@
 import { createContext, use, type ReactNode } from "react";
 import { useChange } from "@/components/use-change";
 
-type Changing = Pick<ReturnType<typeof useChange>, "busy" | "change">;
+type Changing = Pick<ReturnType<typeof useChange>, "busy" | "change" | "show">;
 const ChangesContext = createContext<Changing | null>(null);
 
 /**
@@ -11,9 +11,9 @@ const ChangesContext = createContext<Changing | null>(null);
  * although the part that offered the change is gone from the page a moment later.
  */
 export function Changes({ children }: { children: ReactNode }) {
-  const { toast, busy, change } = useChange();
+  const { toast, busy, change, show } = useChange();
   return (
-    <ChangesContext value={{ busy, change }}>
+    <ChangesContext value={{ busy, change, show }}>
       {children}
       {toast}
     </ChangesContext>

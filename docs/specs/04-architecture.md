@@ -330,6 +330,9 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/pricing/put-back` (one of those changes, for a `night` or as a whole; says what would go back unless `confirm`) | `ari:update_rate` | `put_prices_back` |
   | `POST /api/v1/pricing/apply` | `ari:update_rate` | `apply_price_suggestions` |
   | `PUT /api/v1/pricing/settings` (mode, strategy, limits) | `yield_rule:update` | `set_smart_pricing` |
+  | `GET /api/v1/opportunities?propertyId&kind&limit` (what is worth doing next, with what it can bring at most and, for a guest who could stay on, the message; [11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) | `ari:read` | `list_opportunities` |
+  | `POST /api/v1/opportunities/take` (one of them, by `opportunityId`; 409 `opportunity_changed` when the calendar has moved since) | `ari:update_restriction` | `take_opportunity` |
+  | `POST /api/v1/ari/bulk/{id}/undo?propertyId` (takes back any change of prices or stay rules, by the `undoId` it returned) | `ari:bulk_execute` | `undo_change` |
   | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same; per channel what it adds, what it keeps and the markup that covers it) | `yield_rule:read` | `get_fees` |
   | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`; a channel named in `channelMarkups` is told at once) | `yield_rule:update` | `set_fees` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
@@ -357,7 +360,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/conversations/{id}` (audited; a message names its photos and files, each with its address) | `message:read` | `read_conversation` |
   | `GET /api/v1/attachments/{id}` (a photo or a document out of a conversation, as the file itself) | `message:read` | |
   | `POST /api/v1/reservations/{id}/conversation` (opens it for a guest who has not written yet) | `message:send` | `start_conversation` |
-  | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |
+  | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`; `askedToStayLongerFor` when it asks the guest of an opportunity to stay on) | `message:send` | `send_message` |
   | `POST /api/v1/messages/{id}/cancel` (a reply still waiting) | `message:send` | `cancel_message` |
   | `POST /api/v1/conversations/{id}/problems` (opens a repair) | `maintenance:create` | `report_problem` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |

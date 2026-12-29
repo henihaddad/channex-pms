@@ -248,6 +248,7 @@ export {
 } from "./pricing.js";
 export {
   DrizzleSmartPricingRepository,
+  handEditedAt,
   type SmartPlanRow,
   type SmartPlanTotals,
   type SuggestionRow,
@@ -431,6 +432,15 @@ export {
   type PropertyRoomPlan,
 } from "./rooms.js";
 export { loadNight, type NightDetails } from "./night.js";
+export {
+  DrizzleOpportunityRepository,
+  type GuestReader,
+  type ListingDay,
+  type OpenListing,
+  type OpportunityDone,
+  type PlanNightRow,
+  type RoomNightRow,
+} from "./opportunities.js";
 export {
   DrizzlePriceHistoryRepository,
   forgetPriceChanges,

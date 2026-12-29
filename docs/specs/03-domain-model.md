@@ -385,6 +385,7 @@ by test.
 | `NotificationSettings` / `PushDevice` | What each person wants on their devices and by mail, their quiet hours; the browsers they allowed, sealed. Slack is a plugin ([12 §12.7](./12-platform-admin-and-billing.md)). |
 | `SavedView` | A list view somebody keeps under a name. |
 | `Budget` | `property_id`, `month`, `room_revenue_minor`: what a property is meant to earn in the nights of a month ([11 §11.2b](./11-dashboards-and-analytics.md#112b-the-reports-overview)). |
+| `OpportunityDecision` | `press_id`, `property_id`, `room_type_id?`, `booking_id?`, `kind`, `key`, `nights[]`, `decision` (`done`\|`hidden`), `hidden_until?`, `operation_id?`, `message_id?`, `decided_by?`, `decided_at`: what somebody did about an opportunity, or that they do not want to hear about it. The opportunities themselves are never stored ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities) OPP-4). |
 | `ReportSchedule` | `report_key`, `filters` (`propertyId?`), `cadence` (`daily`\|`weekly`\|`monthly`), `format`, `language`, `recipients[]`, `enabled`, `created_by`, `last_sent_at?`: a report that goes out by email. It can do no more than `created_by` ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue) REP-6). |
 | `PluginInstallation` | `plugin_id`, `version`, `scope`, `config`, `granted_permissions[]`, `state`. |
 | `Plan` / `Subscription` / `UsageRecord` | Billing, in v1 ([12](./12-platform-admin-and-billing.md)). |

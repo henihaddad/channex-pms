@@ -168,6 +168,7 @@
       "connections": "Connexions",
       "overview": "Vue d'ensemble",
       "calendar": "Calendrier",
+      "opportunities": "Opportunités",
       "smartPricing": "Prix intelligents",
       "pricingRules": "Prix de base",
       "fees": "Frais et remises",
@@ -589,6 +590,9 @@
       "ari_update_rate": "Prix modifiés",
       "ari_update_availability": "Disponibilités modifiées",
       "ari_update_restriction": "Nuits ouvertes, fermées ou limitées",
+      "ari_update_restriction__opportunity": "Opportunité saisie",
+      "ari_update_restriction__opportunity_hidden": "Opportunité mise de côté",
+      "ari_update_restriction__opportunity_undone": "Opportunité annulée",
       "audit_any": "Journal d'activité consulté",
       "automation_any": "Messages automatiques modifiés",
       "automation_manage__property": "Envois automatiques modifiés",
@@ -6591,6 +6595,117 @@
     "back": "Tous les logements",
     "seeSuggestions": "Voir ce qu'il proposerait"
   },
+  "opportunities": {
+    "title": "Opportunités",
+    "lead": "Ce qui vaut la peine d’être fait maintenant, trouvé dans vos propres réservations et prix. Chaque bouton fait une seule chose, et vous pouvez l’annuler.",
+    "nights": "{n, plural, one {# nuit} other {# nuits}}",
+    "places": "{n, plural, one {# logement} other {# logements}}",
+    "upTo": "jusqu’à {amount}",
+    "aMonth": "environ {amount} par mois",
+    "moreNights": "{nights} et {n, plural, one {# autre nuit} other {# autres nuits}}",
+    "within": {
+      "label": "À portée",
+      "hint": "{n, plural, one {# nuit libre, si elle se vend} other {# nuits libres, si toutes se vendent}}"
+    },
+    "came": {
+      "label": "Vendu depuis vos actions",
+      "hint": "{n, plural, one {# nuit ces 90 derniers jours} other {# nuits ces 90 derniers jours}}",
+      "none": "Les nuits vendues après l’un de vos clics sont comptées ici"
+    },
+    "all": "Tout faire ({n})",
+    "firstFew": "Faire les {n} premiers",
+    "showAll": "Tout afficher ({n})",
+    "showFewer": "En afficher moins",
+    "rest": "{n, plural, one {# autre apparaîtra quand ceux-ci seront faits.} other {# autres apparaîtront quand ceux-ci seront faits.}}",
+    "notNow": "Pas maintenant",
+    "notNowFor": "Pas maintenant : {what}",
+    "kind": {
+      "gap": {
+        "title": "Des trous que personne ne peut réserver",
+        "why": "Moins de nuits libres entre deux séjours que votre séjour minimum. Acceptez un séjour plus court, sur ces nuits seulement.",
+        "detail": "votre séjour minimum est de {n, plural, one {# nuit} other {# nuits}}",
+        "act": "Accepter {n, plural, one {# nuit} other {# nuits}}",
+        "did": "{n, plural, one {# nuit ouverte aux séjours plus courts} other {# nuits ouvertes aux séjours plus courts}}"
+      },
+      "late_stay": {
+        "title": "Séjour minimum trop long pour qui réserve tard",
+        "why": "Les clients qui réservent la dernière semaine restent en général moins longtemps que ce que vous demandez sur ces nuits.",
+        "detail": "qui réserve tard reste {usual, plural, one {# nuit} other {# nuits}}, vous en demandez {n}",
+        "act": "Accepter {n, plural, one {# nuit} other {# nuits}}",
+        "did": "{n, plural, one {# nuit ouverte aux séjours plus courts} other {# nuits ouvertes aux séjours plus courts}}"
+      },
+      "closed": {
+        "title": "Des nuits fermées sans raison notée",
+        "why": "Quelqu’un les a fermées à la main, rien n’est réservé et aucune note ne dit pourquoi. Ouvrez-les, ou choisissez « Pas maintenant » si elles doivent rester fermées.",
+        "act": "Ouvrir {n, plural, one {# nuit} other {# nuits}}",
+        "did": "{n, plural, one {# nuit rouverte} other {# nuits rouvertes}}"
+      },
+      "extend": {
+        "title": "Des clients qui pourraient rester plus longtemps",
+        "why": "Ils partent bientôt et les nuits suivantes sont libres. Le message est déjà écrit, dans leur langue.",
+        "detail": "{named, select, yes {{name}} other {le client}} part le {day}, puis {n, plural, one {# nuit est libre} other {# nuits sont libres}}",
+        "did": "proposé {named, select, yes {à {name}} other {au client}} de rester plus longtemps"
+      },
+      "channel_missing": {
+        "title": "Des canaux à ajouter",
+        "why": "Vos autres logements y gagnent de l’argent.",
+        "detail": "{n, plural, one {# de vos autres logements fait} other {# de vos autres logements font chacun}} environ {amount} par mois sur {channel}",
+        "act": "Connecter {channel}"
+      }
+    },
+    "ask": {
+      "open": "Écrire {named, select, yes {à {name}} other {au client}}",
+      "close": "Fermer",
+      "label": "Votre message {named, select, yes {à {name}} other {au client}}",
+      "written": "Rédigé en {language}. Vérifiez, puis envoyez.",
+      "send": "Envoyer {named, select, yes {à {name}} other {au client}}",
+      "leaving": "Votre message {named, select, yes {à {name}} other {au client}} part dans une demi-minute.",
+      "back": "Repris. Rien n’a été envoyé.",
+      "tooLate": "Le message était déjà parti.",
+      "gone": "Quelqu’un a déjà posé la question, ou les nuits sont prises. Rien n’a été envoyé.",
+      "stay": "Ouvrir la réservation"
+    },
+    "said": {
+      "changed": "{n, plural, one {# autre avait changé entre-temps et n’a pas été touché.} other {# autres avaient changé entre-temps et n’ont pas été touchés.}}",
+      "gone": "Quelque chose a changé depuis l’affichage de la page, rien n’a donc été fait. Voici la situation actuelle.",
+      "hidden": "Cela ne reviendra plus.",
+      "hiddenUntil": "Cela ne reviendra pas avant le {day}.",
+      "undoneBut": "Tout est revenu comme avant, sauf {n, plural, one {# nuit qui a} other {# nuits qui ont}} changé depuis."
+    },
+    "done": {
+      "title": "Ce que vous avez fait, et ce que ça a donné",
+      "ago": "il y a {ago}",
+      "none": "aucune vendue pour l’instant",
+      "sold": "{sold, plural, one {# sur {n} vendue} other {# sur {n} vendues}} depuis, {amount}",
+      "waiting": "pas encore envoyé",
+      "undo": "Annuler : {what}"
+    },
+    "prices": {
+      "title": "Et vos prix",
+      "tips": "{n, plural, one {# meilleur prix attend} other {# meilleurs prix attendent}} votre accord",
+      "more": "{amount} de plus si toutes les nuits se vendent",
+      "fill": "Des prix plus bas, pour remplir des nuits qui risquent de rester vides",
+      "look": "Les voir",
+      "empty": "{n, plural, one {# nuit de la semaine à venir est encore libre} other {# nuits de la semaine à venir sont encore libres}}",
+      "emptySub": "La page Aujourd’hui propose un prix pour les remplir",
+      "today": "Ouvrir Aujourd’hui",
+      "off": "Les prix intelligents ne s’occupent pas de {n, plural, one {# logement} other {# logements}}",
+      "offSub": "Ils proposent un prix pour chaque nuit libre, et ne changent rien sans votre accord",
+      "switchOn": "Les activer"
+    },
+    "empty": {
+      "title": "Rien à récupérer pour l’instant",
+      "body": "Nous avons cherché des nuits libres que personne ne peut réserver, des clients qui pourraient rester plus longtemps et des canaux à ajouter. Cette page regarde de nouveau à chaque ouverture.",
+      "new": "Aucun logement n’est encore en vente. Dès qu’il y en aura un, cette page vous dira quoi faire.",
+      "calendar": "Ouvrir le calendrier"
+    },
+    "source": "Chaque chiffre vient de votre propre compte : votre calendrier, vos prix et vos réservations des douze derniers mois. Un montant est le maximum possible, pas une prévision.",
+    "today": {
+      "title": "À faire pour gagner plus",
+      "all": "Tout voir",
+      "none": "Rien à récupérer pour l’instant."
+    }
+  },
   "holidays": {
     "new_year": "Jour de l'An",
     "new_years_eve": "Saint-Sylvestre",
@@ -6931,6 +7046,8 @@
       "smart_pricing_offPerson": "Tarification intelligente arrêtée par {name}",
       "today": "Modifié sur la page Aujourd’hui",
       "todayPerson": "Modifié sur la page Aujourd’hui par {name}",
+      "opportunity": "Accepté sur la page Opportunités",
+      "opportunityPerson": "Accepté sur la page Opportunités par {name}",
       "rate_import": "Import de prix",
       "rate_importPerson": "Import de prix par {name}",
       "airbnb_import": "Repris d’Airbnb",

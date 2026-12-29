@@ -51,6 +51,8 @@ export {
   planSmartPricing,
   startingBase,
   gapLengths,
+  heldByHand,
+  opensGapsUpTo,
   type NightState,
   type OwnSeason,
   type PlannedNight,

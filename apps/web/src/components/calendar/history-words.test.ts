@@ -44,15 +44,16 @@ describe("the words of a price's history (CAL-8)", () => {
     expect(by("smart_pricing", ana)).toBe("Smart price, used by Ana Duarte");
     expect(by("derived", ana)).toBe("Follows Standard, changed by Ana Duarte");
     expect(by("taken_over_shut", null)).toBe("When this listing moved here");
+    expect(by("opportunity", ana)).toBe("Taken up on the Opportunities page by Ana Duarte");
     // a way nobody has written words for yet is still told
     expect(by("plugin_x", null)).toBe("Changed");
   });
 
   it("has every word in every language, for every way a price can change", () => {
     const ways = ["manual", "bulk", "undo", "put_back", "smart_pricing", "smart_pricing_undo"];
-    const more = ["smart_pricing_off", "today", "rate_import", "airbnb_import", "taken_over"];
+    const more = ["smart_pricing_off", "today", "opportunity", "rate_import", "airbnb_import"];
     for (const locale of ["en", "fr", "ar"] as const) {
-      for (const source of [...ways, ...more, "derived", "other"])
+      for (const source of [...ways, ...more, "taken_over", "derived", "other"])
         for (const by of [null, ana])
           expect(whoText({ source, by }, "Standard", say(locale))).not.toBe("");
       const everything: CellChange = {

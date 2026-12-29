@@ -148,7 +148,8 @@ export interface BulkRequest {
   days?: Array<"mo" | "tu" | "we" | "th" | "fr" | "sa" | "su">;
   ratePlanIds: string[];
   ops: BulkOp[];
-  horizonEnd: string;
+  /** The last night there may be a change on; left out, the last one the property has. */
+  horizonEnd?: string;
   override?: boolean;
   dryRun?: boolean;
 }
@@ -731,6 +732,57 @@ export interface SmartPricingInput {
   baseMinor?: number | null;
   minMinor?: number | null;
   maxMinor?: number | null;
+}
+/** Something worth doing next, found in the calendar and the bookings as they are now. */
+export type OpportunityKind = "gap" | "late_stay" | "closed" | "extend" | "channel_missing";
+export interface Opportunity {
+  /** What `opportunities.take` takes. It changes when the calendar does. */
+  opportunityId: string;
+  kind: OpportunityKind;
+  propertyId: string;
+  property: string;
+  roomType: string | null;
+  nights: string[];
+  currency: string;
+  /** At most, never a forecast; for a channel, what each of the others makes there per month. */
+  amountMinor: number;
+  /** How many nights this close to today went on to sell in the past, in percent. */
+  stillSellPercent: number | null;
+  /** `take_opportunity` when `opportunities.take` does it; null when a person does it. */
+  doneWith: "take_opportunity" | null;
+  /** `gap`: free nights in a row. */
+  length?: number;
+  /** `late_stay`: how long guests who book late stay. */
+  usual?: number;
+  /** `gap` and `late_stay`: the shortest stay these nights take now. */
+  minStay?: number;
+  /** `extend`: the stay of the guest who could stay on. */
+  reservationId?: string;
+  guest?: string | null;
+  arrival?: string;
+  departure?: string;
+  /** In the guest's language; null when no message would reach them. */
+  suggestedMessage?: string | null;
+  /** `channel_missing`: the channel, and how many other places earn there. */
+  channel?: string;
+  earners?: number;
+  /** Where a person sees it or does it. */
+  link: string;
+}
+export interface Opportunities {
+  total: number;
+  freeNightsAreWorthAtMost: Array<{ currency: string; amountMinor: number }>;
+  /** What each kind in the list means, and how it is done. */
+  about: Partial<Record<OpportunityKind, string>>;
+  opportunities: Opportunity[];
+}
+export interface OpportunityTaken {
+  done: true;
+  kind: OpportunityKind;
+  propertyId: string;
+  nights: number;
+  undoId: string;
+  note: string;
 }
 export interface StayDatesInput {
   propertyId: string;
@@ -1643,6 +1695,17 @@ export function createClient(opts: ClientOptions) {
       },
     },
     syncHealth: () => call<Record<string, unknown>>("GET", "/api/v1/sync-health"),
+    opportunities: {
+      /** Free nights nobody can book, guests who could stay longer, channels to add. Most useful first. */
+      list: (q: { propertyId?: string; kind?: OpportunityKind; limit?: number } = {}) =>
+        call<Opportunities>("GET", "/api/v1/opportunities", undefined, {
+          ...q,
+          limit: q.limit === undefined ? undefined : String(q.limit),
+        }),
+      /** Do one. `undoId` goes to `ari.undo`. A 409 body (`code: "opportunity_changed"`) means list again. */
+      take: (input: { propertyId: string; opportunityId: string }) =>
+        call<OpportunityTaken>("POST", "/api/v1/opportunities/take", input),
+    },
     ari: {
       /** Night by night, both ends included, at most 62 nights. */
       calendar: (q: { propertyId?: string; firstNight: string; lastNight: string }) =>
@@ -1675,10 +1738,14 @@ export function createClient(opts: ClientOptions) {
         edits: Array<CellEdit<Omit<RestrictionValues, "rate">>>;
       }) => call<EditResult>("PATCH", "/api/v1/ari/restrictions", input),
       bulk: (input: BulkRequest) => call<BulkResult>("POST", "/api/v1/ari/bulk", input),
-      undo: (operationId: string, propertyId: string) =>
-        call<{ cellCount: number; redoId: string }>(
+      /**
+       * Take one change back, by the `undoId` it returned; `redoId` undoes the undo. `kept` counts
+       * nights of an opportunity that somebody has decided about since, which stay as they are.
+       */
+      undo: (id: string, propertyId: string) =>
+        call<{ cellCount: number; kept: number; redoId: string }>(
           "POST",
-          `/api/v1/ari/bulk/${operationId}/undo`,
+          `/api/v1/ari/bulk/${id}/undo`,
           undefined,
           { propertyId },
         ),

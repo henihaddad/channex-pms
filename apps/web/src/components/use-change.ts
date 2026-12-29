@@ -7,6 +7,8 @@ import { announce, useToast } from "@/components/ui";
 interface More {
   /** The way back, offered beside what is said. */
   back?: () => Promise<unknown>;
+  /** What is said once it is taken, where "Back to how it was." may not be all there is to say. */
+  undone?: Said;
   /** What the page shows until the answer is there. */
   meanwhile?: () => void;
   /** Once it is saved. */
@@ -24,7 +26,7 @@ export function useChange() {
   const t = useTranslations("perPlace");
   const [toast, show] = useToast();
   const [busy, start] = useTransition();
-  const change: Change = (run, said, { back, meanwhile, done } = {}) =>
+  const change: Change = (run, said, { back, undone, meanwhile, done } = {}) =>
     start(async () => {
       meanwhile?.();
       try {
@@ -37,7 +39,9 @@ export function useChange() {
       announce(text);
       show({
         text,
-        ...(back ? { action: { label: t("undo"), run: () => change(back, t("undone")) } } : {}),
+        ...(back
+          ? { action: { label: t("undo"), run: () => change(back, undone ?? t("undone")) } }
+          : {}),
       });
     });
   return { toast, busy, change, show };

@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
+  AUTOMATED_RATE_SOURCES,
   stated,
   type AriCellStore,
   type CellOutcome,
@@ -44,6 +45,18 @@ const dates = (v: Array<{ date: string }>) => list(v.map((c) => c.date));
 const versions = (v: Array<{ version: number }>) => list(v.map((c) => c.version));
 const reasons = (v: CellOutcome[]) =>
   list(v.map((c) => (c.status === "failed" && c.reason !== "retry" ? c.reason : "")));
+
+/**
+ * Who set the price stays who set it, when only a stay rule of the night changes (spec 11 OPP-2).
+ * Smart pricing leaves a price by hand alone for as long as it is held, and reads that off the last
+ * write (YR-5): one that nobody holds any more would look fresh again, so it stops being by hand.
+ */
+const PRICE_BY = sql`case when rate_day.source not in (${sql.join(
+  AUTOMATED_RATE_SOURCES.map((x) => sql`${x}`),
+  sql`, `,
+)}) and exists (select 1 from smart_pricing p where p.rate_plan_id = rate_day.rate_plan_id and p.enabled_at is not null
+    and (rate_day.updated_at <= p.enabled_at or rate_day.updated_at <= now() - make_interval(hours => p.hold_hours)))
+  then excluded.source else rate_day.source end`;
 
 /** A night of a room type as the host sees it: free rooms, and how many the rules keep back. */
 export interface RoomsLeft {
@@ -101,7 +114,8 @@ export class DrizzleAriStore implements AriCellStore {
 
   /**
    * Many nights in one statement per thousand: a year of prices is one round trip, not 365.
-   * Two edits of the same night in one call are merged first, the later one winning.
+   * Two edits of the same night in one call are merged first, the later one winning. With
+   * `keepsPrice` they are about stay rules only, and whoever set the price stays its author.
    */
   async setRates(
     propertyId: string,
@@ -109,6 +123,7 @@ export class DrizzleAriStore implements AriCellStore {
     cells: readonly RateCell[],
     source = "manual",
     updatedBy?: string,
+    opts: { keepsPrice?: boolean } = {},
   ): Promise<void> {
     const merged = new Map<string, RateCell>();
     for (const c of cells) {
@@ -122,7 +137,7 @@ export class DrizzleAriStore implements AriCellStore {
         select ${orgId}, ${propertyId}, x."ratePlanId", x.date, x.values, 'pending', ${source}, 1, ${updatedBy ?? null}, now()
         from jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x("ratePlanId" uuid, date date, values jsonb)
         on conflict (rate_plan_id, date) do update set
-          values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source, attempts = 0,
+          values = rate_day.values || excluded.values, sync_state = 'pending', source = ${opts.keepsPrice ? PRICE_BY : sql`excluded.source`}, attempts = 0,
           version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 

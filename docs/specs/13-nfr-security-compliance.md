@@ -120,6 +120,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Payment instrument metadata | 30 days after departure | Per Channex/OTA window. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
 | Price history: every change of a price or a stay rule ([06 CAL-8](./06-inventory-and-rates.md)) | 13 months | Enough for YoY comparison. |
+| What people decided about opportunities ([11 OPP-4](./11-dashboards-and-analytics.md#118-opportunities)) | 13 months | Nobody decides about a night that is further away. |
 | Inbound webhook payloads | 90 days | Debugging window. The list of an `ari` notice goes once it was read. |
 | Our own events (`outbox_event`) and who has followed them | 30 days after they went out | An event a plugin still waits for stays. |
 | What was typed into a booking that was not finished | 30 days after the hold ended | Longer only while money that was paid for it has not gone back yet. |

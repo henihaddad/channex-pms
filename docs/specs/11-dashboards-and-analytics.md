@@ -139,6 +139,9 @@ ten minutes in the morning; `front_desk` and `ops_coordinator` see the part thei
 - **TOD-7** Today counts rooms, not bookings: a booking of two rooms is two rooms sold tonight.
   Rooms closed for repair or an owner's stay are not for sale and not counted. The day is the one
   at most of the places; when some have another one just now, the page says how many and which (§11.5).
+- **TOD-8** Beside the week stands what would earn more: the three best kinds of Opportunities (§11.8),
+  with what they can bring at most, for those who may take one up. It is apart from what needs a
+  person, because nothing breaks when it waits, and says so in one line when there is nothing.
 
 ### 11.2b The Reports overview
 
@@ -509,3 +512,78 @@ expense and payout that needs them, and every guest who still owes.
   (`daily_kpi`, `room_night`, `booking` views) for Metabase or Superset.
 - **Perf.** The portfolio dashboard on the 200-listing seed loads under 2 s in the e2e budget.
   Materialised views are not needed at this size and are deferred.
+
+## 11.8 Opportunities
+
+*Personas: the owner-operator with an hour a week for revenue, and the `property_manager` and
+`revenue_manager` ([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)) who look after
+more listings than they can read night by night.*
+
+An alert says something is wrong, Today says what waits for an answer, smart pricing says what a night
+should cost. An opportunity is what none of them says: free nights nobody can book, guests who could
+stay on, channels that would sell. Each one says how much it can bring at most and has the button that
+does it. Everything is found in the organization's own calendar, bookings and channels: there is no
+market data here to be wrong about, and nothing leaves the account.
+
+| Kind | What it finds | What the press does |
+|---|---|---|
+| `gap` | Up to 14 free nights between two stays, fewer than the minimum stay: nobody can book them | Accepts a stay that fits, on those nights only |
+| `late_stay` | Free nights of the next ten days that ask for more nights than guests who book in the last week usually stay | Lowers the minimum stay to what those guests stay |
+| `closed` | Up to three weeks closed by hand on every rate, within 90 days, with nothing booked and no private note saying why | Opens them |
+| `extend` | A guest leaves within a week and up to three nights after are free | Opens the question to them, already written, to read and send |
+| `channel_missing` | A channel that two or more of the other listings earn on, and at least half of them | Opens the wizard with place and channel filled in ([07 §7.2](./07-channels-and-mapping.md#72-connection-wizard)) |
+
+- **OPP-1 One place for one thing.** The page does not list a second time what another one asks
+  already: a better price is smart pricing's question ([06 §6.5c](./06-inventory-and-rates.md)), the
+  empty nights of this week stand on Today (TOD-4), a channel that stopped is an alert (§11.4), a guest
+  who owes money stands on Today and on Financials (§11.5b). It says how many prices and nights wait
+  there and leads to them. A gap that smart pricing opens tonight by itself is left to it. The marks on
+  the calendar (CAL-13) show the gaps of the nights on the screen; the page has every place and the
+  next 180 nights.
+- **OPP-2 A press never changes a price.** It accepts shorter stays or opens nights, so there is
+  nothing the pricing engine would take back at night. Whoever set the price of the night stays who set
+  it: a press does not make it a price by hand.
+- **OPP-3 Every number says what it is.** The amount is the most a thing can bring: what the free rooms
+  cost over those nights, and for a channel what each of the others makes there in a month. It is never
+  called a forecast. A night is in one kind at most, the whole and its parts count once
+  ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), and two currencies
+  are never added. The order of the page also weighs how many nights that were still free this late went
+  on to sell here in the last half year; with fewer than 30 nights of history it takes 40 %. Channels
+  come last: nights pass, and a channel is as good an idea next week.
+- **OPP-4 Only decisions are kept.** An opportunity is found again every time somebody looks, so there
+  is nothing that could go stale. "Not now" holds: for good for nights and guests, 90 days for a
+  channel. What people decided is kept for thirteen months
+  ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)).
+- **OPP-5 One press, one undo.** A press does one thing in one place; "Do all" does one kind, up to 25
+  at once. Before anything is written everything is found again: a row whose nights, amount or rules
+  are no longer what the person saw is left alone and counted. The write goes the calendar's own way
+  (version check, undo record, derived rates, push to every channel) and stands in the history of the
+  night (CAL-8). The way back is there for as long as one of the nights is ahead, here or on the
+  calendar, and the opportunity comes back with it. After days somebody may have decided otherwise about
+  a night: those stay as they are, and the answer says how many.
+- **OPP-6 What came of it.** The page counts the nights that sold after somebody acted on them, for 90
+  days, each night once whatever the number of presses, and only while the booking stands. A guest who
+  was asked to stay on counts when they did, in the same booking or in a new one, and nobody else in
+  their place.
+- **OPP-7 A person asks the guest.** The question is written in the guest's language and goes nowhere
+  before somebody has read it and pressed Send. It leaves after half a minute (TOD-3) and can be called
+  back until then. A guest is asked once, also when two people press at the same moment; not at all when
+  they are not wanted again ([08 GST-5](./08-operations-and-turnover.md#812-guests)) or never came; and
+  where no message would arrive, the button opens the reservation instead.
+
+The page needs `ari:read`, its buttons `ari:update_restriction`, writing to a guest `message:send`, a new
+channel `channel:create`. A button a role may not use is not shown, and what a role may not read is not
+brought up: a guest who leaves needs `booking:read`, a missing channel `channel:read`.
+
+**How it is built.** The finders are pure functions over the positions of a calendar
+(`packages/core/src/opportunities`), property-tested on random calendars against `checkSellable`: what a
+press writes makes a stay possible that was not, and it never touches a night nobody can have.
+`findOpportunities` in `@pms/jobs` reads what they need in about ten queries over sets, half a second
+for 200 listings with 30,000 stays. The evidence is always read over the whole organization, also when
+one listing is asked about. What a person decided is one row in `opportunity_decision`
+([03 §3.9](./03-domain-model.md#39-reviews-insight-and-platform)), with the calendar's operation or the
+message that went with it.
+
+Programs and assistants have the same search, press and way back
+([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)): `list_opportunities`,
+`take_opportunity`, and `undo_change`, which takes back any change of the calendar.

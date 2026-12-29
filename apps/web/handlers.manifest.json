@@ -149,6 +149,38 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/calendar/opportunities/opportunities.actions.ts",
+    "export": "askToStayOnAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/calendar/opportunities/opportunities.actions.ts",
+    "export": "hideOpportunityAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_restriction",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/opportunities/opportunities.actions.ts",
+    "export": "takeOpportunitiesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_restriction",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/opportunities/opportunities.actions.ts",
+    "export": "undoPressAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_restriction",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
     "export": "applyTipsAction",
     "kind": "action",
@@ -3184,8 +3216,7 @@
     "export": "POST",
     "kind": "route",
     "wrapper": "withPermission.route",
-    "permission": "ari:bulk_execute",
-    "scope": "property"
+    "permission": "ari:bulk_execute"
   },
   {
     "file": "src/app/api/v1/ari/bulk/route.ts",
@@ -3745,6 +3776,20 @@
     "kind": "route",
     "wrapper": "publicRoute",
     "publicReason": "catalogue"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:read"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/take/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:update_restriction"
   },
   {
     "file": "src/app/api/v1/pricing/apply/route.ts",

@@ -35,7 +35,7 @@ const ago = (days: number) =>
 const purge = () => forgetWhatIsOver({ db: b.db, clock: b.clock, crypto: b.crypto, log: b.log });
 const NOTHING = {
   ...{ cards: 0, notices: 0, calendars: 0, prices: 0, photos: 0, reasons: 0 },
-  ...{ webhooks: 0, events: 0, followed: 0 },
+  ...{ webhooks: 0, events: 0, followed: 0, decisions: 0 },
   ...{ exports: 0, holds: 0, cardholders: 0, sealed: 0, tidied: 0, guests: 0 },
 };
 
@@ -214,6 +214,7 @@ describe("what is over its time (spec 13 §13.4)", () => {
     const kept = { event: Id.next(), waiting: Id.next() };
     const seen = { old: Id.next(), fresh: Id.next() };
     const hook = { old: Id.next(), fresh: Id.next() };
+    const decided = { old: Id.next(), fresh: Id.next() };
     await outside(async (tx) => {
       // what the listing itself left behind, all of it from today
       await tx
@@ -240,9 +241,18 @@ describe("what is over its time (spec 13 §13.4)", () => {
         { ...notice, id: hook.old, dedupeKey: hook.old, receivedAt: ago(91) },
         { ...notice, id: hook.fresh, dedupeKey: hook.fresh, receivedAt: ago(89) },
       ]);
+      const notNow = {
+        ...{ ...mine, pressId: Id.next(), key: "x" },
+        ...{ kind: "gap" as const, decision: "hidden" as const },
+      };
+      await tx.insert(schema.opportunityDecision).values([
+        { ...notNow, id: decided.old, decidedAt: ago(401) },
+        { ...notNow, id: decided.fresh, decidedAt: ago(399) },
+      ]);
     });
 
-    expect(await purge()).toEqual({ ...NOTHING, events: 1, webhooks: 1, followed: 1 });
+    const gone = { events: 1, webhooks: 1, followed: 1, decisions: 1 };
+    expect(await purge()).toEqual({ ...NOTHING, ...gone });
     const left = async (table: string, column: string, ids: string[]) => {
       const rows = await outside((tx) =>
         rawRows<{ id: string }>(
@@ -257,6 +267,9 @@ describe("what is over its time (spec 13 §13.4)", () => {
     );
     expect(await left("inbound_webhook", "id", Object.values(hook))).toEqual([hook.fresh]);
     expect(await left("processed_event", "dedupe_key", Object.values(seen))).toEqual([seen.fresh]);
+    expect(await left("opportunity_decision", "id", Object.values(decided))).toEqual([
+      decided.fresh,
+    ]);
 
     // once the plugin has been told, that event goes as well
     await outside((tx) =>

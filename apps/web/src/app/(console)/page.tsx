@@ -1,8 +1,9 @@
 import Link from "@/components/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { GuestOwing } from "@pms/jobs";
 import { ClientMessages } from "@/components/client-messages";
+import { WorthDoing, WorthDoingLoading } from "@/components/opportunities/worth-doing";
 import { Activity } from "@/components/today/activity";
 import { NeedsYou, type LinkNeed } from "@/components/today/needs-you";
 import { GuestsToday } from "@/components/today/stays";
@@ -11,6 +12,7 @@ import { Card, Chip, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { redirect } from "next/navigation";
 import { guard } from "@/server/guard";
 import { myHome } from "@/server/home";
+import { myRights } from "@/server/my-rights";
 import { currentOrgId, currentSession } from "@/server/session";
 import { onboarding } from "@/server/onboarding";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
@@ -55,7 +57,7 @@ export default async function TodayPage() {
   const home = await myHome();
   if (home !== "/") redirect(home);
   // independent reads in one round; the session, org and context are cached from the layout
-  const [t, tt, tn, locale, d, session, orgId] = await Promise.all([
+  const [t, tt, tn, locale, d, session, orgId, rights] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("dashboard.t"),
     getTranslations("nav"),
@@ -63,6 +65,7 @@ export default async function TodayPage() {
     guard(() => loadTodayAction()),
     currentSession(),
     currentOrgId(),
+    myRights(),
   ]);
   if (!session) throw new Error("no session");
   const [orgs, me, setup] = await Promise.all([
@@ -273,6 +276,11 @@ export default async function TodayPage() {
           : null}
         <div className="flex flex-col gap-5">
           <Week nights={n.nights} />
+          {rights.may("ari:update_restriction") ? (
+            <Suspense fallback={<WorthDoingLoading />}>
+              <WorthDoing />
+            </Suspense>
+          ) : null}
           <Activity rows={d.activity} today={d.today} zone={d.zone} />
         </div>
       </div>

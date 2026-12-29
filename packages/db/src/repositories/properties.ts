@@ -987,13 +987,15 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   /**
    * Write rate cells and re-derive every descendant for the same dates in the same transaction, so a
    * parent edit never leaves a child stale (spec 06 §6.1). Every change of a price or a stay rule goes
-   * through here, and here it is written down what changed, and who changed it (CAL-8).
+   * through here, and here it is written down what changed, and who changed it (CAL-8). With
+   * `keepsPrice` the cells hold stay rules only, and whoever set the prices stays their author.
    */
   async applyRateCells(
     propertyId: string,
     cells: readonly RateCell[],
     source: string,
     updatedBy?: string,
+    opts: { keepsPrice?: boolean } = {},
   ): Promise<{ written: number; derived: number }> {
     const store = new DrizzleAriStore(this.tx);
     const graph = await this.planGraph(propertyId);
@@ -1020,7 +1022,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         });
         for (const c of deriveCells(parent, childId, derivedOption)) followed.set(put(c), c);
       }
-    await store.setRates(propertyId, this.orgId, cells, source, updatedBy);
+    await store.setRates(propertyId, this.orgId, cells, source, updatedBy, opts);
     await store.setRates(propertyId, this.orgId, [...followed.values()], "derived", updatedBy);
 
     const history = new DrizzlePriceHistoryRepository(this.tx, this.orgId);

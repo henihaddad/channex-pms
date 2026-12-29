@@ -122,6 +122,14 @@ export const FIND: Record<string, (ids: SQL) => SQL> = {
   bulk_operation: (ids) =>
     sql`select o.id, ${PLACE}, '/calendar?propertyId=' || p.id as href
       from bulk_operation o join property p on p.id = o.property_id where o.id = any(${ids})`,
+  opportunity: (ids) =>
+    sql`select p.id, ${PLACE}, '/calendar/opportunities' as href from property p where p.id = any(${ids})`,
+  // a press taken back, by the place it was about when it was one
+  opportunity_undone: (ids) =>
+    sql`select d.press_id as id, min(p.title) as place, null::text as room,
+        '/calendar/opportunities' as href
+      from opportunity_decision d join property p on p.id = d.property_id
+      where d.press_id = any(${ids}) group by d.press_id having count(distinct d.property_id) = 1`,
   unit: (ids) =>
     sql`select u.id, p.title as place, u.name as room, '/operations/blocks' as href
       from unit u join property p on p.id = u.property_id where u.id = any(${ids})`,
@@ -197,6 +205,7 @@ const SAME: Record<string, string> = {
   guest_note: "guest",
   guest_same: "guest",
   guest_welcome: "guest",
+  opportunity_hidden: "opportunity",
 };
 
 interface Subject {

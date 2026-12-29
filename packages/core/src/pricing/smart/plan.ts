@@ -240,6 +240,23 @@ export function planSmartPricing(i: SmartPlanInput): SmartPlan | null {
 const farEnough = (from: number, to: number): boolean =>
   from !== to && Math.abs(to - from) * 10_000 >= from * STEADY_BPS;
 
+/** Whether the price a person set on a night still stands, or its hold is over (YR-5). */
+export function heldByHand(
+  editedAt: string | null | undefined,
+  holdHours: number | null,
+  nowMs: number,
+): boolean {
+  if (!editedAt) return false;
+  // a clock ahead of ours still counts as a fresh edit: when unsure, the person wins
+  return holdHours === null || nowMs - Date.parse(editedAt) < holdHours * 3_600_000;
+}
+
+/** Up to how many nights a gap may have for smart pricing to open it to a shorter stay. */
+export const opensGapsUpTo = (
+  s: Pick<SmartPricingSettings, "mode" | "factors">,
+  units: number,
+): number => (s.mode !== "off" && s.factors.gaps && units === 1 ? MAX_GAP : 0);
+
 function stateOf(
   n: SmartNight,
   priceMinor: number,
@@ -249,11 +266,7 @@ function stateOf(
 ): NightState {
   if (n.sold >= n.units) return "sold";
   if (n.closed || n.sold + n.blocked >= n.units) return "closed";
-  if (n.handEditedAt) {
-    const age = now - Date.parse(n.handEditedAt);
-    // a clock ahead of ours still counts as a fresh edit: when unsure, the person wins
-    if (holdHours === null || age < holdHours * 3_600_000) return "hand";
-  }
+  if (heldByHand(n.handEditedAt, holdHours, now)) return "hand";
   if (minStay !== null) return "move";
   return n.rateMinor === null || farEnough(n.rateMinor, priceMinor) ? "move" : "steady";
 }

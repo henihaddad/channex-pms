@@ -34,6 +34,13 @@ await pms.conversations.send(
   "Yes, free parking.",
 );
 const tax = await pms.reports.run("city_tax", { period: "last_month" }); // rows, totals, units
+const { opportunities } = await pms.opportunities.list({ kind: "gap" }); // nights nobody can book
+const [gap] = opportunities;
+const { undoId } = await pms.opportunities.take({
+  propertyId: gap.propertyId,
+  opportunityId: gap.opportunityId,
+});
+await pms.ari.undo(undoId, gap.propertyId); // back to how it was
 ```
 
 The same operations are an MCP server at `/api/mcp` for Claude. The OpenAPI document is served at `/api/v1/openapi.json`. Money is integer minor units; dates are

@@ -175,6 +175,32 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   });
   expect(closed.isError, closed.text).toBe(false);
 
+  // what is worth doing: the night closed a moment ago, opened with one call and closed again
+  const worth = await callTool(request, full, "list_opportunities", { propertyId, kind: "closed" });
+  expect(worth.isError, worth.text).toBe(false);
+  const { opportunities, about } = JSON.parse(worth.text) as {
+    opportunities: Array<{ opportunityId: string; nights: string[]; doneWith: string }>;
+    about: Record<string, string>;
+  };
+  expect(about.closed).toContain("by hand");
+  expect(opportunities.map((o) => [o.nights, o.doneWith])).toEqual([
+    [[lastNight], "take_opportunity"],
+  ]);
+  const seen = { propertyId, opportunityId: opportunities[0]!.opportunityId };
+  const mayNot = await callTool(request, reader, "take_opportunity", seen);
+  expect(mayNot.isError).toBe(true);
+  const taken = await callTool(request, full, "take_opportunity", seen);
+  expect(taken.isError, taken.text).toBe(false);
+  // the same thing again: it is gone, and the answer says what to do next
+  const gone = await callTool(request, full, "take_opportunity", seen);
+  expect(gone.isError).toBe(true);
+  expect(gone.text).toContain("list_opportunities");
+  const { undoId } = JSON.parse(taken.text) as { undoId: string };
+  const reclosed = await callTool(request, full, "undo_change", { propertyId, undoId });
+  expect(reclosed.isError, reclosed.text).toBe(false);
+  const comesBack = await callTool(request, full, "list_opportunities", { kind: "closed" });
+  expect(comesBack.text).toContain(lastNight);
+
   // what a direct stay pays on top: set once, quoted with it, refused by name when it makes no sense
   const charged = await callTool(request, full, "set_fees", {
     propertyId,

@@ -46,7 +46,9 @@ On screen the host sees six steps, numbered as they reach them: Channel, Setting
 (readiness, then activation) and Done. Every step after the first has Back; going back from
 Go live to Match rooms saves the rooms onto the connection already created instead of
 creating a second one. The wizard's copy is in the host's language and names the channel,
-never a requirement code. Credential inputs are not autofilled or spellchecked.
+never a requirement code. Credential inputs are not autofilled or spellchecked. A link can fill in the
+first step (`/channels/new?propertyId=…&channel=booking_com`), as Opportunities does
+([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)).
 
 Requirements:
 

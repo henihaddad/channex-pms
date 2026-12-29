@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { disagreement, type RestrictionValues } from "./ari.js";
-import { cellChange, putBack, stillSo, takeBack } from "./history.js";
+import { disagreement, type RateCell, type RestrictionValues } from "./ari.js";
+import { cellChange, putBack, stillSo, takeBack, takeBackCells } from "./history.js";
 
 const nights = fc.integer({ min: 1, max: 30 });
 const values: fc.Arbitrary<RestrictionValues> = fc.record(
@@ -117,6 +117,25 @@ describe("what a write changed on a night (CAL-8)", () => {
       nights: [],
       kept: 0,
       over: 1,
+    });
+  });
+
+  it("takes back a write over several rate plans, plan by plan, and counts the nights that stay", () => {
+    const cell = (ratePlanId: string, day: number, values: RestrictionValues): RateCell => ({
+      ratePlanId,
+      date: `2026-10-0${String(day)}`,
+      values,
+    });
+    const wrote = [2, 4, 5].flatMap((d) => ["a", "b"].map((p) => cell(p, d, { minStay: 2 })));
+    const before = wrote.map((c) => ({ ...c, values: { minStay: c.ratePlanId === "a" ? 3 : 4 } }));
+    const now = new Map<string, RestrictionValues>(
+      wrote.map((c) => [`${c.ratePlanId}|${c.date}`, { rate: 9000, minStay: 2 }]),
+    );
+    now.set("a|2026-10-05", { rate: 9000, minStay: 5 });
+    now.set("b|2026-10-05", { rate: 9000, minStay: 5 });
+    expect(takeBackCells(wrote, before, now, "2026-10-03")).toEqual({
+      cells: [cell("a", 4, { minStay: 3 }), cell("b", 4, { minStay: 4 })],
+      kept: 1,
     });
   });
 });

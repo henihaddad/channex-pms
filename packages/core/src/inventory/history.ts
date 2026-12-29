@@ -2,6 +2,7 @@ import {
   NO_RESTRICTION,
   RESTRICTION_FIELDS,
   stated,
+  type RateCell,
   type RestrictionField,
   type RestrictionValues,
 } from "./ari.js";
@@ -89,4 +90,28 @@ export function takeBack(
   }
   out.nights.sort((a, b) => (a.date < b.date ? -1 : 1));
   return out;
+}
+
+/**
+ * The same for a write over several rate plans, from the cells it wrote and what they said before.
+ * `now` is keyed `plan|date`; `kept` counts nights, not cells.
+ */
+export function takeBackCells(
+  wrote: readonly RateCell[],
+  before: readonly RateCell[],
+  now: ReadonlyMap<string, RestrictionValues>,
+  today: string,
+): { cells: RateCell[]; kept: number } {
+  const key = (c: Pick<RateCell, "ratePlanId" | "date">) => `${c.ratePlanId}|${c.date}`;
+  const was = new Map(before.map((c) => [key(c), c.values]));
+  const kept = new Set<string>();
+  const cells = wrote.flatMap((c): RateCell[] => {
+    const change = cellChange(was.get(key(c)) ?? {}, { ...was.get(key(c)), ...c.values });
+    if (!change || c.date < today) return [];
+    const at = new Map([[c.date, now.get(key(c)) ?? {}]]);
+    const [back] = takeBack({ [c.date]: change }, at, today).nights;
+    if (!back) kept.add(c.date);
+    return back ? [{ ratePlanId: c.ratePlanId, ...back }] : [];
+  });
+  return { cells, kept: kept.size };
 }

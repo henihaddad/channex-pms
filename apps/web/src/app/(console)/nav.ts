@@ -15,6 +15,7 @@ export const PAGE_NEEDS = {
   "/reviews": "review:read",
   "/inbox/kpi": "message:read",
   "/calendar": "ari:read",
+  "/calendar/opportunities": "ari:read",
   "/calendar/pricing": "yield_rule:read",
   "/calendar/rules": "yield_rule:read",
   "/calendar/fees": "yield_rule:read",

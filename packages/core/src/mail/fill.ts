@@ -81,12 +81,15 @@ export const longDay = (iso: string | undefined, language: GuestLanguage): strin
 /** "Monday 12 April", where the year goes without saying. */
 export const weekDay = (iso: string | undefined, language: GuestLanguage): string =>
   real(iso)
-    ? new Intl.DateTimeFormat(dates(language), {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        timeZone: "UTC",
-      }).format(instant(iso))
+    ? plainDate(
+        new Intl.DateTimeFormat(dates(language), {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          timeZone: "UTC",
+        }),
+        instant(iso),
+      )
     : "";
 
 /** "12 April 2027", for the middle of a sentence. */

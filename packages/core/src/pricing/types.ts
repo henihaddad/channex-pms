@@ -30,6 +30,8 @@ export const AUTOMATED_RATE_SOURCES = [
   "smart_pricing_undo",
   /** A person gave a night they had priced back to smart pricing. */
   "smart_pricing_release",
+  /** A stay rule changed on a night whose price nobody held any more (spec 11 OPP-2). */
+  "opportunity",
 ] as const;
 
 /** One recommendation: a price for one night on one of the engine's listings. */

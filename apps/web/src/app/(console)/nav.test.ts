@@ -61,6 +61,7 @@ const CLOSED: Record<SystemRole, string[] | "everything"> = {
   ],
   reservations_agent: [
     "/calendar",
+    "/calendar/opportunities",
     "/calendar/pricing",
     "/calendar/rules",
     "/calendar/fees",
@@ -88,6 +89,7 @@ const CLOSED: Record<SystemRole, string[] | "everything"> = {
     "/reviews",
     "/inbox/kpi",
     "/calendar",
+    "/calendar/opportunities",
     "/calendar/pricing",
     "/calendar/rules",
     "/calendar/fees",
@@ -110,6 +112,7 @@ const CLOSED: Record<SystemRole, string[] | "everything"> = {
   maintenance_tech: "everything",
   guest_relations: [
     "/calendar",
+    "/calendar/opportunities",
     "/calendar/pricing",
     "/calendar/rules",
     "/calendar/fees",

@@ -22,6 +22,7 @@ export {
   putBack,
   stillSo,
   takeBack,
+  takeBackCells,
   type CellChange,
   type TakenBack,
 } from "./history.js";

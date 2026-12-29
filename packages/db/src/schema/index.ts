@@ -18,3 +18,4 @@ export * from "./notices.js";
 export * from "./calendar-links.js";
 export * from "./price-history.js";
 export * from "./clean-photos.js";
+export * from "./opportunities.js";

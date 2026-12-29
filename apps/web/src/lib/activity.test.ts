@@ -56,6 +56,10 @@ describe("the activity log's words", () => {
           activityKeys("booking:modify", "guest_same")[0],
           activityKeys("booking:modify", "guest_welcome")[0],
           activityKeys("booking:read_pii", "guest_copy")[0],
+          // a press on the page of opportunities says more than that a rule of the calendar changed
+          activityKeys("ari:update_restriction", "opportunity")[0],
+          activityKeys("ari:update_restriction", "opportunity_hidden")[0],
+          activityKeys("ari:update_restriction", "opportunity_undone")[0],
         ]),
       );
   });

@@ -146,6 +146,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
     "notification",
     "notification_settings",
     "notification_watch",
+    "opportunity_decision",
     "outbox_event",
     "payment_attempt",
     "plugin_delivery",

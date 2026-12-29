@@ -176,6 +176,7 @@
       "connections": "Connections",
       "overview": "Overview",
       "calendar": "Calendar",
+      "opportunities": "Opportunities",
       "smartPricing": "Smart pricing",
       "pricingRules": "Base prices",
       "fees": "Fees & discounts",
@@ -589,6 +590,9 @@
       "ari_update_rate": "Prices changed",
       "ari_update_availability": "Availability changed",
       "ari_update_restriction": "Nights opened, closed or limited",
+      "ari_update_restriction__opportunity": "Opportunity taken up",
+      "ari_update_restriction__opportunity_hidden": "Opportunity put aside",
+      "ari_update_restriction__opportunity_undone": "Opportunity taken back",
       "audit_any": "Activity log opened",
       "automation_any": "Automatic messages changed",
       "automation_manage__property": "Automatic sending changed",
@@ -6591,6 +6595,117 @@
     "back": "All places",
     "seeSuggestions": "See what it would suggest"
   },
+  "opportunities": {
+    "title": "Opportunities",
+    "lead": "What is worth doing next, found in your own bookings and prices. Each button does one thing, and you can undo it.",
+    "nights": "{n, plural, one {# night} other {# nights}}",
+    "places": "{n, plural, one {# place} other {# places}}",
+    "upTo": "up to {amount}",
+    "aMonth": "about {amount} a month",
+    "moreNights": "{nights} and {n, plural, one {# more night} other {# more nights}}",
+    "within": {
+      "label": "Within reach",
+      "hint": "{n, plural, one {# free night, if it sells} other {# free nights, if they all sell}}"
+    },
+    "came": {
+      "label": "Sold since you acted",
+      "hint": "{n, plural, one {# night in the last 90 days} other {# nights in the last 90 days}}",
+      "none": "Nights that sell after you press a button are counted here"
+    },
+    "all": "Do all {n}",
+    "firstFew": "Do the first {n}",
+    "showAll": "Show all {n}",
+    "showFewer": "Show fewer",
+    "rest": "{n, plural, one {# more comes up when these are done.} other {# more come up when these are done.}}",
+    "notNow": "Not now",
+    "notNowFor": "Not now: {what}",
+    "kind": {
+      "gap": {
+        "title": "Gaps nobody can book",
+        "why": "Fewer free nights between two stays than your minimum stay. Accept a shorter stay on these nights only.",
+        "detail": "your minimum stay is {n, plural, one {# night} other {# nights}}",
+        "act": "Accept {n, plural, one {# night} other {# nights}}",
+        "did": "{n, plural, one {# night opened to shorter stays} other {# nights opened to shorter stays}}"
+      },
+      "late_stay": {
+        "title": "Minimum stay too long for late bookers",
+        "why": "Guests who book in the last week usually stay shorter than you ask for on these nights.",
+        "detail": "late bookers stay {usual, plural, one {# night} other {# nights}}, you ask for {n}",
+        "act": "Accept {n, plural, one {# night} other {# nights}}",
+        "did": "{n, plural, one {# night opened to shorter stays} other {# nights opened to shorter stays}}"
+      },
+      "closed": {
+        "title": "Closed nights with no reason noted",
+        "why": "Somebody closed them by hand, nothing is booked and no note says why. Open them, or press “Not now” if they should stay closed.",
+        "act": "Open {n, plural, one {# night} other {# nights}}",
+        "did": "{n, plural, one {# night opened again} other {# nights opened again}}"
+      },
+      "extend": {
+        "title": "Guests who could stay longer",
+        "why": "They leave soon and the nights after are free. The message is written for you, in their language.",
+        "detail": "{named, select, yes {{name}} other {the guest}} leaves on {day}, then {n, plural, one {# night is} other {# nights are}} free",
+        "did": "{named, select, yes {{name}} other {the guest}} was asked to stay longer"
+      },
+      "channel_missing": {
+        "title": "Channels you could add",
+        "why": "Your other places earn there.",
+        "detail": "{n, plural, one {# of your other places makes} other {# of your other places make}} about {amount} a month each on {channel}",
+        "act": "Connect {channel}"
+      }
+    },
+    "ask": {
+      "open": "Write to {named, select, yes {{name}} other {the guest}}",
+      "close": "Close",
+      "label": "Your message to {named, select, yes {{name}} other {the guest}}",
+      "written": "Written in {language}. Check it, then send.",
+      "send": "Send to {named, select, yes {{name}} other {the guest}}",
+      "leaving": "Your message to {named, select, yes {{name}} other {the guest}} leaves in half a minute.",
+      "back": "Taken back. Nothing was sent.",
+      "tooLate": "It had already left.",
+      "gone": "Somebody has asked already, or the nights are taken. Nothing was sent.",
+      "stay": "Open the reservation"
+    },
+    "said": {
+      "changed": "{n, plural, one {# other had changed since and was left alone.} other {# others had changed since and were left alone.}}",
+      "gone": "Something changed since this page was drawn, so nothing was done. This is how it stands now.",
+      "hidden": "It will not come up again.",
+      "hiddenUntil": "It will not come up before {day}.",
+      "undoneBut": "Back to how it was, except for {n, plural, one {# night that has} other {# nights that have}} changed since."
+    },
+    "done": {
+      "title": "What you did, and what came of it",
+      "ago": "{ago} ago",
+      "none": "none sold yet",
+      "sold": "{sold} of {n} sold since, {amount}",
+      "waiting": "not sent yet",
+      "undo": "Undo: {what}"
+    },
+    "prices": {
+      "title": "And your prices",
+      "tips": "{n, plural, one {# better price waits} other {# better prices wait}} for your yes",
+      "more": "{amount} more if they all sell",
+      "fill": "Lower prices, to fill nights that may stay empty",
+      "look": "Look at them",
+      "empty": "{n, plural, one {# night of the coming week is} other {# nights of the coming week are}} still free",
+      "emptySub": "The Today page has a price to fill them",
+      "today": "Go to Today",
+      "off": "Smart pricing does not look after {n, plural, one {# place} other {# places}}",
+      "offSub": "It suggests a price for every free night, and changes nothing without your yes",
+      "switchOn": "Switch it on"
+    },
+    "empty": {
+      "title": "Nothing to win back right now",
+      "body": "We looked for free nights nobody can book, guests who could stay longer and channels to add. This page looks again each time you open it.",
+      "new": "No place is on sale yet. Once one is, this page tells you what to do next.",
+      "calendar": "Open the calendar"
+    },
+    "source": "Every number comes from your own account: your calendar, your prices and your bookings of the last year. An amount is the most it can bring, not a forecast.",
+    "today": {
+      "title": "Worth doing",
+      "all": "See all",
+      "none": "Nothing to win back right now."
+    }
+  },
   "holidays": {
     "new_year": "New Year's Day",
     "new_years_eve": "New Year's Eve",
@@ -6931,6 +7046,8 @@
       "smart_pricing_offPerson": "Smart pricing switched off by {name}",
       "today": "Changed on the Today page",
       "todayPerson": "Changed on the Today page by {name}",
+      "opportunity": "Taken up on the Opportunities page",
+      "opportunityPerson": "Taken up on the Opportunities page by {name}",
       "rate_import": "Price import",
       "rate_importPerson": "Price import by {name}",
       "airbnb_import": "Taken over from Airbnb",

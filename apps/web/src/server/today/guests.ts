@@ -109,26 +109,38 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
 const SECOND_THOUGHT_MS = 30_000;
 
 /**
- * Queue a reply that waits half a minute first, so "Undo" is a real one. The page lets it go when
+ * Queue a message that waits half a minute first, so "Undo" is a real one. The page lets it go when
  * the time is over; with the page closed, the worker's next minute does.
  */
+export async function writeWithSecondThought(
+  ctx: ActorCtx,
+  threadId: string,
+  body: string,
+  assist: { by: "guide"; asks: string[] } | null = null,
+): Promise<{ messageId: string }> {
+  const now = (await container()).clock.now().toString();
+  const messageId = await (
+    await messaging(ctx)
+  ).queueGuestMessage(threadId, {
+    authorType: "staff",
+    authorId: ctx.userId,
+    body,
+    sentAt: now,
+    scheduledFor: new Date(Date.parse(now) + SECOND_THOUGHT_MS).toISOString(),
+    holdIfReply: true,
+    assist,
+  });
+  return { messageId };
+}
+
+/** The answer to a guest who waits. */
 export async function answerGuest(
   ctx: ActorCtx,
   i: { threadId: string; propertyId: string; body: string; asks: string[] },
 ): Promise<{ messageId: string }> {
   await assertThreadInProperty(ctx, i.threadId, i.propertyId);
-  const c = await container();
-  const repo = await messaging(ctx);
-  const now = c.clock.now().toString();
-  const messageId = await repo.queueGuestMessage(i.threadId, {
-    authorType: "staff",
-    authorId: ctx.userId,
-    body: i.body,
-    sentAt: now,
-    scheduledFor: new Date(Date.parse(now) + SECOND_THOUGHT_MS).toISOString(),
-    holdIfReply: true,
-    assist: i.asks.length > 0 ? { by: "guide", asks: i.asks } : null,
-  });
-  await repo.saveDraft(i.threadId, ctx.userId, "");
-  return { messageId };
+  const assist = i.asks.length > 0 ? { by: "guide" as const, asks: i.asks } : null;
+  const sent = await writeWithSecondThought(ctx, i.threadId, i.body, assist);
+  await (await messaging(ctx)).saveDraft(i.threadId, ctx.userId, "");
+  return sent;
 }
