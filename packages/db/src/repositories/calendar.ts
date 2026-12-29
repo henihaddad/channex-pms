@@ -623,16 +623,22 @@ export async function checkCellVersions(
   tx: Tx,
   edits: readonly CellEdit[],
 ): Promise<CellEditOutcome[]> {
+  const rows = await rawRows<{
+    plan: string;
+    date: string;
+    values: RestrictionValues;
+    version: number;
+    updated_by: string | null;
+  }>(
+    tx,
+    sql`select rate_plan_id as plan, date::text, values, version, updated_by from rate_day
+        where (rate_plan_id, date) in (select x."ratePlanId", x.date
+          from jsonb_to_recordset(${JSON.stringify(edits.map(({ ratePlanId, date }) => ({ ratePlanId, date })))}::jsonb) as x("ratePlanId" uuid, date date))`,
+  );
+  const stored = new Map(rows.map((r) => [`${r.plan}|${r.date}`, r]));
   const out: CellEditOutcome[] = [];
   for (const e of edits) {
-    const [row] = await rawRows<{
-      values: RestrictionValues;
-      version: number;
-      updated_by: string | null;
-    }>(
-      tx,
-      sql`select values, version, updated_by from rate_day where rate_plan_id = ${e.ratePlanId} and date = ${e.date}`,
-    );
+    const row = stored.get(`${e.ratePlanId}|${e.date}`);
     if (!row) {
       out.push({ ok: false, ratePlanId: e.ratePlanId, date: e.date, reason: "missing" });
       continue;

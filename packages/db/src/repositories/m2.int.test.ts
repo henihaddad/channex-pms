@@ -182,6 +182,14 @@ describe("properties repository", () => {
       ]),
     );
     expect(ok[0]).toMatchObject({ ok: true, version: 3 });
+    const several = await run((tx) =>
+      checkCellVersions(tx, [
+        { ratePlanId: standardId, date: "2026-09-06", values: {} },
+        { ratePlanId: standardId, date: "2030-01-01", values: {} },
+        { ratePlanId: standardId, date: "2026-09-05", values: {}, expectedVersion: 1 },
+      ]),
+    );
+    expect(several.map((o) => (o.ok ? o.version : o.reason))).toEqual([2, "missing", "conflict"]);
     const changed = await run((tx) => cellStatesSince(tx, [propertyId], "2026-01-01T00:00:00Z"));
     expect(
       changed.some(
