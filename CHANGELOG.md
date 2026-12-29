@@ -729,6 +729,8 @@ All notable changes to this project are documented here. The format follows
 - "Arrivals today" and "Departures today" no longer count guests who have cancelled, on Today, in the
   list of reservations and for an assistant (personas: the `reservations_agent`, the `ops_coordinator`;
   spec 08 §8.1).
+- The reply rate on the Reviews page counts the answers you gave on the channel itself, and no longer
+  one that the channel refused (persona: `guest_relations`; spec 09 §9.7).
 - "By when do we have to leave the room?" is understood in eight languages, as "the flat" was: guests of
   a guest house get the hour from the guide (personas: the guest, `guest_relations`; spec 09 §9.2b).
 - The first figures of a new account with a year of bookings are there in about a second instead of 23,

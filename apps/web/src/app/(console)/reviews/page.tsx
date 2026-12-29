@@ -21,6 +21,7 @@ import { whenWords } from "@/components/automatic/words";
 import { providerLabel } from "@/server/inbox";
 import { dayHere } from "@/server/portfolio-day";
 import { channelLabel, dateThere, dayMonth, daysFrom, figure, percent } from "@/lib/format";
+import { repliesOf } from "@/lib/reviews";
 import { listReviews, respondReviewAction, reviewGuestAction } from "../inbox/inbox.actions";
 
 export async function generateMetadata() {
@@ -57,8 +58,7 @@ export default async function ReviewsPage({
   // the numbers on top read every review, whatever the filter
   const year = all.filter((r) => daysFrom(today, dateThere(r.receivedAt, zone)) >= -365);
   const avg = year.length ? year.reduce((n, r) => n + r.rating, 0) / year.length / 2 : null;
-  const answerable = all.filter((r) => r.responseState !== "not_supported");
-  const replied = answerable.filter((r) => r.response !== null).length;
+  const replies = repliesOf(all);
   const pending = all.filter((r) => r.responseState === "pending");
   const toReviewGuests = all.filter(awaitsOurs);
 
@@ -110,8 +110,8 @@ export default async function ReviewsPage({
         />
         <Stat
           label={tr("replyRate")}
-          value={answerable.length ? percent(replied / answerable.length, { locale }) : "—"}
-          hint={tr("replied", { n: replied })}
+          value={replies.of ? percent(replies.answered / replies.of, { locale }) : "—"}
+          hint={tr("replied", { n: replies.answered })}
         />
         <Stat label={tr("awaiting")} value={String(pending.length)} />
         {ask ? (

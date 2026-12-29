@@ -529,7 +529,8 @@ SMS, and a website chat widget tied to the booking engine. Each arrives as a
 
 ## 9.7 Reviews
 
-The Reviews page (design canvas) opens with the 12-month rating, the reply rate, how many
+The Reviews page (design canvas) opens with the 12-month rating, the reply rate (of the reviews that
+can have an answer, those that have one, given here or on the channel itself), how many
 wait for a reply and the guests asked for a review in 30 days, with how many of them left one. Each review shows stars, the
 property, channel and age, and, while it waits, a reply already started from its rating
 (edited before posting, posted through the channel). That start only thanks the guest and says
