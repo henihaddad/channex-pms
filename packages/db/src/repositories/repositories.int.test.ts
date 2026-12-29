@@ -161,6 +161,28 @@ describe("outbox", () => {
     expect([first, second]).toEqual([true, false]);
   });
 
+  it("gives one organization's events to whoever asks for those alone", async () => {
+    const other = Id.next();
+    await withoutTenant(handle.db, (tx) =>
+      tx
+        .insert(s.organization)
+        .values({ id: other, name: "O4", slug: "o4", country: "PT", defaultCurrency: "EUR" }),
+    );
+    for (const orgId of [ORG, other])
+      await withTenant(handle.db, { orgId, actor }, (tx) =>
+        enqueueOutbox(tx, {
+          ...{ orgId, type: "test.happened", aggregate: { kind: "x", id: Id.next() } },
+          ...{ payload: {}, occurredAt: "2026-09-02T00:00:00Z", dedupeKey: `alone:${orgId}` },
+        }),
+      );
+    const got: string[] = [];
+    const publisher = { publish: async (e: DomainEvent) => void got.push(e.orgId) };
+    await drainOutbox(handle.db, publisher, 100, other);
+    expect(got).toEqual([other]);
+    await drainOutbox(handle.db, publisher);
+    expect(got).toEqual([other, ORG]);
+  });
+
   describe("asking to look at something again", () => {
     const place = Id.next();
     const look = (tx: Tx, id: Id = place, type = "ari.changed") =>

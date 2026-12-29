@@ -87,17 +87,21 @@ const eventOf = (r: Record<string, unknown>): DomainEvent => ({
  * Publisher loop step: claim a batch with SKIP LOCKED, publish, mark. Runs as
  * the connecting role without a tenant setting, so it needs the pms_owner-level
  * connection (the worker's), never a tenant transaction. Exactly-once effect is
- * guaranteed by consumers checking processed_event, not by this loop.
+ * guaranteed by consumers checking processed_event, not by this loop. Only the
+ * test hook asks for one organization's: whoever drains another's sees its effects
+ * in their own time.
  */
 export async function drainOutbox(
   db: Db,
   publisher: OutboxPublisher,
   batch = 100,
+  onlyOrgId?: string,
 ): Promise<number> {
   return withoutTenant(db, async (tx) => {
     const list = rowsOf(
       await tx.execute(sql`
       select ${EVENT} from outbox_event e where published_at is null
+        ${onlyOrgId ? sql`and e.org_id = ${onlyOrgId}` : sql``}
       order by e.attempts, e.occurred_at limit ${batch} for update skip locked`),
     );
     let published = 0;

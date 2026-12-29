@@ -122,6 +122,8 @@ export const POST = publicRoute("test_hook", async (req) => {
         },
       },
       1000,
+      // two tests at a time: what is another's is theirs to wait for
+      body.orgId,
     ),
   );
   const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, log };
