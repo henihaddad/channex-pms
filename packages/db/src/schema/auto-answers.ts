@@ -46,6 +46,8 @@ export const autoAnswer = pgTable(
     unsureEnc: text("unsure_enc"),
     /** When it goes out, as long as it waits. */
     dueAt: ts("due_at"),
+    /** Since when it waits, or is a person's: from then on the team may have to hear of it (NOTIFY-10). */
+    decidedAt: ts("decided_at"),
     sentMessageId: uuid("sent_message_id").references(() => message.id, { onDelete: "set null" }),
     /** Somebody said that this answer was wrong. */
     wrongAt: ts("wrong_at"),
