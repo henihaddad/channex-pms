@@ -127,7 +127,7 @@ export class DrizzleAutoAnswerRepository {
             ${ANSWERS_HERE} as here, ${WAITS} as waits, t.by_hand as "byHand",
             exists (select 1 from message_draft d where d.thread_id = t.id and d.updated_at > ${nowIso}::timestamptz - ${WRITING}) as writing,
             a.id, a.message_id as "decidedOn", a.state, a.reasons, a.unsure_enc as unsure, ${isoAt(sql`a.due_at`)} as "dueAt",
-            (select jsonb_build_object('id', u.id, 'name', u.name) from "user" u where u.id = a.settled_by) as by
+            (select jsonb_build_object('id', x.id, 'name', x.name) from (select id, name from "user" union all select id, name from service_account) x where x.id = a.settled_by) as by
           from message_thread t join property p on p.id = t.property_id ${LAST_SAID}
           left join lateral (
             select x.* from auto_answer x join message m on m.id = x.message_id

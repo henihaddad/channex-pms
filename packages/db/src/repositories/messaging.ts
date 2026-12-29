@@ -822,11 +822,11 @@ export class DrizzleMessagingRepository {
       translation_lang: string | null;
     }>(
       this.tx,
-      sql`select m.id, m.kind, m.direction, m.author_type, m.author_id, u.name as author_name, m.body_enc, m.delivery_state, m.delivery_error,
+      sql`select m.id, m.kind, m.direction, m.author_type, m.author_id, coalesce(u.name, k.name) as author_name, m.body_enc, m.delivery_state, m.delivery_error,
             m.provider_message_id, m.sent_at::text, m.automation_rule_name, m.automation_rule_version, m.template_id,
             m.scheduled_for::text, m.hold_if_reply, m.assist, m.original_enc,
             m.translation_enc, m.translation_lang
-          from message m left join "user" u on u.id = m.author_id
+          from message m left join "user" u on u.id = m.author_id left join service_account k on k.id = m.author_id
           where m.thread_id = ${threadId} and m.sent_at > coalesce(${row.erasedAt}::timestamptz, '-infinity')
           order by coalesce(m.delivery_state, '') in ('scheduled', 'held') asc, m.sent_at asc, m.created_at asc`,
     );
