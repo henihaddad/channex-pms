@@ -6,6 +6,7 @@ import type { CalendarLabels } from "@/components/calendar-labels";
 import {
   cellOn,
   plural,
+  type Elsewhere,
   type GridProperty,
   type GridRatePlan,
   type GridRoomType,
@@ -19,6 +20,8 @@ import { channelLabel, money, shortStay, stay as stayRange } from "@/lib/format"
 import { KeptNote } from "./kept";
 import { hasRooms, tipOn } from "./model";
 import { SmartNight, useNight } from "./night-details";
+import { guestWords } from "./row-bars";
+import { linkedLook } from "./stay-bar";
 
 /**
  * The nights picked on the month: the better price waiting on them, their price, open or blocked,
@@ -33,11 +36,13 @@ export function MonthSheet({
   cells,
   version,
   guests,
+  elsewhere,
   onClose,
   onSave,
   onUseTips,
   onDismissTips,
   onOpenStay,
+  onOpenLinked,
 }: {
   L: CalendarLabels;
   property: GridProperty;
@@ -49,11 +54,14 @@ export function MonthSheet({
   version: number;
   /** Stays on these nights that no bar shows (a type with several rooms). */
   guests: Stay[];
+  /** And guests of linked sites. */
+  elsewhere: Elsewhere[];
   onClose: () => void;
   onSave: (s: { rate?: number; values: Values; note: string | null }) => Promise<void>;
   onUseTips: () => Promise<void>;
   onDismissTips: () => Promise<void>;
   onOpenStay: (s: Stay) => void;
+  onOpenLinked: (x: Elsewhere) => void;
 }) {
   const locale = useLocale();
   const t = useTranslations("stays");
@@ -159,26 +167,39 @@ export function MonthSheet({
           <span aria-hidden="true">✦</span> {tn("tips.applySelected", { n: tips.length })}
         </Button>
       ) : null}
-      {guests.length > 0 ? (
+      {guests.length + elsewhere.length > 0 ? (
         <ul className="flex flex-col gap-1" aria-label={t("guestsThen")}>
-          {guests.map((s) => (
-            <li key={s.bookingRoomId}>
+          {[
+            ...guests.map((s) => ({
+              id: s.bookingRoomId,
+              colour: channelColour(s.otaName),
+              who: s.guest || t("guest"),
+              where: `${channelLabel(s.otaName, t("direct"))} · ${stayRange(s.from, s.to, locale)}`,
+              open: () => onOpenStay(s),
+            })),
+            ...elsewhere.map((x) => ({
+              id: x.id,
+              colour: linkedLook(x.link.site).borderColor,
+              who: guestWords(x, L),
+              where: stayRange(x.from, x.to, locale),
+              open: () => onOpenLinked(x),
+            })),
+          ].map((x) => (
+            <li key={x.id}>
               <button
                 type="button"
                 className="flex min-h-9 w-full items-center gap-2.5 rounded-xl px-2 text-start hover:bg-default pointer-coarse:min-h-11"
-                onClick={() => onOpenStay(s)}
+                onClick={x.open}
               >
                 <span
                   aria-hidden="true"
                   className="size-2 shrink-0 rounded-full"
-                  style={{ background: channelColour(s.otaName) }}
+                  style={{ background: x.colour }}
                 />
                 <span dir="auto" className="min-w-0 flex-1 truncate font-semibold">
-                  {s.guest || t("guest")}
+                  {x.who}
                 </span>
-                <span className="shrink-0 text-xs text-muted">
-                  {channelLabel(s.otaName, t("direct"))} · {stayRange(s.from, s.to, locale)}
-                </span>
+                <span className="shrink-0 text-xs text-muted">{x.where}</span>
               </button>
             </li>
           ))}

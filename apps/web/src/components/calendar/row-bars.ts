@@ -1,6 +1,13 @@
 import { packLanes } from "@pms/core";
 import type { CalendarLabels } from "@/components/calendar-labels";
-import { fmt, plural, type Stay, type Taken } from "@/components/calendar-shared";
+import {
+  fmt,
+  plural,
+  type Block,
+  type Elsewhere,
+  type Stay,
+  type Taken,
+} from "@/components/calendar-shared";
 import { channelLabel, listed } from "@/lib/format";
 import { placeName } from "@/lib/place";
 
@@ -34,18 +41,36 @@ export function inLanes<T extends Span>(
   });
 }
 
-/** What lies across a row's nights: a stay there, or nights the same rooms were sold elsewhere. */
+/**
+ * What lies across a row's nights: a stay there, a guest of a linked site, or nights the same rooms
+ * were sold under another name.
+ */
 export type RowBar = Span & {
   lane: number;
   of: number;
   /** Somebody else has one of these nights as well. */
   double: boolean;
-} & ({ stay: Stay; taken: null } | { stay: null; taken: Taken });
+} & (
+    | { stay: Stay; there: null; taken: null }
+    | { stay: null; there: Elsewhere; taken: null }
+    | { stay: null; there: null; taken: Taken }
+  );
 
-export function rowBars(stays: readonly Stay[], taken: readonly Taken[]): RowBar[] {
+export function rowBars(on: {
+  stays?: readonly Stay[] | undefined;
+  elsewhere?: readonly Elsewhere[] | undefined;
+  taken?: readonly Taken[] | undefined;
+}): RowBar[] {
   const all = [
-    ...stays.map((stay) => ({ from: stay.from, to: stay.to, stay, taken: null })),
-    ...taken.map((x) => ({ from: x.from, to: x.to, stay: null, taken: x })),
+    ...(on.stays ?? []).map((x) => ({ from: x.from, to: x.to, stay: x, there: null, taken: null })),
+    ...(on.elsewhere ?? []).map((x) => ({
+      from: x.from,
+      to: x.to,
+      stay: null,
+      there: x,
+      taken: null,
+    })),
+    ...(on.taken ?? []).map((x) => ({ from: x.from, to: x.to, stay: null, there: null, taken: x })),
   ];
   // the nights of a guest who never came are for sale again
   const holds = (x: (typeof all)[number]): boolean => x.stay?.state !== "no_show";
@@ -64,6 +89,19 @@ export function rowBars(stays: readonly Stay[], taken: readonly Taken[]): RowBar
 export const lanesOf = (bars: readonly RowBar[]): number =>
   bars.reduce((n, b) => Math.max(n, b.of), 1);
 
+/** Why nights are closed: the linked site that keeps them so, or the reason somebody gave. */
+export const blockWords = (
+  b: Pick<Block, "reason"> & { link: { name: string } | null },
+  L: CalendarLabels,
+) =>
+  b.link
+    ? fmt(L.closedOn, { site: b.link.name })
+    : (L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked);
+
+/** "Guest from Vrbo": where they booked is all that is known of them. */
+export const guestWords = (g: { link: { name: string } }, L: CalendarLabels): string =>
+  fmt(L.guestFrom, { site: g.link.name });
+
 /** "Lagos Villa Sol · Ana Silva", "3 stays · Double room, Twin room": who took these nights. */
 export function takenWords(x: Taken, L: CalendarLabels, locale: string): string {
   const place = listed(
@@ -73,9 +111,12 @@ export function takenWords(x: Taken, L: CalendarLabels, locale: string): string 
     locale,
   );
   if (!x.only) return plural(L.takenMany, { n: x.count, place }, locale);
-  const who = x.only.reason
-    ? (L[`block_${x.only.reason}` as keyof CalendarLabels] ?? L.blocked)
-    : x.only.guest || L.guest;
+  const { reason, link, guest } = x.only;
+  const who = reason
+    ? blockWords({ reason, link }, L)
+    : link
+      ? guestWords({ link }, L)
+      : guest || L.guest;
   return fmt(L.takenBy, { place, who });
 }
 
@@ -92,7 +133,9 @@ export function whoHas(
     ...bars.map((b) =>
       b.stay
         ? `${b.stay.guest || L.guest} · ${channelLabel(b.stay.otaName, direct)}`
-        : takenWords(b.taken, L, locale),
+        : b.there
+          ? guestWords(b.there, L)
+          : takenWords(b.taken, L, locale),
     ),
   ]
     .filter(Boolean)

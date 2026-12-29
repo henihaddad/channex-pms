@@ -13,6 +13,7 @@ import {
   onSale,
   plural,
   type Block,
+  type Elsewhere,
   type GridRatePlan,
   type GridRoomType,
   type OnTheBooks,
@@ -23,7 +24,8 @@ import { priceFigure } from "@/components/calendar-price";
 import { channelColour, channelInk } from "@/lib/channels";
 import { channelLabel, day, money, stay as stayRange } from "@/lib/format";
 import { hasRooms, tipOn } from "./model";
-import { rowBars, takenWords, whoHas } from "./row-bars";
+import { blockWords, guestWords, rowBars, takenWords, whoHas } from "./row-bars";
+import { linkedLook } from "./stay-bar";
 
 /** A stay or block inside one week row, in whole nights. */
 interface Piece {
@@ -81,6 +83,7 @@ export function MonthWeeks({
   onRange,
   onOpenStay,
   onOpenTaken,
+  onOpenLinked,
   onOpenBlock,
 }: {
   L: CalendarLabels;
@@ -100,6 +103,8 @@ export function MonthWeeks({
   onOpenStay: (s: Stay) => void;
   /** Nights another listing with the same rooms took: the reservation that did. */
   onOpenTaken: (bookingId: string) => void;
+  /** A guest of a linked site. */
+  onOpenLinked: (x: Elsewhere) => void;
   onOpenBlock: (b: Block) => void;
 }) {
   const locale = useLocale();
@@ -108,7 +113,13 @@ export function MonthWeeks({
   const press = useRef<{ from: string; moved: boolean } | null>(null);
   const several = hasRooms(rt);
   const own = (x: { roomTypeId: string | null }): boolean => x.roomTypeId === rt.id;
-  const bars = several ? [] : rowBars(books.stays.filter(own), books.taken.filter(own));
+  const bars = several
+    ? []
+    : rowBars({
+        stays: books.stays.filter(own),
+        elsewhere: books.elsewhere.filter(own),
+        taken: books.taken.filter(own),
+      });
   const kept = books.blocks.filter(own);
 
   const move = (e: PointerEvent) => {
@@ -161,7 +172,7 @@ export function MonthWeeks({
     );
   };
   const blockBar = (b: Block, piece: Piece): ReactNode => {
-    const why = L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked;
+    const why = blockWords(b, L);
     return bar({
       key: b.id,
       piece,
@@ -202,6 +213,28 @@ export function MonthWeeks({
         </span>
       ),
       testId: "month-stay",
+    });
+  };
+  const linkedBar = (
+    x: Elsewhere,
+    piece: Piece,
+    at: { lane: number; double: boolean },
+  ): ReactNode => {
+    const who = guestWords(x, L);
+    return bar({
+      key: x.id,
+      piece,
+      ...at,
+      words: `${who} · ${stayRange(x.from, x.to, locale)}`,
+      open: () => onOpenLinked(x),
+      className: "border-[1.5px]",
+      style: linkedLook(x.link.site),
+      inside: (
+        <span dir="auto" className="truncate">
+          {who}
+        </span>
+      ),
+      testId: "month-linked",
     });
   };
   const takenBar = (x: Taken, piece: Piece, at: { lane: number; double: boolean }): ReactNode => {
@@ -358,7 +391,11 @@ export function MonthWeeks({
                   return piece ? blockBar(b, piece) : null;
                 })}
             {pieces.map(({ b, piece }) =>
-              b.stay ? stayBar(b.stay, piece, b) : takenBar(b.taken, piece, b),
+              b.stay
+                ? stayBar(b.stay, piece, b)
+                : b.there
+                  ? linkedBar(b.there, piece, b)
+                  : takenBar(b.taken, piece, b),
             )}
           </div>
         );

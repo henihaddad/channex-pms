@@ -134,6 +134,7 @@ export {
   type GridBlock,
   type GridStays,
   type GridElsewhere,
+  type GridLink,
   type GridTaken,
   type RateCellWire,
   type AvailCellWire,

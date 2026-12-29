@@ -1367,6 +1367,9 @@
     "sentTo": "sent to {channels}",
     "copied": "Copied {price}",
     "guest": "Guest",
+    "guestFrom": "Guest from {site}",
+    "closedOn": "Closed on {site}",
+    "linkedRow": "From linked sites",
     "rooms": "{n, plural, one {# room} other {# rooms}}",
     "roomTypes": "{n, plural, one {# room type} other {# room types}}",
     "showDerived": "Show {n, plural, one {# more rate plan} other {# more rate plans}}",
@@ -5920,6 +5923,13 @@
       "free": "Put back on sale",
       "freed": "{room} is on sale again.",
       "actionMany": "{n, plural, one {Block # room} other {Block # rooms}}"
+    },
+    "linked": {
+      "open": "Linked calendar",
+      "typeIn": "Type the guest in",
+      "guest": "{site} tells us the nights, but not who comes. Type the guest in, and the stay has a name and a price here. The nights still count once.",
+      "guestSomewhere": "{site} tells us the nights, but not who comes or into which room. One room less is on sale while they stay.",
+      "closed": "These nights are closed in the calendar of {site}. They open here by themselves once they are open there."
     },
     "newInRoom": "New reservation in {room}",
     "assign": "Assign",

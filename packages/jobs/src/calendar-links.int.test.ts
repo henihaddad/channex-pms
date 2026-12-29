@@ -922,12 +922,19 @@ describe("listings of the same rooms", () => {
         roomTypeId: whole.roomTypeId,
         from: "2026-10-20",
         to: "2026-10-22",
-        link: { name: "Vrbo" },
+        link: { name: "Vrbo", site: "vrbo" },
       },
     ]);
     expect(r.taken.map((t) => [t.roomTypeId, t.from]).sort()).toEqual(
       [up, down].map((l) => [l.roomTypeId, "2026-10-20"]).sort(),
     );
+    // the bar on the others is that guest too
+    expect(r.taken[0]!.only).toMatchObject({
+      bookingId: null,
+      reason: null,
+      entryId: r.elsewhere[0]!.id,
+      link: { name: "Vrbo" },
+    });
   });
 });
 

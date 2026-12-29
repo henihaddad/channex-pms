@@ -4,6 +4,10 @@ import {
   addDays,
   covers,
   mondayIndex,
+  NOTHING_BOOKED,
+  type Block,
+  type Elsewhere,
+  type FromLink,
   type GridProperty,
   type GridRoomType,
   type Stay,
@@ -13,8 +17,8 @@ import type { CalendarLabels } from "@/components/calendar-labels";
 import { draggedDates, evaluateDrop } from "./drop";
 import { asItIsNow, canStillMove, freeFor, gapFix, gapsOf, roomPlanOf } from "./model";
 import { weekPiece, weeksOf } from "./month-weeks";
-import { inLanes, lanesOf, rowBars, takenWords, whoHas, type Span } from "./row-bars";
-import { barsOnRow, buildRows, rowHeight } from "./rows";
+import { blockWords, inLanes, lanesOf, rowBars, takenWords, whoHas, type Span } from "./row-bars";
+import { barsOnRow, blocksOnRow, buildRows, byRoomType, rowHeight } from "./rows";
 import { barSpan, barTop } from "./stay-bar";
 import type { StayDrag } from "./use-stay-drag";
 
@@ -70,6 +74,30 @@ const stay = (id: string, from: string, to: string, over: Partial<Stay> = {}): S
   to,
   guest: `Guest ${id}`,
   otaName: "direct",
+  ...over,
+});
+
+const vrbo: FromLink = { id: "l1", name: "Vrbo", site: "vrbo", mayOpen: true, mayTypeIn: true };
+const there = (id: string, from: string, to: string, over: Partial<Elsewhere> = {}): Elsewhere => ({
+  id,
+  propertyId: "hotel",
+  roomTypeId: "double",
+  from,
+  to,
+  link: vrbo,
+  ...over,
+});
+const block = (id: string, from: string, to: string, over: Partial<Block> = {}): Block => ({
+  ...there(id, from, to),
+  unitId: null,
+  reason: "maintenance",
+  note: null,
+  link: null,
+  ...over,
+});
+const booked = (stays: Stay[], over: Partial<typeof NOTHING_BOOKED> = {}) => ({
+  ...NOTHING_BOOKED,
+  stays,
   ...over,
 });
 
@@ -174,7 +202,8 @@ describe("rows", () => {
       stay("w2", "2027-01-04", "2027-01-06", { unitId: null }),
       stay("w3", "2027-01-05", "2027-01-07", { unitId: null }),
     ];
-    const rows = buildRows([hotel], [stay("s1", "2027-01-01", "2027-01-03"), ...waiting], view);
+    const s1 = stay("s1", "2027-01-01", "2027-01-03");
+    const rows = buildRows([hotel], booked([s1, ...waiting]), view);
     expect(rows.map((r) => r.kind)).toEqual([
       "property",
       "room_type",
@@ -201,14 +230,49 @@ describe("rows", () => {
       stay("s2", "2027-01-01", "2027-01-03", { unitId: "r2" }),
       stay("s3", "2027-01-01", "2027-01-03", { roomTypeId: "suite", unitId: "r3" }),
     ];
-    const byType = new Map([
-      ["double", all.slice(0, 2)],
-      ["suite", all.slice(2)],
-    ]);
-    const drawn = buildRows([hotel], all, view).flatMap((r) =>
-      barsOnRow(r, byType, new Map()).map((b) => b.stay!.bookingRoomId),
+    const on = { stays: byRoomType(all), elsewhere: new Map(), taken: new Map() };
+    const drawn = buildRows([hotel], booked(all), view).flatMap((r) =>
+      barsOnRow(r, on).map((b) => b.stay!.bookingRoomId),
     );
     expect([...drawn].sort()).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("gives guests of linked sites a line of their own where nobody knows their room", () => {
+    const [g1, g2, one] = [
+      there("g1", "2027-01-01", "2027-01-04"),
+      there("g2", "2027-01-03", "2027-01-05"),
+      there("g3", "2027-01-01", "2027-01-02", { roomTypeId: "suite" }),
+    ];
+    const shut = block("b1", "2027-01-04", "2027-01-06", { reason: "calendar_link", link: vrbo });
+    const paint = block("b2", "2027-01-01", "2027-01-02", { unitId: "r2" });
+    const on = booked([], { elsewhere: [g1, g2, one], blocks: [shut, paint] });
+    const rows = buildRows([hotel], on, view);
+    expect(rows.map((r) => r.kind).filter((k) => k === "linked" || k === "unit")).toEqual([
+      // two guests on the 3rd, and nights the site keeps closed behind the first of them
+      "linked",
+      "linked",
+      "unit",
+      "unit",
+    ]);
+    const linked = rows.filter((r) => r.kind === "linked");
+    expect(linked.map((r) => r.guests.map((g) => g.id))).toEqual([["g1"], ["g2"]]);
+    expect(linked.map((r) => r.closed.map((b) => b.id))).toEqual([["b1"], []]);
+    const maps = { stays: new Map(), elsewhere: byRoomType(on.elsewhere), taken: new Map() };
+    const drawn = rows.flatMap((r) => barsOnRow(r, maps).map((b) => b.there!.id));
+    // the only suite is one row, with its bar on it
+    expect([...drawn].sort()).toEqual(["g1", "g2", "g3"]);
+    // one of two rooms is not the whole type, whoever closed it
+    const byType = byRoomType(on.blocks);
+    const type = rows.find((r) => r.kind === "room_type" && r.key === "double")!;
+    expect(blocksOnRow(type, byType)).toEqual([]);
+    expect(rows.flatMap((r) => blocksOnRow(r, byType).map((b) => b.id)).sort()).toEqual([
+      "b1",
+      "b2",
+    ]);
+    // without a row for every room, the figure of the type says it
+    expect(buildRows([hotel], on, { ...view, rooms: false }).some((r) => r.kind === "linked")).toBe(
+      false,
+    );
   });
 
   it("nights slept before a move stay in their room, and wait for none", () => {
@@ -216,7 +280,7 @@ describe("rows", () => {
       stay("s1", "2027-01-01", "2027-01-03", { gone: true }),
       stay("s2", "2027-01-01", "2027-01-03", { gone: true, unitId: null }),
     ];
-    const rows = buildRows([hotel], [here, nowhere], view);
+    const rows = buildRows([hotel], booked([here, nowhere]), view);
     expect(rows.filter((r) => r.kind === "waiting")).toEqual([]);
     expect(rows.flatMap((r) => (r.kind === "unit" ? r.stays : []))).toEqual([here]);
     // and nobody has to go around them
@@ -292,12 +356,22 @@ describe("bars that share nights", () => {
 
   const L = {
     guest: "Guest",
+    guestFrom: "Guest from {site}",
+    closedOn: "Closed on {site}",
     blocked: "Blocked",
     block_maintenance: "Maintenance",
     doubleBooking: "Double booking",
     takenBy: "{place} · {who}",
     takenMany: "{n, plural, one {# stay} other {# stays}} · {place}",
   } as CalendarLabels;
+  const nobody = {
+    bookingId: null,
+    bookingRoomId: null,
+    guest: "",
+    reason: null,
+    entryId: null,
+    link: null,
+  };
   const taken = (from: string, to: string, over: Partial<Taken> = {}): Taken => ({
     propertyId: "flat",
     roomTypeId: "flat",
@@ -305,13 +379,13 @@ describe("bars that share nights", () => {
     to,
     places: [{ propertyTitle: "Villa", roomTypeTitle: "Villa", nextDoor: false }],
     count: 1,
-    only: { bookingId: "b-tom", bookingRoomId: "tom", guest: "Tom Berger", reason: null },
+    only: { ...nobody, bookingId: "b-tom", bookingRoomId: "tom", guest: "Tom Berger" },
     ...over,
   });
 
   it("says a double booking on both bars, and who has the nights", () => {
     const ana = stay("ana", "2027-01-01", "2027-01-04");
-    const bars = rowBars([ana], [taken("2027-01-03", "2027-01-06")]);
+    const bars = rowBars({ stays: [ana], taken: [taken("2027-01-03", "2027-01-06")] });
     expect(bars.map((b) => [b.double, b.of])).toEqual([
       [true, 2],
       [true, 2],
@@ -323,12 +397,35 @@ describe("bars that share nights", () => {
     expect(whoHas([], L, "Direct", "en")).toBeNull();
   });
 
+  it("calls a guest of a linked site by the site, beside whoever else has the nights", () => {
+    const bars = rowBars({
+      stays: [stay("ana", "2027-01-01", "2027-01-04")],
+      elsewhere: [there("g1", "2027-01-03", "2027-01-05")],
+    });
+    expect(bars.map((b) => [b.there?.id ?? "ana", b.double, b.of])).toEqual([
+      ["ana", true, 2],
+      ["g1", true, 2],
+    ]);
+    expect(whoHas(bars, L, "Direct", "en")).toBe(
+      "Double booking · Guest ana · Direct · Guest from Vrbo",
+    );
+    // the other listings of the same rooms name them too, and nights the site only keeps closed
+    const by = (reason: string | null) =>
+      takenWords(taken(D0, "2027-01-02", { only: { ...nobody, reason, link: vrbo } }), L, "en");
+    expect([by(null), by("calendar_link")]).toEqual([
+      "Villa · Guest from Vrbo",
+      "Villa · Closed on Vrbo",
+    ]);
+    expect(blockWords(block("b1", D0, "2027-01-02", { link: vrbo }), L)).toBe("Closed on Vrbo");
+    expect(blockWords(block("b1", D0, "2027-01-02"), L)).toBe("Maintenance");
+  });
+
   it("draws the next guest beside one who never came, without calling it a double booking", () => {
     const [never, next] = [
       stay("ana", "2027-01-01", "2027-01-04", { state: "no_show" }),
       stay("bo", "2027-01-02", "2027-01-04"),
     ];
-    expect(rowBars([never, next], []).map((b) => [b.of, b.double])).toEqual([
+    expect(rowBars({ stays: [never, next] }).map((b) => [b.of, b.double])).toEqual([
       [2, false],
       [2, false],
     ]);
@@ -339,7 +436,7 @@ describe("bars that share nights", () => {
       takenWords(
         taken(D0, "2027-01-02", {
           places: [{ propertyTitle: "Villa", roomTypeTitle: "Garden flat", nextDoor: true }],
-          only: { bookingId: null, bookingRoomId: null, guest: "", reason: "maintenance" },
+          only: { ...nobody, reason: "maintenance" },
         }),
         L,
         "en",
@@ -419,7 +516,7 @@ describe("letting go of a stay", () => {
   const inn = property("inn", [roomType("attic", ["a1"]), roomType("cellar", ["c1"])]);
   const view = { collapsed: new Set<string>(), expanded: new Set<string>(), rooms: true };
   const drop = (d: Partial<StayDrag<Stay>>, all: Stay[], onto?: string, free = true) => {
-    const rows = buildRows([hotel, flat, inn], all, view);
+    const rows = buildRows([hotel, flat, inn], booked(all), view);
     const row = rows.find((r) => r.key === onto);
     if (onto) expect(row).toBeDefined();
     return evaluateDrop(
@@ -461,7 +558,7 @@ describe("letting go of a stay", () => {
   });
 
   it("keeps the nights of a stay that is carried to another place, however the hand drifts", () => {
-    const rows = buildRows([hotel, flat], [ana], view);
+    const rows = buildRows([hotel, flat], booked([ana]), view);
     const drag = { item: ana, mode: "move", shift: 2, row: 0, fromRow: 0 } as StayDrag<Stay>;
     const over = (key: string) => rows.find((r) => r.key === key);
     expect(draggedDates(drag, over("flat-plan"))).toEqual({ from: ana.from, to: ana.to });
@@ -503,7 +600,9 @@ describe("letting go of a stay", () => {
       to: "2027-01-07",
       places: [],
       count: bookingRoomId ? 1 : 2,
-      only: bookingRoomId ? { bookingId: "b", bookingRoomId, guest: "", reason: null } : null,
+      only: bookingRoomId
+        ? { bookingId: "b", bookingRoomId, guest: "", reason: null, entryId: null, link: null }
+        : null,
     });
     expect(freeFor(villa([0, 1, 0, 1, 0]), ana, [by("ana")], dates, D0)).toBe(true);
     expect(freeFor(villa([0, 1, 0, 1, 0]), ana, [by("bo")], dates, D0)).toBe(false);

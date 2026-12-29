@@ -2,7 +2,7 @@
 
 import type { MouseEvent, PointerEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { soldHere } from "@pms/core";
+import { siteChannel, soldHere, type CalendarSite } from "@pms/core";
 import Link from "@/components/link";
 import { HATCH, type Stay } from "@/components/calendar-shared";
 import { channelColour, channelInk } from "@/lib/channels";
@@ -192,6 +192,63 @@ export function StayBar({
 }
 
 /**
+ * A guest of a linked site (spec 06 §6.7a). Their nights are all that is known of them, so the bar
+ * is an outline in the site's colour; press it for what can be done.
+ */
+export function LinkedBar({
+  left,
+  width,
+  top,
+  span,
+  double,
+  label,
+  site,
+  onOpen,
+  onHover,
+}: {
+  left: number;
+  width: number;
+  top: number;
+  span: BarSpan;
+  double: string | null;
+  label: string;
+  site: CalendarSite;
+  onOpen: () => void;
+  onHover: () => void;
+}) {
+  const words = double ? `${double} · ${label}` : label;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className={`absolute z-[5] flex items-center gap-1.5 border-[1.5px] px-2.5 text-start text-[11px] font-semibold text-foreground shadow-sm hover:brightness-95 ${ends(span)} ${double ? DOUBLE : ""}`}
+      style={{ insetInlineStart: left, width, top, height: BAR_H, ...linkedLook(site) }}
+      title={words}
+      aria-label={words}
+      onMouseDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+      onMouseEnter={onHover}
+      onClick={onOpen}
+      data-testid="linked-bar"
+      data-double={double ? true : undefined}
+    >
+      <span dir="auto" className="truncate">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+/** The colours of a guest of a linked site, on the strip and on the month. */
+export function linkedLook(site: CalendarSite): { borderColor: string; background: string } {
+  const colour = channelColour(siteChannel(site) ?? site);
+  return {
+    borderColor: colour,
+    background: `color-mix(in srgb, ${colour} 12%, var(--surface))`,
+  };
+}
+
+/**
  * Nights another listing with the same rooms took (spec 06 §6.2a), in outline: press it for the
  * stay that did. Without one, or for somebody who may not see it, it only says who.
  */
@@ -215,7 +272,7 @@ export function TakenBar({
   label: string;
   /** The one stay it is; null for a block, or for several. */
   bookingId: string | null;
-  /** Its card, when the stay itself is on the calendar as well. */
+  /** Its card, when the stay or the guest of a linked site is on the calendar as well. */
   onOpen?: (() => void) | undefined;
   onHover: () => void;
 }) {
@@ -247,6 +304,17 @@ export function TakenBar({
     >
       {text}
     </Link>
+  ) : onOpen ? (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={words}
+      className={`${look} hover:text-foreground`}
+      onClick={onOpen}
+      {...common}
+    >
+      {text}
+    </button>
   ) : (
     <span className={look} {...common}>
       {text}

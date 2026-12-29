@@ -3,6 +3,7 @@ import {
   channelKey,
   LocalDate,
   takenRuns,
+  type CalendarSite,
   type KeptWhy,
   type Markups,
   type NightLeft,
@@ -314,6 +315,12 @@ export interface GridStay {
   guest: string;
   otaName: string | null;
 }
+/** A site whose calendar a listing reads (spec 06 §6.7a), as the calendar names and colours it. */
+export interface GridLink {
+  id: string;
+  name: string;
+  site: CalendarSite;
+}
 export interface GridBlock {
   id: string;
   propertyId: string;
@@ -326,7 +333,7 @@ export interface GridBlock {
   reason: string;
   note: string | null;
   /** The linked site whose calendar closed them (spec 06 §6.7a): they open there, not here. */
-  link: { id: string; name: string } | null;
+  link: GridLink | null;
 }
 /** A guest of a linked site, known by their nights only (spec 06 §6.7a). */
 export interface GridElsewhere {
@@ -337,7 +344,7 @@ export interface GridElsewhere {
   from: string;
   /** Exclusive. */
   to: string;
-  link: { id: string; name: string };
+  link: GridLink;
 }
 /** Nights others took: the same rooms, sold or closed under another name (spec 06 §6.2a). */
 export interface GridTaken {
@@ -355,13 +362,16 @@ export interface GridTaken {
   }>;
   /** How many stays and blocks it is. */
   count: number;
-  /** The one it is, when it is only one; a block has a reason and no booking, a guest of a linked site neither. */
+  /** The one it is, when it is only one: a stay, nights closed for a reason, or a guest of a linked site. */
   only: {
     bookingId: string | null;
     bookingRoomId: string | null;
-    /** For somebody a linked calendar brought, that site. */
     guest: string;
     reason: string | null;
+    /** The range in a linked calendar, for a guest over there. */
+    entryId: string | null;
+    /** The linked site that sold them or keeps them closed. */
+    link: GridLink | null;
   } | null;
 }
 export interface GridStays {
@@ -424,7 +434,7 @@ async function blocksIn(
   const rows = await rawRows<GridBlock & { entryId: string | null; guest: boolean }>(
     tx,
     sql`select b.id, b."propertyId", b."roomTypeId", b."unitId", b."from", b."to", b.reason, b.note, e.id as "entryId", ${GUEST_ELSEWHERE} as guest,
-        case when l.id is not null then jsonb_build_object('id', l.id, 'name', l.name) end as link
+        case when l.id is not null then jsonb_build_object('id', l.id, 'name', l.name, 'site', l.site) end as link
       from (select id, property_id as "propertyId", room_type_id as "roomTypeId", unit_id as "unitId", date_from::text as "from", date_to::text as "to", reason, note, calendar_link_id
           from unit_block where ${where} and cancelled_at is null
             and date_to > ${q.dateFrom} and date_from <= ${q.dateTo}) b
@@ -479,21 +489,27 @@ async function takenByOthers(
         bookingRoomId: s.bookingRoomId,
         guest: s.guest,
         reason: null,
+        entryId: null,
+        link: null,
       });
   const { blocks, elsewhere } = await blocksIn(tx, q, sql`${types} and reduces_availability`);
   for (const b of blocks)
     put(b, `block|${b.id}`, {
       bookingId: null,
       bookingRoomId: null,
-      guest: b.link?.name ?? "",
+      guest: "",
       reason: b.reason,
+      entryId: null,
+      link: b.link,
     });
   for (const g of elsewhere)
     put(g, `guest|${g.id}`, {
       bookingId: null,
       bookingRoomId: null,
-      guest: g.link.name,
+      guest: "",
       reason: null,
+      entryId: g.id,
+      link: g.link,
     });
   const byId = new Map(members.map((m) => [m.id, m]));
   return linked.flatMap(({ id }) => {
@@ -521,6 +537,8 @@ async function takenByOthers(
             bookingRoomId: one.bookingRoomId,
             guest: one.guest,
             reason: one.reason,
+            entryId: one.entryId,
+            link: one.link,
           },
         };
       },

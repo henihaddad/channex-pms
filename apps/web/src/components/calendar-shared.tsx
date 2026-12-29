@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { createTranslator } from "next-intl";
+import type { CalendarSite } from "@pms/core";
 
 /** The wire shapes of `/api/v1/ari/grid` and the stays action, shared by every calendar view. */
 export type Values = {
@@ -94,6 +95,17 @@ export interface Stay {
   guest: string;
   otaName: string | null;
 }
+/** A site whose calendar a listing reads (spec 06 §6.7a). */
+export interface LinkedSite {
+  id: string;
+  name: string;
+  site: CalendarSite;
+}
+/** The same with what this person may do there: look at the link, and type its guests in here. */
+export interface FromLink extends LinkedSite {
+  mayOpen: boolean;
+  mayTypeIn: boolean;
+}
 export interface Block {
   id: string;
   propertyId: string;
@@ -103,6 +115,17 @@ export interface Block {
   to: string;
   reason: string;
   note: string | null;
+  /** The linked site that keeps them closed: they open here once they are open there. */
+  link: FromLink | null;
+}
+/** A guest of a linked site: known by their nights only. */
+export interface Elsewhere {
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  from: string;
+  to: string;
+  link: FromLink;
 }
 /** Nights others took: the same rooms, sold or closed under another name (spec 06 §6.2a). */
 export interface Taken {
@@ -112,20 +135,24 @@ export interface Taken {
   to: string;
   places: Array<{ propertyTitle: string; roomTypeTitle: string; nextDoor: boolean }>;
   count: number;
-  /** The stay or block it is, when it is only one. */
+  /** The stay or block it is, when it is only one, or the guest of a linked site. */
   only: {
     bookingId: string | null;
     bookingRoomId: string | null;
     guest: string;
     reason: string | null;
+    /** The `Elsewhere` it is. */
+    entryId: string | null;
+    link: LinkedSite | null;
   } | null;
 }
 export interface OnTheBooks {
   stays: Stay[];
   blocks: Block[];
+  elsewhere: Elsewhere[];
   taken: Taken[];
 }
-export const NOTHING_BOOKED: OnTheBooks = { stays: [], blocks: [], taken: [] };
+export const NOTHING_BOOKED: OnTheBooks = { stays: [], blocks: [], elsewhere: [], taken: [] };
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));

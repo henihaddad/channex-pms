@@ -32,6 +32,7 @@ import {
   NOTHING_BOOKED,
   type AvailCell,
   type Block,
+  type Elsewhere,
   type GridHoliday,
   type GridProperty,
   type GridRatePlan,
@@ -48,6 +49,7 @@ import { Dock, DOCK_W, liftAboveDock } from "@/components/calendar/dock";
 import { evaluateDrop, draggedDates } from "@/components/calendar/drop";
 import { CalendarHints } from "@/components/calendar/hints";
 import { RoomsOnSale } from "@/components/calendar/kept";
+import { LinkedCard, whatLinkSays, type OpenLinked } from "@/components/calendar/linked-card";
 import {
   asItIsNow,
   canStillMove,
@@ -65,10 +67,19 @@ import { NightCard } from "@/components/calendar/night-card";
 import { useRemembered } from "@/lib/use-remembered";
 import { useToday } from "@/lib/use-today";
 import { BlockCard, RoomPanel, type OpenBlock } from "@/components/calendar/room-panel";
-import { lanesOf, takenWords, whoHas, type RowBar } from "@/components/calendar/row-bars";
+import {
+  blockWords,
+  guestWords,
+  lanesOf,
+  takenWords,
+  whoHas,
+  type RowBar,
+} from "@/components/calendar/row-bars";
 import {
   barsOnRow,
+  blocksOnRow,
   buildRows,
+  byRoomType,
   HEADER_H,
   LABEL_W,
   MIN_COL_W,
@@ -83,6 +94,8 @@ import {
   BlockBar,
   barSpan,
   barTop,
+  LinkedBar,
+  linkedLook,
   StayBar,
   TakenBar,
   type BarSpan,
@@ -113,14 +126,6 @@ type Undo = () => Promise<boolean>;
 /** The id a focused cell answers to, for `aria-activedescendant` (only rendered cells have one). */
 const cellId = (r: number, c: number): string => `c-${String(r)}-${String(c)}`;
 const isWeekend = (iso: string): boolean => mondayIndex(iso) >= 4 && mondayIndex(iso) <= 5;
-
-const byRoomType = <T extends { roomTypeId: string | null }>(
-  all: readonly T[],
-): Map<string, T[]> => {
-  const m = new Map<string, T[]>();
-  for (const x of all) if (x.roomTypeId) m.set(x.roomTypeId, [...(m.get(x.roomTypeId) ?? []), x]);
-  return m;
-};
 
 /** Someone asked their system for less movement. */
 const calm = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -211,6 +216,7 @@ export function CalendarGrid({
     dates?: { from: string; to: string; unitId?: string | undefined };
   } | null>(null);
   const [openBlock, setOpenBlock] = useState<OpenBlock | null>(null);
+  const [openLinked, setOpenLinked] = useState<OpenLinked | null>(null);
   /** Counts what changed the selected nights from outside the panel, so it starts from them. */
   const [panelRev, setPanelRev] = useState(0);
   const [working, setWorking] = useState(false);
@@ -423,16 +429,20 @@ export function CalendarGrid({
   }, [streamIds, loadStays]);
 
   const rows = useMemo(
-    () => buildRows(data, stays.stays, { collapsed, expanded, rooms: showRooms }),
-    [data, stays.stays, collapsed, expanded, showRooms],
+    () => buildRows(data, stays, { collapsed, expanded, rooms: showRooms }),
+    [data, stays, collapsed, expanded, showRooms],
   );
   /** The bars of every row that has any: a row is as high as those that share a night need. */
   const bars = useMemo(() => {
-    const [own, taken] = [byRoomType(stays.stays), byRoomType(stays.taken)];
+    const on = {
+      stays: byRoomType(stays.stays),
+      elsewhere: byRoomType(stays.elsewhere),
+      taken: byRoomType(stays.taken),
+    };
     const out = new Map<string, readonly RowBar[]>();
     for (const row of rows) {
-      const on = barsOnRow(row, own, taken);
-      if (on.length > 0) out.set(row.key, on);
+      const here = barsOnRow(row, on);
+      if (here.length > 0) out.set(row.key, here);
     }
     return out;
   }, [rows, stays]);
@@ -563,6 +573,10 @@ export function CalendarGrid({
   }, [docked, lastPicked, lastRow, colVirtualizer]);
 
   const blocksByRoomType = useMemo(() => byRoomType<Block>(stays.blocks), [stays]);
+  const openThere = (x: Elsewhere | Block) => {
+    setHover(null);
+    setOpenLinked(whatLinkSays(data, x));
+  };
 
   const patchLocal = (
     ratePlanId: string,
@@ -1240,14 +1254,17 @@ export function CalendarGrid({
     } else if (/^[0-9]$/.test(e.key) || e.key === "Enter") {
       const row = rows[focus.r];
       // Enter on a booked night opens the stay; a digit still sets the night's price
-      const stay =
+      const bar =
         e.key === "Enter" && row
-          ? barsOf(row).find((x) => x.stay && covers(x, dates[focus.c]!))?.stay
+          ? barsOf(row).find((x) => !x.taken && covers(x, dates[focus.c]!))
           : undefined;
-      if (stay) {
+      if (bar?.stay) {
         handled();
         setHover(null);
-        setOpenStay({ stay });
+        setOpenStay({ stay: bar.stay });
+      } else if (bar?.there) {
+        handled();
+        openThere(bar.there);
       } else if (row?.kind === "rate_plan" && !row.derived) {
         handled();
         const cell = cellAt(row, focus.c);
@@ -1311,11 +1328,17 @@ export function CalendarGrid({
       ? { top: top + HEADER_H, height: heightOf(rows[at]), col: a, nights: b - a }
       : null;
   })();
-  /** Whoever sleeps on the night the menu was opened on. */
-  const menuStays =
-    menu && focus
-      ? barsOf(rows[focus.r]).flatMap((b) => (b.stay && covers(b, dates[focus.c]!) ? [b.stay] : []))
-      : [];
+  /** Whoever sleeps on the night the menu was opened on, and what linked sites say about it. */
+  const menuRow = menu && focus ? rows[focus.r] : undefined;
+  const menuNight = (focus && dates[focus.c]) ?? "";
+  const menuBars = barsOf(menuRow).filter((b) => covers(b, menuNight));
+  const menuStays = menuBars.flatMap((b) => b.stay ?? []);
+  const menuLinked = [
+    ...menuBars.flatMap((b) => b.there ?? []),
+    ...(menuRow ? blocksOnRow(menuRow, blocksByRoomType) : []).filter(
+      (b) => b.link && covers(b, menuNight),
+    ),
+  ];
   /** What the right-click menu offers for that night, and for the nights selected. */
   const menuItems = ((): MenuItem[] => {
     const nights = selected.length > 0;
@@ -1343,6 +1366,12 @@ export function CalendarGrid({
             : []),
         ];
       }),
+      ...menuLinked.map((x): MenuItem => ({
+        id: "open-linked",
+        label: "reason" in x ? blockWords(x, L) : guestWords(x, L),
+        leaves: true,
+        run: () => openThere(x),
+      })),
       ...(nights
         ? [
             {
@@ -1663,17 +1692,10 @@ export function CalendarGrid({
               const row = rows[vr.index]!;
               const h = heightOf(row);
               const r = vr.index;
-              const rt = row.kind === "property" ? undefined : row.roomType;
               const rowBars = barsOf(row);
-              const rowBlocks = (rt ? (blocksByRoomType.get(rt.id) ?? []) : []).filter((b) =>
-                // a room's own row shows what keeps that room free; a type with several rooms is not
-                // off sale because one of them is
-                row.kind === "unit"
-                  ? b.unitId === row.unit.id
-                  : row.kind !== "waiting" && (b.unitId === null || rt!.countOfRooms === 1),
-              );
+              const rowBlocks = blocksOnRow(row, blocksByRoomType);
               /** Which row this is, for every cell's name: listing, then room type and plan. */
-              const rowName = nameOfRow(row, t("waiting"));
+              const rowName = nameOfRow(row, { waiting: t("waiting"), linked: L.linkedRow });
               // a bar sits in the first rendered night it covers, so it is in a cell
               const firstCol = virtualCols[0]?.index ?? 0;
               const barsAt = new Map<number, ReactNode[]>();
@@ -1713,11 +1735,25 @@ export function CalendarGrid({
                       onHover={() => setHover(null)}
                     />
                   ));
-                else {
+                else if (b.there) {
+                  place(b, (at) => (
+                    <LinkedBar
+                      key={b.there.id}
+                      {...at}
+                      top={top}
+                      double={double}
+                      label={guestWords(b.there, L)}
+                      site={b.there.link.site}
+                      onOpen={() => openThere(b.there)}
+                      onHover={() => setHover(null)}
+                    />
+                  ));
+                } else {
                   const { only } = b.taken;
                   const there = stays.stays.find(
                     (s) => s.bookingRoomId === only?.bookingRoomId && !s.gone,
                   );
+                  const guest = stays.elsewhere.find((x) => x.id === only?.entryId);
                   place(b, (at) => (
                     <TakenBar
                       key={`taken|${b.from}`}
@@ -1726,30 +1762,32 @@ export function CalendarGrid({
                       double={double}
                       label={takenWords(b.taken, L, locale)}
                       bookingId={only?.bookingId ?? null}
-                      onOpen={there && (() => openCard(there))}
+                      onOpen={there ? () => openCard(there) : guest && (() => openThere(guest))}
                       onHover={() => setHover(null)}
                     />
                   ));
                 }
               }
-              if (row.kind === "unit")
+              if (row.kind === "unit" || row.kind === "linked")
                 for (const b of rowBlocks)
                   place(b, (at) => (
                     <BlockBar
                       key={b.id}
                       {...at}
-                      label={L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked}
+                      label={blockWords(b, L)}
                       onOpen={() =>
-                        setOpenBlock({
-                          propertyId: b.propertyId,
-                          blockId: b.id,
-                          unitId: b.unitId,
-                          room: row.unit.name,
-                          from: b.from,
-                          to: b.to,
-                          reason: b.reason,
-                          note: b.note,
-                        })
+                        row.kind === "linked"
+                          ? openThere(b)
+                          : setOpenBlock({
+                              propertyId: b.propertyId,
+                              blockId: b.id,
+                              unitId: b.unitId,
+                              room: row.unit.name,
+                              from: b.from,
+                              to: b.to,
+                              reason: b.reason,
+                              note: b.note,
+                            })
                       }
                     />
                   ));
@@ -1765,7 +1803,7 @@ export function CalendarGrid({
                   <div
                     role="rowheader"
                     aria-colindex={1}
-                    className={`sticky start-0 z-10 flex items-center gap-2.5 border-b border-default bg-surface ${narrow ? "px-2.5" : "px-3.5"} ${row.kind === "room_type" ? (narrow ? "" : "ps-6") : (row.kind === "rate_plan" && !row.hero) || row.kind === "unit" || row.kind === "waiting" ? `${narrow ? "ps-4" : "ps-10"} text-muted` : ""}`}
+                    className={`sticky start-0 z-10 flex items-center gap-2.5 border-b border-default bg-surface ${narrow ? "px-2.5" : "px-3.5"} ${row.kind === "room_type" ? (narrow ? "" : "ps-6") : (row.kind === "rate_plan" && !row.hero) || row.kind === "unit" || row.kind === "waiting" || row.kind === "linked" ? `${narrow ? "ps-4" : "ps-10"} text-muted` : ""}`}
                     style={{ width: labelW }}
                   >
                     {row.kind === "property" ? (
@@ -1848,6 +1886,10 @@ export function CalendarGrid({
                             {t("assign")}
                           </button>
                         </>
+                      ) : null
+                    ) : row.kind === "linked" ? (
+                      row.first ? (
+                        <span className="min-w-0 flex-1 truncate text-muted">{L.linkedRow}</span>
                       ) : null
                     ) : row.hero ? (
                       <>
@@ -1975,14 +2017,12 @@ export function CalendarGrid({
                         </div>
                       );
                     }
-                    if (row.kind === "unit" || row.kind === "waiting") {
+                    if (row.kind === "unit" || row.kind === "waiting" || row.kind === "linked") {
                       const label = [
                         rowName,
                         dayNames[c],
                         stayName,
-                        block
-                          ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                          : null,
+                        block ? blockWords(block, L) : null,
                         inSelection ? L.selected : null,
                       ];
                       return (
@@ -2011,9 +2051,7 @@ export function CalendarGrid({
                         dayNames[c],
                         av ? fmt(L.left, { n: av[1] }) : null,
                         keptWords(av),
-                        block
-                          ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                          : null,
+                        block ? blockWords(block, L) : null,
                         stayName,
                         inSelection ? L.selected : null,
                       ];
@@ -2048,9 +2086,7 @@ export function CalendarGrid({
                     const tip = sellable ? tipOn(row.ratePlan, date) : undefined;
                     const gap = sellable ? gapOn(row.ratePlan, date) : undefined;
                     const season = row.derived ? undefined : seasonOf(row.property, date);
-                    const blockWord = block
-                      ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                      : L.blocked;
+                    const blockWord = block ? blockWords(block, L) : L.blocked;
                     // "Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: owner's cousin"
                     const label = [
                       rowName,
@@ -2119,7 +2155,9 @@ export function CalendarGrid({
                         ) : underBar ? null : hatched ? (
                           <>
                             <span className="font-semibold text-muted">—</span>
-                            <span className="text-[10px] text-muted">{blockWord}</span>
+                            <span className="max-w-full truncate text-[10px] text-muted">
+                              {blockWord}
+                            </span>
                           </>
                         ) : (
                           <>
@@ -2301,6 +2339,18 @@ export function CalendarGrid({
                 {L.legendTaken}
               </li>
             ) : null}
+            {[...new Map(stays.elsewhere.map((x) => [x.link.id, x.link])).values()]
+              .slice(0, 3)
+              .map((link) => (
+                <li key={link.id} className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="h-3 w-5 rounded-full border-[1.5px]"
+                    style={linkedLook(link.site)}
+                  />
+                  {guestWords({ link }, L)}
+                </li>
+              ))}
             <li className="flex items-center gap-1.5">
               <NoteMark />
               {L.privateNote}
@@ -2494,6 +2544,7 @@ export function CalendarGrid({
         onDates={(r) => void datesChanged(r)}
         onChanged={() => void reloadStays()}
       />
+      <LinkedCard L={L} open={openLinked} onClose={() => setOpenLinked(null)} />
       <BlockCard
         L={L}
         block={openBlock}

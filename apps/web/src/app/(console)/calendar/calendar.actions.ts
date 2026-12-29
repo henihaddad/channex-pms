@@ -8,8 +8,9 @@ import {
   DrizzleSeasonRepository,
   loadStays,
   saveNightNotes,
-  type GridStays,
+  type GridLink,
 } from "@pms/db";
+import type { OnTheBooks } from "@/components/calendar-shared";
 import { savePricingRules } from "@/server/fees";
 import { repriceProperty } from "@/server/smart-pricing";
 import { withPermission } from "@/server/with-permission";
@@ -21,12 +22,27 @@ const staysInput = z.object({
   propertyIds: z.array(z.string().uuid()).max(500),
 });
 
-/** The bookings and blocks behind the calendar's bars (CAL-2a), and what linked listings sold. */
-export const loadStaysAction = withPermission<[z.infer<typeof staysInput>], GridStays>(
+/**
+ * The bookings and blocks behind the calendar's bars (CAL-2a), what linked listings sold, and the
+ * guests of linked sites with what this person can do about them.
+ */
+export const loadStaysAction = withPermission<[z.infer<typeof staysInput>], OnTheBooks>(
   "booking:read",
   { scope: "organization", schema: staysInput, audit: false },
-  async (ctx, q) =>
-    loadStays(ctx.tx, { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds }),
+  async (ctx, q) => {
+    const nights = { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds };
+    const { blocks, elsewhere, ...books } = await loadStays(ctx.tx, nights);
+    const link = (x: GridLink, id: string) => ({
+      ...x,
+      mayOpen: ctx.can("channel:read", { kind: "property", id }),
+      mayTypeIn: ctx.can("booking:create", { kind: "property", id }),
+    });
+    return {
+      ...books,
+      blocks: blocks.map((b) => ({ ...b, link: b.link && link(b.link, b.propertyId) })),
+      elsewhere: elsewhere.map((g) => ({ ...g, link: link(g.link, g.propertyId) })),
+    };
+  },
 );
 
 const notesInput = z.object({

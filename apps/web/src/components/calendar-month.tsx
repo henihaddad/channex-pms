@@ -12,6 +12,8 @@ import {
   keptWhy,
   NOTHING_BOOKED,
   plural,
+  type Block,
+  type Elsewhere,
   type GridHoliday,
   type GridProperty,
   type OnTheBooks,
@@ -22,6 +24,7 @@ import { Dock, liftAboveDock } from "@/components/calendar/dock";
 import { asItIsNow, gapFix, gapsOf, hasRooms, tipOn } from "@/components/calendar/model";
 import { MonthSheet } from "@/components/calendar/month-sheet";
 import { MonthWeeks } from "@/components/calendar/month-weeks";
+import { LinkedCard, whatLinkSays, type OpenLinked } from "@/components/calendar/linked-card";
 import { BlockCard, type OpenBlock } from "@/components/calendar/room-panel";
 import { StayCard } from "@/components/calendar/stay-card";
 import { undoPrices } from "@/components/smart-pricing/undo";
@@ -83,6 +86,7 @@ export function CalendarMonth({
   const [sel, setSel] = useState<{ a: string; b: string; open: boolean } | null>(null);
   const [openStay, setOpenStay] = useState<Stay | null>(null);
   const [openBlock, setOpenBlock] = useState<OpenBlock | null>(null);
+  const [openLinked, setOpenLinked] = useState<OpenLinked | null>(null);
   const [toast, show] = useToast();
   const last = monthEnd(first);
   /** The listing's own day: the month shows one home, wherever the others are. */
@@ -162,6 +166,8 @@ export function CalendarMonth({
   const tips = plan ? ahead.filter((d) => tipOn(plan, d)) : [];
   const gaps = property && rt && plan ? gapsOf(property, rt, plan, stays.blocks, dates, today) : [];
 
+  const openThere = (x: Elsewhere | Block) =>
+    setOpenLinked(whatLinkSays(property ? [property] : [], x));
   /** A stay's card; nights slept here before a move belong to a stay that is elsewhere now. */
   const openBar = (s: Stay) =>
     s.gone ? router.push(`/reservations/${s.bookingId}`) : setOpenStay(s);
@@ -361,17 +367,20 @@ export function CalendarMonth({
             onRange={(a, b) => setSel({ a, b, open: false })}
             onOpenStay={openBar}
             onOpenTaken={(bookingId) => router.push(`/reservations/${bookingId}`)}
+            onOpenLinked={openThere}
             onOpenBlock={(b) =>
-              setOpenBlock({
-                propertyId: b.propertyId,
-                blockId: b.id,
-                unitId: b.unitId,
-                room: rt.units.find((u) => u.id === b.unitId)?.name ?? property.title,
-                from: b.from,
-                to: b.to,
-                reason: b.reason,
-                note: b.note,
-              })
+              b.link
+                ? openThere(b)
+                : setOpenBlock({
+                    propertyId: b.propertyId,
+                    blockId: b.id,
+                    unitId: b.unitId,
+                    room: rt.units.find((u) => u.id === b.unitId)?.name ?? property.title,
+                    from: b.from,
+                    to: b.to,
+                    reason: b.reason,
+                    note: b.note,
+                  })
             }
           />
         </>
@@ -413,6 +422,13 @@ export function CalendarMonth({
                   )
                 : []
             }
+            elsewhere={
+              hasRooms(rt)
+                ? stays.elsewhere.filter(
+                    (x) => x.roomTypeId === rt.id && nights.some((d) => covers(x, d)),
+                  )
+                : []
+            }
             onClose={() => setSel(null)}
             onSave={save}
             onUseTips={() => takeTips(nights)}
@@ -423,6 +439,7 @@ export function CalendarMonth({
               done(tn("tips.dismissed"));
             }}
             onOpenStay={openBar}
+            onOpenLinked={openThere}
           />
         </Dock>
       ) : null}
@@ -441,6 +458,7 @@ export function CalendarMonth({
         }}
         onChanged={() => void load()}
       />
+      <LinkedCard L={L} open={openLinked} onClose={() => setOpenLinked(null)} />
       <BlockCard
         L={L}
         block={openBlock}

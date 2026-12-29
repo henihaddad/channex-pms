@@ -1367,6 +1367,9 @@
     "sentTo": "envoyé à {channels}",
     "copied": "{price} copié",
     "guest": "Client",
+    "guestFrom": "Voyageur de {site}",
+    "closedOn": "Fermé sur {site}",
+    "linkedRow": "De sites liés",
     "rooms": "{n, plural, one {# chambre} other {# chambres}}",
     "roomTypes": "{n, plural, one {# type de chambre} other {# types de chambre}}",
     "showDerived": "Afficher {n, plural, one {# autre plan tarifaire} other {# autres plans tarifaires}}",
@@ -5920,6 +5923,13 @@
       "free": "Remettre en vente",
       "freed": "{room} est de nouveau en vente.",
       "actionMany": "{n, plural, one {Bloquer # chambre} other {Bloquer # chambres}}"
+    },
+    "linked": {
+      "open": "Calendrier lié",
+      "typeIn": "Saisir la réservation",
+      "guest": "{site} nous donne les nuits, mais pas qui vient. Saisissez la réservation, et le séjour aura ici un nom et un prix. Les nuits ne comptent toujours qu’une fois.",
+      "guestSomewhere": "{site} nous donne les nuits, mais ni qui vient ni dans quelle chambre. Une chambre de moins est en vente pendant ce séjour.",
+      "closed": "Ces nuits sont fermées dans le calendrier de {site}. Elles rouvrent ici toutes seules dès qu’elles sont ouvertes là-bas."
     },
     "newInRoom": "Nouvelle réservation en {room}",
     "assign": "Placer",
