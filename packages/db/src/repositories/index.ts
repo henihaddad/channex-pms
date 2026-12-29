@@ -39,6 +39,7 @@ export {
   enqueueOutbox,
   drainOutbox,
   claimEvent,
+  eventsNotFollowed,
   pendingOutboxCount,
   type OutboxPublisher,
 } from "./outbox.js";

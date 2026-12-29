@@ -1,6 +1,8 @@
 import {
   Id,
   LocalDate,
+  Money,
+  NO_RESTRICTION,
   ThrottleError,
   TransientError,
   ValidationError,
@@ -48,6 +50,7 @@ import {
   type LiveFeedQuery,
   type LiveFeedResolution,
   type RestrictionEntry,
+  type RestrictionValues,
   type AvailabilityEntry,
   type WebhookSpec,
   type ImportedProperty,
@@ -59,6 +62,7 @@ import {
   applyRestrictionEntries,
   availKey,
   emptyState,
+  expandDates,
   rateKey,
   type AriState,
 } from "@pms/sync";
@@ -120,7 +124,8 @@ export interface WebhookPayload {
   property_id: string;
   timestamp: string;
   user_id: null;
-  payload: Record<string, unknown>;
+  /** One thing that happened, or for `ari` a list with every night that changed. */
+  payload: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
 export interface FakeMessage {
@@ -196,6 +201,25 @@ function pageOf<T>(all: readonly T[], cursor: string | undefined) {
 }
 
 /**
+ * What Channex answers about a night it was sent: every field, the minimum stay as two, and never
+ * the prices per number of guests (docs: ari; `fixtures/recorded/get_restrictions_200.json`).
+ */
+function answered({ rates: _perGuest, minStay, ...v }: RestrictionValues): RestrictionValues {
+  const arrival = v.minStayArrival ?? minStay ?? NO_RESTRICTION.minStayArrival;
+  const through = v.minStayThrough ?? minStay ?? NO_RESTRICTION.minStayThrough;
+  return {
+    maxStay: NO_RESTRICTION.maxStay,
+    closedToArrival: NO_RESTRICTION.closedToArrival,
+    closedToDeparture: NO_RESTRICTION.closedToDeparture,
+    stopSell: NO_RESTRICTION.stopSell,
+    ...v,
+    ...(arrival === through ? { minStay: arrival } : {}),
+    minStayArrival: arrival,
+    minStayThrough: through,
+  };
+}
+
+/**
  * In-memory ConnectivityProvider that behaves like Channex, including the
  * failures that matter (spec 04 §4.3, spec 15 M1): 429 storms, 5xx, timeouts,
  * partially valid batches, outages, duplicate/reordered/dropped webhooks and
@@ -244,6 +268,8 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly attachments = new Map<string, AttachmentUpload>();
   /** Harness hook: message and review timestamps come from here (defaults to the synthetic clock). */
   nowSource: (() => string) | null = null;
+  /** Channex reports our own pushes back to us as well (docs: webhook-collection, ARI); off unless asked. */
+  reportsPushes = false;
   private clock = 0;
   /** Revision numbers are unique in the database, so another seed counts in another million. */
   private systemSeq: number;
@@ -426,6 +452,16 @@ export class FakeProvider implements ConnectivityProvider {
     const fault = this.guard("push.availability", meta);
     const { accepted, rejected } = this.partial(batch.entries, fault);
     applyAvailabilityEntries(this.ledger.ari, accepted);
+    if (this.reportsPushes)
+      this.reportAri(
+        accepted.flatMap((e) =>
+          expandDates(e.dateFrom, e.dateTo, e.days).map((date) => ({
+            room_type_id: e.roomTypeId,
+            date,
+            availability: e.availability,
+          })),
+        ),
+      );
     return { accepted: accepted.length, rejected, warnings: [], taskIds: [Id.next()] };
   }
 
@@ -450,6 +486,14 @@ export class FakeProvider implements ConnectivityProvider {
       new Set(invalid.map((x) => x.i)),
     );
     applyRestrictionEntries(this.ledger.ari, accepted);
+    if (this.reportsPushes)
+      this.reportAri(
+        accepted.flatMap(({ ratePlanId, dateFrom, dateTo, days, ...values }) =>
+          expandDates(dateFrom, dateTo, days).map((date) =>
+            this.nightOnTheWire(ratePlanId, date, values),
+          ),
+        ),
+      );
     return { accepted: accepted.length, rejected, warnings: [], taskIds: [Id.next()] };
   }
 
@@ -482,28 +526,61 @@ export class FakeProvider implements ConnectivityProvider {
     const restrictions: AriSnapshot["restrictions"] = [];
     for (const [k, v] of this.ledger.ari.restrictions) {
       const [ratePlanId, date] = k.split("|") as [string, string];
-      if (inRange(date)) restrictions.push({ ratePlanId, date, ...v });
+      if (inRange(date)) restrictions.push({ ratePlanId, date, ...answered(v) });
     }
     return { availability, restrictions };
   }
 
+  /** The `ari` webhook: one entry per night with what changed (docs: webhook-collection, ARI). */
+  private reportAri(nights: Array<Record<string, unknown>>): void {
+    const [first] = nights;
+    if (!first) return;
+    const of = this.made(first.rate_plan_id ? "rate_plan" : "room_type").find(
+      ({ id }) => id === (first.rate_plan_id ?? first.room_type_id),
+    );
+    this.queueWebhook({
+      event: "ari",
+      property_id: of ? (of.spec as { propertyId: string }).propertyId : "",
+      timestamp: this.now(),
+      user_id: null,
+      payload: nights,
+    });
+  }
+  private nightOnTheWire(
+    ratePlanId: string,
+    date: string,
+    v: RestrictionValues,
+  ): Record<string, unknown> {
+    const plan = this.made("rate_plan").find((p) => p.id === ratePlanId);
+    const currency = typeof plan?.spec.currency === "string" ? plan.spec.currency : "EUR";
+    const said = {
+      rate: v.rate === undefined ? undefined : Money.of(v.rate, currency).toDecimalString(),
+      min_stay_arrival: v.minStayArrival ?? v.minStay,
+      min_stay_through: v.minStayThrough ?? v.minStay,
+      max_stay: v.maxStay,
+      closed_to_arrival: v.closedToArrival,
+      closed_to_departure: v.closedToDeparture,
+      stop_sell: v.stopSell,
+    };
+    return {
+      rate_plan_id: ratePlanId,
+      date,
+      ...Object.fromEntries(Object.entries(said).filter(([, x]) => x !== undefined)),
+    };
+  }
+
   /** Test hook: an edit made in the Channex dashboard or by an OTA (drift, spec 05 §5.4.6). */
-  driftRestriction(ratePlanId: string, date: string, values: Record<string, unknown>): void {
+  driftRestriction(ratePlanId: string, date: string, values: RestrictionValues): void {
     const k = rateKey(ratePlanId, date);
     this.ledger.ari.restrictions.set(k, {
       ...(this.ledger.ari.restrictions.get(k) ?? {}),
       ...values,
     });
-    this.queueWebhook({
-      event: "ari",
-      property_id: "*",
-      timestamp: this.now(),
-      user_id: null,
-      payload: { rate_plan_id: ratePlanId, date },
-    });
+    this.reportAri([this.nightOnTheWire(ratePlanId, date, values)]);
   }
   driftAvailability(roomTypeId: string, date: string, availability: number): void {
     this.ledger.ari.availability.set(availKey(roomTypeId, date), availability);
+    this.reportAri([{ room_type_id: roomTypeId, date, availability }]);
   }
 
   // ---- channels ----------------------------------------------------------------------

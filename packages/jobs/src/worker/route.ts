@@ -46,6 +46,8 @@ const ASKED_FOR = new Set([
 
 const queueOf = (type: string): QueueName => {
   const [family] = type.split(".");
+  // a comparison reads a whole year: it must not stand in the way of a push
+  if (type === "ari.reconcile") return QUEUES.reconcileAri;
   if (family === "ari") return QUEUES.ariPush;
   if (family === "booking") return QUEUES.bookingProcess;
   if (family === "webhook") return QUEUES.webhookIngest;
@@ -59,6 +61,7 @@ const RANK: Readonly<Partial<Record<QueueName, number>>> = {
   [QUEUES.ariPush]: PRIORITY.critical,
   [QUEUES.bookingProcess]: PRIORITY.critical,
   [QUEUES.webhookIngest]: PRIORITY.high,
+  [QUEUES.reconcileAri]: PRIORITY.normal,
   [QUEUES.messagesSync]: PRIORITY.normal,
   [QUEUES.notifyDeliver]: PRIORITY.high,
   [QUEUES.automationRun]: PRIORITY.normal,

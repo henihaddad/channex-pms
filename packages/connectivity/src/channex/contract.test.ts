@@ -10,7 +10,9 @@ import {
 } from "@pms/core";
 import {
   ChannexProvider,
+  classify,
   maskPan,
+  parseReportedAri,
   parseRevision,
   parseTestResult,
   pushResult,
@@ -478,6 +480,57 @@ describe("ChannexProvider contract (fixtures)", () => {
     await expect(throttle).rejects.toBeInstanceOf(ThrottleError);
     await throttle.catch((e: ThrottleError) => expect(e.retryAfterMs).toBe(2000));
     await expect(p.getAdapterDescriptor("BookingCom", meta)).rejects.toBeInstanceOf(TransientError);
+  });
+
+  it("waits a minute when Channex says too much without saying until when (docs: rate-limits)", () => {
+    const refused = () =>
+      classify("restrictions.push", {
+        status: 429,
+        headers: {},
+        body: { errors: { code: "http_too_many_requests", title: "Too Many Requests" } },
+      });
+    expect(refused).toThrow(ThrottleError);
+    try {
+      refused();
+    } catch (e) {
+      expect((e as ThrottleError).retryAfterMs).toBe(60_000);
+    }
+  });
+
+  it("reads which nights an ari webhook reports, and only what changed (docs: webhook-collection)", () => {
+    const [plan, room] = [
+      "04c607e4-644d-45ea-ab1a-da920ee36e50",
+      "27e24739-239c-4619-9c30-0dc390f5d7ac",
+    ];
+    expect(
+      parseReportedAri(
+        [
+          // the documented example
+          {
+            availability: 5,
+            booked: 7,
+            date: "2021-12-02",
+            rate_plan_id: plan,
+            room_type_id: room,
+            stop_sell: false,
+          },
+          { date: "2021-12-03", rate_plan_id: plan, rate: "11500", min_stay_arrival: 2 },
+          { date: "2021-12-04", rate_plan_id: plan, rate: null, max_stay: 0 },
+          { date: "not a date", rate_plan_id: plan, stop_sell: true },
+        ],
+        { [plan]: "JPY" },
+      ),
+    ).toEqual({
+      availability: [{ roomTypeId: room, date: "2021-12-02", availability: 5 }],
+      restrictions: [
+        { ratePlanId: plan, date: "2021-12-02", stopSell: false },
+        { ratePlanId: plan, date: "2021-12-03", rate: 11_500, minStayArrival: 2 },
+        { ratePlanId: plan, date: "2021-12-04", maxStay: 0 },
+      ],
+    });
+    // a body too long to keep: nobody can say what changed
+    expect(parseReportedAri(undefined, {})).toBeNull();
+    expect(parseReportedAri({ rate_plan_id: plan }, {})).toBeNull();
   });
 
   it("masks PANs defensively (INV-7)", () => {

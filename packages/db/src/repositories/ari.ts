@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   stated,
   type AriCellStore,
@@ -331,19 +331,33 @@ export class DrizzleAriStore implements AriCellStore {
         where a.room_type_id = v.room_type_id and a.date = v.date and a.version = v.version and a.sync_state = 'synced'`);
   }
 
-  async loadDesired(propertyId: string, dateFrom: string, dateTo: string): Promise<DesiredAri> {
-    const asked = sql`property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`;
+  loadDesired(propertyId: string, dateFrom: string, dateTo: string): Promise<DesiredAri> {
+    return this.nights(sql`property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`);
+  }
+
+  /** What the channels had taken from us before that moment, and nobody has changed here since. */
+  loadTaken(
+    propertyId: string,
+    dateFrom: string,
+    dateTo: string,
+    before: string,
+  ): Promise<DesiredAri> {
+    return this.nights(sql`property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}
+      and sync_state = 'synced' and synced_at < ${before}::timestamptz`);
+  }
+
+  private async nights(which: SQL): Promise<DesiredAri> {
     const rate = await rawRows<DesiredAri["rate"][number]>(
       this.tx,
       sql`select rate_plan_id as "ratePlanId", date::text as date, values, version, sync_state as state
-          from rate_day where ${asked}`,
+          from rate_day where ${which}`,
     );
     return {
       rate: rate.map((r) => ({ ...r, values: stated(r.values) })),
       availability: await rawRows<DesiredAri["availability"][number]>(
         this.tx,
         sql`select room_type_id as "roomTypeId", date::text as date, open_channels as availability, version, sync_state as state
-            from availability_day where ${asked}`,
+            from availability_day where ${which}`,
       ),
     };
   }

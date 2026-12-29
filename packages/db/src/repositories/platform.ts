@@ -8,6 +8,9 @@ import { ofItsPlaces } from "./its-places.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
+/** Before every id there is. */
+const FIRST_ID = "00000000-0000-0000-0000-000000000000";
+
 export interface SubscriptionRow {
   orgId: string;
   planId: string;
@@ -52,8 +55,8 @@ export interface PluginRow {
   endpointUrl: string;
   config: Record<string, unknown>;
   enabled: boolean;
+  /** Until when the events published since its installation have been read for it. */
   cursorAt: string | null;
-  cursorId: string | null;
   consecutiveFailures: number;
   breakerOpenUntil: string | null;
   createdAt: string;
@@ -383,7 +386,6 @@ export class DrizzlePlatformRepository {
       config: r.config,
       enabled: r.enabled,
       cursorAt: r.cursorAt ? new Date(r.cursorAt).toISOString() : null,
-      cursorId: r.cursorId,
       consecutiveFailures: r.consecutiveFailures,
       breakerOpenUntil: r.breakerOpenUntil ? new Date(r.breakerOpenUntil).toISOString() : null,
       createdAt: new Date(r.createdAt).toISOString(),
@@ -396,8 +398,8 @@ export class DrizzlePlatformRepository {
     secret: string;
     config: Record<string, unknown>;
     installedBy: string;
-    /** Start delivering from now, never the backlog. */
-    cursorAt: string;
+    /** What is published from now on is delivered, never the backlog. */
+    installedAt: string;
   }): Promise<string> {
     const id = Id.next();
     await this.tx
@@ -411,7 +413,8 @@ export class DrizzlePlatformRepository {
         secretEnc: await this.crypto.seal(p.secret),
         config: p.config,
         installedBy: p.installedBy,
-        cursorAt: p.cursorAt,
+        cursorAt: p.installedAt,
+        createdAt: p.installedAt,
       })
       .onConflictDoUpdate({
         target: [s.plugin.orgId, s.plugin.key],
@@ -445,59 +448,39 @@ export class DrizzlePlatformRepository {
     return r ? this.crypto.open(r.v) : null;
   }
 
-  /** Outbox events after the plugin's cursor, oldest first; the cursor moves as deliveries are queued. */
-  async eventsAfterCursor(
-    plugin: PluginRow,
-    limit = 100,
-  ): Promise<
-    Array<{
-      id: string;
-      type: string;
-      aggregate: { kind: string; id: string };
-      payload: unknown;
-      occurredAt: string;
-      dedupeKey: string;
-    }>
-  > {
-    const rows = await rawRows<{
-      id: string;
-      type: string;
-      aggregate: { kind: string; id: string };
-      payload: unknown;
-      occurred_at: string;
-      dedupe_key: string;
-    }>(
+  /**
+   * Events published after a moment, oldest first, a page at a time. What counts is when an event was
+   * published, not when it happened: one that waited longer for the publisher comes after a younger
+   * one, and must not be passed over for it.
+   */
+  async publishedAfter(
+    after: { publishedAt: string; id?: string },
+    limit = 500,
+  ): Promise<Array<{ id: string; type: string; publishedAt: string }>> {
+    const rows = await rawRows<{ id: string; type: string; published_at: string }>(
       this.tx,
-      sql`select id, type, aggregate, payload, occurred_at::text, dedupe_key from outbox_event
-          where org_id = ${this.orgId} and published_at is not null
-            and (${plugin.cursorAt ?? null}::timestamptz is null or occurred_at > ${plugin.cursorAt ?? null}::timestamptz
-                 or (occurred_at = ${plugin.cursorAt ?? null}::timestamptz and id > ${plugin.cursorId ?? "00000000-0000-0000-0000-000000000000"}::uuid))
-          order by occurred_at, id limit ${limit}`,
+      sql`select id, type,
+            to_char(published_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as published_at
+          from outbox_event e
+          where org_id = ${this.orgId}
+            and (e.published_at, id) > (${after.publishedAt}::timestamptz, ${after.id ?? FIRST_ID}::uuid)
+          order by e.published_at, id limit ${limit}`,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      type: r.type,
-      aggregate: r.aggregate,
-      payload: r.payload,
-      occurredAt: new Date(r.occurred_at).toISOString(),
-      dedupeKey: r.dedupe_key,
-    }));
+    return rows.map((r) => ({ id: r.id, type: r.type, publishedAt: r.published_at }));
   }
 
-  async moveCursor(pluginId: string, at: string, id: string): Promise<void> {
-    await this.tx
-      .update(s.plugin)
-      .set({ cursorAt: at, cursorId: id })
-      .where(eq(s.plugin.id, pluginId));
+  async moveCursor(pluginId: string, at: string): Promise<void> {
+    await this.tx.update(s.plugin).set({ cursorAt: at }).where(eq(s.plugin.id, pluginId));
   }
 
+  /** False when the plugin has this event already: each is delivered once. */
   async queueDelivery(
     pluginId: string,
     eventId: string,
     eventType: string,
     nowIso: string,
-  ): Promise<void> {
-    await this.tx
+  ): Promise<boolean> {
+    const written = await this.tx
       .insert(s.pluginDelivery)
       .values({
         id: Id.next(),
@@ -507,7 +490,9 @@ export class DrizzlePlatformRepository {
         eventType,
         nextAttemptAt: nowIso,
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: s.pluginDelivery.id });
+    return written.length > 0;
   }
 
   async dueDeliveries(

@@ -2,6 +2,7 @@ import type { DomainEvent, RevisionDiff } from "@pms/core";
 import { asSystem, claimEvent, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { recomputeNights } from "../availability.js";
+import { FOLLOWERS } from "../followers.js";
 
 /**
  * Consumer of booking.revision_applied: recompute availability for the room
@@ -16,7 +17,8 @@ export async function deriveAvailability(
 ): Promise<{ cells: number; overbooked: number }> {
   const { propertyId, diff } = event.payload as { propertyId: string; diff: RevisionDiff };
   return asSystem(db, event.orgId, async (tx) => {
-    if (!(await claimEvent(tx, event.orgId, "availability.derive", event.dedupeKey)))
+    const follower = FOLLOWERS["booking.revision_applied"].availability;
+    if (!(await claimEvent(tx, event.orgId, follower, event.dedupeKey)))
       return { cells: 0, overbooked: 0 };
     const { cells, overbooked, overbookings } = await recomputeNights(
       tx,

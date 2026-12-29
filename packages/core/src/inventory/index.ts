@@ -3,6 +3,7 @@ export {
   RESTRICTION_FIELDS,
   NO_RESTRICTION,
   stated,
+  disagreement,
   DEFAULT_BATCH_LIMITS,
   computeAvailable,
   nextSyncState,

@@ -8,108 +8,81 @@ import {
   readInboundWebhook,
   sql,
   type Db,
+  type Tx,
 } from "@pms/db";
-import { describeChannelEvent, Id, transition, type DomainEvent } from "@pms/core";
+import {
+  describeChannelEvent,
+  Id,
+  transition,
+  webhookKind,
+  type Clock,
+  type DomainEvent,
+  type WebhookKind,
+} from "@pms/core";
 import type { Logger } from "@pms/runtime";
+import { changedElsewhere } from "./reported-changes.js";
 
-const BOOKING_EVENTS = new Set([
-  "booking",
-  "booking_new",
-  "booking_modification",
-  "booking_cancellation",
-  "booking_unmapped_room",
-  "booking_unmapped_rate",
-  "non_acked_booking",
-]);
+/** What a channel's state was longer ago is no news: the health poll has read it every five minutes. */
+const NEWS_FOR_MS = 24 * 3_600_000;
 
-/** Airbnb booking requests and their outcomes (docs: Webhook Collection). */
-const REQUEST_EVENTS = new Set([
-  "inquiry",
-  "reservation_request",
-  "alteration_request",
-  "accepted_reservation",
-  "declined_reservation",
-]);
-
-/** The provider changed a connection's state, or a sync at the channel failed (docs: Webhook Collection). */
-const CHANNEL_STATE_EVENTS = new Set([
-  "activate_channel",
-  "deactivate_channel",
-  "disconnect_channel",
-  "disconnect_listing",
-  "sync_error",
-  "sync_warning",
-  "rate_error",
-]);
-
-/** A sync outcome reported by the channel, kept as an event for the health board (spec 05 §5.5.3). */
-const SYNC_EVENTS = new Set(["sync_error", "sync_warning", "rate_error"]);
-
-/** Channex deletes inactive connections and channel-less properties; it warns 30/7/1 days ahead (docs: Webhook Collection). */
-const REMOVAL_EVENTS = new Set(["channel_removal_warning", "property_removal_warning"]);
+/** What a notice makes us fetch (docs: Webhook Collection); the 2-minute poll makes it exact (CXMSG-2). */
+const PULLS: Partial<Record<WebhookKind, string>> = {
+  booking: "booking.pull",
+  message: "message.sync",
+  request: "requests.sync",
+  review: "review.sync",
+};
 
 /**
- * webhook.ingest: a webhook is a trigger, not truth (spec 04 §4.4). Booking
- * events queue a feed pull for the property; `ari` events queue a targeted
- * reconcile; everything else is recorded and counted (HOOK-4).
+ * webhook.ingest: a webhook is a trigger, not truth (spec 04 §4.4). A booking event queues a feed
+ * pull for the property, an `ari` event that says something else than we do a comparison;
+ * everything else is recorded and counted (HOOK-4). What arrives while a pull still waits shares it,
+ * what arrives later gets its own (`enqueueCoalesced`); the changes reported in one minute share a
+ * comparison at the end of it (`untilMinuteEnds`).
  */
 export async function processWebhook(
-  db: Db,
+  { db, clock, log }: { db: Db; clock: Clock; log: Logger },
   event: DomainEvent,
-  log: Logger,
-): Promise<"booking" | "ari" | "message" | "review" | "request" | "warning" | "other"> {
-  const p = event.payload as { webhookId: string; propertyId: string; event: string };
-  const toProperty = {
-    orgId: event.orgId,
-    aggregate: { kind: "property", id: p.propertyId as DomainEvent["aggregate"]["id"] },
-    payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
-    occurredAt: event.occurredAt,
-  };
+): Promise<WebhookKind> {
+  const p = { ...(event.payload as WebhookNews), at: event.occurredAt };
+  const isNews = clock.now().epochMilliseconds - Date.parse(event.occurredAt) <= NEWS_FOR_MS;
   return asSystem(db, event.orgId, async (tx) => {
-    // several webhooks before the worker looks need one look; one that comes later needs its own
-    const ask = (type: string) => enqueueCoalesced(tx, { ...toProperty, type });
-    let kind: "booking" | "ari" | "message" | "review" | "request" | "warning" | "other" = "other";
-    if (BOOKING_EVENTS.has(p.event)) {
-      kind = "booking";
-      await ask("booking.pull");
-    } else if (p.event === "ari") {
-      // our own pushes come back as this webhook too: one check a minute, at the end of the minute
-      kind = "ari";
-      await enqueueOutbox(tx, {
-        ...toProperty,
-        type: "ari.reconcile",
-        dedupeKey: `ari.reconcile:${p.propertyId}:${String(Math.floor(Date.parse(event.occurredAt) / 60000))}`,
-      });
-    } else if (p.event === "message") {
-      // CXMSG-2: the webhook triggers a thread pull; the 2-minute poll makes it exact
-      kind = "message";
-      await ask("message.sync");
-    } else if (REQUEST_EVENTS.has(p.event)) {
-      kind = "request";
-      await ask("requests.sync");
-    } else if (CHANNEL_STATE_EVENTS.has(p.event)) {
-      kind = "warning";
+    const toProperty = {
+      orgId: event.orgId,
+      aggregate: { kind: "property", id: p.propertyId as Id },
+      payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
+      occurredAt: event.occurredAt,
+    };
+    const kind = webhookKind(p.event);
+    const pull = PULLS[kind];
+    if (pull) await enqueueCoalesced(tx, { ...toProperty, type: pull });
+    else if (kind === "ari") {
+      const minute = Math.floor(Date.parse(p.at) / 60_000);
+      if (await changedElsewhere(tx, { ...p, receivedAt: p.at }))
+        await enqueueOutbox(tx, {
+          ...toProperty,
+          type: "ari.reconcile",
+          dedupeKey: `ari.reconcile:${p.propertyId}:${String(minute)}`,
+        });
+    } else if (isNews && (kind === "channel" || kind === "sync"))
       await recordChannelStateEvent(tx, event.orgId, p);
-    } else if (REMOVAL_EVENTS.has(p.event)) {
-      // the one webhook whose payload is the news: the date, and which connection
-      kind = "warning";
-      await recordRemovalWarning(tx, event.orgId, p);
-    } else if (p.event === "review" || p.event === "updated_review") {
-      // `updated_review`: guest feedback revealed, or our reply confirmed or refused (docs)
-      kind = "review";
-      await ask("review.sync");
-    }
+    // the one webhook whose payload is the news: the date, and which connection
+    else if (isNews && kind === "removal") await recordRemovalWarning(tx, event.orgId, p);
     await markWebhook(tx, p.webhookId, "processed");
     log.debug({ event: p.event, propertyId: p.propertyId, kind }, "webhook.ingest");
     return kind;
   });
 }
 
-async function recordRemovalWarning(
-  tx: Parameters<typeof readInboundWebhook>[0],
-  orgId: string,
-  p: { webhookId: string; propertyId: string; event: string },
-): Promise<void> {
+interface WebhookNews {
+  webhookId: string;
+  propertyId: string;
+  event: string;
+}
+/** With when it came: that is when it happened, also when the queue was slow. */
+type Dated = WebhookNews & { at: string };
+
+async function recordRemovalWarning(tx: Tx, orgId: string, p: Dated): Promise<void> {
   const stored = await readInboundWebhook(tx, p.webhookId);
   const body = (stored?.payload.payload ?? {}) as Record<string, unknown>;
   const removalDate = typeof body.removal_date === "string" ? body.removal_date : null;
@@ -143,6 +116,7 @@ async function recordRemovalWarning(
     severity: alert.severity,
     message: `${alert.title}. ${alert.consequence} ${alert.action}`,
     payload: { removalDate, daysLeft: body.days_left ?? null, channelId },
+    occurredAt: p.at,
   });
 }
 
@@ -151,11 +125,7 @@ async function recordRemovalWarning(
  * (spec 05 §5.5: refresh the state, audit who changed it). `sync_error`: a channel-side rejection,
  * kept as an event so the health board names it.
  */
-async function recordChannelStateEvent(
-  tx: Parameters<typeof readInboundWebhook>[0],
-  orgId: string,
-  p: { webhookId: string; propertyId: string; event: string },
-): Promise<void> {
+async function recordChannelStateEvent(tx: Tx, orgId: string, p: Dated): Promise<void> {
   const stored = await readInboundWebhook(tx, p.webhookId);
   const body = (stored?.payload.payload ?? {}) as Record<string, unknown>;
   const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -169,7 +139,7 @@ async function recordChannelStateEvent(
     propertyTitle: conn.propertyTitle,
     channelTitle: text(body.channel_name) ?? text(body.title) ?? conn.adapterCode,
   };
-  if (SYNC_EVENTS.has(p.event)) {
+  if (webhookKind(p.event) === "sync") {
     // the docs give no payload example for sync_warning and rate_error: the same fields are read as
     // for sync_error and missing ones stay null
     const detail = text(body.error_type) ?? text(body.message) ?? text(body.error);
@@ -182,6 +152,7 @@ async function recordChannelStateEvent(
       severity: alert.severity,
       message: `${alert.title}. ${alert.consequence} ${alert.action}`,
       payload: { errorType: body.error_type ?? null, logId: body.log_id ?? null },
+      occurredAt: p.at,
     });
     return;
   }
@@ -212,6 +183,7 @@ async function recordChannelStateEvent(
       severity: alert.severity,
       message: `${alert.title}. ${alert.consequence} ${alert.action}`,
       payload: { source: "webhook", event: p.event, listingId: body.listing_id ?? null },
+      occurredAt: p.at,
     });
     return;
   }

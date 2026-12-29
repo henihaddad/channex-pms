@@ -667,6 +667,7 @@ export async function pollChannelHealth(
             await ch.updateConnection(c.id, {
               readiness,
               ...(next.ok ? { state: next.value } : {}),
+              isActive: true, // it said so just now; the webhook that says it may have got lost
               lastError: null,
             });
           } else await ch.updateConnection(c.id, { readiness });

@@ -25,6 +25,7 @@ What to watch, what runs when, and where to look when something is off.
 | `channel.health_poll`, `booking_rules.tick`                                          | 5 min        | Connections that stopped; nights that open or close by a booking rule            |
 | `ari.sweep`                                                                          | 5 min        | Sends again what is still on its way to the channels and was asked for by nobody |
 | `alerts.compute`, `payments.collect`                                                 | 15 min       | Alerts; guests' payments that fall due                                           |
+| `events.sweep`                                                                       | 15 min       | Bookings of the last day whose nights, cleans or codes nobody has followed yet   |
 | `otb.snapshot`, `payouts.poll`, `daily_close`, `holds.abandoned`, `reviews.sweep`    | hourly       | Snapshots, payouts, night audit, abandoned checkouts, reviews                    |
 | `horizon.extend`, `rates.import`                                                     | 02:15, 02:40 | Roll the 730-day ARI horizon; prices from an outside engine                      |
 | `bookings.compare`                                                                   | hourly at 50 | Bookings another program took first (BK-11): each listing at 02:50, else a few   |

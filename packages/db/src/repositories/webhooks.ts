@@ -18,7 +18,7 @@ export async function storeInboundWebhook(
   return rows.length ? { id, fresh: true } : { id: "", fresh: false };
 }
 
-/** The stored webhook body, for processors that need what the provider said (a removal date, a channel id). */
+/** What is kept of a webhook, for the few whose text is the news (a removal date, a channel's id). */
 export async function readInboundWebhook(
   tx: Tx,
   id: string,
@@ -31,6 +31,10 @@ export async function readInboundWebhook(
   return r ? { event: r.event, propertyId: r.property_id, payload: r.payload } : null;
 }
 
+/**
+ * What an `ari` notice listed has been held against our own calendar once it is processed; the lists
+ * are long and there is one for every push, so they go.
+ */
 export async function markWebhook(
   tx: Tx,
   id: string,
@@ -38,7 +42,10 @@ export async function markWebhook(
   error?: string,
 ): Promise<void> {
   await tx.execute(
-    sql`update inbound_webhook set state = ${state}, attempts = attempts + 1, last_error = ${error ?? null}, processed_at = case when ${state} = 'processed' then now() else processed_at end where id = ${id}`,
+    sql`update inbound_webhook set state = ${state}, attempts = attempts + 1, last_error = ${error ?? null},
+          processed_at = case when ${state} = 'processed' then now() else processed_at end,
+          payload = case when ${state} = 'processed' and event = 'ari' then payload - 'payload' else payload end
+        where id = ${id}`,
   );
 }
 

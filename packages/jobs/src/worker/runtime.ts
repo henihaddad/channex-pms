@@ -31,6 +31,7 @@ import { eachOrg } from "../each-org.js";
 import { sendAccountMail } from "../account-mail.js";
 import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
+import { bookingEventsLeftBehind } from "../left-behind.js";
 import { orgsWithAutomation, runAutomation } from "../journey.js";
 import { listingsToCompare } from "../missing-bookings.js";
 import { recountAvailability } from "../recount.js";
@@ -98,7 +99,7 @@ import {
 } from "./booking-process.js";
 import type { Lease } from "./lease.js";
 import { runOtbSnapshots } from "./otb-snapshot.js";
-import { reconcileProperty, untilMinuteEnds } from "./reconcile.js";
+import { processReconcile, untilMinuteEnds, type ReconcileJob } from "./reconcile.js";
 import { processWebhook } from "./webhook-ingest.js";
 
 /** Everything a worker process wires once at boot; the queue library is not part of it. */
@@ -290,26 +291,18 @@ export async function handleQueueJob(
       return;
     }
     case QUEUES.webhookIngest:
-      await processWebhook(w.db, data as DomainEvent, log);
+      await processWebhook(w, data as DomainEvent);
       return;
     case QUEUES.reconcileAri: {
-      const ev = data as DomainEvent | { orgId: string; propertyId: string; timezone: string };
-      const payload = "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
+      // `ari.reconcile` after a webhook that reported a change, or a plain job: at night, "Verify now"
+      const ev = data as DomainEvent | ReconcileJob;
+      const job = "type" in ev ? { ...(ev.payload as ReconcileJob), askedAt: ev.occurredAt } : ev;
       if ("type" in ev) {
         const waitMs = untilMinuteEnds(ev.occurredAt, w.clock.now().epochMilliseconds);
         if (waitMs > 0) return ctl.delay(waitMs);
       }
-      const [prop] = await rawRows<{ timezone: string }>(
-        w.db,
-        sql`select timezone from property where id = ${payload.propertyId}`,
-      );
-      await reconcileProperty(
-        { ...d.ari, provider: await mappedProvider(w, payload.orgId, payload.propertyId) },
-        payload.orgId,
-        payload.propertyId,
-        prop?.timezone ?? "UTC",
-        ctl.id,
-      );
+      const provider = await mappedProvider(w, job.orgId, job.propertyId);
+      await processReconcile({ ...d.ari, provider }, job, ctl);
       return;
     }
     case QUEUES.messagesSync: {
@@ -456,13 +449,11 @@ export async function runSystemJob(
       return;
     }
     case "reconcile.nightly": {
+      const askedAt = new Date().toISOString();
       for (const p of await livePropertyIds(db))
-        await enqueue(
-          QUEUES.reconcileAri,
-          "reconcile",
-          { ...p, timezone: "UTC" },
-          { jobId: `reconcile:${p.propertyId}:${new Date().toISOString().slice(0, 10)}` },
-        );
+        await enqueue(QUEUES.reconcileAri, "reconcile", { ...p, askedAt } satisfies ReconcileJob, {
+          jobId: `reconcile:${p.propertyId}:${askedAt.slice(0, 10)}`,
+        });
       return;
     }
     case "otb.snapshot": {
@@ -519,6 +510,17 @@ export async function runSystemJob(
     case "ari.sweep": {
       const places = await sweepAri({ db, clock: w.clock });
       if (places > 0) log.warn({ places }, "ari.sweep.asked_again");
+      return;
+    }
+    case "events.sweep": {
+      const left = await bookingEventsLeftBehind(db, w.clock);
+      const round = String(Math.floor(Date.now() / 900_000));
+      for (const e of left)
+        await enqueue(QUEUES.bookingProcess, e.type, e, {
+          jobId: `${e.dedupeKey}:again:${round}`,
+          attempts: 1, // the next sweep is the next try
+        });
+      if (left.length > 0) log.error({ events: left.length }, "events.left_behind");
       return;
     }
     case "ops.escalate":
@@ -749,7 +751,7 @@ export async function runSystemJob(
             await enqueue(
               QUEUES.reconcileAri,
               "reconcile",
-              { ...p, timezone: "UTC" },
+              { ...p, askedAt: new Date().toISOString() } satisfies ReconcileJob,
               { jobId: `reconcile:${p.propertyId}:now:${minute}` },
             );
           }
@@ -810,6 +812,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "channel.health_poll", every: 300_000 },
   // nights whose push got lost, or that a channel shows differently
   { name: "ari.sweep", every: 300_000 },
+  // bookings whose event got lost: their nights are still on sale
+  { name: "events.sweep", every: 900_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },

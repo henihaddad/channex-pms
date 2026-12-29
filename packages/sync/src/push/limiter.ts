@@ -91,11 +91,15 @@ export interface BreakerOptions {
   cooldownMs: number;
 }
 
-/** In-memory circuit breaker: open after N consecutive failures, half-open probe after the cooldown. */
+/**
+ * In-memory circuit breaker: open after N consecutive failures, half-open probe after the cooldown.
+ * A probe that never says how it went (its job died, or found nothing to ask) counts for as long as
+ * the cooldown; then the next one may try.
+ */
 export class MemoryCircuitBreaker implements CircuitBreaker {
   private readonly orgs = new Map<
     string,
-    { failures: number; openedAtMs: number | null; probing: boolean }
+    { failures: number; openedAtMs: number | null; probedAtMs: number | null }
   >();
 
   constructor(
@@ -106,7 +110,7 @@ export class MemoryCircuitBreaker implements CircuitBreaker {
   private entry(orgId: string) {
     let e = this.orgs.get(orgId);
     if (!e) {
-      e = { failures: 0, openedAtMs: null, probing: false };
+      e = { failures: 0, openedAtMs: null, probedAtMs: null };
       this.orgs.set(orgId, e);
     }
     return e;
@@ -125,19 +129,20 @@ export class MemoryCircuitBreaker implements CircuitBreaker {
     if (s === "closed") return true;
     if (s === "open") return false;
     const e = this.entry(orgId);
-    if (e.probing) return false;
-    e.probing = true;
+    const nowMs = this.clock.now().epochMilliseconds;
+    if (e.probedAtMs !== null && nowMs - e.probedAtMs < this.opts.cooldownMs) return false;
+    e.probedAtMs = nowMs;
     return true;
   }
 
   onSuccess(orgId: string): void {
-    this.orgs.set(orgId, { failures: 0, openedAtMs: null, probing: false });
+    this.orgs.set(orgId, { failures: 0, openedAtMs: null, probedAtMs: null });
   }
 
   onFailure(orgId: string): void {
     const e = this.entry(orgId);
     e.failures += 1;
-    e.probing = false;
+    e.probedAtMs = null;
     if (e.failures >= this.opts.failureThreshold || e.openedAtMs !== null)
       e.openedAtMs = this.clock.now().epochMilliseconds;
   }

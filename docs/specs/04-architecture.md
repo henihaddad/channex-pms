@@ -218,9 +218,9 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
 | `automation.run` | medium | Scheduled guest messaging, yield rules. |
-| `reconcile.ari` | low | Nightly drift detection per property. |
+| `reconcile.ari` | low | Comparing a property's calendar with the channel's: every night, on request, and when a webhook reports a change that was not ours ([05 §5.4.6](./05-channex-integration.md#546-drift-detection-and-reconciliation)). |
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
-| `system` | low | What runs on the clock, such as `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), and the calls below. |
+| `system` | low | What runs on the clock, such as `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), and the calls below. Also the net under the other queues: `ari.sweep` (every five minutes) and `events.sweep` (every fifteen). |
 | `notify.deliver` | high | Who has to be told what, then pushes and mails ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
@@ -236,6 +236,13 @@ a table of its own, so a page can say "on its way", "done" or "refused, because 
 not hold up the ones behind it; every event is tried as often as its queue allows (`TRIES`,
 `packages/jobs/src/worker/route.ts`), with a doubling wait. What an event written by a job asks for
 is taken up right after that job, not at the next tick.
+
+**And what disappeared all the same is found.** A worker can be killed and a queue can be emptied, so
+two sweeps read the database and not the queue. `ari.sweep` asks again for the push of nights that
+still wait ([05 §5.4.6](./05-channex-integration.md#546-drift-detection-and-reconciliation)).
+`events.sweep` sends a booking event of the last 24 hours again when somebody who has to follow it
+(`FOLLOWERS`: availability, cleaning, door codes) has not done so 15 minutes later; whoever has
+followed it already passes over it.
 
 **A job for every organization** goes through them one after the other (`eachOrg`): trouble at one
 holds up nobody behind it. That one is tried once more at the end, when a deadlock or a lost

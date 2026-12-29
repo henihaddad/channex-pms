@@ -1,47 +1,57 @@
-import type { Clock, ConnectivityProvider } from "@pms/core";
-import { AriStorePerCall, asSystem, rawRows, sql, type Db } from "@pms/db";
-import { verify, type CircuitBreaker, type RateLimiter } from "@pms/sync";
-import type { Logger } from "@pms/runtime";
-import { LocalDate } from "@pms/core";
+import { AriStorePerCall, asSystem, rawRows, sql } from "@pms/db";
+import { RetryLater, verify } from "@pms/sync";
 import { queueLeftBehind } from "../ari-events.js";
+import {
+  currenciesOf,
+  knownPlansOnly,
+  ratePlans,
+  type AriPushDeps,
+  type JobControl,
+} from "./ari-push.js";
 
 export const RECONCILE_HORIZON_DAYS = 365;
 
+export type ReconcileDeps = Omit<AriPushDeps, "lease" | "verifySampleRate">;
+
+export interface ReconcileJob {
+  orgId: string;
+  propertyId: string;
+  /** When it was asked for: a channel that is away is not asked for ever. */
+  askedAt?: string;
+}
+
 /**
- * How long a check that was asked for still has to wait. Every push of ours comes back as a
- * webhook that asks for one: they share the check of their minute, so it runs once that minute is
- * over and sees everything reported in it.
+ * How long a check that was asked for still has to wait. The changes reported in one minute share a
+ * check: it runs once that minute is over and sees all of them.
  */
 export function untilMinuteEnds(askedAt: string, nowMs: number): number {
   return Math.max(0, (Math.floor(Date.parse(askedAt) / 60_000) + 1) * 60_000 - nowMs);
 }
 
-/** Drift check of a property (spec 05 §5.4.6): read back, compare, and send again what the channel shows differently. */
+/**
+ * Compare a property's calendar with the channel's copy (spec 05 §5.4.6): read back, compare, and
+ * send again what the channel shows differently. Every night, on request, and when a webhook reports
+ * a change that was not ours.
+ */
 export async function reconcileProperty(
-  deps: {
-    db: Db;
-    provider: ConnectivityProvider;
-    limiter: RateLimiter;
-    breaker: CircuitBreaker;
-    clock: Clock;
-    log: Logger;
-  },
+  deps: ReconcileDeps,
   orgId: string,
   propertyId: string,
-  timezone: string,
   jobId: string,
 ): Promise<number> {
-  const today = deps.clock.today(timezone);
+  const plans = await ratePlans(deps.db, orgId, propertyId);
+  const today = deps.clock.today(plans.timezone ?? "UTC");
   const drift = await verify(
     {
       orgId,
       propertyId,
       provider: deps.provider,
-      store: new AriStorePerCall(deps.db, orgId),
+      store: knownPlansOnly(propertyId, new AriStorePerCall(deps.db, orgId), plans, deps.log),
       limiter: deps.limiter,
       breaker: deps.breaker,
       clock: deps.clock,
       meta: { dedupeKey: `reconcile:${jobId}`, requestId: `job:${jobId}` },
+      currencies: currenciesOf(plans),
       log: deps.log,
     },
     today.toString(),
@@ -60,4 +70,26 @@ export async function reconcileProperty(
   return drift;
 }
 
-export { LocalDate };
+/** A channel that is busy or away is asked again for this long; after that the next night asks. */
+const COMPARE_TRIED_MS = 60 * 60_000;
+
+/** ari.reconcile processor: the comparison, put off while the channel is busy or away. */
+export async function processReconcile(
+  deps: ReconcileDeps,
+  { orgId, propertyId, askedAt }: ReconcileJob,
+  ctl: JobControl,
+): Promise<void> {
+  try {
+    await reconcileProperty(deps, orgId, propertyId, ctl.id);
+  } catch (e) {
+    if (!(e instanceof RetryLater)) throw e;
+    const tried = askedAt ? deps.clock.now().epochMilliseconds - Date.parse(askedAt) : 0;
+    const why = { orgId, propertyId, reason: e.reason };
+    if (tried > COMPARE_TRIED_MS) {
+      deps.log.warn(why, "ari.reconcile.given_up");
+      return;
+    }
+    deps.log.warn({ ...why, delayMs: e.delayMs }, "ari.reconcile.later");
+    await ctl.delay(e.delayMs);
+  }
+}

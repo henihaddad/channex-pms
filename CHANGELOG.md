@@ -495,6 +495,22 @@ All notable changes to this project are documented here. The format follows
   Two room types of a property, or two rates of a room, cannot have the same name (personas: the
   owner-operator, the property manager; spec 05 PROV-3).
 - A listing that is still being set up sends nothing before its calendar is complete (spec 05 PROV-6).
+- The nightly check against the channel manager counts only nights that really differ, in its own
+  terms, and corrects them. It waits when the channel manager is busy and asks again (personas: the
+  property manager, the revenue manager; spec 05 §5.4.6).
+- A price or a room that somebody changes at the channel manager is yours again within minutes. The
+  notices about our own pushes start no check any more (spec 05 §5.4.6).
+- Channel updates go on by themselves once the channel manager answers again, also when the request
+  that was to find that out never reported back (persona: the owner-operator; spec 05 §5.4.4).
+- A booking whose event got lost on the way to the worker closes its nights a quarter of an hour
+  later, and gets its clean and its code (persona: the owner-operator; spec 04 §4.5).
+- A channel that was switched off and on again counts as on, also when the notice about it got lost,
+  and a notice that comes late is recorded with its own time (persona: the property manager; spec 05
+  §5.5.3).
+- Of a notice from the channel manager only the record it is about is kept, never what a guest wrote
+  (persona: the guest; spec 05 §5.5.1, spec 13).
+- Plugins get every event, also one that was held up on the way, and each once (persona: the
+  developer; spec 12 §12.7).
 - An alert that was over and is true again opens again on the same day (spec 11 ALRT-1).
 - Forms keep what you filled in when something is wrong with it, choices and ticks as well (every
   persona; spec 14 §14.4).

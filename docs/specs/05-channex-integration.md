@@ -244,13 +244,15 @@ same payload. Our builder exploits that.
   documents the quota (Rate Limits): 10 restriction-and-price requests and 10
   availability requests a minute per property, so the bucket is keyed
   `<property>:<availability|restrictions>` at that rate with a burst of 10; the
-  self-tuning stays for the day the quota changes.
+  self-tuning stays for the day the quota changes. A `429` that does not say how long counts as a
+  minute, which is what Channex asks for.
 - **Backoff** is exponential with full jitter, capped, and bounded by attempt
   count; exhausted operations land in a visible DLQ, never a silent drop.
 - **Circuit breaker per organization.** Open on repeated 5xx: stop calling, keep
   accepting local edits (they stay `pending`), show a clear degraded-mode banner,
   half-open probe on a timer. Local editing must never be blocked by provider
-  downtime.
+  downtime. Only whoever is about to call asks for leave, any answer closes the breaker again (a `429`
+  too), and a probe that never reports back blocks nobody for longer than the cooldown.
 - **Priority lanes.** A stop-sell or availability drop (risk of overbooking) jumps
   ahead of a rate increase for next November. Selling a room we do not have is
   expensive; a delayed price change is not.
@@ -275,23 +277,30 @@ properties get burned.
 Because Channex is a mirror, we verify it:
 
 1. **Nightly full reconcile** per property, off-peak in property-local time: read
-   ARI back for the horizon, compare against desired values, and record
+   ARI back for 365 days, compare against desired values, and record
    `ari_drift_cells`. Only nights the channel had taken are compared, as they stood before the read:
    one that is still on its way is no difference, and one the channel refused keeps its reason until
-   somebody edits it. What differs becomes `conflicted`, and the check itself asks for the push that
+   somebody edits it. Only what we hold is compared, in the channel's own terms (`disagreement`): we
+   send one minimum stay as both of Channex's (arrival and through), a field that Channex leaves out
+   restricts nothing, and a maximum stay of 0 is none. What differs becomes `conflicted`, and the check itself asks for the push that
    puts it right. A night that keeps coming back different is sent again after 10 minutes, then 20,
    40 and so on, in the end once a day, so that a value a channel never takes does not use up the
-   place's requests; an edit starts it over.
+   place's requests; an edit starts it over. A check that finds the channel busy or away waits and
+   asks again for an hour; after that the next night asks.
 2. **Post-push verification** — sampled read-back (default 5% of batches, 100% for
    the first week of a new property or channel) to catch silent no-ops. Read-back
    rates are decimal strings in the plan's currency, parsed with that currency's
    exponent (the push job passes plan → currency; the provider looks it up
    otherwise). Per-occupancy `rates` cannot be read back (`GET /restrictions` has
    no such value), so a cell priced by occupancy is compared on everything else.
-3. **`ari` webhook** as a change signal: a reported ARI change asks for the same check, so an edit
-   made in the Channex dashboard or an OTA extranet is found and put right within a minute or two.
-   Our own pushes come back as this webhook too: one check a minute per property, at the end of the
-   minute, sees everything reported in it.
+3. **`ari` webhook** as a change signal: somebody edits prices in the Channex dashboard, or another
+   program is still connected. Every push of our own comes back as such a webhook as well, so a notice
+   is first held against what the channel last took from us (`changedElsewhere`: the nights that were
+   `synced` before the notice was written; what went out later, or still waits to go, is newer than
+   what it says). Only when it says something else is the calendar compared, once a minute per
+   property and at the end of the minute, so one check sees everything reported in it. A notice too
+   long to be kept counts as a change. Our values win and go back out: at once when our last push is
+   more than ten minutes old, else with the next sweep after that.
 4. **Force resync** — an operator action (`ari:force_resync`) that marks a
    date range and rate-plan set as `pending` and re-pushes everything. This is the
    "just make it right" button every support conversation eventually needs.
@@ -312,11 +321,14 @@ Channex does **not** HMAC-sign webhooks, so we layer our own defences:
 - optional source-IP allowlisting;
 - strict body size limits and a schema check;
 - **treat every payload as untrusted input** and pull authoritative state from the
-  API before acting.
+  API before acting;
+- **keep only which record it is about**: `inbound_webhook` holds the ids, the dates and the state a
+  notice names (`readNotice`), never a guest's words. The list of an `ari` notice goes once it has
+  been compared.
 
 Channex redelivers on 5xx only, so an authenticated delivery is never refused: a
 body over the size limit is stored as its event name alone (which still triggers
-the pull the event asks for) and answered `200`; an unknown token or a bad secret
+the pull or the check the event asks for) and answered `200`; an unknown token or a bad secret
 is a `404`/`401` logged as an alert, since that delivery is lost until the poll
 catches up.
 
@@ -325,7 +337,8 @@ catches up.
 - **HOOK-1** Respond `200` in under 100 ms after a single durable insert into
   `inbound_webhook`. All processing is asynchronous.
 - **HOOK-2** Deduplicate on `dedupe_key = hash(event, property_id, entity_id,
-  timestamp)`. Channex retries failed deliveries up to 11 times over ~24 h
+  timestamp)`. An `ari` notice has no entity: its list of changes stands in, because two notices
+  about different nights can carry the same second. Channex retries failed deliveries up to 11 times over ~24 h
   (1 m → 2 m → 4 m → 8 m → 15 m → 30 m → 1 h → 2 h → 4 h → 6 h → 10 h), so
   duplicates are normal traffic, not an anomaly.
 - **HOOK-3** Never trust ordering. Channex explicitly warns that webhooks may
@@ -346,11 +359,11 @@ catches up.
 | `booking`, `booking_new`, `booking_modification`, `booking_cancellation` | Pull revisions feed → apply → ack → recalc availability → notify → link message thread. §5.6 |
 | `booking_unmapped_room`, `booking_unmapped_rate` | Ingest the booking anyway, flag `mapping_state`, open a **P1 resolution task**. §5.7 |
 | `non_acked_booking` | Escalate: something in our ack loop is broken. Page the operator; auto-run the ack sweep. |
-| `ari` | Refresh mirror for the affected dates; detect external edits (§5.4.6). |
+| `ari` | Hold it against what the channel last took from us; when it says something else, compare the calendar and put our values back (§5.4.6). |
 | `message` | Pull thread + messages, update inbox, start response-time SLA timer, run automation. |
 | `message_thread_booking_assigned` | Re-link thread to booking; merge any provisional thread created from an inquiry. |
 | `new_channel`, `updated_channel`, `activate_channel`, `deactivate_channel` | Refresh connection state; audit who/what changed it (including changes made in Channex directly). |
-| `disconnect_channel`, `disconnect_listing` | **P1 tenant alert** — inventory is no longer selling. Show a fix-it card with the reconnect flow. |
+| `disconnect_channel`, `disconnect_listing` | **P1 tenant alert** — inventory is no longer selling. Show a fix-it card with the reconnect flow. The event carries the time the notice came. One that is read more than a day later changes nothing: the health poll has asked for the channel's state every five minutes since. |
 | `channel_removal_warning`, `property_removal_warning` | P1 alert with deadline and required action. The payload is the news here (`removal_date`, `days_left`, `channel_id`): the date is stored on the connection or the property and shown on the health board and the property page; the health poll also reads `expected_removal_date` from `GET /channels/{id}` so a deactivation made in Channex is announced without the webhook. |
 | `sync_error`, `sync_warning`, `rate_error` | Append to `ChannelEvent`, surface on the channel health board with a plain-language explanation and remedy. The docs give no payload example for the last two; `channel_id`, `channel_name` and `error_type` are read the same way and missing ones stay null. |
 | `review`, `updated_review` | Upsert review, notify guest-relations, start response SLA. |

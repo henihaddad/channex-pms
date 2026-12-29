@@ -142,7 +142,9 @@ The pressure valve that keeps core small ([01 §1.5](./01-vision-and-scope.md#15
 - **Isolation:** plugins run out-of-process (v1: server-side webhooks and
   containerised workers) with scoped API tokens, per-plugin rate limits, timeouts
   and circuit breakers. **A misbehaving plugin may never delay an ARI push or a
-  booking ack.**
+  booking ack.** The cursor of a plugin (`cursor_at`) follows the time an event was published, not
+  the time it happened, and the last five minutes are read again: an event that waited in a queue
+  still arrives, and arrives once (`plugin_delivery` is unique per plugin and event).
 - **Registry:** a signed, versioned index; self-hosters may point at their own.
 - Reference plugins we ship: accounting export (Xero/QuickBooks CSV), Slack
   notifications, door-lock integration example, competitor rate shopper stub.

@@ -268,6 +268,7 @@ export {
 } from "./worker/booking-process.js";
 export { reconcileProperty, RECONCILE_HORIZON_DAYS } from "./worker/reconcile.js";
 export { processWebhook } from "./worker/webhook-ingest.js";
+export { receiveWebhook } from "./receive-webhook.js";
 export { verifyAllAuditChains } from "./worker/audit-verify.js";
 export {
   runOtbSnapshots,

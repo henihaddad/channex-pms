@@ -10,12 +10,12 @@ import {
   type ConnectivityProvider,
   type PushResult,
   type RestrictionEntry,
-  type RestrictionValues,
   DEFAULT_BATCH_LIMITS,
+  disagreement,
 } from "@pms/core";
 import { buildAvailabilityBatch, buildRestrictionBatch } from "../batch/build.js";
 import { expandDates } from "../batch/dates.js";
-import { diffAri, stateFromCells, type AriState } from "../batch/apply.js";
+import { availKey, rateKey } from "../batch/apply.js";
 import type { AriCellStore, CellOutcome, CellRef } from "@pms/core";
 import { RetryLater, type CircuitBreaker, type RateLimiter } from "./ports.js";
 
@@ -49,7 +49,7 @@ export interface PushSummary {
   rejected: number;
   verified: boolean;
   driftCells: number;
-  skipped?: "breaker_open" | "nothing_pending";
+  skipped?: "nothing_pending";
 }
 
 /**
@@ -67,10 +67,6 @@ export async function pushProperty(ctx: PushContext): Promise<PushSummary> {
     verified: false,
     driftCells: 0,
   };
-  if (!ctx.breaker.allow(ctx.orgId)) {
-    summary.skipped = "breaker_open";
-    throw new RetryLater(30_000, "circuit breaker open");
-  }
   if (ctx.today) {
     const over = await ctx.store.settlePast(ctx.propertyId, ctx.today);
     if (over > 0)
@@ -84,6 +80,7 @@ export async function pushProperty(ctx: PushContext): Promise<PushSummary> {
     summary.skipped = "nothing_pending";
     return summary;
   }
+  askLeave(ctx);
   const limits = ctx.limits ?? DEFAULT_BATCH_LIMITS;
   const versionOf = new Map<string, number>();
   const inFlight: Array<CellRef & { version: number }> = [];
@@ -129,6 +126,11 @@ export async function pushProperty(ctx: PushContext): Promise<PushSummary> {
 
 type Entry = AvailabilityEntry | RestrictionEntry;
 
+/** While the provider is known to be away nobody calls it. Asked only by whoever is about to. */
+function askLeave(ctx: PushContext): void {
+  if (!ctx.breaker.allow(ctx.orgId)) throw new RetryLater(30_000, "circuit breaker open");
+}
+
 const REFERENCE_RETRY_MS = 15_000;
 
 /**
@@ -147,6 +149,24 @@ export function isReferenceMiss(reason: string): boolean {
 export const limitKey = (ctx: PushContext, kind: "availability" | "restrictions"): string =>
   `${ctx.propertyId}:${kind}`;
 
+/** The provider is busy or away, and when to ask it again. Anything else waiting does not cure. */
+function whenToAskAgain(
+  ctx: PushContext,
+  kind: "availability" | "restrictions",
+  e: unknown,
+): RetryLater | null {
+  if (e instanceof ThrottleError) {
+    ctx.breaker.onSuccess(ctx.orgId); // it answered; it is not away
+    ctx.limiter.reportThrottle(limitKey(ctx, kind), e.retryAfterMs);
+    return new RetryLater(e.retryAfterMs ?? 1_000, "throttled");
+  }
+  if (e instanceof TransientError) {
+    ctx.breaker.onFailure(ctx.orgId);
+    return new RetryLater(5_000, e.message);
+  }
+  return null;
+}
+
 async function run(
   ctx: PushContext,
   kind: "availability" | "restrictions",
@@ -164,15 +184,10 @@ async function run(
   try {
     result = await push(entries as never, meta);
   } catch (e) {
-    if (e instanceof ThrottleError) {
-      ctx.limiter.reportThrottle(limitKey(ctx, kind), e.retryAfterMs);
+    const again = whenToAskAgain(ctx, kind, e);
+    if (again) {
       await revertToPending(ctx, entries, versionOf);
-      throw new RetryLater(e.retryAfterMs ?? 1_000, "throttled");
-    }
-    if (e instanceof TransientError) {
-      ctx.breaker.onFailure(ctx.orgId);
-      await revertToPending(ctx, entries, versionOf);
-      throw new RetryLater(5_000, e.message);
+      throw again;
     }
     if (e instanceof ValidationError && isReferenceMiss(e.message)) {
       // the provider does not know the property or plan yet (a push racing provisioning): try again shortly
@@ -266,95 +281,43 @@ function cellsOf(
 /**
  * Read back and compare (spec 05 §5.4.6): cells that differ become `conflicted`, and whoever asked
  * sees to it that they are sent again. Only what the channel had taken is compared, as it stood
- * before the read: a cell that is still on its way, or was refused, is no surprise.
+ * before the read: a cell that is still on its way, or was refused, is no surprise. Nor is what the
+ * channel holds beside it, such as nights and plans we never sent.
  */
 export async function verify(ctx: PushContext, dateFrom: string, dateTo: string): Promise<number> {
+  askLeave(ctx);
   await ctx.limiter.acquire(limitKey(ctx, "availability"));
-  const wanted = await ctx.store.loadDesired(ctx.propertyId, dateFrom, dateTo);
-  const desired = {
-    rate: wanted.rate.filter((c) => c.state === "synced"),
-    availability: wanted.availability.filter((c) => c.state === "synced"),
+  const desired = await ctx.store.loadDesired(ctx.propertyId, dateFrom, dateTo);
+  const query = {
+    propertyId: ctx.propertyId,
+    dateFrom,
+    dateTo,
+    ...(ctx.currencies ? { currencies: ctx.currencies } : {}),
   };
-  const snapshot = await ctx.provider.readAri(
-    {
-      propertyId: ctx.propertyId,
-      dateFrom,
-      dateTo,
-      ...(ctx.currencies ? { currencies: ctx.currencies } : {}),
-    },
-    { ...ctx.meta, dedupeKey: `${ctx.meta.dedupeKey}:verify` },
+  const meta = { ...ctx.meta, dedupeKey: `${ctx.meta.dedupeKey}:verify` };
+  const snapshot = await ctx.provider.readAri(query, meta).catch((e: unknown) => {
+    throw whenToAskAgain(ctx, "availability", e) ?? e;
+  });
+  ctx.breaker.onSuccess(ctx.orgId);
+  const nights = new Map(snapshot.restrictions.map((r) => [rateKey(r.ratePlanId, r.date), r]));
+  const free = new Map(
+    snapshot.availability.map((a) => [availKey(a.roomTypeId, a.date), a.availability]),
   );
-  const mirror: AriState = stateFromCells(
-    snapshot.restrictions.map((r) => ({
-      ratePlanId: r.ratePlanId,
-      date: r.date,
-      values: stripUndefined<RestrictionValues>({
-        rate: r.rate,
-        minStay: r.minStay,
-        minStayArrival: r.minStayArrival,
-        minStayThrough: r.minStayThrough,
-        maxStay: r.maxStay,
-        closedToArrival: r.closedToArrival,
-        closedToDeparture: r.closedToDeparture,
-        stopSell: r.stopSell,
-      }),
-    })),
-    snapshot.availability,
-  );
-  const desiredState = stateFromCells(
-    desired.rate.map((c) => ({ ...c, values: verifiable(c.values) })),
-    desired.availability,
-  );
-  // per-occupancy `rates` cannot be read back (GET /restrictions has no such value, docs: ari):
-  // a plan priced by occupancy is compared on everything else, and the read-back `rate` (which
-  // occupancy it reports is undocumented) is left out of the comparison for such cells
-  for (const [k, v] of desiredState.restrictions)
-    if (v.rate === undefined) {
-      const m = mirror.restrictions.get(k);
-      if (m)
-        mirror.restrictions.set(k, stripUndefined<RestrictionValues>({ ...m, rate: undefined }));
-    }
-  // only compare cells we own: the provider may hold dates we never wrote
-  for (const k of [...mirror.restrictions.keys()])
-    if (!desiredState.restrictions.has(k)) mirror.restrictions.delete(k);
-  for (const k of [...mirror.availability.keys()])
-    if (!desiredState.availability.has(k)) mirror.availability.delete(k);
-  const d = diffAri(desiredState, mirror);
-  const rates = new Set(d.restrictions);
-  const rooms = new Set(d.availability);
-  const conflicted: Array<CellRef & { version: number }> = [
-    ...desired.rate
-      .filter((c) => rates.has(`${c.ratePlanId}|${c.date}`))
-      .map(({ ratePlanId, date, version }) => ({
-        kind: "rate" as const,
-        ratePlanId,
-        date,
-        version,
-      })),
-    ...desired.availability
-      .filter((c) => rooms.has(`${c.roomTypeId}|${c.date}`))
-      .map(({ roomTypeId, date, version }) => ({
-        kind: "availability" as const,
-        roomTypeId,
-        date,
-        version,
-      })),
-  ];
+  const conflicted: Array<CellRef & { version: number }> = [];
+  for (const { ratePlanId, date, version, state, values } of desired.rate)
+    if (
+      state === "synced" &&
+      disagreement(values, nights.get(rateKey(ratePlanId, date)) ?? {}).length > 0
+    )
+      conflicted.push({ kind: "rate", ratePlanId, date, version });
+  for (const { roomTypeId, date, version, state, availability } of desired.availability)
+    if (state === "synced" && free.get(availKey(roomTypeId, date)) !== availability)
+      conflicted.push({ kind: "availability", roomTypeId, date, version });
   if (conflicted.length > 0) {
     await ctx.store.markConflicted(ctx.propertyId, conflicted);
     ctx.log?.warn({ propertyId: ctx.propertyId, cells: conflicted.length }, "ari.drift.detected");
   }
   return conflicted.length;
-}
-
-/** The desired values a read-back can confirm: `rates` never comes back, so it is not compared. */
-function verifiable(v: RestrictionValues): RestrictionValues {
-  const { rates: _rates, ...rest } = v;
-  return rest;
-}
-
-function stripUndefined<T extends object>(o: { [K in keyof T]: T[K] | undefined }): T {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 }
 
 const keyOf = (c: CellRef): string =>

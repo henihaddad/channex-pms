@@ -356,7 +356,7 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
       }),
     );
     return processWebhook(
-      handle.db,
+      { db: handle.db, clock, log },
       {
         id: Id.next(),
         type: "webhook.received",
@@ -366,7 +366,6 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
         occurredAt: clock.now().toString(),
         dedupeKey: `webhook.received:${key}`,
       },
-      log,
     );
   };
   const conn = async () =>
@@ -395,7 +394,7 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
         },
         "sync-1",
       ),
-    ).toBe("warning");
+    ).toBe("sync");
     const [e] = await events("sync_error");
     expect(e).toMatchObject({ severity: "p2", connectionId: c.id });
     expect(e?.message).toContain("occupancy_exceeds_max_persons");
@@ -430,6 +429,7 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
   });
 
   it("disconnect_channel and disconnect_listing are the provider's doing: P1, connection in error", async () => {
+    clock.advance({ minutes: 1 }); // an event has the time of its notice
     const before = await conn();
     await asSystem(handle.db, ORG, (tx) =>
       new DrizzleChannelRepository(tx, ORG).updateConnection(before.id, {
@@ -444,7 +444,7 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
         { channel_id: before.channexChannelId, channel_name: "BookingCom - Test" },
         "disc-1",
       ),
-    ).toBe("warning");
+    ).toBe("channel");
     expect(await conn()).toMatchObject({ state: "error", isActive: false });
     const [e] = await events("disconnect_channel");
     expect(e).toMatchObject({ severity: "p1", payload: { event: "disconnect_channel" } });
@@ -556,7 +556,7 @@ describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
       }),
     );
     const kind = await processWebhook(
-      handle.db,
+      { db: handle.db, clock, log },
       {
         id: Id.next(),
         type: "webhook.received",
@@ -566,9 +566,8 @@ describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
         occurredAt: clock.now().toString(),
         dedupeKey: "webhook.received:removal-1",
       },
-      log,
     );
-    expect(kind).toBe("warning");
+    expect(kind).toBe("removal");
     const [row] = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ expected_removal_date: string | null }>(
         tx,

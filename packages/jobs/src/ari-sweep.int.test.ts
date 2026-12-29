@@ -261,7 +261,6 @@ describe("a check that finds the channel different", () => {
       },
       ORG,
       PLACE,
-      "Europe/Lisbon",
       "c",
     );
   const cells = () =>

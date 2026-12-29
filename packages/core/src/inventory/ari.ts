@@ -69,6 +69,31 @@ export function stated(values: {
 }
 type NoRestriction = keyof typeof NO_RESTRICTION;
 
+/**
+ * The fields in which the channel's copy of a night differs from what we send for it (spec 05
+ * §5.4.6). Only what we hold is compared. We send one minimum stay as both of the channel's
+ * (arrival and through), and prices per number of guests never come back, so such a night is
+ * compared on everything else. Asked for a whole night, a channel that leaves a field out restricts
+ * nothing there; a notice of changes leaves out what stayed as it was.
+ */
+export function disagreement(
+  ours: RestrictionValues,
+  theirs: RestrictionValues,
+  leftOut: "no_restriction" | "no_change" = "no_restriction",
+): RestrictionField[] {
+  const out: RestrictionField[] = [];
+  const compare = (field: RestrictionField, sent: unknown, kept: unknown, nothing: unknown) => {
+    if (sent === undefined) return;
+    if (sent !== (kept ?? (leftOut === "no_change" ? sent : nothing))) out.push(field);
+  };
+  if (!ours.rates) compare("rate", ours.rate, theirs.rate, undefined);
+  for (const field of ["minStayArrival", "minStayThrough"] as const)
+    compare(field, ours[field] ?? ours.minStay, theirs[field] ?? theirs.minStay, 1);
+  for (const field of ["maxStay", "closedToArrival", "closedToDeparture", "stopSell"] as const)
+    compare(field, ours[field], theirs[field], NO_RESTRICTION[field]);
+  return out;
+}
+
 export interface RateCell {
   ratePlanId: string;
   /** ISO date, property-local. */

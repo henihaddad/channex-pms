@@ -18,6 +18,7 @@ import type { Logger } from "@pms/runtime";
 import { planAccess } from "./access.js";
 import { followMoney } from "./booking-money.js";
 import { eachOrg, oneByOne, orgsWithPlaces } from "./each-org.js";
+import { FOLLOWERS } from "./followers.js";
 
 export interface OpsDeps {
   db: Db;
@@ -170,7 +171,14 @@ export async function replanOperations(deps: OpsDeps, event: DomainEvent): Promi
     movedFrom?: { propertyId: string };
   };
   return asSystem(deps.db, event.orgId, async (tx) => {
-    if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey)))
+    if (
+      !(await claimEvent(
+        tx,
+        event.orgId,
+        FOLLOWERS["booking.revision_applied"].operations,
+        event.dedupeKey,
+      ))
+    )
       return NOTHING_FOLLOWED;
     const done = await followStay(deps, tx, event.orgId, {
       bookingId: payload.bookingId ?? (await bookingIdFromEvent(tx, event)),
@@ -197,7 +205,7 @@ export async function followRoomChange(
   event: DomainEvent,
 ): Promise<{ issued: number; moved: number; revoked: number }> {
   const { propertyId, changes } = event.payload as { propertyId: string; changes: RoomChange[] };
-  return followStays(deps, event, "ops.room_changed", {
+  return followStays(deps, event, FOLLOWERS["booking.room_changed"].codes, {
     propertyId,
     bookingIds: changes.map((ch) => ch.bookingId),
   });
@@ -212,7 +220,10 @@ export async function followAgreedTimes(
   event: DomainEvent,
 ): Promise<{ issued: number; moved: number; revoked: number }> {
   const { propertyId, bookingId } = event.payload as { propertyId: string; bookingId: string };
-  return followStays(deps, event, "ops.times_agreed", { propertyId, bookingIds: [bookingId] });
+  return followStays(deps, event, FOLLOWERS["booking.times_agreed"].codes, {
+    propertyId,
+    bookingIds: [bookingId],
+  });
 }
 
 async function followStays(

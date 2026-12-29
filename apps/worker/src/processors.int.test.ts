@@ -100,7 +100,7 @@ describe("worker processors end to end on PGlite", () => {
       occurredAt: clock.now().toString(),
       dedupeKey: "webhook.received:w1",
     };
-    expect(await processWebhook(handle.db, received, log)).toBe("booking");
+    expect(await processWebhook({ db: handle.db, clock, log }, received)).toBe("booking");
     const outbox = await rawRows<{ type: string; payload: { reason: string } }>(
       handle.db,
       sql`select type, payload from outbox_event where type = 'booking.pull'`,
@@ -202,7 +202,6 @@ describe("worker processors end to end on PGlite", () => {
       { db: handle.db, provider: fake, limiter, breaker, clock, log },
       ORG,
       PROP,
-      "Europe/Lisbon",
       "r1",
     );
     expect(drift).toBe(1);
