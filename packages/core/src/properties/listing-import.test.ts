@@ -83,7 +83,24 @@ describe("listingImportPreview", () => {
     expect(p.willAdd).toBe(2);
     expect(p.fieldsRead).toBe(10);
     expect(p.unread).toBe(0);
-    expect(p.rows.find((r) => r.key === "bookings")?.airbnb).toEqual({
+    // which of its own nights are closed is up to the property that is here already
+    expect(p.rows.find((r) => r.key === "bookings")).toMatchObject({
+      airbnb: { kind: "onActivation", blockedNights: 1 },
+      after: { kind: "onActivation", blockedNights: 0 },
+    });
+  });
+
+  it("does not write prices in another currency than the property's", () => {
+    const p = listingImportPreview({ ...remote, currency: "USD" }, local);
+    const prices = p.rows.find((r) => r.key === "prices")!;
+    expect(prices).toMatchObject({ result: "otherMoney", optional: false });
+    expect(prices.after).toEqual(prices.local);
+    expect(fieldsToApply(p, new Set(["prices"])).has("prices")).toBe(false);
+  });
+
+  it("closes the nights of a new property that are closed on Airbnb", () => {
+    const p = listingImportPreview(remote, null);
+    expect(p.rows.find((r) => r.key === "bookings")?.after).toEqual({
       kind: "onActivation",
       blockedNights: 1,
     });

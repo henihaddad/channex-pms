@@ -1,0 +1,76 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Rate Plans Collection › Get Rate Plan by ID: a plan that follows its parent by a derived option. The answer names no parent."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/rate_plans/e2f6e0a1-2222-4b3c-8d1e-000000000003"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": {
+        "id": "e2f6e0a1-2222-4b3c-8d1e-000000000003",
+        "type": "rate_plan",
+        "attributes": {
+          "id": "e2f6e0a1-2222-4b3c-8d1e-000000000003",
+          "title": "Non Refundable",
+          "currency": "GBP",
+          "sell_mode": "per_room",
+          "rate_mode": "derived",
+          "children_fee": "0.00",
+          "infant_fee": "0.00",
+          "max_stay": [0, 0, 0, 0, 0, 0, 0],
+          "min_stay_arrival": [1, 1, 1, 1, 1, 1, 1],
+          "min_stay_through": [1, 1, 1, 1, 1, 1, 1],
+          "closed_to_arrival": [false, false, false, false, false, false, false],
+          "closed_to_departure": [false, false, false, false, false, false, false],
+          "stop_sell": [false, false, false, false, false, false, false],
+          "options": [
+            {
+              "occupancy": 3,
+              "is_primary": true,
+              "derived_option": {
+                "rate": [["decrease_by_percent", "10.00"]]
+              },
+              "rate": 0
+            }
+          ],
+          "inherit_rate": true,
+          "inherit_closed_to_arrival": true,
+          "inherit_closed_to_departure": true,
+          "inherit_stop_sell": true,
+          "inherit_min_stay_arrival": true,
+          "inherit_min_stay_through": true,
+          "inherit_max_stay": true,
+          "inherit_availability_offset": true,
+          "inherit_max_sell": true,
+          "inherit_max_availability": true,
+          "auto_rate_settings": null,
+          "meal_type": "none"
+        },
+        "relationships": {
+          "room_type": {
+            "data": {
+              "type": "room_type",
+              "id": "994d1375-dbbd-4072-8724-b2ab32ce781b"
+            }
+          },
+          "property": {
+            "data": {
+              "type": "property",
+              "id": "716305c4-561a-4561-a187-7f5b8aeb5920"
+            }
+          },
+          "tax_set": {
+            "data": {
+              "type": "tax_set",
+              "id": "4adfa81f-af0a-4b39-834f-1336ab065c08"
+            }
+          }
+        }
+      }
+    }
+  }
+}

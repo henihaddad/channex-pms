@@ -101,7 +101,8 @@ To settle with Channex early, because D4 makes us a reseller-shaped partner:
 already run Channex, and adopting their properties, mappings and webhook endpoints
 without dropping a booking during cutover is the strongest adoption lever we have.
 **Shipped in M2** (2026-09-02): `importProperty` on the connectivity port, the
-"Adopt an existing Channex property" action, provisioning resumes at the webhook step.
+"Adopt an existing Channex property" action. Since December 2026 its calendar, reservations and
+channels come along ([05 §5.3a](./05-channex-integration.md#53a-a-listing-that-lived-elsewhere-before)).
 
 ### Q8 — Tenancy isolation
 

@@ -21,6 +21,7 @@ import {
   type ChannelUpdate,
   type CloseReason,
   type ConnectionSettings,
+  type DerivedOption,
   type ConnectivityProvider,
   type GroupSpec,
   type MappingOptions,
@@ -35,6 +36,7 @@ import {
   type ReviewPage,
   type ReviewQuery,
   type RoomTypeSpec,
+  type TableLimits,
   type TestResult,
   type ThreadPage,
   type ThreadQuery,
@@ -264,6 +266,45 @@ export class ChannexProvider implements ConnectivityProvider {
     return { id: idOf(body) };
   }
 
+  async detachRatePlan(ref: ProviderRef, meta: CallMeta): Promise<void> {
+    const path = `/api/v1/rate_plans/${ref.id}`;
+    // docs: rate-plans-collection (Get Rate Plan by ID)
+    const body = await this.call(
+      "rate_plans.get",
+      { method: "GET", path },
+      { ...meta, dedupeKey: `${meta.dedupeKey}:read` },
+    );
+    const { attributes, relationships } = obj(obj(body).data);
+    const a = obj(attributes);
+    if (Object.keys(NO_INHERITANCE).every((flag) => a[flag] !== true)) return;
+    const taxSet = relationshipId({ relationships }, "tax_set");
+    // docs: rate-plans-collection (Update Rate Plan): "same fields as Create Rate Plan method", so
+    // everything that is to stay as it is goes back as it was read
+    await this.call(
+      "rate_plans.update",
+      {
+        method: "PUT",
+        path,
+        body: {
+          rate_plan: {
+            ...Object.fromEntries(PLAN_FIELDS.flatMap((k) => (k in a ? [[k, a[k]]] : []))),
+            property_id: relationshipId({ relationships }, "property"),
+            room_type_id: relationshipId({ relationships }, "room_type"),
+            ...(taxSet ? { tax_set_id: taxSet } : {}),
+            options: arr(a.options).map((raw) => {
+              const { derived_option: rule, ...option } = obj(raw);
+              // of the options for fewer or more guests each follows the main one, not the parent
+              return { ...option, ...(rule && !option.is_primary ? { derived_option: rule } : {}) };
+            }),
+            ...(a.sell_mode === "per_room" ? { rate_mode: "manual" } : {}),
+            ...NO_INHERITANCE,
+          },
+        },
+      },
+      meta,
+    );
+  }
+
   async ensureWebhook(w: WebhookSpec, meta: CallMeta): Promise<ProviderRef> {
     const existing = await this.findExisting(
       "webhooks.list",
@@ -357,21 +398,27 @@ export class ChannexProvider implements ConnectivityProvider {
         const a = obj(obj(r).attributes);
         const rl = obj(obj(r).relationships);
         const id = String(obj(r).id);
+        const parentRatePlanId = parentOf.get(id) ?? null;
+        const follows = parentRatePlanId ? followsOf(a) : undefined;
         return {
           id,
           roomTypeId: String(obj(obj(rl.room_type).data).id ?? a.room_type_id),
           title: String(a.title),
           currency: String(a.currency),
-          parentRatePlanId: parentOf.get(id) ?? null,
+          parentRatePlanId,
+          ...(follows ? { follows } : {}),
         };
       });
+    const address = addressFromWire(pa);
     return {
       property: {
         id: ref.id,
         title: String(pa.title),
         currency: String(pa.currency),
-        timezone: String(pa.timezone),
+        timezone: filled(pa.timezone) ?? null,
         ...(groupId ? { groupId: String(groupId) } : {}),
+        ...(Object.keys(address).length > 0 ? { address } : {}),
+        limits: limitsOf(obj(pa.settings)),
       },
       roomTypes,
       ratePlans,
@@ -947,6 +994,7 @@ export class ChannexProvider implements ConnectivityProvider {
       ...pricingOf(listing.pricing_settings),
       photos,
       amenities,
+      limits: listingLimits(obj(listing.availability_rules)),
     };
   }
 
@@ -1627,6 +1675,91 @@ const NO_INHERITANCE = {
   inherit_availability_offset: false,
 } as const;
 
+/** Of a plan's fields (docs: Create Rate Plan) those that say nothing about its parent. */
+const PLAN_FIELDS = [
+  ...["title", "currency", "sell_mode", "rate_mode", "meal_type", "auto_rate_settings"],
+  ...["children_fee", "infant_fee", "max_stay", "min_stay_arrival", "min_stay_through"],
+  ...["closed_to_arrival", "closed_to_departure", "stop_sell"],
+];
+
+/** The flags for the restrictions a calendar here has as well. */
+const FOLLOWED = [
+  ...["inherit_rate", "inherit_closed_to_arrival", "inherit_closed_to_departure"],
+  ...["inherit_stop_sell", "inherit_min_stay_arrival", "inherit_min_stay_through"],
+  "inherit_max_stay",
+];
+
+/**
+ * How a plan follows its parent, when it does so in everything and with one rule on the price at
+ * most: only then does it follow in the same way here (docs: rate-plans-collection, Derived Options).
+ */
+function followsOf(a: Record<string, unknown>): DerivedOption | undefined {
+  if (!FOLLOWED.every((flag) => a[flag] === true)) return undefined;
+  const options = arr(a.options).map(obj);
+  const main = options.find((o) => o.is_primary === true) ?? options[0];
+  const { rate, ...others } = obj(main?.derived_option);
+  if (Object.keys(others).length > 0) return undefined;
+  const steps = arr(rate);
+  if (steps.length === 0) return { kind: "percent", direction: "increase", value: 0 };
+  const [rule, argument] = arr(steps[0]);
+  const m = /^(increase|decrease)_by_(percent|amount)$/.exec(String(rule));
+  if (steps.length > 1 || !m) return undefined;
+  const kind = m[2] as DerivedOption["kind"];
+  // amounts are in units of the currency, like every price in a plan's options
+  const value = kind === "percent" ? bpsOf(argument) : amountOf(argument, String(a.currency));
+  return value === null
+    ? undefined
+    : { kind, direction: m[1] as DerivedOption["direction"], value };
+}
+
+/** An amount in units ("12.50", 10) as minor units; null for anything else. */
+function amountOf(v: unknown, currency: string): number | null {
+  const units = Number(v);
+  return v !== null && v !== "" && Number.isFinite(units) && units >= 0
+    ? Money.fromUnits(units, currency).minor
+    : null;
+}
+
+/** The hour before which the provider's day has not begun: until then "today" is the evening before. */
+const DAY_BEGINS = 2;
+
+/**
+ * The nights a property's own settings close (docs: hotels-collection, settings; the date changes
+ * at two in the morning, docs: properties-and-groups-management, Cut Off Time).
+ */
+export function limitsOf(s: Record<string, unknown>): TableLimits {
+  const count = (v: unknown) => (typeof v === "number" && v > 0 ? Math.trunc(v) : null);
+  const hour = typeof s.cut_off_time === "string" ? Number.parseInt(s.cut_off_time, 10) : NaN;
+  const off = Number.isNaN(hour) || typeof s.cut_off_days !== "number";
+  return {
+    days: count(s.state_length) ?? DEFAULT_STATE_LENGTH,
+    aheadDays: count(s.max_day_advance),
+    noticeDays: off ? 0 : (count(s.cut_off_days) ?? 0),
+    noticeUntil: off || hour < DAY_BEGINS ? null : hour,
+    gapNights: 0,
+  };
+}
+
+/** "Length of the inventory table in days (100-730). Default is 500." (docs: hotels-collection) */
+const DEFAULT_STATE_LENGTH = 500;
+
+/** Channex keeps the address flat; these are the keys the property forms store. */
+function addressFromWire(a: Record<string, unknown>): Record<string, string> {
+  const fields = [
+    ["street", a.address],
+    ["postcode", a.zip_code],
+    ["city", a.city],
+    ["state", a.state],
+    ["country", a.country],
+  ] as const;
+  return Object.fromEntries(
+    fields.flatMap(([k, v]) => (filled(v) ? [[k, filled(v)!] as const] : [])),
+  );
+}
+
+const filled = (v: unknown): string | undefined =>
+  typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+
 const CHANNEL_STATUSES = ["active", "pending", "temporal_error", "permanent_error"] as const;
 
 /** The mapping structure under `rate_plans` (docs: Channel API examples), shared by create and update. */
@@ -1661,10 +1794,13 @@ function markupOf(settings: Record<string, unknown>): number | null {
   const steps = arr(obj(settings.derived_option).rate);
   if (steps.length === 0) return 0;
   const [rule, argument] = arr(steps[0]);
+  return steps.length === 1 && rule === "increase_by_percent" ? bpsOf(argument) : null;
+}
+
+/** A percent as Channex writes it ("15.00") in basis points; null for anything else. */
+function bpsOf(argument: unknown): number | null {
   const m = /^(\d{1,3})(?:\.(\d{1,2})0*)?$/.exec(String(argument));
-  return steps.length === 1 && rule === "increase_by_percent" && m
-    ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"))
-    : null;
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
 }
 
 function mappingOf(raw: unknown): RemoteMapping {
@@ -2258,6 +2394,23 @@ function parseLiveFeedEvent(e: unknown): LiveFeedEvent | null {
     event.resolution =
       typeof p.resolution === "string" ? p.resolution : JSON.stringify(p.resolution);
   return event;
+}
+
+/**
+ * How late and how far ahead a listing can be booked, and the days it keeps free between two stays
+ * (docs: airbnb-api, Availability Settings). The notice is in hours before the day of arrival is
+ * over: 6 is until 18:00 on that day, 24 is the day before, 48 two days before.
+ */
+function listingLimits(r: Record<string, unknown>): RemoteListingDetails["limits"] {
+  const count = (v: unknown) => (typeof v === "number" && v > 0 ? Math.trunc(v) : 0);
+  const hours = count(r.booking_lead_time);
+  return {
+    // -1 is no limit; with 0 every day is closed, which is what the calendar says as well
+    aheadDays: count(r.max_days_notice) || null,
+    noticeDays: Math.floor(hours / 24),
+    noticeUntil: hours % 24 === 0 ? null : 24 - (hours % 24),
+    gapNights: count(r.turnover_days),
+  };
 }
 
 /**

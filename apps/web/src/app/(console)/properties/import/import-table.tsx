@@ -2,33 +2,11 @@
 
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { ImportRow, ImportValue } from "@pms/core";
 import { Alert, Button, Chip, KeptForm } from "@/components/ui";
 import { money } from "@/lib/format";
 import { runAirbnbImportAction } from "./airbnb.actions";
-
-export interface ImportTableLabels {
-  field: string;
-  onAirbnb: string;
-  after: string;
-  result: string;
-  apply: string;
-  fields: Record<string, string>;
-  notes: Record<string, string>;
-  results: Record<ImportRow["result"], string>;
-  listed: string;
-  nights: string;
-  weekends: string;
-  pricedNights: string;
-  blocked: string;
-  onActivation: string;
-  submit: string;
-  download: string;
-  nothingYet: string;
-  /** "Now: {value}", under a value the import replaces. */
-  now: string;
-}
 
 const tone: Record<ImportRow["result"], "default" | "warning" | "info" | "danger"> = {
   same: "default",
@@ -36,14 +14,12 @@ const tone: Record<ImportRow["result"], "default" | "warning" | "info" | "danger
   add: "info",
   unread: "danger",
   later: "default",
+  otherMoney: "danger",
 };
 
-function show(
-  v: ImportValue | null,
-  L: ImportTableLabels,
-  side: "airbnb" | "after",
-  locale: string,
-): string {
+type Said = ReturnType<typeof useTranslations<"properties.airbnbImport">>;
+
+function show(v: ImportValue | null, t: Said, side: "airbnb" | "after", locale: string): string {
   if (v === null) return "—";
   switch (v.kind) {
     case "text":
@@ -51,25 +27,24 @@ function show(
     case "number":
       return String(v.value);
     case "count":
-      return L.listed.replace("{count}", String(v.value));
+      return t("listed", { count: v.value });
     case "nights":
-      return L.nights.replace("{count}", String(v.value));
+      return t("nights", { count: v.value });
     case "plan":
       return v.title;
     case "prices":
       return [
         money(v.medianMinor, v.currency, locale),
         v.weekendMinor !== null && v.weekendMinor !== v.medianMinor
-          ? L.weekends.replace("{price}", money(v.weekendMinor, v.currency, locale))
+          ? t("weekends", { price: money(v.weekendMinor, v.currency, locale) })
           : null,
-        L.pricedNights.replace("{count}", String(v.nights)),
+        t("pricedNights", { count: v.nights }),
       ]
         .filter(Boolean)
         .join(" · ");
     case "onActivation":
-      return side === "airbnb"
-        ? L.blocked.replace("{count}", String(v.blockedNights))
-        : L.onActivation;
+      if (side === "airbnb") return t("blocked", { count: v.blockedNights });
+      return v.blockedNights > 0 ? t("closedToo", { count: v.blockedNights }) : t("onActivation");
   }
 }
 
@@ -81,28 +56,33 @@ function show(
 export function ImportTable({
   rows,
   hidden,
-  labels: L,
 }: {
   rows: readonly ImportRow[];
   hidden: Record<string, string>;
-  labels: ImportTableLabels;
 }) {
+  const t = useTranslations("properties.airbnbImport");
   const locale = useLocale();
   const router = useRouter();
   const [state, action, pending] = useActionState(runAirbnbImportAction, {});
   useEffect(() => {
     if (state.propertyId) router.push(`/properties/${state.propertyId}`);
   }, [state.propertyId, router]);
+  const noteOf = ({ key, result }: ImportRow): string | null => {
+    if (result === "otherMoney") return t("notes.otherMoney");
+    if (key === "ratePlan" || key === "bookings" || key === "prices")
+      return t(hidden.propertyId ? `notes.${key}Existing` : `notes.${key}`);
+    return key === "sleeps" || key === "amenities" || key === "minStay" ? t(`notes.${key}`) : null;
+  };
   const csv = () => {
     const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
     const lines = [
-      [L.field, L.onAirbnb, L.after, L.result].map(esc).join(","),
+      [t("cols.field"), t("cols.onAirbnb"), t("cols.after"), t("cols.result")].map(esc).join(","),
       ...rows.map((r) =>
         [
-          L.fields[r.key] ?? r.key,
-          show(r.airbnb, L, "airbnb", locale),
-          show(r.after, L, "after", locale),
-          L.results[r.result],
+          t(`fields.${r.key}`),
+          show(r.airbnb, t, "airbnb", locale),
+          show(r.after, t, "after", locale),
+          t(`results.${r.result}`),
         ]
           .map(esc)
           .join(","),
@@ -127,16 +107,16 @@ export function ImportTable({
             <tr>
               <th className="w-12 border-b border-border px-4 py-3" />
               <th className="border-b border-border px-4 py-3 text-start font-semibold">
-                {L.field}
+                {t("cols.field")}
               </th>
               <th className="border-b border-border px-4 py-3 text-start font-semibold">
-                {L.onAirbnb}
+                {t("cols.onAirbnb")}
               </th>
               <th className="border-b border-border px-4 py-3 text-start font-semibold">
-                {L.after}
+                {t("cols.after")}
               </th>
               <th className="border-b border-border px-4 py-3 text-start font-semibold">
-                {L.result}
+                {t("cols.result")}
               </th>
             </tr>
           </thead>
@@ -152,29 +132,29 @@ export function ImportTable({
                       value={r.key}
                       defaultChecked={writable || r.result === "same"}
                       disabled={!r.optional || !writable}
-                      aria-label={`${L.apply}: ${L.fields[r.key] ?? r.key}`}
+                      aria-label={`${t("apply")}: ${t(`fields.${r.key}`)}`}
                       className="h-4 w-4 accent-[var(--accent)]"
                     />
                   </td>
                   <td className="border-b border-border/70 px-4 py-3.5">
-                    <strong>{L.fields[r.key] ?? r.key}</strong>
-                    {L.notes[r.key] ? (
-                      <span className="block max-w-sm text-xs text-muted">{L.notes[r.key]}</span>
+                    <strong>{t(`fields.${r.key}`)}</strong>
+                    {noteOf(r) ? (
+                      <span className="block max-w-sm text-xs text-muted">{noteOf(r)}</span>
                     ) : null}
                   </td>
                   <td className="border-b border-border/70 px-4 py-3.5">
-                    {show(r.airbnb, L, "airbnb", locale)}
+                    {show(r.airbnb, t, "airbnb", locale)}
                   </td>
                   <td className="border-b border-border/70 px-4 py-3.5">
-                    {show(r.after, L, "after", locale)}
+                    {show(r.after, t, "after", locale)}
                     {r.result === "change" ? (
                       <span className="block text-xs text-muted">
-                        {L.now.replace("{value}", show(r.local, L, "after", locale))}
+                        {t("now", { value: show(r.local, t, "after", locale) })}
                       </span>
                     ) : null}
                   </td>
                   <td className="border-b border-border/70 px-4 py-3.5">
-                    <Chip color={tone[r.result]}>{L.results[r.result]}</Chip>
+                    <Chip color={tone[r.result]}>{t(`results.${r.result}`)}</Chip>
                   </td>
                 </tr>
               );
@@ -184,13 +164,13 @@ export function ImportTable({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending} data-testid="import-exactly">
-          {pending ? "…" : L.submit}
+          {pending ? "…" : t("submit")}
         </Button>
         <Button type="button" variant="secondary" onClick={csv}>
-          {L.download}
+          {t("download")}
         </Button>
         <span className="flex-1" />
-        <span className="text-xs text-muted">{L.nothingYet}</span>
+        <span className="text-xs text-muted">{t("nothingYet")}</span>
       </div>
     </KeptForm>
   );

@@ -13,11 +13,15 @@ export {
   markLiveIfSynced,
   propertiesToProvision,
   reopenProvisioningForPlans,
-  remoteRatePlanTitle,
-  localRatePlanTitle,
   type ProvisioningDeps,
   type ProvisioningJob,
 } from "./provisioning.js";
+export {
+  adoptRemoteProperty,
+  calendarOfListing,
+  fillCalendar,
+  type CalendarThere,
+} from "./take-over.js";
 export { extendHorizons } from "./horizon.js";
 export { recountAvailability } from "./recount.js";
 export {
@@ -42,6 +46,7 @@ export { watchDoubleBookings } from "./double-bookings.js";
 export { listingsToCompare, watchNotTaken, watchTakenElsewhere } from "./missing-bookings.js";
 export {
   activateConnection,
+  mirrorChannels,
   pauseConnection,
   removeConnection,
   syncMappings,

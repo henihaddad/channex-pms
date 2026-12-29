@@ -11,6 +11,7 @@ import {
 import {
   ChannexProvider,
   classify,
+  limitsOf,
   maskPan,
   parseReportedAri,
   parseRevision,
@@ -567,11 +568,15 @@ describe("ChannexProvider contract: provisioning and adoption", () => {
   it("imports a property with its room types and rate plans, paginating explicitly (Q7)", async () => {
     const { p, http } = provider();
     const imp = await p.importProperty({ id: PROPERTY }, meta);
-    expect(imp.property).toMatchObject({
+    expect(imp.property).toEqual({
+      id: PROPERTY,
       title: "Demo Hotel",
       currency: "GBP",
       timezone: "Europe/London",
       groupId: "3a1f0c5e-1111-4a3b-9c1d-000000000001",
+      // the keys the property forms store
+      address: { street: "12 Mercer Street", postcode: "WC2H 9QJ", city: "London", country: "GB" },
+      limits: { days: 500, aheadDays: 365, noticeDays: 1, noticeUntil: 18, gapNights: 0 },
     });
     expect(imp.roomTypes).toEqual([
       {
@@ -584,9 +589,13 @@ describe("ChannexProvider contract: provisioning and adoption", () => {
       },
     ]);
     // the parent comes from /rate_plans/options; the list itself never carries it
-    expect(imp.ratePlans.map((r) => [r.title, r.parentRatePlanId])).toEqual([
-      ["Best Available Rate", null],
-      ["Non Refundable", "e2f6e0a1-2222-4b3c-8d1e-000000000002"],
+    expect(imp.ratePlans.map((r) => [r.title, r.parentRatePlanId, r.follows])).toEqual([
+      ["Best Available Rate", null, undefined],
+      [
+        "Non Refundable",
+        "e2f6e0a1-2222-4b3c-8d1e-000000000002",
+        { kind: "percent", direction: "decrease", value: 1000 },
+      ],
     ]);
     expect(http.calls.some((c) => c.path === "/api/v1/rate_plans/options")).toBe(true);
     expect(
@@ -598,6 +607,70 @@ describe("ChannexProvider contract: provisioning and adoption", () => {
           c.query?.["pagination[limit]"] === "100",
       ),
     ).toBe(true);
+  });
+
+  it("reads which nights the settings of a property keep closed", () => {
+    const none = { days: 500, aheadDays: null, noticeDays: 0, noticeUntil: null, gapNights: 0 };
+    expect(limitsOf({})).toEqual(none);
+    expect(
+      limitsOf({
+        ...{ state_length: 730, cut_off_days: null, cut_off_time: null, max_day_advance: null },
+      }),
+    ).toEqual({ ...none, days: 730 });
+    // days without a time, or a window of nothing, close no night
+    expect(limitsOf({ cut_off_days: 2, max_day_advance: 0 })).toEqual(none);
+    // the date changes at two in the morning: a line drawn before that belongs to the day before
+    expect(limitsOf({ cut_off_time: "00:30:00", cut_off_days: 2 })).toEqual({
+      ...none,
+      noticeDays: 2,
+    });
+    expect(limitsOf({ cut_off_time: "12:00:00", cut_off_days: 0 })).toEqual({
+      ...none,
+      noticeUntil: 12,
+    });
+  });
+
+  it("lets a rate plan stand on its own, with everything else about it left as it was", async () => {
+    const { p, http } = provider();
+    const plan = "e2f6e0a1-2222-4b3c-8d1e-000000000003";
+    await p.detachRatePlan({ id: plan }, meta);
+    const week = <T>(v: T) => Array.from({ length: 7 }, () => v);
+    expect(http.calls.map((c) => [c.method, c.path])).toEqual([
+      ["GET", `/api/v1/rate_plans/${plan}`],
+      ["PUT", `/api/v1/rate_plans/${plan}`],
+    ]);
+    expect(http.calls[1]?.body).toEqual({
+      rate_plan: {
+        title: "Non Refundable",
+        property_id: PROPERTY,
+        room_type_id: "994d1375-dbbd-4072-8724-b2ab32ce781b",
+        tax_set_id: "4adfa81f-af0a-4b39-834f-1336ab065c08",
+        currency: "GBP",
+        sell_mode: "per_room",
+        rate_mode: "manual",
+        meal_type: "none",
+        auto_rate_settings: null,
+        children_fee: "0.00",
+        infant_fee: "0.00",
+        max_stay: week(0),
+        min_stay_arrival: week(1),
+        min_stay_through: week(1),
+        closed_to_arrival: week(false),
+        closed_to_departure: week(false),
+        stop_sell: week(false),
+        options: [{ occupancy: 3, is_primary: true, rate: 0 }],
+        inherit_rate: false,
+        inherit_closed_to_arrival: false,
+        inherit_closed_to_departure: false,
+        inherit_stop_sell: false,
+        inherit_min_stay_arrival: false,
+        inherit_min_stay_through: false,
+        inherit_max_stay: false,
+        inherit_max_sell: false,
+        inherit_max_availability: false,
+        inherit_availability_offset: false,
+      },
+    });
   });
 
   it("creates a property with the whole address, postcode included: channels ask for it later", async () => {
@@ -932,7 +1005,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
       method: "PUT",
       path: `/api/v1/properties/${PROPERTY}`,
       body: {
-        property: { settings: { min_stay_type: "both", state_length: 730, cut_off_days: 0 } },
+        property: { settings: { min_stay_type: "both", state_length: 730, cut_off_days: 1 } },
       },
     });
   });
@@ -1052,6 +1125,7 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
         "https://a0.muscache.com/im/pictures/2.jpg",
       ],
       amenities: ["Wifi", "Kitchen"],
+      limits: { aheadDays: 365, noticeDays: 1, noticeUntil: null, gapNights: 1 },
     });
     const cal = await p.getChannelListingCalendar(
       { id: CHANNEL },

@@ -178,16 +178,15 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
           : day(date, locale);
     return `${label} ${clock(iso, d.timezone, locale)}`;
   };
-  const sourceName = (src: string | null) =>
-    src === null
-      ? "—"
-      : src === "rate_import"
-        ? provider
-        : src === "derived"
-          ? t("sourceDerived")
-          : (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
-            ? t("sourceDefault")
-            : t("sourceHand");
+  const sourceName = (src: string | null) => {
+    if (src === null) return "—";
+    if (src === "rate_import") return provider;
+    if (src === "derived") return t("sourceDerived");
+    if (src === "taken_over" || src === "taken_over_shut") return t("sourceTakenOver");
+    return (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
+      ? t("sourceDefault")
+      : t("sourceHand");
+  };
 
   return (
     <div className="space-y-5">

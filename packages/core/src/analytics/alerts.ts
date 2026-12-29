@@ -23,6 +23,8 @@ export const ALERT_TYPES = [
   "booking_not_taken",
   /** Another program on the same listing acknowledges reservations before we see them (BK-11). */
   "bookings_taken_elsewhere",
+  /** A listing came with a calendar that stopped somewhere: later nights stay closed (spec 05 §5.3a). */
+  "calendar_ended",
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -358,6 +360,26 @@ export function bookingsTakenElsewhere(i: {
       "They are in the calendar now. Another program connected to this listing takes them first: disconnect it there. Until then we compare every hour.",
     link: `/properties/${i.propertyId}`,
     params: { place: i.propertyTitle, count: i.bookings, last: i.last },
+  };
+}
+
+/** Nothing goes on sale because a listing moved here, so somebody has to open what comes later. */
+export function calendarEnded(i: {
+  propertyId: string;
+  propertyTitle: string;
+  /** The last night that was on sale; null when none was. */
+  last: string | null;
+}): AlertCandidate {
+  return {
+    type: "calendar_ended",
+    propertyId: i.propertyId,
+    key: i.propertyId,
+    severity: "warning",
+    title: `${i.propertyTitle}: ${i.last ? `closed after ${i.last}` : "no night is on sale"}`,
+    detail:
+      "This is how its calendar was before it came here. Open the nights that guests may book.",
+    link: `/calendar?propertyId=${i.propertyId}${i.last ? `&from=${i.last}` : ""}`,
+    params: { place: i.propertyTitle, ...(i.last ? { last: i.last } : {}) },
   };
 }
 

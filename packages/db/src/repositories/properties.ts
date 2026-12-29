@@ -497,10 +497,12 @@ export class DrizzlePropertyRepository implements PropertyRepository {
       plan: string | null;
     }>(
       this.tx,
-      sql`select p.title, p.kind, p.currency, p.address, p.settings -> 'content' as content,
-          (select rp.id from rate_plan rp where rp.property_id = p.id and rp.archived_at is null and rp.parent_rate_plan_id is null
-            order by rp.title, rp.id limit 1) as plan
-          from property p where p.id = ${propertyId} and p.archived_at is null`,
+      sql`select p.title, p.kind, coalesce(base.currency, p.currency) as currency, p.address, p.settings -> 'content' as content, base.id as plan
+          from property p
+          left join lateral (select rp.id, rp.currency from rate_plan rp
+            where rp.property_id = p.id and rp.archived_at is null and rp.parent_rate_plan_id is null
+            order by rp.title, rp.id limit 1) base on true
+          where p.id = ${propertyId} and p.archived_at is null`,
     );
     if (!p) return null;
     const nights = p.plan

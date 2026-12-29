@@ -7,9 +7,24 @@ export {
   fromCsvRow,
   plainName,
   repeatedName,
+  webhookCredentials,
   type CreatePropertyDeps,
   type CreatedProperty,
 } from "./service.js";
+export { adoptProperty, namesOfTheirOwn, type AdoptedProperty } from "./adopt.js";
+export {
+  layers,
+  limitsAsSeen,
+  nightOf,
+  rulesOfTable,
+  takeOver,
+  type ClosedBefore,
+  type NightTaken,
+  type RoomsThere,
+  type TakenOver,
+  type TakeOverInput,
+} from "./take-over.js";
+export { localRatePlanTitle, remoteRatePlanTitle } from "./plan-titles.js";
 export {
   occupancyBps,
   averageDailyRateMinor,

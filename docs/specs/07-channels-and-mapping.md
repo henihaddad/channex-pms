@@ -81,13 +81,19 @@ Requirements:
   name, city, country, bedrooms, sleeps, description, amenities, photos, nightly prices
   (median and Friday/Saturday median over the coming year), minimum stay, the rate plan, and
   bookings and blocked nights. Each row shows Airbnb's value, what OTAbridge will hold, and
-  Same / Will change / Will be added / Not on Airbnb / At activation
-  (`listingImportPreview`). Nothing is written until "Import exactly this"; step 3 reads
+  Same / Will change / Will be added / Not on Airbnb / Other currency / At activation
+  (`listingImportPreview`). Prices in another currency than the property's are not taken: 100 USD
+  are not written down as 100 EUR. Nothing is written until "Import exactly this"; step 3 reads
   Airbnb again and writes only the ticked rows that change or add something
   (`fieldsToApply`) — a new property cannot drop its name or plan, a field Airbnb does not
   report is never written — then maps the listing to the base plan so it is not offered
-  again. Bookings and blocks come in at step 4, activation, as before. The bulk import on
-  the connection page stays for many listings at once.
+  again. Reservations come in at step 4, activation. The bulk import on the connection page
+  stays for many listings at once.
+  **A new property gets the calendar the listing has** ([05 §5.3a](./05-channex-integration.md#53a-a-listing-that-lived-elsewhere-before)),
+  in the preview as in the bulk import and for an assistant: the prices, stays and closed nights of
+  the coming year, how late and how far ahead it can be booked, and nothing made up. A night without
+  a price, and every night when prices are left out, stays closed until somebody sets one. A property
+  that is here already keeps its own calendar; the page says that its open nights will open on Airbnb.
 - **CH-6** Activation triggers a full ARI push for the configured horizon, with
   visible progress and an ETA.
 - **CH-11** *The reservations a channel already has.* Nobody sends the stays that were booked there

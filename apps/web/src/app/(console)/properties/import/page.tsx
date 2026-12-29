@@ -10,25 +10,11 @@ import {
   Select,
   Stat,
 } from "@/components/ui";
+import { ClientMessages } from "@/components/client-messages";
 import { guard } from "@/server/guard";
 import { TabsOverride } from "../tabs-override";
 import { loadAirbnbImport } from "./airbnb.actions";
-import { ImportTable, type ImportTableLabels } from "./import-table";
-
-const KEYS = [
-  "title",
-  "city",
-  "country",
-  "bedrooms",
-  "sleeps",
-  "summary",
-  "amenities",
-  "photos",
-  "prices",
-  "minStay",
-  "ratePlan",
-  "bookings",
-] as const;
+import { ImportTable } from "./import-table";
 
 export async function generateMetadata() {
   const t = await getTranslations("properties.airbnbImport");
@@ -88,41 +74,6 @@ export default async function ImportAirbnbPage({
     );
   const listing = v.listings.find((l) => l.code === v.listingId);
   const p = v.preview;
-  // the table puts the figures in, so these go over as they are written
-  const written = (key: string): string => String(t.raw(key));
-  const labels: ImportTableLabels = {
-    field: t("cols.field"),
-    onAirbnb: t("cols.onAirbnb"),
-    after: t("cols.after"),
-    result: t("cols.result"),
-    apply: t("apply"),
-    fields: Object.fromEntries(KEYS.map((k) => [k, t(`fields.${k}`)])),
-    notes: Object.fromEntries(
-      KEYS.filter((k) =>
-        ["amenities", "prices", "minStay", "ratePlan", "bookings", "sleeps"].includes(k),
-      ).map((k) => [
-        k,
-        k === "ratePlan" && v.propertyId ? t("notes.ratePlanExisting") : t(`notes.${k}`),
-      ]),
-    ),
-    results: {
-      same: t("results.same"),
-      change: t("results.change"),
-      add: t("results.add"),
-      unread: t("results.unread"),
-      later: t("results.later"),
-    },
-    listed: written("listed"),
-    nights: written("nights"),
-    weekends: written("weekends"),
-    pricedNights: written("pricedNights"),
-    blocked: written("blocked"),
-    onActivation: t("onActivation"),
-    submit: t("submit"),
-    download: t("download"),
-    nothingYet: t("nothingYet"),
-    now: written("now"),
-  };
   return (
     <TabsOverride items={null}>
       <div className="space-y-5">
@@ -193,21 +144,22 @@ export default async function ImportAirbnbPage({
                 description={t("tableHint")}
                 actions={<Chip color="success">{t("readOnly")}</Chip>}
               >
-                <ImportTable
-                  rows={p.rows}
-                  labels={labels}
-                  hidden={{
-                    connectionId: v.connectionId,
-                    listingId: v.listingId ?? "",
-                    propertyId: v.propertyId ?? "",
-                  }}
-                />
+                <ClientMessages namespaces={["properties.airbnbImport"]}>
+                  <ImportTable
+                    rows={p.rows}
+                    hidden={{
+                      connectionId: v.connectionId,
+                      listingId: v.listingId ?? "",
+                      propertyId: v.propertyId ?? "",
+                    }}
+                  />
+                </ClientMessages>
               </Card>
             ) : null}
 
             <Card title={t("nextTitle")}>
               <p className="text-sm leading-relaxed text-muted">
-                {t("nextBody")}{" "}
+                {t(v.propertyId ? "nextBodyExisting" : "nextBody")}{" "}
                 <Link href="/channels" className="font-semibold text-accent hover:underline">
                   {t("nextAction")}
                 </Link>

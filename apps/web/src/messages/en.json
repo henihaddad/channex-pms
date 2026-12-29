@@ -754,11 +754,11 @@
     "templates": "Templates",
     "noTemplates": "No templates yet. Save one from the wizard.",
     "adopt": "Adopt an existing Channex property",
-    "adoptHint": "Already on Channex? Enter its property ID: we import its room types and rate plans and start receiving its bookings.",
+    "adoptHint": "Already on Channex? Enter its property ID. Its rooms, prices, closed nights, reservations and channels come with it, and nothing goes on sale that was not on sale there.",
     "adoptSubmit": "Adopt",
     "adoptSubmitting": "Adopting…",
     "adoptIdLabel": "Channex property ID",
-    "adoptDone": "Adopted. Its rooms and rate plans are being imported.",
+    "adoptDone": "Its rooms and rates are here. Prices, closed nights, reservations and channels follow in a few minutes.",
     "adoptOpen": "Open the property",
     "importHint": "One row per listing: title, kind, currency, city, country, base_rate, min_stay. Listing #40 takes three minutes.",
     "openCalendar": "Open calendar",
@@ -1117,11 +1117,14 @@
       },
       "notes": {
         "amenities": "Replaced by Airbnb's list; edit it later on the Amenities tab.",
-        "prices": "Writes every priced night of the coming year onto the base plan.",
+        "prices": "Every night of the coming year at the price it has on Airbnb. Unticked, the nights stay closed until you set a price.",
+        "pricesExisting": "Writes every priced night of the coming year onto the base plan.",
+        "otherMoney": "Airbnb has them in another currency than this property, so they are not taken.",
         "minStay": "Written night by night, as Airbnb has it.",
         "ratePlan": "Standard, refundable. Non-refundable can be derived later.",
         "ratePlanExisting": "The property's base plan receives the prices.",
-        "bookings": "Come in when you activate the connection (step 4), never twice.",
+        "bookings": "Nights closed on Airbnb stay closed here. Its reservations come in when you activate the connection (step 4), never twice.",
+        "bookingsExisting": "Reservations come in when you activate the connection (step 4), never twice. Which other nights are closed is up to this property's own calendar.",
         "sleeps": "How many guests the listing takes."
       },
       "results": {
@@ -1129,6 +1132,7 @@
         "change": "Will change",
         "add": "Will be added",
         "unread": "Not on Airbnb",
+        "otherMoney": "Other currency",
         "later": "At activation"
       },
       "listed": "{count} listed",
@@ -1136,12 +1140,14 @@
       "weekends": "{price} weekends",
       "pricedNights": "{count, plural, one {# night priced} other {# nights priced}}",
       "blocked": "{count, plural, one {# night blocked} other {# nights blocked}}",
-      "onActivation": "Imported at activation",
+      "closedToo": "{count, plural, one {# night closed here too} other {# nights closed here too}}",
+      "onActivation": "Reservations come at activation",
       "submit": "Import exactly this",
       "download": "Download this table",
       "nothingYet": "Nothing is written until you press Import. Airbnb is not changed.",
       "nextTitle": "After the import",
-      "nextBody": "Step 4 is activating the Airbnb connection on Channels: future bookings and blocked nights come in then, and OTAbridge starts sending prices and availability.",
+      "nextBody": "Step 4 is activating the Airbnb connection on Channels: its reservations come in then, and OTAbridge starts sending prices and availability.",
+      "nextBodyExisting": "Step 4 is activating the Airbnb connection on Channels: its reservations come in then, and OTAbridge starts sending this property's prices and availability. Nights that are open here open on Airbnb too, so close the ones you want to keep first.",
       "nextAction": "Go to Channels",
       "now": "Now: {value}",
       "alreadyImported": "This listing is already imported."
@@ -1410,6 +1416,7 @@
     "block_maintenance": "Maintenance",
     "block_staff": "Staff",
     "block_renovation": "Renovation",
+    "block_closed_before": "Closed before it came here",
     "monthHint": "Tap a night, then tap or swipe to another to select the nights between. Tap a booked night to open the booking.",
     "closeOutLink": "Block one night",
     "prevMonth": "Previous month",
@@ -2648,7 +2655,8 @@
       "owner_stay": "Owner stay",
       "maintenance": "Maintenance",
       "staff": "Staff use",
-      "renovation": "Renovation"
+      "renovation": "Renovation",
+      "closed_before": "Closed before it came here"
     },
     "nights": "Nights",
     "colActions": "Actions",
@@ -3830,6 +3838,7 @@
       "booked_while_closed": "Booked while closed",
       "booking_not_taken": "Booking missing here",
       "bookings_taken_elsewhere": "Another program gets bookings first",
+      "calendar_ended": "The calendar ended where it came from",
       "price_tips": "Better prices waiting"
     },
     "actionedOf": "actioned",
@@ -3894,6 +3903,11 @@
       "bookings_taken_elsewhere": {
         "title": "{place}: {count, plural, one {a booking had} other {# bookings had}} not reached us",
         "detail": "{count, plural, one {It is} other {They are}} in your calendar now. Another program connected to this listing gets bookings before us, often the one you used before. Disconnect it there. Until then we look for missing bookings every hour."
+      },
+      "calendar_ended": {
+        "title": "{place} is closed after {last}",
+        "none": "{place} has no night on sale",
+        "detail": "That is how its calendar was before it came to OTAbridge, so nothing was opened. Open the nights guests may book."
       }
     }
   },
@@ -4884,6 +4898,7 @@
     "statusNoRails": "No price limits",
     "sourceDerived": "Derived",
     "sourceDefault": "Default",
+    "sourceTakenOver": "From before the move",
     "sourceHand": "By hand",
     "ago": "{when} ago",
     "outsideTitle": "Nights outside your price limits",

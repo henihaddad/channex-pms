@@ -7,6 +7,7 @@ import {
   type DesiredAri,
   type KeptWhy,
   type NightOnOffer,
+  type NightTaken,
   type PendingAri,
   type RateCell,
   type RestrictionValues,
@@ -106,6 +107,46 @@ export class DrizzleAriStore implements AriCellStore {
         on conflict (rate_plan_id, date) do update set
           values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source, attempts = 0,
           version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+  }
+
+  /**
+   * The nights of a listing as they were where it came from (spec 05 §5.3a). `same` ones are not
+   * sent: the channel manager has them already. What somebody typed here meanwhile stays.
+   */
+  async takeOver(propertyId: string, orgId: string, nights: readonly NightTaken[]): Promise<void> {
+    for (const part of chunks([...nights]))
+      await this.tx.execute(sql`
+        insert into rate_day (org_id, property_id, rate_plan_id, date, values, synced_values, synced_at, sync_state, source, version, updated_at)
+        select ${orgId}, ${propertyId}, x."ratePlanId", x.date, x.values, case when x.same then x.values end, case when x.same then now() end,
+          case when x.same then 'synced' else 'pending' end, case when x.shut then 'taken_over_shut' else 'taken_over' end, 1, now()
+        from jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x("ratePlanId" uuid, date date, values jsonb, same boolean, shut boolean)
+        on conflict (rate_plan_id, date) do update set
+          values = excluded.values || rate_day.values, sync_state = 'pending', attempts = 0,
+          version = rate_day.version + 1, updated_at = now(), last_error = null`);
+  }
+
+  /**
+   * A night that came to us closed, and now a guest has its last room: it had been full, not closed.
+   * It is on sale again should they cancel. Says how many nights that were.
+   */
+  async wereFull(
+    propertyId: string,
+    nights: ReadonlyArray<{ roomTypeId: string | null; date: string }>,
+  ): Promise<number> {
+    if (nights.length === 0) return 0;
+    const [r] = await rawRows<{ n: number }>(
+      this.tx,
+      sql`with opened as (
+            update rate_day rd set values = rd.values || '{"stopSell": false}'::jsonb, source = 'taken_over',
+              sync_state = 'pending', attempts = 0, version = rd.version + 1, updated_at = now(), last_error = null
+            from rate_plan rp, availability_day ad, jsonb_to_recordset(${JSON.stringify(nights)}::jsonb) as n("roomTypeId" uuid, date date)
+            where rd.property_id = ${propertyId} and rd.source = 'taken_over_shut' and rd.date = n.date
+              and rp.id = rd.rate_plan_id and rp.room_type_id = n."roomTypeId"
+              and ad.room_type_id = n."roomTypeId" and ad.date = n.date and ad.available = 0
+            returning 1)
+          select count(*)::int as n from opened`,
+    );
+    return r?.n ?? 0;
   }
 
   /**

@@ -24,8 +24,11 @@ export interface BookingDeps {
 export interface BookingProcessJob {
   orgId: string;
   propertyId: string;
-  /** `compare` looks for what the feed does not have as well (BK-11). */
-  reason: "webhook" | "poll" | "manual" | "compare";
+  /**
+   * `compare` looks for what the feed does not have as well (BK-11). So does `moved_here`, for a
+   * listing that has just come from elsewhere: what is missing there is all it had, and no surprise.
+   */
+  reason: "webhook" | "poll" | "manual" | "compare" | "moved_here";
 }
 
 const intake = (deps: BookingDeps, orgId: string): IngestDeps => ({
@@ -43,7 +46,8 @@ export async function processBookings(
   data: BookingProcessJob,
   jobId: string,
 ): Promise<void> {
-  if (data.reason === "compare") return compareBookings(deps, data, jobId);
+  if (data.reason === "compare" || data.reason === "moved_here")
+    return compareBookings(deps, data, jobId);
   const { failed, ...summary } = await ingestProperty(intake(deps, data.orgId), data.propertyId, {
     dedupeKey: `booking.process:${jobId}`,
     requestId: `job:${jobId}`,
@@ -76,8 +80,12 @@ async function compareBookings(
   );
   const failed = [...r.feed.failed, ...r.failed];
   await sayNotTaken(deps, data, failed);
-  await watchTakenElsewhere(deps.db, deps.clock, at(data), r.found.length);
   const done = { compared: r.compared, found: r.found.length, failed: failed.length };
+  if (data.reason === "moved_here") {
+    deps.log.info({ ...at(data), ...done }, "booking.moved_here");
+    return;
+  }
+  await watchTakenElsewhere(deps.db, deps.clock, at(data), r.found.length);
   if (r.found.length > 0) deps.log.warn({ ...at(data), ...done }, "booking.compare.found");
   else deps.log.info({ ...at(data), ...done }, "booking.compare.done");
 }

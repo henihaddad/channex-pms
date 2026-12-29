@@ -268,7 +268,7 @@ review and a refund.
 | `Crew` | `org_id`, `name`, `members[]`, `service_area`, `skills` | Cleaners and companies serving many properties. |
 | `TaskAssignment` | `task_id`, `assignee_id`, `sequence`, `travel_minutes_estimate`, `accepted_at` | Ordered day route per cleaner — units are spread across a city, not a corridor. |
 | `MaintenanceIssue` | `unit_id`, `reported_by`, `severity`, `category`, `description`, `photos[]`, `state`, `blocks_availability`, `vendor_id?`, `cost` | Raised from a turnover; may create a `UnitBlock` and become an owner-billable expense. |
-| `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`), `reduces_availability` | Owner stays are a defining STR case and feed the statement. |
+| `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`\|`closed_before`, which came along with a listing, 05 MOVE-3), `reduces_availability` | Owner stays are a defining STR case and feed the statement. |
 | `Checklist` | `org_id`, `task_type`, `property_id?`, `items[]` (each with `requires_photo`) | One per kind of clean for all places, and one per kind for what a single place needs besides; completion is evidence for owners and for disputes. |
 | `SupplyItem` / `SupplyCount` | `unit_id`, `item`, `par_level`, `counted` | Linen and consumables. v2. |
 | `Note` | `subject_type/id`, `body`, `pinned`, `visibility` | Attachable to booking, guest, unit, property or owner. |

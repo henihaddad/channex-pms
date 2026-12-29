@@ -1,7 +1,7 @@
 {
   "meta": {
     "source": "docs",
-    "note": "GET /rate_plans filtered by property; room type via relationships. The list carries no parent_rate_plan_id (docs: Rate Plans List; verified on staging 2026-09-17): that comes from /rate_plans/options."
+    "note": "GET /rate_plans filtered by property, with the attributes the page documents; the second plan follows the first (Derived Options). Room type via relationships. The list carries no parent_rate_plan_id (docs: Rate Plans List; verified on staging 2026-09-17): that comes from /rate_plans/options."
   },
   "request": {
     "method": "GET",
@@ -20,25 +20,51 @@
           "id": "e2f6e0a1-2222-4b3c-8d1e-000000000002",
           "type": "rate_plan",
           "attributes": {
+            "id": "e2f6e0a1-2222-4b3c-8d1e-000000000002",
             "title": "Best Available Rate",
             "currency": "GBP",
             "sell_mode": "per_room",
             "rate_mode": "manual",
+            "children_fee": "0.00",
+            "infant_fee": "0.00",
+            "max_stay": [0, 0, 0, 0, 0, 0, 0],
+            "min_stay_arrival": [1, 1, 1, 1, 1, 1, 1],
+            "min_stay_through": [1, 1, 1, 1, 1, 1, 1],
+            "closed_to_arrival": [false, false, false, false, false, false, false],
+            "closed_to_departure": [false, false, false, false, false, false, false],
+            "stop_sell": [false, false, false, false, false, false, false],
             "options": [
               {
                 "occupancy": 3,
                 "is_primary": true,
-                "rate": "0.00"
+                "derived_option": null,
+                "rate": 0
               }
             ],
             "inherit_rate": false,
+            "inherit_closed_to_arrival": false,
+            "inherit_closed_to_departure": false,
+            "inherit_stop_sell": false,
+            "inherit_min_stay_arrival": false,
+            "inherit_min_stay_through": false,
+            "inherit_max_stay": false,
+            "inherit_availability_offset": false,
+            "inherit_max_sell": false,
+            "inherit_max_availability": false,
+            "auto_rate_settings": null,
             "meal_type": "none"
           },
           "relationships": {
             "room_type": {
               "data": {
-                "id": "994d1375-dbbd-4072-8724-b2ab32ce781b",
-                "type": "room_type"
+                "type": "room_type",
+                "id": "994d1375-dbbd-4072-8724-b2ab32ce781b"
+              }
+            },
+            "property": {
+              "data": {
+                "type": "property",
+                "id": "716305c4-561a-4561-a187-7f5b8aeb5920"
               }
             }
           }
@@ -47,25 +73,53 @@
           "id": "e2f6e0a1-2222-4b3c-8d1e-000000000003",
           "type": "rate_plan",
           "attributes": {
+            "id": "e2f6e0a1-2222-4b3c-8d1e-000000000003",
             "title": "Non Refundable",
             "currency": "GBP",
             "sell_mode": "per_room",
             "rate_mode": "derived",
+            "children_fee": "0.00",
+            "infant_fee": "0.00",
+            "max_stay": [0, 0, 0, 0, 0, 0, 0],
+            "min_stay_arrival": [1, 1, 1, 1, 1, 1, 1],
+            "min_stay_through": [1, 1, 1, 1, 1, 1, 1],
+            "closed_to_arrival": [false, false, false, false, false, false, false],
+            "closed_to_departure": [false, false, false, false, false, false, false],
+            "stop_sell": [false, false, false, false, false, false, false],
             "options": [
               {
                 "occupancy": 3,
                 "is_primary": true,
-                "rate": "0.00"
+                "derived_option": {
+                  "rate": [["decrease_by_percent", "10.00"]]
+                },
+                "rate": 0
               }
             ],
             "inherit_rate": true,
+            "inherit_closed_to_arrival": true,
+            "inherit_closed_to_departure": true,
+            "inherit_stop_sell": true,
+            "inherit_min_stay_arrival": true,
+            "inherit_min_stay_through": true,
+            "inherit_max_stay": true,
+            "inherit_availability_offset": true,
+            "inherit_max_sell": true,
+            "inherit_max_availability": true,
+            "auto_rate_settings": null,
             "meal_type": "none"
           },
           "relationships": {
             "room_type": {
               "data": {
-                "id": "994d1375-dbbd-4072-8724-b2ab32ce781b",
-                "type": "room_type"
+                "type": "room_type",
+                "id": "994d1375-dbbd-4072-8724-b2ab32ce781b"
+              }
+            },
+            "property": {
+              "data": {
+                "type": "property",
+                "id": "716305c4-561a-4561-a187-7f5b8aeb5920"
               }
             }
           }

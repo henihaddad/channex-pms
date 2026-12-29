@@ -5,7 +5,6 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
   contentCompleteness,
-  createProperty,
   fromCsvRow,
   fromTemplate,
   Id,
@@ -32,11 +31,12 @@ import {
   type PropertyVitals,
   inTurn,
 } from "@pms/db";
-import { localRatePlanTitle } from "@pms/jobs";
+import { adoptRemoteProperty } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { propertyInputSchema } from "@/api/schemas";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { newProperty } from "@/server/new-property";
 
 export const listProperties = withPermission<[], PropertySummary[]>(
   "property:read",
@@ -107,31 +107,6 @@ export const listGroups = withPermission<[], Array<{ id: string; name: string; k
   { scope: "organization", audit: false },
   (ctx) => new DrizzlePropertyRepository(ctx.tx, ctx.orgId).listGroups(),
 );
-
-async function createInTx(ctx: ActorCtx, input: PropertyInput) {
-  const c = await container();
-  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const r = await createProperty(
-    {
-      repo,
-      clock: c.clock,
-      orgId: ctx.orgId,
-      webhookCredentials: async () => ({
-        token: c.crypto.randomToken(24),
-        secretSealed: await c.crypto.seal(c.crypto.randomToken(32)),
-      }),
-    },
-    input,
-  );
-  if (!r.ok) throw new HttpProblem(422, r.error.code, r.error.message);
-  await repo.saveProvisioning(r.value.property.id, {
-    step: "group",
-    refs: {},
-    attempts: 0,
-    lastError: null,
-  });
-  return r.value;
-}
 
 export interface CreateState {
   error?: string;
@@ -213,7 +188,7 @@ export const createPropertyAction = withPermission<[CreateState, FormData], Crea
     const rooms = input.kind === "single_unit" ? [] : (input.roomTypes ?? []);
     const name = repeatedName(rooms.map((r) => r.title));
     if (name) return { error: (await errorsT(ctx))("errors.sameRoom", { name }) };
-    const created = await createInTx(ctx, input);
+    const created = await newProperty(ctx, input);
     revalidatePath("/properties");
     return { createdId: created.property.id };
   },
@@ -266,7 +241,7 @@ export const importCsvAction = withPermission<[ImportState, FormData], ImportSta
       const input = template
         ? fromTemplate(template, { ...parsed.value, ratePlans: parsed.value.ratePlans })
         : parsed.value;
-      await createInTx(ctx, input);
+      await newProperty(ctx, input);
       created++;
     }
     revalidatePath("/properties");
@@ -319,7 +294,7 @@ export const clonePropertyAction = withPermission<[FormData], { createdId: strin
     const src = await repo.get(String(fd.get("sourceId")));
     if (!src) throw new HttpProblem(404, "not_found", "Property not found");
     const base = src.ratePlans.filter((r) => !r.parentRatePlanId);
-    const created = await createInTx(ctx, {
+    const created = await newProperty(ctx, {
       title: String(fd.get("title")),
       kind: src.property.kind,
       currency: src.property.currency,
@@ -342,7 +317,7 @@ export const clonePropertyAction = withPermission<[FormData], { createdId: strin
   },
 );
 
-/** Q7: adopt an existing Channex property. Provider ids are recorded; provisioning resumes at the webhook step. */
+/** Take over a property that is on Channex already, with everything it has there (spec 05 §5.3a). */
 export const adoptPropertyAction = withPermission<[CreateState, FormData], CreateState>(
   "property:create",
   {
@@ -354,78 +329,23 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
   },
   async (ctx, _prev, fd) => {
     const c = await container();
+    const t = await errorsT(ctx);
     const remoteId = String(fd.get("channexPropertyId") ?? "").trim();
-    if (!remoteId) return { error: (await errorsT(ctx))("errors.adoptId") };
-    const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+    if (!remoteId) return { error: t("errors.adoptId") };
     // the provider account may hold other customers' properties: an id that is in use is not theirs
-    if (await repo.remoteLinkedElsewhere(remoteId, null))
-      return { error: (await errorsT(ctx))("errors.adoptTaken") };
-    const imp = await c.provider.importProperty(
-      { id: remoteId },
-      { dedupeKey: `adopt:${remoteId}`, requestId: ctx.requestId },
-    );
-    const kind =
-      imp.roomTypes.length === 1 && imp.roomTypes[0]!.countOfRooms === 1
-        ? "single_unit"
-        : "multi_unit";
-    const created = await createInTx(ctx, {
-      title: imp.property.title,
-      kind,
-      currency: imp.property.currency,
-      timezone: imp.property.timezone,
-      ...(kind === "multi_unit"
-        ? {
-            roomTypes: imp.roomTypes.map((r) => ({
-              title: r.title,
-              countOfRooms: r.countOfRooms,
-              occAdults: r.occAdults,
-              occChildren: r.occChildren,
-            })),
-          }
-        : {}),
-      ratePlans: imp.ratePlans
-        .filter((r) => !r.parentRatePlanId)
-        .map((r) => {
-          const roomTypeTitle = imp.roomTypes.find((t) => t.id === r.roomTypeId)?.title ?? "";
-          return {
-            title: localRatePlanTitle(r.title, roomTypeTitle),
-            roomTypeTitle,
-            baseRateMinor: 10000,
-          };
-        }),
+    if (
+      await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).remoteLinkedElsewhere(remoteId, null)
+    )
+      return { error: t("errors.adoptTaken") };
+    const r = await adoptRemoteProperty(c, ctx.tx, ctx.orgId, remoteId).catch((e: unknown) => {
+      // linked by somebody else since we asked: nothing of this import is kept
+      throw e instanceof RemotePropertyTaken
+        ? new HttpProblem(409, "already_linked", t("errors.adoptTaken"))
+        : e;
     });
-    const rtMap = created.roomTypes.map((rt, i) => ({
-      local: rt.id,
-      remote: imp.roomTypes[kind === "single_unit" ? 0 : i]!.id,
-    }));
-    const rpMap = created.ratePlans.map((rp) => ({
-      local: rp.id,
-      remote: imp.ratePlans.find((r) => r.title === rp.title && !r.parentRatePlanId)!.id,
-    }));
-    const taken = (await errorsT(ctx))("errors.adoptTaken");
-    await repo
-      .setRemoteIds({
-        propertyId: { local: created.property.id, remote: remoteId },
-        roomTypes: rtMap,
-        ratePlans: rpMap,
-      })
-      .catch((e: unknown) => {
-        // linked by somebody else since we asked: nothing of this import is kept
-        throw e instanceof RemotePropertyTaken ? new HttpProblem(409, "already_linked", taken) : e;
-      });
-    await repo.movedHere(created.property.id, c.clock.now().epochMilliseconds);
-    await repo.saveProvisioning(created.property.id, {
-      step: "webhook",
-      attempts: 0,
-      lastError: null,
-      refs: {
-        property: remoteId,
-        ...Object.fromEntries(rtMap.map((r) => [`rt:${r.local}`, r.remote])),
-        ...Object.fromEntries(rpMap.map((r) => [`rp:${r.local}`, r.remote])),
-      },
-    });
+    if (!r.ok) throw new HttpProblem(422, r.error.code, r.error.message);
     revalidatePath("/properties");
-    return { createdId: created.property.id };
+    return { createdId: r.value.propertyId };
   },
 );
 

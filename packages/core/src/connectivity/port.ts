@@ -1,4 +1,5 @@
 import type { AvailabilityEntry, RestrictionEntry } from "../inventory/ari.js";
+import type { DerivedOption } from "../inventory/derive.js";
 
 /** Every provider call carries these (CX-2, CX-3). */
 export interface CallMeta {
@@ -67,9 +68,36 @@ export interface WebhookSpec {
   sendData: boolean;
 }
 
+/**
+ * How far a calendar over there goes, and which of its nights it keeps closed by itself, counted
+ * like our own booking rules.
+ */
+export interface TableLimits {
+  /** Nights it has, from today on. */
+  days: number;
+  /** Nights further ahead than this are closed; null when none are. */
+  aheadDays: number | null;
+  /** Whole days between booking and arrival. */
+  noticeDays: number;
+  /** The hour from which today no longer counts; null is midnight. */
+  noticeUntil: number | null;
+  /** Nights it keeps free between two stays. */
+  gapNights: number;
+}
+
 /** A provider-side property read back for adoption (Q7: adopt an existing Channex property). */
 export interface ImportedProperty {
-  property: { id: string; title: string; currency: string; timezone: string; groupId?: string };
+  property: {
+    id: string;
+    title: string;
+    currency: string;
+    /** Null when nobody has set one. */
+    timezone: string | null;
+    groupId?: string;
+    /** With the keys of `PropertySpec.address`; what the provider does not know is left out. */
+    address?: Record<string, string>;
+    limits: TableLimits;
+  };
   roomTypes: Array<{
     id: string;
     title: string;
@@ -84,6 +112,8 @@ export interface ImportedProperty {
     title: string;
     currency: string;
     parentRatePlanId: string | null;
+    /** How its nights follow the parent's. Left out for a plan that has anything of its own. */
+    follows?: DerivedOption;
   }>;
 }
 
@@ -395,6 +425,8 @@ export interface RemoteListingDetails {
   amenities: string[];
   /** What the listing charges besides its nightly prices, when Airbnb reports it. */
   pricing?: ListingPricing;
+  /** How late and how far ahead it can be booked; without the length of its calendar. */
+  limits: Omit<TableLimits, "days">;
 }
 
 /**
@@ -656,6 +688,8 @@ export interface ConnectivityProvider {
   ensureRatePlan(rp: RatePlanSpec, meta: CallMeta): Promise<ProviderRef>;
   ensureWebhook(w: WebhookSpec, meta: CallMeta): Promise<ProviderRef>;
   importProperty(ref: ProviderRef, meta: CallMeta): Promise<ImportedProperty>;
+  /** From now on nothing in this plan follows its parent over there: its nights are ours to send. */
+  detachRatePlan(ref: ProviderRef, meta: CallMeta): Promise<void>;
   // ARI
   pushAvailability(batch: AvailabilityBatch, meta: CallMeta): Promise<PushResult>;
   pushRatesAndRestrictions(batch: RestrictionBatch, meta: CallMeta): Promise<PushResult>;

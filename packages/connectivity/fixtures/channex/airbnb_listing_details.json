@@ -1,7 +1,7 @@
 {
   "meta": {
     "source": "docs",
-    "note": "docs.channex.io \u203a Channel API examples \u203a Airbnb: the details of a listing as Airbnb reports them (Channels.AirbnbListingDetails)."
+    "note": "docs.channex.io › Channel API examples › Airbnb: the details of a listing as Airbnb reports them (Channels.AirbnbListingDetails)."
   },
   "request": {
     "method": "GET",
@@ -58,7 +58,7 @@
           "descriptions": {
             "name": "Cozy Studio in Paris",
             "summary": "A quiet studio near the Canal Saint-Martin.",
-            "space": "30 m\u00b2, top floor, no lift.",
+            "space": "30 m², top floor, no lift.",
             "access": "Whole studio."
           },
           "booking_settings": {
@@ -119,9 +119,15 @@
           "availability_rules": {
             "default_min_nights": 2,
             "default_max_nights": 30,
-            "booking_lead_time": {
-              "hours": 24
-            }
+            "booking_lead_time": 24,
+            "max_days_notice": 365,
+            "allow_rtb_beyond_max_days_notice": false,
+            "allow_rtb_above_max_nights": null,
+            "turnover_days": 1,
+            "seasonal_min_nights": null,
+            "day_of_week_check_in": [true, true, true, true, true, true, true],
+            "day_of_week_check_out": [true, true, true, true, true, true, true],
+            "day_of_week_min_nights": [-1, -1, -1, -1, -1, -1, -1]
           }
         }
       }

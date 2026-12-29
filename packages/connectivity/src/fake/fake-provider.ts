@@ -28,6 +28,7 @@ import {
   type CloseReason,
   type ConnectionSettings,
   type ConnectivityProvider,
+  type DerivedOption,
   type GroupSpec,
   type MappingOptions,
   type OutboundMessage,
@@ -66,6 +67,7 @@ import {
   rateKey,
   type AriState,
 } from "@pms/sync";
+import { limitsOf } from "../channex/provider.js";
 import { mulberry32 } from "./rng.js";
 
 export type FaultKind =
@@ -110,6 +112,8 @@ export interface Ledger {
   /** Every booking-request decision that reached the OTA. */
   requestResolutions: Array<{ eventId: string; resolution: LiveFeedResolution }>;
   propertySettings: Array<{ propertyId: string; settings: Record<string, unknown> }>;
+  /** Rate plans that no longer follow their parent over there. */
+  detachedPlans: string[];
   /** PUT /channels/{id} calls: the mapping or settings sets we replaced on the provider. */
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
   /** DELETE /channels/{id} calls. */
@@ -238,6 +242,7 @@ export class FakeProvider implements ConnectivityProvider {
     guestReviews: [],
     requestResolutions: [],
     propertySettings: [],
+    detachedPlans: [],
     channelUpdates: [],
     channelDeletes: [],
     reservationLoads: [],
@@ -352,6 +357,11 @@ export class FakeProvider implements ConnectivityProvider {
     return this.remember("rate_plan", rp);
   }
 
+  async detachRatePlan(ref: ProviderRef, meta: CallMeta): Promise<void> {
+    this.guard("detachRatePlan", meta);
+    this.ledger.detachedPlans.push(ref.id);
+  }
+
   async ensureWebhook(w: WebhookSpec, meta: CallMeta): Promise<ProviderRef> {
     this.guard("ensureWebhook", meta);
     return this.remember("webhook", { propertyId: w.propertyId, callbackUrl: w.callbackUrl });
@@ -381,14 +391,23 @@ export class FakeProvider implements ConnectivityProvider {
         currency: String(s.spec.currency),
         parentRatePlanId:
           typeof s.spec.parentRatePlanId === "string" ? s.spec.parentRatePlanId : null,
+        ...(s.spec.follows ? { follows: s.spec.follows as DerivedOption } : {}),
       }));
+    const settings = this.ledger.propertySettings.filter((s) => s.propertyId === ref.id);
     return {
       property: {
         id: ref.id,
         title: String(prop.spec.title),
         currency: String(prop.spec.currency),
-        timezone: String(prop.spec.timezone),
+        timezone: typeof prop.spec.timezone === "string" ? prop.spec.timezone : null,
         ...(typeof prop.spec.groupId === "string" ? { groupId: prop.spec.groupId } : {}),
+        ...(prop.spec.address ? { address: prop.spec.address as Record<string, string> } : {}),
+        limits: limitsOf(
+          Object.assign({}, prop.spec.settings, ...settings.map((s) => s.settings)) as Record<
+            string,
+            unknown
+          >,
+        ),
       },
       roomTypes,
       ratePlans,
@@ -400,38 +419,52 @@ export class FakeProvider implements ConnectivityProvider {
     title: string;
     currency: string;
     timezone: string;
-    roomTypes: Array<{ title: string; countOfRooms: number; ratePlans: string[] }>;
+    address?: Record<string, string>;
+    /** As the provider calls them: `state_length`, `cut_off_time`, `max_day_advance`… */
+    settings?: Record<string, unknown>;
+    roomTypes: Array<{
+      title: string;
+      countOfRooms: number;
+      occAdults?: number;
+      occChildren?: number;
+      /** By title, or with what is special about them; a plan stands after the one it follows. */
+      ratePlans: Array<
+        string | { title: string; currency?: string; parent?: string; follows?: DerivedOption }
+      >;
+    }>;
   }): Promise<string> {
     const meta = { dedupeKey: `seed:${input.title}`, requestId: "seed" };
-    const p = await this.ensureProperty(
-      { title: input.title, currency: input.currency, timezone: input.timezone },
-      meta,
-    );
+    const { roomTypes: _, ...property } = input;
+    const p = await this.ensureProperty(property, meta);
     for (const rt of input.roomTypes) {
       const r = await this.ensureRoomType(
         {
           propertyId: p.id,
           title: rt.title,
           countOfRooms: rt.countOfRooms,
-          occAdults: 2,
-          occChildren: 0,
+          occAdults: rt.occAdults ?? 2,
+          occChildren: rt.occChildren ?? 0,
           occInfants: 0,
-          defaultOccupancy: 2,
+          defaultOccupancy: rt.occAdults ?? 2,
         },
         meta,
       );
-      for (const title of rt.ratePlans)
-        await this.ensureRatePlan(
-          {
-            propertyId: p.id,
-            roomTypeId: r.id,
-            title,
-            currency: input.currency,
-            sellMode: "per_room",
-            options: [{ occupancy: 2, isPrimary: true, rate: 10000 }],
-          },
-          meta,
-        );
+      const plans = new Map<string, string>();
+      for (const plan of rt.ratePlans) {
+        const { title, currency, parent, follows } =
+          typeof plan === "string" ? { title: plan } : plan;
+        const { id } = this.remember("rate_plan", {
+          propertyId: p.id,
+          roomTypeId: r.id,
+          title,
+          currency: currency ?? input.currency,
+          sellMode: "per_room",
+          options: [{ occupancy: rt.occAdults ?? 2, isPrimary: true, rate: 10000 }],
+          ...(parent ? { parentRatePlanId: plans.get(parent) } : {}),
+          ...(follows ? { follows } : {}),
+        });
+        plans.set(title, id);
+      }
     }
     return p.id;
   }
@@ -802,6 +835,7 @@ export class FakeProvider implements ConnectivityProvider {
       ],
       amenities: ["wifi", "kitchen", "washer"],
       pricing: structuredClone(this.pricingOf(l.id)),
+      limits: { aheadDays: null, noticeDays: 1, noticeUntil: null, gapNights: 0 },
     };
   }
   /** The first listing already charges on Airbnb what a host has usually typed there. */

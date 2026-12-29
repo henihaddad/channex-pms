@@ -29,6 +29,11 @@ export interface PushContext {
   clock: Clock;
   meta: CallMeta;
   limits?: BatchLimits;
+  /**
+   * Prices and closed nights before rooms, for a place that is only being set up: no room goes on
+   * sale before its price and its closed nights are known there.
+   */
+  pricesFirst?: boolean;
   /** 0..1: fraction of pushes followed by a read-back verification (spec 05 §5.4.6 #2). */
   verifySampleRate?: number;
   /**
@@ -54,7 +59,8 @@ export interface PushSummary {
 
 /**
  * Push every pending ARI cell of one property (spec 05 §5.4.1). Availability
- * goes first (money-losing lane), restrictions after. Throttling and outages
+ * goes first (money-losing lane), restrictions after; the other way round while
+ * a property is set up (`pricesFirst`). Throttling and outages
  * surface as RetryLater; validation failures mark cells `failed` with the reason
  * and never retry until edited (CX-4: local edits are already persisted as pending),
  * except a rejection for a property or plan the provider does not know yet, which retries.
@@ -105,16 +111,21 @@ export async function pushProperty(ctx: PushContext): Promise<PushSummary> {
     if (c.date > dateTo) dateTo = c.date;
   }
 
-  for (const chunk of availabilityChunks) {
-    await run(ctx, "availability", chunk, versionOf, summary, (entries, meta) =>
-      ctx.provider.pushAvailability({ propertyId: ctx.propertyId, entries }, meta),
-    );
-  }
-  for (const chunk of restrictionChunks) {
-    await run(ctx, "restrictions", chunk, versionOf, summary, (entries, meta) =>
-      ctx.provider.pushRatesAndRestrictions({ propertyId: ctx.propertyId, entries }, meta),
-    );
-  }
+  const sendRooms = async (): Promise<void> => {
+    for (const chunk of availabilityChunks)
+      await run(ctx, "availability", chunk, versionOf, summary, (entries, meta) =>
+        ctx.provider.pushAvailability({ propertyId: ctx.propertyId, entries }, meta),
+      );
+  };
+  const sendPrices = async (): Promise<void> => {
+    for (const chunk of restrictionChunks)
+      await run(ctx, "restrictions", chunk, versionOf, summary, (entries, meta) =>
+        ctx.provider.pushRatesAndRestrictions({ propertyId: ctx.propertyId, entries }, meta),
+      );
+  };
+  if (ctx.pricesFirst) await sendPrices();
+  await sendRooms();
+  if (!ctx.pricesFirst) await sendPrices();
 
   const sample = ctx.verifySampleRate ?? 0.05;
   if (sample > 0 && (ctx.random ?? Math.random)() < sample) {

@@ -873,6 +873,18 @@ export class DrizzleAnalyticsRepository {
     return num((r as { rowCount?: number }).rowCount);
   }
 
+  /** Listings that came with a calendar that stopped, and where nobody has opened a later night yet. */
+  async calendarsStillEnded(): Promise<string[]> {
+    const rows = await rawRows<{ key: string }>(
+      this.tx,
+      sql`select a.key from alert a join property p on p.id = a.property_id
+          where a.org_id = ${this.orgId} and a.type = 'calendar_ended' and a.state in ('open', 'acknowledged') and p.archived_at is null
+            and not exists (select 1 from rate_day rd where rd.property_id = p.id and rd.date > coalesce((a.params->>'last')::date, a.created_at::date - 1)
+              and rd.values ? 'rate' and not coalesce((rd.values->>'stopSell')::boolean, false))`,
+    );
+    return rows.map((r) => r.key);
+  }
+
   async alertStats(days = 90): Promise<Array<{ type: string; raised: number; actioned: number }>> {
     const rows = await rawRows<{ type: string; raised: number; actioned: number }>(
       this.tx,

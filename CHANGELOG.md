@@ -529,6 +529,15 @@ All notable changes to this project are documented here. The format follows
   Two room types of a property, or two rates of a room, cannot have the same name (personas: the
   owner-operator, the property manager; spec 05 PROV-3).
 - A listing that is still being set up sends nothing before its calendar is complete (spec 05 PROV-6).
+- A listing that moves here comes as it is (personas: the owner-operator, the property manager; spec 05
+  §5.3a). From Channex: its rooms and rates, every price and stay, the closed nights, its reservations
+  and its channels with what they add to the price. From Airbnb: the prices, stays and closed nights
+  of the coming year. No price is made up, no night goes on sale because the listing moved, and what
+  is there already is not sent again. A night that looked closed because a guest had it is on sale
+  again if they cancel. Where a calendar had stopped, an alert says from which day the nights are
+  closed. How late and how far ahead guests could book becomes the listing's booking rules.
+- The preview of an Airbnb import writes its figures out in every language, and leaves prices in
+  another currency than the property's where they are (persona: the property manager; spec 07 CH-5).
 - The nightly check against the channel manager counts only nights that really differ, in its own
   terms, and corrects them. It waits when the channel manager is busy and asks again (personas: the
   property manager, the revenue manager; spec 05 §5.4.6).

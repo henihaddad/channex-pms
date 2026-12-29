@@ -36,7 +36,7 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
         (select count(*)::int from property where org_id = ${orgId} and archived_at is null) as properties,
         (select count(*)::int from channel_connection where org_id = ${orgId} and archived_at is null and adapter_code <> 'direct') as channels,
         (select count(*)::int from property where org_id = ${orgId} and state = 'live') as live,
-        exists (select 1 from rate_day where ${ofItsPlaces(orgId)} and source not in ('seed', 'airbnb_import')) as "editedRates",
+        exists (select 1 from rate_day where ${ofItsPlaces(orgId)} and source not in ('seed', 'airbnb_import', 'taken_over', 'taken_over_shut')) as "editedRates",
         (select count(*)::int from channel_connection where org_id = ${orgId} and adapter_code = 'direct' and archived_at is null) as "directChannels",
         (select count(*)::int from owner where org_id = ${orgId} and archived_at is null) as owners,
         (select count(*)::int from message_template where org_id = ${orgId} and archived_at is null) as templates,

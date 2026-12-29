@@ -5,6 +5,7 @@ import {
   type CallMeta,
   describeChannelEvent,
   Id,
+  isOta,
   listingConflictMessage,
   listingConflicts,
   transition,
@@ -12,12 +13,14 @@ import {
   type Clock,
   type ConnectivityProvider,
   type Readiness,
+  type RemoteChannel,
   type RemoteMapping,
 } from "@pms/core";
 import {
   asSystem,
   DrizzleChannelMarkupRepository,
   DrizzleChannelRepository,
+  DrizzlePricingDefaultsRepository,
   DrizzlePropertyRepository,
   withoutTenant,
   rawRows,
@@ -487,6 +490,104 @@ async function noteListingMarkup(
     if (link)
       await askMarkup(deps, tx, orgId, [{ ...link, reachable: true }], () => bps, "activation");
   });
+}
+
+/**
+ * The connections the provider already holds for a listing, made in its own screen or before the
+ * listing came here (`remote`, with the provider's ids), as connections of ours: Channel health, the
+ * calendar and the reservations they already had know of them from now on.
+ */
+export async function mirrorChannels(
+  deps: { clock: Clock },
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+  remote: readonly RemoteChannel[],
+): Promise<void> {
+  const { ratePlans } = await new DrizzlePropertyRepository(tx, orgId).idMap(propertyId);
+  const toLocal = new Map(ratePlans.map((r) => [r.remote, r.local]));
+  const ch = new DrizzleChannelRepository(tx, orgId);
+  const existing = await ch.listConnections(propertyId);
+  for (const r of remote) {
+    const known = existing.find((e) => e.channexChannelId === r.id);
+    const id = known?.id ?? Id.next();
+    if (!known)
+      await ch.insertConnection({
+        id,
+        propertyId,
+        adapterCode: r.adapterCode,
+        settings: { managedIn: "channex", title: r.title },
+      });
+    // an Airbnb connection holds the listings of every property
+    const here = r.mappings.filter((m) => toLocal.has(m.ratePlanId));
+    // `status` exists on Google Hotel ARI connections only (docs: Channel API); the documented
+    // signals for every channel are is_active and the mapping set, and the health poll asks
+    // check_readiness for the real answer once the row exists
+    const issues = [
+      ...(r.mappings.length === 0 ? ["no_rooms"] : []),
+      ...(r.status === "permanent_error"
+        ? ["refused"]
+        : r.status === "temporal_error"
+          ? ["not_answering"]
+          : []),
+    ];
+    await ch.updateConnection(id, {
+      channexChannelId: r.id,
+      state: r.isActive ? "active" : r.status === "permanent_error" ? "error" : "mapped",
+      isActive: r.isActive,
+      readiness: { ready: issues.length === 0, issues },
+    });
+    if (here.length > 0) {
+      await ch.replaceMappings(
+        id,
+        here.map((m) => ({
+          ratePlanId: toLocal.get(m.ratePlanId)!,
+          // Airbnb knows no rooms and rates, only the listing
+          roomCode: m.roomCode ?? m.listingId ?? "",
+          rateCode: m.rateCode ?? m.listingId ?? "",
+          ...(m.occupancy !== undefined ? { occupancy: m.occupancy } : {}),
+        })),
+        () => Id.next(),
+      );
+      await agreeOnMarkup(deps, tx, orgId, propertyId, id, here);
+    }
+    // switched on over there: nobody has asked it for the reservations it already had (CH-11)
+    if (r.isActive && !known?.isActive) await askForEarlier(deps, tx, orgId, id);
+  }
+}
+
+/**
+ * What a connection adds to the prices when we first see it (spec 06 §6.6). A host who has said
+ * nothing about this channel here wants what is there; one who has gets that instead.
+ */
+async function agreeOnMarkup(
+  deps: { clock: Clock },
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+  connectionId: string,
+  mappings: readonly RemoteMapping[],
+): Promise<void> {
+  const repo = new DrizzleChannelMarkupRepository(tx, orgId);
+  const link = (await repo.links([propertyId])).find((l) => l.connectionId === connectionId);
+  if (!link || link.asked !== null) return;
+  const { channel } = link;
+  if (!isOta(channel)) return;
+  const pricing = new DrizzlePricingDefaultsRepository(tx);
+  const defaults = await pricing.get(propertyId);
+  const there = [...new Set(mappings.map((m) => m.markupBps))];
+  const adds = there.length === 1 ? there[0]! : null;
+  const wanted = defaults.markupBps[channel];
+  if (wanted !== undefined && wanted !== adds) {
+    await askMarkup(deps, tx, orgId, [link], () => wanted, "mirror");
+    return;
+  }
+  if (adds === null || (adds === 0 && wanted === undefined)) return;
+  await pricing.save(propertyId, {
+    ...defaults,
+    markupBps: { ...defaults.markupBps, [channel]: adds },
+  });
+  await repo.took(connectionId, adds, "mirror", deps.clock.now().toString());
 }
 
 /** Un-map the given listings from the provider channel; mappings it no longer holds are skipped. */

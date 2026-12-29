@@ -36,6 +36,7 @@ import {
 import {
   activateConnection,
   askForEarlier,
+  mirrorChannels,
   pauseConnection,
   queueAriPush,
   removeConnection,
@@ -764,53 +765,9 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
     const c = await container();
-    const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-    const idMap = await repo.idMap(propertyId);
-    const toLocal = new Map(idMap.ratePlans.map((r) => [r.remote, r.local]));
-    const remote = await c.provider.listChannels(idMap.property.remote, meta(ctx, "channel.list"));
-    const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
-    const existing = await ch.listConnections(propertyId);
-    for (const r of remote) {
-      let rowId = existing.find((e) => e.channexChannelId === r.id)?.id;
-      if (!rowId) {
-        rowId = Id.next();
-        await ch.insertConnection({
-          id: rowId,
-          propertyId,
-          adapterCode: r.adapterCode,
-          settings: { managedIn: "channex", title: r.title },
-        });
-      }
-      const mappings = r.mappings
-        .filter((m) => toLocal.has(m.ratePlanId))
-        .map((m) => ({
-          ratePlanId: toLocal.get(m.ratePlanId)!,
-          roomCode: m.roomCode ?? "",
-          rateCode: m.rateCode ?? "",
-          ...(m.occupancy !== undefined ? { occupancy: m.occupancy } : {}),
-        }));
-      // `status` exists on Google Hotel ARI connections only (docs: Channel API); the documented
-      // signals for every channel are is_active and the mapping set, and the health poll asks
-      // check_readiness for the real answer once the row exists
-      const issues = [
-        ...(r.mappings.length === 0 ? ["no_rooms"] : []),
-        ...(r.status === "permanent_error"
-          ? ["refused"]
-          : r.status === "temporal_error"
-            ? ["not_answering"]
-            : []),
-      ];
-      await ch.updateConnection(rowId, {
-        channexChannelId: r.id,
-        state: r.isActive ? "active" : r.status === "permanent_error" ? "error" : "mapped",
-        isActive: r.isActive,
-        readiness: { ready: issues.length === 0, issues },
-      });
-      if (mappings.length > 0) await ch.replaceMappings(rowId, mappings, () => Id.next());
-      // switched on over there: nobody has asked it for the reservations it already had (CH-11)
-      if (r.isActive && !existing.some((e) => e.id === rowId && e.isActive))
-        await askForEarlier({ clock: c.clock }, ctx.tx, ctx.orgId, rowId);
-    }
+    const { property } = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).idMap(propertyId);
+    const remote = await c.provider.listChannels(property.remote, meta(ctx, "channel.list"));
+    await mirrorChannels({ clock: c.clock }, ctx.tx, ctx.orgId, propertyId, remote);
     revalidatePath("/channels");
     revalidatePath("/channels/connect");
   },

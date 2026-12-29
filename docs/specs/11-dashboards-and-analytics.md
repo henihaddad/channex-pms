@@ -199,6 +199,9 @@ notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a
 - the same rooms sold twice, or a night booked while it was closed
   ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)): critical, raised with the booking
   that causes it and not by the hourly run;
+- a listing that came here with a calendar that had stopped (`calendar_ended`,
+  [05 MOVE-4](./05-channex-integration.md#53a-a-listing-that-lived-elsewhere-before)): its later nights
+  stay closed until somebody opens them, and nobody would notice;
 - SLA breaches and review-score drops.
 
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is

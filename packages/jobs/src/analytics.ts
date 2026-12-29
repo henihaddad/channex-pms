@@ -284,6 +284,8 @@ export async function computeAlerts(
         type,
         candidates.filter((c) => c.type === type).map((c) => c.key),
       );
+    // raised when a listing is taken over; somebody has opened a later night since
+    resolved += await repo.resolveStale("calendar_ended", await repo.calendarsStillEnded());
     // raised with the booking that causes them; here because nights pass without anybody changing them
     const doubles = await watchDoubleBookings(tx, orgId, deps.clock.now().epochMilliseconds, true);
     raised += doubles.raised;

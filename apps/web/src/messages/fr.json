@@ -754,11 +754,11 @@
     "templates": "Modèles",
     "noTemplates": "Aucun modèle. Enregistrez-en un depuis l'assistant.",
     "adopt": "Adopter un bien Channex existant",
-    "adoptHint": "Déjà sur Channex ? Saisissez l'ID du logement : nous importons ses types de chambre et ses plans tarifaires, et commençons à recevoir ses réservations.",
+    "adoptHint": "Déjà sur Channex ? Saisissez l’ID du logement. Ses chambres, prix, nuits fermées, réservations et canaux viennent avec lui, et rien n’est mis en vente qui ne l’était pas là-bas.",
     "adoptSubmit": "Adopter",
     "adoptSubmitting": "Reprise en cours…",
     "adoptIdLabel": "ID du logement Channex",
-    "adoptDone": "Logement repris. Ses chambres et plans tarifaires sont en cours d'import.",
+    "adoptDone": "Ses chambres et tarifs sont là. Les prix, nuits fermées, réservations et canaux suivent en quelques minutes.",
     "adoptOpen": "Ouvrir le logement",
     "importHint": "Une ligne par annonce : title, kind, currency, city, country, base_rate, min_stay.",
     "openCalendar": "Ouvrir le calendrier",
@@ -1117,11 +1117,14 @@
       },
       "notes": {
         "amenities": "Remplacés par la liste d'Airbnb ; modifiables ensuite dans Équipements.",
-        "prices": "Écrit chaque nuit tarifée de l'année à venir sur le plan de base.",
+        "prices": "Chaque nuit de l’année à venir au prix qu’elle a sur Airbnb. Décoché, les nuits restent fermées jusqu’à ce que vous fixiez un prix.",
+        "pricesExisting": "Écrit chaque nuit tarifée de l’année à venir sur le plan de base.",
+        "otherMoney": "Airbnb les a dans une autre devise que ce logement, ils ne sont donc pas repris.",
         "minStay": "Écrit nuit par nuit, comme sur Airbnb.",
         "ratePlan": "Standard, remboursable. Le non remboursable pourra être dérivé ensuite.",
         "ratePlanExisting": "Le plan de base du logement reçoit les prix.",
-        "bookings": "Arrivent à l'activation de la connexion (étape 4), jamais en double.",
+        "bookings": "Les nuits fermées sur Airbnb restent fermées ici. Ses réservations arrivent à l’activation de la connexion (étape 4), jamais en double.",
+        "bookingsExisting": "Les réservations arrivent à l’activation de la connexion (étape 4), jamais en double. Les autres nuits fermées dépendent du calendrier de ce logement.",
         "sleeps": "Combien de voyageurs l'annonce accueille."
       },
       "results": {
@@ -1129,6 +1132,7 @@
         "change": "Changera",
         "add": "Sera ajouté",
         "unread": "Absent d'Airbnb",
+        "otherMoney": "Autre devise",
         "later": "À l'activation"
       },
       "listed": "{count} listés",
@@ -1136,12 +1140,14 @@
       "weekends": "{price} le week-end",
       "pricedNights": "{count, plural, one {# nuit tarifée} other {# nuits tarifées}}",
       "blocked": "{count, plural, one {# nuit bloquée} other {# nuits bloquées}}",
-      "onActivation": "Importées à l'activation",
+      "closedToo": "{count, plural, one {# nuit fermée ici aussi} other {# nuits fermées ici aussi}}",
+      "onActivation": "Réservations à l’activation",
       "submit": "Importer exactement ceci",
       "download": "Télécharger ce tableau",
       "nothingYet": "Rien n'est écrit avant Importer. Airbnb n'est pas modifié.",
       "nextTitle": "Après l'import",
-      "nextBody": "L'étape 4 est l'activation de la connexion Airbnb dans Canaux : les réservations à venir et les nuits bloquées arrivent alors, et OTAbridge commence à envoyer prix et disponibilités.",
+      "nextBody": "L’étape 4 est l’activation de la connexion Airbnb dans Canaux : ses réservations arrivent alors, et OTAbridge commence à envoyer prix et disponibilités.",
+      "nextBodyExisting": "L’étape 4 est l’activation de la connexion Airbnb dans Canaux : ses réservations arrivent alors, et OTAbridge commence à envoyer les prix et disponibilités de ce logement. Les nuits ouvertes ici s’ouvrent aussi sur Airbnb : fermez d’abord celles que vous voulez garder.",
       "nextAction": "Aller aux canaux",
       "now": "Actuellement : {value}",
       "alreadyImported": "Cette annonce est déjà importée."
@@ -1410,6 +1416,7 @@
     "block_maintenance": "Maintenance",
     "block_staff": "Personnel",
     "block_renovation": "Travaux",
+    "block_closed_before": "Fermée avant son arrivée ici",
     "monthHint": "Touchez une nuit, puis touchez ou glissez jusqu'à une autre pour sélectionner les nuits entre les deux. Touchez une nuit réservée pour ouvrir la réservation.",
     "closeOutLink": "Bloquer une nuit",
     "prevMonth": "Mois précédent",
@@ -2648,7 +2655,8 @@
       "owner_stay": "Séjour du propriétaire",
       "maintenance": "Maintenance",
       "staff": "Usage du personnel",
-      "renovation": "Rénovation"
+      "renovation": "Rénovation",
+      "closed_before": "Fermée avant son arrivée ici"
     },
     "nights": "Nuits",
     "colActions": "Actions",
@@ -3830,6 +3838,7 @@
       "booked_while_closed": "Réservé alors que fermé",
       "booking_not_taken": "Réservation absente ici",
       "bookings_taken_elsewhere": "Un autre logiciel reçoit les réservations avant nous",
+      "calendar_ended": "Le calendrier s’arrêtait là d’où il vient",
       "price_tips": "Meilleurs prix en attente"
     },
     "actionedOf": "traitées",
@@ -3894,6 +3903,11 @@
       "bookings_taken_elsewhere": {
         "title": "{place} : {count, plural, one {une réservation ne nous était pas parvenue} other {# réservations ne nous étaient pas parvenues}}",
         "detail": "{count, plural, one {Elle est} other {Elles sont}} maintenant dans votre calendrier. Un autre logiciel relié à ce logement reçoit les réservations avant nous, souvent celui que vous utilisiez avant. Déconnectez-le de ce logement. En attendant, nous cherchons chaque heure les réservations manquantes."
+      },
+      "calendar_ended": {
+        "title": "{place} est fermé après le {last}",
+        "none": "{place} n’a aucune nuit en vente",
+        "detail": "Son calendrier était ainsi avant son arrivée dans OTAbridge, rien n’a donc été ouvert. Ouvrez les nuits que les voyageurs peuvent réserver."
       }
     }
   },
@@ -4884,6 +4898,7 @@
     "statusNoRails": "Aucune limite de prix",
     "sourceDerived": "Dérivé",
     "sourceDefault": "Par défaut",
+    "sourceTakenOver": "D’avant le transfert",
     "sourceHand": "À la main",
     "ago": "il y a {when}",
     "outsideTitle": "Nuits hors de vos limites de prix",

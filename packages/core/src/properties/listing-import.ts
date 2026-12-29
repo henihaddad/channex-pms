@@ -74,14 +74,16 @@ export type ImportValue =
     }
   | { kind: "nights"; value: number }
   | { kind: "plan"; title: string }
+  /** Afterwards: the nights that are closed here at once, which only a new property takes over. */
   | { kind: "onActivation"; blockedNights: number };
 
 /**
  * `same`: nothing changes. `change`: the property's value is replaced. `add`: the property
  * has nothing there yet. `unread`: Airbnb did not report it, so nothing is written.
  * `later`: written by a later step (bookings arrive when the connection is activated).
+ * `otherMoney`: Airbnb's prices are in another currency than the property's, so they stay there.
  */
-export type ImportResult = "same" | "change" | "add" | "unread" | "later";
+export type ImportResult = "same" | "change" | "add" | "unread" | "later" | "otherMoney";
 
 export interface ImportRow {
   key: ImportFieldKey;
@@ -183,6 +185,15 @@ function row(
   };
 }
 
+/** A price is only a price in its own money: 100 USD are not written down as 100 EUR. */
+function pricesRow(remote: ListingSnapshot, local: LocalSnapshot | null): ImportRow {
+  const there = importPriceSummary(remote.nights, remote.currency);
+  const here = local && importPriceSummary(local.nights, local.currency);
+  const r = row("prices", there, here);
+  if (!there || !local || local.currency === remote.currency) return r;
+  return { ...r, after: here, result: "otherMoney", optional: false };
+}
+
 /**
  * The preview, field by field. Lists (amenities, photos) compare by count and content: the
  * import replaces the property's list with Airbnb's. Prices compare the median night and the
@@ -215,11 +226,7 @@ export function listingImportPreview(
     row("summary", text(remote.summary), local ? text(local.summary) : null),
     listRow("amenities", remote.amenities, local?.amenities),
     listRow("photos", remote.photos, local?.photos),
-    row(
-      "prices",
-      importPriceSummary(remote.nights, remote.currency),
-      local ? importPriceSummary(local.nights, local.currency) : null,
-    ),
+    pricesRow(remote, local),
     (() => {
       const a = usualMinStay(remote.nights);
       const l = local ? usualMinStay(local.nights) : null;
@@ -250,7 +257,7 @@ export function listingImportPreview(
       key: "bookings",
       airbnb: { kind: "onActivation", blockedNights: blocked },
       local: null,
-      after: null,
+      after: { kind: "onActivation", blockedNights: isNew ? blocked : 0 },
       result: "later",
       optional: false,
     },
@@ -275,7 +282,7 @@ export function fieldsToApply(
 ): ReadonlySet<ImportFieldKey> {
   const out = new Set<ImportFieldKey>();
   for (const r of preview.rows) {
-    if (r.result === "unread" || r.result === "later" || r.result === "same") continue;
+    if (r.result !== "change" && r.result !== "add") continue;
     if (!r.optional || ticked.has(r.key)) out.add(r.key);
   }
   return out;

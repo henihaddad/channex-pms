@@ -1,3 +1,4 @@
+import type { Crypto } from "../identity/ports.js";
 import type { Clock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
@@ -21,6 +22,16 @@ export interface CreatePropertyDeps {
   webhookCredentials: () => Promise<{ token: string; secretSealed: string }>;
 }
 
+/** What the address the channel manager calls is known by: a token, and a secret sealed for storage. */
+export async function webhookCredentials(
+  crypto: Pick<Crypto, "randomToken" | "seal">,
+): Promise<{ token: string; secretSealed: string }> {
+  return {
+    token: crypto.randomToken(24),
+    secretSealed: await crypto.seal(crypto.randomToken(32)),
+  };
+}
+
 export interface CreatedProperty {
   property: PropertyRecord;
   roomTypes: RoomTypeRecord[];
@@ -41,6 +52,8 @@ function singleUnitSleeps(sleeps: number | undefined): number {
     ? sleeps
     : 2;
 }
+const besides = (children = 0): number =>
+  Number.isInteger(children) ? Math.min(Math.max(children, 0), 50) : 0;
 
 /**
  * The first name that comes twice, however it is spaced or capitalised. The rooms of a property and
@@ -114,7 +127,7 @@ export async function createProperty(
             title: input.title,
             countOfRooms: 1,
             occAdults: singleUnitSleeps(input.sleeps),
-            occChildren: 0,
+            occChildren: besides(input.sleepsChildren),
             unitNames: [input.title],
             system: true,
           },
@@ -164,7 +177,7 @@ export async function createProperty(
   const today = deps.clock.today(input.timezone);
   const planSpecs = input.ratePlans?.length
     ? input.ratePlans
-    : [{ title: "Standard", baseRateMinor: 10000, minStay: 1 }];
+    : [{ title: "Standard", baseRateMinor: 10000 }];
   for (const spec of planSpecs) {
     const rt = spec.roomTypeTitle
       ? roomTypes.find((r) => r.title === spec.roomTypeTitle)
@@ -181,7 +194,7 @@ export async function createProperty(
       propertyId: property.id,
       roomTypeId: rt.id,
       title: spec.title,
-      currency: input.currency,
+      currency: spec.currency ?? input.currency,
       parentRatePlanId: null,
     };
     await deps.repo.insertRatePlan(rp);

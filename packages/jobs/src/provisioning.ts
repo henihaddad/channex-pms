@@ -8,6 +8,7 @@ import {
   type Crypto,
   type ProvisioningState,
   DEFAULT_HORIZON_DAYS,
+  remoteRatePlanTitle,
 } from "@pms/core";
 import {
   asSystem,
@@ -21,6 +22,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { cellCount, markAllPending, pendingCellCount, queueAriPush } from "./ari-events.js";
+import { ADOPTED, takeOverProperty, takeTheLead } from "./take-over.js";
 
 export interface ProvisioningDeps {
   db: Db;
@@ -235,6 +237,14 @@ export async function runProvisioning(
           break;
         }
         case "seed": {
+          if (state.refs.adopted === ADOPTED.calendar) {
+            const next = advance(state, { adopted: ADOPTED.handOver });
+            await takeOverProperty(deps, job, (tx) =>
+              new DrizzlePropertyRepository(tx, orgId).saveProvisioning(propertyId, next),
+            );
+            state = next;
+            break;
+          }
           // Cells were seeded at creation (PROV-5); anything missing is the horizon job's business.
           // They have to be there, not to be unsent: the next step sends every one of them.
           const cells = await asSystem(deps.db, orgId, (tx) => cellCount(tx, propertyId));
@@ -244,6 +254,8 @@ export async function runProvisioning(
         }
         case "initial_push": {
           const now = deps.clock.now().epochMilliseconds;
+          const handOver = state.refs.adopted === ADOPTED.handOver;
+          if (handOver) await takeTheLead(deps, job);
           await asSystem(deps.db, orgId, async (tx) => {
             // a property re-provisioned after going live (a plan added later) stays live meanwhile
             const [row] = await rawRows<{ state: string }>(
@@ -255,10 +267,16 @@ export async function runProvisioning(
                 propertyId,
                 "syncing",
               );
-            await markAllPending(tx, propertyId, now);
+            // what was taken over is there already; the rest of it waits to be sent
+            if (!handOver) await markAllPending(tx, propertyId, now);
             await queueAriPush(tx, orgId, propertyId, now, "provisioning");
           });
-          state = await save(deps, orgId, propertyId, advance(state));
+          state = await save(
+            deps,
+            orgId,
+            propertyId,
+            advance(state, handOver ? { adopted: ADOPTED.done } : {}),
+          );
           break;
         }
         case "live":
@@ -361,29 +379,4 @@ export async function propertiesToProvision(db: Db): Promise<ProvisioningJob[]> 
     ),
   );
   return rows.map((r) => ({ orgId: r.org_id, propertyId: r.id }));
-}
-
-/** The separator between a plan's title and its room type's on the provider. */
-export const REMOTE_TITLE_SEPARATOR = " · ";
-
-/**
- * Channex requires rate plan titles to be unique per property (docs: Rate Plans Collection;
- * "Duplication in Rate Plan title is not allowed!" on staging), while here the same plan title
- * ("Standard") recurs on every room type. A property with several room types therefore names
- * its plans "Standard · Double Room" on the provider; a single room type keeps the plain title.
- */
-export function remoteRatePlanTitle(
-  title: string,
-  roomTypeTitle: string,
-  roomTypes: number,
-): string {
-  return roomTypes > 1 ? `${title}${REMOTE_TITLE_SEPARATOR}${roomTypeTitle}` : title;
-}
-
-/** The plain title back from a provider-side one, for adoption (Q7). */
-export function localRatePlanTitle(remoteTitle: string, roomTypeTitle: string): string {
-  const suffix = `${REMOTE_TITLE_SEPARATOR}${roomTypeTitle}`;
-  return roomTypeTitle && remoteTitle.endsWith(suffix)
-    ? remoteTitle.slice(0, -suffix.length)
-    : remoteTitle;
 }

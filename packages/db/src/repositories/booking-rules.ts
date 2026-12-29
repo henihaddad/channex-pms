@@ -92,7 +92,7 @@ export class DrizzleBookingRulesRepository {
   }
 
   /** Its nights are counted again next; until then `applied` is empty and the clock's round finds it. */
-  async save(propertyId: string, rules: BookingRules, by: string): Promise<void> {
+  async save(propertyId: string, rules: BookingRules, by: string | null): Promise<void> {
     await this.tx.execute(sql`
       insert into booking_rules (property_id, org_id, notice_days, notice_until, window_months, gap_nights, keep_rooms, release_days, updated_by)
       values (${propertyId}, ${this.orgId}, ${rules.noticeDays}, ${rules.noticeUntil}, ${rules.windowMonths}, ${rules.gapNights}, ${rules.keepRooms}, ${rules.releaseDays}, ${by})

@@ -121,10 +121,49 @@ Implementation notes (M2): the state machine runs one step per job iteration and
 records provider ids in the same transaction as the step (`property_provisioning`);
 a property is `syncing` from the initial push until the first push leaves nothing
 pending, then `live`. Provider ids are translated at the connectivity boundary
-(`withIdMap`), so the domain only ever sees local ids. Adopting an existing Channex
-property (Q7) imports it through `importProperty` and resumes the machine at the
-webhook step. Policies, taxes and photos are pushed by their own actions rather than
-by the provisioning job.
+(`withIdMap`), so the domain only ever sees local ids. Policies, taxes and photos are pushed by
+their own actions rather than by the provisioning job.
+
+### 5.3a A listing that lived elsewhere before
+
+Personas: the owner-operator and the `property_manager` who move here with a full calendar. A listing
+is taken over from Channex by its property ID (Properties › Adopt, Q7), or read from Airbnb
+([07 CH-5](./07-channels-and-mapping.md)). Either way **what guests could book there they can book
+here, for the same price, and nothing else**: no price is made up, and no night goes on sale because
+the listing moved.
+
+- **MOVE-1** From Channex come the rooms and rates with their names, the money each rate is in, the
+  address and the time zone, every night of its table with price, stays and closings, the reservations
+  (also those another program has long confirmed, BK-11), and the channels with their mappings and with
+  what they add to the price. A rate that follows another one there follows it here. Two rooms of one
+  name get names of their own ("Suite", "Suite 2"), because names tell them apart here (PROV-3). A
+  property that says no time zone gets the one most people of its country live in.
+- **MOVE-2** Everything is read before anything is written, the nights before the reservations, so
+  that a night booked in between does not look closed. It is written in one transaction whose last step
+  says that it is done (`refs.adopted`): broken off, it starts again, and nothing is taken over twice.
+- **MOVE-3** **Closed nights.** A night with a free room, by the reservations we know, that nobody
+  could book there is closed here the way the calendar closes one, and "Open" opens it. It may turn out
+  that a guest is in it, whose reservation comes later (Airbnb closes a night for a guest and for the
+  host in the same way): then the night is open again underneath, and on sale if that guest cancels.
+  Rooms that were kept back while others of their type were on sale become a block, "Closed before it
+  came here". A night without a price is closed and shows the nearest price, for whoever opens it.
+- **MOVE-4** **The end of the calendar.** One that was open for eleven months or more, with nothing
+  written behind it, belonged to a program that opens a night every day: it goes on here, with the
+  price of the same weekday a year earlier and a booking window as long as it was. One that stopped
+  earlier, or that had prices for nights nobody could book, was closed by a person: later nights stay
+  closed, and the alert `calendar_ended` says from which day. It is over when somebody opens one.
+- **MOVE-5** What Channex closed by itself (`cut_off_time` and `cut_off_days`, `max_day_advance`) and
+  what an Airbnb listing asks for (`booking_lead_time`, `max_days_notice`, `turnover_days`) become
+  [booking rules](./06-inventory-and-rates.md) here. Where the calendar shows a night on sale that the
+  settings would close, the calendar is right.
+- **MOVE-6** From the initial push on our calendar is the one that counts. No rate follows another at
+  Channex any more (its `inherit_*` flags and its derivation are switched off), and the property's own
+  cut-offs are taken away: two programs that close the same night would undo each other. What is there
+  already is not sent again. Nights that differ go out with prices and closings first and rooms after
+  them (§5.4.1).
+- **MOVE-7** A channel that comes along is asked for the reservations it already had (CH-11). What it
+  adds to the price is taken as the host's wish for that channel, unless the host has said something
+  else here, and then that is sent.
 
 ## 5.4 The ARI sync engine
 
@@ -158,6 +197,10 @@ flowchart LR
 
 Change sources: calendar cell edits, bulk edits, yield rules, booking-driven
 availability recalculation, imports, public API, plugins.
+
+**Rooms before prices, but not on the first day.** Rooms go first, because a sold night must close at
+once. While a property is being set up (`syncing`) it is the other way round: nothing is on sale yet,
+and a night must have its price, or be closed, before its rooms are there.
 
 **A change is never forgotten on its way.** All changes at a place that are made before its push
 leaves share that push; a change made after it has left asks for its own, however short after

@@ -24,6 +24,7 @@ import { createCrypto, createLogger, DEV_MASTER_KEY, QUEUES, type QueueName } fr
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import { runProvisioning } from "../provisioning.js";
 import { receiveWebhook } from "../receive-webhook.js";
+import { adoptRemoteProperty } from "../take-over.js";
 import { memoryLease } from "../worker/lease.js";
 import { routeEvent } from "../worker/route.js";
 import {
@@ -194,7 +195,18 @@ export class Bench {
         ),
     );
     if (!created.ok) throw created.error;
-    const propertyId = created.value.property.id;
+    return this.settle(created.value.property.id);
+  }
+
+  /** Take over a property that is on Channex already, and run its setup to the end. */
+  async adopt(remoteId: string): Promise<Listing> {
+    const r = await this.inOrg((tx) => adoptRemoteProperty(this.worker, tx, this.orgId, remoteId));
+    if (!r.ok) throw r.error;
+    return this.settle(r.value.propertyId);
+  }
+
+  /** A new property, set up on Channex and live. */
+  async settle(propertyId: string): Promise<Listing> {
     await runProvisioning(
       { ...this.worker, callbackBase: "https://pms.example" },
       { orgId: this.orgId, propertyId },

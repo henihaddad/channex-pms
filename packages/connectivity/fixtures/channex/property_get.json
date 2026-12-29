@@ -1,9 +1,12 @@
 {
   "meta": {
     "source": "docs",
-    "note": "GET /properties/:id per docs; relationships.groups carries the group."
+    "note": "GET /properties/:id per docs; relationships.groups carries the group. The address is flat; the settings are the documented ones (Properties.PropertySettings)."
   },
-  "request": { "method": "GET", "path": "/api/v1/properties/716305c4-561a-4561-a187-7f5b8aeb5920" },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/properties/716305c4-561a-4561-a187-7f5b8aeb5920"
+  },
   "response": {
     "status": 200,
     "body": {
@@ -14,11 +17,28 @@
           "title": "Demo Hotel",
           "currency": "GBP",
           "timezone": "Europe/London",
-          "state": "active",
-          "settings": { "min_stay_type": "both", "state_length": 500, "cut_off_days": 0 }
+          "state": null,
+          "settings": {
+            "min_stay_type": "both",
+            "state_length": 500,
+            "cut_off_time": "18:30:00",
+            "cut_off_days": 1,
+            "max_day_advance": 365,
+            "min_price": null,
+            "max_price": null
+          },
+          "address": "12 Mercer Street",
+          "zip_code": "WC2H 9QJ",
+          "city": "London",
+          "country": "GB"
         },
         "relationships": {
-          "groups": { "data": { "id": "3a1f0c5e-1111-4a3b-9c1d-000000000001", "type": "group" } }
+          "groups": {
+            "data": {
+              "id": "3a1f0c5e-1111-4a3b-9c1d-000000000001",
+              "type": "group"
+            }
+          }
         }
       }
     }

@@ -1,24 +1,26 @@
 import {
-  createProperty,
   DEFAULT_PRICING,
   Id,
   listingConflictMessage,
   listingConflicts,
-  LocalDate,
-  Money,
   nameSimilarity,
   oursFromListing,
+  zoneOfCountry,
   type ListingClaim,
+  type PropertyInput,
+  type RemoteListingCalendar,
+  type RemoteListingDetails,
 } from "@pms/core";
 import {
-  DrizzleAriStore,
   DrizzleChannelRepository,
   DrizzlePricingDefaultsRepository,
   DrizzlePropertyRepository,
 } from "@pms/db";
+import { calendarOfListing, fillCalendar } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
+import { newProperty } from "./new-property";
 
 /**
  * Airbnb through Channex (spec 07 CH-5), shared by the console and the agent tools: the
@@ -27,55 +29,8 @@ import { HttpProblem } from "./errors";
  * it is one connection carrying that channel's id.
  */
 
+/** Nights read from Airbnb's calendar: the coming year. */
 export const IMPORT_HORIZON_DAYS = 365;
-export const TZ_BY_COUNTRY: Record<string, string> = {
-  DE: "Europe/Berlin",
-  FR: "Europe/Paris",
-  ES: "Europe/Madrid",
-  PT: "Europe/Lisbon",
-  IT: "Europe/Rome",
-  NL: "Europe/Amsterdam",
-  BE: "Europe/Brussels",
-  AT: "Europe/Vienna",
-  CH: "Europe/Zurich",
-  GB: "Europe/London",
-  IE: "Europe/Dublin",
-  GR: "Europe/Athens",
-  HR: "Europe/Zagreb",
-  PL: "Europe/Warsaw",
-  CZ: "Europe/Prague",
-  SE: "Europe/Stockholm",
-  NO: "Europe/Oslo",
-  DK: "Europe/Copenhagen",
-  FI: "Europe/Helsinki",
-  TR: "Europe/Istanbul",
-  MA: "Africa/Casablanca",
-  TN: "Africa/Tunis",
-  EG: "Africa/Cairo",
-  AE: "Asia/Dubai",
-  SA: "Asia/Riyadh",
-  US: "America/New_York",
-  CA: "America/Toronto",
-  MX: "America/Mexico_City",
-  BR: "America/Sao_Paulo",
-  AU: "Australia/Sydney",
-  NZ: "Pacific/Auckland",
-  JP: "Asia/Tokyo",
-  TH: "Asia/Bangkok",
-  ID: "Asia/Jakarta",
-  IN: "Asia/Kolkata",
-  ZA: "Africa/Johannesburg",
-};
-
-const median = (xs: number[]) => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length === 0 ? 0 : s[Math.floor(s.length / 2)]!;
-};
-const mode = (xs: number[]) => {
-  const counts = new Map<number, number>();
-  for (const x of xs) counts.set(x, (counts.get(x) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-};
 
 const meta = (ctx: ActorCtx, op: string) => ({
   dedupeKey: `${op}:${ctx.requestId}`,
@@ -187,19 +142,111 @@ export interface ImportedListing {
   connectionId: string;
   /** True when the import made the property; false when it linked an existing one. */
   createdProperty: boolean;
-  /** Nights of Airbnb's calendar written into the property's base plan. */
+  /** Nights that came with the price they have on Airbnb. */
   nights: number;
+}
+
+const isCurrency = (code: string | undefined): code is string => /^[A-Z]{3}$/.test(code ?? "");
+
+/** A listing as Airbnb has it now. */
+export interface ListingThere {
+  /** The day it is at the place, which its calendar begins with. */
+  today: string;
+  details: RemoteListingDetails;
+  /** The coming year. */
+  calendar: RemoteListingCalendar;
+}
+
+export async function listingThere(
+  ctx: ActorCtx,
+  channelId: string,
+  listingId: string,
+): Promise<ListingThere> {
+  const c = await container();
+  const details = await c.provider.getChannelListingDetails(
+    { id: channelId },
+    listingId,
+    meta(ctx, `airbnb.listing:${listingId}`),
+  );
+  const day = c.clock.today(zoneOfCountry(details.countryCode));
+  const today = day.toString();
+  const calendar = await c.provider.getChannelListingCalendar(
+    { id: channelId },
+    listingId,
+    { from: today, to: day.plusDays(IMPORT_HORIZON_DAYS).toString() },
+    meta(ctx, `airbnb.calendar:${listingId}`),
+  );
+  const currency = [calendar.currency, details.pricing?.currency].find(isCurrency);
+  if (currency) return { today, details, calendar: { ...calendar, currency } };
+  // figures in a money nobody named are no prices
+  const days = calendar.days.map((d) => ({ ...d, price: null }));
+  return { today, details, calendar: { currency: "EUR", days } };
+}
+
+/**
+ * A property made from a listing, with the calendar it has there: the same prices, stays and
+ * closed nights (spec 05 §5.3a). Nothing is made up, so a night without a price stays closed.
+ */
+export async function propertyFromListing(
+  ctx: ActorCtx,
+  { details, calendar }: ListingThere,
+  as: Pick<PropertyInput, "title" | "address" | "sleeps" | "settings">,
+): Promise<{ propertyId: string; ratePlanId: string }> {
+  const made = await newProperty(
+    ctx,
+    {
+      ...as,
+      kind: "single_unit",
+      currency: calendar.currency,
+      timezone: zoneOfCountry(details.countryCode),
+      ratePlans: [{ title: "Standard", baseRateMinor: 0 }],
+    },
+    { horizonDays: 0 },
+  );
+  const ids = { roomTypeId: made.roomTypes[0]!.id, ratePlanId: made.ratePlans[0]!.id };
+  const propertyId = made.property.id;
+  const nowMs = (await container()).clock.now().epochMilliseconds;
+  const nights = calendarOfListing(calendar, details.limits, ids);
+  await fillCalendar(ctx.tx, ctx.orgId, propertyId, nowMs, nights);
+  return { propertyId, ratePlanId: ids.ratePlanId };
+}
+
+/** Tie a listing to the rate it is sold at: a connection on the account, ready to be activated. */
+export async function linkListing(
+  ctx: ActorCtx,
+  channelId: string,
+  listingId: string,
+  at: { propertyId: string; ratePlanId: string | null },
+): Promise<string> {
+  const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
+  const id = Id.next();
+  await ch.insertConnection({
+    id,
+    propertyId: at.propertyId,
+    adapterCode: "AirBNB",
+    settings: { managedIn: "channex" },
+  });
+  await ch.updateConnection(id, { channexChannelId: channelId });
+  if (at.ratePlanId) {
+    await ch.replaceMappings(
+      id,
+      [{ ratePlanId: at.ratePlanId, roomCode: listingId, rateCode: listingId }],
+      () => Id.next(),
+    );
+    await ch.updateConnection(id, { state: "mapped", readiness: { ready: true, issues: [] } });
+  }
+  return id;
 }
 
 /**
  * Match-or-create (CH-5): link one listing to a property. With no property named, one is built
- * from the listing itself — title, place, capacity, photos and description as Airbnb reports
- * them, a Standard plan at the median of the host's prices for the coming year, the host's
- * per-day prices and minimum stays written into the calendar, and their fees and discounts, so a
- * guest who books directly pays what the listing asks. Availability is not copied:
- * Airbnb's blocks are its own bookings, imported on activation. A listing another property
- * already links is refused by name. The connection ends `mapped`; activation is a separate step
- * (a new property is first created on the channel manager by the worker).
+ * from the listing itself: title, place, capacity, photos and description as Airbnb reports
+ * them, a Standard plan with the calendar the listing has (prices, stays and closed nights), and
+ * the host's fees and discounts, so a guest who books directly pays what the listing asks.
+ * Airbnb does not say whether a closed night is a guest's or the host's: its reservations come
+ * when the connection is activated, and the nights they take are told apart then. A listing
+ * another property already links is refused by name. The connection ends `mapped`; activation is
+ * a separate step (a new property is first created on the channel manager by the worker).
  */
 export async function importAirbnbListing(
   ctx: ActorCtx,
@@ -207,86 +254,44 @@ export async function importAirbnbListing(
   input: { listingId: string; title?: string; propertyId: string | null },
   claims?: ListingClaim[],
 ): Promise<ImportedListing> {
-  const c = await container();
+  const { listingId } = input;
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
-  const store = new DrizzleAriStore(ctx.tx);
-  const held = claims ?? (await ch.listingClaims(account.channelId));
-  const taken = listingConflicts([input.listingId], held, "", "save");
+  const held =
+    claims ??
+    (await new DrizzleChannelRepository(ctx.tx, ctx.orgId).listingClaims(account.channelId));
+  const taken = listingConflicts([listingId], held, "", "save");
   if (taken.length > 0)
     throw new HttpProblem(409, "listing_already_linked", listingConflictMessage(taken));
   if (input.propertyId && !(await repo.get(input.propertyId)))
     throw new HttpProblem(404, "not_found", "Property not found", "Check propertyId");
 
-  const today = LocalDate.today("UTC");
-  const range = { from: today.toString(), to: today.plusDays(IMPORT_HORIZON_DAYS).toString() };
-  let propertyId = input.propertyId;
-  let calendar: Awaited<ReturnType<typeof c.provider.getChannelListingCalendar>> | null = null;
-  let currency = "EUR";
-  /** A day's price as Airbnb writes it, in whole units and sometimes a fraction. */
-  const minor = (price: number): number => Math.round(price * 10 ** Money.exponent(currency));
+  let { propertyId } = input;
+  let nights = 0;
   if (!propertyId) {
-    const details = await c.provider.getChannelListingDetails(
-      { id: account.channelId },
-      input.listingId,
-      meta(ctx, `airbnb.listing:${input.listingId}`),
-    );
-    calendar = await c.provider.getChannelListingCalendar(
-      { id: account.channelId },
-      input.listingId,
-      range,
-      meta(ctx, `airbnb.calendar:${input.listingId}`),
-    );
-    const prices = calendar.days
-      .map((x) => x.price)
-      .filter((p): p is number => p !== null && p > 0);
-    if (/^[A-Z]{3}$/.test(calendar.currency)) currency = calendar.currency;
-    const country = details.countryCode ?? "DE";
-    const r = await createProperty(
-      {
-        repo,
-        clock: c.clock,
-        orgId: ctx.orgId,
-        webhookCredentials: async () => ({
-          token: c.crypto.randomToken(24),
-          secretSealed: await c.crypto.seal(c.crypto.randomToken(32)),
-        }),
+    const there = await listingThere(ctx, account.channelId, listingId);
+    const { details, calendar } = there;
+    const made = await propertyFromListing(ctx, there, {
+      title: details.title || input.title || `Airbnb ${listingId}`,
+      address: {
+        ...(details.city ? { city: details.city } : {}),
+        ...(details.countryCode ? { country: details.countryCode } : {}),
       },
-      {
-        title: details.title || input.title || `Airbnb ${input.listingId}`,
-        kind: "single_unit",
-        currency,
-        timezone: TZ_BY_COUNTRY[country] ?? "UTC",
-        address: { city: details.city ?? "", country },
-        ratePlans: [
-          {
-            title: "Standard",
-            baseRateMinor: minor(median(prices)) || minor(100),
-            minStay: mode(calendar.days.map((x) => x.minNights ?? 1)) ?? 1,
-          },
-        ],
-        settings: {
-          content: {
-            source: "airbnb",
-            listingId: input.listingId,
-            summary: details.summary ?? "",
-            photos: details.photos,
-            amenities: details.amenities,
-            capacity: details.capacity ?? null,
-            bedrooms: details.bedrooms ?? null,
-          },
+      ...(details.capacity ? { sleeps: details.capacity } : {}),
+      settings: {
+        content: {
+          source: "airbnb",
+          listingId,
+          summary: details.summary ?? "",
+          photos: details.photos,
+          amenities: details.amenities,
+          capacity: details.capacity ?? null,
+          bedrooms: details.bedrooms ?? null,
         },
       },
-    );
-    if (!r.ok) throw new HttpProblem(422, r.error.code, r.error.message);
-    await repo.saveProvisioning(r.value.property.id, {
-      step: "group",
-      refs: {},
-      attempts: 0,
-      lastError: null,
     });
-    propertyId = r.value.property.id;
-    if (details.pricing?.currency === currency)
+    propertyId = made.propertyId;
+    nights = calendar.days.filter((d) => d.price).length;
+    if (details.pricing?.currency === calendar.currency)
       await new DrizzlePricingDefaultsRepository(ctx.tx).save(propertyId, {
         ...DEFAULT_PRICING,
         ...oursFromListing(details.pricing),
@@ -294,54 +299,19 @@ export async function importAirbnbListing(
   }
   const detail = await repo.get(propertyId);
   const plan = detail?.ratePlans.find((p) => !p.parentRatePlanId) ?? detail?.ratePlans[0];
-  let nights = 0;
-  if (calendar && plan) {
-    for (const day of calendar.days) {
-      if (day.price === null || day.price <= 0) continue;
-      await store.setRate(
-        propertyId,
-        ctx.orgId,
-        plan.id,
-        day.date,
-        {
-          rate: minor(day.price),
-          ...(day.minNights !== undefined ? { minStay: day.minNights } : {}),
-          ...(day.maxNights !== undefined ? { maxStay: day.maxNights } : {}),
-          ...(day.closedToArrival !== undefined ? { closedToArrival: day.closedToArrival } : {}),
-          ...(day.closedToDeparture !== undefined
-            ? { closedToDeparture: day.closedToDeparture }
-            : {}),
-        },
-        "airbnb_import",
-      );
-      nights++;
-    }
-  }
-  const id = Id.next();
-  await ch.insertConnection({
-    id,
+  const id = await linkListing(ctx, account.channelId, listingId, {
     propertyId,
-    adapterCode: "AirBNB",
-    settings: { managedIn: "channex" },
+    ratePlanId: plan?.id ?? null,
   });
-  await ch.updateConnection(id, { channexChannelId: account.channelId });
-  if (plan) {
-    await ch.replaceMappings(
-      id,
-      [{ ratePlanId: plan.id, roomCode: input.listingId, rateCode: input.listingId }],
-      () => Id.next(),
-    );
-    await ch.updateConnection(id, { state: "mapped", readiness: { ready: true, issues: [] } });
-  }
   held.push({
-    listingId: input.listingId,
+    listingId,
     connectionId: id,
     propertyId,
     propertyTitle: detail?.property.title ?? "",
     state: plan ? "mapped" : "draft",
   });
   return {
-    listingId: input.listingId,
+    listingId,
     propertyId,
     connectionId: id,
     createdProperty: !input.propertyId,

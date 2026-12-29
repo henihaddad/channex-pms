@@ -49,6 +49,7 @@ const FACTS: Record<string, AlertParams> = {
     departure: "2027-03-15",
   },
   bookings_taken_elsewhere: { place: "Casa do Largo", count: 3, last: "2027-03-12" },
+  calendar_ended: { place: "Casa do Largo", last: "2027-03-31" },
   rate_import_pending: { provider: "PriceLabs", count: 4, nights: 90, refused: 1, held: 2 },
 };
 const words = (type: string, locale: keyof typeof LANGUAGES, params?: AlertParams | null) =>

@@ -23,6 +23,8 @@ export interface PropertyInput {
     roomTypeTitle?: string;
     baseRateMinor: number;
     minStay?: number;
+    /** The property's own unless the plan has another one. */
+    currency?: string;
   }>;
   settings?: Record<string, unknown>;
   /**
@@ -30,6 +32,8 @@ export interface PropertyInput {
    * room type's adult occupancy (MODEL-1). Defaults to 2; ignored for other kinds.
    */
   sleeps?: number;
+  /** For single_unit: how many children fit in besides. */
+  sleepsChildren?: number;
 }
 
 export interface PropertyRecord {

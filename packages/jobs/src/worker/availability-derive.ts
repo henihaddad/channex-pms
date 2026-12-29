@@ -1,5 +1,5 @@
 import type { DomainEvent, RevisionDiff } from "@pms/core";
-import { asSystem, claimEvent, type Db } from "@pms/db";
+import { asSystem, claimEvent, DrizzleAriStore, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { recomputeNights } from "../availability.js";
 import { FOLLOWERS } from "../followers.js";
@@ -27,6 +27,8 @@ export async function deriveAvailability(
       nowMs,
       "booking",
     );
+    // the push that goes out with the rooms takes these along
+    await new DrizzleAriStore(tx).wereFull(propertyId, diff.nightsAdded);
     for (const { roomTypeId, date, by } of overbookings)
       log.error({ propertyId, roomTypeId, date, overbookedBy: by }, "availability.overbooked");
     return { cells, overbooked };

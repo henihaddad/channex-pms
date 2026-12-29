@@ -8,6 +8,7 @@ import {
   LocalDate,
   localToInstant,
   READY_MADE,
+  webhookCredentials,
   type AgreementTerms,
   type Id as IdT,
   type PropertyInput,
@@ -128,10 +129,7 @@ export async function seedPlaces(
           repo,
           clock: c.clock,
           orgId: orgId as IdT,
-          webhookCredentials: async () => ({
-            token: c.crypto.randomToken(24),
-            secretSealed: await c.crypto.seal(c.crypto.randomToken(32)),
-          }),
+          webhookCredentials: () => webhookCredentials(c.crypto),
         },
         spec,
       );

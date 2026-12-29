@@ -18,6 +18,10 @@ import type { RateCell, RestrictionValues } from "../inventory/ari.js";
  */
 export const AUTOMATED_RATE_SOURCES = [
   "seed",
+  /** A listing came with the prices it had elsewhere (spec 05 §5.3a). */
+  "taken_over",
+  /** And this night of it had no room left, though we knew of no guest in it. */
+  "taken_over_shut",
   "derived",
   "horizon",
   "rate_import",

@@ -67,6 +67,12 @@ describe("pushProperty", () => {
     expect(store.states()).toMatchObject({ synced: 3, pending: 0 });
     expect(store.rate.get("rate|rp|2026-10-01")?.synced).toEqual({ rate: 100 });
     expect((await pushProperty(ctx)).skipped).toBe("nothing_pending");
+    // while a place is set up no room goes on sale before its price is known
+    store.setRate("rp", "2026-10-01", { rate: 100, stopSell: true });
+    store.setAvailability("rt", "2026-10-01", 1);
+    calls.length = 0;
+    expect(await pushProperty({ ...ctx, pricesFirst: true })).toMatchObject({ batches: 2 });
+    expect(calls).toEqual(["restr", "avail"]);
   });
 
   it("maps per-entry rejections to failed cells that do not retry until edited", async () => {

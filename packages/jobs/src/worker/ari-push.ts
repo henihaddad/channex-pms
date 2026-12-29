@@ -64,6 +64,7 @@ export async function processAriPush(
       clock: deps.clock,
       meta: { dedupeKey: `ari.push:${ctl.id}`, requestId: `job:${ctl.id}` },
       verifySampleRate: deps.verifySampleRate ?? 0.05,
+      pricesFirst: plans.settingUp,
       ...(plans.timezone ? { today: deps.clock.today(plans.timezone).toString() } : {}),
       currencies: currenciesOf(plans),
       log: deps.log,
@@ -97,6 +98,8 @@ export interface PlanRows {
   timezone: string | null;
   /** Set up, and not put away since. */
   selling: boolean;
+  /** Its first calendar is on its way: nothing was on sale through us before. */
+  settingUp: boolean;
   rows: Array<{ id: string; currency: string; known: boolean }>;
 }
 
@@ -107,11 +110,11 @@ export async function ratePlans(db: Db, orgId: string, propertyId: string): Prom
       tx,
       sql`select id, currency, channex_rate_plan_id is not null as known from rate_plan where property_id = ${propertyId} and archived_at is null`,
     );
-    const [prop] = await rawRows<{ timezone: string | null; selling: boolean }>(
+    const [prop] = await rawRows<Pick<PlanRows, "timezone" | "selling" | "settingUp">>(
       tx,
-      sql`select timezone, state in ('syncing', 'live') and archived_at is null as selling from property where id = ${propertyId}`,
+      sql`select timezone, state in ('syncing', 'live') and archived_at is null as selling, state = 'syncing' as "settingUp" from property where id = ${propertyId}`,
     );
-    return { timezone: prop?.timezone ?? null, selling: prop?.selling ?? false, rows };
+    return { ...(prop ?? { timezone: null, selling: false, settingUp: false }), rows };
   });
 }
 
