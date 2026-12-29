@@ -112,6 +112,7 @@ export async function writeDraft(
   const hide = (s: string): string => mask.hide(s);
   const hidden: DraftFacts = {
     guest: facts.guest.map(hide),
+    unseen: facts.unseen,
     guestName: facts.guestName === null ? null : hide(facts.guestName),
     before: facts.before === null ? null : hide(facts.before),
     decided: facts.decided.map(hide),

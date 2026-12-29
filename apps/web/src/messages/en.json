@@ -3916,7 +3916,15 @@
     "kpiAutomatic": "Automatic answers",
     "kpiInApp": "In the channel's own app",
     "kpiEmptyTitle": "No answers in this period",
-    "kpiEmpty": "As soon as a guest writes and somebody answers, the time it took shows here."
+    "kpiEmpty": "As soon as a guest writes and somebody answers, the time it took shows here.",
+    "file": {
+      "photo": "Photo",
+      "file": "File",
+      "photoFrom": "Photo from {name}",
+      "photoSent": "Photo sent to the guest",
+      "failed": "The channel did not hand over this photo.",
+      "again": "Try again"
+    }
   },
   "owners": {
     "title": "Owners",

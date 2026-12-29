@@ -250,9 +250,12 @@ const URGENT_FIRST: Readonly<Record<Urgency, number>> = { now: 0, today: 1, norm
  * "is there parking?", "thanks!"), so the last message alone would say the wrong thing.
  *
  * It errs on the side of asking for a person: only text made entirely of manners is marked as
- * needing no answer.
+ * needing no answer, and none of it when something was sent along.
  */
-export function triage(messages: readonly string[]): Triage {
+export function triage(
+  messages: readonly string[],
+  { files = false }: { files?: boolean } = {},
+): Triage {
   const all = messages.flatMap(sentences);
   const whole = messages.join("\n");
   const asks: Ask[] = [];
@@ -292,7 +295,8 @@ export function triage(messages: readonly string[]): Triage {
     asks: asks.sort((a, b) => rank(a) - rank(b)),
     mood,
     urgency,
-    answerNeeded: asks.length > 0 || upset || (all.length > 0 && !all.every((s) => onlyManners(s))),
+    files,
+    answerNeeded: files || asks.length > 0 || upset || !all.every((s) => onlyManners(s)),
   };
 }
 

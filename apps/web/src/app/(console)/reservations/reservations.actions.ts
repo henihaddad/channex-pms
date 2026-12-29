@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
   credentialWindow,
+  hasLeft,
   Id,
   openReports,
   splitFullName,
@@ -45,6 +46,7 @@ import {
   type StaffStay,
 } from "@pms/jobs";
 import { parsePrice } from "@/components/calendar-price";
+import type { SentFile } from "@/components/sent-files";
 import { exactMoney } from "@/lib/format";
 import {
   depositNote,
@@ -56,6 +58,7 @@ import {
 } from "@/lib/stay-price";
 import { bookingMoney, type BookingMoney } from "@/server/booking-money";
 import { aboutBooking, assertBookingInProperty, bookingScope } from "@/server/booking-scope";
+import { sentFiles } from "@/server/message-files";
 import { rightsOf } from "@/server/rights";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { whereabouts, type Whereabouts } from "@/server/moves";
@@ -232,11 +235,12 @@ export interface BookingConversation {
     direction: "inbound" | "outbound";
     author: string | null;
     body: string;
+    files: SentFile[];
     sentAt: string;
   }>;
 }
 
-/** The booking's thread on its detail page (spec 08 §8.2 Messages): the last few messages, read under `message:read` and audited; it does not mark the thread read. */
+/** The booking's thread on its detail page (spec 08 §8.2 Messages): the last few messages, read under `message:read` and audited; it does not mark the thread read. A reply that waits is in the inbox. */
 export const loadBookingConversation = withPermission<[string], BookingConversation | null>(
   "message:read",
   { scope: "organization", subject: (id) => ({ kind: "booking", id }) },
@@ -253,13 +257,14 @@ export const loadBookingConversation = withPermission<[string], BookingConversat
       channel: d.provider,
       erasedAt: d.erasedAt,
       messages: d.messages
-        .filter((m) => m.kind === "guest_message" && m.authorType !== "system")
+        .filter((m) => m.kind === "guest_message" && m.authorType !== "system" && hasLeft(m))
         .slice(-4)
         .map((m) => ({
           id: m.id,
           direction: m.direction === "inbound" ? "inbound" : "outbound",
           author: m.authorName,
           body: m.body,
+          files: sentFiles(m.attachments),
           sentAt: m.sentAt,
         })),
     };

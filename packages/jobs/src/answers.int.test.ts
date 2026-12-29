@@ -94,13 +94,19 @@ async function sell(from: string, to: string): Promise<string> {
   return fake.ledger.emitted.at(-1)!.bookingId;
 }
 
-async function guestWrites(bookingId: string, body: string, name = "Ana Guest"): Promise<string> {
+async function guestWrites(
+  bookingId: string,
+  body: string,
+  name = "Ana Guest",
+  files: Array<{ filename: string; contentType: string; bytes: Uint8Array }> = [],
+): Promise<string> {
   fake.emitGuestMessage({
     propertyId,
     bookingId,
     body,
     guestName: name,
     guestLanguage: "en",
+    files,
   });
   await syncThreads(deps(), { orgId: ORG, propertyId });
   const [t] = await asSystem(handle.db, ORG, (tx) =>
@@ -299,6 +305,21 @@ describe("automatic answers (§9.2a)", () => {
     clock.advance({ minutes: 45 });
     expect((await run()).answered).toBe(1);
     expect((await repo((r) => r.detail(thread2, now())))!.booking!.arrivalHour).toBe("18:30");
+  });
+
+  it("leaves a question to people when a photo came with it (MSG-30)", async () => {
+    const stay = await sell("2026-11-20", "2026-11-22");
+    const asked = "Hello, is there parking at the apartment?";
+    const van = { filename: "van.jpg", contentType: "image/jpeg", bytes: new Uint8Array(20) };
+    const t = await guestWrites(stay, asked, "Ana Guest", [van]);
+    clock.advance({ minutes: 45 });
+    expect((await run()).answered).toBe(0);
+    await reply(t, "It will not fit into the garage.");
+    // the same words without a photo are what the guide is for
+    const other = await sell("2026-11-23", "2026-11-25");
+    await guestWrites(other, asked);
+    clock.advance({ minutes: 45 });
+    expect((await run()).answered).toBe(1);
   });
 
   it("leaves decisions, problems, upset guests and locked sections to people", async () => {

@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { channelKey } from "../pricing/defaults.js";
 import { providerCode } from "./capabilities.js";
-import { assertSendable, toOutbound, NoteNeverSentError } from "./guard.js";
+import { assertSendable, hasLeft, toOutbound, NoteNeverSentError } from "./guard.js";
 import {
   answeredWithin,
   firstResponseDue,
@@ -51,6 +51,17 @@ describe("MSG-6: notes never reach a provider", () => {
     expect(() =>
       assertSendable({ ...note, direction: "outbound" } as unknown as InternalNote),
     ).toThrow(NoteNeverSentError);
+  });
+});
+
+describe("a reply that waits", () => {
+  it("is out once it is on its way, and not before", () => {
+    const out = ["queued", "sent", "failed", "received", null].filter((deliveryState) =>
+      hasLeft({ deliveryState }),
+    );
+    expect(out).toHaveLength(5);
+    expect(hasLeft({ deliveryState: "scheduled" })).toBe(false);
+    expect(hasLeft({ deliveryState: "held" })).toBe(false);
   });
 });
 

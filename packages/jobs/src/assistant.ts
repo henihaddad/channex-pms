@@ -1,6 +1,7 @@
 import {
   doorCodesText,
   guideForGuest,
+  hasLeft,
   pickGuide,
   stayLines,
   type Clock,
@@ -65,15 +66,16 @@ export async function draftMaterial(
   const { houseAnswers } = await repo.inboxSettings(detail.propertyId);
   const first = detail.guestName.trim().split(/\s+/)[0] ?? "";
   const ours = detail.messages.filter(
-    (m) =>
-      m.kind === "guest_message" && m.direction === "outbound" && m.deliveryState !== "scheduled",
+    (m) => m.kind === "guest_message" && m.direction === "outbound" && hasLeft(m),
   );
+  const waiting = waitingMessages(detail.messages);
   return {
     language,
     sure: answers.read.language !== null || detail.triage?.language != null,
     known: { ...known, names: [detail.guestName, ...known.names] },
     facts: {
-      guest: waitingMessages(detail.messages).map((m) => m.body),
+      guest: waiting.map((m) => m.body).filter((said) => said.trim() !== ""),
+      unseen: waiting.some((m) => m.attachments.length > 0),
       // "Guest", as a channel calls some, and a phone number are not names to be greeted by
       guestName: /^\p{L}[\p{L}'’-]*$/u.test(first) && first !== "Guest" ? first : null,
       before: ours.at(-1)?.body ?? null,

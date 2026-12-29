@@ -581,6 +581,21 @@ All notable changes to this project are documented here. The format follows
 - Money you write down by hand settles what the guest was asked for: exactly the amount you asked for
   settles that request, and anything else goes to what was to come first (personas: the `front_desk`,
   `finance`; spec 10 PAY-6).
+- **A photo or a document a guest sends is shown** (spec 09 MSG-30, spec 05 CXMSG-3; personas:
+  `guest_relations`, the `reservations_agent`, the owner-operator). It came in without its message, so the
+  conversation showed an empty bubble. A photo stands under the guest's words now, in the inbox, on Today and
+  on the reservation, and opens in full; anything else is a download. The list says "Photo" when there were
+  no words.
+  - A guest who sends nothing but a photo waits for an answer. Without words they counted as answered.
+    No automatic answer goes out beside a photo that nobody has looked at, and the AI writing says so
+    instead of guessing what it shows.
+  - The API and the SDK name the files of a message; `GET /api/v1/attachments/{id}` hands them over.
+  - A file with a percent sign in its name ("100%.jpg") comes in like any other, and so do the messages of its
+    property.
+  *After upgrading:* what came in earlier appears with the first poll. Migration 0070.
+- The guest's own page and the reservation show a reply once it has left. One written for later stood there
+  at once, with the hour it was meant for still to come (personas: the guest, the `reservations_agent`; spec 09
+  §9.2).
 - With Whop, a second refund of a part of the same payment is written down like the first (persona:
   `finance`; spec 10 PAY-9).
 - "Tourist tax" on the Financials page opens the report it comes from (persona: `finance`; spec 11 FIN-5).

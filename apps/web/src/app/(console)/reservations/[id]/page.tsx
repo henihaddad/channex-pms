@@ -40,6 +40,7 @@ import {
 import { channelLook } from "@/lib/channel";
 import { partWords, type SayPlan } from "@/lib/payment-words";
 import { ClientMessages } from "@/components/client-messages";
+import { SentFiles } from "@/components/sent-files";
 import { Dotted } from "@/components/dotted";
 import { StayDoors } from "@/components/doors/stay-doors";
 import { StayHours } from "@/components/stay-hours";
@@ -361,6 +362,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         "reservations.guestCard",
         "whoseTurn",
         "guests.same",
+        "inbox.file",
         "doors",
         "perPlace",
       ]}
@@ -659,7 +661,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                             : "self-end bg-accent text-accent-foreground",
                         )}
                       >
-                        <p className="whitespace-pre-wrap">{m.body}</p>
+                        {m.body.trim() ? <p className="whitespace-pre-wrap">{m.body}</p> : null}
+                        <SentFiles
+                          files={m.files}
+                          from={m.direction === "inbound" ? firstName : null}
+                        />
                         <p
                           className={cn(
                             "mt-1 text-[11px]",

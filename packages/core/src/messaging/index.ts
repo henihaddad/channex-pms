@@ -1,5 +1,5 @@
 export * from "./types.js";
-export { assertSendable, toOutbound, isNote, NoteNeverSentError } from "./guard.js";
+export { assertSendable, hasLeft, toOutbound, isNote, NoteNeverSentError } from "./guard.js";
 export {
   firstResponseDue,
   slaState,
@@ -63,3 +63,4 @@ export { givenName } from "./names.js";
 export { parseInquiry, type InquiryCard } from "./inquiry.js";
 export { outcomeOf, requestDeadline, requestOutcome, type RequestOutcome } from "./requests.js";
 export { channelCapabilities, providerCode, WRITABLE_CHANNELS } from "./capabilities.js";
+export { pictureTypeOf, saysPicture, type PictureType } from "./files.js";

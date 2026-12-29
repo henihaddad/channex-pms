@@ -191,17 +191,26 @@ export const attachment = pgTable(
     threadId: uuid("thread_id")
       .notNull()
       .references(() => messageThread.id),
+    /** Null only for what came in before files knew their message, until a poll finds it (MSG-30). */
     messageId: uuid("message_id").references(() => message.id),
     filename: text("filename").notNull(),
     contentType: text("content_type").notNull(),
     sizeBytes: integer("size_bytes").notNull().default(0),
     /** Object-store key; inline `data:` until the storage port lands. */
     storageRef: text("storage_ref").notNull(),
+    /** What the channel manager calls it: the file stays there. */
     providerRef: text("provider_ref"),
-    scanState: text("scan_state").notNull().default("pending"), // pending|clean|blocked
+    /** `lost`: a complete read of the conversation no longer showed its message. */
+    scanState: text("scan_state").notNull().default("pending"), // pending|clean|blocked|lost
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [index("attachment_thread_idx").on(t.threadId)],
+  (t) => [
+    index("attachment_thread_idx").on(t.threadId),
+    index("attachment_message_idx").on(t.messageId),
+    index("attachment_loose_idx")
+      .on(t.threadId)
+      .where(sql`message_id is null and scan_state = 'pending'`),
+  ],
 );
 
 /** Saved replies, one row per language under the same name (spec 09 §9.3); not PII. */

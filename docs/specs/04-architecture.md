@@ -354,7 +354,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/requests?filter=waiting\|answered` (Airbnb guests who ask first: what it is worth, whether the nights are free, the minutes left) | `booking:read` | `list_booking_requests` |
   | `POST /api/v1/requests/{id}/answer` (final on Airbnb, so nothing is sent without `confirm`; `totalMinor` for an offer) | `booking:modify` | `answer_booking_request` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
-  | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
+  | `GET /api/v1/conversations/{id}` (audited; a message names its photos and files, each with its address) | `message:read` | `read_conversation` |
+  | `GET /api/v1/attachments/{id}` (a photo or a document out of a conversation, as the file itself) | `message:read` | |
   | `POST /api/v1/reservations/{id}/conversation` (opens it for a guest who has not written yet) | `message:send` | `start_conversation` |
   | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |
   | `POST /api/v1/messages/{id}/cancel` (a reply still waiting) | `message:send` | `cancel_message` |

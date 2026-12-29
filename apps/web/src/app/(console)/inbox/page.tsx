@@ -137,7 +137,9 @@ export default async function InboxPage({
 
   const back = `/inbox?view=${listing.view}${sp.property ? `&property=${sp.property}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
   return (
-    <ClientMessages namespaces={["replies", "stays", "guides", "requests", "perPlace"]}>
+    <ClientMessages
+      namespaces={["replies", "stays", "guides", "requests", "inbox.file", "perPlace"]}
+    >
       <div className="flex flex-col gap-5" data-own-keys="inbox">
         <InboxKeys />
         {head}

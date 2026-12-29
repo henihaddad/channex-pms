@@ -264,6 +264,14 @@ describe("what a guest wants, read without a model (spec 09 §9.2a)", () => {
     ]);
   });
 
+  it("somebody has to look at a photo, whatever was written with it", () => {
+    for (const words of [[], [""], ["Thank you!"], ["Is there parking?"]]) {
+      expect(triage(words, { files: true })).toMatchObject({ files: true, answerNeeded: true });
+      expect(triage(words).files).toBe(false);
+    }
+    expect(triage([""]).answerNeeded).toBe(false);
+  });
+
   it("tells the hour of a plane or a train from the hour at the door", () => {
     for (const s of [
       "Our flight lands at 21:15",

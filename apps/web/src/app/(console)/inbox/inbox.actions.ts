@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
   detectLanguage,
+  hasLeft,
   HOUSE_ASKS,
   interpolate,
   parseInquiry,
@@ -401,7 +402,7 @@ export const waitingReplyAction = withPermission<
     (x) => x.id === i.messageId,
   );
   // it left in the meantime, or a colleague took it back
-  if (!m || (m.deliveryState !== "scheduled" && m.deliveryState !== "held")) return null;
+  if (!m || hasLeft(m)) return null;
   if (i.what === "now") {
     await repo.sendScheduledNow(m.id, new Date().toISOString());
     await queueDelivery(ctx, m.id);

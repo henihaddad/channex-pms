@@ -3,6 +3,7 @@ import {
   answerAsks,
   composeAnswers,
   givenName,
+  hasLeft,
   LocalDate,
   maskCredential,
   mayAnswerAlone,
@@ -60,8 +61,7 @@ const nights = (from: string, to: string): number =>
 const answersGuest = (m: MessageRow): boolean =>
   m.kind === "guest_message" &&
   m.direction === "outbound" &&
-  m.deliveryState !== "scheduled" &&
-  m.deliveryState !== "held" &&
+  hasLeft(m) &&
   (m.authorType !== "automation" || m.assist?.automatic === true);
 
 /** What the guest has written since our last answer, oldest first. */
@@ -318,7 +318,11 @@ export async function answersFor(
   look: { covered?: boolean } = {},
 ): Promise<ThreadAnswers> {
   const { tx, orgId, crypto, clock } = deps;
-  const read = triage(waitingMessages(detail.messages).map((m) => m.body));
+  const waiting = waitingMessages(detail.messages);
+  const read = triage(
+    waiting.map((m) => m.body),
+    { files: waiting.some((m) => m.attachments.length > 0) },
+  );
   // "ok, 14h" says no language: then the one they wrote in before, then the booking's
   const wrote = read.language ?? detail.triage?.language ?? null;
   const guest = wrote ?? detail.guestLanguage;

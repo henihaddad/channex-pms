@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "@/components/link";
+import { SentFiles } from "@/components/sent-files";
 import { Button, Checkbox, Chip, Textarea, announce } from "@/components/ui";
 import { channelLabel, elapsed, languageName } from "@/lib/format";
 import type { WaitingGuest } from "@/server/today";
@@ -167,12 +168,15 @@ function GuestCard({ g, canSend }: { g: WaitingGuest; canSend: boolean }) {
           {t("guests.open")}
         </Link>
       </div>
-      <blockquote
-        dir="auto"
-        className="max-h-32 overflow-y-auto rounded-2xl rounded-ss-md bg-default px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line"
-      >
-        {g.said}
-      </blockquote>
+      {g.said === "" ? null : (
+        <blockquote
+          dir="auto"
+          className="max-h-32 overflow-y-auto rounded-2xl rounded-ss-md bg-default px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line"
+        >
+          {g.said}
+        </blockquote>
+      )}
+      <SentFiles files={g.files} from={g.guest} small />
       {state.step === "sent" || state.step === "leaving" ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p>

@@ -1,10 +1,12 @@
 import type { HouseAnswers } from "@pms/core";
-import { answersFor, type ThreadAnswers } from "@pms/jobs";
+import { answersFor, waitingMessages, type ThreadAnswers } from "@pms/jobs";
+import type { SentFile } from "@/components/sent-files";
 import type { ActorCtx } from "../with-permission";
 import { mayDo } from "../assistant";
 import { container } from "../container";
 import { guestNames } from "../guest-name";
 import { assertThreadInProperty, messaging, providerLabel } from "../inbox";
+import { sentFiles } from "../message-files";
 import { urgentFirst } from "../replies";
 
 /** Guests waiting for an answer (spec 09 §9.2a), with the reply already written. */
@@ -53,8 +55,10 @@ export interface WaitingGuest {
   guest: string;
   place: string;
   channel: string;
-  /** What they wrote last, whole. */
+  /** What they wrote last, whole; empty when they only sent files. */
   said: string;
+  /** What they sent since the last answer. */
+  files: SentFile[];
   at: string;
   urgency: "now" | "today" | "normal";
   answers: ThreadAnswers;
@@ -75,6 +79,9 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
     const detail = await repo.detail(row.id, nowIso);
     const last = detail?.messages.filter((m) => m.direction === "inbound").at(-1);
     if (!detail || !last) continue;
+    const waiting = waitingMessages(detail.messages);
+    // a photo comes without words, often right after them
+    const said = [last, ...waiting.toReversed()].find((m) => m.body.trim() !== "");
     out.push({
       threadId: row.id,
       propertyId: row.propertyId,
@@ -82,7 +89,8 @@ export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
       guest: named(row.guestName),
       place: row.propertyTitle,
       channel: providerLabel(row.provider),
-      said: last.body,
+      said: said?.body ?? "",
+      files: sentFiles(waiting.flatMap((m) => m.attachments)),
       at: last.sentAt,
       urgency: row.triage?.urgency ?? "normal",
       answers: await answersFor(

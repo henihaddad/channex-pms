@@ -121,6 +121,7 @@ export async function syncThreads(
       const r = await repo.upsertFromProvider(job.propertyId, t, now, deps.sla);
       newInbound += r.newInbound;
     }
+    if (!updatedSince) await repo.giveUpLooseFiles(job.propertyId);
   });
   if (newInbound > 0)
     deps.log.info({ propertyId: job.propertyId, newInbound }, "messages.sync.inbound");

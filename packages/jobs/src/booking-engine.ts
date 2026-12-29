@@ -4,6 +4,7 @@ import {
   chargeExtra,
   diffProjection,
   directBookingChange,
+  hasLeft,
   holdExpiry,
   hourAt,
   Id,
@@ -20,6 +21,7 @@ import {
   projectRevision,
   quote as buildQuote,
   REDUCTION_ENDED,
+  saysPicture,
   otherStays,
   OTHER_DATES_WITHIN,
   searchOffers,
@@ -755,7 +757,13 @@ export interface GuestPortal {
    * a stay that is off.
    */
   guide: readonly GuestGuideSection[];
-  messages: Array<{ direction: string; body: string; sentAt: string }>;
+  /** `files`: what came along, named and not shown. Only the console reads them (MSG-30). */
+  messages: Array<{
+    direction: string;
+    body: string;
+    files: Array<"photo" | "file">;
+    sentAt: string;
+  }>;
   cancellation: {
     policy: CancellationPolicy;
     feeNowMinor: number;
@@ -808,10 +816,15 @@ export async function guestPortal(
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const thread = await messaging.threadForBooking(bookingId);
   const td = thread ? await messaging.detail(thread.id, nowIso) : null;
-  // MSG-6 the other way round: internal notes never reach the guest
+  // MSG-6 the other way round: neither a note nor a reply that still waits is for the guest
   const messages = (td?.messages ?? [])
-    .filter((m) => m.kind === "guest_message")
-    .map((m) => ({ direction: m.direction ?? "outbound", body: m.body, sentAt: m.sentAt }));
+    .filter((m) => m.kind === "guest_message" && hasLeft(m))
+    .map((m) => ({
+      direction: m.direction ?? "outbound",
+      body: m.body,
+      files: m.attachments.map((a) => (saysPicture(a.contentType) ? "photo" : "file")),
+      sentAt: m.sentAt,
+    }));
   const cancel = (await cancelFeeNow(deps, tx, orgId, bookingId, detail))!;
   const ours = soldHere(detail.otaName);
   const room = detail.rooms[0];

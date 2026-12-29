@@ -8,6 +8,7 @@ import {
   DrizzleChannelMarkupRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
+  DrizzleMessagingRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   rawRows,
@@ -471,6 +472,21 @@ describe("confirm (BE-6, BE-7)", () => {
       ),
     );
     expect(t?.unread_count).toBe(1);
+    // an answer that waits for its hour is not on their page before it has left
+    const talk = <T>(fn: (r: DrizzleMessagingRepository) => Promise<T>) =>
+      run((tx) => fn(new DrizzleMessagingRepository(tx, ORG, crypto)));
+    const thread = await talk((r) => r.threadForBooking(bookingId));
+    const waits = await talk((r) =>
+      r.queueGuestMessage(thread!.id, {
+        ...{ authorType: "staff", authorId: null, body: "From two in the afternoon." },
+        ...{ sentAt: clock.now().toString(), scheduledFor: "2026-05-05T08:00:00Z" },
+      }),
+    );
+    const read = async () =>
+      (await run((tx) => guestPortal(deps, tx, ORG, bookingId)))!.messages.map((m) => m.body);
+    expect(await read()).toEqual(["What time can we arrive?"]);
+    await talk((r) => r.sendScheduledNow(waits, clock.now().toString()));
+    expect(await read()).toContain("From two in the afternoon.");
     const access = <T>(fn: (r: DrizzleAccessRepository) => Promise<T>) =>
       run((tx) => fn(new DrizzleAccessRepository(tx, ORG, crypto)));
     const [code] = await access((r) => r.ofStay(bookingId));

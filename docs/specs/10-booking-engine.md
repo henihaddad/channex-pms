@@ -420,7 +420,8 @@ the guest gets (09 §9.5a).
   booked and is in theirs.
 - The check-in form is there until the day of arrival, and for somebody who has arrived only while
   the names are missing.
-- Message the property (creating a `direct` thread in the unified inbox).
+- Message the property (creating a `direct` thread in the unified inbox). A photo sent on the channel
+  is named there and not shown, and a reply is there once it has left (09 §9.2).
 - Self-service cancellation of a stay that was booked here, until the day of arrival, with the fee and
   what goes back shown before confirming; the money goes back to the card (PAY-9). A guest who came
   through a channel is told to cancel there (BE-18). A change of dates is asked for in a message,

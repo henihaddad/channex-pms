@@ -85,7 +85,9 @@ export default async function TodayPage() {
   const broken = (d.sync?.places ?? []).reduce((n, p) => n + p.refused + p.different, 0);
   const showOps = d.role !== "viewer";
   const needsYou = (links: LinkNeed[], below: ReactNode = null) => (
-    <ClientMessages namespaces={["today", "replies", "smartPricing.step", "holidays", "doors"]}>
+    <ClientMessages
+      namespaces={["today", "replies", "inbox.file", "smartPricing.step", "holidays", "doors"]}
+    >
       <div className="flex flex-col gap-5">
         <NeedsYou
           view={d}

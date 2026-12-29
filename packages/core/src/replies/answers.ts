@@ -4,7 +4,7 @@ import type { DoorCode } from "../operations/way-in.js";
 import type { StayStands } from "../reservations/front-office.js";
 import { afterMidnight } from "../reservations/told.js";
 import type { ProblemKind } from "../triage/phrases.js";
-import type { Ask, AskKind, GuideAsk } from "../triage/types.js";
+import type { Ask, AskKind, GuideAsk, Triage } from "../triage/types.js";
 import { sectionText } from "./service.js";
 import type { ReplyPhrases } from "./types.js";
 
@@ -727,15 +727,17 @@ export function answerAsks(input: AnswerInput): AnswerCard[] {
 /**
  * Whether a reply made of these cards may go out without a person (spec 09 §9.2a): everything
  * asked is answered by the guide, the house hours or an answer the manager already gave, the
- * guest is not upset, and nothing is broken. One doubt is enough to leave it to a person.
+ * guest is not upset, nothing is broken, and they sent no photo that says what no word does. One
+ * doubt is enough to leave it to a person.
  */
 export function mayAnswerAlone(
   cards: readonly AnswerCard[],
-  t: { mood: "pleased" | "neutral" | "upset"; urgency: "now" | "today" | "normal" },
+  t: Pick<Triage, "mood" | "urgency" | "files">,
 ): boolean {
   return (
     cards.length > 0 &&
     cards.length <= 3 &&
+    !t.files &&
     t.mood !== "upset" &&
     t.urgency === "normal" &&
     cards.every((c) => c.automatic && c.state === "ready" && c.options.some((o) => o.recommended))

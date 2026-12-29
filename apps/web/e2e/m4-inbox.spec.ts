@@ -5,8 +5,9 @@ import { fillDate, pickOption } from "./ui";
  * M4 exit (spec 15): a guest message reaches the inbox with an unread badge and
  * an SLA chip; staff reply with an interpolated template and the send button
  * names guest and channel (MSG-4); the note composer cannot reach the guest
- * (MSG-3/6, checked against the provider's ledger); an automation rule sends a
- * labelled message on booking confirmation; a review gets a response.
+ * (MSG-3/6, checked against the provider's ledger); a photo is shown to the team
+ * and to nobody else (MSG-30); an automation rule sends a labelled message on
+ * booking confirmation; a review gets a response.
  */
 async function signUp(page: Page, stamp: string): Promise<string> {
   await page.goto("/signup");
@@ -26,6 +27,8 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 test("guest message → inbox → template reply; note never leaves; automation and reviews", async ({
   page,
   request,
+  playwright,
+  baseURL,
 }) => {
   test.setTimeout(240_000);
   const stamp = Date.now().toString(36);
@@ -113,6 +116,26 @@ test("guest message → inbox → template reply; note never leaves; automation 
   };
   expect(ledger.sent.filter((m) => m.body.includes("cousin"))).toHaveLength(0);
   expect(ledger.sent.some((m) => m.body.startsWith("Hi Ana, early check-in"))).toBe(true);
+
+  // MSG-30: a photo without a word waits for an answer, and is seen by whoever may read the conversation
+  await request.post("/api/v1/test/message", {
+    data: { propertyId, localBookingId: bookingId, body: "", photo: true },
+  });
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+  await page.goto("/inbox?view=needs_reply");
+  await expect(row).toContainText("Photo");
+  await row.click();
+  const photo = page.getByRole("img", { name: "Photo from Ana" });
+  await expect(photo).toBeVisible();
+  await expect
+    .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  const address = (await page.getByTestId("sent-photo").getAttribute("href"))!;
+  const stranger = await playwright.request.newContext(baseURL ? { baseURL } : {});
+  expect((await stranger.get(address)).status()).toBe(401);
+  await stranger.dispose();
+  await page.goto(`/reservations/${bookingId}`);
+  await expect(page.getByTestId("conversation").getByRole("img")).toBeVisible();
 
   // an automatic message: read as a guest while it is written, labelled when it goes out
   await page.goto("/inbox/automation/new");

@@ -332,7 +332,7 @@ erDiagram
 | `MessageTemplate` | `name`, `locale`, `channel_scope`, `body`, `category` | A saved reply: all rows with one name are the same reply in several languages. **Org-scoped**, not property-scoped: 200 listings cannot each own a copy. Fields resolve per property/unit/booking. |
 | `AutomationRule` | `name`, `trigger`, `offset_days`, `at_local_time`, `texts` (`{language: text}`), `main_locale`, `conditions` (channels, places, length of stay, free night), `quiet_hours`, `enabled`, `since`, `version` | An automatic message: it owns its words. Org-scoped; it can be for some places only ([09 §9.5](./09-messaging-and-inbox.md)). |
 | `AutomationRun` | `rule_id`, `booking_id?`, `thread_id?`, `dedupe_key`, `state` (`sent`\|`held`\|`skipped`), `reason`, `message_id?` | What became of one message of one guest; one per guest and occasion (AUTO-4). |
-| `Attachment` | `message_id`, `filename`, `mime`, `size`, `storage_key`, `provider_ref` | Mirrored in our object store. |
+| `Attachment` | `message_id`, `filename`, `content_type`, `provider_ref`, `scan_state` | The file stays with the provider and is read through `provider_ref` when somebody looks ([09 MSG-30](./09-messaging-and-inbox.md#92-conversation-view)). |
 
 ## 3.8 Owner management
 

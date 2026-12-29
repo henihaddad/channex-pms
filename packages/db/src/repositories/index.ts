@@ -246,6 +246,7 @@ export {
   DrizzleMessagingRepository,
   type ThreadRow,
   type ThreadDetail,
+  type MessageFile,
   type MessageRow,
   type QueuedOutbound,
   type ReviewRow,

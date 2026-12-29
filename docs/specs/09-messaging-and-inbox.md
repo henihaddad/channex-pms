@@ -76,11 +76,20 @@ OTA references.
   kind ([§9.12](#912-airbnb-requests)).
 - A channel's own notes ("inquiry", "reservation request") are a small line between the messages, in
   the reader's language. They are never shown as words of the guest.
-- Attachments inline (images previewed, documents downloadable), stored in our
-  object store and pushed to the provider.
+- **MSG-30 A photo is a picture.** What a guest sends stands under their words: a photo as a picture that
+  opens in full in a tab of its own, several side by side, anything else as a download under its name. So
+  it does on the reservation and on Today. Where there were no words, the list and the guest's own page
+  say "Photo" or "File".
+  A photo waits for an answer like a question (MSG-8), and nothing answers it by itself (MSG-13).
+  The file stays with the channel manager and is asked for when somebody looks at it, for whoever may
+  read the conversation: there is no copy here to forget when the guest is. What a file is, its first
+  bytes say and not its name: only a JPEG, PNG, GIF or WebP is ever shown, so nothing a guest sends can
+  run as a page of the console. When the channel does not hand it over, its name stays, with a way to
+  try again.
 - Delivery states per message: `queued`, `sent`, `failed` with a retry button. A
   failed OTA send is shown as failed. We never render an undelivered message as
-  delivered.
+  delivered. A reply that waits for its hour, or was held back, stands in the inbox with what can be
+  done about it; the reservation and the guest's own page show it once it has left.
 - Above a conversation stands who it is with: which of their stays this is, what the team noted
   about them, and whether they are not wanted back, with the reason
   ([08 §8.12](./08-operations-and-turnover.md#812-guests)).
@@ -115,7 +124,8 @@ finding the fact and writing it down again is the work; the product has all thre
   mood, the urgency (`now` keeps someone outside or in the dark, `today` spoils the stay) and the language.
   Eight languages: English, French, Spanish, Portuguese, Italian, German, Dutch and Arabic. Only
   the reading is stored in the clear, never the guest's words.
-- **MSG-8** A message made only of manners ("Thanks, see you Friday!") does not wait for a reply.
+- **MSG-8** A message made only of manners ("Thanks, see you Friday!") does not wait for a reply. One
+  with a photo or a file does, also without a word: somebody has to look at it.
   The conversation says so and one press puts it back in the queue; the reverse, "No answer
   needed", is one press too.
 - **MSG-9** Under the guest's last message, one line per thing they asked with **the fact that
@@ -161,7 +171,8 @@ finding the fact and writing it down again is the work; the product has all thre
 - **MSG-13** **Automatic answers**, per property, off by default. When nobody has replied within
   the chosen minutes (five to start), a message is answered only if every question in it
   is covered in full by the published guide, the house hours or a standing answer. Never when the
-  guest is upset, something is broken or urgent, money or dates are involved, a section is still
+  guest is upset, something is broken or urgent, a photo or a file came along, money or dates are
+  involved, a section is still
   held back (GUIDE-2), a colleague is writing, the same question was answered automatically
   before, or two automatic answers went out that day. It is labelled in the thread with what it
   answered from, tells the guest in one line that it was sent automatically, and stops with the
@@ -238,7 +249,8 @@ without any of this.
   as this guest may see it; the notes and the chosen answers. Names, email addresses, phone numbers,
   links, door codes, passwords, passport and booking numbers are replaced by placeholders before the
   request and put back afterwards, here. Payments, attachments, other guests and other conversations
-  have no way in. The audit log keeps who asked for what in which conversation, never the text.
+  have no way in; that a photo came along is said, so the draft thanks for it, never guesses what it
+  shows, and leaves looking at it to the host. The audit log keeps who asked for what in which conversation, never the text.
 - **MSG-17** **Doubt is shown, not hidden.** Under the box: a number that none of the facts say; a
   number or a detail that a rewrite changed or lost, until it is right again; what the facts did not
   settle, as a list of things to find out; the sender's own words beside their translation. A reply
@@ -411,15 +423,17 @@ reputation feed [11](./11-dashboards-and-analytics.md).
 
 ## 9.8 Privacy and retention
 
-- Message bodies and attachments are **guest PII**: encrypted at rest, gated by
-  `message:read`, excluded from logs, and never sent to analytics.
+- Message bodies are **guest PII**: encrypted at rest, gated by `message:read`, excluded from logs, and
+  never sent to analytics. Photos and files are behind the same right; we keep their name, their type
+  and where the provider has them, and no copy (MSG-30).
 - Words go with their guest: when the guest is erased, or their time is over (25 months after the last
   stay or message unless the host chose otherwise,
   [13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)). When a message was written and
   how fast it was answered stays for the numbers. A conversation that was emptied says so, and takes
   back nothing the channel still shows from before; a guest who writes again is there again, with what
   they write from then on.
-- Attachment scanning for malware before staff download.
+- Attachments are not scanned for malware yet: nothing but a picture opens in the browser, the rest is
+  a download (MSG-30).
 - A guest's copy of their data holds every message in both directions
   ([08 GST-7](./08-operations-and-turnover.md#812-guests)).
 
@@ -450,6 +464,10 @@ What the code does, where it refines the text above:
   its booking, when there is one, sits under `relationships.booking` (an inquiry has none).
   Guest names and bodies are sealed with the org key; the thread row keeps only counts and
   timestamps in the clear.
+- **Files (MSG-30).** A file is kept under its message, and `GET /api/v1/attachments/{id}` reads it from
+  the provider once the transaction that allowed it has ended. One that came in before files knew their
+  message makes the next poll of its property read every conversation from the start, once; what finds
+  none is given up (`scan_state` `lost`). `triage` is told of files, not what is in them.
 - **Delivery.** The console never calls the provider inside a transaction (ADR-0007). A reply is
   stored `queued`, an outbox event `message.deliver` wakes the worker, and the worker marks the row
   `sent` with the provider id or `failed` with the error after five transient attempts. A failed

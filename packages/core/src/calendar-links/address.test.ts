@@ -4,6 +4,7 @@ import {
   calendarAddress,
   calendarSiteName,
   isPublicAddress,
+  isPublicSite,
   siteOf,
   siteSells,
 } from "./address.js";
@@ -52,6 +53,20 @@ describe("the address of a calendar", () => {
     ["https://cottages.example.org:8443/a.ics", "private"],
   ])("refuses %s", (raw, problem) => {
     expect(calendarAddress(raw)).toMatchObject({ ok: false, problem });
+  });
+
+  it.each([
+    ["https://files.example.org/a.jpg?signature=1", true],
+    ["https://FILES.example.org./a.jpg", true],
+    ["http://files.example.org/a.jpg", false],
+    ["https://ana:secret@files.example.org/a.jpg", false],
+    ["https://files.example.org:8443/a.jpg", false],
+    ["https://169.254.169.254/latest/meta-data", false],
+    ["https://metadata.google.internal/computeMetadata", false],
+    ["https://storage/a.jpg", false],
+    ["file:///etc/passwd", false],
+  ])("follows another server to %s: %s", (url, follow) => {
+    expect(isPublicSite(new URL(url))).toBe(follow);
   });
 
   it("recognises the page guests see", () => {

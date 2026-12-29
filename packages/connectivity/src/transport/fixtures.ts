@@ -1,11 +1,12 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HttpRequest, HttpResponse, HttpTransport } from "./http.js";
+import type { HttpFile, HttpRequest, HttpResponse, HttpTransport } from "./http.js";
 import { queryString } from "./http.js";
 
 /**
  * Fixture format. `source: "docs"` fixtures are hand-authored from docs.channex.io;
  * `source: "recorded"` fixtures were captured against staging by RecordTransport.
+ * The body of a file is `{ base64, contentType }`.
  */
 export interface Fixture {
   meta: { source: "docs" | "recorded"; note?: string; recordedAt?: string };
@@ -39,9 +40,14 @@ export class ReplayTransport implements HttpTransport {
     return {
       status: fx.response.status,
       headers: fx.response.headers ?? {},
-      body: fx.response.body,
+      body: req.file && fx.response.status < 300 ? fromFixture(fx.response.body) : fx.response.body,
     };
   }
+}
+
+function fromFixture(body: unknown): HttpFile {
+  const { base64, contentType } = body as { base64: string; contentType: string | null };
+  return { bytes: new Uint8Array(Buffer.from(base64, "base64")), contentType };
 }
 
 /** Wraps a live transport and writes every exchange as a `recorded` fixture, redacting nothing but the API key (never in the body). */
@@ -59,9 +65,19 @@ export class RecordTransport implements HttpTransport {
     const fx: Fixture = {
       meta: { source: "recorded", recordedAt: new Date().toISOString() },
       request: { method: req.method, path: req.path, ...(req.query ? { query: req.query } : {}) },
-      response: { status: res.status, body: res.body },
+      response: { status: res.status, body: req.file ? toFixture(res.body) : res.body },
     };
     writeFileSync(join(this.dir, name), JSON.stringify(fx, null, 2) + "\n");
     return res;
   }
+}
+
+function toFixture(body: unknown): unknown {
+  const file = body as Partial<HttpFile> | null;
+  return file?.bytes instanceof Uint8Array
+    ? {
+        base64: Buffer.from(file.bytes).toString("base64"),
+        contentType: file.contentType ?? null,
+      }
+    : body;
 }

@@ -304,7 +304,7 @@ export async function ThreadList({
                     : r.previewBy === "automation"
                       ? t("automation") + colon(locale)
                       : ""}
-                  {words.said(r.preview)}
+                  {words.said(r.preview) || (r.previewFile ? t(`file.${r.previewFile}`) : "")}
                 </p>
                 <Marks r={r} me={listing.me} />
               </Link>

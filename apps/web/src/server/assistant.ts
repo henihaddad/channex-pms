@@ -296,6 +296,7 @@ export async function tryOutside(c: Connected | null, after: AfterCtx): Promise<
       model,
       {
         guest: [t("question")],
+        unseen: false,
         guestName: "Ana",
         before: null,
         decided: [t("decided")],

@@ -24,3 +24,7 @@ export class NoteNeverSentError extends Error {
 }
 
 export const isNote = (e: ThreadEntry): e is InternalNote => e.kind === "note";
+
+/** Whether a message is out: one that waits for its hour, or was held back, has told nobody yet. */
+export const hasLeft = (m: { deliveryState: string | null }): boolean =>
+  m.deliveryState !== "scheduled" && m.deliveryState !== "held";

@@ -62,6 +62,8 @@ export interface AssistantPort {
 export interface DraftFacts {
   /** What the guest wrote since the last answer. */
   guest: readonly string[];
+  /** A photo or a file came with it, which the model is not shown (MSG-30). */
+  unseen: boolean;
   /** How to greet them; null when the booking has no name fit for a greeting. */
   guestName: string | null;
   /** The host's last message, so a follow-up makes sense. */

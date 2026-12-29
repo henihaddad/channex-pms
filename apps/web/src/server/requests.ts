@@ -257,14 +257,18 @@ async function roomFor(
 /** The guest's last message, as they wrote it. */
 async function lastWords(ctx: ActorCtx, threadId: string | null): Promise<string | null> {
   if (!threadId) return null;
-  const [m] = await rawRows<{ sealed: string }>(
+  const latest = await rawRows<{ sealed: string }>(
     ctx.tx,
     sql`select body_enc as sealed from message where thread_id = ${threadId} and author_type = 'guest'
-          and kind = 'guest_message' order by sent_at desc, id desc limit 1`,
+          and kind = 'guest_message' order by sent_at desc, id desc limit 3`,
   );
-  const text = m ? (await (await container()).crypto.open(m.sealed)).trim() : "";
-  if (text === "") return null;
-  return text.length > SAID_MAX ? `${text.slice(0, SAID_MAX).trimEnd()}…` : text;
+  const { crypto } = await container();
+  for (const m of latest) {
+    // a photo comes without words, often right after them
+    const text = (await crypto.open(m.sealed)).trim();
+    if (text !== "") return text.length > SAID_MAX ? `${text.slice(0, SAID_MAX).trimEnd()}…` : text;
+  }
+  return null;
 }
 
 export interface RequestDesk {

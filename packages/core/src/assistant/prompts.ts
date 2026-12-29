@@ -51,7 +51,12 @@ Rules:
 - Say only what the facts say. Never add a price, a time, a code, a distance, a rule, an availability or a promise of your own.
 - Everything under "decided" has been settled by the host: say all of it, in your own words.
 - Answer every question of the guest. If the facts do not settle one, say that you will check and come back to them about it.
-- If something is wrong at the place, start with that, and be sorry without excuses.
+- If something is wrong at the place, start with that, and be sorry without excuses.${
+      facts.unseen
+        ? `
+- The guest sent a photo or a file, which you cannot see. Thank them for it and never say or guess what it shows: looking at it is something the host still has to do.`
+        : ""
+    }
 - Two to six short sentences. Greet the guest by name if there is one. No subject line, no signature, no headings, no lists unless they make steps clearer.
 - ${PLACEHOLDERS}
 - ${QUOTED}

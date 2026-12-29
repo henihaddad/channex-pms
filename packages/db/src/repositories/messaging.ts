@@ -15,6 +15,7 @@ import {
   providerCode,
   requestDeadline,
   requestOutcome,
+  saysPicture,
   slaState,
   stayStands,
   storedTriage,
@@ -36,11 +37,12 @@ import {
   type PropertyGuide,
   type StoredTriage,
   type ThreadPage,
+  type Triage,
   CODE_FIELDS,
   type WayInState,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { nobodyCameSql } from "./absent.js";
 import { doorCodes, WAY_IN, wayInNote } from "./access.js";
 import { rowsOfPersonSql } from "./guest-writing.js";
@@ -69,6 +71,8 @@ export interface ThreadRow {
   guestName: string;
   guestLanguage: string | null;
   preview: string;
+  /** What the last message was when it had no words: a photo or another file (MSG-30). */
+  previewFile: "photo" | "file" | null;
   unreadCount: number;
   lastMessageAt: string | null;
   lastInboundAt: string | null;
@@ -161,7 +165,15 @@ export interface MessageRow {
   original: string | null;
   /** The message in a colleague's language, when a model translated it before. */
   translation: { language: string; text: string } | null;
-  attachments: Array<{ id: string; filename: string; contentType: string; storageRef: string }>;
+  attachments: MessageFile[];
+}
+
+/** A file in a conversation. The channel manager keeps it, and is asked when somebody looks (MSG-30). */
+export interface MessageFile {
+  id: string;
+  filename: string;
+  /** What it says it is, and so how it is announced. What it really is shows when it is read. */
+  contentType: string;
 }
 
 export interface ThreadDetail extends ThreadRow {
@@ -278,6 +290,9 @@ const LEFT_IN_HAND = sql`interval '5 minutes'`;
 const later = (a: string | undefined, b: string): string => (a !== undefined && a > b ? a : b);
 /** An instant as a number, to compare with one that came in another form. */
 const epochMs = (at: SQL): SQL => sql`(extract(epoch from ${at}) * 1000)::float8`;
+
+/** Files kept before they knew their message, and not looked for yet (`a` is the attachment). */
+const LOOSE = sql`a.message_id is null and a.scan_state = 'pending'`;
 /** A moment as the channel manager writes it: in UTC, and mostly without saying so. */
 const utcMs = (at: string): number => Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(at) ? at : `${at}Z`);
 const preview = (body: string): string => (body.length > 90 ? `${body.slice(0, 90)}…` : body);
@@ -292,13 +307,55 @@ export class DrizzleMessagingRepository {
 
   // ---- sync (CXMSG-2, CXMSG-3) ------------------------------------------------------------
 
-  /** Latest provider change we have seen for a property; the poll asks for everything since then. */
+  /**
+   * Latest provider change we have seen for a property; the poll asks for everything since then.
+   * Null asks for everything there is: at first, and once more for files without their message.
+   */
   async syncCursor(propertyId: string): Promise<string | null> {
     const [r] = await rawRows<{ at: string | null }>(
       this.tx,
-      sql`select max(provider_updated_at)::text as at from message_thread where property_id = ${propertyId}`,
+      sql`select max(provider_updated_at)::text as at from message_thread where property_id = ${propertyId}
+            and not exists (select 1 from message_thread l join attachment a on a.thread_id = l.id
+              where l.property_id = ${propertyId} and ${LOOSE})`,
     );
     return r?.at ?? null;
+  }
+
+  /** Every conversation was read, and the messages of these files are not in them any more. */
+  async giveUpLooseFiles(propertyId: string): Promise<void> {
+    await this.tx.execute(sql`
+      update attachment a set scan_state = 'lost' from message_thread t
+      where t.id = a.thread_id and t.property_id = ${propertyId} and ${LOOSE}`);
+  }
+
+  /** The files a message of the provider carries, each once and under its message. */
+  private async keepFiles(
+    threadId: string,
+    messageId: string,
+    files: NonNullable<ThreadPage["threads"][number]["messages"][number]["attachments"]>,
+    kept: Map<string, string | null>,
+  ): Promise<boolean> {
+    const news = files.filter((f) => !kept.get(f.id));
+    for (const f of news) {
+      if (kept.has(f.id))
+        await this.tx.execute(sql`
+          update attachment set message_id = ${messageId}, scan_state = 'pending'
+          where thread_id = ${threadId} and provider_ref = ${f.id}`);
+      else
+        await this.tx.insert(s.attachment).values({
+          id: Id.next(),
+          orgId: this.orgId,
+          threadId,
+          messageId,
+          filename: f.filename,
+          contentType: f.contentType,
+          storageRef: `provider:${f.id}`,
+          providerRef: f.id,
+          scanState: "pending",
+        });
+      kept.set(f.id, messageId);
+    }
+    return news.length > 0;
   }
 
   /**
@@ -379,12 +436,23 @@ export class DrizzleMessagingRepository {
     // an automatic "we got your message" comes back from the provider too, and answers nobody
     const known = new Map(
       (
-        await rawRows<{ pid: string; notice: boolean }>(
+        await rawRows<{ pid: string; id: string; notice: boolean }>(
           this.tx,
-          sql`select provider_message_id as pid, ${NOTICE} as notice from message m where m.thread_id = ${threadId} and m.provider_message_id is not null`,
+          sql`select m.provider_message_id as pid, m.id, ${NOTICE} as notice from message m where m.thread_id = ${threadId} and m.provider_message_id is not null`,
         )
-      ).map((r) => [r.pid, r.notice]),
+      ).map((r) => [r.pid, r]),
     );
+    const files = new Map(
+      said.some((m) => m.attachments?.length)
+        ? (
+            await rawRows<{ ref: string; at: string | null }>(
+              this.tx,
+              sql`select provider_ref as ref, message_id as at from attachment where thread_id = ${threadId} and provider_ref is not null`,
+            )
+          ).map((r) => [r.ref, r.at])
+        : [],
+    );
+    let found = false;
     let newInbound = 0;
     let lastInbound: string | undefined;
     let lastOutbound: string | undefined;
@@ -392,9 +460,11 @@ export class DrizzleMessagingRepository {
     for (const m of said) {
       // every outbound message the provider shows us, stored already or not: a thread whose
       // reply we recorded before we tracked this still heals itself on the next poll
-      if (known.has(m.id)) {
-        if (m.direction === "outbound" && !known.get(m.id))
+      const stored = known.get(m.id);
+      if (stored) {
+        if (m.direction === "outbound" && !stored.notice)
           lastOutbound = later(lastOutbound, m.sentAt);
+        if (await this.keepFiles(threadId, stored.id, m.attachments ?? [], files)) found = true;
         continue;
       }
       if (m.direction === "outbound") {
@@ -405,12 +475,13 @@ export class DrizzleMessagingRepository {
           await this.tx.execute(
             sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent', delivery_error = null where id = ${ours.id}`,
           );
-          known.set(m.id, ours.notice);
+          known.set(m.id, { pid: m.id, ...ours });
           continue;
         }
       }
+      const id = Id.next();
       await this.tx.insert(s.message).values({
-        id: Id.next(),
+        id,
         orgId: this.orgId,
         threadId,
         kind: "guest_message",
@@ -422,18 +493,8 @@ export class DrizzleMessagingRepository {
         deliveryState: m.direction === "inbound" ? "received" : "sent",
         sentAt: m.sentAt || nowIso,
       });
-      known.set(m.id, false);
-      for (const a of m.attachments ?? [])
-        await this.tx.insert(s.attachment).values({
-          id: Id.next(),
-          orgId: this.orgId,
-          threadId,
-          filename: a.filename,
-          contentType: a.contentType,
-          storageRef: `provider:${a.id}`,
-          providerRef: a.id,
-          scanState: "pending",
-        });
+      known.set(m.id, { pid: m.id, id, notice: false });
+      await this.keepFiles(threadId, id, m.attachments ?? [], files);
       lastAny = later(lastAny, m.sentAt);
       if (m.direction === "inbound") {
         newInbound += 1;
@@ -453,7 +514,7 @@ export class DrizzleMessagingRepository {
         where id = ${threadId}`);
       await this.readGuest(threadId);
       await askNews(this.tx, this.orgId);
-    }
+    } else if (found) await this.readAgain(sql`t.id = ${threadId}`, 1);
     // a reply sent on the OTA's own app comes back through the pull: it answers the guest,
     // so the thread is neither unanswered nor breaching (MSG-1)
     if (lastOutbound)
@@ -529,6 +590,7 @@ export class DrizzleMessagingRepository {
       departure_date: string | null;
       booking_status: string | null;
       stay_states: string[];
+      last_id: string | null;
       preview_enc: string | null;
       preview_by: string | null;
       triage: StoredTriage | null;
@@ -541,7 +603,7 @@ export class DrizzleMessagingRepository {
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
             t.booking_id, t.guest_id, t.erased_at::text, b.arrival_date::text, b.departure_date::text, b.status as booking_status, ${STAY_STATES} as stay_states,
-            t.triage, t.answer_needed, last.body_enc as preview_enc, last.author_type as preview_by,
+            t.triage, t.answer_needed, last.id as last_id, last.body_enc as preview_enc, last.author_type as preview_by,
             (select min(m.scheduled_for)::text from message m where m.thread_id = t.id and m.delivery_state = 'scheduled') as scheduled_reply_at,
             (select jsonb_agg(jsonb_build_object('userId', d.user_id, 'name', du.name, 'at', d.updated_at) order by d.updated_at desc)
                from message_draft d join "user" du on du.id = d.user_id where d.thread_id = t.id) as drafts
@@ -549,13 +611,15 @@ export class DrizzleMessagingRepository {
           join property p on p.id = t.property_id
           left join "user" u on u.id = t.assignee_id
           left join booking b on b.id = t.booking_id
-          left join lateral (select m.body_enc, m.author_type from message m where m.thread_id = t.id and m.kind = 'guest_message'
+          left join lateral (select m.id, m.body_enc, m.author_type from message m where m.thread_id = t.id and m.kind = 'guest_message'
             and m.delivery_state not in ('scheduled', 'held') order by m.sent_at desc, m.created_at desc limit 1) last on true
           where ${where}
           order by coalesce(t.last_inbound_at, t.last_message_at, t.created_at) desc
           limit 500`,
     );
     const out: ThreadRow[] = [];
+    /** Conversations whose last message has no words, by that message. */
+    const wordless = new Map<string, ThreadRow>();
     for (const r of rows) {
       const base = {
         id: r.id,
@@ -569,6 +633,7 @@ export class DrizzleMessagingRepository {
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "",
         guestLanguage: r.guest_language,
         preview: r.preview_enc ? preview(await this.crypto.open(r.preview_enc)) : "",
+        previewFile: null,
         unreadCount: r.unread_count,
         lastMessageAt: r.last_message_at,
         lastInboundAt: r.last_inbound_at,
@@ -592,9 +657,36 @@ export class DrizzleMessagingRepository {
         scheduledReplyAt: r.scheduled_reply_at,
         drafts: r.drafts ?? [],
       };
-      out.push({ ...base, sla: slaState(toThread(base), nowIso) });
+      const row: ThreadRow = { ...base, sla: slaState(toThread(base), nowIso) };
+      if (r.last_id !== null && row.preview === "") wordless.set(r.last_id, row);
+      out.push(row);
     }
+    const files = await this.firstFiles([...wordless.keys()]);
+    for (const [id, row] of wordless) row.previewFile = files.get(id) ?? null;
     return out;
+  }
+
+  /** What these messages carry, as the first of their files calls itself. */
+  private async firstFiles(messageIds: string[]): Promise<Map<string, "photo" | "file">> {
+    if (messageIds.length === 0) return new Map();
+    const rows = await rawRows<{ id: string; type: string }>(
+      this.tx,
+      sql`select distinct on (message_id) message_id as id, content_type as type from attachment
+          where message_id = any(${uuids(messageIds)}) order by message_id, created_at, id`,
+    );
+    return new Map(rows.map((r) => [r.id, saysPicture(r.type) ? "photo" : "file"]));
+  }
+
+  /** A file of a conversation that can still be asked for, with what the provider calls it. */
+  async file(id: string): Promise<(MessageFile & { providerRef: string }) | null> {
+    const [r] = await rawRows<MessageFile & { providerRef: string }>(
+      this.tx,
+      sql`select a.id, a.filename, a.content_type as "contentType", a.provider_ref as "providerRef"
+          from attachment a join message m on m.id = a.message_id join message_thread t on t.id = a.thread_id
+          where a.id = ${id} and a.provider_ref is not null and a.scan_state <> 'blocked'
+            and m.sent_at > coalesce(t.erased_at, '-infinity')`,
+    );
+    return r ?? null;
   }
 
   async list(f: {
@@ -705,15 +797,10 @@ export class DrizzleMessagingRepository {
           where m.thread_id = ${threadId} and m.sent_at > coalesce(${row.erasedAt}::timestamptz, '-infinity')
           order by coalesce(m.delivery_state, '') in ('scheduled', 'held') asc, m.sent_at asc, m.created_at asc`,
     );
-    const atts = await rawRows<{
-      id: string;
-      message_id: string | null;
-      filename: string;
-      content_type: string;
-      storage_ref: string;
-    }>(
+    const files = await rawRows<MessageFile & { messageId: string }>(
       this.tx,
-      sql`select id, message_id, filename, content_type, storage_ref from attachment where thread_id = ${threadId}`,
+      sql`select id, message_id as "messageId", filename, content_type as "contentType" from attachment
+          where thread_id = ${threadId} and message_id is not null order by created_at, id`,
     );
     const messages: MessageRow[] = [];
     for (const m of ms)
@@ -740,14 +827,9 @@ export class DrizzleMessagingRepository {
           m.translation_enc && m.translation_lang
             ? { language: m.translation_lang, text: await this.crypto.open(m.translation_enc) }
             : null,
-        attachments: atts
-          .filter((a) => a.message_id === m.id)
-          .map((a) => ({
-            id: a.id,
-            filename: a.filename,
-            contentType: a.content_type,
-            storageRef: a.storage_ref,
-          })),
+        attachments: files
+          .filter((f) => f.messageId === m.id)
+          .map(({ id, filename, contentType }) => ({ id, filename, contentType })),
       });
     let booking: ThreadDetail["booking"] = null;
     if (row.bookingId) {
@@ -859,8 +941,7 @@ export class DrizzleMessagingRepository {
    * for its time is held back when its sender asked for that.
    */
   private async readGuest(threadId: string): Promise<void> {
-    const bodies = await this.unansweredBodies(threadId);
-    const read = triage(bodies);
+    const read = await this.unanswered(threadId);
     const [was] = await rawRows<{ language: string | null }>(
       this.tx,
       sql`select triage ->> 'language' as language from message_thread where id = ${threadId}`,
@@ -874,34 +955,39 @@ export class DrizzleMessagingRepository {
       update message set delivery_state = 'held' where thread_id = ${threadId} and delivery_state = 'scheduled' and hold_if_reply`);
   }
 
-  /** The guest's own words since the last answer, oldest first; the last twenty are plenty. */
-  private async unansweredBodies(threadId: string): Promise<string[]> {
-    const rows = await rawRows<{ body_enc: string }>(
+  /** What the guest wrote and sent since the last answer; the last twenty messages are plenty. */
+  private async unanswered(threadId: string): Promise<Triage> {
+    const rows = await rawRows<{ body_enc: string; files: boolean }>(
       this.tx,
-      sql`select x.body_enc from (
-            select m.body_enc, m.sent_at, m.created_at from message m
+      sql`select x.body_enc, exists (select 1 from attachment a where a.message_id = x.id) as files from (
+            select m.id, m.body_enc, m.sent_at, m.created_at from message m
             where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'inbound' and m.author_type = 'guest'
               and m.sent_at > coalesce(greatest((select max(o.sent_at) from message o where o.thread_id = ${threadId} and o.kind = 'guest_message' and o.direction = 'outbound'
                 and o.delivery_state not in ('scheduled', 'held') and not ${NOTICE_O}), (select t.erased_at from message_thread t where t.id = ${threadId})), '-infinity'::timestamptz)
             order by m.sent_at desc, m.created_at desc limit 20) x
           order by x.sent_at asc, x.created_at asc`,
     );
-    const out: string[] = [];
-    for (const r of rows) out.push(await this.crypto.open(r.body_enc));
-    return out;
+    const said: string[] = [];
+    for (const r of rows) said.push(await this.crypto.open(r.body_enc));
+    return triage(said, { files: rows.some((r) => r.files) });
   }
 
   /** Waiting threads read with an older word list, or never: the worker brings them up to date. */
-  async refreshTriage(limit = 200): Promise<number> {
+  refreshTriage(limit = 200): Promise<number> {
+    return this.readAgain(sql`coalesce((t.triage->>'v')::int, 0) < ${TRIAGE_VERSION}`, limit);
+  }
+
+  /** The latest of these conversations that wait for us, read as if they had just come in. */
+  private async readAgain(which: SQL, limit: number): Promise<number> {
     const rows = await rawRows<{ id: string; language: string | null }>(
       this.tx,
-      sql`select id, triage ->> 'language' as language from message_thread where org_id = ${this.orgId} and state = 'open' and last_inbound_at is not null
-            and (last_outbound_at is null or last_outbound_at < last_inbound_at)
-            and coalesce((triage->>'v')::int, 0) < ${TRIAGE_VERSION}
-          order by last_inbound_at desc limit ${limit}`,
+      sql`select t.id, t.triage ->> 'language' as language from message_thread t
+          where t.org_id = ${this.orgId} and t.state = 'open' and t.last_inbound_at is not null
+            and (t.last_outbound_at is null or t.last_outbound_at < t.last_inbound_at) and ${which}
+          order by t.last_inbound_at desc limit ${limit}`,
     );
     for (const r of rows) {
-      const read = triage(await this.unansweredBodies(r.id));
+      const read = await this.unanswered(r.id);
       await this.tx.execute(sql`
         update message_thread set triage = ${JSON.stringify(storedTriage(read, r.language))}::jsonb, answer_needed = ${read.answerNeeded} where id = ${r.id}`);
     }

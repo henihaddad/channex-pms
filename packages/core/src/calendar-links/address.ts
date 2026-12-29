@@ -124,6 +124,25 @@ export type CalendarAddress =
 const PRIVATE_NAMES =
   /(^|\.)(localhost|local|localdomain|internal|intranet|private|corp|home|lan|arpa|onion|invalid|test|example)$/;
 
+/** A bare number, or a name for machines inside a network: no site is found there. */
+const leadsInside = (host: string): boolean =>
+  /^\[/.test(host) || /^[\d.]+$/.test(host) || PRIVATE_NAMES.test(host);
+
+const hostOf = (url: URL): string => url.hostname.toLowerCase().replace(/\.$/, "");
+
+/** Whether an address that another server gave us names a site on the public internet, over https. */
+export function isPublicSite(url: URL): boolean {
+  const host = hostOf(url);
+  return (
+    url.protocol === "https:" &&
+    url.username === "" &&
+    url.password === "" &&
+    url.port === "" &&
+    host.includes(".") &&
+    !leadsInside(host)
+  );
+}
+
 /** `webcal:` is https to a phone, and an address without a scheme gets one. */
 function withScheme(typed: string): string {
   if (/^webcals?:\/\//i.test(typed)) return typed.replace(/^webcals?/i, "https");
@@ -150,10 +169,8 @@ export function calendarAddress(raw: string): CalendarAddress {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return no("not_address");
   if (url.username !== "" || url.password !== "") return no("credentials");
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
-  // a bare number is never the address of a site that shares calendars
-  if (/^\[/.test(host) || /^[\d.]+$/.test(host)) return no("private");
-  if (PRIVATE_NAMES.test(host)) return no("private");
+  const host = hostOf(url);
+  if (leadsInside(host)) return no("private");
   if (!host.includes(".")) return no("not_address");
   if (url.port !== "") return no("private");
   const site = siteOf(host);

@@ -207,6 +207,8 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
     expect(parking.cards[0]).toMatchObject({ state: "ready", fact: "in_guide", automatic: true });
     expect(chosen(parking)).toMatchObject({ text: "Space 4, under the block." });
     expect(parking.alone).toBe(true);
+    // with a photo beside the question, somebody looks first
+    expect(mayAnswerAlone(parking.cards, { ...parking.t, files: true })).toBe(false);
     const early = ask("What is the wifi password?");
     expect(early.cards[0]!.fact).toBe("in_guide_locked");
     expect(chosen(early)).toBeUndefined();

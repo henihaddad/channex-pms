@@ -572,6 +572,11 @@ export interface AttachmentUpload {
   contentType: string;
   bytes: Uint8Array;
 }
+/** A file from a conversation, as the provider serves it. What it says it is may be wrong. */
+export interface RemoteFile {
+  bytes: Uint8Array;
+  contentType: string | null;
+}
 export type CloseReason = "resolved" | "no_reply_needed";
 
 /**
@@ -816,6 +821,8 @@ export interface ConnectivityProvider {
   listThreads(q: ThreadQuery, meta: CallMeta): Promise<ThreadPage>;
   sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef>;
   uploadAttachment(a: AttachmentUpload, meta: CallMeta): Promise<ProviderRef>;
+  /** The file behind an attachment of a message, by the `id` that `listThreads` gave it. */
+  downloadAttachment(ref: ProviderRef, meta: CallMeta): Promise<RemoteFile>;
   closeThread(ref: ProviderRef, reason: CloseReason, meta: CallMeta): Promise<void>;
   listReviews(q: ReviewQuery, meta: CallMeta): Promise<ReviewPage>;
   respondToReview(ref: ProviderRef, body: string, meta: CallMeta): Promise<void>;

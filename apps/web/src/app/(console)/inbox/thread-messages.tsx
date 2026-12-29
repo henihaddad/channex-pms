@@ -1,9 +1,11 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { DEFAULT_SLA, detectLanguage } from "@pms/core";
+import { DEFAULT_SLA, detectLanguage, hasLeft } from "@pms/core";
 import { Dotted } from "@/components/dotted";
+import { SentFiles } from "@/components/sent-files";
 import { SubmitButton, cn } from "@/components/ui";
 import { elapsed, languageName, stay } from "@/lib/format";
 import { firstOf } from "@/server/guest-name";
+import { sentFiles } from "@/server/message-files";
 import {
   answerNeededAction,
   retryMessageAction,
@@ -30,9 +32,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
     </>
   );
   // replies that have not left stand below, with what can be done about them
-  const shown = detail.messages.filter(
-    (m) => m.deliveryState !== "scheduled" && m.deliveryState !== "held",
-  );
+  const shown = detail.messages.filter(hasLeft);
   const last = [...shown].reverse().find((m) => m.kind === "guest_message");
   const lastInbound = [...shown]
     .reverse()
@@ -138,9 +138,11 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
             data-delivery={m.deliveryState ?? ""}
             {...(m === lastInbound ? { "data-last-inbound": true } : {})}
           >
-            <p dir="auto" className="whitespace-pre-wrap">
-              {m.body}
-            </p>
+            {m.body.trim() ? (
+              <p dir="auto" className="whitespace-pre-wrap">
+                {m.body}
+              </p>
+            ) : null}
             {theirWords ? (
               <MessageTranslation
                 threadId={detail.id}
@@ -165,11 +167,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
                 </p>
               </details>
             ) : null}
-            {m.attachments.map((a) => (
-              <p key={a.id} className="text-xs underline">
-                📎 {a.filename}
-              </p>
-            ))}
+            <SentFiles files={sentFiles(m.attachments)} from={out ? null : author} />
             <span
               className={cn(
                 "mt-1 block text-[11px]",

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nightEdits, nightRange, splitFullName, type InboxView } from "@pms/core";
+import { hasLeft, nightEdits, nightRange, splitFullName, type InboxView } from "@pms/core";
 import {
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
@@ -11,6 +11,7 @@ import {
   sql,
   SHIPPED_VIEWS,
   inTurn,
+  type MessageFile,
 } from "@pms/db";
 import { priceStaffStay, type StaffPrice } from "@pms/jobs";
 import { onSale, type AvailCell, type Kept } from "@/components/calendar-shared";
@@ -684,7 +685,7 @@ export const listConversations = op({
         kind: t.kind,
         state: t.state,
         unread: t.unreadCount,
-        lastMessage: t.preview,
+        lastMessage: t.preview || (t.previewFile ? `[${t.previewFile}]` : ""),
         lastMessageAt: t.lastMessageAt,
         ...readingOf(t),
         replyDueAt: t.firstResponseDueAt,
@@ -696,11 +697,18 @@ export const listConversations = op({
   },
 });
 
+/** Whoever may read the conversation reads its files with the same key. */
+const fileOf = (f: MessageFile) => ({
+  name: f.filename,
+  type: f.contentType,
+  url: `/api/v1/attachments/${f.id}`,
+});
+
 export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, and suggestedReply, the whole reply already written from those facts. Prefer those facts over guesses; where hostDecides is true, ask the host. Door codes stay covered (fact door_code, shown as •••1): the guest reads theirs on their own page and in the host's automatic message, never from you. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes) with the photos and documents that came with it, the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, and suggestedReply, the whole reply already written from those facts. Prefer those facts over guesses; where hostDecides is true, ask the host. Door codes stay covered (fact door_code, shown as •••1): the guest reads theirs on their own page and in the host's automatic message, never from you. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -727,10 +735,9 @@ export const readConversation = op({
         from: m.kind === "note" ? "note" : m.direction === "inbound" ? "guest" : m.authorType,
         author: m.authorName,
         text: m.body,
+        ...(m.attachments.length > 0 ? { files: m.attachments.map(fileOf) } : {}),
         ...(m.deliveryState ? { delivery: m.deliveryState } : {}),
-        ...(m.scheduledFor && (m.deliveryState === "scheduled" || m.deliveryState === "held")
-          ? { sendAt: m.scheduledFor }
-          : {}),
+        ...(m.scheduledFor && !hasLeft(m) ? { sendAt: m.scheduledFor } : {}),
       })),
     };
   },

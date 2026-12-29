@@ -197,11 +197,12 @@ export default async function GuestPortalPage({
 }) {
   const sp = await searchParams;
   if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
-  const [t, tg, td, words, locale] = await Promise.all([
+  const [t, tg, td, words, sent, locale] = await Promise.all([
     getTranslations("guest"),
     getTranslations("guides"),
     getTranslations("deposit"),
     getTranslations("stayPrice"),
+    getTranslations("inbox.file"),
     getLocale(),
   ]);
   const guest = await currentGuest();
@@ -726,11 +727,18 @@ export default async function GuestPortalPage({
                         : "self-start bg-default",
                     )}
                   >
-                    <p className="whitespace-pre-wrap">
-                      <bdi>
-                        <LinkedText>{m.body}</LinkedText>
-                      </bdi>
-                    </p>
+                    {m.body.trim() ? (
+                      <p className="whitespace-pre-wrap">
+                        <bdi>
+                          <LinkedText>{m.body}</LinkedText>
+                        </bdi>
+                      </p>
+                    ) : null}
+                    {m.files.map((f, n) => (
+                      <p key={n} className="italic">
+                        {sent(f)}
+                      </p>
+                    ))}
                     <span className="mt-0.5 block text-[11px] text-muted">
                       {m.direction === "inbound" ? t("you") : host} · {there(m.sentAt)}
                     </span>

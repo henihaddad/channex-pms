@@ -6,6 +6,7 @@ export {
   calendarAddress,
   calendarSiteName,
   isPublicAddress,
+  isPublicSite,
   siteChannel,
   siteOf,
   siteSells,

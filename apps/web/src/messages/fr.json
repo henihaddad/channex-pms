@@ -3916,7 +3916,15 @@
     "kpiAutomatic": "Réponses automatiques",
     "kpiInApp": "Dans l'application du canal",
     "kpiEmptyTitle": "Aucune réponse sur cette période",
-    "kpiEmpty": "Dès qu'un client écrit et que quelqu'un répond, le temps écoulé s'affiche ici."
+    "kpiEmpty": "Dès qu'un client écrit et que quelqu'un répond, le temps écoulé s'affiche ici.",
+    "file": {
+      "photo": "Photo",
+      "file": "Fichier",
+      "photoFrom": "Photo de {name}",
+      "photoSent": "Photo envoyée au client",
+      "failed": "Le canal n’a pas transmis cette photo.",
+      "again": "Réessayer"
+    }
   },
   "owners": {
     "title": "Propriétaires",

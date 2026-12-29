@@ -46,6 +46,8 @@ export interface Triage {
   asks: readonly Ask[];
   mood: Mood;
   urgency: Urgency;
+  /** A photo or a document came along: no word list reads those, so a person has to look. */
+  files: boolean;
   /** False only when every sentence is manners: a thank-you never sits in the queue. */
   answerNeeded: boolean;
 }
