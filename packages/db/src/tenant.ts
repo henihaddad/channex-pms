@@ -37,9 +37,10 @@ export async function withTenant<T>(
 ): Promise<T> {
   return withoutValues(() =>
     db.transaction(async (tx) => {
-      // one round trip for the role switch and every setting: on a remote database each statement costs a hop
+      // one round trip for the role switch and every setting: on a remote database each statement costs a hop.
+      // No JIT: it takes most of a second to compile a report that then runs in fifty milliseconds.
       await tx.execute(
-        sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
+        sql`select set_config('role', 'pms_app', true), set_config('jit', 'off', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
       );
       return fn(tx as unknown as Tx);
     }),

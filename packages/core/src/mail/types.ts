@@ -36,6 +36,15 @@ export interface LetterItem {
   url: string;
 }
 
+/** The rows of a report, or the first of them. A phone shows each row as a small card. */
+export interface LetterTable {
+  /** Figures stand under each other at the end of their column. */
+  columns: Array<{ label: string; figure?: boolean }>;
+  rows: string[][];
+  /** Under the rows, one line for each currency. */
+  totals: string[][];
+}
+
 /** A line of the small print, with the page it speaks of. */
 export interface LetterNote {
   text: string;
@@ -71,6 +80,7 @@ export interface Letter {
   days?: [LetterDay, LetterDay];
   facts?: LetterFact[];
   items?: LetterItem[];
+  table?: LetterTable;
   /** Somebody's own words on how to do a thing, under a heading and kept line by line. */
   howTo?: { title: string; words: string };
   button?: { label: string; url: string };

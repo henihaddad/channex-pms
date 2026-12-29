@@ -1,19 +1,19 @@
+import { escapeHtml } from "../shared/markup.js";
 import { inkOn, readableOnWhite } from "./colour.js";
-import type { Letter, LetterDay, LetterFact, LetterItem, LetterNote } from "./types.js";
+import type {
+  Letter,
+  LetterDay,
+  LetterFact,
+  LetterItem,
+  LetterNote,
+  LetterTable,
+} from "./types.js";
 
 /**
  * A letter as HTML that mailboxes show the same: tables for the layout, styles on the elements,
  * no script, no web font, nothing fetched but the picture of the place. Everything that comes from
  * outside is escaped, and only http(s) addresses become links.
  */
-
-export const escapeHtml = (s: string): string =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 
 /** Marks a value set into an Arabic sentence, so a Latin name or a figure keeps its own direction. */
 export const ISOLATE = { open: "\u2068", close: "\u2069" } as const;
@@ -97,6 +97,56 @@ ${text}
 </td></tr>`;
 }
 
+/** What makes a card of each row on a phone; only a letter with a table carries it. */
+const cards = (start: "left" | "right"): string => {
+  const end = start === "left" ? "right" : "left";
+  return `
+@media (max-width:520px){
+.rows thead,.rows .none{display:none!important}
+.rows,.rows tbody{display:block!important}
+.rows tr{display:block!important;padding:10px 0!important;border-top:1px solid ${LINE}}
+.rows td{display:block!important;overflow:hidden;padding:3px 0!important;border:0!important;text-align:${end}!important}
+.rows .word{text-align:${start}!important}
+.rows .name{display:block!important;float:${start};padding-${end}:12px}
+}`;
+};
+
+/**
+ * Rows under the names of their columns. A phone has no room for six of them: there each row is a
+ * card, and every value stands beside its name, which is hidden everywhere else.
+ */
+function dataTable(t: LetterTable, start: "left" | "right"): string {
+  const end = start === "left" ? "right" : "left";
+  const side = (i: number): string => (t.columns[i]?.figure ? end : start);
+  /** Room before the next column; the last one ends where the letter does. */
+  const gap = (i: number): string => {
+    const next = i === t.columns.length - 1 ? "0" : "12px";
+    return start === "left" ? `padding:9px ${next} 9px 0` : `padding:9px 0 9px ${next}`;
+  };
+  const names = t.columns
+    .map(
+      (c, i) =>
+        `<th class="muted line" role="columnheader" scope="col" valign="bottom" align="${side(i)}" style="border-bottom:1px solid ${LINE};${gap(i)};font-size:13px;line-height:1.35;font-weight:400;color:${MUTED}">${escapeHtml(c.label)}</th>`,
+    )
+    .join("");
+  const row = (cells: readonly string[], total: boolean): string =>
+    `<tr role="row" class="line">${t.columns
+      .map((c, i) => {
+        const text = cells[i] ?? "";
+        // "Total" and the currency in front of it are nobody's value
+        const word = total && !c.figure;
+        const name = !word
+          ? `<span class="name muted" style="display:none;mso-hide:all;font-weight:400;color:${MUTED}">${escapeHtml(c.label)}</span>`
+          : "";
+        return `<td class="ink line${text ? "" : " none"}${word ? " word" : ""}" role="cell" valign="top" align="${side(i)}" style="border-bottom:1px solid ${LINE};${gap(i)};font-size:14px;line-height:1.4;font-weight:${total ? "700" : "400"};color:${INK}">${name}<bdi>${escapeHtml(text)}</bdi></td>`;
+      })
+      .join("")}</tr>`;
+  return `<table role="table" class="rows" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 8px;border-collapse:collapse">
+<thead><tr role="row">${names}</tr></thead>
+<tbody>${t.rows.map((r) => row(r, false)).join("\n")}${t.totals.map((r) => row(r, true)).join("\n")}</tbody>
+</table>`;
+}
+
 function note(n: LetterNote): string {
   const href = webAddress(n.link?.url);
   const link =
@@ -109,6 +159,8 @@ function note(n: LetterNote): string {
 export function letterHtml(l: Letter): string {
   const rtl = l.language === "ar";
   const start = rtl ? "right" : "left";
+  // columns side by side need the room; lines of text are easier to read without it
+  const width = l.table ? "760" : "600";
   const colour = l.colour ?? DEFAULT_COLOUR;
   const link = readableOnWhite(colour) ? colour : INK;
   const photo = webAddress(l.photo);
@@ -129,6 +181,7 @@ export function letterHtml(l: Letter): string {
     blocks.push(
       `<table role="presentation" class="line" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 12px;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${l.items.map((x, i) => itemRow(x, start, i === 0)).join("")}</table>`,
     );
+  if (l.table) blocks.push(dataTable(l.table, start));
   if (l.howTo)
     blocks.push(
       paragraph(`<strong>${words(l.howTo.title)}</strong>`, 16, INK, 16),
@@ -160,7 +213,7 @@ export function letterHtml(l: Letter): string {
 <title>${escapeHtml(plainWords(l.subject))}</title>
 <style>
 @media (max-width:520px){.pad{padding-left:20px!important;padding-right:20px!important}.title{font-size:23px!important}}
-@media (max-width:380px){.half{display:block!important;width:100%!important;padding:0 0 10px!important}}
+@media (max-width:380px){.half{display:block!important;width:100%!important;padding:0 0 10px!important}}${l.table ? cards(start) : ""}
 @media (prefers-color-scheme:dark){
 .ground{background:#101413!important}.card{background:#1d2423!important}
 .ink{color:#e6ebe9!important}.muted{color:#b6c0bd!important}
@@ -173,7 +226,7 @@ export function letterHtml(l: Letter): string {
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(plainWords(l.preview))}</div>
 <table role="presentation" class="ground" dir="${rtl ? "rtl" : "ltr"}" lang="${l.language}" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${GROUND};font-family:${FONT}">
 <tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
+<table role="presentation" width="${width}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${width}px">
 <tr><td class="pad" align="${start}" style="padding:0 32px 14px">
 <div class="ink" style="font-size:16px;font-weight:700;line-height:1.3;color:${INK}">${escapeHtml(l.sender)}</div>${
     l.about

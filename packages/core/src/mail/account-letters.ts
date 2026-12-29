@@ -1,7 +1,8 @@
 import { ACCOUNT_WORDS } from "./account-words.js";
 import { NOTICE_WORDS } from "../notify/words.js";
+import type { Cadence } from "../analytics/reports.js";
 import { accountLanguage, filler, listParam, monthName, plainDay } from "./fill.js";
-import type { Letter, LetterFile, LetterItem } from "./types.js";
+import type { Letter, LetterFact, LetterFile, LetterItem, LetterTable } from "./types.js";
 
 /** The letters of the product itself: signing in, invitations, statements, news, reports, billing. */
 
@@ -22,33 +23,61 @@ export const ACCOUNT_TEMPLATES = [
 ] as const;
 export type AccountTemplate = (typeof ACCOUNT_TEMPLATES)[number];
 
+const ENDINGS: Readonly<Record<string, string>> = {
+  "application/pdf": "pdf",
+  "text/csv": "csv",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+};
+
 /** The file a report travels in, from the `data:` address the report builder writes. */
 function reportFile(p: Params): LetterFile[] {
   const m = /^data:([\w.+/-]+)(?:;[\w=-]+)*;base64,([A-Za-z0-9+/=]+)$/.exec(p.attachment ?? "");
   if (!m) return [];
   const kind = m[1]!;
-  const ending = kind === "application/pdf" ? "pdf" : kind === "text/csv" ? "csv" : "txt";
   const name =
-    (p.report ?? p.name ?? "report")
+    (p.filename ?? p.title ?? "")
       .replace(/[^\p{L}\p{N}]+/gu, "-")
       .replace(/^-|-$/g, "")
       .toLowerCase() || "report";
   return [
     {
-      filename: `${name}.${ending}`,
+      filename: `${name}.${ENDINGS[kind] ?? "txt"}`,
       contentType: kind === "text/csv" ? "text/csv; charset=utf-8" : kind,
       content: m[2]!,
     },
   ];
 }
 
+const isText = (v: unknown): v is string => typeof v === "string";
+const isRows = (v: unknown): v is string[][] =>
+  Array.isArray(v) && v.every((row) => Array.isArray(row) && row.every((cell) => isText(cell)));
+
 /** What is new, as the sender put it into one parameter (spec 09 §9.11). */
 const newsItems = (raw: string | undefined): LetterItem[] =>
   listParam(raw, ({ title, text, url }) =>
-    typeof title === "string" && typeof url === "string"
-      ? { title, url, text: typeof text === "string" ? text : "" }
-      : null,
+    isText(title) && isText(url) ? { title, url, text: isText(text) ? text : "" } : null,
   );
+
+/** What a report says before its rows: the property, how many of what. */
+const reportFacts = (raw: string | undefined): LetterFact[] =>
+  listParam(raw, ({ label, value }) => (isText(label) && isText(value) ? { label, value } : null));
+
+/** The table of a report, the only entry of its parameter. */
+const reportRows = (raw: string | undefined): LetterTable | undefined =>
+  listParam(raw, ({ columns, rows, totals }) =>
+    Array.isArray(columns) && isRows(rows) && isRows(totals)
+      ? {
+          columns: columns.map(
+            (c: Partial<Record<keyof LetterTable["columns"][number], unknown>>) => ({
+              label: isText(c?.label) ? c.label : "",
+              figure: c?.figure === true,
+            }),
+          ),
+          rows,
+          totals,
+        }
+      : null,
+  )[0];
 
 export function accountLetter(
   template: AccountTemplate,
@@ -70,6 +99,9 @@ export function accountLetter(
     amount: p.amount ?? "",
     rule: p.rule ?? "",
     missing: p.missing ?? "",
+    shown: p.shown ?? "",
+    rows: p.rows ?? "",
+    cadence: w.report.cadence[(p.cadence ?? "daily") as Cadence] ?? "",
   };
   const say = (sentence: string): string => fill(sentence, values);
   const letter = (
@@ -118,19 +150,29 @@ export function accountLetter(
         ...(p.portalUrl ? { button: { label: w.statement.button, url: p.portalUrl } } : {}),
         footer: p.brand ? [{ text: say(w.statement.why) }] : [],
       });
-    case "scheduled_report":
+    case "scheduled_report": {
+      const table = reportRows(p.table);
       return letter({
-        subject: p.name ?? p.report ?? "",
-        title: p.name ?? p.report ?? "",
-        lead: [w.report.lead],
-        facts: [
-          ...(p.report ? [{ label: w.report.report, value: p.report }] : []),
-          ...(p.rows ? [{ label: w.report.lines, value: p.rows }] : []),
-        ],
-        after: [w.report.stop],
-        footer: p.brand ? [{ text: say(w.report.why) }] : [],
+        subject: p.subject ?? p.title ?? "",
+        sender: p.brand ?? s.product,
+        ...(p.property ? { about: p.property } : {}),
+        title: p.title ?? "",
+        lead: [p.period, p.nothing].filter(isText),
+        facts: reportFacts(p.facts),
+        ...(table ? { table } : {}),
+        ...(p.url ? { button: { label: w.report.button, url: p.url } } : {}),
+        after: p.shown ? [say(w.report.rows)] : [],
+        footer: p.brand
+          ? [
+              {
+                text: say(w.report.why),
+                ...(p.change ? { link: { label: w.report.change, url: p.change } } : {}),
+              },
+            ]
+          : [],
         files: reportFile(p),
       });
+    }
     case "billing_payment_failed":
       return letter({
         subject: w.paymentFailed.subject,

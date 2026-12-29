@@ -1,4 +1,6 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { channelKey } from "../pricing/defaults.js";
 import { providerCode } from "./capabilities.js";
 import { assertSendable, toOutbound, NoteNeverSentError } from "./guard.js";
 import {
@@ -378,7 +380,25 @@ describe("providerCode", () => {
   it("treats every booking we took ourselves as direct, so its messages go by email", () => {
     for (const source of ["", "direct", "staff", "phone", "walk_in", "Website"])
       expect(providerCode(source)).toBe("direct");
+    for (const source of ["offline", "BE", "booking_engine", "owner", null])
+      expect(providerCode(source), String(source)).toBe("direct");
     expect(providerCode("Booking.com")).toBe("booking_com");
     expect(providerCode("AirBNB")).toBe("airbnb");
+  });
+
+  it("keeps a small channel apart, under a name of its own", () => {
+    expect(providerCode("Hopper Homes")).toBe("hopper_homes");
+    expect(providerCode(" Trip.com ")).toBe("trip_com");
+    expect(providerCode("BookingButton")).toBe("bookingbutton");
+    expect(providerCode(" ضيف ")).toBe("ضيف");
+    // a code is its own code, and still says the same channel
+    fc.assert(
+      fc.property(fc.string(), (raw) => {
+        const code = providerCode(raw);
+        expect(providerCode(code)).toBe(code);
+        expect(channelKey(code)).toBe(channelKey(raw));
+      }),
+      { numRuns: 500 },
+    );
   });
 });

@@ -117,16 +117,26 @@ export function parseSignedPercentBps(text: string | null | undefined): number |
   return bps !== null && /^\s*[-−]/.test(text ?? "") ? -bps : bps;
 }
 
+/** Our own sources: a colleague, the phone, the website, the booking site, an owner's stay. */
+export const OWN_CHANNELS: readonly string[] = [
+  ...["", "direct", "staff", "manual", "website", "phone", "walkin", "offline"],
+  ...["be", "bookingengine", "owner"],
+];
+
+/** A name without its spelling: "Booking.com", "booking_com" and "BookingCom" are one channel. */
+const plainName = (raw: string): string => raw.toLowerCase().replace(/[^a-z0-9]/g, "");
+
 /**
  * Which channel a booking or connection belongs to, from whatever name the OTA or the
  * adapter uses ("Booking.com", "BookingCom", "AirBNB", "Offline"...). Staff, website and
- * empty sources are direct.
+ * empty sources are direct. `providerCode` keeps the name of a channel that is "other" here.
  */
 export function channelKey(raw: string | null | undefined): ChannelKey {
-  const s = (raw ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (["", "direct", "staff", "manual", "website", "phone", "walkin", "offline", "be"].includes(s))
-    return "direct";
-  if (s.includes("booking")) return "booking_com";
+  const s = plainName(raw ?? "");
+  // a name without a single Latin letter is a channel all the same
+  if (s === "" && raw?.trim()) return "other";
+  if (OWN_CHANNELS.includes(s)) return "direct";
+  if (s === "booking" || s.includes("bookingcom")) return "booking_com";
   if (s.includes("airbnb")) return "airbnb";
   if (s.includes("vrbo") || s.includes("homeaway")) return "vrbo";
   if (s.includes("expedia") || s.includes("hotelscom")) return "expedia";
@@ -135,20 +145,30 @@ export function channelKey(raw: string | null | undefined): ChannelKey {
 
 /**
  * What a channel usually keeps of a booking, in basis points, for a booking that does not say
- * (spec 17 §17.2); every place that uses it calls the figure an estimate.
+ * (spec 17 §17.2; Channex passes a commission on for Airbnb and Booking.com only); every place that
+ * uses it calls the figure an estimate. In force from the day a booking is made, the newest first.
  *
  * Airbnb: 15.5% from hosts with connected software, https://www.airbnb.com/resources/hosting-homes/a/simplifying-airbnb-service-fees-746
- * Vrbo: 12% since 29 October 2026, https://hello.pricelabs.co/vrbo-host-fees/
+ * Vrbo: 12% since 29 October 2026, 5% before, https://hello.pricelabs.co/vrbo-host-fees/
  * Booking.com and Expedia agree a rate with each place; 15% and 18% are common ones.
  */
-const USUAL_COMMISSION_BPS: Partial<Record<ChannelKey, number>> = {
-  airbnb: 1550,
-  booking_com: 1500,
-  vrbo: 1200,
-  expedia: 1800,
+export const USUAL_COMMISSION: Readonly<
+  Record<OtaChannel, ReadonlyArray<{ from: string | null; bps: number }>>
+> = {
+  airbnb: [{ from: null, bps: 1550 }],
+  booking_com: [{ from: null, bps: 1500 }],
+  vrbo: [
+    { from: "2026-10-29", bps: 1200 },
+    { from: null, bps: 500 },
+  ],
+  expedia: [{ from: null, bps: 1800 }],
 };
-export function usualCommissionBps(channel: string | null | undefined): number {
-  return USUAL_COMMISSION_BPS[channelKey(channel)] ?? 0;
+
+/** Basis points of the price, for a booking made on `bookedOn` (ISO day); 0 where nobody takes any. */
+export function usualCommissionBps(channel: string | null | undefined, bookedOn: string): number {
+  const key = channelKey(channel);
+  if (!isOta(key)) return 0;
+  return USUAL_COMMISSION[key].find((r) => r.from === null || bookedOn >= r.from)?.bps ?? 0;
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { Cadence } from "../analytics/reports.js";
 import type { AccountLanguage } from "./types.js";
 
 /**
@@ -24,7 +25,15 @@ export interface AccountWords {
     button: string;
     why: string;
   };
-  report: { lead: string; report: string; lines: string; stop: string; why: string };
+  report: {
+    /** `{shown}` and `{rows}` are numbers. */
+    rows: string;
+    button: string;
+    /** `{cadence}` is one of the three below. */
+    why: string;
+    cadence: Record<Cadence, string>;
+    change: string;
+  };
   billing: { button: string; safe: string };
   paymentFailed: { subject: string; title: string; lead: string };
   dunning: { subject: string; title: string; lead: string; attempt: string };
@@ -71,11 +80,15 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
       why: "You get this email because {brand} looks after {place} for you.",
     },
     report: {
-      lead: "The report is attached to this email.",
-      report: "Report",
-      lines: "Lines",
-      stop: "Under Reports you can change when it comes, or stop it.",
-      why: "You get this email because someone at {brand} put your address on this report.",
+      rows: "These are the first {shown} of {rows} rows. The attached file has them all.",
+      button: "Open this report",
+      why: "You get this email {cadence} because someone at {brand} put your address on this report.",
+      cadence: {
+        daily: "every morning",
+        weekly: "every Monday",
+        monthly: "on the 1st of the month",
+      },
+      change: "Change or stop it",
     },
     billing: {
       button: "Open billing",
@@ -148,11 +161,15 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
       why: "Vous recevez cet e-mail parce que {brand} gère {place} pour vous.",
     },
     report: {
-      lead: "Le rapport est joint à cet e-mail.",
-      report: "Rapport",
-      lines: "Lignes",
-      stop: "Dans Rapports, vous pouvez changer le rythme d'envoi ou l'arrêter.",
-      why: "Vous recevez cet e-mail parce qu'une personne de {brand} a ajouté votre adresse à ce rapport.",
+      rows: "Voici les {shown} premières lignes sur {rows}. Le fichier joint les contient toutes.",
+      button: "Ouvrir ce rapport",
+      why: "Vous recevez cet e-mail {cadence} parce qu'une personne de {brand} a ajouté votre adresse à ce rapport.",
+      cadence: {
+        daily: "chaque matin",
+        weekly: "chaque lundi",
+        monthly: "le 1er du mois",
+      },
+      change: "Modifier ou arrêter l'envoi",
     },
     billing: {
       button: "Ouvrir la facturation",
@@ -224,11 +241,15 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
       why: "تصلك هذه الرسالة لأن إدارة {place} موكلة إلى {brand}.",
     },
     report: {
-      lead: "التقرير مرفق بهذه الرسالة.",
-      report: "التقرير",
-      lines: "عدد الأسطر",
-      stop: "يمكنك من صفحة التقارير تغيير موعد الإرسال أو إيقافه.",
-      why: "تصلك هذه الرسالة لأن أحد العاملين لدى {brand} أضاف عنوانك إلى هذا التقرير.",
+      rows: "هذه أول {shown} سطرًا من أصل {rows}. الملف المرفق يحتوي عليها كلها.",
+      button: "فتح هذا التقرير",
+      why: "تصلك هذه الرسالة {cadence} لأن أحد العاملين لدى {brand} أضاف عنوانك إلى هذا التقرير.",
+      cadence: {
+        daily: "كل صباح",
+        weekly: "كل يوم اثنين",
+        monthly: "في اليوم الأول من كل شهر",
+      },
+      change: "تغيير الإرسال أو إيقافه",
     },
     billing: {
       button: "فتح الفوترة",

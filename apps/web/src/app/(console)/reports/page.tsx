@@ -1,401 +1,284 @@
-import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelBucket } from "@pms/core";
-import { reportWindow } from "@pms/jobs";
+import { redirect } from "next/navigation";
 import {
-  AnchorButton,
-  Card,
-  DataTable,
-  EmptyState,
-  Field,
-  FormRow,
-  Input,
-  Label,
-  LinkButton,
-  PageHeader,
-  Select,
-  Stat,
-  SubmitButton,
-} from "@/components/ui";
-import { addDays } from "@/components/calendar-shared";
-import { BUCKET_COLOR, Columns, Donut } from "@/components/finance";
-import { channelLabel, dateThere, dayMonth, money, percent, signed } from "@/lib/format";
+  isReportKey,
+  periodText,
+  REPORT_GROUPS,
+  REPORTS,
+  reportWords,
+  type ReportTable,
+} from "@pms/core";
+import { ClientMessages } from "@/components/client-messages";
+import Link from "@/components/link";
+import { QuerySelect } from "@/components/nav-select";
+import { Card, EmptyState, LinkButton, PageHeader, SubmitButton } from "@/components/ui";
+import { moment } from "@/lib/format";
+import { OVERVIEW_PERIODS, overviewHref, reportHref, type Said } from "@/lib/report-address";
 import { guard } from "@/server/guard";
-import { MonthOverview } from "./month-overview";
-import { OverviewFilters } from "./overview-filters";
-import { ReportView, reportQuery } from "./report-view";
-import {
-  deleteScheduleAction,
-  listReports,
-  loadReportsOverview,
-  runFinancialReport,
-  runOperationalReport,
-  saveBudgetAction,
-} from "./reports.actions";
+import { Charts } from "./charts";
+import { PeriodFilter, PlaceFilter } from "./filters";
+import { MAIL_WORDS } from "./mail-words";
+import { MailList } from "./mails";
+import { Numbers } from "./numbers";
+import { filled, ReportRows } from "./report-table";
+import { loadOverview, refreshRollupsAction, type OverviewPage } from "./reports.actions";
 
 export async function generateMetadata() {
   const t = await getTranslations("reports");
   return { title: t("title") };
 }
 
-const isDay = (v: string | undefined): v is string => /^\d{4}-\d{2}-\d{2}$/.test(v ?? "");
-const PERIODS = [7, 30, 90, 365] as const;
-/** The reports the design puts on cards; the rest of the catalogue is one click further. */
-const FEATURED = [
-  "kpi_summary",
-  "channel_performance",
-  "daily_revenue",
-  "owner_statement_register",
-  "message_response",
-  "pace_pickup",
-  "booking_window",
-] as const;
+/** As many listings as fit beside each other at a glance; the report has them all. */
+const LISTINGS = 8;
+
+/** Until December 2026 every report was drawn on this page: links from then find it where it is now. */
+function whereItIsNow({ key, ...said }: Said): string | null {
+  if (!isReportKey(key)) return null;
+  const words = new URLSearchParams(
+    Object.entries(said).filter((w): w is [string, string] => Boolean(w[1])),
+  ).toString();
+  return words ? `/reports/${key}?${words}` : `/reports/${key}`;
+}
 
 /**
- * Reports (spec 11 §11.2–11.3, design board "Reports"). It leads with the dictionary's KPIs
- * for a trailing window against the one before, occupancy by week and revenue by channel,
- * then the reports as cards. A card runs its report below with filters, CSV/PDF export and
- * an email schedule; this month's overview and the property league table follow.
+ * Reports (spec 11 §11.2, §11.3; personas: portfolio manager, revenue manager, bookkeeper): how it
+ * goes, in the numbers a portfolio is steered by; what is booked ahead; the listings next to each
+ * other; and every report one press away.
  */
-export default async function ReportsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | undefined>>;
-}) {
-  const sp = await searchParams;
-  const t = await getTranslations("reports");
-  const locale = await getLocale();
-  const days = PERIODS.find((p) => String(p) === sp.days) ?? 30;
-  const [v, o] = await Promise.all([
-    guard(() => listReports()),
-    guard(() => loadReportsOverview({ days, propertyId: sp.property ?? null })),
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<Said> }) {
+  const said = await searchParams;
+  const now = whereItIsNow(said);
+  if (now) redirect(now);
+  const [t, locale, page] = await Promise.all([
+    getTranslations("reports"),
+    getLocale(),
+    guard(() => loadOverview(said)),
   ]);
-  const def = v.catalogue.find((r) => r.key === sp.key);
-  // each report opens with the days that suit it; "until" is the last day counted, `to` the next
-  const usual = reportWindow(def?.key ?? "", v.today, days);
-  const asked = {
-    from: isDay(sp.from) ? sp.from : usual.from,
-    to: isDay(sp.until) ? addDays(sp.until, 1) : isDay(sp.to) ? sp.to : usual.to,
-    date: isDay(sp.date) ? sp.date : usual.date,
-  };
-  const result = def
-    ? await guard(() =>
-        (def.permission === "report:read_financial" ? runFinancialReport : runOperationalReport)({
-          key: def.key,
-          ...asked,
-          propertyId: sp.property ?? null,
-        }),
-      )
-    : null;
-  const open = (key: string) =>
-    `/reports?${new URLSearchParams({ key, days: String(days), ...(sp.property ? { property: sp.property } : {}) }).toString()}#result`;
-  const name = (key: string) => (t.has(`catalogue.${key}.name`) ? t(`catalogue.${key}.name`) : key);
-  const describe = (key: string) => t(`catalogue.${key}.description`);
-
-  const k = o.kpis;
-  const cur = k.currency;
-  const fmt = (minor: number | null) => money(minor, cur, locale);
-  const pct = (bps: number | null) =>
-    percent(bps === null ? null : bps / 100, { ratio: false, locale });
-  const prior = t("prior", { n: days });
-  const deltaPts =
-    k.current.occupancyBps !== null && k.previous.occupancyBps !== null
-      ? Math.round((k.current.occupancyBps - k.previous.occupancyBps) / 100)
-      : null;
-  const deltaMoney = (a: number | null, b: number | null) =>
-    a !== null && b !== null
-      ? `${signed(a - b, money(Math.abs(a - b), cur, locale), locale)} ${prior}`
-      : t("noPrior");
-  const revenueChange =
-    k.previous.roomRevenueMinor > 0
-      ? Math.round(
-          ((k.current.roomRevenueMinor - k.previous.roomRevenueMinor) * 100) /
-            k.previous.roomRevenueMinor,
-        )
-      : null;
-  const channels = k.channels.filter((c) => c.revenueMinor > 0);
-  const commission = k.channels.reduce((a, c) => a + c.commissionMinor, 0);
-  const label = (c: string) => channelLabel(c, t("direct"));
-  const color = (c: string, i: number) => {
-    const b = channelBucket(c);
-    return b === "other" ? ["#94a3b8", "#c4ccc9", "#64748b"][i % 3]! : BUCKET_COLOR[b];
-  };
-  const maxWeek = Math.max(1, ...o.weeks.map((w) => w.occupancyBps ?? 0));
-
+  const { address: a, language, listings, place } = page;
+  const { kpis } = page.numbers;
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("title")} />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <OverviewFilters
-          days={days}
-          propertyId={sp.property ?? ""}
-          periods={PERIODS.map((p) => ({ value: p, label: t("lastDays", { n: p }) }))}
-          properties={v.properties}
-          labels={{
-            period: t("period"),
-            property: t("property"),
-            allProperties: t("allProperties"),
-          }}
+      <PageHeader title={t("title")} titleOnPhone={false} />
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <PeriodFilter
+          preset={a.preset}
+          period={a.period}
+          offered={OVERVIEW_PERIODS}
+          to={(preset) => overviewHref({ ...a, preset })}
+          path="/reports"
+          keep={{ property: a.propertyId, currency: a.currency }}
+          language={language}
         />
-        {v.mayExport ? (
-          <AnchorButton
-            href={`/api/v1/reports/kpi_summary.csv?${reportQuery({ ...o.window, date: v.today }, sp.property ?? null)}`}
-            size="sm"
-          >
-            {t("exportCsvLong")}
-          </AnchorButton>
+        <PlaceFilter listings={listings} place={place} language={language} />
+        {kpis.currencies.length > 1 ? (
+          <QuerySelect
+            name="currency"
+            label={t("currency")}
+            value={kpis.currency}
+            options={kpis.currencies.map((c) => ({ value: c, label: c }))}
+            className="w-24"
+          />
         ) : null}
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="reports-kpis">
-        <Stat
-          label={t("metric.occupancy")}
-          value={pct(k.current.occupancyBps)}
-          hint={
-            deltaPts === null
-              ? t("noPrior")
-              : t("ptsVsPrior", {
-                  n: signed(deltaPts, String(Math.abs(deltaPts)), locale),
-                  days,
-                })
-          }
-        />
-        <Stat
-          label={t("metric.adr")}
-          value={fmt(k.current.adrMinor)}
-          hint={deltaMoney(k.current.adrMinor, k.previous.adrMinor)}
-        />
-        <Stat
-          label={t("metric.revpar")}
-          value={fmt(k.current.revparMinor)}
-          hint={deltaMoney(k.current.revparMinor, k.previous.revparMinor)}
-        />
-        <Stat
-          label={t("revenue")}
-          value={fmt(k.current.roomRevenueMinor)}
-          hint={
-            revenueChange === null
-              ? t("roomsSold", { n: k.current.roomsSold })
-              : t("pctVsPrior", {
-                  change: signed(
-                    revenueChange,
-                    percent(Math.abs(revenueChange), { ratio: false, locale }),
-                    locale,
-                  ),
-                  days,
-                })
-          }
-        />
-        <Stat
-          label={t("leadTime")}
-          value={k.leadTimeMedianDays === null ? "—" : t("daysN", { n: k.leadTimeMedianDays })}
-          hint={t("leadTimeHint")}
-        />
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
-        <Card title={t("occupancyByWeek")}>
-          {o.weeks.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted">{t("noRollups")}</p>
-          ) : (
-            <Columns
-              testId="occupancy-by-week"
-              columns={o.weeks.map((w) => ({
-                label: t("weekShort", { n: w.week }),
-                caption: pct(w.occupancyBps),
-                value: w.occupancyBps ?? 0,
-                max: maxWeek,
-              }))}
-            />
-          )}
-        </Card>
-        <Card title={t("revenueByChannel")}>
-          {channels.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted">{t("noRevenue")}</p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-6" data-testid="revenue-by-channel">
-              <Donut
-                segments={channels.map((c, i) => ({
-                  shareBps: c.revenueShareBps ?? 0,
-                  color: color(c.channel, i),
-                }))}
-              />
-              <ul className="flex min-w-[180px] flex-1 flex-col gap-2.5 text-sm">
-                {channels.map((c, i) => (
-                  <li key={c.channel} className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-2">
-                      <span
-                        className="size-2 rounded-full"
-                        style={{ background: color(c.channel, i) }}
-                      />
-                      {label(c.channel)}
-                    </span>
-                    <span className="font-semibold tabular-nums">
-                      {pct(c.revenueShareBps)} · {fmt(c.revenueMinor)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {commission > 0 ? (
-            <p className="mt-3 text-xs text-muted">
-              {t("commissionPaid", { amount: fmt(commission) })}
-            </p>
-          ) : null}
-        </Card>
-      </div>
-
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="report-cards">
-        {FEATURED.map((key) => {
-          const r = v.catalogue.find((x) => x.key === key);
-          if (!r) return null;
-          return (
-            <li key={key}>
-              <Link
-                href={open(key)}
-                className="flex h-full flex-col gap-1 rounded-card border border-border bg-surface px-4.5 py-4 transition-colors hover:border-accent"
-                data-testid={`report-${key}`}
-              >
-                <strong className="text-[15px] font-bold text-foreground">{name(key)}</strong>
-                <span className="text-[13px] text-muted">{describe(key)}</span>
-              </Link>
-            </li>
-          );
-        })}
-        {v.mayExportAll ? (
-          <li>
-            <Link
-              href="/settings/billing"
-              className="flex h-full flex-col gap-1 rounded-card border border-border bg-surface px-4.5 py-4 transition-colors hover:border-accent"
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted lg:ms-auto lg:w-auto">
+          <span role="status" data-testid="freshness">
+            {kpis.freshness
+              ? t("countedAt", { at: moment(kpis.freshness, locale, place.zone) })
+              : t("notCounted")}
+          </span>
+          <form action={refreshRollupsAction}>
+            <SubmitButton
+              variant="ghost"
+              size="sm"
+              pendingLabel={t("counting")}
+              testId="refresh-rollups"
             >
-              <strong className="text-[15px] font-bold text-foreground">
-                {t("exportEverything")}
-              </strong>
-              <span className="text-[13px] text-muted">{t("exportEverythingHint")}</span>
-            </Link>
-          </li>
-        ) : null}
-      </ul>
-      <details className="-mt-2">
-        <summary className="cursor-pointer text-sm text-muted select-none hover:text-foreground">
-          {t("allReports", { n: v.catalogue.length })}
-        </summary>
-        <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {v.catalogue.map((r) => (
-            <li key={r.key}>
-              <Link
-                href={open(r.key)}
-                className="text-accent hover:underline"
-                title={describe(r.key)}
-              >
-                {name(r.key)}
-              </Link>
-              <span className="text-muted"> · {t(`groups.${r.group}`)}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
-
-      {def && result ? (
-        <ReportView
-          def={def}
-          result={result}
-          asked={asked}
-          propertyId={sp.property ?? null}
-          properties={v.properties}
-          mayExport={v.mayExport}
-        />
-      ) : null}
-
-      <MonthOverview propertyId={sp.property ?? null} mayExport={v.mayExport} />
-
-      {v.mayExport || v.mayBudget ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          {v.mayExport ? (
-            <Card title={t("schedules")}>
-              {v.schedules.length === 0 ? (
-                <EmptyState
-                  title={t("noSchedules")}
-                  description={t("noSchedulesHint")}
-                  action={
-                    <LinkButton href={open("kpi_summary")} size="sm">
-                      {t("runFirst")}
-                    </LinkButton>
-                  }
-                />
-              ) : (
-                <DataTable
-                  columns={[
-                    t("report"),
-                    t("cadenceLabel"),
-                    t("format"),
-                    t("lastSent"),
-                    {
-                      label: <span className="sr-only">{t("actions")}</span>,
-                      align: "end",
-                      card: "aside",
-                    },
-                  ]}
-                  rows={v.schedules.map((s) => [
-                    <span key="n" data-testid="schedule-row">
-                      <span className="font-medium text-foreground">{s.name}</span>
-                      <span className="text-muted"> · {name(s.reportKey)}</span>
-                      <span className="block text-xs text-muted">{s.recipients.join(", ")}</span>
-                    </span>,
-                    t.has(`cadence.${s.cadence}`) ? t(`cadence.${s.cadence}`) : s.cadence,
-                    s.format.toUpperCase(),
-                    s.lastSentAt ? dayMonth(dateThere(s.lastSentAt, v.zone), locale) : "—",
-                    <form key="d" action={deleteScheduleAction}>
-                      <input type="hidden" name="id" value={s.id} />
-                      <SubmitButton variant="ghost" size="sm">
-                        {t("remove")}
-                      </SubmitButton>
-                    </form>,
-                  ])}
-                  dense
-                />
-              )}
-            </Card>
-          ) : null}
-
-          {v.mayBudget ? (
-            <Card title={t("budgets")} description={t("budgetsLead")}>
-              <form action={saveBudgetAction}>
-                <FormRow>
-                  <Select name="propertyId" label={t("property")} className="w-56">
-                    {v.properties.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title}
-                      </option>
-                    ))}
-                  </Select>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="bmonth">{t("month")}</Label>
-                    <Input id="bmonth" type="month" name="month" className="w-44" />
-                  </div>
-                  <Field
-                    label={t("budgetRevenue")}
-                    name="roomRevenue"
-                    type="text"
-                    inputMode="decimal"
-                    className="w-44"
-                  />
-                  <Field
-                    label={t("budgetOccupancy")}
-                    name="occupancy"
-                    type="number"
-                    required={false}
-                    className="w-44"
-                  />
-                  <SubmitButton variant="secondary">{t("saveBudget")}</SubmitButton>
-                </FormRow>
-              </form>
-            </Card>
-          ) : null}
+              {t("countAgain")}
+            </SubmitButton>
+          </form>
         </div>
+      </div>
+      <p className="-mt-2 text-sm font-semibold text-foreground">
+        {periodText(a.period, language)}
+      </p>
+      <Numbers page={page} />
+      <Charts page={page} />
+      <Ahead page={page} />
+      <Listings page={page} />
+      <Catalogue page={page} />
+      {page.mails ? (
+        // what a mail of a report says about itself leads here, to be changed or stopped
+        <Card
+          id="mails"
+          title={t("mail.title")}
+          className="scroll-mt-20 print:hidden"
+          data-testid="mails-card"
+        >
+          <ClientMessages namespaces={MAIL_WORDS}>
+            <MailList
+              mails={page.mails}
+              empty={<EmptyState title={t("mail.none")} description={t("mail.noneHint")} />}
+            />
+          </ClientMessages>
+        </Card>
       ) : null}
     </div>
   );
 }
+
+/** The next three months as they are booked now, and what the last week added. */
+async function Ahead({ page }: { page: OverviewPage }) {
+  const t = await getTranslations("reports");
+  const { ahead, language, address } = page;
+  if (ahead.rows.length === 0) return null;
+  const { name, about } = reportWords(language).reports.pace_pickup;
+  return (
+    <Card
+      className="break-inside-avoid"
+      title={name}
+      description={about}
+      actions={
+        <LinkButton
+          href={reportHref("pace_pickup", { propertyId: address.propertyId })}
+          size="sm"
+          className="print:hidden"
+        >
+          {t("openReport")}
+        </LinkButton>
+      }
+    >
+      <ReportRows
+        table={filled(ahead).table}
+        language={language}
+        name={name}
+        testId="booked-ahead"
+      />
+    </Card>
+  );
+}
+
+/** The listings that earned most, against the same days of last year; the others are in the report. */
+async function Listings({ page }: { page: OverviewPage }) {
+  const t = await getTranslations("reports");
+  const { language, address: a } = page;
+  const { properties, kpis } = page.numbers;
+  if (properties.length < 2) return null;
+  const compared = properties.some((p) => p.changeBps !== null);
+  const table: ReportTable = {
+    key: "kpi_summary",
+    columns: ["property", "occupancy", "adr", "revpar", "revenue", "change", "budget"],
+    rows: properties.slice(0, LISTINGS).map((p) => ({
+      cells: [
+        p.title,
+        p.kpis.occupancyBps,
+        p.kpis.adrMinor,
+        p.kpis.revparMinor,
+        p.kpis.roomRevenueMinor,
+        p.changeBps,
+        p.budgetMinor,
+      ],
+      currency: kpis.currency,
+      about: { kind: "property", id: p.id },
+    })),
+    totals: [],
+    facts: [],
+  };
+  const all = { preset: a.preset, period: a.period };
+  return (
+    <Card
+      className="break-inside-avoid"
+      title={t("properties.title")}
+      description={t(compared ? "properties.leadCompared" : "properties.lead")}
+    >
+      <ReportRows
+        table={filled(table).table}
+        language={language}
+        name={t("properties.title")}
+        testId="league-table"
+      />
+      <div className="mt-4 flex flex-wrap gap-2 print:hidden">
+        <LinkButton href={reportHref("kpi_summary", all)} size="sm" data-testid="all-properties">
+          {t("properties.all", { n: properties.length })}
+        </LinkButton>
+        {compared ? (
+          <LinkButton
+            href={reportHref("kpi_summary", { ...all, sort: { column: "change", down: false } })}
+            size="sm"
+          >
+            {t("properties.behind")}
+          </LinkButton>
+        ) : null}
+        {page.mayPlan ? (
+          <LinkButton href="/reports/budgets" size="sm">
+            {t("budgets.title")}
+          </LinkButton>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+/** Every report this reader may open, by what it is about. */
+async function Catalogue({ page }: { page: OverviewPage }) {
+  const t = await getTranslations("reports");
+  const say = reportWords(page.language);
+  const groups = REPORT_GROUPS.map((group) => ({
+    group,
+    keys: page.reports.filter((key) => REPORTS[key].group === group),
+  })).filter((g) => g.keys.length > 0);
+  return (
+    <section className="flex flex-col gap-3 print:hidden" aria-labelledby="all-reports">
+      <h2 id="all-reports" className="font-sans text-base font-bold text-foreground">
+        {t("allReports", { n: page.reports.length })}
+      </h2>
+      <div className="grid items-start gap-5 lg:grid-cols-2" data-testid="report-cards">
+        {groups.map(({ group, keys }) => (
+          <Card key={group} title={say.groups[group]}>
+            <ul className="-my-1 divide-y divide-border/70">
+              {keys.map((key) => (
+                <li key={key}>
+                  <Way
+                    href={reportHref(key, { propertyId: page.address.propertyId })}
+                    title={say.reports[key].name}
+                    testId={`report-${key}`}
+                  >
+                    {say.reports[key].about}
+                  </Way>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ))}
+        {page.mayTakeAll ? (
+          <Card>
+            <div className="-my-3">
+              <Way
+                href="/settings/billing"
+                title={t("exportEverything")}
+                testId="export-everything"
+              >
+                {t("exportEverythingHint")}
+              </Way>
+            </div>
+          </Card>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+const Way = ({
+  href,
+  title,
+  testId,
+  children,
+}: {
+  href: string;
+  title: string;
+  testId: string;
+  children: string;
+}) => (
+  <Link href={href} className="group/way block py-2.5" data-testid={testId}>
+    <span className="text-sm font-semibold text-foreground group-hover/way:underline">{title}</span>
+    <span className="block text-[13px] leading-snug text-muted">{children}</span>
+  </Link>
+);

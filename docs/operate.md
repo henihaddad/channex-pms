@@ -30,6 +30,7 @@ What to watch, what runs when, and where to look when something is off.
 | `rollups.fresh`, `alerts.compute`, `payments.collect`                                | 15 min       | Figures where something happened; alerts; guests' payments that fall due         |
 | `events.sweep`                                                                       | 15 min       | Bookings of the last day whose nights, cleans or codes nobody has followed yet   |
 | `otb.snapshot`, `payouts.poll`, `daily_close`, `holds.abandoned`, `reviews.sweep`    | hourly       | Snapshots, payouts, night audit, abandoned checkouts, reviews                    |
+| `reports.scheduled`                                                                  | hourly       | Reports by mail whose morning (six o'clock) has come where the property is       |
 | `horizon.extend`, `rates.import`                                                     | 02:15, 02:40 | Roll the 730-day ARI horizon; prices from an outside engine                      |
 | `bookings.compare`                                                                   | hourly at 50 | Bookings another program took first (BK-11): each listing at 02:50, else a few   |
 | `usage.meter`, `rollups.nightly`, `smart_pricing.nightly`                            | 02:45–02:55  | Active units (hosted); the nightly figures; price suggestions                    |
@@ -37,7 +38,6 @@ What to watch, what runs when, and where to look when something is off.
 | `cleaning.nightly`                                                                   | 03:20        | The cleans of the next 400 days, planned again for every place (OPS-11)          |
 | `statements.sweep`, `statements.autosend`, `retention.purge`, `statements.reconcile` | 04:00–04:45  | Owner statements; retention; statements checked against the books                |
 | `billing.close`, `dunning.run`                                                       | 05:00, 05:30 | Period invoices, dunning and trial expiry (hosted)                               |
-| `reports.scheduled`                                                                  | 06:00–10:00  | Reports by mail; the later runs send what failed before                          |
 | `audit.verify`                                                                       | Sunday 03:00 | The audit log's hash chain                                                       |
 
 A job that works for every organization goes through them one after the other: what goes wrong at one

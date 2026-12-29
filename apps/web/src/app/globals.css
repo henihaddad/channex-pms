@@ -290,3 +290,19 @@
 .console-main:has(.section-tabs-slot) .section-tabs-top {
   display: none;
 }
+
+/* On paper: the page without the frame around it, and a report on its side, being wide. */
+@page sheet {
+  size: landscape;
+}
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: none;
+  }
+  body:has(.report-sheet) {
+    page: sheet;
+  }
+}

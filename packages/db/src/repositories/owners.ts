@@ -16,6 +16,8 @@ import {
 import * as s from "../schema/index.js";
 import { dayThere } from "../moments.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { comesSql } from "./absent.js";
+import { BOOKED_AT } from "./booked-at.js";
 import { GUEST_ELSEWHERE } from "./calendar-links.js";
 import { askNews } from "./outbox.js";
 
@@ -650,8 +652,8 @@ export class DrizzleOwnerRepository {
    * booking that has one in the period. Booking-level amounts (OTA commission,
    * withheld tax) are allocated over all the booking's nights so a night's share is
    * the same whichever period bills it, and whichever owner when a guest was moved
-   * in the middle of a stay; the cleaning fee sits on the first night. No-show stays
-   * are not billed (they are not sold nights in the reports either; a collected
+   * in the middle of a stay; the cleaning fee sits on the first night. A room nobody
+   * came to is not billed (its nights are not sold in the reports either; a collected
    * no-show fee is a manual adjustment). The engine then keeps only nights inside the
    * period.
    */
@@ -675,6 +677,7 @@ export class DrizzleOwnerRepository {
       amount_minor: number;
       ota_name: string | null;
       ota_commission_minor: number | null;
+      booked_on: string;
       arrival_date: string;
       departure_date: string;
       guest_label: string;
@@ -683,7 +686,7 @@ export class DrizzleOwnerRepository {
     }>(
       this.tx,
       sql`select b.id as booking_id, min((${unit})::text)::uuid as unit_id, min(d.property_id::text) as property_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
-            b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text,
+            b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text, ${dayThere(BOOKED_AT, sql`(select p.timezone from property p where p.id = b.property_id)`)}::text as booked_on,
             coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
             r.normalised,
             (select coalesce(sum(l.amount_minor), 0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind = 'cleaning_fee')::bigint as own_cleaning_minor
@@ -694,7 +697,7 @@ export class DrizzleOwnerRepository {
           where b.id in (select r2.booking_id from booking_room_day x join booking_room r2 on r2.id = x.booking_room_id
               where x.property_id = ${terms.propertyId} and x.date >= ${period.from} and x.date < ${period.to})
             and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
-            and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') ${unitFilter}
+            and ${comesSql()} ${unitFilter}
           group by b.id, d.date, r.normalised
           order by b.id, d.date`,
     );
@@ -709,7 +712,7 @@ export class DrizzleOwnerRepository {
       const channel = providerCode(first.ota_name);
       const gross = amounts.reduce((a, b) => a + b, 0);
       // no reported commission on an OTA booking: label an estimate at the channel's usual rate (spec 17 §17.2)
-      const estimateBps = usualCommissionBps(channel);
+      const estimateBps = usualCommissionBps(channel, first.booked_on);
       const kind: StatementNight["otaCommissionKind"] =
         commissionTotal !== null && commissionTotal > 0
           ? "actual"
@@ -874,7 +877,7 @@ export class DrizzleOwnerRepository {
       this.tx,
       sql`select b.id as booking_id, d.date::text, coalesce(sum(d.amount_minor) filter (where d.status = 'confirmed' and d.property_id = ${propertyId}), 0)::bigint as amount_minor,
             (bool_or(d.status = 'confirmed' and d.property_id = ${propertyId}) and b.status <> 'cancelled') as live
-          from booking b join booking_room br on br.booking_id = b.id join booking_room_day d on d.booking_room_id = br.id
+          from booking b join booking_room br on br.booking_id = b.id and ${comesSql()} join booking_room_day d on d.booking_room_id = br.id
           where b.id = any(${uuids(bookingIds)}) group by b.id, d.date`,
     );
     return rows.map((r) => ({

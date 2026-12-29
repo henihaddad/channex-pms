@@ -58,9 +58,9 @@ describe("the schedule", () => {
     expect(at(2, 50)).toContain("rollups.nightly");
     expect(at(2, 52)).toContain("alerts.compute");
     expect(at(6, 0)).toContain("reports.scheduled");
-    // a mail server that was down at six: tried again at seven
+    // six in the morning somewhere else, and again for a mail server that was down at six
     expect(at(7, 0)).toContain("reports.scheduled");
-    expect(at(11, 0)).not.toContain("reports.scheduled");
+    expect(at(18, 0)).toContain("reports.scheduled");
     expect(at(13, 37)).toEqual(expect.arrayContaining(["alerts.compute", "notify.tick"]));
     // and during the day the figures of what just happened before the alerts that read them
     expect(at(13, 34)).toContain("rollups.fresh");

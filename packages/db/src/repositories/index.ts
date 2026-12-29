@@ -219,7 +219,22 @@ export {
   type DailyFactRow,
   type PropertyLeagueRow,
   type AlertRow,
+  type ChannelSum,
+  type FactScope,
+  type FactSum,
+  type MonthBudget,
+  type ReportScheduleRow,
 } from "./analytics.js";
+export {
+  DrizzleReportRepository,
+  type BookingWindowLine,
+  type CancelledLine,
+  type CityTaxLine,
+  type CommissionLine,
+  type InvoiceLine,
+  type ReportSpan,
+  type StayLine,
+} from "./reports.js";
 export {
   DrizzleBookingEngineRepository,
   storefrontOrg,

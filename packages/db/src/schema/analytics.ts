@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { AlertParams } from "@pms/core";
+import type { AccountLanguage, AlertParams, Cadence } from "@pms/core";
 import {
   bigint,
   boolean,
@@ -177,11 +177,15 @@ export const reportSchedule = pgTable(
       .notNull()
       .references(() => organization.id),
     reportKey: text("report_key").notNull(),
+    /** Only what somebody called it; empty, the report has its own name in every language. */
     name: text("name").notNull(),
-    filters: jsonb("filters").notNull().default({}).$type<Record<string, unknown>>(),
+    filters: jsonb("filters").notNull().default({}).$type<{ propertyId?: string }>(),
     recipients: jsonb("recipients").notNull().default([]).$type<string[]>(),
-    cadence: text("cadence").notNull(), // daily|weekly|monthly
-    format: text("format").notNull().default("csv"), // csv|pdf
+    cadence: text("cadence").notNull().$type<Cadence>(),
+    format: text("format").notNull().default("csv").$type<"csv" | "xlsx" | "pdf">(),
+    /** The language of whoever set it up: nobody is signed in when the letter is written. */
+    language: text("language").notNull().default("en").$type<AccountLanguage>(),
+    /** False when whoever set it up may no longer see what it says. */
     enabled: boolean("enabled").notNull().default(true),
     lastSentAt: ts("last_sent_at"),
     createdBy: uuid("created_by"),

@@ -89,9 +89,24 @@ const PARAMS: Record<string, Record<string, string>> = {
   },
   scheduled_report: {
     brand: "Saudade Stays",
-    name: "Monday numbers",
-    report: "Occupancy by property",
+    subject: "Arrivals · Mon 12 April 2027",
+    title: "Arrivals",
+    period: "Mon 12 April 2027",
+    property: "Alfama Loft",
+    cadence: "daily",
+    facts: JSON.stringify([{ label: "Returning guests", value: "3" }]),
+    table: JSON.stringify([
+      {
+        columns: [{ label: "Guest" }, { label: "Nights", figure: true }],
+        rows: [["Clara Dubois", "9"]],
+        totals: [["Total", "9"]],
+      },
+    ]),
+    shown: "20",
     rows: "24",
+    url: "https://app.example.com/reports/arrivals?from=2027-04-12&to=2027-04-12",
+    change: "https://app.example.com/reports#mails",
+    filename: "arrivals-2027-04-12",
     attachment: "data:text/csv;base64,YSxi",
   },
   billing_payment_failed: { amount: "€49.00", url: "https://app.example.com/settings/billing" },
@@ -410,14 +425,46 @@ describe("writeMail", () => {
       { template: "scheduled_report", locale: "en", params: PARAMS.scheduled_report! },
       house,
     );
-    expect(m.subject).toBe("Monday numbers");
+    expect(m.subject).toBe("Arrivals · Mon 12 April 2027");
     expect(m.files).toEqual([
       {
-        filename: "occupancy-by-property.csv",
+        filename: "arrivals-2027-04-12.csv",
         contentType: "text/csv; charset=utf-8",
         content: "YSxi",
       },
     ]);
+    const kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const excel = writeMail(
+      {
+        template: "scheduled_report",
+        locale: "en",
+        params: { ...PARAMS.scheduled_report!, attachment: `data:${kind};base64,YSxi` },
+      },
+      house,
+    );
+    expect(excel.files).toEqual([
+      { filename: "arrivals-2027-04-12.xlsx", contentType: kind, content: "YSxi" },
+    ]);
+  });
+
+  it("a table that is not what was agreed is left out, and the letter still goes", () => {
+    for (const table of [
+      "{",
+      "[]",
+      '[{"columns":[]}]',
+      '[{"columns":[],"rows":[[1]],"totals":[]}]',
+    ]) {
+      const m = writeMail(
+        {
+          template: "scheduled_report",
+          locale: "en",
+          params: { ...PARAMS.scheduled_report!, table, facts: "{" },
+        },
+        house,
+      );
+      expect(m.html).not.toContain('role="table"');
+      expect(m.text).toContain("Mon 12 April 2027");
+    }
   });
 
   it("the links of sign-in and invitation carry their token, and nothing else does", () => {

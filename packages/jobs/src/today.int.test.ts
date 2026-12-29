@@ -22,6 +22,7 @@ import {
   DrizzleAnalyticsRepository,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleIdentityRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
   DrizzleSmartPricingRepository,
@@ -34,12 +35,12 @@ import {
   type Tx,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
-import { runReport } from "./analytics.js";
 import { createHold, enableDirectChannel } from "./booking-engine.js";
 import { expireHolds } from "./checkout.js";
 import { watchDoubleBookings } from "./double-bookings.js";
 import { transactions } from "./financial-overview.js";
 import { generateDueStatements } from "./owners.js";
+import { sendScheduledReports } from "./scheduled-reports.js";
 import { acceptSuggestions, runSmartPricing } from "./smart-pricing.js";
 import { deriveAvailability } from "./worker/availability-derive.js";
 
@@ -283,33 +284,54 @@ describe("on an evening in New York", () => {
     });
   });
 
-  it("a report about all homes starts from the day of most of them", async () => {
+  it("a list of the day is mailed at six where most homes are, or where the one it is about is", async () => {
     // half past midnight in Lisbon in the summer: neither the server nor New York is there yet
     clock.set("2027-06-30T23:30:00Z");
     await run(async (tx) => {
-      // the nights sold for the end of July, as they stood on each of the two days
-      for (const [day, rooms] of [
-        ["2027-06-30", 3],
-        ["2027-07-01", 5],
-      ] as const)
-        await tx.insert(schema.otbSnapshot).values({
-          orgId: ORG,
-          propertyId: lisbon.propertyId,
-          snapshotDate: day,
-          stayDate: "2027-07-28",
-          currency: "EUR",
-          roomsAvailable: 9,
-          roomsSold: rooms,
-          roomRevenueMinor: rooms * 10_000,
+      await new DrizzleIdentityRepository(tx).createGrant({
+        id: Id.next(),
+        orgId: ORG,
+        subjectType: "user",
+        subjectId: USER,
+        roleKey: "org_owner",
+        customRoleId: null,
+        scopeType: "organization",
+        scopeId: ORG,
+        overrides: null,
+        expiresAt: null,
+        createdBy: null,
+      });
+      for (const filters of [{}, { propertyId: york.propertyId }])
+        await new DrizzleAnalyticsRepository(tx, ORG).saveSchedule({
+          reportKey: "arrivals",
+          name: "",
+          filters,
+          recipients: ["ana@example.com"],
+          cadence: "daily",
+          format: "csv",
+          language: "en",
+          createdBy: USER,
+          createdAt: clock.now().toString(),
         });
     });
-    const { rows } = await run((tx) =>
-      runReport(tx, ORG, deps(), "pace_pickup", {
-        from: "2027-07-01",
-        to: "2027-08-01",
-      }),
-    );
-    expect(rows[0]![1]).toBe(5);
+    const mailed = async (at: string): Promise<string[]> => {
+      const files: string[] = [];
+      clock.set(at);
+      await sendScheduledReports(
+        {
+          ...deps(),
+          appUrl: "https://pms.example",
+          hosted: true,
+          mailer: { send: async (m) => void files.push(m.params.filename ?? "") },
+        },
+        ORG,
+      );
+      return files;
+    };
+    expect(await mailed("2027-07-01T04:00:00Z")).toEqual([]);
+    expect(await mailed("2027-07-01T05:00:00Z")).toEqual(["arrivals-2027-07-01"]);
+    expect(await mailed("2027-07-01T09:00:00Z")).toEqual([]);
+    expect(await mailed("2027-07-01T10:00:00Z")).toEqual(["arrivals-2027-07-01"]);
   });
 
   it("a month is over for an owner when it is over at their home", async () => {

@@ -26,6 +26,27 @@ All notable changes to this project are documented here. The format follows
   - Two tools for the API and AI assistants: `list_calendar_links` and `add_calendar_link`, which says
     what it would do unless told to do it. Migration 0060.
 
+- **Reports that say how they count** (spec 11 §11.2b and §11.3; personas: the `portfolio_manager`, the
+  `revenue_manager`, `finance`, the `reservations_agent`).
+  - Twenty-three reports, each with a page and an address of its own: any period, any property, totals
+    per currency, sorting, and one paragraph that says what is counted and what is left out. New are
+    Month by month beside last year and the budget, Room types compared, City tax to declare, Payments
+    by method, Cancellations and Guests by country.
+  - They come as a real Excel file, as CSV or on paper, in English, French or Arabic, and bring
+    themselves by email every morning, every Monday or on the 1st. You are told beforehand what the
+    first letter holds and when it leaves. A letter has the table in it and the file with it, and can do
+    no more than the person who set it up.
+  - The front page says how it is going against the days before, what is booked for the next three
+    months against the same day last year, and which properties are behind. The comparison with last
+    year no longer has to be collected for a year first: where no night was counted it is worked out
+    from the days reservations were made and cancelled (spec 11 §11.5).
+  - Budgets for the twelve months of a year stand on one page, beside what each month earned the year
+    before.
+  - Two tools for the API and AI assistants, `list_reports` and `run_report`, give the rows, the totals
+    and the unit of every column. The SDK has `client.reports`.
+  *After upgrading:* reports that go out by mail already go on, in the language of the organization.
+  Migration 0062.
+
 - **Nothing sold twice** (spec 06 §6.2a and §6.2b, spec 08 §8.4b; personas: the `property_manager`, the
   `reservations_agent`, the owner-operator).
   - Say that the villa and its two flats, or the guesthouse and its rooms, are the same rooms
@@ -270,10 +291,6 @@ All notable changes to this project are documented here. The format follows
   guests by first and last night, put back on sale with undo, and the state of every room. A room
   out of order says how many coming stays are still in it.
 
-- **Reports in your language** (spec 11 §11.3; personas `finance` and the owner-operator). Dates,
-  amounts, shares, channels and people are written out on the page, and the comparison with the
-  period before says what it compares. Files keep plain values under English headings.
-
 - **Amenities from a list** (spec 03; persona `property_manager`): tick what a place has, grouped by
   where it is, and add what is special about it in your own words.
 
@@ -283,6 +300,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **A number in a report is the number everywhere** (spec 11 §11.1, spec 17; personas: the
+  `portfolio_manager`, `finance`, the property owner). The pages, the files, the letters and the owner
+  statements count the same way:
+  - rooms one by one. Of a booking for two rooms whose guests came to one, that room counts, in the
+    figures and on the owner's statement, and the other does not;
+  - VAT, city tax and deposits are no revenue; what a guest who never came still owes is;
+  - amounts in two currencies are never one sum;
+  - a month that a property joined in, or that has only begun, is not compared with a whole one.
+- Reports by mail leave at six in the morning where the property is, for all properties where most of
+  them are; the worker looks every hour. Arrivals, departures and guests in the house hold what is to
+  come. One whose author left, or may no longer read it, waits on the Reports page for somebody who may
+  start it again (spec 11 REP-6).
 - **Alerts say what is really unusual** (spec 11 ALRT-3, ALRT-4; persona: the `portfolio_manager`).
   - "The next 7 nights" are seven, and only nights that a guest could still book count: not the owner's
     own stay, not a repair, not the floors of a villa that was sold as a whole. A place with one room is
@@ -323,11 +352,13 @@ All notable changes to this project are documented here. The format follows
   stay from the day they arrive, or a fee after a cancellation.
 
 - Where a channel does not report its commission, the estimate is what channels keep now: Airbnb
-  15.5 % (was 3 %), Vrbo 12 % (it was counted as Expedia at 18 %). *After upgrading:* the next nightly
-  run restates the last 45 days; days before that keep the old estimate.
+  15.5 % (was 3 %), Vrbo 12 % and 5 % for a stay booked before 29 October 2026 (it was counted as
+  Expedia at 18 %). Nothing is taken off for a channel whose rate is unknown. *After upgrading:* the
+  next nightly run restates the last 45 days; days before that keep the old estimate.
 
-- Sending a report by mail needs `export:execute`, like downloading it; `report:read` was enough. The
-  last day chosen for a report is part of it.
+- A report as a file or by mail needs `export:execute` as well as the report's own permission, and names
+  guests only to whoever may see their names (spec 11 REP-4). The last day chosen for a report is part
+  of it.
 
 - Settings → "Audit log" is called "Activity log".
 
@@ -434,6 +465,8 @@ All notable changes to this project are documented here. The format follows
   an answer to an Airbnb request, new booking rules or a combined listing would do, it changed nothing,
   and the activity log said that it had (spec 04 §4.7a). Persona: the host who runs the business
   through Claude.
+- The activity log says "Report by mail set up" and names the report, instead of "Report or list
+  downloaded", and shows who changed a budget (spec 02 §2.8; persona: the `org_admin`).
 - A crew made with the first form for crews is offered cleans again. That form came filled in with the
   middle of Lisbon, whatever the city, so a crew elsewhere without ticked towns counted as too far
   from every place, and no page showed why. Migration 0058 takes that starting point out.

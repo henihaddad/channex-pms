@@ -2,10 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { fillDate } from "./ui";
 
 /**
- * M6 exit (spec 15, spec 11 §11.6): after a rollup the dashboard, the report
- * and the CSV export show the same occupancy; pace is marked unavailable; a
- * low-occupancy alert is raised and can be actioned; the portfolio dashboard on
- * the 200-listing seed loads under 2 s.
+ * M6 exit (spec 15, spec 11 §11.6): after a rollup the front page of Reports, the report and its
+ * files show the same occupancy; what is booked ahead is there from the first day; a budget stands
+ * next to the revenue; a report is set up to go out by mail, and stopped; a low-occupancy alert is
+ * raised and can be actioned; Reports on the 200-listing seed loads under 2 s.
  */
 async function signUp(page: Page, stamp: string): Promise<string> {
   await page.goto("/signup");
@@ -33,7 +33,10 @@ function localToday(): Date {
   return new Date(`${day}T12:00:00Z`);
 }
 
-test("rollup → dashboard, report and export agree; alerts; 200-property dashboard under 2 s", async ({
+const lastOf = (d: Date): string =>
+  iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
+
+test("rollup → overview, report and files agree; budget; mail; alerts; Reports of 200 listings under 2 s", async ({
   page,
   request,
 }) => {
@@ -70,30 +73,62 @@ test("rollup → dashboard, report and export agree; alerts; 200-property dashbo
   ).json()) as { rollups: { days: number } };
   expect(drained.rollups.days).toBeGreaterThan(0);
 
-  // Reports' month-to-date occupancy equals the report's and the export's (Today keeps to the day)
+  // the occupancy on the front page of Reports is the report's, and the one in its files
   await page.goto("/");
   await expect(page.getByTestId("dashboard")).toHaveAttribute("data-role", "portfolio");
-  await page.goto("/reports");
-  const occ = (await page.getByTestId("occupancy-mtd").textContent()) ?? "";
-  const occValue = /(\d+\.\d)%/.exec(occ)?.[1];
-  expect(occValue).toBeDefined();
-  await expect(page.getByTestId("pace")).toContainText("needs a year");
-  await expect(page.getByTestId("league-row")).toHaveCount(1);
-  const from = `${month}-01`;
-  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const to = iso(next);
-  await page.goto(`/reports?key=kpi_summary&from=${from}&to=${to}`);
-  await expect(page.getByTestId("report-result")).toContainText(`${occValue}%`);
-  const csv = await page.request.get(`/api/v1/reports/kpi_summary.csv?from=${from}&to=${to}`);
+  await page.goto("/reports?period=this_month");
+  const occupancy = /\d+\.\d%/.exec((await page.getByTestId("kpi-occupancy").textContent()) ?? "");
+  expect(occupancy).not.toBeNull();
+  // both stays are ahead of us: they are on the books although nothing was counted here before
+  await expect(
+    page.getByTestId("booked-ahead").locator('[data-label="Nights booked"]').last(),
+  ).toHaveText("4");
+  await page.goto("/reports/kpi_summary?period=this_month");
+  await expect(page.getByTestId("report-row")).toHaveCount(1);
+  await expect(page.getByTestId("report-row")).toContainText("KPI Flat");
+  await expect(page.getByTestId("report-row")).toContainText(occupancy![0]);
+  const csv = await page.request.get("/api/v1/reports/kpi_summary.csv?period=this_month");
   expect(csv.status()).toBe(200);
-  expect(await csv.text()).toContain(`${occValue}%`);
-  expect(await csv.text()).toContain("basis:");
-  const pdf = await page.request.get(`/api/v1/reports/production_by_day.pdf?from=${from}&to=${to}`);
+  expect(await csv.text()).toContain(`KPI Flat,${occupancy![0]},`);
+  const xlsx = await page.request.get("/api/v1/reports/kpi_summary.xlsx?period=this_month");
+  expect(xlsx.headers()["content-type"]).toContain("spreadsheetml.sheet");
+  const pdf = await page.request.get("/api/v1/reports/production_by_day.pdf?period=this_month");
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
-  // a schedule
-  await page.locator('input[name="recipients"]').fill(`boss-${stamp}@example.com`);
-  await page.getByTestId("save-schedule").click();
-  await expect(page.getByTestId("schedule-row")).toContainText("Key numbers summary");
+  // every day from the one the listing joined on, the last one too
+  await page.goto(`/reports/production_by_day?from=${month}-01&to=${lastOf(now)}`);
+  const daysHere = Number(lastOf(now).slice(8)) - now.getUTCDate() + 1;
+  await expect(page.getByTestId("report-row")).toHaveCount(daysHere);
+  // an address from before the reports had pages of their own still leads to one
+  await page.goto("/reports?key=kpi_summary");
+  await expect(page).toHaveURL(/\/reports\/kpi_summary/);
+
+  // what this month is meant to bring in, next to what it does
+  await page.goto("/reports/budgets");
+  await page.getByTestId(`budget-${month}`).fill("1250");
+  await page.getByTestId("save-budgets").click();
+  await expect(page.getByTestId("toast")).toContainText("saved");
+  await page.goto("/reports/kpi_summary?period=this_month");
+  await expect(page.getByTestId("report-row").locator('[data-label="Budget"]')).toHaveText(
+    "€1,250.00",
+  );
+
+  // the same every month, by mail; stopped by mistake, it is back with one press
+  await page.goto("/reports/kpi_summary");
+  await expect(page.getByTestId("mail-to")).toHaveValue(`rev-${stamp}@example.com`);
+  await page.getByTestId("mail-to").fill(`boss-${stamp}@example.com, bookkeeper`);
+  await page.getByTestId("save-mail").click();
+  await expect(page.getByTestId("mail-form")).toContainText("not an email address: bookkeeper");
+  await page.getByTestId("mail-to").fill(`boss-${stamp}@example.com`);
+  await page.getByTestId("save-mail").click();
+  await expect(page.getByTestId("toast")).toContainText("It is set up");
+  await page.goto("/reports");
+  const mail = page.getByTestId("mail-row");
+  await expect(mail).toContainText("Properties compared");
+  await expect(mail).toContainText(`boss-${stamp}@example.com`);
+  await mail.getByTestId("stop-mail").click();
+  await expect(mail).toHaveCount(0);
+  await page.getByTestId("toast-action").click();
+  await expect(mail).toContainText(`boss-${stamp}@example.com`);
 
   // alerts (ALRT-3): two of the next seven nights are sold in a home with one room, under 40 %
   await page.goto("/alerts");
@@ -116,10 +151,15 @@ test("rollup → dashboard, report and export agree; alerts; 200-property dashbo
   expect(seeded.ok()).toBeTruthy();
   // the hook connects the 200 places one after the other; only the page itself is on the clock
   await request.post("/api/v1/test/drain", { data: { orgId, rollups: true }, timeout: 90_000 });
-  const started = Date.now();
-  await page.goto("/reports");
-  await expect(page.getByTestId("league-row").first()).toBeVisible();
-  const ms = Date.now() - started;
-  expect(await page.getByTestId("league-row").count()).toBeGreaterThanOrEqual(200);
-  expect(ms).toBeLessThan(2000);
+  for (const [path, shows, rows] of [
+    ["/reports", "league-table", 0],
+    ["/reports/kpi_summary", "report-row", 200],
+  ] as const) {
+    const started = Date.now();
+    await page.goto(path);
+    await expect(page.getByTestId(shows).first()).toBeVisible();
+    const ms = Date.now() - started;
+    expect(await page.getByTestId("report-row").count(), path).toBeGreaterThanOrEqual(rows);
+    expect(ms, path).toBeLessThan(2000);
+  }
 });

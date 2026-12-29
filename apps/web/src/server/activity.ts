@@ -1,5 +1,5 @@
 import { inTurn, isoAt, rawRows, sql, uuids, type SQL } from "@pms/db";
-import { Id, placeName } from "@pms/core";
+import { accountLanguage, Id, isReportKey, placeName, reportWords } from "@pms/core";
 import { AREAS, looks, type Area } from "@/lib/activity";
 import type { ActorCtx } from "./with-permission";
 
@@ -129,6 +129,9 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
   owner_payout: (ids) =>
     sql`select y.id, o.name, '/owners/payouts' as href
       from owner_payout y join owner o on o.id = y.owner_id where y.id = any(${ids})`,
+  budget: (ids) =>
+    sql`select p.id, ${PLACE}, '/reports/budgets?property=' || p.id as href
+      from property p where p.id = any(${ids})`,
   owner_expense: (ids) =>
     sql`select e.id, e.description as name, e.date::text as day, '/owners/expenses' as href
       from owner_expense e where e.id = any(${ids})`,
@@ -170,6 +173,8 @@ interface Said {
   email: string | null;
   name: string | null;
   propertyId: string | null;
+  /** The report a mail brings, which outlives the mail. */
+  report: string | null;
 }
 /** Things whose name may stand in the log before they have an id. */
 const NEW: Record<string, (said: Said, id: string) => string | null> = {
@@ -185,6 +190,15 @@ const NEW: Record<string, (said: Said, id: string) => string | null> = {
   crew: (said, id) => said.name ?? id,
   property_template: (_, id) => id,
 };
+
+/** A report is kept by its key, `city_tax.csv` for a file of it, and read by its name. */
+function reportOf(s: Subject, said: Said, locale: string): About | null {
+  if (s.kind !== "report" && s.kind !== "report_schedule") return null;
+  const key = said.report ?? s.id.split(".")[0];
+  return isReportKey(key)
+    ? { name: reportWords(accountLanguage(locale)).reports[key].name, href: `/reports/${key}` }
+    : null;
+}
 
 /** What to look for: the subject, or the place it was sent for (`changeover:<property>`, a new booking). */
 function pointsTo(s: Subject, said: Said): Subject {
@@ -268,7 +282,7 @@ export async function activity(
     sql`select a.seq::int as seq, a.action, a.subject, a.actor, ${isoAt(sql`a.occurred_at`)} as at,
           coalesce(u.name, u.email) as person,
           jsonb_build_object('email', a.after->>'email', 'propertyId', a.after->>'propertyId',
-            'name', coalesce(a.after->>'name', a.after->>'title')) as said
+            'report', a.after->>'report', 'name', coalesce(a.after->>'name', a.after->>'title')) as said
         from audit_log a
         left join "user" u on a.actor->>'type' = 'user' and u.id::text = a.actor->>'id'
         ${only.length > 0 ? sql`where ${sql.join(only, sql` and `)}` : sql``}
@@ -298,11 +312,13 @@ export async function activity(
         kind: r.subject.kind,
         at: r.at,
         who: who(r),
-        about: about
-          ? { name: about.name, from: about.from, to: about.to, day: about.day, href: about.href }
-          : fresh
-            ? { name: fresh, href: null }
-            : null,
+        about:
+          reportOf(r.subject, r.said, ctx.locale) ??
+          (about
+            ? { name: about.name, from: about.from, to: about.to, day: about.day, href: about.href }
+            : fresh
+              ? { name: fresh, href: null }
+              : null),
       };
     }),
     older: rows.length > PAGE ? shown.at(-1)!.seq : null,

@@ -19,6 +19,8 @@ export interface PaletteItem {
   initials?: string;
   guestName?: string;
   propertyId?: string;
+  /** Found when somebody types its name, and not in the list they start from: there are many. */
+  onlyFound?: boolean;
 }
 
 export interface PaletteLabels {
@@ -222,9 +224,10 @@ export function CommandPalette({
 
   const needle = cmd.kind ? "" : query.trim().toLowerCase();
   const match = (it: PaletteItem) =>
-    needle.length === 0 ||
-    it.title.toLowerCase().includes(needle) ||
-    (it.subtitle ?? "").toLowerCase().includes(needle);
+    needle.length === 0
+      ? !it.onlyFound
+      : it.title.toLowerCase().includes(needle) ||
+        (it.subtitle ?? "").toLowerCase().includes(needle);
   const guest = hits.reservations[0];
   const contextual: PaletteItem[] =
     guest && !cmd.kind

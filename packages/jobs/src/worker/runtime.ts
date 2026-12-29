@@ -21,7 +21,6 @@ import {
   freshRollups,
   nightlyRollups,
   reconcileStatements,
-  sendScheduledReports,
   snapshotSource,
 } from "../analytics.js";
 import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js";
@@ -89,6 +88,7 @@ import { sweepAri } from "../ari-events.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
 import { refundAsked } from "../refunds.js";
 import { forgetWhatIsOver } from "../retention.js";
+import { sendScheduledReports } from "../scheduled-reports.js";
 import { sendChannelReport } from "../channel-reports.js";
 import { sendListingFees } from "../listing-fees.js";
 import { sendMarkup } from "../channel-markup.js";
@@ -186,7 +186,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // spec 17: statements, PDFs and payouts
     owner: { ...base, payouts: w.payouts },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
-    analytics: { ...base, mailer: w.mailer },
+    analytics: { ...base, mailer: w.mailer, appUrl: w.appUrl, hosted: w.hosted },
     // spec 10: checkouts and payments; abandonment mails (consent, opt-in)
     engine: { ...base, mailer: w.mailer, payments: w.payments, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
@@ -832,7 +832,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   // during the day the places where something happened, before the alerts that read them
   { name: "rollups.fresh", pattern: "4,19,34,49 * * * *" },
   { name: "alerts.compute", pattern: "7,22,37,52 * * * *" },
-  { name: "reports.scheduled", pattern: "0 6-10 * * *" },
+  // six in the morning where the places are: it is six somewhere every hour
+  { name: "reports.scheduled", pattern: "0 * * * *" },
   // OPS-11: what an event missed, and the bookings the plan has just come near enough to
   { name: "cleaning.nightly", pattern: "20 3 * * *" },
   { name: "channel.health_poll", every: 300_000 },

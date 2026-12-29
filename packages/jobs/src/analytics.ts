@@ -1,26 +1,20 @@
 import {
   ALERT_DEFAULTS,
+  alos,
   cancellationSpike,
   channelMix,
   kpis,
-  localTime,
   lowOccupancy,
-  median,
-  Money,
-  pace,
-  pickup,
   reviewScoreDrop,
   shiftDate,
   slaBreaches,
   statementMismatch,
   syncDegraded,
-  TransientError,
   unackedBookings,
   zeroBookingChannel,
   type AlertCandidate,
   type Clock,
   type Crypto,
-  type DailyFact,
   type KpiSet,
   type LocalDate,
   type Mailer,
@@ -28,13 +22,10 @@ import {
 } from "@pms/core";
 import {
   asSystem,
-  dayThere,
   DrizzleAnalyticsRepository,
   DrizzleMessagingRepository,
-  onDaysThere,
   placesBehind,
   portfolioToday,
-  portfolioZone,
   rawRows,
   sql,
   withoutTenant,
@@ -42,10 +33,8 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
-import { organizationVoice } from "./account-mail.js";
 import { eachOrg, orgsWithPlaces } from "./each-org.js";
 import { watchDoubleBookings } from "./double-bookings.js";
-import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface AnalyticsDeps {
   db: Db;
@@ -56,9 +45,6 @@ export interface AnalyticsDeps {
 }
 
 const repoFor = (tx: Tx, orgId: string) => new DrizzleAnalyticsRepository(tx, orgId);
-const money = (minor: number | null, currency: string): ReportCell =>
-  minor === null ? null : { minor, currency };
-const pct = (bps: number | null): ReportCell => (bps === null ? null : { bps });
 
 /** Rebuild facts and the daily aggregate for one org over a date range (both inclusive). */
 export async function rollup(
@@ -168,40 +154,50 @@ export function snapshotSource(): {
 export interface DashboardKpis {
   period: { from: string; to: string };
   current: KpiSet;
-  previous: KpiSet;
+  /** The same number of days before it; null when the listings were not here for all of them. */
+  previous: KpiSet | null;
+  /** The currency of every amount here, and the others there are: they are never added. */
   currency: string;
+  currencies: string[];
   freshness: string | null;
   channels: ReturnType<typeof channelMix>;
   leadTimeMedianDays: number | null;
   alos: number | null;
-  pickup7: { nights: number; revenueMinor: number; baselineDate: string | null };
-  pace: ReturnType<typeof pace>;
-  snapshotMonths: number;
 }
 
-/** KPIs for a range with "compare to previous period", channel mix, pickup and pace, from the rollups (one set of numbers for every screen). */
+/**
+ * KPIs for a range against the days before it and the channel mix, from the rollups (one set of
+ * numbers for every screen). They are of one currency: the one asked for, else that of most
+ * listings.
+ */
 export async function dashboardKpis(
   tx: Tx,
   orgId: string,
-  f: { from: string; to: string; propertyIds?: string[] | null; today: string },
+  f: {
+    from: string;
+    to: string;
+    propertyIds?: string[] | null;
+    currency?: string | null;
+  },
 ): Promise<DashboardKpis> {
   const repo = repoFor(tx, orgId);
+  const currencies = await repo.currencies({
+    from: f.from,
+    to: f.to,
+    propertyIds: f.propertyIds ?? null,
+  });
+  const currency =
+    currencies.find((c) => c === f.currency) ?? currencies[0] ?? (await homeCurrency(tx, orgId));
+  const scope = { propertyIds: f.propertyIds ?? null, currency };
   const span = Math.round((Date.parse(f.to) - Date.parse(f.from)) / 86_400_000);
-  const current = await repo.daily({ from: f.from, to: f.to, propertyIds: f.propertyIds ?? null });
-  const previous = await repo.daily({
+  const current = await repo.facts({ from: f.from, to: f.to, by: "month", ...scope });
+  const previous = await repo.facts({
     from: shiftDate(f.from, -span),
     to: f.from,
-    propertyIds: f.propertyIds ?? null,
+    by: "month",
+    ...scope,
   });
-  const leads = await repo.leadTimes(f.from, f.to, f.propertyIds ?? null);
-  const counts = await repo.bookingsCount(f.from, f.to, f.propertyIds ?? null);
-  const snaps = await repo.snapshots({
-    propertyIds: f.propertyIds ?? null,
-    stayFrom: f.from,
-    stayTo: f.to,
-    snapshotFrom: shiftDate(f.today, -400),
-    snapshotTo: f.today,
-  });
+  const counts = await repo.bookingsCount({ from: f.from, to: f.to, ...scope });
   const [fresh] = await rawRows<{ at: string | null }>(
     tx,
     sql`select max(computed_at)::text as at from agg_daily_kpi where org_id = ${orgId}`,
@@ -209,16 +205,23 @@ export async function dashboardKpis(
   return {
     period: { from: f.from, to: f.to },
     current: kpis(current),
-    previous: kpis(previous),
-    currency: current[0]?.currency ?? "EUR",
+    previous: previous.reduce((days, m) => days + m.days, 0) === span ? kpis(previous) : null,
+    currency,
+    currencies,
     freshness: fresh?.at ?? null,
-    channels: channelMix(await repo.channels(f.from, f.to, f.propertyIds ?? null)),
-    leadTimeMedianDays: median(leads.map((l) => l.leadDays)),
-    alos: counts.bookings > 0 ? Math.round((counts.nights * 10) / counts.bookings) / 10 : null,
-    pickup7: pickup(snaps, { from: f.from, to: f.to }, f.today, 7),
-    pace: pace(snaps, { from: f.from, to: f.to }, f.today),
-    snapshotMonths: await repo.snapshotMonths(),
+    channels: channelMix(await repo.channels({ from: f.from, to: f.to, ...scope })),
+    leadTimeMedianDays: await repo.medianLeadDays({ from: f.from, to: f.to, ...scope }),
+    alos: alos(counts.nights, counts.bookings),
   };
+}
+
+/** Before the first listing: the currency the organization was made with. */
+async function homeCurrency(tx: Tx, orgId: string): Promise<string> {
+  const [org] = await rawRows<{ currency: string }>(
+    tx,
+    sql`select default_currency as currency from organization where id = ${orgId}`,
+  );
+  return org?.currency ?? "EUR";
 }
 
 /** Spec 11 §11.4: evaluate every rule for an org, raise once per condition, resolve what no longer holds. */
@@ -331,848 +334,4 @@ export async function reconcileStatements(
     const mismatches = differ.filter((c) => c.severity === "critical").length;
     return { checked: rows.length, mismatches, changed: differ.length - mismatches };
   });
-}
-
-// ---- report catalogue (spec 11 §11.3) ---------------------------------------------------------------
-
-export interface ReportDefinition {
-  key: string;
-  name: string;
-  group: "commercial" | "operational" | "financial" | "guest";
-  /** Which permission gates it in the console. */
-  permission: "report:read" | "report:read_financial";
-  description: string;
-  /** What it is about: days gone by (the usual), the months ahead, or one day's list. */
-  over?: "ahead" | "day";
-}
-
-/**
- * The days a report opens with. `to` is the morning after the last day counted. A list is for
- * today, the bookings ahead start this month, everything else looks `days` back up to yesterday.
- */
-export function reportWindow(
-  key: string,
-  today: string,
-  days = 30,
-): { from: string; to: string; date: string } {
-  const over = REPORT_CATALOGUE.find((r) => r.key === key)?.over;
-  if (over === "ahead") {
-    const first = `${today.slice(0, 7)}-01`;
-    const d = new Date(`${first}T00:00:00Z`);
-    d.setUTCMonth(d.getUTCMonth() + 6);
-    return { from: first, to: d.toISOString().slice(0, 10), date: today };
-  }
-  if (over === "day") return { from: today, to: shiftDate(today, 1), date: today };
-  return { from: shiftDate(today, -days), to: today, date: today };
-}
-
-export const REPORT_CATALOGUE: ReportDefinition[] = [
-  {
-    key: "production_by_day",
-    name: "Production by day",
-    group: "commercial",
-    permission: "report:read",
-    description: "Rooms available, sold, occupancy, ADR, RevPAR per day.",
-  },
-  {
-    key: "kpi_summary",
-    name: "KPI summary",
-    group: "commercial",
-    permission: "report:read",
-    description: "The dictionary's numbers for the range, per property.",
-  },
-  {
-    key: "pace_pickup",
-    name: "Pace and pickup",
-    group: "commercial",
-    permission: "report:read",
-    description: "On the books per stay month with 7-day pickup and STLY where snapshots allow.",
-    over: "ahead",
-  },
-  {
-    key: "booking_window",
-    name: "Booking window",
-    group: "commercial",
-    permission: "report:read",
-    description: "Lead-time distribution per channel.",
-  },
-  {
-    key: "channel_performance",
-    name: "Channel performance",
-    group: "commercial",
-    permission: "report:read",
-    description: "Nights, revenue, commission (estimates labelled) and net ADR per channel.",
-  },
-  {
-    key: "arrivals",
-    name: "Arrivals manifest",
-    group: "operational",
-    permission: "report:read",
-    description: "Who arrives on a date, with unit and channel.",
-    over: "day",
-  },
-  {
-    key: "departures",
-    name: "Departures manifest",
-    group: "operational",
-    permission: "report:read",
-    description: "Who leaves on a date.",
-    over: "day",
-  },
-  {
-    key: "in_house",
-    name: "In-house manifest",
-    group: "operational",
-    permission: "report:read",
-    description: "Who is staying on a date.",
-    over: "day",
-  },
-  {
-    key: "sync_health_history",
-    name: "Sync health history",
-    group: "operational",
-    permission: "report:read",
-    description: "Channel events per day.",
-  },
-  {
-    key: "unmapped_history",
-    name: "Unmapped booking history",
-    group: "operational",
-    permission: "report:read",
-    description: "Bookings that arrived without a mapping.",
-  },
-  {
-    key: "daily_revenue",
-    name: "Daily revenue",
-    group: "financial",
-    permission: "report:read_financial",
-    description: "Room revenue, extras, commission and withheld taxes per day (daily close basis).",
-  },
-  {
-    key: "commission_reconciliation",
-    name: "Commission reconciliation",
-    group: "financial",
-    permission: "report:read_financial",
-    description: "Reported vs estimated commission per booking.",
-  },
-  {
-    key: "invoice_register",
-    name: "Invoice register",
-    group: "financial",
-    permission: "report:read_financial",
-    description: "Invoices and credit notes issued.",
-  },
-  {
-    key: "owner_statement_register",
-    name: "Owner statement register",
-    group: "financial",
-    permission: "report:read_financial",
-    description: "Every statement with its reconciliation to the revenue report.",
-  },
-  {
-    key: "guest_repeat",
-    name: "Guest history and repeat rate",
-    group: "guest",
-    permission: "report:read",
-    description: "Repeat guests and stays per guest, no contact details.",
-  },
-  {
-    key: "review_scores",
-    name: "Review scores",
-    group: "guest",
-    permission: "report:read",
-    description: "Ratings per property and channel by month.",
-  },
-  {
-    key: "message_response",
-    name: "Message response performance",
-    group: "guest",
-    permission: "report:read",
-    description: "First-response medians per property and channel.",
-  },
-];
-
-/**
- * One value of a report. A file gets plain text (`cellText`), the page writes it in the reader's
- * language: amounts, shares, days, channels and the words behind a code each by their kind.
- */
-export type ReportCell =
-  | string
-  | number
-  | null
-  | { minor: number; currency: string }
-  | { bps: number }
-  /** "2026-06-14", or "2026-06" for a month. */
-  | { on: string }
-  | { channel: string | null }
-  | { word: string };
-
-export interface ReportResult {
-  key: string;
-  name: string;
-  columns: string[];
-  rows: ReportCell[][];
-  /** What was counted, in English, printed on every file (spec 11 §11.5). */
-  basis: string;
-  /** The figures inside that sentence, for whoever writes it in another language. */
-  basisFacts: Record<string, string | number>;
-  generatedAt: string;
-}
-
-/** How a code reads in a file, where the code alone would say too little. */
-const WORDS: Record<string, string> = {
-  needs_a_year: "n/a (needs a year of snapshots)",
-  not_applicable: "n/a",
-  next_statement: "next statement",
-  no: "NO",
-};
-
-/** A cell as a file prints it: "1234.50 EUR", "62.5%", "2026-06-14". */
-export function cellText(cell: ReportCell): string {
-  if (cell === null) return "";
-  if (typeof cell !== "object") return String(cell);
-  if ("minor" in cell)
-    return `${Money.of(cell.minor, cell.currency).toDecimalString()} ${cell.currency}`;
-  if ("bps" in cell) return `${(cell.bps / 100).toFixed(1)}%`;
-  if ("on" in cell) return cell.on;
-  if ("channel" in cell) return cell.channel ?? "direct";
-  return WORDS[cell.word] ?? cell.word;
-}
-
-export interface ReportFilters {
-  from: string;
-  to: string;
-  propertyId?: string | null;
-  date?: string | null;
-}
-
-const rowOf = (f: DailyFact & { propertyId?: string }, currency: string): ReportCell[] => {
-  const k = kpis([f]);
-  return [
-    { on: f.date },
-    f.roomsAvailable,
-    f.roomsSold,
-    pct(k.occupancyBps),
-    money(k.adrMinor, currency),
-    money(k.revparMinor, currency),
-    money(f.roomRevenueMinor, currency),
-    money(f.totalRevenueMinor, currency),
-  ];
-};
-
-/** Run one catalogue report. Every number goes through `kpis()`; the basis is printed on the export (spec 11 §11.5). */
-export async function runReport(
-  tx: Tx,
-  orgId: string,
-  { crypto, clock }: { crypto: Crypto; clock: Clock },
-  key: string,
-  f: ReportFilters,
-): Promise<ReportResult> {
-  const repo = repoFor(tx, orgId);
-  const def = REPORT_CATALOGUE.find((r) => r.key === key);
-  if (!def) throw new Error(`unknown report ${key}`);
-  const ids = f.propertyId ? [f.propertyId] : null;
-  const generatedAt = clock.now().toString();
-  const base = {
-    key,
-    name: def.name,
-    generatedAt,
-    basis:
-      "confirmed room-nights by stay date in property-local time; cancellations restate their stay date",
-    basisFacts: {},
-  };
-  const scope = f.propertyId ? sql`and b.property_id = ${f.propertyId}` : sql``;
-  switch (key) {
-    case "production_by_day": {
-      const rows = await repo.daily({ from: f.from, to: f.to, propertyIds: ids });
-      const byDate = new Map<string, DailyFact[]>();
-      for (const r of rows) byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
-      const currency = rows[0]?.currency ?? "EUR";
-      return {
-        ...base,
-        columns: [
-          "date",
-          "rooms_available",
-          "rooms_sold",
-          "occupancy",
-          "adr",
-          "revpar",
-          "room_revenue",
-          "total_revenue",
-        ],
-        rows: [...byDate.entries()].sort().map(([date, fs]) =>
-          rowOf(
-            {
-              ...kpis(fs),
-              date,
-              roomsAvailable: kpis(fs).roomsAvailable,
-              roomsSold: kpis(fs).roomsSold,
-              roomRevenueMinor: kpis(fs).roomRevenueMinor,
-              totalRevenueMinor: kpis(fs).totalRevenueMinor,
-              commissionMinor: 0,
-              withheldTaxMinor: 0,
-              bookingsCreated: 0,
-              cancellations: 0,
-              arrivals: 0,
-              noShows: 0,
-              directNights: 0,
-            },
-            currency,
-          ),
-        ),
-      };
-    }
-    case "kpi_summary": {
-      const league = await repo.league(f.from, f.to);
-      return {
-        ...base,
-        columns: [
-          "property",
-          "rooms_available",
-          "rooms_sold",
-          "occupancy",
-          "adr",
-          "revpar",
-          "trevpar",
-          "net_adr",
-          "direct_share",
-          "cancellation_rate",
-          "budget_revenue",
-          "room_revenue",
-        ],
-        rows: league
-          .filter((p) => !ids || ids.includes(p.propertyId))
-          .map((p) => {
-            const k = kpis(p.facts);
-            return [
-              p.title,
-              k.roomsAvailable,
-              k.roomsSold,
-              pct(k.occupancyBps),
-              money(k.adrMinor, p.currency),
-              money(k.revparMinor, p.currency),
-              money(k.trevparMinor, p.currency),
-              money(k.netAdrMinor, p.currency),
-              pct(k.directShareBps),
-              pct(k.cancellationRateBps),
-              money(p.budgetRoomRevenueMinor, p.currency),
-              money(k.roomRevenueMinor, p.currency),
-            ];
-          }),
-      };
-    }
-    case "pace_pickup": {
-      const today = f.date ?? (await portfolioToday(tx, orgId, clock)).toString();
-      const rows: ReportResult["rows"] = [];
-      let m = new Date(`${f.from.slice(0, 7)}-01T00:00:00Z`);
-      while (m.toISOString().slice(0, 10) < f.to) {
-        const from = m.toISOString().slice(0, 10);
-        const next = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1));
-        const to = next.toISOString().slice(0, 10);
-        const snaps = await repo.snapshots({
-          propertyIds: ids,
-          stayFrom: from,
-          stayTo: to,
-          snapshotFrom: shiftDate(today, -400),
-          snapshotTo: today,
-        });
-        const p = pace(snaps, { from, to }, today);
-        const pk = pickup(snaps, { from, to }, today, 7);
-        rows.push([
-          { on: from.slice(0, 7) },
-          p.otbNights,
-          pk.nights,
-          p.available ? p.stlyNights : { word: "needs_a_year" },
-          p.available ? pct(p.deltaBps) : null,
-        ]);
-        m = next;
-      }
-      return {
-        ...base,
-        basis: "on-the-books snapshots taken nightly per property",
-        columns: ["stay_month", "otb_nights", "pickup_7d", "stly_nights", "vs_stly"],
-        rows,
-      };
-    }
-    case "booking_window": {
-      const leads = await repo.leadTimes(f.from, f.to, ids);
-      const buckets = ["0", "1-3", "4-7", "8-14", "15-30", "31-60", "61+"];
-      const bucket = (d: number) =>
-        d <= 0
-          ? "0"
-          : d <= 3
-            ? "1-3"
-            : d <= 7
-              ? "4-7"
-              : d <= 14
-                ? "8-14"
-                : d <= 30
-                  ? "15-30"
-                  : d <= 60
-                    ? "31-60"
-                    : "61+";
-      const channels = [...new Set(leads.map((l) => l.channel))].sort();
-      return {
-        ...base,
-        basis: "bookings by booked date",
-        columns: ["channel", ...buckets, "median_days"],
-        rows: channels.map((c) => {
-          const xs = leads.filter((l) => l.channel === c);
-          return [
-            { channel: c },
-            ...buckets.map((b) => xs.filter((l) => bucket(l.leadDays) === b).length),
-            median(xs.map((l) => l.leadDays)),
-          ];
-        }),
-      };
-    }
-    case "channel_performance": {
-      const mix = channelMix(await repo.channels(f.from, f.to, ids));
-      const currency =
-        (await repo.daily({ from: f.from, to: f.to, propertyIds: ids }))[0]?.currency ?? "EUR";
-      return {
-        ...base,
-        columns: [
-          "channel",
-          "nights",
-          "night_share",
-          "revenue",
-          "revenue_share",
-          "commission",
-          "commission_basis",
-          "net_adr",
-        ],
-        rows: mix.map((m) => [
-          { channel: m.channel },
-          m.nights,
-          pct(m.nightShareBps),
-          money(m.revenueMinor, currency),
-          pct(m.revenueShareBps),
-          money(m.commissionMinor, currency),
-          { word: m.commissionEstimated ? "estimated" : "reported" },
-          money(m.netAdrMinor, currency),
-        ]),
-      };
-    }
-    case "arrivals":
-    case "departures":
-    case "in_house": {
-      const date = f.date ?? f.from;
-      const cond =
-        key === "arrivals"
-          ? sql`b.arrival_date = ${date}`
-          : key === "departures"
-            ? sql`b.departure_date = ${date}`
-            : sql`b.arrival_date <= ${date} and b.departure_date > ${date} and coalesce(ss.state, 'expected') <> 'no_show'`;
-      const rows = await rawRows<{
-        property: string;
-        guest: string;
-        unit: string | null;
-        arrival: string;
-        departure: string;
-        channel: string | null;
-        code: string | null;
-        state: string;
-      }>(
-        tx,
-        sql`select p.title as property, coalesce(br.guest_names->0->>'name', 'Guest') || ' ' || coalesce(br.guest_names->0->>'surname', '') as guest, u.name as unit, b.arrival_date::text as arrival, b.departure_date::text as departure, b.ota_name as channel, b.ota_reservation_code as code, coalesce(ss.state, 'expected') as state
-        from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id left join stay_state ss on ss.booking_room_id = br.id where b.org_id = ${orgId} and b.status <> 'cancelled' and ${cond} ${scope} order by p.title, guest`,
-      );
-      return {
-        ...base,
-        basis: `bookings on ${date}`,
-        basisFacts: { date },
-        columns: [
-          "property",
-          "guest",
-          "unit",
-          "arrival",
-          "departure",
-          "channel",
-          "reference",
-          "state",
-        ],
-        rows: rows.map((r) => [
-          r.property,
-          r.guest,
-          r.unit,
-          { on: r.arrival },
-          { on: r.departure },
-          { channel: r.channel },
-          r.code,
-          { word: r.state },
-        ]),
-      };
-    }
-    case "sync_health_history": {
-      const rows = await rawRows<{ day: string; property: string; type: string; n: number }>(
-        tx,
-        sql`select ${dayThere(sql`e.occurred_at`)}::text as day, p.title as property, e.type, count(*)::int as n from channel_event e join property p on p.id = e.property_id where e.org_id = ${orgId} and ${onDaysThere(sql`e.occurred_at`, f.from, f.to)} ${f.propertyId ? sql`and e.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2, 3`,
-      );
-      return {
-        ...base,
-        basis: "channel events by day",
-        columns: ["day", "property", "event", "count"],
-        rows: rows.map((r) => [{ on: r.day }, r.property, { word: r.type }, r.n]),
-      };
-    }
-    case "unmapped_history": {
-      const rows = await rawRows<{
-        day: string;
-        property: string;
-        channel: string | null;
-        code: string | null;
-        state: string;
-      }>(
-        tx,
-        sql`select ${dayThere(sql`b.created_at`)}::text as day, p.title as property, b.ota_name as channel, b.ota_reservation_code as code, b.mapping_state as state from booking b join property p on p.id = b.property_id where b.org_id = ${orgId} and (b.mapping_state <> 'mapped' or exists (select 1 from booking_revision r where r.booking_id = b.id and r.revision_type = 'new' and r.normalised->'rooms'->0->>'roomTypeId' is null)) and ${onDaysThere(sql`b.created_at`, f.from, f.to)} ${scope} order by b.created_at desc`,
-      );
-      return {
-        ...base,
-        basis: "bookings by received date",
-        columns: ["day", "property", "channel", "reference", "mapping_state"],
-        rows: rows.map((r) => [
-          { on: r.day },
-          r.property,
-          { channel: r.channel },
-          r.code,
-          { word: r.state },
-        ]),
-      };
-    }
-    case "daily_revenue": {
-      const rows = await repo.daily({ from: f.from, to: f.to, propertyIds: ids });
-      const names = new Map(
-        (
-          await rawRows<{ id: string; title: string }>(
-            tx,
-            sql`select id, title from property where org_id = ${orgId}`,
-          )
-        ).map((p) => [p.id, p.title]),
-      );
-      return {
-        ...base,
-        columns: [
-          "date",
-          "property",
-          "room_revenue",
-          "extras",
-          "commission",
-          "withheld_tax",
-          "net_room_revenue",
-        ],
-        rows: rows.map((r) => [
-          { on: r.date },
-          names.get(r.propertyId) ?? r.propertyId,
-          money(r.roomRevenueMinor, r.currency),
-          money(r.totalRevenueMinor - r.roomRevenueMinor, r.currency),
-          money(r.commissionMinor, r.currency),
-          money(r.withheldTaxMinor, r.currency),
-          money(r.roomRevenueMinor - r.commissionMinor - r.withheldTaxMinor, r.currency),
-        ]),
-      };
-    }
-    case "commission_reconciliation": {
-      const rows = await rawRows<{
-        property: string;
-        code: string | null;
-        channel: string;
-        total: number;
-        reported: number | null;
-        estimated: number;
-        currency: string;
-      }>(
-        tx,
-        sql`select p.title as property, b.ota_reservation_code as code, fb.channel, fb.total_minor as total, b.ota_commission_minor as reported, coalesce((select sum(f.commission_minor) from fact_room_night f where f.booking_id = fb.booking_id and f.commission_estimated), 0) as estimated, fb.currency
-        from fact_booking fb join booking b on b.id = fb.booking_id join property p on p.id = fb.property_id where fb.org_id = ${orgId} and fb.arrival_date >= ${f.from} and fb.arrival_date < ${f.to} ${scope} order by p.title, fb.arrival_date`,
-      );
-      return {
-        ...base,
-        basis: "bookings by arrival date",
-        columns: [
-          "property",
-          "reference",
-          "channel",
-          "total",
-          "commission_reported",
-          "commission_estimated",
-        ],
-        rows: rows.map((r) => [
-          r.property,
-          r.code,
-          { channel: r.channel },
-          money(Number(r.total), r.currency),
-          r.reported === null ? null : money(Number(r.reported), r.currency),
-          money(Number(r.estimated), r.currency),
-        ]),
-      };
-    }
-    case "invoice_register": {
-      const rows = await rawRows<{
-        number: string;
-        kind: string;
-        issued: string;
-        property: string;
-        total: number;
-        currency: string;
-      }>(
-        tx,
-        sql`select i.number, i.kind, ${dayThere(sql`i.issued_at`)}::text as issued, p.title as property, i.total_minor as total, i.currency from invoice i join property p on p.id = i.property_id where i.org_id = ${orgId} and ${onDaysThere(sql`i.issued_at`, f.from, f.to)} ${f.propertyId ? sql`and i.property_id = ${f.propertyId}` : sql``} order by i.issued_at`,
-      );
-      return {
-        ...base,
-        basis: "invoices by issue date",
-        columns: ["number", "kind", "issued", "property", "total"],
-        rows: rows.map((r) => [
-          r.number,
-          { word: r.kind },
-          { on: r.issued },
-          r.property,
-          money(Number(r.total), r.currency),
-        ]),
-      };
-    }
-    case "owner_statement_register": {
-      const rec = await repo.statementReconciliation(f.from);
-      const rows = await rawRows<{
-        id: string;
-        owner: string;
-        property: string;
-        period: string;
-        state: string;
-        net: number;
-        currency: string;
-      }>(
-        tx,
-        sql`select st.id, o.name as owner, p.title as property, st.period_from::text as period, st.state, (st.totals->>'netDue')::bigint as net, st.currency from owner_statement st join owner o on o.id = st.owner_id join property p on p.id = st.property_id where st.org_id = ${orgId} and st.state <> 'void' and st.period_from >= ${f.from} and st.period_from < ${f.to} ${f.propertyId ? sql`and st.property_id = ${f.propertyId}` : sql``} order by st.period_from desc, o.name`,
-      );
-      return {
-        ...base,
-        basis:
-          "statements by period; reconciliation = billed nights net of restatements vs confirmed room revenue",
-        columns: [
-          "period",
-          "owner",
-          "property",
-          "state",
-          "net_due",
-          "statement_revenue",
-          "report_revenue",
-          "reconciled",
-        ],
-        rows: rows.map((r) => {
-          const x = rec.find((y) => y.statementId === r.id);
-          const agree = !x
-            ? "not_applicable"
-            : x.statementMinor === x.reportMinor
-              ? "yes"
-              : x.follows
-                ? "next_statement"
-                : "no";
-          return [
-            { on: r.period.slice(0, 7) },
-            r.owner,
-            r.property,
-            { word: r.state },
-            money(Number(r.net), r.currency),
-            x ? money(x.statementMinor, r.currency) : null,
-            x ? money(x.reportMinor, r.currency) : null,
-            { word: agree },
-          ];
-        }),
-      };
-    }
-    case "guest_repeat": {
-      const rows = await rawRows<{
-        guest: string;
-        stays: number;
-        nights: number;
-        first: string;
-        last: string;
-      }>(
-        tx,
-        // the name comes from the latest stay, as on the arrivals list; no address, no phone number
-        sql`select coalesce((array_agg(nullif(trim(concat_ws(' ', n.names->0->>'name', n.names->0->>'surname')), '') order by b.arrival_date desc))[1], 'Guest') as guest, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last
-        from booking b left join lateral (select br.guest_names as names from booking_room br where br.booking_id = b.id order by br.id limit 1) n on true
-        where b.org_id = ${orgId} and b.guest_id is not null and b.status <> 'cancelled' and b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${scope} group by b.guest_id order by stays desc, nights desc, guest limit 500`,
-      );
-      const repeat = rows.filter((r) => Number(r.stays) > 1).length;
-      return {
-        ...base,
-        basis: `repeat rate ${rows.length ? Math.round((repeat * 100) / rows.length) : 0}% of ${rows.length} guests; names only, never contact details`,
-        basisFacts: {
-          share: rows.length ? Math.round((repeat * 100) / rows.length) : 0,
-          guests: rows.length,
-        },
-        columns: ["guest", "stays", "nights", "first_stay", "last_stay"],
-        rows: rows.map((r) => [
-          r.guest,
-          Number(r.stays),
-          Number(r.nights),
-          { on: r.first },
-          { on: r.last },
-        ]),
-      };
-    }
-    case "review_scores": {
-      const rows = await rawRows<{
-        month: string;
-        property: string;
-        ota: string;
-        avg: number;
-        n: number;
-      }>(
-        tx,
-        sql`select to_char(${dayThere(sql`r.inserted_at`)}, 'YYYY-MM') as month, p.title as property, r.ota, round(avg(r.rating)::numeric, 2) as avg, count(*)::int as n from review r join property p on p.id = r.property_id where r.org_id = ${orgId} and ${onDaysThere(sql`r.inserted_at`, f.from, f.to)} ${f.propertyId ? sql`and r.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
-      );
-      return {
-        ...base,
-        basis: "reviews by received month",
-        columns: ["month", "property", "channel", "average", "reviews"],
-        rows: rows.map((r) => [
-          { on: r.month },
-          r.property,
-          { channel: r.ota },
-          Number(r.avg),
-          r.n,
-        ]),
-      };
-    }
-    case "message_response": {
-      const { firstResponseKpi } = await import("./messaging.js");
-      const k = await firstResponseKpi(tx, orgId, crypto, {
-        sinceIso: `${f.from}T00:00:00Z`,
-        beforeIso: `${f.to}T00:00:00Z`,
-        nowIso: generatedAt,
-        propertyId: f.propertyId ?? null,
-      });
-      return {
-        ...base,
-        basis: "guest messages by received time; median minutes to the first answer",
-        columns: ["scope", "name", "median_minutes", "conversations"],
-        rows: [
-          [{ word: "overall" }, null, k.overall, k.byProperty.reduce((a, p) => a + p.n, 0)],
-          ...k.byProperty.map((p): ReportCell[] => [{ word: "property" }, p.title, p.median, p.n]),
-          ...k.byChannel.map((c): ReportCell[] => [
-            { word: "channel" },
-            { channel: c.provider },
-            c.median,
-            c.n,
-          ]),
-        ],
-      };
-    }
-    default:
-      throw new Error(`report ${key} has no runner`);
-  }
-}
-
-export function toCsv(r: ReportResult): string {
-  const esc = (cell: ReportCell) => {
-    const s = cellText(cell);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return (
-    [
-      `# ${r.name} · generated ${r.generatedAt} · basis: ${r.basis}`,
-      r.columns.join(","),
-      ...r.rows.map((row) => row.map(esc).join(",")),
-    ].join("\n") + "\n"
-  );
-}
-
-export function toPdf(r: ReportResult): Uint8Array {
-  const widths = r.columns.map((c, i) =>
-    Math.min(24, Math.max(c.length, ...r.rows.map((row) => cellText(row[i] ?? null).length))),
-  );
-  const line = (cells: ReportCell[]) =>
-    cells
-      .map((c, i) =>
-        cellText(c)
-          .slice(0, 24)
-          .padEnd(widths[i] ?? 8),
-      )
-      .join("  ");
-  return textPdf(
-    [`Generated ${r.generatedAt}`, `Basis: ${r.basis}`, "", line(r.columns), ...r.rows.map(line)],
-    { title: r.name },
-  );
-}
-
-/** Scheduled email reports (spec 11 §11.3): due schedules run against their filters and go out as CSV or PDF. */
-export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string): Promise<number> {
-  const orgs = orgId
-    ? [orgId]
-    : (
-        await withoutTenant(deps.db, (tx) =>
-          rawRows<{ id: string }>(
-            tx,
-            sql`select distinct org_id as id from report_schedule where enabled`,
-          ),
-        )
-      ).map((r) => r.id);
-  let sent = 0;
-  await eachOrg(deps.log, "reports.scheduled", orgs, async (org) => {
-    const { due, today } = await asSystem(deps.db, org, async (tx) => {
-      const zone = await portfolioZone(tx, org);
-      const today = deps.clock.today(zone).toString();
-      const due = (await repoFor(tx, org).schedules()).filter(
-        (s) =>
-          s.enabled &&
-          isDue(s.cadence, s.lastSentAt && localTime(Date.parse(s.lastSentAt), zone).date, today),
-      );
-      return { due, today };
-    });
-    for (const sch of due) {
-      const days = sch.cadence === "daily" ? 1 : sch.cadence === "weekly" ? 7 : 30;
-      const filters = {
-        ...reportWindow(sch.reportKey, today, days),
-        ...(sch.filters as Partial<ReportFilters>),
-      };
-      const { result, locale, brand } = await asSystem(deps.db, org, async (tx) => ({
-        result: await runReport(tx, org, deps, sch.reportKey, filters),
-        ...(await organizationVoice(tx, org)),
-      }));
-      const attachment =
-        sch.format === "pdf"
-          ? pdfDataUri(toPdf(result))
-          : `data:text/csv;base64,${Buffer.from(toCsv(result)).toString("base64")}`;
-      // one address nobody can reach keeps neither the others nor the next customer waiting
-      let away = 0;
-      let again = 0;
-      for (const to of sch.recipients)
-        try {
-          await deps.mailer.send({
-            to,
-            template: "scheduled_report",
-            locale,
-            params: {
-              brand,
-              name: sch.name,
-              report: result.name,
-              rows: String(result.rows.length),
-              attachment,
-            },
-          });
-          away++;
-        } catch (e) {
-          if (e instanceof TransientError) again++;
-          deps.log.warn(
-            { orgId: org, scheduleId: sch.id, err: e instanceof Error ? e.message : String(e) },
-            "report.mail.failed",
-          );
-        }
-      // a mail service that was down: the next run tries the whole report again
-      if (away === 0 && again > 0) continue;
-      await asSystem(deps.db, org, (tx) => repoFor(tx, org).markScheduleSent(sch.id));
-      sent++;
-    }
-  });
-  return sent;
-}
-
-function isDue(cadence: string, last: string | null, today: string): boolean {
-  if (!last) return true;
-  const days = Math.round((Date.parse(today) - Date.parse(last)) / 86_400_000);
-  return cadence === "daily" ? days >= 1 : cadence === "weekly" ? days >= 7 : days >= 28;
 }

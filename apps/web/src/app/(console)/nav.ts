@@ -47,6 +47,7 @@ export const PAGE_NEEDS = {
   "/owners": "owner:read",
   "/owners/statements": "statement:read",
   "/reports": "report:read",
+  "/reports/budgets": "report:read_financial",
   "/alerts": "report:read",
   "/settings/organization": "org:read",
   "/settings/members": "member:read",

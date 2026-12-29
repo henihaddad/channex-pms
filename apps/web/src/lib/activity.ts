@@ -31,7 +31,7 @@ const LOOK = /:read(_own|_financial|_pii)?$/;
 /** Seeing these is something to know about, whoever only looked. */
 const TOLD = new Set(["access_credential:read", "booking:read_payment_instrument"]);
 /** Small things of one's own that need no more than the right to look. */
-const DONE_WITH_A_LOOK = ["alert", "report_schedule", "saved_view", "mail_template"];
+const DONE_WITH_A_LOOK = ["alert", "budget", "report_schedule", "saved_view", "mail_template"];
 export const looks = { pattern: LOOK.source, told: [...TOLD], done: DONE_WITH_A_LOOK };
 
 export function onlyLooked(action: string, kind: string): boolean {

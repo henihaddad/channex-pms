@@ -576,6 +576,8 @@ describe("the name of a channel", () => {
     expect(channelTitle("Booking.com")).toBe("Booking.com");
     expect(channelTitle("VRBO")).toBe("Vrbo");
     expect(channelTitle("Agoda")).toBe("Agoda");
+    // a code is written as a name
+    expect(channelTitle("hopper_homes")).toBe("Hopper Homes");
     expect(channelTitle(null)).toBeNull();
     expect(channelTitle("direct")).toBeNull();
   });

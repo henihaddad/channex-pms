@@ -8,6 +8,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { accountLanguage, REPORT_KEYS, REPORTS, reportWords } from "@pms/core";
 import { LOCALES } from "@/i18n/request";
 import { askedPath, via } from "@/server/asked";
 import { currentOrgId, currentSession } from "@/server/session";
@@ -198,7 +199,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     {
       item: { href: "/reports", label: t("reports") },
       firstTab: t("tabs.overview"),
-      tabs: [{ href: "/alerts", label: t("alerts") }],
+      tabs: [
+        { href: "/reports/budgets", label: t("tabs.budgets") },
+        { href: "/alerts", label: t("alerts") },
+      ],
     },
   ];
   const sections = openSections(allSections, rights);
@@ -435,14 +439,27 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     </Fragment>
   );
 
-  const pages: PaletteItem[] = [...sections, ...footerSections].flatMap((s) => [
-    { id: s.item.href, title: s.item.label, href: s.item.href },
-    ...s.tabs.map((tab) => ({
-      id: tab.href,
-      title: `${s.item.label} · ${tab.label}`,
-      href: tab.href,
-    })),
-  ]);
+  const { reports } = reportWords(accountLanguage(locale));
+  const pages: PaletteItem[] = [
+    ...[...sections, ...footerSections].flatMap((s) => [
+      { id: s.item.href, title: s.item.label, href: s.item.href },
+      ...s.tabs.map((tab) => ({
+        id: tab.href,
+        title: `${s.item.label} · ${tab.label}`,
+        href: tab.href,
+      })),
+    ]),
+    // "city tax" finds the report of that name
+    ...REPORT_KEYS.filter((key) => opens("/reports", rights) && may(REPORTS[key].permission)).map(
+      (key) => ({
+        id: `report ${key}`,
+        title: `${t("reports")} · ${reports[key].name}`,
+        subtitle: reports[key].about,
+        href: `/reports/${key}`,
+        onlyFound: true,
+      }),
+    ),
+  ];
   const paletteActions: PaletteItem[] = [
     ...(may("booking:create")
       ? [

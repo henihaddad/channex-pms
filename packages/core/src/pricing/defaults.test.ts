@@ -10,6 +10,7 @@ import {
   breakEvenMarkup,
   guestPrice,
   parsePricingDefaults,
+  usualCommissionBps,
   parsePercentBps,
 } from "./defaults.js";
 
@@ -63,6 +64,26 @@ describe("pricing defaults (spec 06 §6.6)", () => {
     expect(channelKey(null)).toBe("direct");
     expect(channelKey("Offline")).toBe("direct");
     expect(channelKey("Agoda")).toBe("other");
+  });
+
+  it("does not take every name with a booking in it for Booking.com", () => {
+    expect(channelKey("BookingButton")).toBe("other");
+    expect(channelKey("Hopper via Booking.com")).toBe("booking_com");
+    expect(channelKey("booking_engine")).toBe("direct");
+    expect(channelKey("Owner")).toBe("direct");
+    // a name without a single Latin letter is a channel all the same
+    expect(channelKey("ضيف")).toBe("other");
+  });
+
+  it("knows what a channel usually keeps, by the day the booking was made", () => {
+    expect(usualCommissionBps("Booking.com", "2026-12-01")).toBe(1500);
+    expect(usualCommissionBps("airbnb", "2026-12-01")).toBe(1550);
+    expect(usualCommissionBps("expedia", "2020-01-01")).toBe(1800);
+    expect(usualCommissionBps("VRBO", "2026-10-28")).toBe(500);
+    expect(usualCommissionBps("vrbo", "2026-10-29")).toBe(1200);
+    // nobody takes any of a direct booking, and an unknown channel is not guessed at
+    for (const c of ["direct", "agoda", "toString", null])
+      expect(usualCommissionBps(c, "2026-12-01")).toBe(0);
   });
 
   it("adds the markup, exact to the smallest unit of the currency", () => {

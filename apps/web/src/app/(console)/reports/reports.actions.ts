@@ -2,88 +2,155 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { kpis, KPI_DICTIONARY, type KpiDefinition, type KpiKey } from "@pms/core";
-import { rawRows, sql, type AlertRow, type PropertyLeagueRow } from "@pms/db";
 import {
-  dashboardKpis,
-  REPORT_CATALOGUE,
-  reportsOverview,
-  restate,
-  runReport,
-  type DashboardKpis,
-  type ReportDefinition,
-  type ReportResult,
-  type ReportsOverview,
-} from "@pms/jobs";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+  ACCOUNT_LANGUAGES,
+  CADENCES,
+  isMailAddress,
+  isReportKey,
+  REPORT_KEYS,
+  type Cadence,
+} from "@pms/core";
+import type { AlertRow } from "@pms/db";
+import { REPORT_FORMATS, restate } from "@pms/jobs";
+import type { Said } from "@/lib/report-address";
+import { MOST_ADDRESSES } from "@/lib/mail-addresses";
+import { analytics } from "@/server/analytics";
+import { readBudgets, writeBudgets, type BudgetInput, type BudgetYear } from "@/server/budgets";
 import { container } from "@/server/container";
-import { HttpProblem } from "@/server/errors";
-import { analytics, dashboardRole, monthWindow, type DashboardRole } from "@/server/analytics";
-import { dayOfPage, listingToday } from "@/server/portfolio-day";
-import { rightsOf } from "@/server/rights";
-import { decimalToMinor } from "@/lib/amounts";
+import { HttpProblem, notFound } from "@/server/errors";
+import { currentUserEmail } from "@/server/inbox";
+import {
+  firstMails,
+  mailedReports,
+  resumeMail,
+  setUpMail,
+  stopMail,
+  type FirstMail,
+  type MailedReport,
+  type NewMail,
+} from "@/server/report-mails";
+import {
+  listings,
+  readOverview,
+  readReport,
+  type Listing,
+  type OverviewRead,
+  type ReportRead,
+} from "@/server/reports";
+import { withPermission } from "@/server/with-permission";
 
-const org = { scope: "organization" as const, audit: false };
+/**
+ * Reports, budgets and alerts (spec 11; personas: portfolio manager, bookkeeper, revenue manager,
+ * front desk). A report asks for its own permission besides (`readReport`): money needs
+ * `report:read_financial`, and what leaves the console needs `export:execute`.
+ */
+const everywhere = { scope: "organization" as const };
+const reading = { ...everywhere, audit: false };
+/** Which mail, and what it brings: the activity log names the report after the mail is gone. */
+type OneMail = Pick<MailedReport, "id" | "report">;
+const mail = {
+  ...everywhere,
+  schema: z.object({ id: z.uuid(), report: z.enum(REPORT_KEYS) }),
+  subject: ({ id }: OneMail) => ({ kind: "report_schedule", id }),
+};
+const reports = () => revalidatePath("/reports", "layout");
 
-export interface MonthData {
-  role: DashboardRole;
-  /** The time zone the freshness of the figures is told in. */
-  zone: string;
-  month: DashboardKpis;
-  league: Array<PropertyLeagueRow & { kpi: ReturnType<typeof kpis>; outlier: boolean }>;
+export interface OverviewPage extends OverviewRead {
+  /** Null for a reader who may not send anything out. */
+  mails: MailedReport[] | null;
+  /** Budgets are money: not for everybody who may read the numbers. */
+  mayPlan: boolean;
+  /** Everything the account holds in one file is where its bill is. */
+  mayTakeAll: boolean;
 }
 
-/** This month's numbers and the property league table (spec 11 §11.2), off the rollups. */
-export const loadMonth = withPermission<[{ propertyId?: string | null }], MonthData>(
+export const loadOverview = withPermission<[Said], OverviewPage>(
   "report:read",
-  org,
-  async (ctx, f) => {
-    const repo = analytics(ctx);
-    const ids = f.propertyId ? [f.propertyId] : null;
-    const { today, zone } = await dayOfPage(ctx, ids);
-    const w = monthWindow(today);
-    const league = (await repo.league(w.from, w.to)).map((p) => ({
-      ...p,
-      kpi: kpis(p.facts),
-      outlier: false,
-    }));
-    const lastYear = await repo.daily({ from: shift(w.from, -365), to: shift(w.to, -365) });
-    for (const p of league) {
-      const ly = kpis(lastYear.filter((x) => x.propertyId === p.propertyId));
-      p.outlier = ly.roomRevenueMinor > 0 && p.kpi.roomRevenueMinor < ly.roomRevenueMinor * 0.9;
-    }
-    return {
-      role: await dashboardRole(ctx),
-      zone,
-      month: await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today }),
-      league: league.sort((a, b) => (b.kpi.revparMinor ?? -1) - (a.kpi.revparMinor ?? -1)),
-    };
+  reading,
+  async (ctx, said) => ({
+    ...(await readOverview(ctx, said)),
+    mails: ctx.can("export:execute") ? await mailedReports(ctx) : null,
+    mayPlan: ctx.can("report:read_financial"),
+    mayTakeAll: ctx.can("billing:read"),
+  }),
+);
+
+/** What takes a report out of the console: its files, and the mails that bring it by themselves. */
+export interface ReportOut {
+  mails: MailedReport[];
+  first: Record<Cadence, FirstMail>;
+  /** The reader's own address: most people set a mail up for themselves. */
+  email: string;
+}
+export interface ReportPage extends ReportRead {
+  listings: Listing[];
+  /** Null for a reader who may not take anything out. */
+  out: ReportOut | null;
+}
+
+export const loadReport = withPermission<[string, Said], ReportPage>(
+  "report:read",
+  reading,
+  async (ctx, key, said) => {
+    if (!isReportKey(key)) throw notFound();
+    const read = await readReport(ctx, key, said);
+    const out = ctx.can("export:execute")
+      ? {
+          mails: await mailedReports(ctx, key),
+          first: await firstMails(ctx, key, read.place),
+          email: (await currentUserEmail(ctx)) ?? "",
+        }
+      : null;
+    return { ...read, listings: await listings(ctx), out };
   },
 );
 
-const shift = (iso: string, days: number) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
+/** The id of the mail; null when the report already goes to all of them like this. */
+export const setUpMailAction = withPermission<[NewMail], string | null>(
+  "export:execute",
+  {
+    ...everywhere,
+    schema: z.object({
+      report: z.enum(REPORT_KEYS),
+      propertyId: z.uuid().nullable(),
+      recipients: z.array(z.string().refine(isMailAddress)).min(1).max(MOST_ADDRESSES),
+      cadence: z.enum(CADENCES),
+      format: z.enum(REPORT_FORMATS),
+      name: z.string().max(200).optional(),
+      language: z.enum(ACCOUNT_LANGUAGES).optional(),
+      enabled: z.boolean().optional(),
+    }),
+    subject: (m) => ({ kind: "report_schedule", id: m.report }),
+  },
+  async (ctx, m) => {
+    const id = await setUpMail(ctx, m);
+    if (id) reports();
+    return id;
+  },
+);
 
-/** The Reports overview (design board "Reports"): KPIs for a trailing window, weekly occupancy, channel mix. */
-export const loadReportsOverview = withPermission<
-  [{ days: number; propertyId?: string | null }],
-  ReportsOverview & { dictionary: Record<KpiKey, KpiDefinition> }
->("report:read", org, async (ctx, f) => ({
-  ...(await reportsOverview(ctx.tx, ctx.orgId, {
-    today: await listingToday(ctx, f.propertyId ?? null),
-    days: [7, 30, 90, 365].includes(f.days) ? f.days : 30,
-    propertyIds: f.propertyId ? [f.propertyId] : null,
-  })),
-  dictionary: KPI_DICTIONARY as Record<KpiKey, KpiDefinition>,
-}));
+export const stopMailAction = withPermission<[OneMail], void>(
+  "export:execute",
+  mail,
+  async (ctx, { id }) => {
+    await stopMail(ctx, id);
+    reports();
+  },
+);
 
-/** "Refresh now": what the nightly job does, on demand. */
+export const resumeMailAction = withPermission<[OneMail], void>(
+  "export:execute",
+  mail,
+  async (ctx, { id }) => {
+    await resumeMail(ctx, id);
+    reports();
+  },
+);
+
+/** "Count again": what the nightly job does, now (spec 11 §11.5). */
 export const refreshRollupsAction = withPermission<[FormData], void>(
   "report:read",
-  { scope: "organization" },
+  everywhere,
   async (ctx) => {
     const c = await container();
     await restate({ db: c.db.db, clock: c.clock }, ctx.orgId, {}, (fn) => fn(ctx.tx));
@@ -91,164 +158,47 @@ export const refreshRollupsAction = withPermission<[FormData], void>(
   },
 );
 
-export interface ReportsList {
-  /** The reports this person may run. */
-  catalogue: ReportDefinition[];
-  schedules: Awaited<ReturnType<ReturnType<typeof analytics>["schedules"]>>;
-  properties: Array<{ id: string; title: string }>;
-  today: string;
-  /** The clock most of the listings live by. */
-  zone: string;
-  /** A file or a mail with a report is an export (spec 02 §2.4). */
-  mayExport: boolean;
-  mayBudget: boolean;
-  mayExportAll: boolean;
-}
-
-export const listReports = withPermission<[], ReportsList>("report:read", org, async (ctx) => {
-  const repo = analytics(ctx);
-  const { today, zone } = await dayOfPage(ctx, null);
-  const league = await repo.league(today, today);
-  const may = await rightsOf(ctx);
-  return {
-    catalogue: REPORT_CATALOGUE.filter((r) => may(r.permission)),
-    schedules: may("export:execute") ? await repo.schedules() : [],
-    properties: league.map((p) => ({ id: p.propertyId, title: p.title })),
-    today,
-    zone,
-    mayExport: may("export:execute"),
-    mayBudget: may("report:read_financial"),
-    mayExportAll: may("billing:read"),
-  };
-});
-
-const filtersSchema = z.object({
-  key: z.string().min(1),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  propertyId: z.string().nullable().optional(),
-  date: z.string().nullable().optional(),
-});
-async function gatedReport(ctx: ActorCtx, key: string): Promise<ReportDefinition> {
-  const def = REPORT_CATALOGUE.find((r) => r.key === key);
-  if (!def) throw new HttpProblem(404, "not_found", "Unknown report");
-  return def;
-}
-
-/** Operational reports; financial ones go through `runFinancialReport` so the matrix's `report:read_financial` gates them. */
-export const runOperationalReport = withPermission<[z.infer<typeof filtersSchema>], ReportResult>(
-  "report:read",
-  { ...org, schema: filtersSchema },
-  async (ctx, f) => {
-    const def = await gatedReport(ctx, f.key);
-    if (def.permission !== "report:read")
-      throw new HttpProblem(403, "financial", "This is a financial report");
-    const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c, f.key, {
-      from: f.from,
-      to: f.to,
-      propertyId: f.propertyId ?? null,
-      date: f.date ?? null,
-    });
-  },
-);
-
-export const runFinancialReport = withPermission<[z.infer<typeof filtersSchema>], ReportResult>(
+export const loadBudgets = withPermission<[Said], BudgetYear>(
   "report:read_financial",
-  { ...org, schema: filtersSchema },
-  async (ctx, f) => {
-    await gatedReport(ctx, f.key);
-    const c = await container();
-    return runReport(ctx.tx, ctx.orgId, c, f.key, {
-      from: f.from,
-      to: f.to,
-      propertyId: f.propertyId ?? null,
-      date: f.date ?? null,
-    });
-  },
+  reading,
+  readBudgets,
 );
 
-export const saveScheduleAction = withPermission<[FormData], void>(
-  "export:execute",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("reportKey")) }),
-  },
-  async (ctx, fd) => {
-    const def = await gatedReport(ctx, String(fd.get("reportKey")));
-    if (!(await rightsOf(ctx))(def.permission))
-      throw new HttpProblem(403, "financial", "This is a financial report");
-    const recipients = String(fd.get("recipients") ?? "")
-      .split(/[,\s]+/)
-      .map((x) => x.trim())
-      .filter((x) => x.includes("@"));
-    if (recipients.length === 0)
-      throw new HttpProblem(422, "recipients", "Add at least one email address");
-    const cadence = String(fd.get("cadence") ?? "weekly");
-    await analytics(ctx).saveSchedule({
-      reportKey: def.key,
-      name: String(fd.get("name") ?? "") || def.name,
-      filters: fd.get("propertyId") ? { propertyId: String(fd.get("propertyId")) } : {},
-      recipients,
-      cadence: cadence === "daily" ? "daily" : cadence === "monthly" ? "monthly" : "weekly",
-      format: fd.get("format") === "pdf" ? "pdf" : "csv",
-      createdBy: ctx.userId,
-    });
-    revalidatePath("/reports");
-  },
-);
-
-export const deleteScheduleAction = withPermission<[FormData], void>(
-  "export:execute",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("id")) }),
-  },
-  async (ctx, fd) => {
-    await analytics(ctx).deleteSchedule(String(fd.get("id")));
-    revalidatePath("/reports");
-  },
-);
-
-export const saveBudgetAction = withPermission<[FormData], void>(
+export const saveBudgetsAction = withPermission<[BudgetInput], void>(
   "report:read_financial",
   {
     scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    schema: z.object({
+      propertyId: z.uuid(),
+      months: z
+        .array(
+          z.object({
+            month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+            roomRevenueMinor: z.int().min(0).nullable(),
+          }),
+        )
+        .max(12),
+    }),
+    resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+    subject: (i) => ({ kind: "budget", id: i.propertyId }),
   },
-  async (ctx, fd) => {
-    const month = String(fd.get("month") ?? "");
-    if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpProblem(422, "month", "Pick a month");
-    const propertyId = String(fd.get("propertyId"));
-    const [place] = await rawRows<{ currency: string }>(
-      ctx.tx,
-      sql`select currency from property where id = ${propertyId}`,
-    );
-    const roomRevenueMinor = decimalToMinor(String(fd.get("roomRevenue") ?? ""), place!.currency);
-    if (roomRevenueMinor === null || roomRevenueMinor === undefined)
-      throw new HttpProblem(422, "amount", "The revenue is not an amount");
-    await analytics(ctx).upsertBudget({
-      propertyId,
-      month: `${month}-01`,
-      roomRevenueMinor,
-      occupancyBps: fd.get("occupancy") ? Math.round(Number(fd.get("occupancy")) * 100) : null,
-      createdBy: ctx.userId,
-    });
-    revalidatePath("/reports");
+  async (ctx, i) => {
+    await writeBudgets(ctx, i);
+    reports();
   },
 );
 
 export const listAlerts = withPermission<
   [{ state?: string | null }],
   { rows: AlertRow[]; stats: Array<{ type: string; raised: number; actioned: number }> }
->("report:read", org, async (ctx, f) => {
+>("report:read", reading, async (ctx, f) => {
   const repo = analytics(ctx);
   return { rows: await repo.alerts(f.state ?? null, 200), stats: await repo.alertStats() };
 });
 
 export const alertStateAction = withPermission<[FormData], void>(
   "report:read",
-  { scope: "organization", subject: (fd) => ({ kind: "alert", id: String(fd.get("id")) }) },
+  { ...everywhere, subject: (fd) => ({ kind: "alert", id: String(fd.get("id")) }) },
   async (ctx, fd) => {
     const state = String(fd.get("state"));
     if (state !== "acknowledged" && state !== "actioned" && state !== "resolved")

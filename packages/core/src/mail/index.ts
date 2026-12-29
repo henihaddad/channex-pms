@@ -21,5 +21,6 @@ export {
   type Letter,
   type LetterFact,
   type LetterFile,
+  type LetterTable,
   type WrittenMail,
 } from "./types.js";

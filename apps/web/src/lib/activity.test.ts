@@ -45,6 +45,14 @@ describe("the activity log's words", () => {
   it("takes the closest words: this action on this kind of thing, then the action", () => {
     expect(activityKeys("org:update", "support_access")[0]).toBe("org_update__support_access");
     expect(activityKeys("tenant:reactivated", "organization").at(-1)).toBe("tenant_any");
+    // a mail that brings a report, and what a place is meant to earn, are no downloads and no looks
+    for (const { audit } of [en, fr, ar])
+      expect(Object.keys(audit.what)).toEqual(
+        expect.arrayContaining([
+          activityKeys("export:execute", "report_schedule")[0],
+          activityKeys("report:read_financial", "budget")[0],
+        ]),
+      );
   });
 
   it("knows looking from doing, and never hides who saw a door code or a card", () => {
@@ -53,6 +61,8 @@ describe("the activity log's words", () => {
     expect(onlyLooked("access_credential:read", "access_credential")).toBe(false);
     expect(onlyLooked("booking:read_payment_instrument", "booking")).toBe(false);
     expect(onlyLooked("report:read", "alert")).toBe(false);
+    expect(onlyLooked("report:read_financial", "property")).toBe(true);
+    expect(onlyLooked("report:read_financial", "budget")).toBe(false);
     expect(onlyLooked("booking:modify", "booking")).toBe(false);
   });
 });

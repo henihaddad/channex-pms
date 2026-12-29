@@ -866,6 +866,71 @@ export interface Repair {
   guests?: Array<{ arrives: string; leaves: string; checkIn: string; checkOut: string }>;
   conversationId?: string;
 }
+/** A report that `reports.run` can read. */
+export interface ReportInfo {
+  report: string;
+  name: string;
+  /** What it answers. */
+  about: string;
+  group: "commercial" | "financial" | "operational" | "guest";
+  /** The period it covers when nothing is asked for. */
+  usualPeriod: string;
+  columns: string[];
+}
+export interface ReportQuery {
+  /** A stretch seen from today, such as `last_month`; `reports.list` names them all. */
+  period?: string;
+  /** Instead of `period`: two days, both included. */
+  firstDay?: string;
+  lastDay?: string;
+  propertyId?: string;
+  /** A column and a direction: `revenue.desc`. */
+  sort?: string;
+  /** 100 unless you say otherwise, 1,000 at most. */
+  limit?: number;
+}
+/** One row: a value for each column, and what the row is about. */
+export type ReportLine = Record<string, string | number | null | undefined> & {
+  /** Of the amounts in this row. */
+  currency?: string;
+  reservationId?: string;
+  propertyId?: string;
+  statementId?: string;
+};
+export interface Report {
+  report: string;
+  name: string;
+  /** What is in the numbers and what is not. */
+  countedAs: string;
+  firstDay: string;
+  lastDay: string;
+  days: string;
+  property: { id: string; title: string } | null;
+  columns: Array<{
+    column: string;
+    name: string;
+    /** `minor_units`: integers in the currency of the row. `basis_points`: 8330 is 83.3%. */
+    unit:
+      | "text"
+      | "day"
+      | "month"
+      | "country_code"
+      | "number"
+      | "minutes"
+      | "minor_units"
+      | "basis_points";
+  }>;
+  rows: ReportLine[];
+  /** How many there are, when `rows` was cut at `limit`. */
+  rowsInAll: number;
+  /** One line for each currency: two currencies are never added up. */
+  totals: ReportLine[];
+  facts: Array<{ name: string; unit: string; value: number | null }>;
+  /** This key may not read who the guests are. */
+  namesHidden: boolean;
+  link: string;
+}
+
 export interface Today {
   today: string;
   arrivals: Array<{
@@ -930,6 +995,20 @@ export function createClient(opts: ClientOptions) {
       combine: (input: CombineInput) => call<Combined>("POST", "/api/v1/combined-listings", input),
     },
     today: () => call<Today>("GET", "/api/v1/today"),
+    reports: {
+      /** Every report this key may read. */
+      list: () => call<{ reports: ReportInfo[]; periods: string[] }>("GET", "/api/v1/reports"),
+      /** Its rows and totals. As a file: `GET /api/v1/reports/<report>.xlsx` (or `.csv`, `.pdf`). */
+      run: (id: string, q: ReportQuery = {}) =>
+        call<Report>(
+          "GET",
+          `/api/v1/reports/${id}/rows`,
+          undefined,
+          Object.fromEntries(
+            Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+          ),
+        ),
+    },
     reservations: {
       list: (q: ReservationQuery = {}) =>
         call<{ today: string; total: number; reservations: ReservationSummary[] }>(

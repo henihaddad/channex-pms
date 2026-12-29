@@ -180,16 +180,18 @@ Deferred, but the statement data model already supports it.
   sorted by a total order, negations never produce `-0`, and the same input serialises to the
   same bytes (OWN-1). Property tests cover: lines sum to net, only period nights appear,
   consecutive periods partition every night, exact allocation of booking-level amounts.
-- **Nights.** Revenue is attributed from `booking_room_day` (STMT-3). A booking's OTA commission
-  and OTA-withheld taxes are allocated over all its nights by amount, so a night's share is the
-  same whichever period bills it; the cleaning fee (a service named "clean…") sits on the first
-  night. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
-  channel's usual rate (Airbnb 15.5 %, Booking.com 15 %, Vrbo 12 %, Expedia 18 %: what they keep
-  from hosts with connected software since autumn 2026), labelled on the line and
-  counted in the review flags. For a stay sold here the cleaning fee and the taxes are read from the
-  booking's own terms ([10 §10.2b](./10-booking-engine.md#102b-what-a-direct-stay-costs)). Until
-  December 2026 no statement carried a cleaning fee or a withheld tax; the next statement of a period
-  that was already sent says the difference as a restatement (STMT-4).
+- **Nights.** Revenue is attributed from `booking_room_day` (STMT-3), room by room: a room whose
+  guest never came is on no statement, the other rooms of that booking are. A booking's OTA
+  commission and OTA-withheld taxes are allocated over all its nights by amount, so a night's
+  share is the same whichever period bills it; the cleaning fee (a service named "clean…") sits on
+  the first night. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
+  channel's usual rate on the day the stay was booked
+  ([11 §11.1](./11-dashboards-and-analytics.md#111-kpi-dictionary)), labelled on the line and
+  counted in the review flags. Nothing is taken off for a channel whose rate is unknown. For a stay
+  sold here the cleaning fee and the taxes are read from the booking's own terms
+  ([10 §10.2b](./10-booking-engine.md#102b-what-a-direct-stay-costs)). Until December 2026 no
+  statement carried a cleaning fee or a withheld tax; the next statement of a period that was
+  already sent says the difference as a restatement (STMT-4).
 - **Basis.** `net_of_tax` uses the taxes the OTA withheld from the price; inclusive taxes that we
   pay on are not yet separated.
 - **Models.** `fixed_fee` and `guaranteed_rent` are prorated by the segment's share of the period's

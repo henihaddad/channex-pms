@@ -219,7 +219,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `messages.sync` | medium | Thread/message pull, send retries. |
 | `automation.run` | medium | Scheduled guest messaging, yield rules. |
 | `reconcile.ari` | low | Comparing a property's calendar with the channel's: every night, on request, and when a webhook reports a change that was not ours ([05 §5.4.6](./05-channex-integration.md#546-drift-detection-and-reconciliation)). |
-| `reports.build` | low | Aggregate rollups, scheduled exports. |
+| `reports.build` | low | Aggregate rollups and reports by email: `reports.scheduled` runs every hour and sends those whose morning has come where the property is ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue) REP-6). |
 | `system` | low | What runs on the clock, such as `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), and the calls below. Also the net under the other queues: `ari.sweep` (every five minutes) and `events.sweep` (every fifteen). |
 | `notify.deliver` | high | Who has to be told what, then pushes and mails ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
@@ -353,6 +353,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
+  | `GET /api/v1/reports` (the ones this key may read) | `report:read` | `list_reports` |
+  | `GET /api/v1/reports/{id}/rows?period\|firstDay&lastDay&propertyId&sort&limit` ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue)) | `report:read`, and the report's own | `run_report` |
   | `GET /api/v1/cleans?firstDay&lastDay&propertyId&filter=all\|open` (a week unless asked otherwise; for a clean without anybody, who suits it and why) | `turnover:read` | `list_cleans` |
   | `POST /api/v1/cleans` (one more clean, in a room by its name) | `turnover:assign` | `add_clean` |
   | `POST /api/v1/cleans/{id}/assign` (`cleanerId`, or null for nobody) | `turnover:assign` | `assign_clean` |
@@ -371,6 +373,13 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/channels/{id}/pause` | `channel:deactivate` | `pause_channel` |
   | `POST /api/v1/channels/{id}/resume` | `channel:activate` | `resume_channel` |
   | `POST /api/v1/channels/{id}/earlier-reservations` (asks the channel; the reservations follow) | `channel:activate` | `load_earlier_reservations` |
+
+  `run_report` answers "how was last month?" with the same rows and totals as the page, so an
+  assistant does not add reservations up by itself. Every column says its unit (minor units of the
+  row's currency, basis points, minutes), totals come per currency, `countedAs` says what is in the
+  numbers, and `link` is the page to show the host. What a page would quietly correct (a day that
+  does not exist, a column the report does not have) is refused here with what is allowed. The same
+  report as a file is `GET /api/v1/reports/{id}.xlsx`, `.csv` or `.pdf` (`export:execute`).
 
   The channel operations (added 2026-11-11) let the assistant run the whole Airbnb path.
   Airbnb's consent is the one step it cannot take: `connect_airbnb` returns a console link

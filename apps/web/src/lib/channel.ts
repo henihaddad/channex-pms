@@ -1,27 +1,27 @@
-/**
- * A booking's channel as the design shows it: a name and its brand colour as a dot
- * ("● Airbnb"). Channex's `ota_name` comes in several spellings; staff, phone and walk-in
- * bookings are direct.
- */
+import { channelKey, channelTitle } from "@pms/core";
+
+/** A booking's channel as the design shows it: a name and its brand colour as a dot ("● Airbnb"). */
 export interface ChannelLook {
   label: string;
   color: string;
   direct: boolean;
 }
 
-const KNOWN: Array<[RegExp, ChannelLook]> = [
-  [/^airbnb/, { label: "Airbnb", color: "#ff385c", direct: false }],
-  [/^booking/, { label: "Booking.com", color: "#003580", direct: false }],
-  [/^expedia/, { label: "Expedia", color: "#fbc02d", direct: false }],
-  [/^(vrbo|homeaway)/, { label: "Vrbo", color: "#3b5ba9", direct: false }],
-  [
-    /^(direct|staff|phone|walkin|website|bookingengine|be)$/,
-    { label: "Direct", color: "#0f766e", direct: true },
-  ],
-];
+const COLOR = {
+  airbnb: "#ff385c",
+  booking_com: "#003580",
+  expedia: "#fbc02d",
+  vrbo: "#3b5ba9",
+  direct: "#0f766e",
+  other: "#94a3b8",
+} as const;
 
+/** Whatever spelling the booking carries; bookings of our own (staff, phone, walk-in) are direct. */
 export function channelLook(otaName: string | null | undefined): ChannelLook {
-  const key = (otaName ?? "direct").toLowerCase().replace(/[^a-z]/g, "");
-  for (const [re, look] of KNOWN) if (re.test(key)) return look;
-  return { label: otaName ?? "—", color: "#94a3b8", direct: false };
+  const key = channelKey(otaName);
+  return {
+    label: channelTitle(otaName) ?? "Direct",
+    color: COLOR[key],
+    direct: key === "direct",
+  };
 }

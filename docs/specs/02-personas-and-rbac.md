@@ -230,6 +230,10 @@ handler finds the filter in `ctx.rowFilter` and the person in `ctx.userId`.
 This table is **normative**: `packages/authz/roles.ts` is generated from it and a
 test asserts they agree. Changing a cell means changing the spec.
 
+*Exports* says who may take data out of the console, not what they may read: a file, a printed list
+or a report by email needs the permission of what is in it as well
+([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue), REP-4 and REP-6).
+
 *Access credentials* are door codes ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)).
 `ops_coordinator` puts them on doors, and `guest_relations` is the one a guest writes to when the
 door stays shut. `cleaner` and `maintenance_tech` have no right to codes: their phone page shows how

@@ -4,7 +4,7 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { firstOfMonth, localTime, Money, plainDate, plainRange } from "@pms/core";
+import { firstOfMonth, localTime, Money, plainDate, plainRange, withSign } from "@pms/core";
 import { channelLook } from "./channel";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
@@ -33,13 +33,6 @@ const names = kept<Intl.DisplayNamesOptions, Intl.DisplayNames>(Intl.DisplayName
  */
 /** Currencies whose short symbol is unambiguous to hosts; the rest show their ISO code. */
 const SYMBOLIC = new Set(["EUR", "USD", "GBP", "JPY", "INR"]);
-
-/**
- * A sign stands in front of its figure. In an Arabic sentence that takes the two marks the locale's
- * own format writes: without them the sign lands behind the digits.
- */
-const withSign = (sign: "+" | "−", size: string, locale: string): string =>
-  locale === "ar" ? `\u200f\u200e${sign}${size.replace(/^\u200f/, "")}` : `${sign}${size}`;
 
 export function money(minor: number | null | undefined, currency: string, locale: string): string {
   if (minor === null || minor === undefined) return "—";
@@ -74,6 +67,13 @@ export function exactMoney(minor: number, currency: string, locale = "en"): stri
     maximumFractionDigits: exp,
   }).format(Math.abs(minor) / 10 ** exp);
   return minor < 0 ? withSign("−", n, locale) : n;
+}
+
+/** An amount to read at a glance, without cents from ten units up: "€1,240", "€8.50". */
+export function roughMoney(minor: number, currency: string, locale: string): string {
+  const unit = 10 ** Money.exponent(currency.toUpperCase());
+  const whole = Math.round(minor / unit) * unit;
+  return money(Math.abs(minor) >= 10 * unit ? whole : minor, currency, locale);
 }
 
 /** The short sign of a currency, for beside a field: "€", "¥", "CHF". */
@@ -147,6 +147,10 @@ export function monthShort(iso: string, locale = "en"): string {
     parse(iso),
   );
 }
+
+/** "November", "novembre", from an ISO day or from "2027-11". */
+export const monthLong = (iso: string, locale = "en"): string =>
+  dates(locale, { month: "long", timeZone: "UTC" }).format(parse(`${iso.slice(0, 7)}-01`));
 
 /** Nights as a person says them: "15–23 Mar, 26 Mar". The dates come in order. */
 export const nightRuns = (isos: readonly string[], locale = "en"): string =>

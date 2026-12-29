@@ -43,6 +43,7 @@ import { CALENDAR_OPS } from "./calendar-ops";
 import { FEE_OPS } from "./fee-ops";
 import { MOVE_OPS } from "./move-ops";
 import { PRICING_OPS } from "./pricing-ops";
+import { REPORT_OPS } from "./report-ops";
 import { REQUEST_OPS } from "./request-ops";
 import { RULE_OPS } from "./rule-ops";
 import { STAY_OPS } from "./stay-ops";
@@ -1006,6 +1007,7 @@ export const OPS: readonly Op[] = [
   addNote,
   listReviews,
   replyToReview,
+  ...REPORT_OPS,
   ...WORK_OPS,
   listChannels,
   ...CALENDAR_OPS,

@@ -136,14 +136,14 @@ export function ConsoleShell({
     <div className="flex min-h-screen">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[60] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-float"
+        className="sr-only print:hidden focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[60] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-float"
         data-testid="skip-link"
       >
         {labels.skip}
       </a>
       {/* a plain box: the rail's <nav> is the landmark (a second one confused screen readers) */}
       <div
-        className="dark sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col bg-background text-foreground lg:flex"
+        className="dark sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col bg-background text-foreground lg:flex print:hidden"
         data-theme="dark"
       >
         {rail}
@@ -176,8 +176,8 @@ export function ConsoleShell({
       ) : null}
 
       <div ref={page} className="flex min-w-0 flex-1 flex-col">
-        <div className="bridge-rail h-[3px] w-full" aria-hidden="true" />
-        <header className="sticky top-0 z-30 border-b border-border bg-surface">
+        <div className="bridge-rail h-[3px] w-full print:hidden" aria-hidden="true" />
+        <header className="sticky top-0 z-30 border-b border-border bg-surface print:hidden">
           <div className="flex items-center gap-3 px-4 py-2.5 lg:hidden">
             <span className="min-w-0 flex-1 truncate font-display text-lg font-bold">
               {current?.item.label ?? ""}
@@ -214,18 +214,18 @@ export function ConsoleShell({
         <main
           id="main"
           tabIndex={-1}
-          className="console-main flex-1 outline-none px-4 pt-4 pb-24 lg:px-8 lg:pt-7 lg:pb-10"
+          className="console-main flex-1 px-4 pt-4 pb-24 outline-none lg:px-8 lg:pt-7 lg:pb-10 print:p-0"
         >
-          <div className="flex w-full max-w-[1200px] flex-col gap-5">
-            {banners}
-            {tabsEl ? <div className="section-tabs-top">{tabsEl}</div> : null}
+          <div className="flex w-full max-w-[1200px] flex-col gap-5 print:max-w-none">
+            <div className="contents print:hidden">{banners}</div>
+            {tabsEl ? <div className="section-tabs-top print:hidden">{tabsEl}</div> : null}
             <SectionTabsContext.Provider value={tabsEl}>{children}</SectionTabsContext.Provider>
           </div>
         </main>
         <nav
           aria-label={labels.menu}
           // as many tabs as this person can open, and "More"
-          className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {

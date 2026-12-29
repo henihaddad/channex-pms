@@ -16,6 +16,9 @@ export const BUCKET_COLOR = {
   other: "#c4ccc9",
 } as const;
 
+/** A browser leaves every background off paper, and these charts are nothing else. */
+export const INKED = "[print-color-adjust:exact]";
+
 /** "€4,812" or "€4,812 · ZAR 3,350": one sum per currency, never one across currencies. */
 export function amounts(
   list: ReadonlyArray<{ currency: string; minor: number }>,
@@ -30,7 +33,7 @@ export function amounts(
 
 export function Legend({ items }: { items: Array<{ label: ReactNode; color: string }> }) {
   return (
-    <div className="flex flex-wrap gap-3.5 text-xs text-muted">
+    <div className={cn(INKED, "flex flex-wrap gap-3.5 text-xs text-muted")}>
       {items.map((i, n) => (
         <span key={n} className="inline-flex items-center gap-1">
           <span className="inline-block size-2.5 rounded-[2px]" style={{ background: i.color }} />
@@ -57,7 +60,7 @@ export function StackedBars({
 }) {
   const max = Math.max(1, ...columns.map((c) => c.segments.reduce((a, s) => a + s.value, 0)));
   return (
-    <div data-testid={testId}>
+    <div className={INKED} data-testid={testId}>
       <div className="flex items-end gap-2.5" style={{ height }}>
         {columns.map((c) => {
           const total = c.segments.reduce((a, s) => a + s.value, 0);
@@ -113,28 +116,52 @@ export function Columns({
   height?: number;
   testId?: string;
 }) {
+  const last = columns.length - 1;
   return (
-    <div data-testid={testId}>
-      <div className="flex items-end gap-2" style={{ height }}>
+    <div className={INKED} data-testid={testId}>
+      {/* the drawing says nothing to somebody who hears the page */}
+      <dl className="sr-only">
+        {columns.map((c) => (
+          <div key={c.label}>
+            <dt>{c.label}</dt>
+            <dd>{c.caption}</dd>
+          </div>
+        ))}
+      </dl>
+      <div aria-hidden="true" className="flex items-end gap-2" style={{ height }}>
         {columns.map((c, i) => (
           <div key={c.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1">
-            <span className="text-center text-[11px] text-muted tabular-nums">{c.caption}</span>
+            <span
+              className={cn(
+                "self-center text-[11px] whitespace-nowrap text-muted tabular-nums",
+                // thirteen figures do not fit side by side on a phone: every other one, and the last
+                (last - i) % 2 === 1 && "max-sm:invisible",
+              )}
+            >
+              {c.caption}
+            </span>
             <div
               className="w-full rounded-t-[3px]"
               style={{
                 height: `${Math.max(1, (c.value / Math.max(1, c.max)) * 82)}%`,
-                background: i === columns.length - 1 ? BUCKET_COLOR.airbnb : BUCKET_COLOR.direct,
+                background: i === last ? BUCKET_COLOR.airbnb : BUCKET_COLOR.direct,
               }}
             />
           </div>
         ))}
       </div>
-      <div className="mt-2 flex gap-2 text-[11px] text-muted">
+      <div aria-hidden="true" className="mt-2 flex gap-2 text-[11px] text-muted">
         {columns.map((c, i) => (
-          <span key={c.label} className="min-w-0 flex-1 text-center">
-            {i === 0 || i === columns.length - 1 || i === Math.floor(columns.length / 2)
-              ? c.label
-              : ""}
+          // a label is wider than its column: every other one, on a phone every fourth
+          <span
+            key={c.label}
+            className={cn(
+              "flex min-w-0 flex-1 justify-center whitespace-nowrap",
+              (last - i) % 2 === 1 && "invisible",
+              (last - i) % 4 === 2 && "max-sm:invisible",
+            )}
+          >
+            {c.label}
           </span>
         ))}
       </div>
@@ -160,7 +187,7 @@ export function Donut({
   const background = stops.length ? `conic-gradient(${stops.join(", ")})` : "var(--border)";
   return (
     <div
-      className="relative shrink-0 rounded-full"
+      className={cn(INKED, "relative shrink-0 rounded-full")}
       style={{ width: size, height: size, background }}
       aria-hidden="true"
     >

@@ -1,3 +1,4 @@
+import { channelKey } from "../pricing/defaults.js";
 import type { ChannelCapabilities } from "./types.js";
 
 /**
@@ -22,17 +23,16 @@ const NONE: ChannelCapabilities = {
   messaging: false,
 };
 
-/** Channex OTA names ("Booking.com", "AirBNB") and our own codes normalise to one provider code. */
+/**
+ * Channex OTA names ("Booking.com", "AirBNB") and our own codes normalise to one provider code: one
+ * of ours, or the channel's own name as a code ("agoda", "hopper_homes"), so that a small channel is
+ * not lost among "other". `providerCodeSql` in @pms/db says the same to the database.
+ */
 export function providerCode(name: string | null | undefined): string {
-  const n = (name ?? "").trim().toLowerCase();
-  if (n === "") return "direct";
-  if (n.includes("booking")) return "booking_com";
-  if (n.includes("airbnb")) return "airbnb";
-  if (n.includes("vrbo") || n.includes("homeaway")) return "vrbo";
-  const code = n.replace(/[^a-z0-9]+/g, "_");
-  if (code.includes("expedia") || code.includes("hotels_com")) return "expedia";
-  if (["direct", "staff", "manual", "website", "phone", "walk_in"].includes(n)) return "direct";
-  return code;
+  const key = channelKey(name);
+  if (key !== "other" || !name) return key;
+  const words = name.toLowerCase().match(/[a-z0-9]+/g);
+  return words ? words.join("_") : name.trim();
 }
 
 export function channelCapabilities(provider: string): ChannelCapabilities {

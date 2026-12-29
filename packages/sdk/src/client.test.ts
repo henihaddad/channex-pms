@@ -227,6 +227,23 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("reads the reports there are, and one of them", async () => {
+    const urls: string[] = [];
+    const c = createClient({
+      baseUrl: "https://pms.example",
+      fetch: async (input) => {
+        urls.push(input instanceof Request ? input.url : input.toString());
+        return new Response("{}", { status: 200 });
+      },
+    });
+    await c.reports.list();
+    await c.reports.run("city_tax", { period: "last_month", sort: "city_tax_here.desc", limit: 5 });
+    expect(urls).toEqual([
+      "https://pms.example/api/v1/reports",
+      "https://pms.example/api/v1/reports/city_tax/rows?period=last_month&sort=city_tax_here.desc&limit=5",
+    ]);
+  });
+
   it("a 409 that reports moved cells is an answer, a 409 that refuses is an error", async () => {
     const answer = (body: unknown) =>
       createClient({

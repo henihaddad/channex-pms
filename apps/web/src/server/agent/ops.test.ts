@@ -64,6 +64,8 @@ describe("agent operations", () => {
         "add_note",
         "list_reviews",
         "reply_to_review",
+        "list_reports",
+        "run_report",
         "list_cleans",
         "assign_clean",
         "add_clean",

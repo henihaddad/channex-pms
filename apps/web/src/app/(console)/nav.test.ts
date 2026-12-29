@@ -78,6 +78,7 @@ const CLOSED: Record<SystemRole, string[] | "everything"> = {
     "/owners/expenses",
     "/owners",
     "/owners/statements",
+    "/reports/budgets",
     ...PAGES.filter((p) => p.startsWith("/settings/")),
   ],
   ops_coordinator: [
@@ -102,6 +103,7 @@ const CLOSED: Record<SystemRole, string[] | "everything"> = {
     "/owners/payouts",
     "/owners",
     "/owners/statements",
+    "/reports/budgets",
     ...SETTINGS_OF_THE_COMPANY,
   ],
   cleaner: "everything",
@@ -128,6 +130,7 @@ const CLOSED: Record<SystemRole, string[] | "everything"> = {
     "/owners/expenses",
     "/owners",
     "/owners/statements",
+    "/reports/budgets",
     ...PAGES.filter((p) => p.startsWith("/settings/")),
   ],
   finance: [
@@ -171,6 +174,7 @@ const CLOSED: Record<SystemRole, string[] | "everything"> = {
     "/owners/expenses",
     "/owners",
     "/owners/statements",
+    "/reports/budgets",
     ...SETTINGS_OF_THE_COMPANY,
   ],
 };
