@@ -2,6 +2,7 @@ import { Money } from "@pms/core";
 import { DrizzleReservationRepository, type ReservationFilters } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { csvFile } from "@/server/csv";
 import { portfolioToday } from "@/server/portfolio-day";
 
 /** RES-2: every list exportable under export:execute. CSV, no PII beyond the abbreviated guest name the list shows. */
@@ -50,35 +51,24 @@ export const GET = withPermission.route<ReservationFilters>(
       "units",
       "mapping",
     ];
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const body = [
-      head.join(","),
-      ...rows.map((r) =>
-        [
-          r.id,
-          r.propertyTitle,
-          r.guestName,
-          r.otaName,
-          r.otaReservationCode,
-          r.status,
-          r.arrivalDate,
-          r.departureDate,
-          r.nights,
-          r.currency,
-          Money.of(r.stayTotalMinor, r.currency).toDecimalString(),
-          Money.of(r.balanceMinor, r.currency).toDecimalString(),
-          r.unitNames,
-          r.mappingState,
-        ]
-          .map(esc)
-          .join(","),
-      ),
-    ].join("\n");
-    return new Response(body, {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="reservations-${today}.csv"`,
-      },
-    });
+    return csvFile(`reservations-${today}`, [
+      head,
+      ...rows.map((r) => [
+        r.id,
+        r.propertyTitle,
+        r.guestName,
+        r.otaName,
+        r.otaReservationCode,
+        r.status,
+        r.arrivalDate,
+        r.departureDate,
+        r.nights,
+        r.currency,
+        Money.of(r.stayTotalMinor, r.currency).toDecimalString(),
+        Money.of(r.balanceMinor, r.currency).toDecimalString(),
+        r.unitNames,
+        r.mappingState,
+      ]),
+    ]);
   },
 );

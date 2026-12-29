@@ -465,6 +465,9 @@ All notable changes to this project are documented here. The format follows
   an answer to an Airbnb request, new booking rules or a combined listing would do, it changed nothing,
   and the activity log said that it had (spec 04 §4.7a). Persona: the host who runs the business
   through Claude.
+- The lists of guests, reservations and registrations open in Excel as they were written: accents and
+  Arabic are right, a text is a text, and an amount has the decimals of its currency (spec 13 §13.8;
+  personas: `finance`, the `reservations_agent`). They and every report go through one CSV writer.
 - The activity log says "Report by mail set up" and names the report, instead of "Report or list
   downloaded", and shows who changed a budget (spec 02 §2.8; persona: the `org_admin`).
 - A crew made with the first form for crews is offered cleans again. That form came filled in with the
