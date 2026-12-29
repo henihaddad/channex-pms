@@ -287,6 +287,18 @@ describe("booking rules at a place that is sold in more than one way (spec 06 §
     }
   });
 
+  it("closes the flats for nights another site keeps closed on the villa, and calls no guest one too many", () => {
+    const use = house({ blue: [[3, 6]] });
+    const closed = { from: day(2), to: day(5), unitId: null, soft: true };
+    use.set("villa", { ...use.get("villa")!, blocks: [closed] });
+    const got = (id: string) => of(id, use, 0, 6);
+    expect(got("villa").map((n) => n.available)).toEqual([1, 0, 0, 0, 0, 1]);
+    expect(got("red").map((n) => n.available)).toEqual([1, 0, 0, 0, 1, 1]);
+    expect(got("blue").map((n) => n.available)).toEqual([1, 0, 0, 0, 0, 1]);
+    for (const id of ["villa", "upstairs", "garden", "blue", "red"])
+      expect(got(id).every((n) => n.overbookedBy === 0)).toBe(true);
+  });
+
   it("offers a night of any of them exactly when one more guest fits, for any stays and rule", () => {
     const ids = HOUSE().map(([id]) => id);
     const fits = (

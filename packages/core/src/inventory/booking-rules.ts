@@ -134,12 +134,20 @@ export function nightsMoved(
 export interface RoomUse {
   rooms: number;
   /** One entry per booked room, or per hold (which may be for several). */
-  stays: ReadonlyArray<{ nights: readonly string[]; unitId: string | null; rooms?: number }>;
+  stays: ReadonlyArray<{
+    nights: readonly string[];
+    unitId: string | null;
+    rooms?: number;
+    soft?: boolean;
+  }>;
   /** Closed by the host: repairs, the owner's own stay. Without the rooms counted below. */
-  blocks: ReadonlyArray<{ from: string; to: string; unitId: string | null }>;
+  blocks: ReadonlyArray<{ from: string; to: string; unitId: string | null; soft?: boolean }>;
   /** Rooms out of order until further notice. */
   outOfOrder: number;
 }
+// `soft`: another site keeps these nights closed and does not say why (spec 06 §6.7a). It may well
+// be because of what is counted here already, so it takes a room as long as one is left and is
+// never one too many.
 
 /** Why a free room is not offered to guests. */
 export type KeptWhy = "notice" | "window" | "preparation";
@@ -164,7 +172,7 @@ export interface NightOnOffer {
  * and the `gap` nights after them; one more stay of night t would take t to t + gap. It fits when
  * on none of those nights every room is taken, because stays that are never more than the rooms
  * can always be spread over them. The host's own blocks keep their own nights only: a flat can be
- * cleaned while it is closed for a repair.
+ * cleaned while it is closed for a repair. What is soft takes what the others leave.
  */
 export function nightsOnOffer(
   use: RoomUse,
@@ -181,19 +189,22 @@ export function nightsOnOffer(
   const index = new Map(dates.map((d, i) => [d, i]));
 
   const shut = new Array<number>(count).fill(use.outOfOrder);
+  const shutSoftly = new Array<number>(count).fill(0);
   const shutRooms = new Map<string, Set<number>>();
   for (const b of use.blocks) {
+    const into = b.soft ? shutSoftly : shut;
     const nights = b.unitId === null ? new Set<number>() : setIn(shutRooms, b.unitId);
     // a room closed for two reasons is still one room
     for (let i = 0; i < count; i++)
       if (dates[i]! >= b.from && dates[i]! < b.to && !nights.has(i)) {
-        shut[i]! += 1;
+        into[i]! += 1;
         nights.add(i);
       }
   }
 
   /** Rooms slept in, and rooms slept in or being prepared: the second never counts a room twice. */
   const asleep = new Array<number>(count).fill(0);
+  const perhapsAsleep = new Array<number>(count).fill(0);
   const tied = new Array<number>(count).fill(0);
   const tiedRooms = new Map<string, Set<number>>();
   for (const s of use.stays) {
@@ -204,10 +215,18 @@ export function nightsOnOffer(
     for (const night of s.nights) {
       const i = index.get(night);
       if (i === undefined) continue;
-      asleep[i]! += rooms;
+      (s.soft ? perhapsAsleep : asleep)[i]! += rooms;
       for (let k = i; k <= i + gap && k < count; k++) if (k === i || !closed?.has(k)) mine.add(k);
     }
     for (const i of mine) if (!had.has(i)) tied[i]! += rooms;
+  }
+
+  // what is soft closes rooms as far as they are there
+  for (let i = 0; i < count; i++) {
+    const left = Math.max(0, use.rooms - asleep[i]! - shut[i]!);
+    const closed = Math.min(shutSoftly[i]!, left);
+    shut[i]! += closed;
+    asleep[i]! += Math.min(perhapsAsleep[i]!, left - closed);
   }
 
   const out: NightOnOffer[] = [];

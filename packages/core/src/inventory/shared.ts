@@ -128,7 +128,7 @@ function together(
       ...own.stays,
       ...others.flatMap((o) =>
         o.use.stays.map((s) => ({
-          nights: s.nights,
+          ...s,
           unitId: null,
           rooms: (s.rooms ?? 1) * o.units,
         })),
@@ -139,8 +139,7 @@ function together(
       ...others.flatMap((o) =>
         o.use.blocks.flatMap((b) =>
           Array.from({ length: o.units }, (_, i) => ({
-            from: b.from,
-            to: b.to,
+            ...b,
             unitId: b.unitId && `${o.by} ${b.unitId} ${String(i)}`,
           })),
         ),

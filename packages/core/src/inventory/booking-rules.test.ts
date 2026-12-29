@@ -254,6 +254,67 @@ describe("nights on offer", () => {
     expect(one.map(openOnChannels)).toEqual([1, 1, 1, 1]);
   });
 
+  it("nights another site keeps closed take what is left, and never more", () => {
+    const closed = { from: day(1), to: day(4), unitId: null, soft: true };
+    const perhaps = { nights: nights(1, 4), unitId: null, soft: true };
+    const guest = { nights: nights(2, 5), unitId: null };
+    const gap1 = rules({ gapNights: 1 });
+    const got = (use: Partial<RoomUse>, rooms = 1) =>
+      nightsOnOffer({ ...empty(rooms), ...use }, gap1, wide, day(0), day(6));
+    // nobody else is there: closed, and prepared for if it may be a guest
+    expect(got({ blocks: [closed] }).map(openDirect)).toEqual([1, 0, 0, 0, 1, 1, 1]);
+    expect(got({ stays: [perhaps] }).map(openDirect)).toEqual([0, 0, 0, 0, 0, 1, 1]);
+    // with a guest of ours in the one room there is nothing to be one too many of
+    for (const n of got({ blocks: [closed], stays: [guest, perhaps] }))
+      expect(n.overbookedBy).toBe(0);
+    // one of two rooms, whichever it is
+    expect(got({ blocks: [closed], stays: [guest] }, 2).map((n) => n.available)).toEqual([
+      2, 1, 0, 0, 1, 2, 2,
+    ]);
+  });
+
+  it("what is soft counts like the rest while there is room, and raises no alarm when there is none", () => {
+    const some = (max: number) =>
+      fc.array(
+        fc.tuple(fc.integer({ min: 0, max: 20 }), fc.integer({ min: 1, max: 6 }), fc.boolean()),
+        { maxLength: max },
+      );
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 4 }),
+        fc.integer({ min: 0, max: 2 }),
+        some(6),
+        some(4),
+        (rooms, gap, stays, blocks) => {
+          const count = (with_: "as it is" | "all hard" | "without") => {
+            const kept = (soft: boolean) => with_ !== "without" || !soft;
+            const mark = (soft: boolean) => (soft && with_ === "as it is" ? { soft } : {});
+            const use: RoomUse = {
+              rooms,
+              stays: stays.flatMap(([a, n, soft]) =>
+                kept(soft) ? [{ nights: nights(a, a + n), unitId: null, ...mark(soft) }] : [],
+              ),
+              blocks: blocks.flatMap(([a, n, soft]) =>
+                kept(soft) ? [{ from: day(a), to: day(a + n), unitId: null, ...mark(soft) }] : [],
+              ),
+              outOfOrder: 0,
+            };
+            return nightsOnOffer(use, rules({ gapNights: gap }), wide, day(0), day(28));
+          };
+          const [soft, hard, without] = [count("as it is"), count("all hard"), count("without")];
+          for (const [i, n] of soft.entries()) {
+            expect(n.available).toBe(hard[i]!.available);
+            // whoever is one too many is so without the other site as well
+            expect(n.overbookedBy).toBe(without[i]!.overbookedBy);
+            expect(openDirect(n)).toBeLessThanOrEqual(openDirect(without[i]!));
+          }
+          if (hard.every((n) => n.overbookedBy === 0))
+            expect(soft.map(openDirect)).toEqual(hard.map(openDirect));
+        },
+      ),
+    );
+  });
+
   /** The true answer: can the stays and one more be put into the rooms, each with its nights after? */
   const canPlace = (rooms: number, stays: Array<[number, number]>, gap: number): boolean => {
     const ends = new Array<number>(rooms).fill(-Infinity);
