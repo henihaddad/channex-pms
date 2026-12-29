@@ -779,7 +779,7 @@ export class DrizzleNoticeRepository {
       sql`select n.id, n.user_id as "userId", n.kind, n.subject_id as "subjectId", n.property_id as "propertyId", n.facts, n.urgent,
           ${isoAt(sql`n.created_at`)} as "createdAt", ${isoAt(sql`n.seen_at`)} as "seenAt", ${isoAt(sql`n.read_at`)} as "readAt", ${isoAt(sql`n.settled_at`)} as "settledAt",
           p.title as place, p.timezone as zone, case when u.is_system_managed then null else u.name end as unit,
-          g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.details->>'guestName' as "requestGuest", h.guest_enc as "checkoutGuest", r.guest_name_enc as reviewer,
+          g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.guest_name_enc as "requestGuest", h.guest_enc as "checkoutGuest", r.guest_name_enc as reviewer,
           m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason, usr.name as person, o.name as owner, cl.name as site,
           (select name from organization where id = n.org_id) as org
         from notification n
@@ -805,7 +805,7 @@ export class DrizzleNoticeRepository {
     const out: ReadableNotice[] = [];
     for (const r of rows) {
       if (!isNoticeKind(r.kind)) continue;
-      const other = r.threadGuest ?? r.reviewer;
+      const other = r.threadGuest ?? r.requestGuest ?? r.reviewer;
       const guest = !reader.can("booking:read", r.propertyId)
         ? null
         : r.guestName
@@ -814,7 +814,7 @@ export class DrizzleNoticeRepository {
             ? await this.crypto.open(other)
             : r.checkoutGuest
               ? await this.whoPaid(r.checkoutGuest)
-              : r.requestGuest;
+              : null;
       const message =
         r.message && reader.can("message:read", r.propertyId)
           ? await this.crypto.open(r.message)

@@ -39,7 +39,7 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import { recomputeAvailability } from "./availability.js";
-import { syncThreads } from "./messaging.js";
+import { syncRequests, syncThreads } from "./messaging.js";
 import { moveStay } from "./moves.js";
 import {
   forgetOldNotices,
@@ -424,6 +424,29 @@ describe("a look", () => {
     );
     await lookForNews(deps, ORG);
     expect((await mine()).settledAt).not.toBeNull();
+  });
+
+  it("names whoever asks for a stay, also before there is a conversation with them", async () => {
+    fake.emitBookingRequest({
+      propertyId: loft.id,
+      kind: "reservation_request",
+      checkIn: day(70),
+      checkOut: day(73),
+      guestName: "Rui Costa",
+    });
+    await syncRequests(
+      { provider: fake, db: handle.db, clock, crypto, log, mailer: deps.mailer },
+      { orgId: ORG, propertyId: loft.id },
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toContain("Maya request_new");
+    const [n] = await org(async (tx) => {
+      const repo = new DrizzleNoticeRepository(tx, ORG, crypto);
+      const [maya] = await repo.people([MAYA]);
+      return repo.list(maya!, { limit: 1 });
+    });
+    expect(n).toMatchObject({ kind: "request_new", names: { guest: "Rui C." } });
+    await clear();
   });
 
   it("asks for an answer to a guest, and stops when somebody has given it", async () => {
