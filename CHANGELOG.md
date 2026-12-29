@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Your phone rings when you are needed** (spec 09 §9.11, NOTIFY-10 and NOTIFY-11; personas: the
+  owner-operator, `guest_relations`, the front desk).
+  - Where a place answers by itself, the phone stays silent for an answer that goes out within half an
+    hour, and rings for what is left to you, within a minute of the guest writing it. If the answer goes
+    out later, because it is two in the morning and yours begin at eight, the notification names the hour.
+  - An answer that did not go out, or a message nothing has looked at, reaches you after three minutes.
+  - Whoever wants to hear of every message chooses it in the notification settings.
+  - "Names and messages on the screen" can be switched off: a notification then says "A guest · Alfama
+    Loft: Wrote a message."
 - **Ask your assistant why an answer waited, and tell it what to write down** (spec 09 ANS-14, spec 04
   §4.7a; personas: the owner-operator, the `property_manager`, `guest_relations`).
   - "What do guests ask that my guide does not say?" `get_automatic_answers` names it, the most frequent
@@ -729,6 +738,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **"Still waiting" is told also after an outage.** When our worker was down for more than half an hour,
+  a guest who wrote in that time was told of once, and nobody heard any more that they were still waiting.
 - What an assistant or another program wrote to a guest stands under the name of its key in the
   conversation, no longer as if you had written it (persona: `guest_relations`; spec 09 ANS-14).
 - "Arrivals today" and "Departures today" no longer count guests who have cancelled, on Today, in the

@@ -185,6 +185,7 @@ finding the fact and writing it down again is the work; the product has all thre
   against it. §9.2b says what does, and how each answer can be seen, held back and found again. It is
   labelled in the thread with what it answered from, tells the guest in one line that it was sent
   automatically, and stops with the kill switch (AUTO-6). One property's settings can be copied to all.
+  Phones stay silent for what goes out in time, and ring for what is left to people (§9.11 NOTIFY-10).
 
 ## 9.2b Answers that go out by themselves
 
@@ -750,7 +751,7 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
 | --- | --- | --- |
 | Bookings | a new, changed or cancelled booking; one whose room is not linked here; rooms that two guests have on the same nights; a guest nobody wants back who has booked again ([08 GST-5](./08-operations-and-turnover.md#812-guests)) | `booking:modify` |
 | Requests | an Airbnb question, request or change; one that is about to run out | `booking:modify` |
-| Messages | a guest's message; a guest who is still waiting past the answer time | `message:send` |
+| Messages | a guest's message, where the place does not answer it by itself in time (NOTIFY-10); a guest who is still waiting past the answer time | `message:send` |
 | Reviews | a new review | `review:respond` |
 | Money | a payment that came in, a card that was refused (for a deposit too), a payment that was sent back or has to be, a refund that did not reach the card; a failed payout | `folio:update`; `payout:execute` |
 | Channels | a connection that stopped or is about to be deleted; a linked calendar that cannot be read; prices or nights a channel refused | `channel:update_settings`; `ari:update_rate` |
@@ -798,7 +799,7 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
   right organization, and works for the person it was sent to and nobody else. For somebody with a link
   of their own it is that link, so nothing asks them to sign in.
 - **NOTIFY-7** Each person chooses per topic between device, mail and neither, and their quiet
-  hours, on their own clock; only topics they could hear of are offered. In quiet hours nothing
+  hours, on their own clock; only what they could hear of is offered. In quiet hours nothing
   is sent that can wait for the morning. These cannot: a booking for today or tomorrow that is
   new, changed or cancelled, one without a room, a new one that could not be read (its nights look
   free, [05 BK-10](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)), a
@@ -817,15 +818,41 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
   Portuguese too, for whoever cleans or repairs with a link) and with their rights: who may not see guests' names reads "A guest", and when a guest's data is erased, it is gone
   from every notice as well. Nobody can read what a colleague was told (`notification:manage_own`
   exists for one's own rows only), and an operator who looks into an organization sees no bell.
+- **NOTIFY-10** *A phone rings when somebody is needed.* Personas: the owner-operator, who sleeps
+  while the place says where the car can stand; `guest_relations`, who should not learn to ignore the
+  phone. Where a place answers by itself (§9.2b), a message is news once it is decided what becomes of
+  it, within a minute. Below, "the team" is whoever NOTIFY-2 names: the person the conversation has, or
+  everybody who can answer.
+
+  | What becomes of the message | Who hears of it |
+  |---|---|
+  | The answer goes out by itself before the first answer is due (half an hour) | nobody |
+  | It goes out by itself, but later: the host chose an hour, or the hours of ANS-8 have not begun | the team, with its hour: "The answer goes out by itself at 08:00." Nobody hears after half an hour that the guest still waits: they know |
+  | It is left to people, or the place was switched off while it waited | the team |
+  | A colleague held it back | nobody: that colleague has it |
+  | The inbox marks it as "now" | the team, at once, whatever becomes of it |
+  | Nothing was decided three minutes after it came, or an answer did not go three minutes after its time | the team, as if the place did not answer by itself |
+
+  Whoever wants to hear of every message says so beside the topic "Messages"; the choice is there for
+  people one of whose places answers by itself. That a guest still waits is told as before, at the
+  earliest ten minutes after the team heard of the message. A property test plays these cases at any
+  times and asks that no guest is left waiting without anybody having heard of them.
+- **NOTIFY-11** *A screen that others can see.* Each person can keep names and words off their
+  screens: a notification then says what happened and where ("A guest · Alfama Loft: Wrote a
+  message."), without the guest's name and without anything somebody wrote. The bell and the mails say
+  it all, because only that person opens them. Off by default. Personas: the front desk, whose computer
+  faces the lobby; whoever reads their phone on a train.
 
 **How it works.** The transaction that writes news also writes one outbox event, `notify.look`;
 its job reads what was written since the last look (`DrizzleNoticeRepository.written`), and
 `newsIn`, `tellings` and `follow` in `packages/core/src/notify` decide what is new, for whom, and
 what it replaces. The rows decide, not the event: a look that comes twice, or late, tells the same
 things once, and a tick every minute covers what no event announces (an answer that is late now)
-and everything else within a quarter of an hour. Pushes and mails leave outside any transaction
-(ADR-0007). `packages/runtime/src/push.ts` seals a message as RFC 8291 says and signs it as RFC
-8292 says, with one key pair per installation; an address its browser gave up is forgotten.
+and everything else within a quarter of an hour. What a place decides about a message it could
+answer counts from the moment it was decided (`auto_answer.decided_at`, `settled_at`), and asks for
+a look like the message itself. Pushes and mails leave outside any transaction (ADR-0007).
+`packages/runtime/src/push.ts` seals a message as RFC 8291 says and signs it as RFC 8292 says, with
+one key pair per installation; an address its browser gave up is forgotten.
 `push-sw.js` shows the message and opens its page; it keeps no page and answers no request. The
 message is also a declarative one (W3C Push API §3.3), so a Safari that no longer runs the worker
 still shows it. Self-hosted installs need HTTPS and the outgoing addresses in
