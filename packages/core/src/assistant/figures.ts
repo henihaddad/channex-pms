@@ -1,5 +1,5 @@
 import { latinDigits } from "../shared/digits.js";
-import { readTime } from "../triage/service.js";
+import { readTime } from "../triage/clock.js";
 
 /**
  * The numbers in a text, in one spelling: a wrong hour or a wrong price is the mistake a guest acts

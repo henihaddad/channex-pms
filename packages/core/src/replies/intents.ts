@@ -14,16 +14,34 @@ import type { GuideSectionKind } from "../guides/types.js";
  * "أين" is found by nobody who looks for "اين".
  */
 export function normaliseQuestion(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "") // Latin accents
-    .replace(/[\u064b-\u0655\u0670\u0640]/g, "") // Arabic harakat, hamza and madda, tatweel
-    .replace(/\u0649/g, "\u064a") // alef maqsura is written for a final ya
-    .replace(/\u0629/g, "\u0647") // ta marbuta for a final ha
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return (
+    text
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "") // Latin accents
+      .replace(/[\u064b-\u0655\u0670\u0640]/g, "") // Arabic harakat, hamza and madda, tatweel
+      .replace(/\u0649/g, "\u064a") // alef maqsura is written for a final ya
+      .replace(/\u0629/g, "\u0647") // ta marbuta for a final ha
+      .toLowerCase()
+      // "doesnt" is "doesn't" in a hurry
+      .replace(
+        /(?<![\p{L}\p{N}])(do(?:es)|did|is|are|was|were|ha[sd]|have|could|would|should|wo|ca)nt(?![\p{L}\p{N}])/gu,
+        "$1n t",
+      )
+      .replace(/[\u00df\u0153\u00e6\u00f8\u0142\u0131]/g, (c) => SPELT_OUT[c] ?? c)
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+  );
 }
+
+/** Letters with no accent to take off, the way they are typed without them: "Grüße", "œuf", "psów". */
+const SPELT_OUT: Readonly<Record<string, string>> = {
+  "\u00df": "ss",
+  "\u0153": "oe",
+  "\u00e6": "ae",
+  "\u00f8": "o",
+  "\u0142": "l",
+  "\u0131": "i",
+};
 
 /** Keywords per section. Accents and hyphens may be left out: both sides are normalised alike. */
 const KEYWORDS: Readonly<Record<GuideSectionKind, readonly string[]>> = {
@@ -151,6 +169,8 @@ const KEYWORDS: Readonly<Record<GuideSectionKind, readonly string[]>> = {
     "parkeren",
     "parkeerplaats",
     "parkeerplek",
+    "parkeergelegenheid",
+    "parkmoglichkeit",
     "aparcar",
     "aparcar el coche",
   ],
@@ -300,7 +320,8 @@ const KEYWORDS: Readonly<Record<GuideSectionKind, readonly string[]>> = {
     "cafe nearby",
     "recommend",
     "recommendation",
-    "visit",
+    "to visit",
+    "worth visiting",
     "things to do",
     "manger",
     "plage",
@@ -456,6 +477,8 @@ const SECTIONS = (Object.entries(KEYWORDS) as Array<[GuideSectionKind, readonly 
 
 /** "à partir de quelle heure" says from when, not that somebody leaves. */
 const FROM = / a partir (?=d[a-z]{0,3} )/gu;
+/** A coffee machine is no car. */
+const NO_CAR = / macchina (?=(?:del|da|per il) caffe )/gu;
 
 /** The sections a question seems to be about, best match first; empty when nothing matched. */
 export function detectIntents(question: string): readonly GuideSectionKind[] {
@@ -463,10 +486,11 @@ export function detectIntents(question: string): readonly GuideSectionKind[] {
   if (text.trim() === "") return [];
   const scored: Array<{ kind: GuideSectionKind; score: number; longest: number }> = [];
   for (const [kind, words] of SECTIONS) {
+    const here = kind === "parking" ? text.replace(NO_CAR, " ") : text;
     let score = 0;
     let longest = 0;
     for (const w of words) {
-      if (stands(w, text)) {
+      if (stands(w, here)) {
         score++;
         longest = Math.max(longest, w.length);
       }

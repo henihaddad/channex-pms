@@ -1,45 +1,19 @@
-import { normaliseQuestion } from "../replies/intents.js";
+import { asks, compile, list, type Phrases } from "./notation.js";
 
 /**
  * What guests ask for, in the words they use: English, French, Spanish, Portuguese, Italian,
- * German, Dutch and Arabic. Matched against a text as `normaliseQuestion` leaves it, and normalised
- * the same way, so an accent may stand or not; what a hyphen joins is two words ("check in"). `*`
- * ends a word stem or stands for up to four words.
+ * German, Dutch and Arabic, one line per language in this order. How a list is written stands in
+ * `notation.ts`.
  *
  * A list is wrong sometimes, which is why it only ever sorts and drafts: a person sends.
  */
-
-/** One line per language keeps a list easy to read and to extend. */
-const list = (...lines: string[]): readonly string[] =>
-  lines.flatMap((l) => l.split("|").map((x) => x.trim())).filter(Boolean);
-
-/** Every way to ask with everything asked for: "what time" with "check in" finds "what time can we check in". */
-const asks = (questions: string, things: string): string =>
-  questions
-    .split("|")
-    .flatMap((q) => things.split("|").map((t) => `${q} * ${t}`))
-    .join("|");
-
-/** Turns the list into one expression over ` text with spaces around it `. */
-function compile(phrases: readonly string[]): RegExp {
-  const one = (p: string) =>
-    p
-      .split(" ")
-      .map((w) =>
-        w === "*"
-          ? "(?:\\S+ ){0,4}?"
-          : // the star goes with the other signs
-            `${normaliseQuestion(w)}${w.endsWith("*") ? "\\S* " : " "}`,
-      )
-      .join("");
-  return new RegExp(`(?<= )(?:${phrases.map(one).join("|")})`, "u");
-}
 
 /**
  * Something is wrong and somebody has to act; the category becomes the issue's. The first match
  * wins, so the narrower one stands first ("no hot water" before "no water").
  */
 export type ProblemKind =
+  | "danger"
   | "locked_out"
   | "power"
   | "water"
@@ -51,84 +25,97 @@ export type ProblemKind =
   | "noise"
   | "broken";
 
-export const PROBLEMS: ReadonlyArray<[ProblemKind, RegExp]> = (
+export const PROBLEMS: ReadonlyArray<[ProblemKind, Phrases]> = (
   [
+    [
+      "danger",
+      list(
+        "(this|it|there|we) (is|s|have) (an|a)? (medical|real|life threatening)? emergency|(on|there is a|there s a|theres a|caught) fire|full of smoke|smoke (everywhere|coming)|(smoke|fire) alarm (is|keeps|goes|went|rings|ringing|beeping)|gas leak*|leak* gas|smell* * gas|smell of gas|smell* * burning|carbon monoxide|electric shock|(call|called|calling) (the)? (police|fire brigade|ambulance)|ambulance|burglar*|robbed|stolen|(broke|broken) into|(had|been) (in)? (a|an) (bad)? accident|injured|bleeding|unconscious|(need|needs) (a|to see a|to go to) (the)? (doctor|hospital)",
+        "(c est|il y a) (une)? (urgence|urgent)|(prend|pris|en) feu|incendie !(sonne)|alarme * (sonne|se declenche)|fuite de gaz|odeur de (gaz|brule)|sent * (gaz|brule)|(pompiers|police|ambulance|samu)|cambriol*|(ete|ont|m a|nous a) vole*|(est|suis|sommes) blesse*|saigne*|(eu|fait) un accident|monoxyde|besoin d (un medecin|une ambulance)",
+        "(es|hay|tenemos|tengo) una emergencia|hay fuego|incendio|en llamas|fuga de gas|(olor|huele) a (gas|quemado)|(bomberos|policia|ambulancia)|(han|sido) robad*|un robo|(esta|estoy) herid*|sangrando|(tenido|hubo) un accidente|monoxido|(necesito|necesitamos|necesita) (un|una|ir al) (medico|ambulancia|hospital)",
+        "(e|ha|temos|tenho) uma emergencia|ha fogo|incendio|em chamas|fuga de gas|(cheiro|cheira) a (gas|queimado)|(bombeiros|policia|ambulancia)|(fomos|fui) (roubad*|assaltad*)|um roubo|(esta|estou) ferid*|a sangrar|(tive|tivemos|houve) um acidente|monoxido|(preciso|precisamos|precisa) (de um|de uma|de ir ao) (medico|ambulancia|hospital)",
+        "(e|c e|abbiamo|ho) un emergenza|(c e|e scoppiato) un incendio|sta bruciando|in fiamme|fuga di gas|(odore|puzza) di (gas|bruciato)|(pompieri|polizia|ambulanza|carabinieri)|(hanno|stato|stati) (rubato|derubat*)|un furto|(e|sono) ferit*|sanguin*|(avuto|fatto) un incidente|monossido|bisogno di (un medico|un ambulanza|andare in ospedale)",
+        "(das|es) ist ein notfall|(haben|gibt) (wir|es)? (hier)? einen notfall|es brennt|brennt es|feuer !(loscher)|gasgeruch|gasleck|riecht (nach|es nach|verbrannt) (gas|verbranntem|rauch)?|(feuerwehr|polizei|krankenwagen|notarzt)|eingebrochen|einbruch|gestohlen|verletzt|blutet|einen unfall|kohlenmonoxid|(brauche|brauchen|braucht) (einen|dringend einen) arzt",
+        "(het|dit) is een noodgeval|(hebben|is er) een noodgeval|er is brand|staat in brand|gaslucht|gaslek|ruikt naar (gas|brand)|(brandweer|politie|ambulance)|ingebroken|inbraak|gestolen|gewond|bloedt|een ongeluk|koolmonoxide|(heb|hebben|heeft) een (dokter|arts) nodig",
+        "حاله (طارئه|طوارئ)|الامر طارئ|حريق|(يوجد|هناك) (نار|دخان)|تسرب الغاز|تسرب غاز|رائحه (الغاز|غاز)|(الشرطه|الاسعاف|المطافئ)|سرقه|سرقوا|جريح|مصاب|ينزف|حادث|(احتاج|نحتاج) (الي)? (طبيب|اسعاف|المستشفي)",
+      ),
+    ],
     [
       "locked_out",
       list(
-        "locked out|can t get in|cannot get in|can not get in|cant get in|unable to get in|code * not work*|code * doesn t work|door * not open*|door * won t open|key * not work*|key * doesn t work|lockbox * not open*",
-        "enferme* dehors|code ne marche pas|code ne fonctionne pas|porte ne s ouvre pas|impossible d entrer|n arrivons pas a entrer|n arrive pas a entrer",
-        "no podemos entrar|no puedo entrar|codigo no funciona|puerta no abre|puerta no se abre|llave no funciona",
-        "nao conseguimos entrar|nao consigo entrar|codigo nao funciona|porta nao abre|chave nao funciona",
-        "non riusciamo a entrare|non riesco a entrare|codice non funziona|porta non si apre|chiusi fuori|chiave non funziona",
-        "ausgesperrt|kommen nicht rein|komme nicht rein|kommen nicht hinein|code funktioniert nicht|code geht nicht|tur geht nicht auf|schlussel passt nicht",
-        "komen er niet in|kom er niet in|kunnen niet binnen|code werkt niet|deur gaat niet open|sleutel werkt niet|buitengesloten",
-        "لا نستطيع الدخول|لا استطيع الدخول|الرمز لا يعمل|الباب لا يفتح|المفتاح لا يعمل",
+        "locked out|can t get in|cannot get in|can not get in|cant get in|unable to get in|code * not work*|code * doesn t work|door * not open*|door * won t open|key * not work*|key * doesn t work|lockbox * not open*|(can t|cannot|can not|cant|couldn t|could not|unable to|not able to) (open|unlock) (the|your|our|this)? (front|main)? (door|doors|lock|gate|lockbox|lock box|key box|box|apartment|flat|house|building)|(can t|cannot|can not|cant|couldn t|could not|unable to) find (the|your|our|any)? (front|main)? (key|keys|lockbox|lock box|key box|entrance|door|building|apartment|flat|house) !(rules|manual|guide|code|codes|number)|(door|key|lock|lockbox|lock box) (is|s|got|seems) (stuck|jammed)|(wrong|incorrect|invalid) code|code * (wrong|incorrect|invalid)|(we are|we re|i am|i m|standing|waiting|stuck) (standing|waiting|stuck)? (outside|in front of) (the)? (door|building|house|flat|apartment)|(standing|waiting|stuck) outside|(nobody|no one|noone) (is)? (here|there|opens|opening)",
+        "enferme* dehors|code ne marche pas|code ne fonctionne pas|porte ne s ouvre pas|impossible d entrer|n arrivons pas a entrer|n arrive pas a entrer|(arrivons|arrive|arrivent|parvenons|parviens|pouvons|peux) pas (a)? (ouvrir|deverrouiller)|impossible d ouvrir|(trouvons|trouve) pas (la|les|le|l|votre)? (cle|cles|boite a cles|entree|immeuble|appartement|logement|maison)|pas trouver (la|les|le|l|votre)? (cle|cles|boite a cles|entree|immeuble|appartement|logement|maison)|(cle|porte|serrure) (est)? (coincee|bloquee)|(mauvais|faux) code|code (est)? (faux|incorrect|errone|refuse)|(sommes|suis|attends|attendons) (bloques)? devant (la porte|l immeuble|l appartement|le logement|la maison)|(bloques|bloque|bloquees|coinces) dehors|personne (ne|n) (ouvre|est la)|il n y a personne",
+        "no podemos entrar|no puedo entrar|codigo no funciona|puerta no abre|puerta no se abre|llave no funciona|no (podemos|puedo|conseguimos|consigo|logramos|logro|se puede) abrir (la|el)? (puerta|portal|caja|cerradura|cajetin|piso|apartamento)|no (encontramos|encuentro|podemos encontrar|puedo encontrar) (la|las|el|los)? (llave|llaves|caja|entrada|edificio|apartamento|piso|casa|portal)|(llave|puerta) (esta|se ha)? atascad*|codigo (es|esta)? (incorrecto|equivocado|erroneo)|(estamos|estoy) (esperando)? (delante de|en|frente a) (la puerta|el portal)|nadie (abre|nos abre)|no hay nadie",
+        "nao conseguimos entrar|nao consigo entrar|codigo nao funciona|porta nao abre|chave nao funciona|nao (conseguimos|consigo|podemos|posso|da para) abrir (a|o)? (porta|portao|cofre|caixa|fechadura)|nao (encontramos|encontro|conseguimos encontrar|consigo encontrar) (a|as|o|os)? (chave|chaves|entrada|predio|apartamento|casa|cofre|caixa)|(chave|porta) (esta)? (presa|encravada)|codigo (esta|e)? (errado|incorreto)|(estamos|estou) (a espera)? (em frente a|na|a) (porta|entrada)|nao (esta|ha) ninguem",
+        "non riusciamo a entrare|non riesco a entrare|codice non funziona|porta non si apre|chiusi fuori|chiave non funziona|non (riusciamo|riesco|si riesce) ad aprire (la|il|lo)? (porta|portone|cassetta|serratura)|non (troviamo|trovo|riusciamo a trovare|riesco a trovare) (la|le|il|l)? (chiave|chiavi|cassetta|ingresso|palazzo|appartamento|casa|portone)|chiave (e)? (bloccata|incastrata)|codice (e)? (sbagliato|errato)|(siamo|sono) (fermi)? (davanti|fuori) (alla|dalla) (porta|casa)|non c e nessuno",
+        "ausgesperrt|kommen nicht rein|komme nicht rein|kommen nicht hinein|code funktioniert nicht|code geht nicht|tur geht nicht auf|schlussel passt nicht|(konnen|kann|bekommen|bekomme|kriegen|kriege) (die|das|den)? (tur|haustur|schloss|wohnungstur|schlusselbox|schlusselkasten|tor) nicht (auf|offnen|aufschliessen|aufmachen|offen)|(tur|haustur|schloss|schlusselbox) (klemmt|lasst sich nicht|offnet nicht|offnet sich nicht)|(finden|finde) (den|die|das)? (schlussel|schlusselbox|schlusselkasten|eingang|haus|wohnung|gebaude|tur) nicht|(konnen|kann) (den|die|das)? (schlussel|schlusselbox|eingang|wohnung|haus) nicht finden|schlussel (steckt|klemmt)|falscher code|code (ist)? falsch|(stehen|stehe|sind|warten|warte) (hier)? (vor der tur|vor dem haus|vor der wohnung|draussen)|(niemand|keiner) (macht auf|offnet|ist da)",
+        "komen er niet in|kom er niet in|kunnen niet binnen|code werkt niet|deur gaat niet open|sleutel werkt niet|buitengesloten|(krijgen|krijg|kunnen|kan) (de|het)? (deur|voordeur|slot|kastje|kluisje|poort) niet (open|openen)|(deur|slot) (klemt|zit vast)|(kunnen|kan) (de|het)? (sleutel|sleutels|ingang|huis|appartement|sleutelkastje|sleutelkluis) niet vinden|(vinden|vind) (de|het)? (sleutel|sleutels|ingang|appartement|huis|sleutelkastje) niet|sleutel zit vast|verkeerde code|code (is)? (onjuist|fout|verkeerd)|(staan|sta) (hier)? (voor de deur|buiten)|niemand (doet open|aanwezig)",
+        "لا نستطيع الدخول|لا استطيع الدخول|الرمز لا يعمل|الباب لا يفتح|المفتاح لا يعمل|لا (نستطيع|استطيع|يمكننا|يمكنني|نقدر|اقدر) فتح (الباب|باب|القفل|الصندوق|الشقه)|لا (نجد|اجد) (المفتاح|المفاتيح|الصندوق|المدخل|العماره|المبني|الشقه)|(الرمز|الكود) (خطا|غير صحيح)|(نحن|انا|ننتظر|انتظر) (امام|عند) (الباب|العماره|المبني|البيت|الشقه)|المفتاح (عالق|لا يدور)|لا احد (يفتح|هنا)",
       ),
     ],
     [
       "power",
       list(
-        "no power|no electricity|power cut|power is out|power went out|electricity * off|electricity went|lights * not work*|smell* gas|smell of gas",
-        "pas d electricite|plus d electricite|panne de courant|coupure de courant|plus de courant|odeur de gaz",
-        "no hay luz|sin luz|no hay electricidad|se fue la luz|olor a gas",
-        "sem luz|nao ha luz|sem eletricidade|faltou a luz|nao tem luz|cheiro a gas",
-        "non c e corrente|senza corrente|manca la corrente|non c e luce|odore di gas",
-        "kein strom|stromausfall|strom ist weg|gasgeruch|riecht nach gas",
-        "geen stroom|stroomstoring|stroom is uitgevallen|gaslucht|ruikt naar gas",
-        "لا توجد كهرباء|لا يوجد كهرباء|انقطعت الكهرباء|انقطاع الكهرباء|رائحه غاز",
+        "no power|no electricity|power cut|power is out|power went out|electricity * off|electricity went|lights * not work*|(don t|do not|haven t) (have|got)? (any)? (power|electricity)|without (power|electricity)|(power|electricity) (is|went|keeps) (off|down|tripping|going)",
+        "pas d electricite|plus d electricite|panne de courant|coupure de courant|plus de courant|sans (electricite|courant)|disjoncte*",
+        "no hay luz|sin luz|no hay electricidad|se fue la luz|se ha ido la luz|sin electricidad|apagon|salta la luz",
+        "sem luz|nao ha luz|sem eletricidade|faltou a luz|nao tem luz|sem energia|apagao|disjuntor",
+        "non c e corrente|senza corrente|manca la corrente|non c e luce|senza luce|salta la corrente|saltata la corrente",
+        "kein strom|stromausfall|strom ist weg|ohne strom|sicherung*",
+        "geen stroom|stroomstoring|stroom is uitgevallen|zonder stroom|stoppen * doorgeslagen",
+        "لا توجد كهرباء|لا يوجد كهرباء|انقطعت الكهرباء|انقطاع الكهرباء|بدون كهرباء",
       ),
     ],
     [
       "hot_water",
       list(
-        "no hot water|hot water * not work*|hot water * stop*|hot water * isn t|hot water is not|hot water doesn t|water is cold|shower is cold|cold shower*|only cold water|boiler * not work*|boiler * error",
-        "pas d eau chaude|plus d eau chaude|eau est froide|douche froide|eau chaude ne|chauffe eau * panne|ballon d eau * panne",
-        "no hay agua caliente|sin agua caliente|agua caliente no|agua sale fria|agua esta fria|ducha fria",
-        "nao ha agua quente|sem agua quente|nao tem agua quente|agua quente nao|agua esta fria|agua fria no",
-        "non c e acqua calda|senza acqua calda|manca l acqua calda|acqua calda non|acqua e fredda|doccia fredda",
-        "kein warmes wasser|kein warmwasser|kein heisses wasser|nur kaltes wasser|warmwasser * nicht|wasser * nicht warm|wasser ist kalt",
-        "geen warm water|alleen koud water|water is koud|warm water * niet",
-        "لا يوجد ماء ساخن|لا يوجد ماء حار|الماء بارد|الماء الساخن لا|سخان * لا يعمل",
+        "no hot water|hot water * not work*|hot water * stop*|hot water * isn t|hot water is not|hot water doesn t|water is cold|shower is cold|cold shower*|only cold water|boiler * not work*|boiler * error|(don t|do not|haven t) (have|got)? (any)? (hot|warm) water|without hot water|no warm water",
+        "pas d eau chaude|plus d eau chaude|eau est froide|douche froide|eau chaude ne|chauffe eau * panne|ballon d eau * panne|n avons pas d eau chaude|sans eau chaude",
+        "no hay agua caliente|sin agua caliente|agua caliente no|agua sale fria|agua esta fria|ducha fria|no (tenemos|tengo|sale) agua caliente",
+        "nao ha agua quente|sem agua quente|nao tem agua quente|agua quente nao|agua esta fria|agua fria no|nao (temos|tenho|sai) agua quente",
+        "non c e acqua calda|senza acqua calda|manca l acqua calda|acqua calda non|acqua e fredda|doccia fredda|non (abbiamo|ho|esce) (l)? acqua calda",
+        "kein warmes wasser|kein warmwasser|kein heisses wasser|nur kaltes wasser|warmwasser * nicht|wasser * nicht warm|wasser ist kalt|ohne (warmes wasser|warmwasser)",
+        "geen warm water|alleen koud water|water is koud|warm water * niet|zonder warm water",
+        "لا يوجد ماء ساخن|لا يوجد ماء حار|الماء بارد|الماء الساخن لا|سخان * لا يعمل|بدون ماء (ساخن|حار)|ليس (لدينا|عندنا) ماء (ساخن|حار)",
       ),
     ],
     [
       "water",
       list(
-        "leak*|flood*|water everywhere|no water|toilet * block*|toilet * clog*|drain * block*|sink * block*|toilet * not flush*|clogged|water is coming",
-        "fuite|inond*|pas d eau|plus d eau|toilettes * bouche*|evier * bouche*|canalisation*",
-        "fuga|gotera*|inundad*|no hay agua|sin agua|vater * atascad*|atascad*|atasco",
-        "fuga de agua|vazamento|inundad*|nao ha agua|sem agua|entupid*|sanita * nao",
-        "perdita d acqua|perde acqua|allagat*|non c e acqua|senza acqua|intasat*|otturat*",
-        "wasserschaden|undicht|uberschwemm*|kein wasser|verstopft|leck|tropft",
-        "lekkage|lekt|overstrom*|geen water|verstopt",
-        "تسريب|تسرب|لا يوجد ماء|لا توجد مياه|مسدود|فيضان",
+        "leak*|flood*|water everywhere|water * (from|through) the (ceiling|roof|wall|light)|(pouring|coming|dripping|running) (through|from|out of) the (ceiling|roof|wall)|no water|toilet * block*|toilet * clog*|drain * block*|sink * block*|toilet * not flush*|clogged|water is coming|(don t|do not|haven t) (have|got)? (any)? (running)? water|without water|dripping|drips",
+        "fuite|inond*|(eau|goutte) * (du|au|par le) (plafond|toit|mur)|pas d eau|plus d eau|toilettes * bouche*|evier * bouche*|canalisation*|robinet * (goutte|coule)|n avons pas d eau",
+        "fuga|gotera*|agua * (del|por el) (techo|tejado)|inundad*|no hay agua|sin agua|vater * atascad*|atascad*|atasco|no (tenemos|tengo|sale) agua|gotea",
+        "fuga de agua|vazamento|agua * (do|pelo) teto|inundad*|nao ha agua|sem agua|entupid*|sanita * nao|nao (temos|tenho|sai) agua|pinga",
+        "perdita d acqua|acqua * (dal|dal nostro) soffitto|perde acqua|allagat*|non c e acqua|senza acqua|intasat*|otturat*|non (abbiamo|esce) (l)? acqua|gocciola",
+        "wasserschaden|wasser * (von|aus|durch) (der|die) decke|undicht|uberschwemm*|kein wasser|verstopft|leck|tropft|ohne wasser|wasser lauft nicht ab",
+        "lekkage|lekt|water * (uit|door) het plafond|overstrom*|geen water|verstopt|zonder water|druppelt",
+        "تسريب|تسرب|ماء * (من|عبر) السقف|لا يوجد ماء|لا توجد مياه|مسدود|فيضان|بدون ماء|يسرب",
       ),
     ],
     [
       "heating",
       list(
-        "heating * not work*|heating * doesn t|heating * stop*|no heating|heater * not work*|radiator* * not work*|radiator* * cold|it s freezing|it is freezing|very cold in|too cold in|air con* * not work*|ac * not work*|aircon * not work*",
-        "chauffage ne|chauffage * panne|pas de chauffage|plus de chauffage|radiateur* ne|tres froid dans|clim* ne|climatisation * panne",
-        "calefaccion no|sin calefaccion|no hay calefaccion|hace mucho frio|aire acondicionado no",
-        "aquecimento nao|sem aquecimento|muito frio no|muito frio na|ar condicionado nao",
-        "riscaldamento non|senza riscaldamento|termosifon* * fredd*|fa molto freddo|aria condizionata non|condizionatore non",
-        "heizung * nicht|keine heizung|heizung ist kalt|heizung ist aus|sehr kalt in|klimaanlage * nicht",
-        "verwarming * niet|geen verwarming|erg koud in|heel koud in|airco * niet",
-        "التدفئه لا تعمل|لا توجد تدفئه|المكيف لا يعمل|التكييف لا يعمل",
+        "heating * not work*|heating * doesn t|heating * stop*|no heating|heater * not work*|radiator* * not work*|radiator* * cold|it s freezing|it is freezing|very cold in|too cold in|air con* * not work*|ac * not work*|aircon * not work*|(don t|do not|haven t) (have|got)? (any)? heating|without heating",
+        "chauffage ne|chauffage * panne|pas de chauffage|plus de chauffage|radiateur* ne|tres froid dans|clim* ne|climatisation * panne|n avons pas de chauffage|sans chauffage|on gele",
+        "calefaccion no|sin calefaccion|no hay calefaccion|hace mucho frio|aire acondicionado no|no (tenemos|tengo) calefaccion",
+        "aquecimento nao|sem aquecimento|muito frio no|muito frio na|ar condicionado nao|nao (temos|tenho) aquecimento",
+        "riscaldamento non|senza riscaldamento|termosifon* * fredd*|fa molto freddo|aria condizionata non|condizionatore non|non (abbiamo|ho) (il)? riscaldamento",
+        "heizung * nicht|keine heizung|heizung ist kalt|heizung ist aus|sehr kalt in|klimaanlage * nicht|(haben|habe) keine heizung|ohne heizung",
+        "verwarming * niet|geen verwarming|erg koud in|heel koud in|airco * niet|zonder verwarming",
+        "التدفئه لا تعمل|لا توجد تدفئه|المكيف لا يعمل|التكييف لا يعمل|بدون تدفئه|(الجو|الغرفه|الشقه) بارده",
       ),
     ],
     [
       "internet",
       list(
-        "wifi * not work*|wi fi * not work*|internet * not work*|wifi * doesn t|wi fi * doesn t|internet * doesn t|no wifi|no wi fi|no internet|wifi is down|internet is down|wifi * very slow|internet * very slow|can t connect|cannot connect|password * not work*|password * doesn t work|password is wrong",
-        "wifi ne|wi fi ne|internet ne|pas de wifi|pas d internet|plus d internet|plus de wifi|mot de passe ne",
-        "wifi no funciona|wi fi no funciona|internet no funciona|no hay wifi|no hay internet|sin internet|contrasena no funciona",
-        "wifi nao|wi fi nao|internet nao|sem internet|sem wifi|senha nao funciona|password nao funciona",
-        "wifi non|wi fi non|internet non|senza internet|password non funziona",
-        "wlan * nicht|wifi * nicht|internet * nicht|kein internet|kein wlan|passwort * nicht",
-        "wifi werkt niet|wifi doet het niet|internet werkt niet|geen internet|geen wifi|wachtwoord werkt niet",
-        "الانترنت لا يعمل|الواي فاي لا يعمل|لا يوجد انترنت|كلمه المرور لا تعمل",
+        "wifi * not work*|wi fi * not work*|internet * not work*|wifi * doesn t|wi fi * doesn t|internet * doesn t|(no|without) (wifi|wi fi|internet) !(password|code|details|name|network|login)|(don t|do not|haven t) (have|got)? (any)? (wifi|wi fi|internet) !(password|code|details|name|network|login)|(wifi|wi fi|internet|connection) (is|went|keeps) (down|off|slow|dropping|out|weak)|wifi * very slow|internet * very slow|(can t|cannot|can not|cant|couldn t|could not|unable to) connect|password * not work*|password * doesn t work|password (is|was)? (wrong|incorrect)",
+        "wifi ne|wi fi ne|internet ne|pas de wifi|pas d internet|plus d internet|plus de wifi|sans (wifi|internet)|mot de passe ne|(arrivons|arrive) pas a (nous|me|se)? connecter",
+        "wifi no funciona|wi fi no funciona|internet no funciona|no (hay|tenemos|tengo) (wifi|wi fi|internet)|sin (wifi|internet)|contrasena (no funciona|es incorrecta)|no (podemos|puedo) conectar*",
+        "wifi nao|wi fi nao|internet nao|sem (internet|wifi)|nao (ha|temos|tenho|tem) (wifi|wi fi|internet)|senha nao funciona|password nao funciona|nao (conseguimos|consigo) (ligar|conectar) * (wifi|internet)",
+        "wifi non|wi fi non|internet non|senza (internet|wifi)|non c e (wifi|internet)|password non funziona|non (riusciamo|riesco) a (collegar*|connetter*)",
+        "(wlan|wifi|wi fi|internet) * (geht|funktioniert|lauft|tut|verbindet) * nicht|(geht|funktioniert|lauft) * (wlan|wifi|internet) nicht|kein (internet|wlan|wifi) !(passwort|code)|ohne (internet|wlan)|passwort * (geht|funktioniert|stimmt|passt|klappt) nicht|passwort (ist)? falsch|(konnen|kann) (uns|mich)? * nicht (verbinden|einloggen)",
+        "wifi werkt niet|wifi doet het niet|internet werkt niet|geen (internet|wifi) !(code|wachtwoord)|zonder (internet|wifi)|wachtwoord (werkt niet|klopt niet)|(kunnen|kan) * niet verbinden",
+        "الانترنت لا يعمل|الواي فاي لا يعمل|لا يوجد انترنت|بدون انترنت|كلمه (المرور|السر) (لا تعمل|خطا|غير صحيحه)",
       ),
     ],
     [
@@ -147,14 +134,14 @@ export const PROBLEMS: ReadonlyArray<[ProblemKind, RegExp]> = (
     [
       "cleanliness",
       list(
-        "dirty|filthy|not clean|isn t clean|wasn t clean|not been cleaned|hasn t been cleaned|hair in the|stain*",
-        "sale|sales|pas propre*|pas ete nettoye*|malpropre*|taches",
-        "sucio|sucia|sucios|sucias|no esta limpi*|manchas",
-        "sujo|suja|sujos|sujas|nao esta limp*|manchas",
-        "sporco|sporca|sporchi|sporche|non e pulit*|non pulit*|macchie",
-        "schmutzig*|dreckig*|nicht sauber|flecken|nicht gereinigt",
-        "vies|vieze|vuil|vuile|niet schoon|vlekken|niet schoongemaakt",
-        "متسخ*|وسخ*|غير نظيف*|قذر*",
+        "dirty|filthy|not clean|isn t clean|wasn t clean|not been cleaned|hasn t been cleaned|hair in the|stain*|(smells|smelling) (bad|horrible|awful|terrible|damp|of|like)|stink*|smelly|mould*|mold|moldy",
+        "sale|sales|pas propre*|pas ete nettoye*|malpropre*|taches|sent mauvais|pue|mauvaise odeur|moisi*",
+        "sucio|sucia|sucios|sucias|no esta limpi*|manchas|huele mal|mal olor|moho",
+        "sujo|suja|sujos|sujas|nao esta limp*|manchas|cheira mal|mau cheiro|bolor|mofo",
+        "sporco|sporca|sporchi|sporche|non e pulit*|non pulit*|macchie|puzza|cattivo odore|muffa",
+        "schmutzig*|dreckig*|nicht sauber|flecken|nicht gereinigt|stinkt|gestank|schimmel*",
+        "vies|vieze|vuil|vuile|niet schoon|vlekken|niet schoongemaakt|stinkt|stank|schimmel*",
+        "متسخ*|وسخ*|غير نظيف*|قذر*|رائحه (كريهه|سيئه)|عفن",
       ),
     ],
     [
@@ -173,14 +160,14 @@ export const PROBLEMS: ReadonlyArray<[ProblemKind, RegExp]> = (
     [
       "broken",
       list(
-        "not working|doesn t work|does not work|don t work|isn t working|aren t working|stopped working|broken|broke|out of order|won t turn on|won t start|won t open|won t close",
-        "ne fonctionne* pas|ne marche* pas|ne fonctionne* plus|ne marche* plus|est casse*|en panne|s est casse*",
-        "no funciona*|roto|rota|rotos|averiad*|estropead*|no enciende",
-        "nao funciona*|avariad*|quebrad*|estragad*|nao liga|nao acende",
-        "non funziona*|rotto|rotta|guasto|guasta|non si accende",
-        "funktioniert nicht|funktionieren nicht|kaputt|defekt|geht nicht an",
-        "werkt niet|werken niet|kapot|defect|doet het niet",
-        "لا يعمل|لا تعمل|معطل*|مكسور*|تعطل*",
+        "not working|doesn t work|does not work|don t work|isn t working|aren t working|stopped working|broken|broke|out of order|won t turn on|won t start|won t open|won t close|(can t|cannot|can not|cant|couldn t|could not|unable to|not able to) (turn on|turn off|switch on|switch off|start|use|open|close|flush|operate)|(fell|came) (off|down)|cracked|smashed|faulty|defect*|malfunction*|(have|having|there is|there s) (a|an|some)? (small|little|big)? (problem|problems|issue|issues|trouble) with (the|our|your)",
+        "ne fonctionne* pas|ne marche* pas|ne fonctionne* plus|ne marche* plus|est casse*|en panne|s est casse*|(arrivons|arrive|pouvons|peux) pas (a)? (allumer|eteindre|demarrer|utiliser|fermer)|impossible d (allumer|utiliser|eteindre)|casse*|defectueu*|(avons|ai|y a) un (petit)? (probleme|souci) avec",
+        "no funciona*|roto|rota|rotos|averiad*|estropead*|no enciende|no (podemos|puedo|conseguimos|consigo) (encender|apagar|usar|cerrar|poner)|(tenemos|tengo|hay) un (pequeno)? problema con",
+        "nao funciona*|avariad*|quebrad*|estragad*|nao liga|nao acende|nao (conseguimos|consigo|podemos|posso) (ligar|desligar|usar|fechar|acender)|(temos|tenho|ha) um (pequeno)? problema com",
+        "non funziona*|rotto|rotta|guasto|guasta|non si accende|non (riusciamo|riesco) (a|ad) (accendere|spegnere|usare|chiudere)|(abbiamo|ho|c e) un (piccolo)? problema con",
+        "funktioniert nicht|funktionieren nicht|kaputt|defekt|geht nicht an|(konnen|kann|bekommen|bekomme) * nicht (einschalten|anschalten|ausschalten|benutzen|schliessen|anmachen|bedienen)|lasst sich nicht|(haben|habe|gibt) (ein)? (kleines)? problem mit",
+        "werkt niet|werken niet|kapot|defect|doet het niet|(kunnen|kan|krijgen|krijg) * niet (aan|uit|dicht|aanzetten|gebruiken|sluiten)|(hebben|heb|is) een (klein)? probleem met",
+        "لا يعمل|لا تعمل|معطل*|مكسور*|تعطل*|لا (نستطيع|استطيع|يمكننا|يمكنني) (تشغيل|استخدام|اغلاق)|(لدينا|عندنا|توجد|هناك) مشكله (في|مع)",
       ),
     ],
   ] as const
@@ -203,9 +190,15 @@ export type RequestKind =
   | "breakfast"
   | "children"
   | "pets"
-  | "lost_item";
+  | "lost_item"
+  /** Something is to be brought, booked or done: more towels, a taxi, a call back. */
+  | "service"
+  /** "Is our booking confirmed?" */
+  | "booking"
+  /** "Is there a number for emergencies?": asked ahead, while nothing is wrong. */
+  | "emergency_number";
 
-export const REQUESTS: ReadonlyArray<[RequestKind, RegExp]> = (
+export const REQUESTS: ReadonlyArray<[RequestKind, Phrases]> = (
   [
     [
       "early_checkin",
@@ -236,14 +229,14 @@ export const REQUESTS: ReadonlyArray<[RequestKind, RegExp]> = (
     [
       "extra_night",
       list(
-        "one more night|1 more night|extra night*|another night|additional night*|add a night|add one night|two more nights|2 more nights|more nights|stay longer|extend our stay|extend my stay|extend the stay|extend the booking|extend our booking",
-        "une nuit de plus|nuit supplementaire|nuits supplementaires|nuit en plus|deux nuits de plus|prolonger|rester plus longtemps|rester une nuit",
-        "una noche mas|otra noche|noche extra|noche adicional|dos noches mas|noches adicionales|prolongar|alargar|quedarnos mas|extender",
-        "mais uma noite|noite extra|noite adicional|mais duas noites|prolongar|ficar mais tempo|estender",
-        "una notte in piu|un altra notte|notte extra|altre due notti|prolungare|restare di piu|fermarci di piu",
-        "eine nacht langer|noch eine nacht|zusatzliche nacht|weitere nacht|zwei nachte langer|verlangern|langer bleiben",
-        "extra nacht|nog een nacht|een nacht langer|langer blijven|verlengen",
-        "ليله اضافيه|ليله اخري|ليالي اضافيه|تمديد|نمدد",
+        "one more night|1 more night|extra night*|another night|additional night*|add a night|add one night|two more nights|2 more nights|more nights|stay longer|extend our stay|extend my stay|extend the stay|extend the booking|extend our booking|(like|want|love|hope|wish|able|possible) to (extend|prolong)|extend (until|till|by|for)|(stay|extend|keep it) (until|till) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(another|one more|1 more|extra|additional) (day|days)|two more days",
+        "une nuit de plus|nuit supplementaire|nuits supplementaires|nuit en plus|deux nuits de plus|prolonger|rester plus longtemps|rester une nuit|rester jusqu (a|au) (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|(un jour|une journee) (de|en) plus",
+        "una noche mas|otra noche|noche extra|noche adicional|dos noches mas|noches adicionales|prolongar|alargar|quedarnos mas|extender|quedarnos hasta el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|un dia mas|ampliar (la|nuestra)? (estancia|reserva)",
+        "mais uma noite|noite extra|noite adicional|mais duas noites|prolongar|ficar mais tempo|estender|ficar ate (segunda|terca|quarta|quinta|sexta|sabado|domingo)|mais um dia|alargar (a|nossa)? (estadia|reserva)",
+        "una notte in piu|un altra notte|notte extra|altre due notti|prolungare|restare di piu|fermarci di piu|restare fino a (lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)|un giorno in piu",
+        "eine nacht langer|noch eine nacht|zusatzliche nacht|weitere nacht|zwei nachte langer|verlangern|langer bleiben|bis (montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag) bleiben|einen tag langer|noch einen tag",
+        "extra nacht|nog een nacht|een nacht langer|langer blijven|verlengen|tot (maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag) blijven|een dag langer|nog een dag",
+        "ليله اضافيه|ليله اخري|ليالي اضافيه|تمديد|نمدد|يوم اضافي|البقاء حتي (الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت|الاحد)",
       ),
     ],
     [
@@ -262,14 +255,14 @@ export const REQUESTS: ReadonlyArray<[RequestKind, RegExp]> = (
     [
       "extra_guest",
       list(
-        "one more person|1 more person|extra person|additional person|another person|extra guest*|additional guest*|one more guest|add a guest|add a person|bring a friend|another guest|more people",
-        "une personne de plus|personne supplementaire|personne en plus|ajouter une personne|un invite de plus|une autre personne",
-        "una persona mas|otra persona|persona extra|persona adicional|un huesped mas|anadir una persona",
-        "mais uma pessoa|outra pessoa|pessoa extra|pessoa adicional|mais um hospede|adicionar uma pessoa",
-        "una persona in piu|un altra persona|persona aggiuntiva|persona extra|un ospite in piu|aggiungere una persona",
-        "eine person mehr|weitere person|zusatzliche person|noch eine person|eine weitere person|einen gast mehr",
-        "een extra persoon|extra persoon|nog een persoon|extra gast|een persoon meer|persoon toevoegen",
-        "شخص اضافي|شخص اخر|ضيف اضافي|شخص زياده|اضافه شخص",
+        "(now|actually|after all|in the end) * (people|persons|guests|of us)|(people|persons|guests|of us) (now|after all|instead)|one more person|1 more person|extra person|additional person|another person|extra guest*|additional guest*|one more guest|add a guest|add a person|bring a friend|another guest|more people",
+        "(serons|sommes) (finalement|au final)|(finalement|au final) * (serons|sommes) * (personnes|a)|une personne de plus|personne supplementaire|personne en plus|ajouter une personne|un invite de plus|une autre personne",
+        "una persona mas|otra persona|persona extra|persona adicional|un huesped mas|anadir una persona|(al final|finalmente|ahora) (seremos|somos|vamos a ser)",
+        "(afinal|no final|agora) (seremos|somos|vamos ser)|mais uma pessoa|outra pessoa|pessoa extra|pessoa adicional|mais um hospede|adicionar uma pessoa",
+        "(alla fine|ora|adesso) (saremo|siamo) (in|un)|una persona in piu|un altra persona|persona aggiuntiva|persona extra|un ospite in piu|aggiungere una persona",
+        "(jetzt|nun|jetzt doch|doch) zu (dritt|viert|funft|sechst|siebt)|eine person mehr|weitere person|zusatzliche person|noch eine person|eine weitere person|einen gast mehr",
+        "(toch|nu|uiteindelijk) (met)? * personen|een extra persoon|extra persoon|nog een persoon|extra gast|een persoon meer|persoon toevoegen",
+        "سنكون * (اشخاص|شخص)|اصبحنا * اشخاص|شخص اضافي|شخص اخر|ضيف اضافي|شخص زياده|اضافه شخص",
       ),
     ],
     [
@@ -413,12 +406,65 @@ export const REQUESTS: ReadonlyArray<[RequestKind, RegExp]> = (
         "esquec*|deixei|deixamos|perdi|perdemos",
         "dimenticat*|ho lasciato|abbiamo lasciato|ho perso|abbiamo perso",
         "vergessen|liegen gelassen|liegengelassen|verloren|liegen lassen",
-        "vergeten|laten liggen|achtergelaten|kwijt|verloren",
+        "vergeten|laten liggen|achtergelaten|(ben|bent|zijn|is|hebben|heb|raakte|raakten) * kwijt|kwijtgeraakt|kwijt geraakt|verloren",
         "نسيت|نسينا|فقدت|تركت",
+      ),
+    ],
+    [
+      "service",
+      list(
+        "(more|extra|additional|another|fresh|new|clean|spare) (set of)? (bath|beach)? (towel*|sheet*|linen*|pillow*|blanket*|duvet*|bedding|toilet paper|key|keys|bed|beds|mattress)|(change|changing|replace|refill) * (towel*|sheet*|linen*|bedding)|cleaning (service|during|lady)|cleaner|housekeeping|(clean|cleaned|tidy) * (during|while) * stay|(pick|collect) (us|me) up|(airport)? (transfer|transfers|shuttle)|(book|arrange|organise|organize|order|reserve|call) * (taxi|cab|driver|table|tour|chef|massage|babysitter)|meet (you|up)|(call|phone|ring|text) (me|us|you)|(your|a) (phone|telephone|mobile|cell|whatsapp) number|whatsapp|(can|could|would|will) you (please|also|maybe)? (turn|switch|bring|leave|open|close|clean|remove|come|fix|repair|put|prepare|set up|set the|make sure|drop off|pick up|deliver)|(will|can|could|would|is|does) (someone|somebody|anyone|anybody) (come|be)? * (clean|fix|repair|bring|carry|pick us up|help us with)",
+        "(serviette*|draps|linge|couverture*|oreiller*) (supplementaire*|propre*|en plus|de plus)|plus de (serviettes|draps|linge|couvertures|oreillers)|(changer|changement|remplacer) * (draps|serviette*|linge)|femme de menage|(service|faire|passer) (de|le) menage|(venir|viendrez|pouvez) (nous|me) chercher|(nous|me) chercher|transfert*|navette*|(reserver|organiser|commander|appeler) * (taxi*|table|chauffeur|massage)|(nous|vous|se) rencontrer|(m|nous|me|vous) (appeler|rappeler)|(appelez|rappelez) (moi|nous)|(votre|un) numero (de telephone)?|whatsapp|lit (supplementaire|d appoint)|(pouvez|pourriez|peux|pourrais) (vous|tu) (svp|aussi|egalement|s il vous plait)? (nous|me)? (allumer|eteindre|mettre|apporter|laisser|ouvrir|fermer|nettoyer|enlever|venir|reparer|preparer|installer|livrer)",
+        "(toalla*|sabana*|manta*|almohada*) (extra|limpia*|adicional*|mas)|mas (toalla*|sabana*|manta*|almohada*)|cambi* * (sabana*|toalla*)|(servicio|servicios) de limpieza|limpieza durante|recogernos|recogerme|buscarnos|traslado*|transfer*|(reservar|organizar|pedir|llamar) * (taxi*|mesa|masaje)|conocernos|llamarme|llamarnos|llameme|llamame|(su|tu) (numero|telefono|movil)|whatsapp|cama (extra|supletoria)|(puede|puedes|podria|podrias|pueden|podrian|podeis) (por favor)? (encender|apagar|poner|ponernos|traer|traernos|abrir|abrirnos|cerrar|limpiar|quitar|venir|arreglar|reparar|preparar|subir|bajar|dejarnos|dejarme)",
+        "(toalha*|lencois|cobertor*|almofada*) (extra|limp*|adiciona*|a mais)|mais (toalha*|lencois|cobertor*|almofada*)|(trocar|troca) * (lencois|toalha*)|servico de limpeza|limpeza durante|(nos buscar|buscar nos)|transfer*|(reservar|organizar|marcar|pedir|chamar) * (taxi*|mesa|massagem)|(ligar me|ligar nos|me ligue|ligue me|ligue nos)|(seu|vosso) (numero|telefone|telemovel)|whatsapp|cama (extra|adicional)|(pode|podem|poderia|poderiam|podia|podiam) (por favor)? (ligar o|ligar a|desligar|por|colocar|trazer|abrir|fechar|limpar|tirar|vir|arranjar|consertar|reparar|preparar|deixar nos|deixar me)",
+        "(asciugamani|lenzuola|coperte|cuscini|coperta|cuscino) (extra|puliti|pulite|in piu|aggiuntiv*)|(piu|altri|altre) (asciugamani|lenzuola|coperte|cuscini)|cambi* * (lenzuola|asciugamani|biancheria)|servizio di pulizia|pulizie durante|(venirci|venirmi) a prendere|transfer|navetta|(prenotar*|organizzar*|chiamar*) * (taxi|tavolo|massaggio)|incontrarci|incontrarvi|vederci|chiamarmi|chiamarci|chiamami|(suo|tuo|vostro) (numero|telefono|cellulare)|whatsapp|letto (extra|aggiuntivo)|(puo|puoi|potete|potrebbe|potreste|potresti) (per favore|per cortesia)? (accendere|spegnere|mettere|metterci|portare|portarci|portarmi|aprire|aprirci|chiudere|pulire|togliere|venire|riparare|sistemare|preparare|prepararci|lasciarci|lasciarmi)",
+        "(zusatzlich*|weitere|extra|frische|saubere|neue|mehr) (handtuch*|bettwasche|decke|decken|kissen|bettlaken|toilettenpapier)|(handtucher|bettwasche) (wechseln|tauschen|gewechselt)|reinigungsservice|zwischenreinigung|putzfrau|(uns|mich) * abholen|abgeholt|transfer|shuttle|(reservieren|bestellen|organisieren|buchen) * (taxi|tisch|massage)|(taxi|tisch) * (reservieren|bestellen|organisieren|buchen)|(uns|sie) treffen|(mich|uns) (anrufen|zuruckrufen)|rufen sie (mich|uns)|(ihre|eure|deine) (nummer|telefonnummer|handynummer)|whatsapp|zustellbett|(konnen|konnten|kannst|konntest|konntet|wurden) (sie|du|ihr) * * (anschalten|einschalten|ausschalten|anmachen|ausmachen|anstellen|aufdrehen|bringen|vorbeibringen|offnen|schliessen|putzen|reinigen|entfernen|vorbeikommen|reparieren|vorbereiten|bereitstellen|bereitlegen|hinlegen|aufstellen|liefern)",
+        "(extra|schone|meer|nieuwe) (handdoek*|lakens|beddengoed|deken*|kussen*|toiletpapier)|(handdoeken|lakens|beddengoed) (verschonen|wisselen|vervangen)|schoonmaak tijdens|(ons|mij|me) * (ophalen|oppikken)|transfer|shuttle|(reserveren|bestellen|regelen|boeken) * (taxi|tafel|massage)|(taxi|tafel) * (reserveren|bestellen|regelen|boeken)|(elkaar|u|jullie) ontmoeten|(bel|bellen) (mij|me|ons)|(mij|me|ons) bellen|(uw|je|jullie) (nummer|telefoonnummer)|whatsapp|extra bed|(kunt|kan|kun|zou|kunnen|zouden) (u|je|jullie) * * (aanzetten|uitzetten|brengen|openen|sluiten|schoonmaken|weghalen|langskomen|repareren|klaarzetten|klaarleggen|neerleggen|bezorgen)",
+        "(مناشف|شراشف|بطانيات|وسائد) (اضافيه|نظيفه|جديده|اخري)|المزيد من (المناشف|الشراشف|البطانيات|الوسائد)|تغيير (الشراشف|المناشف)|خدمه التنظيف|(توصيل|نقل|استقبال*) * المطار|(تحجز|حجز|ترتيب|طلب) * (تاكسي|طاوله|مطعم)|(اتصل|الاتصال|نتصل|تتصل|اتصلوا) (بي|بنا)|رقمكم|رقمك|رقم (الهاتف|هاتف)|واتساب|واتس|سرير اضافي|(يمكنك|يمكنكم|ممكن|تستطيع|تستطيعون) (تشغيل|اطفاء|احضار|فتح|اغلاق|تنظيف|اصلاح|تجهيز|وضع|ترك|توفير)",
+      ),
+    ],
+    [
+      "booking",
+      list(
+        "(booking|reservation|stay) (is|are|has been|been|all|still|now)? * (confirmed|confirmation|valid|in order|all set)|(booking|reservation) (is|all|still)? (ok|okay)|confirm (my|our|the|this) (booking|reservation|stay)|(got|received|have|see) (my|our|the) (booking|reservation)",
+        "(reservation|sejour) * (confirme*|confirmation|validee|bien enregistree|en ordre)|confirmer (ma|notre|la) reservation|recu (ma|notre) reservation",
+        "(reserva|estancia) * (confirmad*|confirmacion|en orden|correcta)|(confirmar|confirmarme|confirmarnos) (mi|nuestra|la) reserva|(recibido|recibieron) (mi|nuestra) reserva",
+        "(reserva|estadia) * (confirmad*|confirmacao|em ordem)|confirmar (a)? (minha|nossa)? reserva|(receberam|recebeu) (a)? (minha|nossa) reserva",
+        "(prenotazione|soggiorno) * (confermat*|conferma|a posto)|(confermare|confermarmi|confermarci) (la)? (mia|nostra)? prenotazione|ricevuto (la)? (mia|nostra) prenotazione",
+        "(buchung|reservierung) * (bestatigt|bestatigung|in ordnung|eingegangen|bestatigen)|bestatig* (sie)? (mir|uns)? (die|unsere|meine) (buchung|reservierung)",
+        "(boeking|reservering) * (bevestigd|bevestiging|in orde|gelukt|bevestigen)|bevestig* (de|mijn|onze) (boeking|reservering)",
+        "(الحجز|حجزي|حجزنا) * (مؤكد|تاكيد|مؤكده|تاكد)|(تاكيد|تؤكد|تؤكدوا|تاكدوا) (الحجز|حجزي|حجزنا)|هل تم (الحجز|حجزنا|حجزي)",
+      ),
+    ],
+    [
+      "emergency_number",
+      list(
+        "emergency (number|numbers|contact|contacts|phone)|(number|phone|contact) * (emergency|emergencies|something goes wrong|something happens)|who * (call|contact|ring) * (emergency|emergencies|something goes wrong|something happens|there is a problem|problems)",
+        "(numero|telephone|contact) * (urgence|urgences|en cas de probleme)|qui * (appeler|contacter|joindre) * (urgence|probleme)",
+        "(numero|telefono|contacto) (de|para|por si hay)? (alguna|una|las)? (emergencia*|urgencia*)|(numero|telefono|contacto) * (emergencia*|urgencia*)|a quien * (llamar|llamamos|contactar|contactamos) * (emergencia*|urgencia*|problema*)",
+        "(numero|telefone|contacto|contato) * (emergencia*|urgencia*)|(a quem|quem) * (ligar|ligamos|contactar|contactamos) * (emergencia*|urgencia*|problema*)",
+        "(numero|contatto) * (emergenz*|urgenz*)|chi * (chiamare|chiamiamo|contattare) * (emergenz*|urgenz*|problem*)",
+        "notfallnummer|notfallkontakt|(nummer|telefonnummer|kontakt) * notfall|wen * (anrufen|kontaktieren|wir an|ich an) * (notfall|problem*)|im notfall",
+        "noodnummer|(nummer|telefoonnummer|contact) * (nood|noodgeval*)|wie * (bellen|bereiken) * (noodgeval*|problem*)|bij nood",
+        "رقم (الطوارئ|طوارئ|للطوارئ)|(بمن|من) نتصل * (الطوارئ|طارئ|مشكله)",
       ),
     ],
   ] as const
 ).map(([k, l]) => [k, compile(l)]);
+
+/** The place itself is free or not, which is not said by "is there parking available?". */
+export const PLACE_FREE = compile(
+  list(
+    "(apartment|apartments|apt|flat|house|place|property|villa|studio|loft|room|dates) (is|are|be|still|also)? * (available|free|vacant) !(of charge)|(it|you|this) (still)? (available|free|vacant) (in|on|for|from|this|next|between|during|until|over)|availability|vacanc*",
+    "(appartement|logement|maison|villa|studio|chambre|dates) (est|sont|serait|toujours|encore)? * (disponible*|libre*)|disponibilite*",
+    "(apartamento|piso|casa|alojamiento|villa|estudio|habitacion|fechas) (esta|estan|estaria|sigue)? * (disponible*|libre*)|disponibilidad",
+    "(apartamento|casa|alojamento|villa|estudio|quarto|datas) (esta|estao|estaria|ainda)? * (disponive*|livre*)|disponibilidade",
+    "(appartamento|casa|alloggio|villa|studio|camera|date) (e|sono|sarebbe|ancora)? * (disponibil*|liber*)|disponibilita",
+    "(wohnung|apartment|unterkunft|haus|ferienwohnung|villa|studio|zimmer) (ist|ware|noch)? * (verfugbar*|frei)|verfugbarkeit",
+    "(appartement|woning|huis|accommodatie|villa|studio|kamer) (is|nog)? * (beschikbaar*|vrij)|beschikbaarheid",
+    "(الشقه|البيت|المنزل|السكن|الفيلا|الغرفه) * (متاح*|متوفر*|شاغر*)",
+  ),
+);
 
 /**
  * "How do we get into the flat?", "Will somebody meet us?", "Where are the keys?": the way in, which
@@ -459,7 +505,7 @@ export const HOURS_IN = compile(
       "what time|which time|from when|when can|when could|when may|when should|when is|when does|when do",
       "check in|checkin|the arrival|we arrive|i arrive|we get in|i get in|we get into|i get into|we enter|i enter|we come|i come|we move in|can arrive|can enter|get the keys|get the key|pick up the keys|pick up the key|collect the keys",
     ),
-    "check in time*|checkin time*|check in hour*|the arrival time|check in and check out|check in and out|checkin and checkout",
+    "earliest * (check in|checkin|arrive|arrival|come|get in|enter|access)|how early (can|could|may) (we|i)|check in time*|checkin time*|check in hour*|the arrival time|check in and check out|check in and out|checkin and checkout",
     asks(
       "a quelle heure|quelle heure|a partir de quand|des quand|quand peut on|quand pouvons nous|quand pourrons nous|quand puis je|quand est",
       "check in|checkin|l arrivee|on arriver|nous arriver|je arriver|peut arriver|peux arriver|pouvons arriver|possible d arriver|on entrer|nous entrer|je entrer|peut entrer|pouvons entrer|possible d entrer|on venir|nous venir|je venir|avoir les cles|recuperer les cles|prendre les cles",
@@ -511,6 +557,34 @@ export const HOURS_IN = compile(
       "متي|اي ساعه|الساعه كم|كم الساعه",
       "الدخول|الوصول|ندخل|ادخل|نصل|اصل|نستلم الشقه|استلام الشقه|نستلم المفتاح|استلام المفتاح",
     ),
+  ),
+);
+
+/** "Where do we leave the keys?": how to go, and not how to get in. */
+export const KEYS_BACK = compile(
+  list(
+    "(we|i|to|just|and) (leave|return|drop|put|hand|give) (off|back|in|over)? (the|your|our|both)? (door)? (key|keys)|do with (the|your|our)? (key|keys)",
+    "(faire|fait|faisons) (on|nous)? (des|avec les|de la) (cle|cles)|(laisser|laisse|laisse t on|laissons|laisserons|rendre|rendons|rend on|deposer|depose|depose t on|deposons|remettre|remettons|restituer) (la|les|vos|votre)? (cle|cles)",
+    "(hacemos|hago|hacer) con (la|las) (llave|llaves)|(dejar|dejamos|dejo|devolver|devolvemos|devuelvo|entregar|entregamos) (la|las|sus)? (llave|llaves)",
+    "(fazemos|faco|fazer) (com)? (a|as) (chave|chaves)|(deixar|deixamos|deixo|devolver|devolvemos|devolvo|entregar|entregamos) (a|as|sua|suas)? (chave|chaves)",
+    "(facciamo|faccio|fare) (con|delle|della) (le|la)? (chiave|chiavi)|(lasciare|lasciamo|lascio|restituire|restituiamo|riconsegnare|consegnare|lasciar) (la|le)? (chiave|chiavi)",
+    "(machen|tun|mache|passiert) (wir|ich)? mit (dem|den) (schlussel|schlusseln)|schlussel * (hinterlegen|abgeben|zuruckgeben|lassen|hinlegen|einwerfen|zurucklassen)|(lassen|legen|geben) wir (den|die)? schlussel",
+    "(doen|moeten) (we|wij|ik)? * met de (sleutel|sleutels)|(sleutel|sleutels) * (achterlaten|inleveren|teruggeven|terugleggen|laten|leggen)|(laten|leveren|leggen) (we|wij) (de)? (sleutel|sleutels)",
+    "(نترك|اترك|نضع|اضع|نسلم|نعيد|نرجع|ترك|تسليم|اعاده) (المفتاح|المفاتيح)",
+  ),
+);
+
+/** "Where will you leave the keys?" is asked on the way in. */
+export const KEYS_FROM_US = compile(
+  list(
+    "you * (leave|put|hand|give|drop) * (key|keys)",
+    "(vous|tu) * (laisser|deposer|remettre|laissez|deposez|remettez) * (cle|cles)",
+    "(vais|van|va|vas|puede|puedes|pueden|podria) * (dejar|entregar) * (llave|llaves)",
+    "(vai|vao|voce|voces|pode|podem) * (deixar|entregar) * (chave|chaves)",
+    "(potete|puo|puoi|lei|voi) * (lasciare|consegnare) * (chiave|chiavi)",
+    "(sie|du|ihr) * schlussel * (hinterlegen|lassen|hinlegen|abgeben)",
+    "(u|je|jullie) * (sleutel|sleutels) * (achterlaten|laten|leggen)",
+    "(تترك|تتركون|ستترك|ستتركون|تضعون|تسلمون) (المفتاح|المفاتيح)",
   ),
 );
 
@@ -582,12 +656,12 @@ export const AS_LATE_AS = compile(
 export const ADDRESS = compile(
   list(
     "the address|your address|full address|exact address|complete address|what address|which address|address please|exact location|send * location|share * location|what is the location|where is the location|location please|where are you located|where is it located|where is the flat|where is the apartment|where is the house|where is the place|where is the property|where is the studio|where is the villa|where is your place|where is your flat|where is your apartment|where is your house",
-    "l adresse|votre adresse|adresse exacte|adresse complete|adresse precise|quelle adresse|adresse svp|adresse s il vous plait|la localisation|ou se trouve l appartement|ou se trouve le logement|ou se trouve la maison|ou se trouve le studio|ou se trouve la villa|ou se situe l appartement|ou se situe le logement|ou se situe la maison|ou est situe l appartement|ou est situe le logement|ou est situee la maison|ou est l appartement|ou est le logement|ou est la maison",
+    "l adresse|votre adresse|adresse exacte|adresse complete|adresse precise|quelle adresse|adresse svp|adresse s il vous plait|la localisation|(envoyer|partager) (la|votre)? position|ou se trouve l appartement|ou se trouve le logement|ou se trouve la maison|ou se trouve le studio|ou se trouve la villa|ou se situe l appartement|ou se situe le logement|ou se situe la maison|ou est situe l appartement|ou est situe le logement|ou est situee la maison|ou est l appartement|ou est le logement|ou est la maison",
     "la direccion|su direccion|tu direccion|vuestra direccion|direccion exacta|direccion completa|que direccion|direccion por favor|la ubicacion|ubicacion exacta|donde esta el apartamento|donde esta el piso|donde esta la casa|donde esta el alojamiento|donde se encuentra el apartamento|donde se encuentra el piso|donde se encuentra la casa|donde se encuentra el alojamiento|donde queda el apartamento|donde queda la casa",
     "a morada|sua morada|vossa morada|morada exata|morada completa|morada por favor|o endereco|seu endereco|endereco exato|endereco completo|endereco por favor|a localizacao|localizacao exata|onde fica o apartamento|onde fica a casa|onde fica o alojamento|onde e o apartamento|onde e a casa",
-    "l indirizzo|vostro indirizzo|suo indirizzo|tuo indirizzo|indirizzo esatto|indirizzo completo|indirizzo preciso|indirizzo per favore|posizione esatta|dove si trova l appartamento|dove si trova la casa|dove si trova l alloggio|dove e l appartamento|dove e la casa",
-    "die adresse|der adresse|ihre adresse|eure adresse|deine adresse|genaue adresse|welche adresse|adresse bitte|die anschrift|genaue anschrift|genauer standort|den standort|wo liegt die wohnung|wo ist die wohnung|wo befindet sich die wohnung|wo liegt die unterkunft|wo ist die unterkunft|wo befindet sich die unterkunft|wo liegt das haus|wo ist das haus|wo befindet sich das haus|wo liegt das apartment|wo ist das apartment|wo befindet sich das apartment",
-    "het adres|uw adres|jullie adres|je adres|exacte adres|volledige adres|precieze adres|welk adres|adres graag|adres alstublieft|exacte locatie|waar ligt het appartement|waar is het appartement|waar bevindt zich het appartement|waar ligt het huis|waar is het huis|waar bevindt zich het huis",
+    "l indirizzo|vostro indirizzo|suo indirizzo|tuo indirizzo|indirizzo esatto|indirizzo completo|indirizzo preciso|indirizzo per favore|posizione esatta|(mandare|inviare|mandarci|inviarci|mandarmi|inviarmi|condividere) (la|vostra)? posizione|dove si trova l appartamento|dove si trova la casa|dove si trova l alloggio|dove e l appartamento|dove e la casa",
+    "die adresse|der adresse|ihre adresse|eure adresse|deine adresse|genaue adresse|welche adresse|adresse bitte|die anschrift|genaue anschrift|genauer standort|den standort|standort (schicken|senden|teilen)|wo liegt die wohnung|wo ist die wohnung|wo befindet sich die wohnung|wo liegt die unterkunft|wo ist die unterkunft|wo befindet sich die unterkunft|wo liegt das haus|wo ist das haus|wo befindet sich das haus|wo liegt das apartment|wo ist das apartment|wo befindet sich das apartment",
+    "het adres|uw adres|jullie adres|je adres|exacte adres|volledige adres|precieze adres|welk adres|adres graag|adres alstublieft|exacte locatie|locatie (sturen|delen)|waar ligt het appartement|waar is het appartement|waar bevindt zich het appartement|waar ligt het huis|waar is het huis|waar bevindt zich het huis",
     "العنوان|عنوان الشقه|عنوان البيت|عنوان المنزل|عنوان السكن|عنوان المكان|عنوانكم|ما هو عنوان|ما عنوان|الموقع بالضبط|موقع الشقه|موقع البيت|موقع المنزل|موقع السكن|اين تقع الشقه|اين يقع البيت|اين يقع المنزل|اين يقع السكن|اين الشقه|اين البيت|اين المنزل|اين السكن|اللوكيشن|لوكيشن",
   ),
 );
@@ -651,42 +725,56 @@ export const LANDING = compile(
 /** "Can we leave at two": the other end of the stay. */
 export const LEAVING = compile(
   list(
-    "leave at|leave around|leave by|leaving at|leaving around|check out at|check out around|checking out at|depart at|stay until|stay till",
-    "partir a|partir vers|partons a|quitter * a|check out a|rester jusqu a|depart a",
-    "salir a|salimos a|irnos a|check out a|quedarnos hasta|salida a",
-    "sair as|saimos as|sair a|check out as|ficar ate|saida as",
-    "partire alle|uscire alle|partiamo alle|check out alle|restare fino|rimanere fino",
-    "um * auschecken|abreisen um|auschecken um|bis * bleiben|abreise um",
-    "vertrekken om|uitchecken om|tot * blijven|vertrek om",
-    "نغادر الساعه|المغادره الساعه|الخروج الساعه|البقاء حتي",
+    "(leave|leaving|depart|departing) (early|tomorrow|today|on * )? (at|around|by|about)|leave * at !(the)|check out at|check out around|checking out at|depart at|stay until|stay till",
+    "partir a|partir vers|partons a|quitter * a|check out a|rester jusqu a|depart a|partirons a|partons vers|partirons vers",
+    "salir a|salimos a|irnos a|check out a|quedarnos hasta|salida a|nos vamos a las|nos iremos a las|saldremos a|salimos sobre",
+    "sair as|saimos as|sair a|check out as|ficar ate|saida as|vamos embora as|partimos as",
+    "partire alle|uscire alle|partiamo alle|check out alle|restare fino|rimanere fino|partiremo alle|usciamo alle|andiamo via alle",
+    "um * auschecken|abreisen um|auschecken um|bis * bleiben|abreise um|(reisen|reise|fahren|fahre|gehen) * um * (ab|los|weg)|(reisen|fahren|gehen) (schon)? um",
+    "vertrekken om|uitchecken om|tot * blijven|vertrek om|(vertrekken|vertrek|gaan) (al)? om",
+    "نغادر الساعه|المغادره الساعه|الخروج الساعه|البقاء حتي|سنغادر الساعه|سنغادر في|نغادر في",
   ),
 );
 
 /** Words that turn a sentence into a question or a request, with or without the mark. */
 export const ASKING = compile(
   list(
-    "can|could|may|is there|are there|is it|do you|does the|does it|what|where|when|how|which|would|please|need|want|wondering|looking for|let me know|send me|send us|like to|possible|anywhere",
-    "est ce|peut on|pouvons nous|puis je|pouvez|pourriez|pourrions|pourrait|comment|quand|quel|quelle|quels|quelles|combien|y a t il|avez vous|serait il|aimerais|aimerions|besoin|svp|s il vous plait|possible|voudrais|voudrions|ou est|ou se|ou peut",
-    "puedo|podemos|podria|podriamos|podrias|hay|donde|como|cuando|cual|cuanto|cuanta|tienen|tiene|tienes|necesito|necesitamos|quisiera|quisieramos|me gustaria|nos gustaria|por favor|posible",
-    "posso|podemos|poderia|poderiamos|pode|podem|onde|como|quando|qual|quanto|preciso|precisamos|gostaria|gostariamos|por favor|possivel|ha algum|ha alguma|existe",
-    "posso|possiamo|potrei|potremmo|potete|puo|c e|ci sono|dove|come|quando|quale|qual|quanto|avete|ho bisogno|abbiamo bisogno|vorrei|vorremmo|per favore|possibile",
-    "kann|konnen|konnten|konnte|gibt es|wo|wie|wann|was|welche|welcher|haben sie|hast du|brauche|brauchen|hatte gern|hatten gern|mochte|mochten|bitte|moglich|ware es",
-    "kan|kunnen|zouden|zou|is er|zijn er|waar|hoe|wanneer|wat|welke|heeft u|heb je|hebben jullie|nodig|graag|alstublieft|mogelijk",
-    "هل|اين|كيف|متي|ما هو|ما هي|كم|ممكن|يمكن|احتاج|نحتاج|اريد|نريد|لو سمحت|من فضلك|ارجو",
+    "can|could|may|is there|are there|is it|do you|does the|does it|what|where|when|how|which|would|please|need|want|wondering|looking for|let me know|send me|send us|like to|possible|anywhere|if there|whether|wonder|any chance|to know|to ask|to check|give (me|us)|tell (me|us)|remind (me|us)|share|forward|confirm",
+    "est ce|peut on|pouvons nous|puis je|pouvez|pourriez|pourrions|pourrait|comment|quand|quel|quelle|quels|quelles|combien|y a t il|avez vous|serait il|aimerais|aimerions|besoin|svp|s il vous plait|possible|voudrais|voudrions|ou est|ou sont|ou se|ou peut|ou peux|ou pouvons|savoir (si|ou|comment|quand|quel|quelle)|s il y a|demander|donner|donnez|envoyer|envoyez|indiquer|indiquez|dites|dire (si|ou|comment)|confirmer|confirmez|rappeler",
+    "puedo|podemos|podria|podriamos|podrias|hay|donde|como|cuando|cual|cuanto|cuanta|tienen|tiene|tienes|necesito|necesitamos|quisiera|quisieramos|me gustaria|nos gustaria|por favor|posible|saber|si hay|queria|queriamos|darnos|darme|decirme|decirnos|enviarme|enviarnos|mandarme|mandarnos|confirmar|confirmarme|confirmarnos",
+    "posso|podemos|poderia|poderiamos|pode|podem|onde|como|quando|qual|quanto|preciso|precisamos|gostaria|gostariamos|por favor|possivel|ha algum|ha alguma|existe|tem|saber|se ha|queria|queriamos|dar nos|dar me|dizer me|dizer nos|enviar me|enviar nos|mandar me|mandar nos|confirmar",
+    "posso|possiamo|potrei|potremmo|potete|puo|c e|ci sono|dove|come|quando|quale|qual|quanto|avete|ho bisogno|abbiamo bisogno|vorrei|vorremmo|per favore|possibile|sapere|se c e|se ci sono|volevo|volevamo|darmi|darci|dirmi|dirci|mandarmi|mandarci|inviarmi|inviarci|confermare|confermarmi|confermarci",
+    "kann|konnen|konnten|konnte|gibt es|wo|wie|wann|was (ist|sind|kostet|kosten|muss|mussen|kann|konnen|darf|durfen|gibt|fur|machen|mache|sollen|soll|sollten|brauchen|brauche|empfehlen|empfiehlst|passiert|tun|haben|heisst|bedeutet|genau)|welche|welcher|haben sie|hast du|brauche|brauchen|hatte gern|hatten gern|mochte|mochten|bitte|moglich|ware es|ob es|ob wir|wissen|schicken|senden|geben sie|sagen sie|mitteilen|bestatigen|wollte|wollten",
+    "kan|kunnen|zouden|zou|is er|zijn er|waar|hoe|wanneer|wat|welke|heeft u|heb je|hebben jullie|nodig|graag|alstublieft|mogelijk|of er|weten|sturen|geven|doorgeven|bevestigen",
+    "هل|اين|كيف|متي|ما هو|ما هي|كم|ممكن|يمكن|احتاج|نحتاج|اريد|نريد|لو سمحت|من فضلك|ارجو|نود|اود|معرفه|اعطني|اعطيني|ارسل|ارسلوا|اخبرني|اخبرنا|تاكيد",
+  ),
+);
+
+/** "We have not received the code yet": asked for, said backwards. */
+export const LACKING = compile(
+  list(
+    "(do|did|have|has|had|can|could) not (yet)? (seem to)? (find|see|have|get|got|receive|received|locate) (yet|any|anything|anywhere)?|(don|didn|haven|hasn|hadn|couldn|can) t (yet)? (seem to)? (find|see|have|get|got|receive|received|locate) (yet|any|anything|anywhere)?|(cannot|cant|dont|didnt|havent) (find|see|have|get|got|receive|received|locate)|still (waiting|missing|need)|(is|are) missing",
+    "(n|ne)? (ai|avons|a|trouve|trouvons|vois|voyons|recois|recevons) (toujours|encore)? pas (encore)? (recu|trouve|eu|vu)?|(n|ne)? (arrive|arrivons) pas a (trouver|voir)|(toujours|encore) (rien|pas) (recu|eu)",
+    "(aun|todavia)? no (nos|me)? (hemos|he|han|ha) (recibido|encontrado|visto|llegado)|(aun|todavia)? no (encuentro|encontramos|tengo|tenemos|veo|vemos|recibi|recibimos|me llego|nos llego)",
+    "(ainda)? nao (recebi|recebemos|encontro|encontramos|encontrei|tenho|temos|vejo|vemos|achei|achamos)",
+    "non (ho|abbiamo) (ancora|mai)? (ricevuto|trovato|visto)|non (trovo|troviamo|vedo|vediamo|riesco a trovare|riusciamo a trovare)|non (mi|ci) e (ancora)? arrivat*",
+    "(habe|haben) * (noch)? (nicht|keine|keinen|kein) * (erhalten|bekommen|gefunden)|(finde|finden|sehe|sehen) * (nicht|keine|keinen|kein)|(fehlt|fehlen) (mir|uns)? (noch)?",
+    "(heb|hebben) * (nog)? (niet|geen) * (ontvangen|gekregen|gevonden)|(kan|kunnen) * (niet|geen) vinden|(vind|vinden) * (niet|geen)",
+    "(لم|لا|ما) (استلم|نستلم|اجد|نجد|يصلني|يصلنا|اري|نري) (بعد)?|ليس (لدي|لدينا|عندي|عندنا)",
   ),
 );
 
 /** Nothing but manners: thanks, hello, see you. Removed before counting what is left. */
 export const COURTESY = compile(
   list(
-    "thank you so much|thank you very much|thank you|thanks a lot|thanks so much|many thanks|thanks|thx|ty|cheers|much appreciated|appreciate it|perfect|great|awesome|amazing|wonderful|lovely|fantastic|brilliant|excellent|super|cool|nice|ok|okay|okey|alright|all right|sounds good|sure|yes|got it|understood|noted|no problem|no worries|you re welcome|see you soon|see you then|see you tomorrow|see you|talk soon|have a nice day|have a great day|have a good day|good night|good evening|good morning|hello|hi|hey|bye|goodbye|kind regards|best regards|regards|best wishes|everything is perfect|everything is great|all good|very kind|for the info|for your help|for the information|for everything|for your message|very much|so much",
-    "merci beaucoup|merci bien|merci d avance|merci|parfait|super|genial|tres bien|d accord|entendu|compris|c est note|note|oui|bien recu|a bientot|a demain|a tout a l heure|bonne journee|bonne soiree|bonne nuit|bonjour|bonsoir|salut|cordialement|bien cordialement|tout est parfait|pour votre aide|pour l info|pour votre reponse|avec plaisir|magnifique|excellent",
-    "muchas gracias|muchisimas gracias|mil gracias|gracias|perfecto|genial|estupendo|muy bien|vale|de acuerdo|entendido|ok|si|hasta pronto|hasta manana|hasta luego|que tenga un buen dia|buen dia|buenas noches|buenos dias|buenas tardes|hola|saludos|un saludo|todo perfecto|por su ayuda|por la informacion|maravilloso|excelente",
-    "muito obrigado|muito obrigada|obrigado|obrigada|obg|perfeito|otimo|optimo|excelente|muito bem|esta bem|combinado|certo|entendido|sim|ate breve|ate amanha|ate logo|ate ja|bom dia|boa tarde|boa noite|ola|cumprimentos|tudo perfeito|tudo bem|pela ajuda|pela informacao|maravilha|maravilhoso",
-    "grazie mille|grazie tante|molte grazie|tante grazie|grazie|perfetto|ottimo|benissimo|va bene|d accordo|capito|certo|si|a presto|a domani|buona giornata|buona serata|buona notte|buongiorno|buonasera|salve|ciao|cordiali saluti|saluti|tutto perfetto|tutto bene|tutto ok|per l aiuto|per le informazioni|magnifico|fantastico|gentilissimo|gentilissima",
-    "vielen dank|herzlichen dank|danke schon|danke sehr|danke|dankeschon|perfekt|super|toll|prima|wunderbar|alles klar|in ordnung|gut|sehr gut|verstanden|ja|bis bald|bis morgen|bis dann|schonen tag|schonen abend|gute nacht|guten morgen|guten tag|guten abend|hallo|viele grusse|liebe grusse|mit freundlichen grussen|grusse|alles gut|alles bestens|fur die info|fur ihre hilfe",
-    "heel erg bedankt|hartelijk dank|dank je wel|dank u wel|dank je|dank u|bedankt|dankjewel|perfect|prima|geweldig|top|goed|heel goed|akkoord|begrepen|ja|tot snel|tot morgen|tot dan|fijne dag|fijne avond|goedenacht|goedemorgen|goedendag|goedenavond|hallo|hoi|dag|met vriendelijke groet|groeten|alles goed|alles prima",
-    "شكرا جزيلا|شكرا لك|شكرا لكم|شكرا|الف شكر|ممتاز|رائع|جميل|تمام|حسنا|طيب|نعم|مفهوم|الي اللقاء|اراك قريبا|نراكم|مرحبا|اهلا|السلام عليكم|صباح الخير|مساء الخير|تحياتي|كل شيء ممتاز|بارك الله فيك",
+    "thank you so much|thank you very much|thank you|thanks a lot|thanks so much|many thanks|thanks|thx|ty|cheers|much appreciated|appreciate it|perfect|great|awesome|amazing|wonderful|lovely|fantastic|brilliant|excellent|super|cool|nice|ok|okay|okey|alright|all right|sounds good|sure|yes|got it|understood|noted|no problem|no worries|you re welcome|see you soon|see you then|see you tomorrow|see you|talk soon|have a nice day|have a great day|have a good day|good night|good evening|good morning|hello|hi|hey|bye|goodbye|kind regards|best regards|regards|best wishes|everything is perfect|everything is great|all good|very kind|for the info|for your help|for the information|for everything|for your message|very much|so much|see you (later|around|friday|saturday|sunday|monday|tuesday|wednesday|thursday)|speak soon|(thank|thanks) (you)? (again|in advance)|have a (good|great|nice|lovely|wonderful) (one|day|evening|night|weekend|week|time)",
+    "merci beaucoup|merci bien|merci d avance|merci|parfait|super|genial|tres bien|d accord|entendu|compris|c est note|note|oui|bien recu|a bientot|a demain|a tout a l heure|bonne journee|bonne soiree|bonne nuit|bonjour|bonsoir|salut|cordialement|bien cordialement|tout est parfait|pour votre aide|pour l info|pour votre reponse|avec plaisir|magnifique|excellent|a plus tard|a plus|a tout de suite|a (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|bon (week end|weekend|apres midi)|merci (encore|a vous|pour tout|pour votre)",
+    "muchas gracias|muchisimas gracias|mil gracias|gracias|perfecto|genial|estupendo|muy bien|vale|de acuerdo|entendido|ok|si|hasta pronto|hasta manana|hasta luego|que tenga un buen dia|buen dia|buenas noches|buenos dias|buenas tardes|hola|saludos|un saludo|todo perfecto|por su ayuda|por la informacion|maravilloso|excelente|hasta (la vista|entonces|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo))|nos vemos (pronto|luego|manana)?|buen fin de semana|gracias (de nuevo|por todo|otra vez)",
+    "muito obrigado|muito obrigada|obrigado|obrigada|obg|perfeito|otimo|optimo|excelente|muito bem|esta bem|combinado|certo|entendido|sim|ate breve|ate amanha|ate logo|ate ja|bom dia|boa tarde|boa noite|ola|cumprimentos|tudo perfeito|tudo bem|pela ajuda|pela informacao|maravilha|maravilhoso|ate (mais tarde|la|entao|(segunda|terca|quarta|quinta|sexta|sabado|domingo))|bom fim de semana|obrigad* (mais uma vez|por tudo|novamente)",
+    "grazie mille|grazie tante|molte grazie|tante grazie|grazie|perfetto|ottimo|benissimo|va bene|d accordo|capito|certo|si|a presto|a domani|buona giornata|buona serata|buona notte|buongiorno|buonasera|salve|ciao|cordiali saluti|saluti|tutto perfetto|tutto bene|tutto ok|per l aiuto|per le informazioni|magnifico|fantastico|gentilissimo|gentilissima|a (piu tardi|dopo|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)|ci vediamo (presto|dopo|domani)?|buon fine settimana|buon weekend|grazie (ancora|di tutto|di nuovo)",
+    "vielen dank|herzlichen dank|danke schon|danke sehr|danke|dankeschon|perfekt|super|toll|prima|wunderbar|alles klar|in ordnung|gut|sehr gut|verstanden|ja|bis bald|bis morgen|bis dann|schonen tag|schonen abend|gute nacht|guten morgen|guten tag|guten abend|hallo|viele grusse|liebe grusse|mit freundlichen grussen|grusse|alles gut|alles bestens|fur die info|fur ihre hilfe|bis (spater|nachher|gleich|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|schones wochenende|(danke|vielen dank) (nochmals|nochmal|fur alles)",
+    "heel erg bedankt|hartelijk dank|dank je wel|dank u wel|dank je|dank u|bedankt|dankjewel|perfect|prima|geweldig|top|goed|heel goed|akkoord|begrepen|ja|tot snel|tot morgen|tot dan|fijne dag|fijne avond|goedenacht|goedemorgen|goedendag|goedenavond|hallo|hoi|dag|met vriendelijke groet|groeten|alles goed|alles prima|tot (later|straks|zo|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)|(fijn|prettig) weekend|(bedankt|dank) (nogmaals|voor alles)",
+    "شكرا جزيلا|شكرا لك|شكرا لكم|شكرا|الف شكر|ممتاز|رائع|جميل|تمام|حسنا|طيب|نعم|مفهوم|الي اللقاء|اراك قريبا|نراكم|مرحبا|اهلا|السلام عليكم|صباح الخير|مساء الخير|تحياتي|كل شيء ممتاز|بارك الله فيك|اراكم (لاحقا|غدا)|الي (الغد|اللقاء)|عطله سعيده|شكرا (مره اخري|علي كل شيء)",
     "dziekuje bardzo|dziekuje|dzieki|super|swietnie|dzien dobry|do zobaczenia|pozdrawiam|dekuji|dekujeme|diky|dobry den|tesekkurler|tesekkur ederim|merhaba|tack sa mycket|tack|hej|tak|mange tak",
   ),
 );
@@ -694,14 +782,42 @@ export const COURTESY = compile(
 /** Sentences that close a conversation without asking for anything. */
 export const CLOSING = compile(
   list(
-    "we have arrived|we ve arrived|we arrived|we are here|we re in|we are in|we have checked out|we ve checked out|we checked out|we have left|we ve left|left the keys|keys are in|we had a * stay|had a * time|looking forward|can t wait|we will be back|we ll be back|i ll let you know|i will let you know|i ll think about it|get back to you|we loved|the place is|the flat is|the house is|the apartment is",
-    "nous sommes arrives|bien arrives|on est arrives|nous sommes partis|laisse les cles|cles sont dans|nous avons passe un|hate de|au plaisir|je vous tiens au courant|je reviens vers vous|je vais reflechir|nous reviendrons",
-    "hemos llegado|ya llegamos|ya estamos|ya nos fuimos|dejamos las llaves|las llaves estan|hemos pasado|lo pasamos|con ganas de|te aviso|le aviso|lo pienso|volveremos",
-    "ja chegamos|chegamos bem|ja estamos|ja saimos|deixamos as chaves|as chaves estao|adoramos|foi uma estadia|ansiosos por|depois digo|vou pensar|voltaremos",
-    "siamo arrivati|siamo arrivate|siamo partiti|lasciato le chiavi|le chiavi sono|abbiamo passato|non vediamo l ora|vi faccio sapere|le faccio sapere|ci penso|torneremo",
-    "wir sind da|wir sind angekommen|gut angekommen|wir sind abgereist|schlussel * hinterlegt|schlussel liegt|schlussel liegen|wir hatten einen|wir freuen uns|melde mich|ich uberlege|wir kommen wieder",
-    "we zijn er|we zijn aangekomen|goed aangekomen|we zijn vertrokken|sleutels liggen|sleutel ligt|we hebben genoten|we hebben er zin in|kijken ernaar uit|laat het weten|denk erover na|we komen terug",
-    "وصلنا|لقد وصلنا|غادرنا|تركنا المفاتيح|المفاتيح في|قضينا|متشوقون|ساخبرك|سافكر|سنعود",
+    "(we|i) (have|ve)? (just|safely|now)? arrived (safely|well)?|(we|i) (have|ve)? (just|now)? (checked out|left)|looking forward|can t wait|(we|i) (will|ll) be back|(i|we) (will|ll) let you know|(i|we) (will|ll) think about it|get back to you|we loved|cannot wait|can not wait|(we|i) (are|re|am|m) (just|now|all)? (leaving|off|on our way|on my way)|(we|i) (just|have just|ve just) left|(have|had) a (great|good|lovely|wonderful|safe) (trip|stay|time)|(that|it|this|everything) (has|now)? (worked|works) (now|again|fine|perfectly|great)?|works (now|again|fine|perfectly)|(all|it|it s|that s|problem) (is)? (sorted|solved|fixed|resolved)",
+    "nous sommes arrives|bien arrives|on est arrives|nous sommes partis|hate de|au plaisir|je vous tiens au courant|je reviens vers vous|je vais reflechir|nous reviendrons|(nous|on) (partons|part|quittons|s en va) (maintenant)?|(nous|on) (sommes|est) en route|(vivement|impatients|impatient)|(avons|a) (passe|eu) un (tres)? (bon|excellent|agreable|super|merveilleux) sejour|(ca|cela|c) (a)? (marche|fonctionne) (maintenant|bien|a nouveau)?|c est (bon|regle|resolu|repare)|probleme (regle|resolu)|(on|nous) (vient|venons) (juste)? de (partir|quitter|rendre)|(on|nous) (est|sommes) (bien)? (partis|partie|parties|en route)",
+    "hemos llegado|ya llegamos|ya nos fuimos|ya nos hemos ido|con ganas de|te aviso|le aviso|lo pienso|volveremos|(ya)? (salimos|nos vamos) (ya|ahora)?|(ya)? estamos (en camino|saliendo)|(hemos tenido|tuvimos) una (estancia|estadia) (muy)? (buena|estupenda|maravillosa|fantastica)|(ya|ahora)? funciona (ahora|bien|perfecto|perfectamente)?|(ya)? (esta)? (solucionado|resuelto|arreglado)|acabamos de (salir|irnos|marcharnos|dejar)|(ya)? hemos (salido|dejado) (ya|ahora)?",
+    "ja chegamos|chegamos bem|ja saimos|adoramos|ansiosos por|depois digo|vou pensar|voltaremos|(ja)? saimos (agora|ja|hoje)?|(ja)? estamos (a caminho|de saida|a sair)|(tivemos|foi) uma (estadia|estada) (muito)? (boa|otima|maravilhosa|fantastica)|(ja|agora)? funciona (agora|bem|perfeitamente)?|funcionou|(ja)? (esta)? resolvido|acabamos de (sair|deixar)|(ja)? saimos",
+    "siamo arrivati|siamo arrivate|siamo partiti|non vediamo l ora|vi faccio sapere|le faccio sapere|ci penso|torneremo|(stiamo)? (partiamo|partendo|uscendo) (ora|adesso)?|siamo (usciti|uscite|in viaggio|per strada)|(abbiamo passato|e stato) un (bel|ottimo|bellissimo|meraviglioso) soggiorno|(ora|adesso)? funziona (ora|adesso|bene|perfettamente)?|ha funzionato|(tutto)? risolto|siamo appena (partiti|partite|usciti|uscite)|abbiamo appena lasciato",
+    "wir sind da|wir sind angekommen|gut angekommen|wir sind abgereist|wir freuen uns|melde mich|ich uberlege|wir kommen wieder|wir (fahren|reisen|gehen|sind) (jetzt|gerade|nun)? (los|ab|weg|raus|abgereist|unterwegs|auf dem weg)|(hatten|war) (einen|ein)? (sehr)? (schonen|schoner|tollen|wunderbaren) aufenthalt|(jetzt)? (geht|funktioniert) (es|alles)? (jetzt|wieder)|(es|das|alles)? hat (geklappt|funktioniert)|(ist)? erledigt",
+    "we zijn aangekomen|goed aangekomen|we zijn vertrokken|we hebben genoten|we hebben er zin in|kijken ernaar uit|laat het weten|denk erover na|we komen terug|we (gaan|vertrekken|zijn) (nu|net)? (weg|vertrokken|onderweg)|we (vertrekken|gaan) nu|(hadden|was) een (heel)? (fijn|mooi|geweldig|heerlijk) verblijf|(het|alles) werkt (nu|weer|prima)?|(is|het is)? (gelukt|opgelost)",
+    "وصلنا|لقد وصلنا|غادرنا|متشوقون|ساخبرك|سافكر|سنعود|سنغادر الان|نغادر الان|خرجنا الان|نحن في الطريق|(كانت|قضينا) اقامه (رائعه|جميله|ممتازه)|(الان)? يعمل (الان|جيدا)|تم (الحل|حل المشكله)|انحلت المشكله|غادرنا (للتو|الان)|خرجنا للتو",
+  ),
+);
+
+/** "The keys are in the box": where they lie is told, not asked. */
+export const KEYS_LEFT = compile(
+  list(
+    "(left|put|dropped) (the|both)? (key|keys)|(key|keys) (is|are) (back)? (in|on|at|under|inside|with)",
+    "(laisse|depose|remis) (la|les) (cle|cles)|(cle|cles) (est|sont) (dans|sur|sous|chez)",
+    "(dejamos|dejado|deje) (la|las) (llave|llaves)|(llave|llaves) (esta|estan) (en|sobre|debajo)",
+    "(deixamos|deixei|deixado) (a|as) (chave|chaves)|(chave|chaves) (esta|estao) (no|na|em|debaixo)",
+    "(lasciato|messo) (la|le) (chiave|chiavi)|(chiave|chiavi) (e|sono) (nella|nel|sul|sulla|sotto|in)",
+    "(schlussel|schlusselbund) * (hinterlegt|gelegt|gelassen|eingeworfen)|schlussel (liegt|liegen|ist|sind) (im|in|auf|unter|am)",
+    "(sleutel|sleutels) (ligt|liggen|zit|zitten|hangt|hangen) (in|op|onder|aan|bij)|(sleutel|sleutels) * (achtergelaten|teruggelegd)",
+    "تركنا (المفتاح|المفاتيح)|(المفتاح|المفاتيح) (في|علي|تحت)",
+  ),
+);
+
+/** Questions about how somebody is, not about what they want: "yes" to them asks for nothing. */
+export const IDLE_QUESTION = compile(
+  list(
+    "anything else|any (other|more|further)? questions|how are you|how was|did you (arrive|sleep)|(is|was) everything|everything (ok|okay|alright|fine|good)|enjoy*",
+    "autre chose|d autres questions|(une|des) questions|comment allez vous|comment s est|bien (arrive*|installe*|dormi)|tout (va|est|se passe) bien",
+    "algo mas|(alguna|mas) (otra)? pregunta*|como (esta|estan|estas|ha ido)|(han|has|ha) llegado bien|todo (bien|esta bien|en orden)",
+    "mais alguma (coisa|questao)|alguma (outra)? (questao|pergunta|duvida)|como (esta|estao|correu)|chegaram bien|chegaram bem|chegou bem|(esta)? tudo bem",
+    "(serve|servisse|bisogno di|desidera*) altro|altre domande|come (sta|state|va|e andata)|(siete|sei|e) arrivat* bene|tutto (bene|ok|a posto)",
+    "sonst noch|noch (etwas|fragen)|weitere fragen|wie geht|gut angekommen|alles (gut|klar|ok|in ordnung)|gefallt",
+    "nog iets|nog (andere)? vragen|verder nog|hoe gaat|goed aangekomen|alles (goed|in orde|naar wens)|bevalt",
+    "شيء اخر|اسئله اخري|كيف (حالك|حالكم|كانت)|هل وصلتم|كل شيء (بخير|جيد|علي ما يرام)",
   ),
 );
 

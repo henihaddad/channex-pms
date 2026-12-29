@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
+  asksSomething,
   bookingBalance,
   firstResponseDue,
   givenName,
@@ -941,13 +942,9 @@ export class DrizzleMessagingRepository {
    * for its time is held back when its sender asked for that.
    */
   private async readGuest(threadId: string): Promise<void> {
-    const read = await this.unanswered(threadId);
-    const [was] = await rawRows<{ language: string | null }>(
-      this.tx,
-      sql`select triage ->> 'language' as language from message_thread where id = ${threadId}`,
-    );
+    const { read, stored } = await this.unanswered(threadId);
     await this.tx.execute(sql`
-      update message_thread t set triage = ${JSON.stringify(storedTriage(read, was?.language))}::jsonb, answer_needed = ${read.answerNeeded},
+      update message_thread t set triage = ${JSON.stringify(stored)}::jsonb, answer_needed = ${read.answerNeeded},
         automation_handover = automation_handover or (${read.answerNeeded} and exists (
           select 1 from message m where m.thread_id = t.id and m.author_type = 'automation' and m.kind = 'guest_message'))
       where t.id = ${threadId}`);
@@ -955,21 +952,43 @@ export class DrizzleMessagingRepository {
       update message set delivery_state = 'held' where thread_id = ${threadId} and delivery_state = 'scheduled' and hold_if_reply`);
   }
 
-  /** What the guest wrote and sent since the last answer; the last twenty messages are plenty. */
-  private async unanswered(threadId: string): Promise<Triage> {
+  /**
+   * What the guest wrote and sent since the last answer; the last twenty messages are plenty. Read
+   * with what stood before it: the language they wrote in then, and whether we had asked something,
+   * because "yes, thank you" is an answer to that and no goodbye.
+   */
+  private async unanswered(threadId: string): Promise<{ read: Triage; stored: StoredTriage }> {
+    const [was] = await rawRows<{
+      language: string | null;
+      booked: string | null;
+      since: string | null;
+      answer: string | null;
+    }>(
+      this.tx,
+      sql`select t.triage ->> 'language' as language, t.guest_language as booked, greatest(t.erased_at, a.sent_at)::text as since, a.body_enc as answer
+          from message_thread t left join lateral (
+            select o.sent_at, o.body_enc from message o where o.thread_id = t.id and o.kind = 'guest_message' and o.direction = 'outbound'
+              and o.delivery_state not in ('scheduled', 'held') and not ${NOTICE_O}
+            order by o.sent_at desc, o.created_at desc limit 1) a on true
+          where t.id = ${threadId}`,
+    );
     const rows = await rawRows<{ body_enc: string; files: boolean }>(
       this.tx,
       sql`select x.body_enc, exists (select 1 from attachment a where a.message_id = x.id) as files from (
             select m.id, m.body_enc, m.sent_at, m.created_at from message m
             where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'inbound' and m.author_type = 'guest'
-              and m.sent_at > coalesce(greatest((select max(o.sent_at) from message o where o.thread_id = ${threadId} and o.kind = 'guest_message' and o.direction = 'outbound'
-                and o.delivery_state not in ('scheduled', 'held') and not ${NOTICE_O}), (select t.erased_at from message_thread t where t.id = ${threadId})), '-infinity'::timestamptz)
+              and m.sent_at > coalesce(${was?.since ?? null}::timestamptz, '-infinity')
             order by m.sent_at desc, m.created_at desc limit 20) x
           order by x.sent_at asc, x.created_at asc`,
     );
     const said: string[] = [];
     for (const r of rows) said.push(await this.crypto.open(r.body_enc));
-    return triage(said, { files: rows.some((r) => r.files) });
+    const read = triage(said, {
+      files: rows.some((r) => r.files),
+      before: was?.language ?? was?.booked ?? null,
+      asked: was?.answer ? asksSomething(await this.crypto.open(was.answer)) : false,
+    });
+    return { read, stored: storedTriage(read, was?.language) };
   }
 
   /** Waiting threads read with an older word list, or never: the worker brings them up to date. */
@@ -979,17 +998,17 @@ export class DrizzleMessagingRepository {
 
   /** The latest of these conversations that wait for us, read as if they had just come in. */
   private async readAgain(which: SQL, limit: number): Promise<number> {
-    const rows = await rawRows<{ id: string; language: string | null }>(
+    const rows = await rawRows<{ id: string }>(
       this.tx,
-      sql`select t.id, t.triage ->> 'language' as language from message_thread t
+      sql`select t.id from message_thread t
           where t.org_id = ${this.orgId} and t.state = 'open' and t.last_inbound_at is not null
             and (t.last_outbound_at is null or t.last_outbound_at < t.last_inbound_at) and ${which}
           order by t.last_inbound_at desc limit ${limit}`,
     );
     for (const r of rows) {
-      const read = await this.unanswered(r.id);
+      const { read, stored } = await this.unanswered(r.id);
       await this.tx.execute(sql`
-        update message_thread set triage = ${JSON.stringify(storedTriage(read, r.language))}::jsonb, answer_needed = ${read.answerNeeded} where id = ${r.id}`);
+        update message_thread set triage = ${JSON.stringify(stored)}::jsonb, answer_needed = ${read.answerNeeded} where id = ${r.id}`);
     }
     return rows.length;
   }

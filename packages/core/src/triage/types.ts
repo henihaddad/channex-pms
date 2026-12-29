@@ -1,11 +1,12 @@
 import type { GuideSectionKind } from "../guides/types.js";
 import type { ProblemKind, RequestKind } from "./phrases.js";
+import type { Thing } from "./things.js";
 
 /**
  * What a guest's message is about (spec 09 §9.2a), read by rules in the guest's own language so
  * the inbox can sort, draft and suggest without any model.
  *
- * Persona: whoever answers guests (spec 02 `guest_services`, `property_manager`), who opens the
+ * Persona: whoever answers guests (spec 02 `guest_relations`, `property_manager`), who opens the
  * inbox to find the one message that cannot wait.
  */
 
@@ -22,6 +23,9 @@ export type AskKind =
   | "address"
   | "problem";
 
+/** What the guest wants to hear of a thing, beside that it is there. */
+export type Want = "price" | "hour" | "distance" | "how";
+
 export interface Ask {
   kind: AskKind;
   /** The guest's own sentence, so a person can check the reading at a glance. */
@@ -30,6 +34,16 @@ export interface Ask {
   time?: string;
   /** The time is that of their plane or train: they are at the door later. */
   landing?: true;
+  /** "Before three": the hour is the end of what they mean, not the hour they come. */
+  before?: true;
+  /** The things they name, when only these are asked about: the iron, not all the appliances. */
+  things?: Thing[];
+  /** What the answer has to say of them. */
+  wants?: Want[];
+  /** Nothing is asked but whether it is there. */
+  exists?: true;
+  /** Only the code is asked for, not the way to the door. */
+  code?: true;
   /** What is wrong, for a `problem`. */
   problem?: ProblemKind;
 }

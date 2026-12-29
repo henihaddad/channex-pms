@@ -29,7 +29,7 @@ const LETTERS: ReadonlyArray<
   [
     "Hi! We are travelling with a baby and a toddler. Do you have a cot and a high chair, and is the garden closed off from the street?",
     "en",
-    ["children"],
+    ["children", "amenities"],
   ],
   ["Qual è la password del Wi-Fi? Non la trovo da nessuna parte.", "it", ["wifi"]],
   [
@@ -184,7 +184,7 @@ const LETTERS: ReadonlyArray<
   ["Hoe laat moeten we uitchecken?", "nl", ["hours_out"]],
   ["ما هو موعد المغادرة؟", "ar", ["hours_out"]],
   // somebody else's hour
-  ["What time does the cleaner come?", "en", []],
+  ["What time does the cleaner come?", "en", ["service"]],
   // where it is
   ["What is the address?", "en", ["address"]],
   ["Où se trouve l’appartement ?", "fr", ["address"]],
@@ -253,6 +253,16 @@ describe("what a guest wants, read without a model (spec 09 §9.2a)", () => {
     "Your place is a scam",
   ])("is never waved through when it says more than thanks: %s", (text) => {
     expect(triage([text]).answerNeeded).toBe(true);
+  });
+
+  it("reads the faces, too: an angry one says more than the words beside it", () => {
+    const mood = (s: string) => triage([s]).mood;
+    expect(["What is the wifi password? 😡", "Danke 😡", "👎"].map(mood)).toEqual(
+      Array(3).fill("upset"),
+    );
+    // sorry to leave, or sorry about something: nobody can tell, so it is not called pleased
+    expect(mood("Thank you for everything 😢")).toBe("neutral");
+    expect(mood("Thank you for everything 😊")).toBe("pleased");
   });
 
   it("reads a burst of messages as one", () => {

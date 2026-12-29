@@ -10,6 +10,7 @@ const SEVERITIES = ["low", "normal", "high", "urgent"] as const;
 type Severity = (typeof SEVERITIES)[number];
 /** How soon somebody has to be there, for each thing guests report. */
 const HOW_SOON: Record<ProblemKind, Severity> = {
+  danger: "urgent",
   locked_out: "urgent",
   power: "urgent",
   water: "urgent",
