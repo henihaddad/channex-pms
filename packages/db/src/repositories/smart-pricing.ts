@@ -365,11 +365,14 @@ export class DrizzleSmartPricingRepository {
     const from = LocalDate.parse(before).minusDays(days).toString();
     const rows = await rawRows<{ lead: number; n: number }>(
       this.tx,
-      sql`select (x.date - bk.booked) as lead, count(*)::int as n
-        from (select b.id, ${BOOKED_ON} as booked from booking b join property p on p.id = b.property_id
-          where p.archived_at is null and b.status <> 'cancelled' and b.arrival_date < ${before} and b.departure_date > ${from}) bk
-        join booking_room br on br.booking_id = bk.id join booking_room_day x on x.booking_room_id = br.id
-        where x.status = 'confirmed' and x.date >= ${from} and x.date < ${before} and x.date >= bk.booked
+      // from the nights to their bookings, each looked up by its key: as quick on the day a host
+      // moves in with a year of bookings, before the database knows how many there are
+      sql`select (n.date - w.booked) as lead, count(*)::int as n
+        from (select br.booking_id, array_agg(x.date) as nights from booking_room_day x join booking_room br on br.id = x.booking_room_id
+          where x.status = 'confirmed' and x.date >= ${from} and x.date < ${before} group by br.booking_id) s
+        join booking b on b.id = s.booking_id join property p on p.id = b.property_id
+        cross join lateral (select ${BOOKED_ON} as booked offset 0) w cross join unnest(s.nights) as n(date)
+        where p.archived_at is null and b.status <> 'cancelled' and n.date >= w.booked
         group by 1`,
     );
     return rows.map((r) => ({ leadDays: r.lead, nights: r.n }));

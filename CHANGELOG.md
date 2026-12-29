@@ -729,6 +729,8 @@ All notable changes to this project are documented here. The format follows
 - The first figures of a new account with a year of bookings are there in about a second instead of 23,
   and the night's figures of 200 places in three instead of nine (personas: the owner-operator, the
   `revenue_manager`; spec 11 §11.7).
+- Smart prices of an account that has just brought its bookings along are worked out in a tenth of a
+  second instead of minutes (persona: the `revenue_manager`; spec 06 §6.5c).
 - A link to a place's guide opens the guide that is written. A host who writes in French landed in an empty
   English one. Guides can be written in Italian, German and Dutch too: guests who write in these languages
   are answered in them.
