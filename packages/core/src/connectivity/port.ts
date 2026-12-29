@@ -197,8 +197,18 @@ export interface BookingRevisionPayload {
       /** What the channel calls the room and the rate it sold; all there is to go by when unmapped. */
       roomTypeCode?: string;
       ratePlanCode?: string;
+      /** What the rate includes, in the channel's words: "Breakfast is included in the room rate." */
+      mealPlan?: string;
+      /** The channel's promotions it was sold with: why it cost less than our calendar said. */
+      promotions?: string[];
+      /** What cancelling costs the guest from which day on, as they agreed on the channel. */
+      cancelling?: Array<{ from: string; amountMinor: number }>;
     };
   }>;
+  /** When the guest expects to arrive, by the property's clock: "HH:MM". */
+  arrivalHour?: string;
+  /** What the guest asked for, a wish per line, in their words or the channel's. */
+  wishes?: string[];
   customer: {
     name: string;
     surname: string;
@@ -206,6 +216,9 @@ export interface BookingRevisionPayload {
     phone?: string;
     country?: string;
     language?: string;
+    address?: { line?: string; postcode?: string; city?: string };
+    /** The company the stay is for; it goes on the invoice. */
+    company?: { name: string; number?: string; numberKind?: string };
   };
   /** Booking-level extras plus every room's (docs: Booking Service). */
   services: BookingServiceLine[];

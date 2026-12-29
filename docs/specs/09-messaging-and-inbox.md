@@ -67,8 +67,9 @@ OTA references.
   **system** (OTA notices), **automation** (rule name shown).
 - A **booking context sidebar**: dates, room, total and balance, arrival and departure hours
   (agreed or the house's, editable in place), who leaves the room before and who comes after,
-  whether the night before and the night after are free, special requests, previous stays, open
-  repairs, and the link to the reservation. Answering "can I check in early" should not require
+  whether the night before and the night after are free, when they come and what they asked for
+  ([05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)),
+  previous stays, open repairs, and the link to the reservation. Answering "can I check in early" should not require
   opening another tab.
 - **Airbnb requests** stand above the messages until they are answered: what the guest wants, what
   it is worth, whether the nights are free, the time left, and the answers Airbnb takes for that
@@ -146,7 +147,11 @@ finding the fact and writing it down again is the work; the product has all thre
 - **MSG-11** A **promise becomes a fact**. "Yes, 13:00 is fine" sent from a card sets the agreed
   arrival on the booking, which moves the cleaning plan, the door code's hours and what the guest
   page says ([08 §8.2](./08-operations-and-turnover.md)); the toast offers Undo. An answer that is true for
-  the house (pets, smoking, bags, a cot) can be kept as the property's standing answer.
+  the house (pets, smoking, bags, a cot) can be kept as the property's standing answer. An hour the
+  guest names is a fact without a promise: "we will be there around 18:30" is noted with the reply as
+  the hour they are expected, which agrees nothing (BK-12), and an automatic answer notes it too. The
+  hour of a plane or a train is not taken for the one at the door, and "half past midnight" is late
+  that night, not an early arrival; a person reads that one.
 - **MSG-12** A problem offers the fix the guide has for it, and "Create a repair job" with the
   title, category and urgency filled in. The conversation shows the job; when it is closed, it
   offers to tell the guest it is fixed.

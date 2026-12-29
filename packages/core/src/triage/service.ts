@@ -11,6 +11,7 @@ import {
   GETTING_IN,
   HOURS_IN,
   HOURS_OUT,
+  LANDING,
   LEAVING,
   NETWORK_CODE,
   OTHER_ADDRESS,
@@ -128,6 +129,17 @@ const COVERS: Partial<Record<Exclude<AskKind, GuideAsk>, readonly GuideAsk[]>> =
   invoice: ["arrival"],
 };
 
+/**
+ * The hour of another sentence about the same thing, when it says more: this one named none, or
+ * only that of a plane where the other names the one at the door. True when it was taken.
+ */
+function takeHour(ask: Ask, from: Ask): boolean {
+  if (!from.time || (ask.time && !(ask.landing && !from.landing))) return false;
+  delete ask.landing;
+  Object.assign(ask, { time: from.time, ...(from.landing ? { landing: true } : {}) });
+  return true;
+}
+
 /** What one sentence asks for. */
 function readSentence(sentence: string): Ask[] {
   const text = padded(sentence);
@@ -135,6 +147,10 @@ function readSentence(sentence: string): Ask[] {
   const question = /[?؟]/u.test(sentence);
   const asking = question || has(ASKING, text);
   const time = readTime(sentence);
+  const arrives: Partial<Ask> = {
+    ...(time ? { time } : {}),
+    ...(time && has(LANDING, text) ? { landing: true } : {}),
+  };
   const out: Ask[] = [];
   const add = (kind: AskKind, more: Partial<Ask> = {}) => {
     if (!out.some((a) => a.kind === kind)) out.push({ kind, quote, ...more });
@@ -172,14 +188,15 @@ function readSentence(sentence: string): Ask[] {
       continue;
     // "um wie viel Uhr" asks for the hour, not for the price
     if (kind === "price" && / wie ?viel uhr /u.test(text)) continue;
-    add(kind, time && (kind === "early_checkin" || kind === "late_checkout") ? { time } : {});
+    if (kind === "early_checkin") add(kind, arrives);
+    else add(kind, time && kind === "late_checkout" ? { time } : {});
   }
 
   if (time) {
     const kinds = new Set(out.map((a) => a.kind));
     if (!kinds.has("early_checkin") && !kinds.has("late_checkout") && !problem) {
       if (has(LEAVING, text)) add("late_checkout", { time });
-      else if (has(ARRIVING, text)) add("arrival_time", { time });
+      else if (has(ARRIVING, text)) add("arrival_time", arrives);
     }
   }
 
@@ -244,16 +261,14 @@ export function triage(messages: readonly string[]): Triage {
   for (const s of all)
     for (const a of readSentence(s)) {
       const known = asks.find((x) => x.kind === a.kind && x.problem === a.problem);
-      // the guest who repeats a request with a time has told us more
-      if (known) {
-        if (a.time && !known.time) Object.assign(known, { time: a.time, quote: a.quote });
-      } else asks.push({ ...a });
+      if (!known) asks.push({ ...a });
+      else if (takeHour(known, a)) known.quote = a.quote;
     }
   // "can we arrive at 13:00?" and "early check-in please" are one wish
   const early = asks.find((a) => a.kind === "early_checkin");
   const arriving = asks.findIndex((a) => a.kind === "arrival_time");
   if (early && arriving >= 0) {
-    if (!early.time && asks[arriving]!.time) early.time = asks[arriving]!.time;
+    takeHour(early, asks[arriving]!);
     asks.splice(arriving, 1);
   }
   const text = padded(whole);
@@ -284,7 +299,7 @@ export function triage(messages: readonly string[]): Triage {
 }
 
 /** Raised whenever the word lists change enough that waiting threads should be read again. */
-export const TRIAGE_VERSION = 3;
+export const TRIAGE_VERSION = 4;
 
 /**
  * The triage as it is stored: the guest's sentences stay in the sealed bodies. A message that does

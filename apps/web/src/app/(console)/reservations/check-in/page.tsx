@@ -17,7 +17,7 @@ import {
   cn,
 } from "@/components/ui";
 import { WayInChip } from "@/components/doors/way-in-chip";
-import { day, moment } from "@/lib/format";
+import { asWritten, comesAt, day, moment } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { BalanceChip } from "../words";
 import { loadCheckinBoard, sendCheckinRemindersAction } from "./check-in.actions";
@@ -123,14 +123,17 @@ export default async function CheckInPage() {
             {b.rows.map((r) => {
               const form = states.get(r.id)!;
               const phase = stayPhase(b.today, r.arrivalDate, r.departureDate);
+              const on =
+                phase.kind === "arrives" && phase.inDays === 0
+                  ? tr("when.today")
+                  : day(r.arrivalDate, locale);
               const when =
-                phase.kind === "arrives"
-                  ? phase.inDays === 0
-                    ? r.arrivalTime
-                      ? tr("when.todayAt", { time: r.arrivalTime })
-                      : tr("when.today")
-                    : day(r.arrivalDate, locale)
-                  : tr("phase.inHouse");
+                phase.kind !== "arrives"
+                  ? tr("phase.inHouse")
+                  : r.arrivalTime
+                    ? t("expectedOn", { day: on, ...comesAt(r.arrivalTime) })
+                    : on;
+              const asked = [...r.wishes.booking, ...r.wishes.form];
               const balance = bookingBalance({
                 status: r.status,
                 paymentCollect: r.paymentCollect,
@@ -157,6 +160,14 @@ export default async function CheckInPage() {
                     <span className="block text-xs text-muted">
                       {r.propertyTitle} · {when}
                     </span>
+                    {asked.length > 0 ? (
+                      <span
+                        className="line-clamp-2 max-w-md text-xs wrap-anywhere"
+                        data-testid="asks-for"
+                      >
+                        {t("asksFor", { list: asWritten(asked, locale) })}
+                      </span>
+                    ) : null}
                   </Td>
                   <Td card="aside">
                     {form.kind === "done" ? (

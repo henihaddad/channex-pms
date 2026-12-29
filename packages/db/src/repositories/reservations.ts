@@ -1,9 +1,11 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import {
+  bookingTerms,
   channelCharges,
   owedMinor,
   stayTotalMinor,
   type BookingRevisionPayload,
+  type BookingTerms,
   type ChannelCharges,
   type ChannelReportKind,
   type Crypto,
@@ -18,6 +20,15 @@ import { BOOKED_AT } from "./booked-at.js";
 import { WHY_BLOCKED } from "./calendar-links.js";
 import { OTHER_CHARGES, OWED, owesBy, PAID, ROOM_CHARGES } from "./money.js";
 import { HOUSE_TIMES } from "./operations.js";
+import {
+  ARRIVAL_HOUR,
+  openHome,
+  openWishes,
+  SEALED_WISHES,
+  type GuestHome,
+  type GuestWishes,
+  type SealedWishes,
+} from "./told.js";
 
 export interface ReservationFilters {
   view?: string;
@@ -353,14 +364,18 @@ export class DrizzleReservationRepository {
       agreedCheckOut: string | null;
       guestStays: number;
       preCheckin: ReservationDetail["preCheckin"];
+      arrivalHour: string | null;
+      wishes: SealedWishes;
     }>(
       this.tx,
       sql`select (select check_in_time from policy where property_id = ${b.propertyId} limit 1) as "checkInTime",
           (select check_out_time from policy where property_id = ${b.propertyId} limit 1) as "checkOutTime",
           (select agreed_checkin from booking where id = ${id}) as "agreedCheckIn", (select agreed_checkout from booking where id = ${id}) as "agreedCheckOut",
           (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
-          (select json_build_object('completedAt', pc.completed_at, 'arrivalTime', pc.arrival_time, 'guests', jsonb_array_length(pc.guests), 'idOnFile', pc.id_document_ref is not null) from pre_checkin pc where pc.booking_id = ${id}) as "preCheckin"`,
+          (select json_build_object('completedAt', pc.completed_at, 'guests', jsonb_array_length(pc.guests), 'idOnFile', pc.id_document_ref is not null) from pre_checkin pc where pc.booking_id = ${id}) as "preCheckin",
+          ${ARRIVAL_HOUR} as "arrivalHour", ${SEALED_WISHES} as wishes from booking b where b.id = ${id}`,
     );
+    const said = revisions[0]?.normalised;
     return {
       id: b.id,
       propertyId: b.propertyId,
@@ -400,6 +415,9 @@ export class DrizzleReservationRepository {
       },
       guestStays: extra?.guestStays ?? 0,
       preCheckin: extra?.preCheckin ?? null,
+      arrivalHour: extra?.arrivalHour ?? null,
+      wishes: await openWishes(this.crypto, extra?.wishes),
+      terms: bookingTerms(said?.rooms ?? []),
       guest: guest
         ? {
             id: guest.id,
@@ -407,6 +425,7 @@ export class DrizzleReservationRepository {
             language: guest.language,
             hasEmail: Boolean(guest.emailEnc),
             hasPhone: Boolean(guest.phoneEnc),
+            hasAddress: Boolean(b.addressEnc),
           }
         : null,
       instruments: instruments.map((i) => ({
@@ -420,7 +439,7 @@ export class DrizzleReservationRepository {
       })),
       financials: {
         roomRevenueMinor: rooms.reduce((a, r) => a + Number(r.amountMinor), 0),
-        ...channelCharges(revisions[0]?.normalised),
+        ...channelCharges(said),
         otaCommissionMinor: b.otaCommissionMinor ?? 0,
       },
       unacknowledged:
@@ -442,6 +461,35 @@ export class DrizzleReservationRepository {
       phone: g.phoneEnc ? await this.crypto.open(g.phoneEnc) : null,
     };
   }
+
+  /** The address and the company a guest gave for this stay; opened like their contact details. */
+  async guestHome(bookingId: string): Promise<GuestHome> {
+    const [b] = await this.tx
+      .select({ sealed: s.booking.addressEnc })
+      .from(s.booking)
+      .where(eq(s.booking.id, bookingId))
+      .limit(1);
+    return openHome(this.crypto, b?.sealed ?? null);
+  }
+
+  /** What the guests of these stays asked for, for those who asked for anything. */
+  async wishesOf(bookingIds: readonly string[]): Promise<Map<string, GuestWishes>> {
+    const out = new Map<string, GuestWishes>();
+    if (bookingIds.length === 0) return out;
+    const rows = await rawRows<{ id: string; wishes: SealedWishes }>(
+      this.tx,
+      sql`select b.id, ${SEALED_WISHES} as wishes from booking b where b.id in (${sql.join(
+        bookingIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})`,
+    );
+    for (const { id, wishes } of rows) {
+      const open = await openWishes(this.crypto, wishes);
+      if (open.booking.length + open.form.length > 0) out.set(id, open);
+    }
+    return out;
+  }
+
   /**
    * The online check-in board (spec 10 §10.6): who arrives in the next `days` days or is in house,
    * how far their check-in form is, the money, and the door code. Lead guest names are opened
@@ -450,9 +498,10 @@ export class DrizzleReservationRepository {
   async checkinBoard(today: string, days: number): Promise<CheckinRow[]> {
     const until = shift(today, days - 1);
     const rows = await rawRows<
-      Omit<CheckinRow, "guestName"> & {
+      Omit<CheckinRow, "guestName" | "wishes"> & {
         guestNameEnc: string | null;
         guestSurnameEnc: string | null;
+        wishes: SealedWishes;
       }
     >(
       this.tx,
@@ -460,7 +509,7 @@ export class DrizzleReservationRepository {
           b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate", b.currency, b.total_amount_minor as "totalAmountMinor", b.payment_collect as "paymentCollect",
           g.name_enc as "guestNameEnc", g.surname_enc as "guestSurnameEnc", (g.email_enc is not null) as "hasEmail", g.language as "guestLanguage",
           coalesce((select sum((br.occupancy->>'adults')::int + (br.occupancy->>'children')::int) from booking_room br where br.booking_id = b.id), 0)::int as "guestsExpected",
-          pc.completed_at::text as "formCompletedAt", coalesce(jsonb_array_length(pc.guests), 0)::int as "guestsListed", (pc.id_document_ref is not null) as "idOnFile", pc.arrival_time as "arrivalTime",
+          pc.completed_at::text as "formCompletedAt", coalesce(jsonb_array_length(pc.guests), 0)::int as "guestsListed", (pc.id_document_ref is not null) as "idOnFile", ${ARRIVAL_HOUR} as "arrivalTime", ${SEALED_WISHES} as wishes,
           ${WAY_IN} as "wayIn", p.timezone, ${isoAt(sql`cr.valid_from`)} as "codeValidFrom",
           ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor",
           exists (select 1 from message_thread t where t.booking_id = b.id) as "hasThread"
@@ -468,7 +517,7 @@ export class DrizzleReservationRepository {
           left join pre_checkin pc on pc.booking_id = b.id
           left join lateral (select min(c.valid_from) as valid_from from access_credential c where c.booking_id = b.id and c.property_id = b.property_id and c.revoked_at is null) cr on true
         where b.status <> 'cancelled' and b.departure_date > ${today} and b.arrival_date <= ${until}
-        order by b.arrival_date, b.id limit 300`,
+        order by b.arrival_date, (${ARRIVAL_HOUR} < '05:00') nulls last, "arrivalTime", b.id limit 300`,
     );
     const out: CheckinRow[] = [];
     for (const r of rows) {
@@ -479,6 +528,7 @@ export class DrizzleReservationRepository {
         roomChargesMinor: Number(rest.roomChargesMinor),
         otherChargesMinor: Number(rest.otherChargesMinor),
         paidMinor: Number(rest.paidMinor),
+        wishes: await openWishes(this.crypto, rest.wishes),
         guestName:
           guestNameEnc && guestSurnameEnc
             ? `${await this.crypto.open(guestNameEnc)} ${await this.crypto.open(guestSurnameEnc)}`.trim()
@@ -873,7 +923,9 @@ export interface CheckinRow {
   formCompletedAt: string | null;
   guestsListed: number;
   idOnFile: boolean;
+  /** When they said they come, "HH:MM". */
   arrivalTime: string | null;
+  wishes: GuestWishes;
   /** Where their way in stands (spec 08 §8.4a), and from when on their code opens. */
   wayIn: WayInState;
   codeValidFrom: string | null;
@@ -966,18 +1018,19 @@ export interface ReservationDetail {
   agreedTimes: { checkIn: string | null; checkOut: string | null };
   /** This guest's stays up to and including this one ("2nd stay"). */
   guestStays: number;
-  preCheckin: {
-    completedAt: string | null;
-    arrivalTime: string | null;
-    guests: number;
-    idOnFile: boolean;
-  } | null;
+  preCheckin: { completedAt: string | null; guests: number; idOnFile: boolean } | null;
+  /** When they are expected, "HH:MM": said last by the channel, by the guest or by somebody here. */
+  arrivalHour: string | null;
+  wishes: GuestWishes;
+  terms: BookingTerms;
   guest: {
     id: string;
     country: string | null;
     language: string | null;
     hasEmail: boolean;
     hasPhone: boolean;
+    /** The address or the company they gave for this stay. */
+    hasAddress: boolean;
   } | null;
   instruments: Array<{
     id: string;
@@ -1011,6 +1064,8 @@ export function describeDiff(diff: RevisionDiff | null, type: string, currency: 
     if (delta !== 0) parts.push(`${delta > 0 ? "+" : ""}${String(delta)} nights`);
   }
   if (diff.amountChanged) parts.push(`amount changed (${currency})`);
+  if (diff.arrivalHourChanged) parts.push(`Expected at ${diff.arrivalHourChanged.to}`);
+  if (diff.wishesChanged) parts.push("Asks for something else");
   if (diff.datesChanged || diff.statusChanged?.to === "cancelled")
     parts.push("turnover tasks re-planned, access code rotated");
   return parts.join(" · ") || "Revision applied";

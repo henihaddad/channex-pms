@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { RoomMove } from "@pms/core";
 import { Alert, Button, Chip, Dialog, LinkButton } from "@/components/ui";
 import { channelColour } from "@/lib/channels";
-import { channelLabel, money, nightsBetween, stay as stayRange } from "@/lib/format";
+import { channelLabel, comesAt, money, nightsBetween, stay as stayRange } from "@/lib/format";
 import type { Stay } from "@/components/calendar-shared";
 import { stayCardAction } from "@/app/(console)/calendar/rooms.actions";
 import type { StayCard as Card } from "@/server/stay-card";
@@ -126,6 +126,11 @@ export function StayCard({
                   {t("nights", { n: nightsBetween(stay.from, stay.to) })}
                   {card ? ` · ${t("party", { adults: card.adults, children: card.children })}` : ""}
                 </span>
+                {card?.expectedAt && card.state === "expected" ? (
+                  <span className="block font-normal text-muted">
+                    {t("expected", comesAt(card.expectedAt))}
+                  </span>
+                ) : null}
               </dd>
             </div>
             {card ? (
@@ -181,6 +186,18 @@ export function StayCard({
             </section>
           ) : null}
 
+          {card && card.asksFor.length > 0 ? (
+            <section className="text-sm" data-testid="asks-for">
+              <h3 className="font-semibold">{t("asksFor")}</h3>
+              <ul className="mt-1 flex flex-col gap-1">
+                {card.asksFor.map((wish) => (
+                  <li key={wish} dir="auto" className="wrap-anywhere">
+                    {wish}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {card && card.notes.length > 0 ? (
             <section className="text-sm">
               <h3 className="font-semibold">{t("notes")}</h3>

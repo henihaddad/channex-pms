@@ -333,9 +333,11 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same; per channel what it adds, what it keeps and the markup that covers it) | `yield_rule:read` | `get_fees` |
   | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`; a channel named in `channelMarkups` is told at once) | `yield_rule:update` | `set_fees` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
-  | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
+  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for and on which terms they booked, [05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) | `booking:read` | `get_reservation` |
   | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way; `guestOfLinkedCalendar` when a linked site has a guest on exactly these nights) | `ari:read` | `quote_stay` |
-  | `POST /api/v1/reservations` (direct booking, priced like the website) | `booking:create` | `create_reservation` |
+  | `POST /api/v1/reservations` (direct booking, priced like the website; `expectedAt`, `askedFor`) | `booking:create` | `create_reservation` |
+  | `PUT /api/v1/reservations/{id}/arrival-time` (when the guests come, `expectedAt` "HH:MM" or null; agrees nothing) | `note:create` | `set_arrival_time` |
+  | `POST /api/v1/reservations/{id}/cleaner-notes` ([08 OPS-19](./08-operations-and-turnover.md#86-the-turnover-board)) | `note:create` | `tell_cleaners` |
   | `POST /api/v1/reservations/{id}/room` (a room of the same type, by its name) | `booking:assign_unit` | `assign_room` |
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
   | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
@@ -357,7 +359,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
   | `GET /api/v1/reports` (the ones this key may read) | `report:read` | `list_reports` |
   | `GET /api/v1/reports/{id}/rows?period\|firstDay&lastDay&propertyId&sort&limit` ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue)) | `report:read`, and the report's own | `run_report` |
-  | `GET /api/v1/cleans?firstDay&lastDay&propertyId&filter=all\|open` (a week unless asked otherwise; for a clean without anybody, who suits it and why) | `turnover:read` | `list_cleans` |
+  | `GET /api/v1/cleans?firstDay&lastDay&propertyId&filter=all\|open` (a week unless asked otherwise; for a clean without anybody, who suits it and why; when the next guests come and what the cleaner was told about them) | `turnover:read` | `list_cleans` |
   | `POST /api/v1/cleans` (one more clean, in a room by its name) | `turnover:assign` | `add_clean` |
   | `POST /api/v1/cleans/{id}/assign` (`cleanerId`, or null for nobody) | `turnover:assign` | `assign_clean` |
   | `POST /api/v1/cleans/{id}/skip` (no clean needed; `needed: true` puts it back) | `turnover:assign` | `skip_clean` |

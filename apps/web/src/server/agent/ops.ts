@@ -22,7 +22,7 @@ import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from 
 import { clashesOf, whereabouts } from "../moves";
 import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
-import { byProperty, day, id, op, type Op } from "./op";
+import { byProperty, day, hour, id, op, type Op } from "./op";
 import {
   activateChannel,
   connectAirbnb,
@@ -41,6 +41,7 @@ import {
 } from "./conversation-ops";
 import { CALENDAR_OPS } from "./calendar-ops";
 import { FEE_OPS } from "./fee-ops";
+import { GUEST_OPS } from "./guest-ops";
 import { MOVE_OPS } from "./move-ops";
 import { PRICING_OPS } from "./pricing-ops";
 import { REPORT_OPS } from "./report-ops";
@@ -379,7 +380,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -402,11 +403,22 @@ export const getReservation = op({
       status: d.status,
       arrival: d.arrivalDate,
       departure: d.departureDate,
+      // said last by the channel, by the guest or by the team
+      expectedAt: d.arrivalHour,
+      checkInFrom: d.checkInTime,
+      askedFor: [...d.wishes.booking, ...d.wishes.form],
       currency: d.currency,
       totalMinor: money?.stayTotalMinor ?? d.totalAmountMinor,
       balanceMinor: money?.balanceMinor ?? 0,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
+      // on which terms the channel sold it, in the channel's own words
+      soldWith: {
+        meals: d.terms.meals,
+        promotions: d.terms.promotions,
+        cancelling: d.terms.cancelling,
+        aboutPayment: d.terms.paymentInstructions,
+      },
       // the channel sold another place than the one the guest is in
       moved: moved && {
         channelStillShows: moved.soldAs,
@@ -530,7 +542,7 @@ export const createReservation = op({
   write: true,
   resolveScope: byProperty,
   subject: () => ({ kind: "booking", id: "new" }),
-  redact: ["guestName", "email", "phone", "note"],
+  redact: ["guestName", "email", "phone", "askedFor", "note"],
   schema: z.object({
     ...directStay,
     guestName: z.string().trim().min(3).max(200).describe("First name and surname"),
@@ -549,6 +561,12 @@ export const createReservation = op({
       .boolean()
       .default(false)
       .describe("Email the guest a payment link on the day each amount is due"),
+    expectedAt: hour.optional().describe("When the guest is expected, HH:MM, if they said so"),
+    askedFor: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe("What the guest asked for (a cot, a quiet room), one wish per line"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
   }),
   rest: { method: "POST", path: "/api/v1/reservations", status: 201 },
@@ -997,6 +1015,7 @@ export const OPS: readonly Op[] = [
   quoteStay,
   createReservation,
   ...STAY_OPS,
+  ...GUEST_OPS,
   cancelReservation,
   ...MOVE_OPS,
   ...REQUEST_OPS,

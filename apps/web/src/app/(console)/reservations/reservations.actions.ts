@@ -8,6 +8,7 @@ import {
   Id,
   openReports,
   splitFullName,
+  timeOfDay,
   type OpenReports,
   type WayInState,
 } from "@pms/core";
@@ -21,7 +22,9 @@ import {
   DrizzleReservationRepository,
   type ChannelReport,
   type FolioView,
+  type GuestHome,
   type ListPill,
+  type NoteView,
   rawRows,
   type ReservationDetail,
   type ReservationFilters,
@@ -136,7 +139,9 @@ export interface ReservationView {
     reports: ChannelReport[];
     can: { absent: boolean; card: boolean; cancel: boolean };
   };
-  notes: Awaited<ReturnType<DrizzleOperationsRepository["notesFor"]>>;
+  notes: NoteView[];
+  /** May write notes, and down when the guest comes. */
+  mayNote: boolean;
   units: Awaited<ReturnType<DrizzleOperationsRepository["unitIds"]>>;
   /** Where the stay has been, whether it is still elsewhere than sold, and what it collides with. */
   whereabouts: Whereabouts;
@@ -177,6 +182,7 @@ export const loadReservation = withPermission<[string], ReservationView>(
         },
       },
       notes: await ops.notesFor("booking", id),
+      mayNote: may("note:create"),
       units: await ops.unitIds(detail.propertyId),
       whereabouts: await whereabouts(ctx, { bookingId: id, propertyId: detail.propertyId }),
       today: c.clock.today(detail.timezone).toString(),
@@ -184,16 +190,23 @@ export const loadReservation = withPermission<[string], ReservationView>(
   },
 );
 
+export type GuestContactDetails = NonNullable<
+  Awaited<ReturnType<DrizzleReservationRepository["guestPii"]>>
+> &
+  GuestHome;
+
 /** Guest PII: permission-checked and audited per view (spec 08 §8.2). */
 export const revealGuestPii = withPermission<
   [{ bookingId: string; guestId: string }],
-  { name: string; surname: string; email: string | null; phone: string | null } | null
+  GuestContactDetails | null
 >(
   "booking:read_pii",
   { scope: "organization", subject: (i) => ({ kind: "guest", id: i.guestId }) },
-  async (ctx, { guestId }) => {
-    const c = await container();
-    return reservations(ctx, c).guestPii(guestId);
+  async (ctx, { bookingId, guestId }) => {
+    const repo = reservations(ctx, await container());
+    const guest = await repo.guestPii(guestId);
+    // where they live they said for this stay
+    return guest && { ...guest, ...(await repo.guestHome(bookingId)) };
   },
 );
 
@@ -293,24 +306,6 @@ export const acknowledgeAction = withPermission<[FormData], void>(
       String(fd.get("revisionId")),
       ctx.userId,
     );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
-  },
-);
-
-export const addNoteAction = withPermission<[FormData], void>(
-  "note:create",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
-  },
-  async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
-      subjectType: "booking",
-      subjectId: String(fd.get("bookingId")),
-      body: String(fd.get("body")),
-      authorId: ctx.userId,
-      pinned: fd.get("pinned") === "on",
-    });
     revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
   },
 );
@@ -520,6 +515,12 @@ const staffSchema = z.object({
   total: z.string().optional(),
   /** Money already received at booking: recorded on the folio as a payment. */
   payment: z.enum(["later", "card", "cash", "bank_transfer"]).default("later"),
+  /** When they come, "HH:MM", and what they ask for, a wish per line. */
+  expectedAt: z
+    .string()
+    .refine((v) => v.trim() === "" || timeOfDay(v) !== null)
+    .optional(),
+  askedFor: z.string().optional(),
   /** The host saw which of their own rules the stay breaks. */
   allowBroken: flag,
   /** Mail the guest a link when an amount is due, and their confirmation now. */
@@ -638,7 +639,7 @@ export const createStaffBookingAction = withPermission<
     scope: "property",
     resolveScope: (_p, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
     subject: () => ({ kind: "booking", id: "new" }),
-    redact: ["email", "phone", "fullName", "name", "surname", "note"],
+    redact: ["email", "phone", "fullName", "name", "surname", "askedFor", "note"],
   },
   async (ctx, _prev, fd) => {
     const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });

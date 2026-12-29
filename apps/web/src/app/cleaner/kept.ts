@@ -77,8 +77,11 @@ const mine = (me: string) => (i: Sent) => i.by === undefined || i.by === me;
 const taken: Sent[] = [];
 export const takenSoFar = (): number => taken.length;
 
-/** What the version before kept says nothing of doors. */
-const withDoors = <T extends object>(row: T): T => ({ waysIn: [], nextCode: null, ...row });
+/** What an earlier version kept has nothing of what came since: that part is empty. */
+const filled = <T extends object>(missing: Partial<T>, row: T): T => ({ ...missing, ...row });
+const cleanKept = (t: Task) =>
+  filled({ waysIn: [], nextCode: null, expectedAt: null, told: [] }, t);
+const repairKept = (r: MyRepair) => filled({ waysIn: [] }, r);
 
 /** What the office said, with updates it may not know of on top. */
 const onTop = <T extends { id: string }>(
@@ -144,9 +147,11 @@ export const keptDay = (me: string, date: string): Task[] | null => {
   const day = keptDays(me).days.find((d) => d.date === date);
   if (!day) return null;
   const ticks = ticksOf(me);
-  return onTop(day.tasks.map(withDoors), taskPath, waiting().filter(mine(me))).map((t) =>
-    t.state === "on_site" && ticks[t.id] ? { ...t, progress: ticks[t.id]! } : t,
-  );
+  return onTop(
+    day.tasks.map((t) => cleanKept(t)),
+    taskPath,
+    waiting().filter(mine(me)),
+  ).map((t) => (t.state === "on_site" && ticks[t.id] ? { ...t, progress: ticks[t.id]! } : t));
 };
 const repairsOf = (me: string): MyRepair[] | null => {
   const r = read<{ by: string; repairs: MyRepair[] } | null>(KEY.repairs, null);
@@ -173,7 +178,14 @@ export const forgetDays = () => {
 };
 export const keptRepairs = (me: string): MyRepair[] | null => {
   const kept = repairsOf(me);
-  return kept && onTop(kept.map(withDoors), repairPath, waiting().filter(mine(me)));
+  return (
+    kept &&
+    onTop(
+      kept.map((r) => repairKept(r)),
+      repairPath,
+      waiting().filter(mine(me)),
+    )
+  );
 };
 /**
  * The office has it. What is kept on the phone has it from now on too: when the signal goes in

@@ -53,6 +53,9 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
   property: (ids) =>
     sql`select p.id, ${PLACE}, '/properties/' || p.id as href from property p where p.id = any(${ids})`,
   booking: (ids) => sql`${booking(sql`b.id`, sql`booking b`)} where b.id = any(${ids})`,
+  // the same booking, told apart from a note on it: when they come, and a note taken away
+  arrival_hour: (ids) => sql`${booking(sql`b.id`, sql`booking b`)} where b.id = any(${ids})`,
+  booking_note: (ids) => sql`${booking(sql`b.id`, sql`booking b`)} where b.id = any(${ids})`,
   booking_room: (ids) =>
     sql`${booking(sql`r.id`, sql`booking_room r join booking b on b.id = r.booking_id`)}
       where r.id = any(${ids})`,

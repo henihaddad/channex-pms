@@ -42,6 +42,8 @@ import {
   inserted,
   meant,
   promises,
+  wasWritten,
+  willWrite,
   recommended,
   swapParagraph,
   type Promises,
@@ -188,7 +190,7 @@ export function Conversation(p: Props) {
   const writeDown = useCallback(
     async (x: Promises) => {
       try {
-        const kept = await keepPromises(
+        const undo = await keepPromises(
           {
             propertyId: p.propertyId,
             bookingId: p.bookingId,
@@ -196,20 +198,16 @@ export function Conversation(p: Props) {
           },
           x,
         );
-        if (kept.hours)
-          show({
-            text: x.checkIn
-              ? t("agreedIn", { time: x.checkIn })
-              : t("agreedOut", { time: x.checkOut ?? "" }),
-            action: {
-              label: t("undo"),
-              run: async () => {
-                await kept.undo();
-                show({ text: t("undone") });
-              },
+        show({
+          text: wasWritten(x, t),
+          action: {
+            label: t("undo"),
+            run: async () => {
+              await undo();
+              show({ text: t("undone") });
             },
-          });
-        else if (x.house.length > 0) show({ text: t("remembered") });
+          },
+        });
       } catch {
         show({ text: t("notWritten"), error: true });
       }
@@ -315,7 +313,7 @@ export function Conversation(p: Props) {
   };
 
   const x = promises(answers, choices, p.desk.settings.houseAnswers);
-  const hasPromise = Boolean(x.checkIn || x.checkOut || x.house.length > 0);
+  const promise = willWrite(x, p.propertyTitle, t);
   const night = isNight(p.desk.localTime) && leaving === null;
   const morning = p.sendOptions.find((o) => o.preset === "morning" || o.preset === "tomorrow");
   const drafted = !touched && text.trim() !== "" && templateId === "" && answers.draft !== "";
@@ -472,7 +470,7 @@ export function Conversation(p: Props) {
             action={sendAction}
             onSubmit={() => {
               if (saver.current) clearTimeout(saver.current);
-              promised.current = write && hasPromise ? x : null;
+              promised.current = write && promise !== "" ? x : null;
             }}
             className="flex flex-col gap-2.5"
             data-testid="guest-composer"
@@ -550,26 +548,14 @@ export function Conversation(p: Props) {
             ) : ai.busy === null ? (
               <Meaning text={ai.meaning} onAsk={ai.askMeaning} />
             ) : null}
-            {hasPromise && templateId === "" ? (
+            {promise !== "" && templateId === "" ? (
               <Checkbox
                 checked={write}
                 onChange={setWrite}
                 className="items-start text-[13px]"
                 testId="write-down"
               >
-                <span>
-                  {[
-                    ...(x.checkIn ? [t("willAgreeIn", { time: x.checkIn })] : []),
-                    ...(x.checkOut ? [t("willAgreeOut", { time: x.checkOut })] : []),
-                    ...x.house.map((h) =>
-                      t("willRemember", {
-                        ask: t(`asks.${h.ask}`),
-                        answer: h.answer,
-                        place: p.propertyTitle,
-                      }),
-                    ),
-                  ].join(" ")}
-                </span>
+                <span>{promise}</span>
               </Checkbox>
             ) : null}
             {sent.error ? <Alert data-testid="send-error">{sent.error}</Alert> : null}

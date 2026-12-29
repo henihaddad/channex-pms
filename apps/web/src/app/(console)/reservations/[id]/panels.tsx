@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { Fragment, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { openGuestPortalAction, revealGuestPii, revealInstrument } from "../reservations.actions";
+import {
+  openGuestPortalAction,
+  revealGuestPii,
+  revealInstrument,
+  type GuestContactDetails,
+} from "../reservations.actions";
 import { sendConfirmationAction } from "../money.actions";
 import { moveRoomsAction, undoStayAction } from "../../calendar/rooms.actions";
 import { RoomPicker } from "@/components/calendar/room-picker";
@@ -61,65 +66,71 @@ export function ReservationHotkeys() {
   return null;
 }
 
-/** Contact details stay sealed until a `booking:read_pii` reader asks; every reveal is audited. */
+/**
+ * How to reach the guest, and where they live when they said so. It stays sealed until a
+ * `booking:read_pii` reader asks; every reveal is audited.
+ */
 export function GuestContact({
   bookingId,
   guestId,
-  hasEmail,
-  hasPhone,
-  labels,
+  has,
 }: {
   bookingId: string;
   guestId: string;
-  hasEmail: boolean;
-  hasPhone: boolean;
-  labels: {
-    email: string;
-    phone: string;
-    onFile: string;
-    none: string;
-    reveal: string;
-    revealedFor: string;
-  };
+  /** What is on file. `address`: the address or the company they gave for this stay. */
+  has: Record<"email" | "phone" | "address", boolean>;
 }) {
-  const [pii, setPii] = useState<{
-    name: string;
-    surname: string;
-    email: string | null;
-    phone: string | null;
-  } | null>(null);
+  const t = useTranslations("reservations.guestCard");
+  const [pii, setPii] = useState<GuestContactDetails | null>(null);
   const [pending, start] = useTransition();
-  const value = (v: string | null | undefined, has: boolean) =>
-    pii ? (v ?? labels.none) : has ? labels.onFile : labels.none;
-  const reveal =
-    !pii && (hasEmail || hasPhone) ? (
-      <button
-        type="button"
-        className="ms-2 text-xs font-semibold text-accent underline"
-        disabled={pending}
-        data-testid="reveal-pii"
-        onClick={() => start(async () => setPii(await revealGuestPii({ bookingId, guestId })))}
-      >
-        {labels.reveal}
-      </button>
-    ) : null;
+  const { address, company } = pii ?? {};
+  const words = (parts: ReadonlyArray<string | undefined>, between: string) =>
+    parts.filter(Boolean).join(between);
+  const rows: Array<{ key: string; on: boolean; value: string | null | undefined }> = [
+    { key: "email", on: has.email, value: pii?.email },
+    { key: "phone", on: has.phone, value: pii?.phone },
+  ];
+  if (has.address && (!pii || address))
+    rows.push({
+      key: "address",
+      on: true,
+      value: words([address?.line, words([address?.postcode, address?.city], " ")], ", "),
+    });
+  if (company)
+    rows.push({
+      key: "company",
+      on: true,
+      value: words([company.name, words([company.numberKind, company.number], " ")], " · "),
+    });
+  const first = rows.find((r) => r.on);
   return (
     <>
-      <dt className="text-muted">{labels.email}</dt>
-      <dd className="min-w-0 truncate">
-        {value(pii?.email, hasEmail)}
-        {hasEmail ? reveal : null}
-      </dd>
-      <dt className="text-muted">{labels.phone}</dt>
-      <dd className="min-w-0">
-        {value(pii?.phone, hasPhone)}
-        {!hasEmail ? reveal : null}
-        {pii ? (
-          <span className="block text-xs text-muted" data-testid="guest-pii">
-            {labels.revealedFor.replace("{name}", `${pii.name} ${pii.surname}`)}
-          </span>
-        ) : null}
-      </dd>
+      {rows.map((r) => (
+        <Fragment key={r.key}>
+          <dt className="text-muted">{t(r.key)}</dt>
+          <dd className="min-w-0 wrap-anywhere">
+            <bdi className="me-2">{pii ? (r.value ?? "—") : r.on ? t("onFile") : "—"}</bdi>
+            {!pii && r === first ? (
+              <button
+                type="button"
+                className="text-xs font-semibold text-accent underline"
+                disabled={pending}
+                data-testid="reveal-pii"
+                onClick={() =>
+                  start(async () => setPii(await revealGuestPii({ bookingId, guestId })))
+                }
+              >
+                {t("show")}
+              </button>
+            ) : null}
+            {pii && r === rows.at(-1) ? (
+              <span className="block text-xs text-muted" data-testid="guest-pii">
+                {t("revealedFor", { name: `${pii.name} ${pii.surname}` })}
+              </span>
+            ) : null}
+          </dd>
+        </Fragment>
+      ))}
     </>
   );
 }

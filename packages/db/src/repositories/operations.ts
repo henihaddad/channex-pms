@@ -16,12 +16,14 @@ import {
 } from "@pms/core";
 import { SYSTEM_ROLES, SYSTEM_ROLE_TABLE } from "@pms/authz";
 import * as s from "../schema/index.js";
+import type { NoteReaders } from "../schema/operations.js";
 import { dayThere } from "../moments.js";
 import { ACTING_USER, ASKED_BY, rawRows, uuids, type Tx } from "../tenant.js";
 import { DrizzleCleaningRepository, WHOLE_MINUTES } from "./cleaning.js";
 import { loadSharing } from "./inventory.js";
 import { SPENT_ELSEWHERE } from "./moves.js";
 import { askNews } from "./outbox.js";
+import { ARRIVAL_HOUR } from "./told.js";
 
 /** An issue as the operations board lists it: open ones first, then those closed this week. */
 export interface RecentIssue {
@@ -58,6 +60,10 @@ export interface TaskRow {
   /** The first day from the clean on that somebody is booked into this room; null when nobody is. */
   nextArrival: string | null;
   arrivalTime: string | null;
+  /** When those guests said they come, "HH:MM"; null while others are still in the room. */
+  expectedAt: string | null;
+  /** What the team told the cleaners about the two stays it is between (OPS-19). */
+  told: Array<{ id: string; body: string; about: "next" | "last" }>;
   escalatedLevel: string | null;
   lastChange: string | null;
   progress: Array<{ key: string; done: boolean; photoRef?: string }>;
@@ -80,10 +86,51 @@ export interface StayTimes {
   agreed: { checkIn: string | null; checkOut: string | null };
 }
 
+/** A note as it stands: what its undo puts back. */
+export type NoteRow = typeof s.note.$inferSelect;
+export interface NoteView {
+  id: string;
+  body: string;
+  pinned: boolean;
+  readers: NoteReaders;
+  /** Whoever wrote it; null once they are gone. */
+  author: string | null;
+  createdAt: string;
+}
+
 /** The house times of a property without a policy yet, the same as the policy table's defaults. */
 export const HOUSE_TIMES = { checkIn: "15:00", checkOut: "11:00" } as const;
 
 const MAY_CLEAN = SYSTEM_ROLES.filter((r) => SYSTEM_ROLE_TABLE[r].allow.has("turnover:complete"));
+
+/**
+ * Who sleeps next, from the day of the clean on, in the unit `u` of a task `t`: in this very room, in
+ * the only one there is, or in the same rooms sold through another listing (spec 06 §6.2a). An owner
+ * and a guest of a linked site come as well. Of a hotel room nobody was given yet nothing is said.
+ */
+const NEXT_STAY = sql`(select b.id, x.comes, b.agreed_checkin, ${ARRIVAL_HOUR} as expected
+  from (
+    select br.id as room, br.booking_id, br.checkin_date as comes from booking_room br
+      where br.assigned_unit_id = t.unit_id and br.checkin_date >= t.date
+    union all
+    select br.id, br.booking_id, br.checkin_date from booking n join booking_room br on br.booking_id = n.id
+      where u.is_system_managed and n.property_id = t.property_id and n.arrival_date >= t.date and br.assigned_unit_id is null
+    union all
+    select br.id, br.booking_id, br.checkin_date from booking_room br where br.booking_id = t.arriving_booking_id and br.checkin_date >= t.date
+    union all
+    select br.id, br.booking_id, br.checkin_date from room_type own
+      join room_type_part p on (p.whole_id = own.id and own.count_of_rooms = 1) or (p.part_id = own.id and p.units >= own.count_of_rooms)
+      join room_type r on r.id = case when p.whole_id = own.id then p.part_id else p.whole_id end
+      join booking n on n.property_id = r.property_id and n.arrival_date >= t.date
+      join booking_room br on br.booking_id = n.id and br.room_type_id = r.id
+      where own.id = u.room_type_id
+    union all
+    select null, null, k.date_from from unit_block k left join calendar_link_entry e on e.block_id = k.id
+      where k.property_id = t.property_id and k.cancelled_at is null and k.date_from >= t.date and (k.unit_id = t.unit_id or (k.unit_id is null and u.is_system_managed))
+        and (k.reason in ('owner_stay', 'staff') or (e.kind = 'stay' and e.outcome = 'adds'))
+  ) x left join booking b on b.id = x.booking_id
+  where b.status is distinct from 'cancelled' and not exists (select 1 from stay_state ss where ss.booking_room_id = x.room and ss.state = 'no_show')
+  order by x.comes, b.id = t.arriving_booking_id desc nulls last limit 1)`;
 
 /** Turnover, crews, blocks, maintenance, notes and access credentials (spec 08 §8.4, §8.6–8.8). */
 export class DrizzleOperationsRepository {
@@ -389,14 +436,14 @@ export class DrizzleOperationsRepository {
   private taskSelect() {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
       t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
-      nx.checkin_date::text as "nextArrival",
+      nx.comes::text as "nextArrival", case when t.type <> 'mid_stay' then nx.expected end as "expectedAt",
       coalesce(nx.agreed_checkin, (select pol.check_in_time from policy pol where pol.property_id = t.property_id order by pol.id limit 1), ${HOUSE_TIMES.checkIn}) as "arrivalTime",
+      coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'about', case when n.subject_id = nx.id then 'next' else 'last' end) order by n.created_at, n.id)
+        from note n where n.subject_type = 'booking' and n.visibility = 'cleaners' and n.subject_id in (case when t.type <> 'mid_stay' then nx.id end, t.departing_booking_id)), '[]') as told,
       t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.added_by as "addedBy", ${WHOLE_MINUTES} as "wholeMinutes", p.address, spot.lat, spot.lng
       from turnover_task t join property p on p.id = t.property_id join organization o on o.id = t.org_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id
         left join booking_engine_settings spot on spot.property_id = t.property_id
-        left join lateral (select br.checkin_date, b.agreed_checkin from booking_room br join booking b on b.id = br.booking_id
-          where br.assigned_unit_id = t.unit_id and br.checkin_date >= t.date and b.status <> 'cancelled'
-          order by br.checkin_date limit 1) nx on true`;
+        left join lateral ${NEXT_STAY} nx on true`;
   }
   async tasksOn(
     date: string,
@@ -935,35 +982,49 @@ export class DrizzleOperationsRepository {
     body: string;
     authorId: string;
     pinned?: boolean;
-  }): Promise<void> {
+    /** Who reads it; the team only unless it says otherwise. */
+    readers?: NoteReaders;
+  }): Promise<string> {
+    const id = Id.next();
     await this.tx.insert(s.note).values({
-      id: Id.next(),
+      id,
       orgId: this.orgId,
       subjectType: n.subjectType,
       subjectId: n.subjectId,
       body: n.body,
       authorId: n.authorId,
       pinned: n.pinned ?? false,
+      visibility: n.readers ?? "staff",
     });
+    return id;
   }
-  async notesFor(
-    subjectType: string,
-    subjectId: string,
-  ): Promise<
-    Array<{ id: string; body: string; pinned: boolean; authorId: string | null; createdAt: string }>
-  > {
-    const rows = await this.tx
-      .select()
-      .from(s.note)
-      .where(and(eq(s.note.subjectType, subjectType), eq(s.note.subjectId, subjectId)))
-      .orderBy(sql`${s.note.pinned} desc, ${s.note.createdAt} desc`);
-    return rows.map((r) => ({
-      id: r.id,
-      body: r.body,
-      pinned: r.pinned,
-      authorId: r.authorId,
-      createdAt: r.createdAt,
-    }));
+  /** Takes a note away and gives it back as it was, for the undo; null when there is none. */
+  async removeNote(subjectType: string, subjectId: string, id: string): Promise<NoteRow | null> {
+    const [gone] = await this.tx
+      .delete(s.note)
+      .where(
+        and(
+          eq(s.note.id, id),
+          eq(s.note.subjectType, subjectType),
+          eq(s.note.subjectId, subjectId),
+        ),
+      )
+      .returning();
+    return gone ?? null;
+  }
+  /** The same note again, by whoever wrote it and from when they did. */
+  async putNoteBack(note: NoteRow): Promise<void> {
+    await this.tx.insert(s.note).values(note).onConflictDoNothing();
+  }
+  /** Pinned ones first, then the newest. */
+  async notesFor(subjectType: string, subjectId: string): Promise<NoteView[]> {
+    return rawRows<NoteView>(
+      this.tx,
+      sql`select n.id, n.body, n.pinned, n.visibility as readers, w.name as author, n.created_at::text as "createdAt"
+        from note n left join "user" w on w.id = n.author_id
+        where n.subject_type = ${subjectType} and n.subject_id = ${subjectId}
+        order by n.pinned desc, n.created_at desc, n.id`,
+    );
   }
 
   async unitIds(propertyId: string): Promise<

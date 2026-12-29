@@ -22,6 +22,7 @@ import {
   Select,
   SubmitButton,
   Textarea,
+  TextareaField,
   cn,
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
@@ -571,6 +572,28 @@ export function StaffBookingForm({
                 </option>
               ))}
             </Select>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="field-expectedAt">{tr("expectedAt")}</Label>
+              <Input
+                id="field-expectedAt"
+                name="expectedAt"
+                type="time"
+                className="tabular-nums"
+                aria-invalid={fieldError("expectedAt") ? true : undefined}
+                aria-describedby={fieldError("expectedAt") ? "field-expectedAt-err" : undefined}
+              />
+              {fieldError("expectedAt") ? (
+                <FieldError id="field-expectedAt-err">{fieldError("expectedAt")}</FieldError>
+              ) : null}
+            </div>
+            <TextareaField
+              label={tr("askedFor")}
+              name="askedFor"
+              rows={2}
+              maxLength={2000}
+              placeholder={tr("askedForHint")}
+              description={tr("askedForWho")}
+            />
           </div>
         </Card>
 

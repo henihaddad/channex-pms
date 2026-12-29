@@ -65,11 +65,24 @@ export {
 } from "./channel-reports.js";
 export {
   asKeptToday,
-  channelCodes,
   withGuest,
   withoutCard,
   withoutGuest,
   type StoredRevision,
 } from "./at-rest.js";
+export {
+  afterMidnight,
+  bookingTerms,
+  cancellingSteps,
+  comesEarly,
+  roomTerms,
+  timeOfDay,
+  toldWhenBooking,
+  whereFrom,
+  wishLines,
+  type BookingTerms,
+  type CancellingStep,
+  type GuestTold,
+} from "./told.js";
 export { rankPlaces, type FreePlace, type StayNeeds } from "./places.js";
 export { stayMovedMessage, type StayMoved } from "./moved-message.js";

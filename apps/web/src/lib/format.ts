@@ -4,7 +4,15 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { firstOfMonth, localTime, Money, plainDate, plainRange, withSign } from "@pms/core";
+import {
+  afterMidnight,
+  firstOfMonth,
+  localTime,
+  Money,
+  plainDate,
+  plainRange,
+  withSign,
+} from "@pms/core";
 import { channelLook } from "./channel";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
@@ -250,6 +258,19 @@ export const listed = (parts: readonly string[], locale = "en"): string =>
 export const commas = (parts: readonly string[], locale = "en"): string =>
   inRow(parts, locale, (p) => p.join(locale.startsWith("ar") ? "، " : ", "));
 
+/** Any letter of a script that is read from right to left. */
+const RTL_LETTER = /[\u0590-\u08ff]/;
+
+/**
+ * What a guest typed, inside a sentence of ours: "Asks for: a quiet room · arriving late". It is one
+ * piece in its own direction: the full stop of an English wish stays behind it on an Arabic page, and
+ * an Arabic wish does not turn an English one round.
+ */
+export function asWritten(texts: readonly string[], locale = "en"): string {
+  const said = texts.join(" · ");
+  return locale.startsWith("ar") || RTL_LETTER.test(said) ? `\u2068${said}\u2069` : said;
+}
+
 /** Whole nights between two dates. */
 export function nightsBetween(arrival: string, departure: string): number {
   return Math.round((parse(departure).getTime() - parse(arrival).getTime()) / 86_400_000);
@@ -342,3 +363,12 @@ export const languageName = (code: string, locale: string): string =>
 /** A country by its two letters, likewise: "Portugal", "البرتغال". */
 export const countryName = (code: string, locale: string): string =>
   /^[a-z]{2}$/i.test(code) ? named("region", code.toUpperCase(), locale) : code;
+
+/**
+ * When somebody comes, for a sentence that tells the two midnights of a day apart: "about 18:30",
+ * "about 00:30, after midnight".
+ */
+export const comesAt = (hour: string): { time: string; late: "yes" | "no" } => ({
+  time: hour,
+  late: afterMidnight(hour) ? "yes" : "no",
+});

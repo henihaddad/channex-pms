@@ -79,9 +79,9 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   const d1 = iso(today);
   const d2 = iso(new Date(today.getTime() + 86_400_000));
   const d3 = iso(new Date(today.getTime() + 3 * 86_400_000));
-  for (const [arr, dep, name] of [
-    [d1, d2, "Ana"],
-    [d2, d3, "Bo"],
+  for (const [arr, dep, name, hour, wish] of [
+    [d1, d2, "Ana", "", ""],
+    [d2, d3, "Bo", "18:30", "Two single beds, please"],
   ] as const) {
     await page.goto("/reservations/new");
     await expect(page.locator('select[name="ratePlanId"] option:not([value=""])')).toHaveCount(1);
@@ -89,9 +89,36 @@ test("staff booking → turnover task → cleaner completes offline → folio in
     await fillDate(page, "departureDate", dep);
     await page.getByLabel("Full name").fill(`${name} Silva`);
     await page.getByLabel("Email").fill(`${name.toLowerCase()}-${stamp}@example.com`);
+    await page.getByLabel("Arrives about").fill(hour);
+    await page.getByLabel("Asks for").fill(wish);
     await page.getByTestId("create-booking").click();
     await expect(page.getByTestId("reservation-detail")).toBeVisible();
   }
+  // what Bo said stands on the reservation, and goes on to whoever cleans before they come (OPS-19)
+  const arrival = page.getByTestId("expected-arrival");
+  await expect(arrival).toContainText("18:30");
+  // whoever answers the phone writes down a later hour, and can take it back
+  const undo = page.getByTestId("toast").getByRole("button", { name: "Undo" });
+  await hydrated(arrival.getByTestId("change-arrival"));
+  await arrival.getByTestId("change-arrival").click();
+  await page.getByLabel("Expected arrival time").fill("20:15");
+  await arrival.getByTestId("save-arrival").click();
+  await expect(arrival).toContainText("20:15");
+  await undo.click();
+  await expect(arrival).toContainText("18:30");
+  await expect(page.getByTestId("wishes")).toContainText("Two single beds, please");
+  await page.getByTestId("tell-cleaners").click();
+  await expect(page.locator("#tell-cleaners")).toHaveValue("Two single beds, please");
+  await page.getByTestId("tell-cleaners-send").click();
+  await expect(page.getByTestId("cleaners-told")).toBeVisible();
+  const notes = page.getByTestId("notes");
+  await expect(notes).toContainText("Cleaners see this");
+  // taken away by mistake: the undo brings back the same note, for the same readers
+  await notes.getByTestId("remove-note").click();
+  await expect(notes).toHaveCount(0);
+  await expect(page.getByTestId("toast")).toContainText("Note removed.");
+  await undo.click();
+  await expect(notes).toContainText("Cleaners see this");
   await request.post("/api/v1/test/drain", { data: { orgId } });
 
   // the board shows the same-day changeover; assign it to me
@@ -99,6 +126,8 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   const lane = page.locator(`[data-lane="${d2}"]`);
   await expect(lane.locator("[data-task]")).toHaveCount(1);
   await expect(lane).toContainText("Same-day turnover");
+  await expect(lane).toContainText("next guests about 18:30");
+  await expect(lane.getByTestId("told")).toContainText("Two single beds, please");
   // choosing saves by itself
   await hydrated(lane.getByTestId("assignee"));
   await lane.getByTestId("assignee").selectOption({ label: "Ops (you)" });
@@ -115,6 +144,8 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.goto("/cleaner");
   await page.locator('input[type="date"]').fill(d2);
   await expect(page.getByTestId("cleaner-task")).toHaveCount(1);
+  await expect(page.getByTestId("cleaner-task")).toContainText("next guest arrives about 18:30");
+  await expect(page.getByTestId("told-next")).toContainText("Two single beds, please");
   await page.getByTestId("accept").click();
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "accepted");
   // the signal goes the moment the office has the step, before the day could be loaded again

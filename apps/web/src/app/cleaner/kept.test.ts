@@ -80,9 +80,11 @@ describe.each([
     expect(keptDay("rosa", DAY)).toMatchObject([{ state: "assigned" }]);
   });
 
-  it("says nothing of doors where the version before kept nothing of them", () => {
+  it("has nothing of doors or of what the team told where an earlier version kept none of it", () => {
     keepDay("rosa", DAY, [clean()], takenSoFar());
-    expect(keptDay("rosa", DAY)).toMatchObject([{ waysIn: [], nextCode: null }]);
+    expect(keptDay("rosa", DAY)).toMatchObject([
+      { waysIn: [], nextCode: null, expectedAt: null, told: [] },
+    ]);
     keepRepairs("rosa", [repair()], takenSoFar());
     expect(keptRepairs("rosa")).toMatchObject([{ waysIn: [] }]);
   });

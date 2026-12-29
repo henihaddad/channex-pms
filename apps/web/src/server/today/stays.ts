@@ -1,3 +1,4 @@
+import { afterMidnight } from "@pms/core";
 import {
   DrizzleOperationsRepository,
   DrizzleReservationRepository,
@@ -29,6 +30,8 @@ export interface TodayStay {
   /** It has no room yet, or we do not know which rate it is on. */
   needsRoom: boolean;
   detail: StayDetail | null;
+  /** What whoever arrives asked for, a wish per line (spec 05 BK-12). */
+  asksFor: string[];
 }
 export interface TodayStays {
   arriving: TodayStay[];
@@ -37,6 +40,12 @@ export interface TodayStays {
   total: { arriving: number; leaving: number; staying: number };
 }
 const STAYS_HERE = 40;
+
+/** Whoever opens the door reads them in the order they come: when they said, else from when they may. */
+function coming({ detail }: TodayStay): string {
+  const hour = detail?.saidArrival ?? detail?.checkIn ?? "";
+  return hour !== "" && afterMidnight(hour) ? `24:00 ${hour}` : hour;
+}
 
 export async function todayStays(
   ctx: ActorCtx,
@@ -55,6 +64,7 @@ export async function todayStays(
     all.map((r) => r.id),
     today,
   );
+  const wishes = await reservations.wishesOf(live(arriving.rows).map((r) => r.id));
   const view = (r: ReservationRow): TodayStay => ({
     bookingId: r.id,
     propertyId: r.propertyId,
@@ -69,12 +79,15 @@ export async function todayStays(
     balanceMinor: r.balanceMinor,
     needsRoom: r.mappingState !== "mapped" || r.unassignedRooms > 0,
     detail: details.get(r.id) ?? null,
+    asksFor: Object.values(wishes.get(r.id) ?? {}).flat(),
   });
-  const byHour = (key: "checkIn" | "checkOut") => (a: TodayStay, b: TodayStay) =>
-    (a.detail?.[key] ?? "").localeCompare(b.detail?.[key] ?? "") || a.place.localeCompare(b.place);
+  const by = (hour: (s: TodayStay) => string) => (a: TodayStay, b: TodayStay) =>
+    hour(a).localeCompare(hour(b)) || a.place.localeCompare(b.place);
   const shown = {
-    arriving: live(arriving.rows).map(view).sort(byHour("checkIn")),
-    leaving: live(leaving.rows).map(view).sort(byHour("checkOut")),
+    arriving: live(arriving.rows).map(view).sort(by(coming)),
+    leaving: live(leaving.rows)
+      .map(view)
+      .sort(by((s) => s.detail?.checkOut ?? "")),
     staying: staying.map(view).sort((a, b) => a.departureDate.localeCompare(b.departureDate)),
   };
   return {

@@ -104,6 +104,32 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
     expect(r.alone).toBe(true);
   });
 
+  it("notes the hour they come at, where that is news and really the hour at the door (BK-12)", () => {
+    const noted = (text: string, facts: Partial<StayFacts> = {}) =>
+      ask(text, facts).cards.map((c) => c.options.find((o) => o.recommended)?.expect);
+    expect(noted("We will arrive around 18:30.")).toEqual(["18:30"]);
+    expect(noted("We will arrive around 18:30.", { expected: "18:30" })).toEqual([undefined]);
+    // an earlier hour is noted with the yes, not with another hour we offer or with a no
+    expect(noted("Can we check in early, at 1pm?")).toEqual(["13:00"]);
+    const tight = { before: { state: "leaving", leavesAt: "11:00" } } as const;
+    expect(noted("Can we check in at 12:00?", tight)).toEqual([undefined]);
+    expect(
+      ask("Can we check in early, at 1pm?").cards[0]!.options.find((o) => o.key === "no"),
+    ).not.toHaveProperty("expect");
+    // a plane is not at the door yet; whoever says both means the second
+    expect(noted("Our flight lands at 21:15.")).toEqual([undefined]);
+    expect(noted("Our flight lands at 21:15. We should be there around 22:30.")).toEqual(["22:30"]);
+  });
+
+  it("half past midnight is late that night: never an early check-in, and a person reads it", () => {
+    const r = ask("We'll arrive at 00:30, is that ok?");
+    expect(r.cards[0]).toMatchObject({ fact: "within_hours", automatic: false });
+    expect(chosen(r)).toMatchObject({ phrase: "arrival_ok", params: { time: "15:00" } });
+    expect(chosen(r)).toMatchObject({ expect: "00:30" });
+    expect(chosen(r)).not.toHaveProperty("agree");
+    expect(r.alone).toBe(false);
+  });
+
   it("a later departure depends on who arrives that day", () => {
     expect(chosen(ask("Can we do a late check out at 2pm?"))).toMatchObject({
       key: "yes",

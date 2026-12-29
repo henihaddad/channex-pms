@@ -196,7 +196,7 @@ that brings it every morning, every Monday or on the 1st.
 | Invoices (`invoice_register`) | Every invoice and credit note with VAT and city tax | `report:read_financial` |
 | Owner statements (`owner_statement_register`) | Every statement, checked against the revenue in these reports; "on the next statement" where a stay changed after it went out | `report:read_financial` |
 | **Stays and channels** | | |
-| Arrivals, Departures, Guests in house (`arrivals`, `departures`, `in_house`) | The lists of a day or a week | `report:read` |
+| Arrivals, Departures, Guests in house (`arrivals`, `departures`, `in_house`) | The lists of a day or a week; the arrivals with the hour they come and what they asked for (left out with the names for a reader without `booking:read_pii`: a wish may name somebody) | `report:read` |
 | Trouble with channels (`sync_health_history`) | What the channels refused or warned about | `report:read` |
 | Reservations that needed a room (`unmapped_history`) | What came without a matching room or rate, and whether it is solved | `report:read` |
 | **Guests** | | |

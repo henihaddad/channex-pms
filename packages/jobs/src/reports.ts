@@ -666,6 +666,7 @@ function stayList(stays: readonly StayLine[]): Parts {
         nights: r.nights,
         departure: r.departure,
         arrival_time: r.arrivalTime,
+        asked_for: r.wishes,
         channel: r.channel,
         reference: r.reference,
         state: r.state,

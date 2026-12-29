@@ -96,6 +96,12 @@ export const booking = pgTable(
     paymentCollect: text("payment_collect"),
     paymentType: text("payment_type"),
     guestId: uuid("guest_id").references(() => guest.id),
+    /** When they are expected, "HH:MM": said last by the channel, by the guest or by staff (BK-12). */
+    arrivalHour: text("arrival_hour"),
+    /** What the guest asked for when booking: sealed JSON, a wish per line. */
+    wishesEnc: text("wishes_enc"),
+    /** Where they live and the company they travel for: sealed JSON. Every stay has its own invoice. */
+    addressEnc: text("address_enc"),
     mappingState: text("mapping_state").notNull().default("mapped"), // mapped|unmapped_room|unmapped_rate
     /** Written by nobody: `stay_state` says per room who has arrived, left or not come. */
     opsState: text("ops_state").notNull().default("expected"),

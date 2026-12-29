@@ -196,6 +196,8 @@ export type RevisionEvent =
     }
   | { kind: "guests_changed"; from: number; to: number }
   | { kind: "amount_changed"; fromMinor: number | null; toMinor: number }
+  | { kind: "arrival_changed"; from: string | null; to: string }
+  | { kind: "wishes_changed" }
   | { kind: "updated" };
 
 export function revisionEvent(i: {
@@ -219,7 +221,8 @@ export function revisionEvent(i: {
     (i.previousAmountMinor !== null && i.previousAmountMinor !== i.amountMinor)
   )
     return { kind: "amount_changed", fromMinor: i.previousAmountMinor, toMinor: i.amountMinor };
-  return { kind: "updated" };
+  if (d.arrivalHourChanged) return { kind: "arrival_changed", ...d.arrivalHourChanged };
+  return { kind: d.wishesChanged ? "wishes_changed" : "updated" };
 }
 
 /**

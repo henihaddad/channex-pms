@@ -645,6 +645,8 @@
       "message_send": "Message to a guest",
       "message_any": "Conversation opened",
       "note_any": "Note added to a reservation",
+      "note_create__booking_note": "Note on a reservation removed",
+      "note_create__arrival_hour": "Expected arrival noted",
       "org_create": "Account opened",
       "org_delete": "Account closed",
       "org_read__mail_template": "Sample email sent",
@@ -2079,10 +2081,7 @@
     "operations": "Operations",
     "timeline": "Timeline",
     "unacknowledged": "unacknowledged",
-    "notes": "Notes",
-    "addNote": "Add a note",
     "save": "Save",
-    "saveNote": "Save note",
     "queueEmpty": "Every reservation has a room.",
     "backToReservations": "Back to reservations",
     "resolve": "Put it in this room",
@@ -2168,12 +2167,9 @@
       "adults": "{n, plural, one {# adult} other {# adults}}",
       "children": "{n, plural, one {# child} other {# children}}"
     },
-    "pin": "Pin",
-    "pinned": "Pinned",
     "when": {
       "today": "today",
-      "yesterday": "yesterday",
-      "todayAt": "today, {time}"
+      "yesterday": "yesterday"
     },
     "chips": {
       "updatedBy": "Updated by {channel} {when}",
@@ -2269,8 +2265,9 @@
       "openPortal": "Open as the guest",
       "form": "Online check-in",
       "formDone": "Done",
-      "formDoneAt": "Done · arrives {time}",
-      "formNotStarted": "Not started"
+      "formNotStarted": "Not started",
+      "address": "Address",
+      "company": "Company"
     },
     "instrument": {
       "expires": "expires {expiry}",
@@ -2323,6 +2320,8 @@
         "code_changed": "the place has another code",
         "way_changed": "guests get in another way now"
       },
+      "arrivalChanged": "Expected at {time}{late, select, yes {, after midnight} other {}}",
+      "wishesChanged": "Asks for something else",
       "deposit_left": "Damage deposit of {amount} left",
       "deposit_kept": "{amount} of the damage deposit kept",
       "deposit_back": "Damage deposit given back: {amount}"
@@ -2426,7 +2425,11 @@
       "writeGuest": "Write to the guest",
       "confirm": "Email the confirmation and the link to their booking page",
       "askGuest": "Email them on the day each amount is due, with how to pay",
-      "needsEmail": "Add an email address above to send the confirmation and payment links."
+      "needsEmail": "Add an email address above to send the confirmation and payment links.",
+      "expectedAt": "Arrives about",
+      "askedFor": "Asks for",
+      "askedForHint": "A cot, a quiet room… one per line",
+      "askedForWho": "The guest sees this on their page."
     },
     "checkin": {
       "title": "Online check-in",
@@ -2488,7 +2491,9 @@
         "exportValue": "A CSV of the named guests for the next seven days; filing with SEF or Alloggiati is not connected."
       },
       "reminderBody": "Hi {name}, before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}",
-      "codeFrom": "{state}, from {when}"
+      "codeFrom": "{state}, from {when}",
+      "expectedOn": "{day}, about {time}{late, select, yes {, after midnight} other {}}",
+      "asksFor": "Asks for: {list}"
     },
     "errors": {
       "checkFields": "Check the fields marked below.",
@@ -2512,7 +2517,8 @@
         "email": "Check the email address.",
         "payment": "Pick how the guest paid.",
         "source": "Pick where the reservation came from.",
-        "other": "Check this field."
+        "other": "Check this field.",
+        "expectedAt": "Write a time, such as 21:30, or leave it empty."
       },
       "totalTooLow": "The fees and taxes alone come to {least}."
     },
@@ -2993,7 +2999,55 @@
     "matchRooms": "Match rooms",
     "noRoomToGive": "{place} has no room with a rate plan yet.",
     "addRoom": "Add a room",
-    "leavesCode": "Their own code still opens the door until somebody takes it off: it goes on your list."
+    "leavesCode": "Their own code still opens the door until somebody takes it off: it goes on your list.",
+    "arrival": {
+      "expected": "Arrives about {time}{late, select, yes {, after midnight} other {}}",
+      "early": "before check-in opens",
+      "ask": "When do they arrive?",
+      "change": "Change",
+      "label": "Expected arrival time",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saved": "Arrival time saved.",
+      "unreadable": "Write a time, such as 21:30."
+    },
+    "wishes": {
+      "title": "What {name} asked for",
+      "whenBooking": "When booking",
+      "onForm": "On the arrival form",
+      "tell": "Tell the cleaners",
+      "what": "What the cleaners need to know",
+      "whatHint": "It stands on their task before {name} arrives and after the stay. Leave out phone numbers and anything private.",
+      "send": "Put it on their task",
+      "told": "The cleaners see a note about this stay on their task.",
+      "toNotes": "See the notes",
+      "sent": "The cleaners see it on their task now."
+    },
+    "noteCard": {
+      "title": "Notes",
+      "add": "Add a note",
+      "pin": "Pin",
+      "pinned": "Pinned",
+      "forCleaners": "Show it to the cleaners",
+      "cleanersSee": "Cleaners see this",
+      "save": "Save note",
+      "added": "Note saved.",
+      "remove": "Remove",
+      "removeNamed": "Remove the note “{note}”",
+      "removed": "Note removed."
+    },
+    "terms": {
+      "meals": "Meals, in the words of {channel}: {text}",
+      "promotions": "Booked on {channel} with {list}, which can make it cheaper than your calendar.",
+      "aboutPayment": "{channel} about the payment: {text}",
+      "cancelling": "What cancelling costs the guest there: {steps}.",
+      "freeUntil": "nothing until {date}",
+      "costsUntil": "{amount} until {date}",
+      "free": "nothing",
+      "costs": "{amount}",
+      "then": "{first}, then {next}"
+    }
   },
   "operations": {
     "title": "Turnover board",
@@ -3179,7 +3233,10 @@
         "begun": "This clean has already begun or is finished.",
         "replaced": "Another clean has taken its place in the meantime.",
         "plannedFrom": "{what} from {from}"
-      }
+      },
+      "expected": "next guests about {time}{late, select, yes {, after midnight} other {}}",
+      "told": "For the cleaner: {note}",
+      "nextOn": "next guests {day}"
     },
     "errors": {
       "taskGone": "This task no longer exists. Reload the page."
@@ -3304,7 +3361,11 @@
       "cannot": "I cannot set it",
       "officeKnows": "The office knows, and takes care of it.",
       "problem": "The next guest’s code {code} could not be set on the door."
-    }
+    },
+    "nextExpected": "next guest arrives about {time}{late, select, yes {, after midnight} other {}} (check-in from {from})",
+    "nextExpectedOn": "next guest arrives {day}, about {time}{late, select, yes {, after midnight} other {}}",
+    "tellsNext": "For the next guests",
+    "tellsLast": "About the guests who leave"
   },
   "inbox": {
     "title": "Inbox",
@@ -4377,7 +4438,7 @@
     "houseManual": "Arrival instructions and house manual",
     "preCheckin": "Online check-in",
     "arrivalTime": "Arrival time",
-    "preferences": "Preferences",
+    "preferences": "Anything we should prepare?",
     "guests": "Guests travelling",
     "savePreCheckin": "Save details",
     "saving": "Saving…",
@@ -4449,7 +4510,9 @@
     "keyBox": "Key box",
     "roomNo": "Room {room}",
     "whoStays": "Who is staying",
-    "whoStaysHint": "Your host still needs the name of everybody who stays."
+    "whoStaysHint": "Your host still needs the name of everybody who stays.",
+    "preferencesHint": "A cot, an extra bed, an allergy…",
+    "askedWhenBooking": "We know what you asked for when booking: {list}"
   },
   "engine": {
     "title": "Booking site",
@@ -6174,7 +6237,9 @@
     "roomType": "Room type",
     "guestsThen": "Guests on these nights",
     "nightsFree": "{n, plural, =0 {Every night left this month is sold} one {# night still free this month} other {# nights still free this month}}",
-    "direct": "Direct"
+    "direct": "Direct",
+    "expected": "Arrives about {time}{late, select, yes {, after midnight} other {}}",
+    "asksFor": "Asks for"
   },
   "nightCard": {
     "smart": "Smart price",
@@ -6504,9 +6569,11 @@
     "replaced": "Your text was replaced.",
     "willAgreeIn": "Put check-in {time} on the booking: cleaning and the door code follow.",
     "willAgreeOut": "Put check-out {time} on the booking: cleaning and the door code follow.",
+    "willExpect": "Note on the booking that they come about {time}{late, select, yes {, after midnight} other {}}.",
     "willRemember": "Remember for every guest of {place}: {ask}, {answer, select, yes {yes} other {no}}.",
     "agreedIn": "Check-in {time} is on the booking. The cleaning and the door code follow.",
     "agreedOut": "Check-out {time} is on the booking. The cleaning and the door code follow.",
+    "expects": "Noted: they come about {time}{late, select, yes {, after midnight} other {}}.",
     "remembered": "Remembered for every guest.",
     "notWritten": "The reply was sent, but the booking was not changed. Set the hours beside the conversation.",
     "sending": "Sending…",
@@ -6928,7 +6995,8 @@
       "from": "from {time}",
       "by": "by {time}",
       "agreed": "agreed",
-      "said": "comes at {time}",
+      "said": "comes at {time}{late, select, yes {, after midnight} other {}}",
+      "asksFor": "Asks for: {list}",
       "until": "until {day}",
       "people": "{adults, plural, one {# adult} other {# adults}}{children, plural, =0 {} one {, # child} other {, # children}}",
       "nights": "{n, plural, one {# night} other {# nights}}",

@@ -623,7 +623,7 @@ export const ALSO_ASKS = compile(
 /** "We will be there at six": a time to keep, not a question. */
 export const ARRIVING = compile(
   list(
-    "arrive|arriving|arrives|arrival|we ll be there|we will be there|be there around|be there at|be there by|check in at|check in around|checking in at|checking in around|get there|reach|land|lands|landing|touch down|flight|eta",
+    "arrive|arriving|arrives|arrival|we ll be there|we will be there|be there around|be there at|be there by|be at the apartment|be at the flat|be at the house|be at the door|be at the property|be at your place|check in at|check in around|checking in at|checking in around|get there|reach|land|lands|landing|touch down|flight|eta",
     "arrive|arriver|arrivons|arriverons|arrivee|serons la|atterrit|atterrir|atterrissons|atterrirons|atterrissage|vol|venir",
     "llegar|llegamos|llegaremos|llegada|estaremos|aterriza|aterrizar|aterrizamos|aterrizaremos|vuelo|entrar",
     "chegar|chegamos|chegaremos|chegada|estaremos|aterra|aterrar|aterramos|aterrissamos|pousamos|voo|entrar",
@@ -631,6 +631,20 @@ export const ARRIVING = compile(
     "ankommen|ankunft|kommen|anreisen|anreise|landet|landen|lande|flug|einchecken|sind gegen|sind um|sind erst",
     "aankomen|aankomst|komen|arriveren|landt|landen|vlucht|inchecken",
     "نصل|سنصل|الوصول|وصولنا|رحلتنا|تهبط|نهبط|سنهبط|الدخول",
+  ),
+);
+
+/** "We land at 22:15" names the hour of the plane, not the one at the door. */
+export const LANDING = compile(
+  list(
+    "land|lands|landing|touch down|flight|plane|train",
+    "atterrit|atterrir|atterrissons|atterrirons|atterrissage|vol|avion|train",
+    "aterriza|aterrizar|aterrizamos|aterrizaremos|vuelo|avion|tren",
+    "aterra|aterrar|aterramos|aterrissamos|pousamos|voo|aviao|comboio|trem",
+    "atterra|atterrare|atterriamo|atterreremo|volo|aereo|treno",
+    "landet|landen|lande|flug|flieger|flugzeug|zug",
+    "landt|landen|vlucht|vliegtuig|trein",
+    "رحلتنا|تهبط|نهبط|سنهبط|الطائره|طائرتنا|القطار|قطارنا",
   ),
 );
 

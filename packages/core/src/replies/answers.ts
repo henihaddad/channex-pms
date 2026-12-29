@@ -2,6 +2,7 @@ import { guideSectionSpec, sectionSensitive, sectionWritten } from "../guides/se
 import type { GuideSection, GuideSectionKind, PropertyGuide } from "../guides/types.js";
 import type { DoorCode } from "../operations/way-in.js";
 import type { StayStands } from "../reservations/front-office.js";
+import { afterMidnight } from "../reservations/told.js";
 import type { ProblemKind } from "../triage/phrases.js";
 import type { Ask, AskKind, GuideAsk } from "../triage/types.js";
 import { sectionText } from "./service.js";
@@ -30,6 +31,8 @@ export interface StayFacts {
   checkIn: string;
   checkOut: string;
   house: { checkIn: string; checkOut: string };
+  /** When they come, as far as anybody has said ("HH:MM"). */
+  expected?: string | null;
   /** The night before arrival in their room: empty, someone who leaves that morning, blocked, or no room yet. */
   before: { state: "free" | "leaving" | "blocked" | "unknown"; leavesAt?: string };
   /** The day they leave: nobody arrives, someone does, the room is blocked, or no room yet. */
@@ -157,6 +160,8 @@ export interface AnswerOption {
   quotes?: ReadonlyArray<"guide" | "way_in">;
   /** Hours to put on the booking once the reply goes out. */
   agree?: { checkIn?: string; checkOut?: string };
+  /** When the guest says they come, which nobody knew: noted beside the hours (spec 05 BK-12). */
+  expect?: string;
   /** An answer that holds for every guest of this property. */
   remember?: { ask: HouseAsk; answer: "yes" | "no" };
 }
@@ -219,8 +224,11 @@ function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
   if (s.phase === "in_house") return card(ask, "look", "stay_started", []);
   if (s.phase === "over") return card(ask, "look", "stay_over", []);
   const wanted = ask.time ?? null;
+  const comes = wanted !== null && !ask.landing && wanted !== s.expected ? { expect: wanted } : {};
+  // "we will be there at half past midnight" is long after check-in opens, not before
+  const night = wanted !== null && ask.kind === "arrival_time" && afterMidnight(wanted);
   // "can we come at 16:00?" is within the house hours: nothing to decide
-  if (wanted !== null && minutes(wanted) >= minutes(s.checkIn))
+  if (wanted !== null && (night || minutes(wanted) >= minutes(s.checkIn)))
     return card(
       ask,
       "ready",
@@ -231,10 +239,12 @@ function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
           recommended: true,
           phrase: "arrival_ok",
           params: { time: s.checkIn },
+          ...comes,
         },
       ],
       { time: s.checkIn },
-      true,
+      // somebody may have to be up for a guest who comes in the night: a person reads that one
+      !night,
     );
   const no: AnswerOption = {
     key: "no",
@@ -249,6 +259,7 @@ function earlyArrival(ask: Ask, s: StayFacts): AnswerCard {
       phrase,
       params: { time },
       agree: { checkIn: time },
+      ...(time === wanted ? comes : {}),
     }) satisfies AnswerOption;
   if (s.before.state === "free") {
     // nobody named an hour: offer noon, or the house time when that is earlier

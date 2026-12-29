@@ -34,6 +34,12 @@ export interface BookingProjection {
     guests: Array<{ name: string; surname: string }>;
   }>;
   customer: BookingRevisionPayload["customer"];
+  /** When they are expected, "HH:MM": said last by the channel, by the guest or by somebody here. */
+  arrivalHour?: string;
+  /** What the channel said about it last: it counts again only when it says something else. */
+  channelArrivalHour?: string;
+  /** What the guest asked for when booking, a wish per line. */
+  wishes?: string[];
   /** Ordering key of the last applied revision: (inserted_at, system_id). */
   lastInsertedAt: string;
   lastSystemId: string;
@@ -51,6 +57,9 @@ export interface RevisionDiff {
     to: { arrival: string; departure: string };
   } | null;
   amountChanged: boolean;
+  arrivalHourChanged?: { from: string | null; to: string };
+  /** The guest asked for something else. What it is stands sealed on the booking, not here. */
+  wishesChanged?: true;
   /** Room nights that became booked or freed, one entry per room. */
   nightsAdded: Array<{ roomTypeId: string | null; date: string }>;
   nightsRemoved: Array<{ roomTypeId: string | null; date: string }>;

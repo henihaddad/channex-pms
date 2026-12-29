@@ -13,6 +13,8 @@ import { keepPromises } from "@/app/(console)/inbox/keep-promises";
 import {
   composed,
   promises,
+  wasWritten,
+  willWrite,
   recommended,
   swapParagraph,
   type Choices,
@@ -92,7 +94,7 @@ function GuestCard({ g, canSend }: { g: WaitingGuest; canSend: boolean }) {
   };
 
   const x = promises(g.answers, choices, g.known);
-  const promised = Boolean(x.checkIn || x.checkOut || x.house.length > 0);
+  const promise = willWrite(x, g.place, tr);
 
   const send = async () => {
     setState({ step: "busy" });
@@ -104,16 +106,10 @@ function GuestCard({ g, canSend }: { g: WaitingGuest; canSend: boolean }) {
         asks: g.answers.cards.flatMap((c, i) => (choices[i] ? [c.ask.kind] : [])),
       });
       let undo = async () => {};
-      if (promised && keep) {
+      if (promise !== "" && keep) {
         try {
-          undo = (await keepPromises({ ...g, bookingId: g.bookingId }, x)).undo;
-          setNote({
-            text: x.checkIn
-              ? tr("agreedIn", { time: x.checkIn })
-              : x.checkOut
-                ? tr("agreedOut", { time: x.checkOut })
-                : tr("remembered"),
-          });
+          undo = await keepPromises({ ...g, bookingId: g.bookingId }, x);
+          setNote({ text: wasWritten(x, tr) });
         } catch {
           setNote({ text: tr("notWritten"), error: true });
         }
@@ -224,21 +220,9 @@ function GuestCard({ g, canSend }: { g: WaitingGuest; canSend: boolean }) {
                 placeholder={t("guests.reply", { name: g.guest })}
                 data-testid="today-reply"
               />
-              {promised && text.trim() !== "" ? (
+              {promise !== "" && text.trim() !== "" ? (
                 <Checkbox checked={keep} onChange={setKeep} className="items-start text-[13px]">
-                  <span>
-                    {[
-                      ...(x.checkIn ? [tr("willAgreeIn", { time: x.checkIn })] : []),
-                      ...(x.checkOut ? [tr("willAgreeOut", { time: x.checkOut })] : []),
-                      ...x.house.map((h) =>
-                        tr("willRemember", {
-                          place: g.place,
-                          ask: tr(`asks.${h.ask}`),
-                          answer: h.answer,
-                        }),
-                      ),
-                    ].join(" ")}
-                  </span>
+                  <span>{promise}</span>
                 </Checkbox>
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-3">

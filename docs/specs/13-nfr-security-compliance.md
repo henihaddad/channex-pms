@@ -71,6 +71,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   |---|---|---|
   | Name, e-mail, phone | `guest` | Encrypted. A returning guest is found by a hash. |
   | What the channel sent about a booking | `booking_revision.raw_sealed` | Encrypted, without the card. What we read in it (`normalised`) holds rooms, nights and money and no guest. |
+  | What a guest asks for, where they live, their company | `booking.wishes_enc`, `booking.address_enc`, `pre_checkin.preferences_enc` | Encrypted. A card number typed among the words is masked before that (`maskCardNumbers`), in messages too. |
   | Messages, drafts and translations, who wrote them, who asks to stay, who wrote a review | `message`, `message_draft`, `message_thread`, `booking_request`, `review` | Encrypted. |
   | What another site's calendar says about a stay, which can be a name | `calendar_link_entry.summary_enc` | Encrypted, deleted 90 days after the stay. |
   | What somebody typed who began to book | `booking_hold.guest_enc` | Encrypted, emptied 30 days after the hold ended. |
@@ -78,7 +79,9 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   | News for the team | `notification` | Only which record it is about; names are read when it is shown. |
   | The account export | `data_export.bundle` | Encrypted, deleted after 30 days. |
   | A search for returning guests | `audit_log` | That somebody searched, not for whom. Entries from before that change may hold the e-mail address or phone number that was searched for: the chain cannot be rewritten, and they leave with it. |
-  | **Readable:** names of the people who stay | `booking_room.guest_names`, `pre_checkin` | The calendar, the search and the owner's page work with them. Names and what a guest writes about their arrival, no e-mail address, phone number or document. |
+  | **Readable:** names of the people who stay | `booking_room.guest_names`, `pre_checkin` | The calendar, the search and the owner's page work with them. Names only, no e-mail address, phone number or document. |
+  | **Readable:** when somebody comes | `booking.arrival_hour` | An hour of a day; the boards sort by it. |
+  | **Readable:** what the team writes about a stay | `note.body` | Our own words. The arrival form and the wishes are encrypted; what somebody copies into a note for the cleaners is not. |
   | **Readable:** the text of a review | `review.body` | It is public on the channel. |
 
   A test follows a booking from its first notice to its cancellation, then looks for the guest in every

@@ -645,6 +645,8 @@
       "message_send": "رسالة إلى ضيف",
       "message_any": "الاطلاع على محادثة",
       "note_any": "إضافة ملاحظة إلى حجز",
+      "note_create__booking_note": "إزالة ملاحظة من حجز",
+      "note_create__arrival_hour": "تسجيل وقت الوصول المتوقع",
       "org_create": "فتح الحساب",
       "org_delete": "إغلاق الحساب",
       "org_read__mail_template": "إرسال رسالة تجريبية",
@@ -2079,10 +2081,7 @@
     "operations": "العمليات",
     "timeline": "السجل",
     "unacknowledged": "غير مقرّ به",
-    "notes": "الملاحظات",
-    "addNote": "إضافة ملاحظة",
     "save": "حفظ",
-    "saveNote": "حفظ الملاحظة",
     "queueEmpty": "كل الحجوزات لها غرفة.",
     "backToReservations": "العودة إلى الحجوزات",
     "resolve": "إسناد هذه الغرفة",
@@ -2168,12 +2167,9 @@
       "adults": "{n, plural, one {بالغ واحد} two {بالغان} few {# بالغين} many {# بالغًا} other {# بالغ}}",
       "children": "{n, plural, one {طفل واحد} two {طفلان} few {# أطفال} many {# طفلًا} other {# طفل}}"
     },
-    "pin": "تثبيت",
-    "pinned": "مثبّتة",
     "when": {
       "today": "اليوم",
-      "yesterday": "أمس",
-      "todayAt": "اليوم، {time}"
+      "yesterday": "أمس"
     },
     "chips": {
       "updatedBy": "حدّثته {channel} {when}",
@@ -2269,8 +2265,9 @@
       "openPortal": "فتح كضيف",
       "form": "تسجيل الوصول عبر الإنترنت",
       "formDone": "مكتمل",
-      "formDoneAt": "مكتمل · يصل {time}",
-      "formNotStarted": "لم يبدأ"
+      "formNotStarted": "لم يبدأ",
+      "address": "العنوان",
+      "company": "الشركة"
     },
     "instrument": {
       "expires": "تنتهي {expiry}",
@@ -2323,6 +2320,8 @@
         "code_changed": "للمكان رمز آخر",
         "way_changed": "تغيّرت طريقة الدخول"
       },
+      "arrivalChanged": "الوصول المتوقع في {time}{late, select, yes {، بعد منتصف الليل} other {}}",
+      "wishesChanged": "تغيّرت الطلبات",
       "deposit_left": "تُرك مبلغ تأمين قدره {amount}",
       "deposit_kept": "احتُفظ بمبلغ {amount} من مبلغ التأمين",
       "deposit_back": "أُعيد مبلغ التأمين: {amount}"
@@ -2426,7 +2425,11 @@
       "writeGuest": "الكتابة إلى الضيف",
       "confirm": "إرسال التأكيد ورابط صفحة الحجز بالبريد الإلكتروني",
       "askGuest": "مراسلتهم في يوم استحقاق كل مبلغ، مع طريقة الدفع",
-      "needsEmail": "أضف بريدًا إلكترونيًا أعلاه لإرسال التأكيد وروابط الدفع."
+      "needsEmail": "أضف بريدًا إلكترونيًا أعلاه لإرسال التأكيد وروابط الدفع.",
+      "expectedAt": "الوصول حوالي",
+      "askedFor": "الطلبات",
+      "askedForHint": "سرير أطفال، غرفة هادئة… طلب في كل سطر",
+      "askedForWho": "يراه الضيف في صفحته."
     },
     "checkin": {
       "title": "تسجيل الوصول عبر الإنترنت",
@@ -2488,7 +2491,9 @@
         "exportValue": "ملف CSV بالضيوف المسمّين للأيام السبعة القادمة؛ التقديم إلى SEF أو Alloggiati غير موصول."
       },
       "reminderBody": "مرحبًا {name}، قبل وصولك إلى {property} يُرجى إكمال تسجيل الوصول عبر الإنترنت. يستغرق دقيقتين تقريبًا: {url}",
-      "codeFrom": "{state}، من {when}"
+      "codeFrom": "{state}، من {when}",
+      "expectedOn": "{day}، حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}}",
+      "asksFor": "الطلبات: {list}"
     },
     "errors": {
       "checkFields": "تحقق من الحقول المشار إليها أدناه.",
@@ -2512,7 +2517,8 @@
         "email": "تحقق من البريد الإلكتروني.",
         "payment": "اختر طريقة الدفع.",
         "source": "اختر مصدر الحجز.",
-        "other": "تحقق من هذا الحقل."
+        "other": "تحقق من هذا الحقل.",
+        "expectedAt": "اكتب وقتًا، مثل 21:30، أو اتركه فارغًا."
       },
       "totalTooLow": "تبلغ الرسوم والضرائب وحدها {least}."
     },
@@ -2993,7 +2999,55 @@
     "matchRooms": "مطابقة الغرف",
     "noRoomToGive": "لا توجد في {place} غرفة لها خطة أسعار بعد.",
     "addRoom": "إضافة غرفة",
-    "leavesCode": "سيظل رمزهم الخاص يفتح الباب إلى أن يزيله أحد: أُضيف إلى قائمتك."
+    "leavesCode": "سيظل رمزهم الخاص يفتح الباب إلى أن يزيله أحد: أُضيف إلى قائمتك.",
+    "arrival": {
+      "expected": "الوصول حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}}",
+      "early": "قبل بدء تسجيل الوصول",
+      "ask": "متى الوصول؟",
+      "change": "تغيير",
+      "label": "وقت الوصول المتوقع",
+      "save": "حفظ",
+      "saving": "جارٍ الحفظ…",
+      "cancel": "إلغاء",
+      "saved": "تم حفظ وقت الوصول.",
+      "unreadable": "اكتب وقتًا، مثل 21:30."
+    },
+    "wishes": {
+      "title": "طلبات {name}",
+      "whenBooking": "عند الحجز",
+      "onForm": "في استمارة الوصول",
+      "tell": "إبلاغ فريق التنظيف",
+      "what": "ما يحتاج فريق التنظيف إلى معرفته",
+      "whatHint": "يظهر في مهمتهم قبل وصول {name} وبعد الإقامة. لا تكتب أرقام هواتف ولا أي أمر خاص.",
+      "send": "إضافة إلى مهمتهم",
+      "told": "يرى فريق التنظيف ملاحظة عن هذه الإقامة في مهمته.",
+      "toNotes": "عرض الملاحظات",
+      "sent": "يراها فريق التنظيف الآن في مهمته."
+    },
+    "noteCard": {
+      "title": "الملاحظات",
+      "add": "إضافة ملاحظة",
+      "pin": "تثبيت",
+      "pinned": "مثبّتة",
+      "forCleaners": "إظهارها لفريق التنظيف",
+      "cleanersSee": "يراها فريق التنظيف",
+      "save": "حفظ الملاحظة",
+      "added": "حُفظت الملاحظة.",
+      "remove": "حذف",
+      "removeNamed": "حذف الملاحظة «{note}»",
+      "removed": "حُذفت الملاحظة."
+    },
+    "terms": {
+      "meals": "الوجبات بحسب {channel}: {text}",
+      "promotions": "حُجز عبر {channel} مع {list}، وقد يجعل ذلك السعر أقل من سعر تقويمك.",
+      "aboutPayment": "ما تقوله {channel} عن الدفع: {text}",
+      "cancelling": "ما يكلّفه الإلغاء للضيف هناك: {steps}.",
+      "freeUntil": "لا شيء حتى {date}",
+      "costsUntil": "{amount} حتى {date}",
+      "free": "لا شيء",
+      "costs": "{amount}",
+      "then": "{first}، ثم {next}"
+    }
   },
   "operations": {
     "title": "لوحة التنظيف",
@@ -3179,7 +3233,10 @@
         "begun": "بدأ هذا التنظيف أو انتهى بالفعل.",
         "replaced": "حلّ مكانه تنظيف آخر في هذه الأثناء.",
         "plannedFrom": "{what} من {from}"
-      }
+      },
+      "expected": "الضيوف القادمون حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}}",
+      "told": "لعامل التنظيف: {note}",
+      "nextOn": "الضيوف القادمون {day}"
     },
     "errors": {
       "taskGone": "لم تعد هذه المهمة موجودة. أعد تحميل الصفحة."
@@ -3304,7 +3361,11 @@
       "cannot": "لا أستطيع ضبطه",
       "officeKnows": "المكتب على علم وسيتولى الأمر.",
       "problem": "تعذر ضبط رمز الضيف التالي {code} على الباب."
-    }
+    },
+    "nextExpected": "الضيف التالي يصل حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}} (تسجيل الوصول من {from})",
+    "nextExpectedOn": "الضيف التالي يصل {day}، حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}}",
+    "tellsNext": "للضيوف القادمين",
+    "tellsLast": "عن الضيوف المغادرين"
   },
   "inbox": {
     "title": "صندوق الوارد",
@@ -4377,7 +4438,7 @@
     "houseManual": "تعليمات الوصول ودليل المنزل",
     "preCheckin": "تسجيل الوصول عبر الإنترنت",
     "arrivalTime": "وقت الوصول",
-    "preferences": "التفضيلات",
+    "preferences": "هل نجهّز لك شيئًا؟",
     "guests": "المسافرون",
     "savePreCheckin": "حفظ التفاصيل",
     "saving": "جارٍ الحفظ…",
@@ -4449,7 +4510,9 @@
     "keyBox": "صندوق المفاتيح",
     "roomNo": "الغرفة {room}",
     "whoStays": "من يقيم",
-    "whoStaysHint": "ما زال مضيفك يحتاج إلى اسم كل من يقيم."
+    "whoStaysHint": "ما زال مضيفك يحتاج إلى اسم كل من يقيم.",
+    "preferencesHint": "سرير أطفال، سرير إضافي، حساسية…",
+    "askedWhenBooking": "وصلتنا طلباتك عند الحجز: {list}"
   },
   "engine": {
     "title": "موقع الحجز",
@@ -6174,7 +6237,9 @@
     "roomType": "نوع الغرفة",
     "guestsThen": "ضيوف هذه الليالي",
     "nightsFree": "{n, plural, =0 {كل ليالي الشهر المتبقية محجوزة} one {ليلة واحدة شاغرة هذا الشهر} two {ليلتان شاغرتان هذا الشهر} few {# ليالٍ شاغرة هذا الشهر} many {# ليلة شاغرة هذا الشهر} other {# ليلة شاغرة هذا الشهر}}",
-    "direct": "مباشر"
+    "direct": "مباشر",
+    "expected": "الوصول حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}}",
+    "asksFor": "الطلبات"
   },
   "nightCard": {
     "smart": "السعر الذكي",
@@ -6504,9 +6569,11 @@
     "replaced": "استُبدل نصك.",
     "willAgreeIn": "سجّل الوصول عند {time} في الحجز: يتبعه التنظيف ورمز الباب.",
     "willAgreeOut": "سجّل المغادرة عند {time} في الحجز: يتبعها التنظيف ورمز الباب.",
+    "willExpect": "سجّل في الحجز أنهم يصلون حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}}.",
     "willRemember": "احفظ لكل ضيوف {place}: {ask}، {answer, select, yes {نعم} other {لا}}.",
     "agreedIn": "سُجّل الوصول عند {time}. يتبعه التنظيف ورمز الباب.",
     "agreedOut": "سُجّلت المغادرة عند {time}. يتبعها التنظيف ورمز الباب.",
+    "expects": "سُجّل: يصلون حوالي {time}{late, select, yes {، بعد منتصف الليل} other {}}.",
     "remembered": "حُفظ لكل الضيوف.",
     "notWritten": "أُرسل الرد لكن الحجز لم يتغير. اضبط الساعات بجانب المحادثة.",
     "sending": "جارٍ الإرسال…",
@@ -6928,7 +6995,8 @@
       "from": "من {time}",
       "by": "قبل {time}",
       "agreed": "متفق عليه",
-      "said": "يصل {time}",
+      "said": "يصل {time}{late, select, yes {، بعد منتصف الليل} other {}}",
+      "asksFor": "الطلبات: {list}",
       "until": "حتى {day}",
       "people": "{adults, plural, zero {بلا بالغين} one {بالغ واحد} two {بالغان} few {# بالغين} many {# بالغًا} other {# بالغ}}{children, plural, =0 {} zero {} one {، طفل واحد} two {، طفلان} few {، # أطفال} many {، # طفلًا} other {، # طفل}}",
       "nights": "{n, plural, zero {بلا ليالٍ} one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",

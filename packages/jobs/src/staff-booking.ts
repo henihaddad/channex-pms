@@ -10,6 +10,7 @@ import {
   rulesOf,
   spreadTotal,
   stayCharges,
+  toldWhenBooking,
   type ChargedFee,
   type Clock,
   type Crypto,
@@ -268,6 +269,9 @@ export interface StaffBooking extends StaffStay {
   email?: string | undefined;
   phone?: string | undefined;
   language?: string | undefined;
+  /** When they come, "HH:MM", and what they ask for, a wish per line (BK-12). */
+  expectedAt?: string | undefined;
+  askedFor?: string | undefined;
   /** Money already received, all of it, written on the folio as a payment. */
   payment: "later" | "card" | "cash" | "bank_transfer";
   /** The host saw which of their own rules this stay breaks, and books it all the same. */
@@ -321,6 +325,7 @@ export async function bookStaffStay(
         ...(b.phone ? { phone: b.phone } : {}),
         ...(b.language ? { language: b.language } : {}),
       },
+      told: toldWhenBooking({ arrival_hour: b.expectedAt, notes: b.askedFor }),
       source: b.source,
       nowIso,
     },

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
-import { day } from "@/lib/format";
+import { comesAt, day } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import { Directions, FOCUS, GetIn, NextCode, TAP } from "./phone";
 import type { Task, Ticking } from "./kept";
@@ -65,12 +65,19 @@ export function CleanCard({
     };
     reader.readAsDataURL(file);
   };
+  /** From when they may come, and about when they said they will. */
   const next = () => {
-    const time = task.arrivalTime ?? "";
+    const from = task.arrivalTime ?? "";
+    const time = task.expectedAt;
     if (!task.nextArrival) return t("nextNobody");
-    return task.nextArrival === task.date
-      ? t("nextArrives", { time })
-      : t("nextArrivesOn", { day: day(task.nextArrival, locale), time });
+    if (task.nextArrival === task.date)
+      return time
+        ? t("nextExpected", { ...comesAt(time), from })
+        : t("nextArrives", { time: from });
+    const on = day(task.nextArrival, locale);
+    return time
+      ? t("nextExpectedOn", { day: on, ...comesAt(time) })
+      : t("nextArrivesOn", { day: on, time: from });
   };
   const typeLabel = (type: string) => (t.has(`type.${type}`) ? t(`type.${type}`) : type);
   const stateLabel = (state: string) => (t.has(`state.${state}`) ? t(`state.${state}`) : state);
@@ -147,6 +154,25 @@ export function CleanCard({
             </p>
           </div>
         ) : null}
+        {(["next", "last"] as const).map((about) => {
+          const told = task.told.filter((n) => n.about === about);
+          return told.length > 0 ? (
+            <div
+              key={about}
+              className="rounded-card border border-info/30 bg-info-soft p-3 text-sm text-info-soft-foreground"
+              data-testid={`told-${about}`}
+            >
+              <p className="text-xs font-semibold">
+                {t(about === "next" ? "tellsNext" : "tellsLast")}
+              </p>
+              {told.map((n) => (
+                <p key={n.id} dir="auto" className="mt-1 whitespace-pre-line wrap-anywhere">
+                  {n.body}
+                </p>
+              ))}
+            </div>
+          ) : null;
+        })}
         <GetIn ways={task.waysIn} />
         {task.state === "assigned" ? (
           <Button

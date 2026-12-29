@@ -61,10 +61,31 @@ export function projectRevision(
     mappingState: mappingStateOf({ rooms }),
     rooms,
     customer: rev.customer,
+    ...toldSoFar(rev, prev),
     lastInsertedAt: rev.insertedAt,
     lastSystemId: rev.systemId,
     lastRevisionId: rev.revisionId,
     ...(prev?.version === undefined ? {} : { version: prev.version }),
+  };
+}
+
+/**
+ * When the guest is expected and what they asked for (BK-12). A revision that does not say it again
+ * takes nothing away, and one that only repeats its old time does not undo what the guest or somebody
+ * here has said since.
+ */
+function toldSoFar(
+  { arrivalHour, wishes }: BookingRevisionPayload,
+  prev: BookingProjection | null,
+): Pick<BookingProjection, "arrivalHour" | "channelArrivalHour" | "wishes"> {
+  const isNews = arrivalHour !== undefined && arrivalHour !== prev?.channelArrivalHour;
+  const expected = isNews ? arrivalHour : prev?.arrivalHour;
+  const fromChannel = arrivalHour ?? prev?.channelArrivalHour;
+  const asked = wishes ?? prev?.wishes;
+  return {
+    ...(expected ? { arrivalHour: expected } : {}),
+    ...(fromChannel ? { channelArrivalHour: fromChannel } : {}),
+    ...(asked ? { wishes: asked } : {}),
   };
 }
 
@@ -151,6 +172,12 @@ export function diffProjection(
             to: { arrival: next.arrivalDate, departure: next.departureDate },
           },
     amountChanged: prev?.totalAmountMinor !== next.totalAmountMinor,
+    ...(prev && next.arrivalHour && next.arrivalHour !== prev.arrivalHour
+      ? { arrivalHourChanged: { from: prev.arrivalHour ?? null, to: next.arrivalHour } }
+      : {}),
+    ...(prev && next.wishes && next.wishes.join("\n") !== prev.wishes?.join("\n")
+      ? { wishesChanged: true as const }
+      : {}),
     nightsAdded: beyond(after, before),
     nightsRemoved: beyond(before, after),
     mappingState: next.mappingState,

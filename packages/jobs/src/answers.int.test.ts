@@ -276,6 +276,30 @@ describe("automatic answers (§9.2a)", () => {
     await reply(thread, "I will call you.");
   });
 
+  it("puts the hour the guest named on the booking, and not that of their plane (BK-12)", async () => {
+    const stay = await sell("2026-11-12", "2026-11-14");
+    const expected = async () =>
+      (await repo(async (r) => r.detail(await guest, now())))!.booking!.arrivalHour;
+    const guest = guestWrites(stay, "Hi! Our flight lands at 17:40.");
+    await guest;
+    clock.advance({ minutes: 45 });
+    expect((await run()).answered).toBe(1);
+    expect(await expected()).toBeNull();
+    clock.advance({ minutes: 60 });
+    await guestWrites(stay, "We will be at the door around 19:15.");
+    clock.advance({ minutes: 45 });
+    // asked again after an automatic answer: a person takes it, and the answer notes the hour
+    expect((await run()).answered).toBe(0);
+    const [card] = (await answers(await guest)).cards;
+    expect(card!.options[0]).toMatchObject({ key: "reply", expect: "19:15" });
+    await reply(await guest, "See you then!");
+    const other = await sell("2026-11-16", "2026-11-18");
+    const thread2 = await guestWrites(other, "Good morning, we will arrive around 18:30.");
+    clock.advance({ minutes: 45 });
+    expect((await run()).answered).toBe(1);
+    expect((await repo((r) => r.detail(thread2, now())))!.booking!.arrivalHour).toBe("18:30");
+  });
+
   it("leaves decisions, problems, upset guests and locked sections to people", async () => {
     clock.advance({ minutes: 60 });
     for (const body of [

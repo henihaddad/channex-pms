@@ -4,6 +4,7 @@ import {
   DrizzleBookingEngineRepository,
   DrizzleBookingRepository,
   DrizzlePlatformRepository,
+  DrizzleReservationRepository,
   rawRows,
   schema,
   sql,
@@ -22,6 +23,7 @@ import { Bench, type Listing } from "./testing/bench.js";
 let b: Bench;
 let at: Listing;
 const outside = <T>(fn: (tx: Tx) => Promise<T>) => withoutTenant(b.db, fn);
+const reservations = (tx: Tx) => new DrizzleReservationRepository(tx, b.orgId, b.crypto);
 const ago = (days: number) =>
   b.clock
     .now()
@@ -37,8 +39,12 @@ const NOTHING = {
 const ZEPH = {
   ...{ name: "Zephyrine", surname: "Quillfeather", country: "PT", language: "pt" },
   ...{ email: "zeph@quill.example", phone: "+351 911 222 333" },
+  address: { line: "Quill Lane 7", postcode: "1100-001", city: "Lisboa" },
+  company: { name: "Quill Ltd", number: "PT123456789" },
 };
-const WHO = ["Zephyrine", "Quillfeather", "zeph@quill", "911 222 333", "411111"];
+const WHO = ["Zephyrine", "Quillfeather", "zeph@quill", "911 222 333", "411111"].concat(
+  ...["Quill Lane", "Quill Ltd", "PT123456789", "lame leg"],
+);
 /** Names without a way to reach anybody, and a card as the channel masks it: gone a month later. */
 const KNOWN = ["booking_room.guest_names", "payment_instrument.masked_number"];
 
@@ -67,6 +73,7 @@ describe("who a guest is, from the first notice to the cancellation (PRIV-1)", (
       ...stay(5),
       customer: ZEPH,
       guarantee: { cardType: "visa", maskedNumber: "411111******1111", expiry: "10/2030" },
+      told: { arrivalHour: "22:00", wishes: ["Ground floor please, lame leg"] },
     });
     await arrive();
     const bookingId = booking.bookingId;
@@ -116,10 +123,11 @@ describe("who a guest is, from the first notice to the cancellation (PRIV-1)", (
           "booking_request.details",
           "booking_room.guest_names",
           "payment_instrument.cardholder",
+          "pre_checkin.preferences",
         )
         .sort(byText),
     );
-    expect(await purge()).toEqual({ ...NOTHING, sealed: 3, cardholders: 1 });
+    expect(await purge()).toEqual({ ...NOTHING, sealed: 4, cardholders: 1 });
     expect(await columnsWith(b.db, old)).toEqual(["booking_room.guest_names"]);
     expect(await purge()).toEqual(NOTHING);
 
@@ -129,13 +137,22 @@ describe("who a guest is, from the first notice to the cancellation (PRIV-1)", (
         tx,
         sql`select id from booking where channex_booking_id = ${said.bookingId}`,
       );
-      return new DrizzleBookingRepository(tx, b.orgId, b.crypto).lastRevision(row!.id);
+      const last = await new DrizzleBookingRepository(tx, b.orgId, b.crypto).lastRevision(row!.id);
+      return { ...last, stay: await reservations(tx).detail(row!.id) };
     });
     expect(last).toMatchObject({ count: 2, revision: { customer: { surname: "Oldfeather" } } });
+    // what they wrote on the arrival form is still there for the team
+    expect(last.stay).toMatchObject({
+      arrivalHour: "19:30",
+      wishes: { form: ["Oldfeather comes with two dogs"] },
+    });
   });
 });
 
-/** What a booking used to leave behind: a revision and a notice as they came, a request, a card. */
+/**
+ * What a booking left behind before the history was kept without names: a revision and a notice as
+ * they came, a request, a card, an arrival form.
+ */
 async function asBefore({ raw, ...normalised }: BookingRevisionPayload): Promise<void> {
   const mine = { orgId: b.orgId, propertyId: at.propertyId, id: Id.next() };
   await b.inOrg(async (tx) => {
@@ -163,6 +180,10 @@ async function asBefore({ raw, ...normalised }: BookingRevisionPayload): Promise
     await tx
       .insert(schema.paymentInstrument)
       .values({ id: Id.next(), orgId: b.orgId, bookingId, cardholder: "Z OLDFEATHER" });
+    await tx.insert(schema.preCheckin).values({
+      ...{ orgId: b.orgId, bookingId, arrivalTime: "19:30" },
+      preferences: "Oldfeather comes with two dogs",
+    });
   });
 }
 

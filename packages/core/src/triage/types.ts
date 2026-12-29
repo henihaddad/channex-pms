@@ -28,6 +28,8 @@ export interface Ask {
   quote: string;
   /** "HH:MM", when the guest named a time. */
   time?: string;
+  /** The time is that of their plane or train: they are at the door later. */
+  landing?: true;
   /** What is wrong, for a `problem`. */
   problem?: ProblemKind;
 }

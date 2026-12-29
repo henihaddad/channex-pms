@@ -1,6 +1,7 @@
 import type { BookingRevisionPayload } from "../connectivity/port.js";
 import type { RateCell, RestrictionValues } from "../inventory/ari.js";
 import type { KeptWhy } from "../inventory/booking-rules.js";
+import type { GuestTold } from "../reservations/told.js";
 import { bookingReference, Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
@@ -87,6 +88,8 @@ export interface StaffBookingInput {
     language?: string;
     country?: string;
   };
+  /** When they come and what they ask for, as far as they said so. */
+  told?: GuestTold;
   source: "direct" | "staff" | "phone" | "walk_in";
   nowIso: string;
 }
@@ -130,6 +133,7 @@ export function directBookingRevision(
       },
     ],
     customer: input.customer,
+    ...input.told,
     services: [],
     taxes: [],
     raw: null,

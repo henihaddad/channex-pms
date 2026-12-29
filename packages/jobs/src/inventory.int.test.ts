@@ -828,6 +828,21 @@ describe("moving a stay (§8.4b)", () => {
     ]);
     await channelCancels("Upstairs", up);
     expect(await tasks()).toEqual([{ title: "Villa", type: "departure", same: false, next: null }]);
+    // whoever books any part of the house next says how long the clean can wait
+    const nextGuests = () =>
+      run(
+        async (tx) =>
+          (await new DrizzleOperationsRepository(tx, ORG).tasksOn("2027-05-24"))[0]?.nextArrival,
+      );
+    const far = await nextGuests(); // from another test: whichever of its stays is still here
+    expect(far! > "2027-06-20").toBe(true);
+    const garden = await channelBooks("Garden", "2027-05-29", "2027-05-30");
+    expect(await nextGuests()).toBe("2027-05-29");
+    const upLater = await channelBooks("Upstairs", "2027-05-26", "2027-05-28");
+    expect(await nextGuests()).toBe("2027-05-26");
+    await channelCancels("Upstairs", upLater);
+    await channelCancels("Garden", garden);
+    expect(await nextGuests()).toBe(far);
     await channelCancels("Villa", villa);
     expect(await tasks()).toEqual([]);
     // the same nights sold again: called off once is not called off for good

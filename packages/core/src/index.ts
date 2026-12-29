@@ -18,6 +18,7 @@ export { firstAfter, isWithin, localTime, localToInstant, type Hours } from "./s
 export { zoneOfCountry } from "./shared/zone-of-country.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";
 export { bookingReference, Id } from "./shared/id.js";
+export { maskCardNumbers } from "./shared/card-number.js";
 export { SystemClock, FakeClock, type Clock } from "./shared/clock.js";
 export { ok, err, DomainError, type Result } from "./shared/result.js";
 export type { DomainEvent } from "./shared/domain-event.js";

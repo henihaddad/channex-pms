@@ -68,6 +68,26 @@ test("a guest's questions are answered from the calendar and the guide, and prom
   await main(page).getByRole("button", { name: "Back to house hours" }).click();
   await expect(main(page).getByTestId("stay-hours")).not.toContainText("13:30");
 
+  // when they come is not agreed, only noted: one press with the answer, and one to take it back
+  await writes(request, orgId, { ...from, body: "Nous serons là vers 19h30." });
+  await openThread(page, "Claire Dubois");
+  await expect(card(page, "arrival_time")).toHaveAttribute("data-fact", "within_hours");
+  await expect(
+    main(page).getByLabel("Note on the booking that they come about 19:30."),
+  ).toBeChecked();
+  await main(page).getByTestId("send-guest").click();
+  await expect(page.getByTestId("toast")).toContainText("they come about 19:30");
+  await main(page).getByTestId("open-guest-panel").click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toContainText("Arrives about 19:30");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Undone");
+  await main(page).getByTestId("open-guest-panel").click();
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toContainText("19:30");
+  await page.keyboard.press("Escape");
+
   // a reply that waits, and stays back because the guest writes first
   await openThread(page, "Claire Dubois");
   await main(page).getByTestId("guest-body").fill("À demain !");

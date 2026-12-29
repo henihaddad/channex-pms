@@ -60,6 +60,7 @@ const LETTERS: ReadonlyArray<
   ["Would an early check-in around 11am be possible?", "en", ["early_checkin@11:00"]],
   ["Can we do a late check out at 2pm on Sunday?", "en", ["late_checkout@14:00"]],
   ["We will arrive around 18:30.", "en", ["arrival_time@18:30"]],
+  ["We will be at the door around 19:15.", "en", ["arrival_time@19:15"]],
   ["Our flight lands at 9:15 pm, see you then!", "en", ["arrival_time@21:15"]],
   ["We are locked out, the code is not working!!", "en", ["problem:locked_out"], "neutral", "now"],
   [
@@ -261,6 +262,30 @@ describe("what a guest wants, read without a model (spec 09 §9.2a)", () => {
     expect(shape(triage(["Early check-in please", "we could be there at 13:00"]))).toEqual([
       "early_checkin@13:00",
     ]);
+  });
+
+  it("tells the hour of a plane or a train from the hour at the door", () => {
+    for (const s of [
+      "Our flight lands at 21:15",
+      "Notre train arrive à 18h05",
+      "Nuestro vuelo aterriza a las 22:10",
+      "O nosso voo chega às 20:40",
+      "Il nostro volo atterra alle 19:25",
+      "Unser Flug landet um 17:50 Uhr",
+      "Onze vlucht landt om 16:35",
+      "رحلتنا تهبط الساعة 20:15",
+    ])
+      expect(triage([s]).asks[0], s).toMatchObject({ kind: "arrival_time", landing: true });
+    expect(triage(["We will be there around 18:30"]).asks[0]).not.toHaveProperty("landing");
+    const [both] = triage(["We land at 21:15.", "We should be there around 22:30."]).asks;
+    expect(both).toMatchObject({ time: "22:30", quote: "We should be there around 22:30." });
+    expect(both).not.toHaveProperty("landing");
+    // the other way round, the plane takes nothing back
+    const [door] = triage(["We should be there around 22:30.", "We land at 21:15."]).asks;
+    expect(door).toMatchObject({ time: "22:30" });
+    expect(door).not.toHaveProperty("landing");
+    const [early] = triage(["Early check-in please, we land at 9:15", "we arrive at 11:00"]).asks;
+    expect(early).toMatchObject({ kind: "early_checkin", time: "11:00" });
   });
 
   it("puts what cannot wait first and keeps the guest's own sentence", () => {

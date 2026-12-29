@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { TaskRow } from "@pms/db";
 import { Card, Chip, cn, SubmitButton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
-import { day } from "@/lib/format";
+import { asWritten, comesAt, day } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { WeekBoard } from "@/server/cleaning-board";
 import { endOf } from "@/server/today/cleans";
@@ -41,10 +41,34 @@ async function What({ task: x }: { task: TaskRow }) {
       <bdi dir="ltr" className="whitespace-nowrap">
         {end ? `${x.windowFrom} – ${end}` : x.windowFrom}
       </bdi>
-      {x.type === "inspection" && x.arrivalTime && x.nextArrival === x.date
+      {x.type === "inspection" && x.arrivalTime && !x.expectedAt && x.nextArrival === x.date
         ? ` ${t("arrival", { time: x.arrivalTime })}`
         : null}
     </>
+  );
+}
+
+/**
+ * The guests who sleep there next: at what hour on the day itself, once they said so, else on which
+ * day. Below it what the team wrote for the cleaner about the stays before and after (OPS-19).
+ */
+async function Guests({ task: x }: { task: TaskRow }) {
+  const t = await getTranslations("operations.board");
+  const locale = await getLocale();
+  let next: string | null = null;
+  if (x.type !== "mid_stay" && x.nextArrival) {
+    if (x.nextArrival > x.date) next = t("nextOn", { day: day(x.nextArrival, locale) });
+    else if (x.expectedAt) next = t("expected", comesAt(x.expectedAt));
+  }
+  return (
+    <span className="flex flex-col text-xs text-muted">
+      {next ? <span className="mt-1">{next}</span> : null}
+      {x.told.map((n) => (
+        <span key={n.id} className="mt-1 line-clamp-3 wrap-anywhere" data-testid="told">
+          {t("told", { note: asWritten([n.body], locale) })}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -90,6 +114,7 @@ async function TaskCard({ task: x, board }: { task: TaskRow; board: WeekBoard })
       <p className="mt-1 text-sm text-muted">
         <What task={x} />
       </p>
+      <Guests task={x} />
       {escalation ? (
         <p className="mt-1 text-xs font-medium text-warning">
           {escalation.minutesLeft > 0
@@ -178,6 +203,7 @@ export async function ListView({ board }: { board: WeekBoard }) {
             </Td>
             <Td className="text-muted" card="meta">
               <What task={x} />
+              <Guests task={x} />
             </Td>
             <Td className="sm:min-w-44" card="wide">
               <Who task={x} board={board} />
@@ -247,6 +273,7 @@ export async function PeopleView({ board }: { board: WeekBoard }) {
                                 <span className="block text-xs text-muted">
                                   <What task={x} />
                                 </span>
+                                <Guests task={x} />
                               </span>
                               <StateChip task={x} />
                             </div>

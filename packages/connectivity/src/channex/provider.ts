@@ -2,12 +2,15 @@ import {
   AuthError,
   AuthorizationError,
   byText,
-  channelCodes,
   ContractError,
+  maskCardNumbers,
   Money,
+  roomTerms,
   ThrottleError,
+  toldWhenBooking,
   TransientError,
   ValidationError,
+  whereFrom,
   type AdapterDescriptor,
   type AriQuery,
   type AriSnapshot,
@@ -2040,7 +2043,6 @@ export function parseRevision(
   const rooms = arr(a.rooms).map((r) => {
     const o = obj(r);
     const occ = obj(o.occupancy);
-    const meta = obj(o.meta);
     // taxes live on the room (docs: Booking Room › taxes, collected_taxes); withheld ones are
     // what the OTA collected and keeps
     const taxes = [
@@ -2048,13 +2050,7 @@ export function parseRevision(
       ...arr(o.collected_taxes).map((t) => ({ withheldByOta: true, ...tax(t) })),
     ];
     const services = arr(o.services).map(service);
-    const known = {
-      ...(meta.parent_rate_plan_id ? { parentRatePlanId: String(meta.parent_rate_plan_id) } : {}),
-      ...(typeof meta.payment_instruction === "string"
-        ? { paymentInstruction: meta.payment_instruction }
-        : {}),
-      ...channelCodes(meta),
-    };
+    const terms = roomTerms(o.meta, currency);
     return {
       roomTypeId: o.room_type_id ? String(o.room_type_id) : null,
       ratePlanId: o.rate_plan_id ? String(o.rate_plan_id) : null,
@@ -2073,7 +2069,7 @@ export function parseRevision(
       })),
       ...(services.length ? { services } : {}),
       ...(taxes.length ? { taxes } : {}),
-      ...(Object.keys(known).length ? { meta: known } : {}),
+      ...(Object.keys(terms).length ? { meta: terms } : {}),
     };
   });
   const nights = {
@@ -2108,7 +2104,9 @@ export function parseRevision(
       ...(customer.phone ? { phone: String(customer.phone) } : {}),
       ...(customer.country ? { country: String(customer.country) } : {}),
       ...(customer.language ? { language: String(customer.language) } : {}),
+      ...whereFrom(customer),
     },
+    ...toldWhenBooking(a),
     // booking-level lines first, then each room's (docs: services at both levels; taxes per room)
     services: [...arr(a.services).map(service), ...rooms.flatMap((r) => r.services ?? [])],
     taxes: [...arr(a.taxes).map(tax), ...rooms.flatMap((r) => r.taxes ?? [])],
@@ -2321,7 +2319,8 @@ function parseMessage(
         : sender === "system"
           ? ("system" as const)
           : ("staff" as const),
-    body: String(f.message ?? f.body ?? ""),
+    // guests type their card into a message; it must not reach our database (PCI-1)
+    body: maskCardNumbers(String(f.message ?? f.body ?? "")),
     sentAt: String(f.inserted_at ?? ""),
     ...(arr(f.attachments).length
       ? { attachments: arr(f.attachments).map((x) => parseAttachment(x, baseUrl)) }

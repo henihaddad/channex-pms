@@ -231,7 +231,13 @@ describe("ChannexProvider contract (fixtures)", () => {
       },
     });
     expect(JSON.stringify(rev.guarantee)).not.toMatch(/\d{13,}/);
-    expect(rev.customer).toMatchObject({ email: "user@channex.io", country: "NL" });
+    expect(rev.customer).toMatchObject({
+      ...{ email: "user@channex.io", country: "NL" },
+      address: { line: "JW Lucasweg 35", postcode: "2031 BE", city: "Haarlem" },
+    });
+    expect(rev.customer.company).toBeUndefined();
+    // what they asked for, and when they come
+    expect(rev).toMatchObject({ arrivalHour: "10:00", wishes: ["Free parking please"] });
     await p.ackBookingRevisions([rev.revisionId], meta);
     expect(http.calls.at(-1)?.path).toBe(
       "/api/v1/booking_revisions/03dd7198-c5b7-493c-a889-74d0c2211de7/ack",
@@ -424,6 +430,90 @@ describe("ChannexProvider contract (fixtures)", () => {
       { roomTypeCode: "15200264119", ratePlanCode: "910020446642" },
       undefined,
     ]);
+  });
+
+  it("reads what the guest asked for, and on which terms each room was sold (BK-12)", async () => {
+    // the documented Booking.com and Expedia examples (docs: Bookings Collection)
+    const room = (more: object) => ({
+      ...{ checkin_date: "2019-04-26", checkout_date: "2019-04-27", days: {} },
+      ...{ rate_plan_id: null, room_type_id: null },
+      ...more,
+    });
+    const p = feedOf(
+      {
+        id: "booking-com",
+        attributes: {
+          notes:
+            "You have a booker that would like free parking. (based on availability)\nYou have a booker that would prefer a quiet room. (based on availability)",
+          customer: { name: "John", surname: "Doe", city: ".", company: null, address: null },
+          rooms: [
+            room({
+              meta: {
+                ...{ meal_plan: "Breakfast is included in the room rate." },
+                promotion: [{ from_name: "genius rate", promotion_id: "71591484" }],
+                cancel_penalties: [
+                  { amount: "0.00", currency: "GBP", from: "2019-04-20T17:32:51" },
+                  { amount: "76.50", currency: "GBP", from: "2019-04-24T00:00:00" },
+                ],
+              },
+            }),
+          ],
+        },
+      },
+      {
+        id: "expedia",
+        attributes: {
+          ...{ notes: "Room with View please", arrival_hour: null },
+          customer: {
+            ...{ name: "Jane", surname: "Roe" },
+            company: { title: "Company Name", number: "1123331", number_type: "VAT" },
+          },
+          rooms: [
+            room({
+              meta: {
+                ...{ bed_preferences: "1 Double Bed", smoking_preferences: "Non-Smoking" },
+                free_text: "Room with View please",
+                payment_instruction:
+                  "Expedia Collect Booking. Hotel Collects Payment From Expedia Virtual Card",
+              },
+            }),
+          ],
+        },
+      },
+    );
+    const { revisions } = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(revisions[0]).toMatchObject({
+      wishes: [
+        "You have a booker that would like free parking. (based on availability)",
+        "You have a booker that would prefer a quiet room. (based on availability)",
+      ],
+      rooms: [
+        {
+          meta: {
+            mealPlan: "Breakfast is included in the room rate.",
+            promotions: ["genius rate"],
+            cancelling: [
+              { from: "2019-04-20", amountMinor: 0 },
+              { from: "2019-04-24", amountMinor: 7_650 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(revisions[0]!.customer).toEqual({ name: "John", surname: "Doe" });
+    expect(revisions[1]).toMatchObject({
+      wishes: ["Room with View please", "1 Double Bed · Non-Smoking"],
+      customer: { company: { name: "Company Name", number: "1123331", numberKind: "VAT" } },
+      rooms: [
+        {
+          meta: {
+            paymentInstruction:
+              "Expedia Collect Booking. Hotel Collects Payment From Expedia Virtual Card",
+          },
+        },
+      ],
+    });
+    expect(revisions[1]).not.toHaveProperty("arrivalHour");
   });
 
   it("lists the bookings of one property that are not over yet, with their latest revision (BK-11)", async () => {
@@ -1300,6 +1390,18 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
       kind: "booking",
       bookingId: "4d8240fd-d709-454b-a866-08bca2a5a909",
     });
+  });
+
+  it("a card number typed into a message never gets past this point (PCI-1)", async () => {
+    const [key, said] = [...fixtures].find(([k]) => k.includes("b77ae4d8") && /messages/.test(k))!;
+    const typed = structuredClone(said);
+    const { data } = typed.response.body as { data: Array<{ attributes: { message: string } }> };
+    data[1]!.attributes.message = "Take it from 4111 1111 1111 1111, ring +351 911 222 333";
+    const p = new ChannexProvider(new ReplayTransport(new Map([...fixtures, [key, typed]])));
+    const page = await p.listThreads({ propertyId: PROPERTY }, meta);
+    expect(page.threads[0]!.messages[0]!.body).toBe(
+      "Take it from **** 1111, ring +351 911 222 333",
+    );
   });
 
   it("sends text and attachments as separate messages, uploads through /attachments", async () => {

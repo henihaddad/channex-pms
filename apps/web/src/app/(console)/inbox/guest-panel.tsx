@@ -7,7 +7,14 @@ import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Button, Chip, Dialog } from "@/components/ui";
 import { StayHours } from "@/components/stay-hours";
-import { dayMonth, languageName, money, nightsBetween, stay as stayRange } from "@/lib/format";
+import {
+  comesAt,
+  dayMonth,
+  languageName,
+  money,
+  nightsBetween,
+  stay as stayRange,
+} from "@/lib/format";
 import type { ReplyDesk } from "@/server/replies";
 
 interface Props {
@@ -70,7 +77,23 @@ function PanelBody({ desk, guestName, guestLanguage, previousStays, channel }: P
             {ts("nights", { n: nightsBetween(s.from, s.to) })} ·{" "}
             {ts("party", { adults: s.adults, children: s.children })}
           </span>
+          {s.expectedAt && s.state === "expected" ? (
+            <span className="block font-normal text-muted">
+              {ts("expected", comesAt(s.expectedAt))}
+            </span>
+          ) : null}
         </Row>
+        {s.asksFor.length > 0 ? (
+          <Row label={ts("asksFor")}>
+            <ul className="flex flex-col gap-1 font-normal" data-testid="asks-for">
+              {s.asksFor.map((wish) => (
+                <li key={wish} dir="auto" className="wrap-anywhere">
+                  {wish}
+                </li>
+              ))}
+            </ul>
+          </Row>
+        ) : null}
         <Row label={ts("room")}>
           {s.unitName && s.unitName !== s.propertyTitle ? s.unitName : (s.roomTypeTitle ?? "–")}
           {s.unitId === null && s.units.length > 1 ? (

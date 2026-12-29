@@ -14,8 +14,11 @@ import { ORG_TABLES } from "../schema/registry.js";
 import { asSystem, rawRows, withoutTenant, type Tx } from "../tenant.js";
 import { columnsWith, createTestDb } from "../testing/index.js";
 import { accountExport, EXPORTED, NOT_EXPORTED } from "./account-export.js";
+import { DrizzleBookingEngineRepository } from "./booking-engine.js";
 import { DrizzleBookingRepository } from "./bookings.js";
 import { DrizzleMessagingRepository } from "./messaging.js";
+import { DrizzleReservationRepository } from "./reservations.js";
+import { saveArrivalHour, sealOldForms } from "./told.js";
 import { trimOldWebhooks } from "./webhooks.js";
 
 /**
@@ -270,6 +273,156 @@ describe("what else named a guest in the open", () => {
   });
 });
 
+describe("what a guest told beside their name (spec 05 BK-12)", () => {
+  const SAID = ["Quiet room", "Quill Lane", "Quill Ltd", "cot please"];
+  const home = {
+    address: { line: "Quill Lane 7", postcode: "1100-001", city: "Lisboa" },
+    company: { name: "Quill Ltd", number: "PT123" },
+  };
+  const about =
+    (bookingId: string) =>
+    (over: Partial<BookingRevisionPayload> = {}) => {
+      const rev = revision({ bookingId, ...over });
+      return { ...rev, customer: { ...rev.customer, ...home } };
+    };
+  const detail = async (id: string) =>
+    (await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).detail(id)))!;
+  const diffs = (id: string) =>
+    run((tx) =>
+      rawRows<{ diff: object }>(
+        tx,
+        sql`select diff_from_previous as diff from booking_revision where booking_id = ${id} order by system_id::int`,
+      ),
+    ).then((rows) => rows.map((r) => r.diff));
+  const engine = (tx: Tx) => new DrizzleBookingEngineRepository(tx, ORG, crypto);
+
+  it("stands on the booking, sealed, and the channel repeating itself changes nothing", async () => {
+    const says = about("cx-told");
+    const id = await apply(says({ arrivalHour: "22:00", wishes: ["Quiet room", "cot please"] }));
+    expect(await columnsWith(handle.db, SAID)).toEqual([]);
+    let d = await detail(id);
+    expect(d).toMatchObject({
+      arrivalHour: "22:00",
+      wishes: { booking: ["Quiet room", "cot please"], form: [] },
+      guest: { hasAddress: true },
+    });
+    expect(
+      await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).guestHome(id)),
+    ).toEqual(home);
+
+    // the guest rings, and the channel still says what it said before
+    await run((tx) => saveArrivalHour(tx, id, "23:30"));
+    await apply(says({ status: "modified", amount: 11_000, arrivalHour: "22:00" }));
+    d = await detail(id);
+    expect(d).toMatchObject({
+      arrivalHour: "23:30",
+      wishes: { booking: ["Quiet room", "cot please"] },
+    });
+
+    // something new counts, whoever says it
+    await apply(says({ status: "modified", arrivalHour: "21:15", wishes: ["Quiet room"] }));
+    d = await detail(id);
+    expect(d).toMatchObject({ arrivalHour: "21:15", wishes: { booking: ["Quiet room"] } });
+    const [first, second, third] = await diffs(id);
+    for (const diff of [first, second])
+      expect(Object.keys(diff!)).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/^(arrivalHour|wishes)Changed$/)]),
+      );
+    // the history says that it changed, never to which words
+    expect(third).toMatchObject({
+      arrivalHourChanged: { from: "23:30", to: "21:15" },
+      wishesChanged: true,
+    });
+    expect(await columnsWith(handle.db, SAID)).toEqual([]);
+  });
+
+  it("comes from the arrival form as well, and a wish said twice stands once", async () => {
+    const id = await apply(about("cx-form")({ arrivalHour: "22:00", wishes: ["Quiet room"] }));
+    // the form shows what is known already
+    expect(await run((tx) => engine(tx).preCheckin(id))).toEqual({
+      ...{ arrivalTime: "22:00", preferences: null, guests: [], idDocumentRef: null },
+      completedAt: null,
+    });
+    const form = { idDocumentRef: null, guests: [{ name: "Z", surname: "Q" }] };
+    const preferences = "quiet room\ncot please";
+    await run((tx) =>
+      engine(tx).savePreCheckin(id, { ...form, arrivalTime: "20:15", preferences }),
+    );
+    expect(await columnsWith(handle.db, SAID)).toEqual([]);
+    expect(await run((tx) => engine(tx).preCheckin(id))).toMatchObject({
+      ...form,
+      ...{ arrivalTime: "20:15", preferences },
+    });
+    expect(await detail(id)).toMatchObject({
+      arrivalHour: "20:15",
+      wishes: { booking: ["Quiet room"], form: ["cot please"] },
+    });
+    // once they are there the form no longer asks when they come: what was known stays
+    await run((tx) => engine(tx).savePreCheckin(id, { ...form, preferences: null }));
+    expect(await detail(id)).toMatchObject({ arrivalHour: "20:15", wishes: { form: [] } });
+    // nobody knows any more; who takes it back is told what was known
+    expect(await run((tx) => saveArrivalHour(tx, id, null))).toBe("20:15");
+    expect(await detail(id)).toMatchObject({ arrivalHour: null });
+    expect(await run((tx) => saveArrivalHour(tx, id, "20:15"))).toBeNull();
+  });
+
+  it("is moved out of the messages and forms from before, the newest word first", async () => {
+    const id = await apply(about("cx-old")());
+    const old = async (at: string, attributes: object) => {
+      const { raw: _, ...normalised } = revision({ bookingId: "cx-old", insertedAt: at });
+      const message = { id: "r", attributes: { rooms: [], ...attributes } };
+      await run((tx) =>
+        tx.insert(s.bookingRevision).values({
+          ...{ id: Id.next(), orgId: ORG, propertyId: PROPERTY, bookingId: id, normalised },
+          ...{ channexRevisionId: normalised.revisionId, systemId: normalised.systemId },
+          ...{ revisionType: "new", insertedAt: at, diffFromPrevious: null, rawPayload: message },
+        }),
+      );
+    };
+    await run((tx) => tx.execute(sql`update booking set address_enc = null where id = ${id}`));
+    await old("2026-08-01T10:00:00Z", {
+      ...{ notes: "Quiet room", arrival_hour: "17:00" },
+      customer: { address: "Quill Lane 1", city: "Lisboa" },
+    });
+    await old("2026-08-02T10:00:00Z", { notes: "cot please\n4111 1111 1111 1111" });
+    await run((tx) =>
+      tx.insert(s.preCheckin).values({
+        ...{ bookingId: id, orgId: ORG, arrivalTime: "18:30", preferences: "Near Quill Lane" },
+      }),
+    );
+    // before the night job: the guest's own time counts, and their words are read where they stand
+    expect(await detail(id)).toMatchObject({
+      ...{ arrivalHour: "18:30", wishes: { booking: [], form: ["Near Quill Lane"] } },
+    });
+    const { registrations } = await run((tx) => accountExport(tx, ORG, crypto));
+    expect(registrations).toContainEqual(
+      expect.objectContaining({ booking_id: id, preferences: "Near Quill Lane" }),
+    );
+
+    expect(await run((tx) => bookings(tx).sealOldRevisions(10))).toBe(2);
+    expect(await run((tx) => sealOldForms(tx, crypto, 10))).toBe(1);
+    expect(await run((tx) => sealOldForms(tx, crypto, 10))).toBe(0);
+    expect(await columnsWith(handle.db, SAID)).toEqual([]);
+    expect(await columnsWith(handle.db, ["4111 1111"])).toEqual([]);
+    expect(await detail(id)).toMatchObject({
+      arrivalHour: "18:30",
+      wishes: { booking: ["cot please", "**** 1111"], form: ["Near Quill Lane"] },
+      guest: { hasAddress: true },
+    });
+  });
+
+  it("keeps what an old form said instead of a time", async () => {
+    const id = await apply(about("cx-late")({ wishes: ["Quiet room"] }));
+    await run((tx) =>
+      tx.insert(s.preCheckin).values({ bookingId: id, orgId: ORG, arrivalTime: "after midnight" }),
+    );
+    expect(await run((tx) => sealOldForms(tx, crypto, 10))).toBe(1);
+    expect(await detail(id)).toMatchObject({
+      ...{ arrivalHour: null, wishes: { booking: ["Quiet room"], form: ["after midnight"] } },
+    });
+  });
+});
+
 describe("an account's export (spec 12 §12.3)", () => {
   it("every table of an account is in it, or says why it is not", async () => {
     const inIt = Object.values(EXPORTED).map((e) => e.table);
@@ -302,7 +455,17 @@ describe("an account's export (spec 12 §12.3)", () => {
     expect(guest).toMatchObject({
       ...{ name: "Zephyrine", surname: "Quillfeather", email: "zeph@quill.example" },
     });
-    expect(all.bookings).toEqual([expect.objectContaining({ guest_id: guest?.id })]);
+    expect(all.bookings).toContainEqual(
+      expect.objectContaining({
+        ...{ channex_booking_id: "cx-told", guest_id: guest?.id, arrival_hour: "21:15" },
+        ...{
+          wishes: ["Quiet room"],
+          address: expect.objectContaining({
+            company: { name: "Quill Ltd", number: "PT123" },
+          }) as unknown,
+        },
+      }),
+    );
     const text = JSON.stringify(all);
     expect(text).not.toMatch(/the-token|terces|"s:|org_id|dedupe_hash|_enc"/);
   });

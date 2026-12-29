@@ -29,6 +29,7 @@ import {
   DrizzlePropertyRepository,
   DrizzleRoomsRepository,
   rawRows,
+  saveArrivalHour,
   sql,
   withoutTenant,
   type Db,
@@ -143,6 +144,7 @@ async function stayFacts(
     checkIn: times.checkIn,
     checkOut: times.checkOut,
     house: times.house,
+    expected: booking.arrivalHour,
     before: await beside(plan, mine, oneRoom, booking.arrivalDate, "before", hoursOf),
     after: await beside(plan, mine, oneRoom, booking.departureDate, "after", hoursOf),
     extraNight: await extraNight(deps, tx, orgId, detail, rooms, soldHere(otaName)),
@@ -476,6 +478,10 @@ export async function runInbox(
         sentAt: nowIso,
         assist: { by: "guide", asks: kinds, automatic: true },
       });
+      // the guest wrote when they come: it stands on the booking without anybody typing it (BK-12)
+      const comes = a.cards.flatMap((c) => c.options).find((o) => o.recommended && o.expect);
+      if (detail.booking && comes?.expect)
+        await saveArrivalHour(tx, detail.booking.id, comes.expect);
       if (detail.booking && a.cards.some((c) => c.fact === "door_code"))
         await new DrizzleAccessRepository(tx, orgId, deps.crypto).markTold(detail.booking.id);
       answered++;

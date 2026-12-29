@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  asWritten,
   commas,
   countryName,
   channelLabel,
@@ -105,6 +106,14 @@ describe("money without a currency", () => {
     expect(commas(["Ana 8", "Rui 6"], "ar")).toBe("\u200f\u2068Ana 8\u2069، \u2068Rui 6\u2069");
     expect(languageName("fr", "en")).toBe("French");
     expect(languageName("fr", "fr")).toBe("français");
+  });
+  it("keeps what a guest typed in its own direction inside a sentence of ours", () => {
+    expect(asWritten(["Quiet room.", "Late arrival"])).toBe("Quiet room. · Late arrival");
+    // one piece, so two English wishes on an Arabic page read on from left to right
+    expect(asWritten(["Quiet room.", "Late arrival"], "ar")).toBe(
+      "\u2068Quiet room. · Late arrival\u2069",
+    );
+    expect(asWritten(["غرفة هادئة"], "fr")).toBe("\u2068غرفة هادئة\u2069");
   });
   it("names a country as the reader would, and leaves alone what is no code", () => {
     expect(countryName("BR", "en")).toBe("Brazil");

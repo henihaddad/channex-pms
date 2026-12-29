@@ -1,5 +1,6 @@
 import { composeAnswers, type HouseAnswers, type HouseAsk } from "@pms/core";
 import type { ThreadAnswers } from "@pms/jobs";
+import { comesAt } from "@/lib/format";
 
 /** Which answer is chosen for each thing the guest asked, by position; null is none. */
 export type Choices = ReadonlyArray<string | null>;
@@ -72,6 +73,8 @@ export function inserted(
 export interface Promises {
   checkIn?: string;
   checkOut?: string;
+  /** When the guest says they come (spec 05 BK-12). */
+  expect?: string;
   house: Array<{ ask: HouseAsk; answer: "yes" | "no" }>;
 }
 export function promises(a: ThreadAnswers, choices: Choices, known: HouseAnswers): Promises {
@@ -79,10 +82,31 @@ export function promises(a: ThreadAnswers, choices: Choices, known: HouseAnswers
   for (const o of chosen(a, choices)) {
     if (o.agree?.checkIn && o.agree.checkIn !== a.stay?.checkIn) out.checkIn = o.agree.checkIn;
     if (o.agree?.checkOut && o.agree.checkOut !== a.stay?.checkOut) out.checkOut = o.agree.checkOut;
+    if (o.expect) out.expect = o.expect;
     if (o.remember && known[o.remember.ask] !== o.remember.answer) out.house.push(o.remember);
   }
   return out;
 }
+
+type Say = (key: string, values?: Record<string, string>) => string;
+
+/** What sending also writes down, in a line beside the reply; empty when it writes nothing. */
+export const willWrite = (x: Promises, place: string, t: Say): string =>
+  [
+    ...(x.checkIn ? [t("willAgreeIn", { time: x.checkIn })] : []),
+    ...(x.checkOut ? [t("willAgreeOut", { time: x.checkOut })] : []),
+    ...(x.expect && !x.checkIn ? [t("willExpect", comesAt(x.expect))] : []),
+    ...x.house.map((h) => t("willRemember", { ask: t(`asks.${h.ask}`), answer: h.answer, place })),
+  ].join(" ");
+
+/** The same once it is written. */
+export const wasWritten = (x: Promises, t: Say): string =>
+  [
+    ...(x.checkIn ? [t("agreedIn", { time: x.checkIn })] : []),
+    ...(x.checkOut ? [t("agreedOut", { time: x.checkOut })] : []),
+    ...(x.expect && !x.checkIn ? [t("expects", comesAt(x.expect))] : []),
+    ...(x.house.length > 0 ? [t("remembered")] : []),
+  ].join(" ");
 
 /** Changes whenever the guest's questions or the facts behind the answers do. */
 export const deskKey = (a: ThreadAnswers): string =>

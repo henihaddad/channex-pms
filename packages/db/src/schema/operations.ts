@@ -354,6 +354,8 @@ export const accessCredential = pgTable(
   ],
 );
 
+export type NoteReaders = "staff" | "cleaners";
+
 export const note = pgTable(
   "note",
   {
@@ -365,7 +367,8 @@ export const note = pgTable(
     subjectId: uuid("subject_id").notNull(),
     body: text("body").notNull(),
     pinned: boolean("pinned").notNull().default(false),
-    visibility: text("visibility").notNull().default("staff"),
+    /** Who reads it: `staff`, or `cleaners` as well (OPS-19). */
+    visibility: text("visibility").notNull().default("staff").$type<NoteReaders>(),
     authorId: uuid("author_id"),
     createdAt: ts("created_at").notNull().default(now()),
   },

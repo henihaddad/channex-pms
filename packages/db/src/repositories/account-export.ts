@@ -198,17 +198,29 @@ export async function accountExport(
 }
 
 const SEALED = "_enc";
+/** Sealed columns that hold a list or a record, not a text. */
+const RECORDS = new Set(["guest_enc", "wishes_enc", "address_enc"]);
 
-/** The same row with its sealed columns opened under their plain name. */
+/**
+ * The same row with its sealed columns opened under their plain name. Where a column of that name is
+ * still there from before it was sealed, it counts until the night job has emptied it.
+ */
 async function readable(
   row: Record<string, unknown>,
   crypto: Pick<Crypto, "open">,
 ): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
-  for (const [column, value] of Object.entries(row))
-    if (column.endsWith(SEALED))
-      out[column.slice(0, -SEALED.length)] =
-        typeof value === "string" ? await crypto.open(value) : null;
-    else out[column] = value;
+  for (const [column, value] of Object.entries(row)) {
+    if (!column.endsWith(SEALED)) {
+      out[column] ??= value;
+      continue;
+    }
+    const plain = column.slice(0, -SEALED.length);
+    if (typeof value !== "string") out[plain] ??= null;
+    else {
+      const opened = await crypto.open(value);
+      out[plain] = RECORDS.has(column) ? (JSON.parse(opened) as unknown) : opened;
+    }
+  }
   return out;
 }

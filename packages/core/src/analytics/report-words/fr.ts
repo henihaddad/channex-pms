@@ -159,6 +159,7 @@ export const fr: ReportWords = {
     answers: "Réponses",
     arrival: "Arrivée",
     arrival_time: "Heure prévue",
+    asked_for: "Demandes",
     average_score: "Note moyenne",
     budget: "Budget",
     cancellation_rate: "Taux d’annulation",

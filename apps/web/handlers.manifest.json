@@ -1821,6 +1821,38 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/reservations/[id]/notes.actions.ts",
+    "export": "addNoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "note:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/notes.actions.ts",
+    "export": "putNoteBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "note:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/notes.actions.ts",
+    "export": "removeNoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "note:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/notes.actions.ts",
+    "export": "setArrivalHourAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "note:create",
+    "scope": "property"
+  },
+  {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
     "export": "loadCheckinBoard",
     "kind": "action",
@@ -2026,14 +2058,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "addNoteAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "note:create",
     "scope": "organization"
   },
   {
@@ -3472,11 +3496,25 @@
     "permission": "booking:read"
   },
   {
+    "file": "src/app/api/v1/reservations/[id]/arrival-time/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "note:create"
+  },
+  {
     "file": "src/app/api/v1/reservations/[id]/cancel/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:cancel"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/cleaner-notes/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "note:create"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/conversation/route.ts",

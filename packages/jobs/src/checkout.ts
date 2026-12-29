@@ -5,6 +5,7 @@ import {
   letterheadParams,
   LocalDate,
   openDirect,
+  wishLines,
   withoutEnding,
   amountText,
   type PaymentIntent,
@@ -425,6 +426,7 @@ async function makeBooking(
   };
   const nightly = quote.nightly ?? nightlyFrom(hold);
   const discounted = applyDiscount(nightly, quote.discountMinor);
+  const wishes = wishLines(guest.requests);
   const rev = directBookingRevision(
     {
       bookingId: Id.next(),
@@ -447,6 +449,7 @@ async function makeBooking(
         ...(guest.phone ? { phone: guest.phone } : {}),
         language: guest.language,
       },
+      ...(wishes.length > 0 ? { told: { wishes } } : {}),
       source: "direct",
       nowIso,
     },

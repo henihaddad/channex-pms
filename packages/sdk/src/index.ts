@@ -398,6 +398,10 @@ export interface DirectReservationInput extends DirectStayInput {
   sendConfirmation?: boolean;
   /** Email the guest a payment link on the day each amount is due. */
   askForPayments?: boolean;
+  /** When the guest is expected, "HH:MM" on the property's clock. */
+  expectedAt?: string;
+  /** What the guest asked for, a wish per line. */
+  askedFor?: string;
   note?: string;
 }
 /** What a direct stay costs, what the total is made of, and when each amount is due. */
@@ -857,7 +861,11 @@ export interface Clean {
   cleaner: { cleanerId: string; name: string | null } | null;
   reservationLeaving?: string;
   reservationArriving?: string;
+  /** Who sleeps there next, from that day on; `expectedAt` ("HH:MM") once they said when they come. */
+  nextGuests?: { arrive: string; expectedAt: string | null };
   note?: string;
+  /** What the team wrote for the cleaner about the stays before and after (`tellCleaners`). */
+  toldToCleaner?: string[];
   addedByHand: boolean;
 }
 /** An Airbnb guest who asks before booking. */
@@ -1137,6 +1145,20 @@ export function createClient(opts: ClientOptions) {
           "POST",
           `/api/v1/reservations/${id}/hours`,
           { propertyId, ...hours },
+        ),
+      /** When the guest is expected, "HH:MM" on the property's clock; null when nobody knows. */
+      expectAt: (id: string, propertyId: string, expectedAt: string | null) =>
+        call<{ reservationId: string; expectedAt: string | null }>(
+          "PUT",
+          `/api/v1/reservations/${id}/arrival-time`,
+          { propertyId, expectedAt },
+        ),
+      /** A note the cleaners see on their task before and after this stay. */
+      tellCleaners: (id: string, propertyId: string, text: string) =>
+        call<{ reservationId: string; status: string }>(
+          "POST",
+          `/api/v1/reservations/${id}/cleaner-notes`,
+          { propertyId, text },
         ),
     },
     conversations: {

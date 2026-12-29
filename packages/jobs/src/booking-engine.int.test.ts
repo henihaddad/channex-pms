@@ -9,6 +9,7 @@ import {
   DrizzleChannelRepository,
   DrizzleGuideRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   rawRows,
   schema,
   sql,
@@ -71,7 +72,7 @@ const guest = {
   email: "ana@example.com",
   phone: null,
   language: "pt",
-  requests: null,
+  requests: "A cot for the baby, please",
 };
 const holdInput = (arrival: string, departure: string) => ({
   propertyId,
@@ -346,6 +347,11 @@ describe("confirm (BE-6, BE-7)", () => {
     );
     expect(b?.ota_name).toBe("direct");
     expect(b?.status).toBe("new");
+    // what they asked for stands on the reservation, where whoever prepares the place looks (BK-12)
+    const detail = await run((tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId),
+    );
+    expect(detail?.wishes).toEqual({ booking: ["A cot for the baby, please"], form: [] });
     const lines = await run((tx) =>
       rawRows<{ kind: string; amount_minor: number }>(
         tx,
@@ -766,7 +772,7 @@ describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
 
 describe("who the guests are, at rest (spec 13 PRIV-1)", () => {
   it("is readable nowhere but where a room says who sleeps in it", async () => {
-    const names = ["Silva", "ana@example.com"];
+    const names = ["Silva", "ana@example.com", "cot for the baby"];
     expect(await columnsWith(handle.db, names)).toEqual(["booking_room.guest_names"]);
   });
 });

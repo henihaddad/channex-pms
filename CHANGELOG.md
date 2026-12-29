@@ -23,6 +23,27 @@ All notable changes to this project are documented here. The format follows
     take it from the card, or wait with it because nobody knows yet what the damage costs.
   - It is the guest's money the whole time: in no price, no balance and no figure of revenue. Airbnb
     guests are never asked for one. Payments that were written down as held move here. Migration 0065.
+- **What a guest asked for reaches the people who prepare for them** (spec 05 BK-12, spec 08 OPS-19;
+  personas: the `reservations_agent`, the `ops_coordinator`, the `cleaner`, `guest_relations`, the
+  owner-operator).
+  - When they come, what they ask for, the meals, the promotion they booked with, what cancelling
+    costs them on the channel, their address and their company stand on the reservation, as the channel
+    sent them or the guest wrote them. The hour and the wishes stand on Today, on the check-in board, in
+    the calendar, beside the conversation and in the arrivals report too, and arrivals are in the order
+    they come.
+  - Anybody who answers the telephone can note the hour. Written in a message ("we will be there around
+    18:30"), it is noted with the reply, or with an automatic answer. "Half past midnight" is late that
+    night, not early that morning.
+  - **Tell the cleaners** passes a wish on, as it is or in other words. It stands on the clean before the
+    guests come and on the one after they leave, on the board and on the cleaner's phone, where a clean
+    also says when the next guests are expected.
+  - Notes of a reservation say who wrote them and when, and one that is removed comes back with Undo.
+  - Two tools for the API and AI assistants: `set_arrival_time` and `tell_cleaners`. `get_reservation`
+    and `list_cleans` say when the guests come and what they asked for or the cleaner was told, and
+    `create_reservation` takes both. The SDK has `client.reservations.expectAt` and
+    `client.reservations.tellCleaners`.
+  - What guests say about themselves is encrypted, and a card number typed among it is masked.
+    Migration 0066.
 
 - **A night says who changed its price, and one press puts the old one back** (spec 06 CAL-8; personas:
   the `revenue_manager`, the owner-operator who wonders why a price moved). "What changed" stands in the
@@ -497,6 +518,15 @@ All notable changes to this project are documented here. The format follows
   §10.4).
 - The day of arrival and of departure stand in full on a reservation, also with a long name for the day
   (persona: the `reservations_agent`; spec 08 §8.2).
+- "We will arrive at 00:30" was read as an early arrival, and the answer ready to send would have agreed
+  half past midnight of that very day, with the cleaning and the door code. It is a late arrival now
+  (spec 09 MSG-11; persona: `guest_relations`).
+- A clean says when the next guests come also in a place with one room that nobody numbers and in a room
+  that is sold in parts; it said that nobody is booked after (spec 08 §8.6; personas: the `cleaner`, the
+  `ops_coordinator`).
+- Only what was said last stands at the bottom of a page. Two parts of a reservation could speak at once,
+  one message over the other, and "Undo" then belonged to the one underneath (persona: the
+  `reservations_agent`).
 - **Nobody pays twice, and a late payment is not lost** (spec 10 §10.4d, PAY-10; personas: the guest,
   `finance`, the `reservations_agent`). Every try to pay is written down before the processor is asked,
   so a second press, a second tab, a closed page or an answer that never arrives ends in one payment

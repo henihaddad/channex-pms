@@ -10,23 +10,37 @@ export interface ToastMessage {
   action?: { label: string; run: () => void | Promise<void> };
 }
 
+/** Every part of a page speaks in the same place, so whoever spoke before makes room. */
+let makeRoom: (() => void) | null = null;
+
 /** What just happened, and its undo: `const [toast, show] = useToast()`, then render `{toast}`. */
 export function useToast(): [ReactNode, (m: ToastMessage | null) => void] {
   const [message, setMessage] = useState<ToastMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = useCallback((m: ToastMessage | null) => {
+  const clear = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     setBusy(false);
-    setMessage(m);
-    // an undo needs time to be found (WCAG 2.2.1); a plain confirmation does not
-    if (m) timer.current = setTimeout(() => setMessage(null), m.action ? 20_000 : 6_000);
+    setMessage(null);
   }, []);
+  const show = useCallback(
+    (m: ToastMessage | null) => {
+      clear();
+      if (!m) return;
+      if (makeRoom !== clear) makeRoom?.();
+      makeRoom = clear;
+      setMessage(m);
+      // an undo needs time to be found (WCAG 2.2.1); a plain confirmation does not
+      timer.current = setTimeout(() => setMessage(null), m.action ? 20_000 : 6_000);
+    },
+    [clear],
+  );
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
+      if (makeRoom === clear) makeRoom = null;
     },
-    [],
+    [clear],
   );
   const node = (
     <div

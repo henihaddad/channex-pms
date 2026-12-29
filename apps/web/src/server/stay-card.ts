@@ -1,5 +1,5 @@
 import { bookingBalance, soldHere, type BalanceState } from "@pms/core";
-import { DrizzleReservationRepository, rawRows, sql } from "@pms/db";
+import { ARRIVAL_HOUR, DrizzleReservationRepository, rawRows, sql } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -33,6 +33,9 @@ export interface StayCard {
   rooms: number;
   /** The conversation, when there is one. */
   threadId: string | null;
+  /** When they said they come, "HH:MM", and what they asked for (spec 05 BK-12). */
+  expectedAt: string | null;
+  asksFor: string[];
   notes: string[];
 }
 
@@ -55,6 +58,7 @@ export async function stayCard(
       | "locked"
       | "rooms"
       | "threadId"
+      | "expectedAt"
     > & {
       timezone: string;
       units: StayCard["units"] | null;
@@ -62,7 +66,7 @@ export async function stayCard(
     }
   >(
     ctx.tx,
-    sql`select b.id as "bookingId", br.checkin_date::text as "from", br.checkout_date::text as "to", coalesce(ss.state, 'expected') as state,
+    sql`select b.id as "bookingId", br.checkin_date::text as "from", br.checkout_date::text as "to", coalesce(ss.state, 'expected') as state, ${ARRIVAL_HOUR} as "expectedAt",
         rt.title as "roomTypeTitle", br.assigned_unit_id as "unitId", u.name as "unitName", br.room_locked as locked, p.timezone,
         (select count(*)::int from booking_room o where o.booking_id = b.id) as rooms,
         (select t.id from message_thread t where t.booking_id = b.id order by t.created_at limit 1) as "threadId",
@@ -74,11 +78,13 @@ export async function stayCard(
   );
   if (!room) throw new HttpProblem(404, "not_found", "Reservation not found in this property");
   const { timezone, units, notes, ...rest } = room;
-  const { rows } = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
+  const reservations = new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
+  const { rows } = await reservations.list(
     { bookingId: room.bookingId, limit: 1 },
     c.clock.today(timezone).toString(),
   );
   const b = rows[0]!;
+  const wishes = (await reservations.wishesOf([room.bookingId])).get(room.bookingId);
   return {
     ...rest,
     bookingRoomId,
@@ -94,6 +100,7 @@ export async function stayCard(
     totalMinor: b.stayTotalMinor,
     balance: bookingBalance({ ...b, totalMinor: b.totalAmountMinor }),
     units: (units ?? []).sort((x, y) => x.name.localeCompare(y.name, "en", { numeric: true })),
+    asksFor: Object.values(wishes ?? {}).flat(),
     notes: (notes ?? []).slice(0, 3),
   };
 }

@@ -9,7 +9,7 @@ import Link from "@/components/link";
 import { Button, Card, Chip, Segmented, announce, useToast } from "@/components/ui";
 import { navIcons } from "@/app/(console)/nav-icons";
 import { markStayAction, restoreStayAction } from "@/app/(console)/today.actions";
-import { channelLabel, day, money, nightsBetween } from "@/lib/format";
+import { asWritten, channelLabel, comesAt, day, money, nightsBetween } from "@/lib/format";
 import type { TodayStay, TodayStays } from "@/server/today";
 
 type Tab = "arriving" | "leaving" | "staying";
@@ -181,6 +181,14 @@ function StayLine({
             ]}
           />
         </p>
+        {tab === "arriving" && s.asksFor.length > 0 ? (
+          <p
+            className="line-clamp-2 text-[12.5px] leading-snug wrap-anywhere"
+            data-testid="asks-for"
+          >
+            {t("stays.asksFor", { list: asWritten(s.asksFor, locale) })}
+          </p>
+        ) : null}
       </div>
       <p className="col-span-2 row-start-2 mt-1.5 flex flex-wrap gap-1.5 empty:hidden sm:col-span-1">
         <Ready s={s} tab={tab} settled={gone || absent || (tab !== "leaving" && here)} />
@@ -237,11 +245,8 @@ function Hours({ s, tab }: { s: TodayStay; tab: Tab }) {
     <span className="text-[13px] font-medium tabular-nums">
       {t(tab === "arriving" ? "stays.from" : "stays.by", { time })}
       {agreed ? <span className="font-normal text-muted"> {t("stays.agreed")}</span> : null}
-      {tab === "arriving" && d.saidArrival && d.saidArrival.slice(0, 5) !== time ? (
-        <span className="font-normal text-muted">
-          {" "}
-          · {t("stays.said", { time: d.saidArrival.slice(0, 5) })}
-        </span>
+      {tab === "arriving" && d.saidArrival && d.saidArrival !== time ? (
+        <span className="font-normal text-muted"> · {t("stays.said", comesAt(d.saidArrival))}</span>
       ) : null}
     </span>
   );

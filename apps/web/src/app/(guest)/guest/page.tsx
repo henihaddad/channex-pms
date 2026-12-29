@@ -2,13 +2,14 @@ import type React from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { addressLine, freeUntil, icsFor, isRoomNumber, type Spot } from "@pms/core";
-import { asSystem } from "@pms/db";
+import { asSystem, DrizzleReservationRepository } from "@pms/db";
 import { guestPortal, takesPayments, type GuestAccess } from "@pms/jobs";
 import { readerLanguages } from "@/i18n/request";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
 import {
+  asWritten,
   channelLabel,
   clock,
   colon,
@@ -218,8 +219,15 @@ export default async function GuestPortalPage({
       </>
     );
   const [c, reads] = await Promise.all([container(), readerLanguages()]);
-  const [p, org] = await Promise.all([
-    asSystem(c.db.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId, reads)),
+  const [{ p, asked }, org] = await Promise.all([
+    asSystem(c.db.db, guest.orgId, async (tx) => ({
+      p: await guestPortal(c, tx, guest.orgId, guest.bookingId, reads),
+      asked: (
+        await new DrizzleReservationRepository(tx, guest.orgId, c.crypto).wishesOf([
+          guest.bookingId,
+        ])
+      ).get(guest.bookingId),
+    })),
     orgBrand(guest.orgId, { bookingId: guest.bookingId }),
   ]);
   if (!p) redirect("/guest?error=invalid");
@@ -245,6 +253,8 @@ export default async function GuestPortalPage({
   const arrived = until < 0;
   const asksForForm =
     !cancelled && (!arrived || (today < p.departureDate && p.preCheckin.completedAt === null));
+  // they said it once already, when they booked: they need not say it again
+  const askedBefore = asked?.booking ?? [];
   const address = addressLine(p.property.address, locale);
   const ics = icsFor({
     bookingId: p.bookingId,
@@ -365,34 +375,35 @@ export default async function GuestPortalPage({
                   </p>
                 )}
                 <form action={savePreCheckinAction} className="mt-1 flex flex-col gap-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    {arrived ? null : (
-                      <label className="flex flex-col gap-1 text-xs font-semibold">
-                        {t("arrivalTime")}
-                        <Input
-                          id="arrivalTime"
-                          name="arrivalTime"
-                          type="time"
-                          defaultValue={p.preCheckin.arrivalTime ?? ""}
-                          className="h-9"
-                        />
-                      </label>
-                    )}
-                    <label
-                      className={cn(
-                        "flex flex-col gap-1 text-xs font-semibold",
-                        arrived && "col-span-2",
-                      )}
-                    >
-                      {t("preferences")}
+                  {arrived ? null : (
+                    <label className="flex flex-col gap-1 text-xs font-semibold">
+                      {t("arrivalTime")}
                       <Input
-                        id="preferences"
-                        name="preferences"
-                        defaultValue={p.preCheckin.preferences ?? ""}
+                        id="arrivalTime"
+                        name="arrivalTime"
+                        type="time"
+                        defaultValue={p.preCheckin.arrivalTime ?? ""}
                         className="h-9"
                       />
                     </label>
-                  </div>
+                  )}
+                  {askedBefore.length > 0 ? (
+                    <p className="text-[13px] wrap-anywhere text-muted" data-testid="asked-before">
+                      {t("askedWhenBooking", { list: asWritten(askedBefore, locale) })}
+                    </p>
+                  ) : null}
+                  <label className="flex flex-col gap-1 text-xs font-semibold">
+                    {t("preferences")}
+                    <Textarea
+                      id="preferences"
+                      name="preferences"
+                      rows={2}
+                      maxLength={2000}
+                      className="font-normal"
+                      placeholder={t("preferencesHint")}
+                      defaultValue={p.preCheckin.preferences ?? ""}
+                    />
+                  </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold">
                     {t("guests")}
                     <Textarea

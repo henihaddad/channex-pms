@@ -7,6 +7,7 @@ import { lastSentAt, ofItsPlaces } from "./its-places.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
 import { CARD_RUNS_OUT } from "./reservations.js";
+import { ARRIVAL_HOUR } from "./told.js";
 
 /** What Today says about a stay beside its name: rooms, hours, cleaning, code, form (spec 11 §11.2a). */
 export interface StayDetail {
@@ -18,7 +19,7 @@ export interface StayDetail {
   checkOut: string;
   agreedIn: boolean;
   agreedOut: boolean;
-  /** The hour the guest wrote in the check-in form. */
+  /** When they said they come, "HH:MM", to us or to the channel (spec 05 BK-12). */
   saidArrival: string | null;
   formDone: boolean;
   /** Where their way in stands (spec 08 §8.4a). */
@@ -270,7 +271,7 @@ export class DrizzleTodayRepository {
           coalesce(b.agreed_checkin, pol.check_in_time, ${HOUSE_TIMES.checkIn}) as "checkIn",
           coalesce(b.agreed_checkout, pol.check_out_time, ${HOUSE_TIMES.checkOut}) as "checkOut",
           b.agreed_checkin is not null as "agreedIn", b.agreed_checkout is not null as "agreedOut",
-          pc.arrival_time as "saidArrival", coalesce(pc.completed_at is not null, false) as "formDone",
+          ${ARRIVAL_HOUR} as "saidArrival", coalesce(pc.completed_at is not null, false) as "formDone",
           ${WAY_IN} as "wayIn",
           coalesce((select json_agg(json_build_object('id', br.id,
               'unit', case when u.is_system_managed then null else u.name end,

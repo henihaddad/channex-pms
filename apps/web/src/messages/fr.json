@@ -645,6 +645,8 @@
       "message_send": "Message à un client",
       "message_any": "Conversation consultée",
       "note_any": "Remarque ajoutée à une réservation",
+      "note_create__booking_note": "Remarque retirée d’une réservation",
+      "note_create__arrival_hour": "Heure d’arrivée prévue notée",
       "org_create": "Compte ouvert",
       "org_delete": "Compte fermé",
       "org_read__mail_template": "Exemple d'e-mail envoyé",
@@ -2079,10 +2081,7 @@
     "operations": "Opérations",
     "timeline": "Historique",
     "unacknowledged": "non pris en compte",
-    "notes": "Notes",
-    "addNote": "Ajouter une note",
     "save": "Enregistrer",
-    "saveNote": "Enregistrer la note",
     "queueEmpty": "Chaque réservation a une chambre.",
     "backToReservations": "Retour aux réservations",
     "resolve": "Attribuer cette chambre",
@@ -2168,12 +2167,9 @@
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
       "children": "{n, plural, one {# enfant} other {# enfants}}"
     },
-    "pin": "Épingler",
-    "pinned": "Épinglée",
     "when": {
       "today": "aujourd’hui",
-      "yesterday": "hier",
-      "todayAt": "aujourd'hui, {time}"
+      "yesterday": "hier"
     },
     "chips": {
       "updatedBy": "Mise à jour par {channel} {when}",
@@ -2269,8 +2265,9 @@
       "openPortal": "Ouvrir comme le voyageur",
       "form": "Enregistrement en ligne",
       "formDone": "Rempli",
-      "formDoneAt": "Rempli · arrive à {time}",
-      "formNotStarted": "Pas commencé"
+      "formNotStarted": "Pas commencé",
+      "address": "Adresse",
+      "company": "Société"
     },
     "instrument": {
       "expires": "expire {expiry}",
@@ -2323,6 +2320,8 @@
         "code_changed": "le logement a un autre code",
         "way_changed": "on entre autrement maintenant"
       },
+      "arrivalChanged": "Arrivée prévue à {time}{late, select, yes {, après minuit} other {}}",
+      "wishesChanged": "Demandes modifiées",
       "deposit_left": "Caution de {amount} déposée",
       "deposit_kept": "{amount} de la caution gardés",
       "deposit_back": "Caution rendue : {amount}"
@@ -2426,7 +2425,11 @@
       "writeGuest": "Écrire au voyageur",
       "confirm": "Envoyer par e-mail la confirmation et le lien vers sa page de réservation",
       "askGuest": "Leur écrire le jour de chaque échéance, avec la façon de payer",
-      "needsEmail": "Ajoutez une adresse e-mail ci-dessus pour envoyer la confirmation et les liens de paiement."
+      "needsEmail": "Ajoutez une adresse e-mail ci-dessus pour envoyer la confirmation et les liens de paiement.",
+      "expectedAt": "Arrivée vers",
+      "askedFor": "Demandes",
+      "askedForHint": "Un lit bébé, une chambre calme… une par ligne",
+      "askedForWho": "Le client le voit sur sa page."
     },
     "checkin": {
       "title": "Enregistrement en ligne",
@@ -2488,7 +2491,9 @@
         "exportValue": "Un CSV des voyageurs nommés pour les sept prochains jours ; la déclaration SEF ou Alloggiati n’est pas connectée."
       },
       "reminderBody": "Bonjour {name}, avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}",
-      "codeFrom": "{state}, à partir du {when}"
+      "codeFrom": "{state}, à partir du {when}",
+      "expectedOn": "{day}, vers {time}{late, select, yes {, après minuit} other {}}",
+      "asksFor": "Demande : {list}"
     },
     "errors": {
       "checkFields": "Vérifiez les champs signalés ci-dessous.",
@@ -2512,7 +2517,8 @@
         "email": "Vérifiez l’adresse e-mail.",
         "payment": "Choisissez le mode de paiement.",
         "source": "Choisissez l’origine de la réservation.",
-        "other": "Vérifiez ce champ."
+        "other": "Vérifiez ce champ.",
+        "expectedAt": "Écrivez une heure, par exemple 21:30, ou laissez vide."
       },
       "totalTooLow": "Les frais et taxes représentent déjà {least}."
     },
@@ -2993,7 +2999,55 @@
     "matchRooms": "Associer les chambres",
     "noRoomToGive": "{place} n'a pas encore de chambre avec un plan tarifaire.",
     "addRoom": "Ajouter une chambre",
-    "leavesCode": "Leur propre code ouvre encore la porte tant que personne ne l’a retiré : il rejoint votre liste."
+    "leavesCode": "Leur propre code ouvre encore la porte tant que personne ne l’a retiré : il rejoint votre liste.",
+    "arrival": {
+      "expected": "Arrivée vers {time}{late, select, yes {, après minuit} other {}}",
+      "early": "avant l’heure d’arrivée",
+      "ask": "À quelle heure ?",
+      "change": "Modifier",
+      "label": "Heure d’arrivée prévue",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "cancel": "Annuler",
+      "saved": "Heure d’arrivée enregistrée.",
+      "unreadable": "Écrivez une heure, par exemple 21:30."
+    },
+    "wishes": {
+      "title": "Demandes de {name}",
+      "whenBooking": "Lors de la réservation",
+      "onForm": "Sur la fiche d’arrivée",
+      "tell": "Transmettre à l’équipe de ménage",
+      "what": "Ce que l’équipe de ménage doit savoir",
+      "whatHint": "Visible sur leur tâche avant l’arrivée de {name} et après le séjour. Ne mettez ni numéro de téléphone ni détail privé.",
+      "send": "Ajouter à leur tâche",
+      "told": "L’équipe de ménage voit une note sur ce séjour dans sa tâche.",
+      "toNotes": "Voir les notes",
+      "sent": "L’équipe de ménage le voit maintenant dans sa tâche."
+    },
+    "noteCard": {
+      "title": "Notes",
+      "add": "Ajouter une note",
+      "pin": "Épingler",
+      "pinned": "Épinglée",
+      "forCleaners": "Montrer à l’équipe de ménage",
+      "cleanersSee": "Visible pour le ménage",
+      "save": "Enregistrer la note",
+      "added": "Note enregistrée.",
+      "remove": "Supprimer",
+      "removeNamed": "Supprimer la note « {note} »",
+      "removed": "Note supprimée."
+    },
+    "terms": {
+      "meals": "Repas, selon {channel} : {text}",
+      "promotions": "Réservé sur {channel} avec {list} : le prix peut être inférieur à celui de votre calendrier.",
+      "aboutPayment": "{channel} à propos du paiement : {text}",
+      "cancelling": "Ce que coûte une annulation au voyageur là-bas : {steps}.",
+      "freeUntil": "rien jusqu’au {date}",
+      "costsUntil": "{amount} jusqu’au {date}",
+      "free": "rien",
+      "costs": "{amount}",
+      "then": "{first}, puis {next}"
+    }
   },
   "operations": {
     "title": "Tableau des rotations",
@@ -3179,7 +3233,10 @@
         "begun": "Ce ménage a déjà commencé ou est terminé.",
         "replaced": "Un autre ménage a pris sa place entre-temps.",
         "plannedFrom": "{what} dès {from}"
-      }
+      },
+      "expected": "prochains voyageurs vers {time}{late, select, yes {, après minuit} other {}}",
+      "told": "Pour le ménage : {note}",
+      "nextOn": "prochains voyageurs {day}"
     },
     "errors": {
       "taskGone": "Cette tâche n'existe plus. Rechargez la page."
@@ -3304,7 +3361,11 @@
       "cannot": "Je n’y arrive pas",
       "officeKnows": "Le bureau est prévenu et s’en occupe.",
       "problem": "Le code {code} du prochain voyageur n’a pas pu être réglé sur la porte."
-    }
+    },
+    "nextExpected": "prochain voyageur vers {time}{late, select, yes {, après minuit} other {}} (arrivée possible dès {from})",
+    "nextExpectedOn": "prochain voyageur le {day} vers {time}{late, select, yes {, après minuit} other {}}",
+    "tellsNext": "Pour les prochains voyageurs",
+    "tellsLast": "À propos des voyageurs qui partent"
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -4377,7 +4438,7 @@
     "houseManual": "Instructions d'arrivée et livret d'accueil",
     "preCheckin": "Enregistrement en ligne",
     "arrivalTime": "Heure d'arrivée",
-    "preferences": "Préférences",
+    "preferences": "Que pouvons-nous préparer ?",
     "guests": "Voyageurs",
     "savePreCheckin": "Enregistrer les informations",
     "saving": "Enregistrement…",
@@ -4449,7 +4510,9 @@
     "keyBox": "Boîte à clés",
     "roomNo": "Chambre {room}",
     "whoStays": "Qui séjourne",
-    "whoStaysHint": "Votre hôte a encore besoin du nom de chaque personne qui séjourne."
+    "whoStaysHint": "Votre hôte a encore besoin du nom de chaque personne qui séjourne.",
+    "preferencesHint": "Un lit bébé, un lit d’appoint, une allergie…",
+    "askedWhenBooking": "Nous avons noté vos demandes lors de la réservation : {list}"
   },
   "engine": {
     "title": "Site de réservation",
@@ -6174,7 +6237,9 @@
     "roomType": "Type de chambre",
     "guestsThen": "Voyageurs ces nuits-là",
     "nightsFree": "{n, plural, =0 {Toutes les nuits restantes du mois sont vendues} one {# nuit encore libre ce mois-ci} other {# nuits encore libres ce mois-ci}}",
-    "direct": "Direct"
+    "direct": "Direct",
+    "expected": "Arrivée vers {time}{late, select, yes {, après minuit} other {}}",
+    "asksFor": "Demandes"
   },
   "nightCard": {
     "smart": "Prix intelligent",
@@ -6504,9 +6569,11 @@
     "replaced": "Votre texte a été remplacé.",
     "willAgreeIn": "Noter l’arrivée à {time} sur la réservation : le ménage et le code d’accès suivent.",
     "willAgreeOut": "Noter le départ à {time} sur la réservation : le ménage et le code d’accès suivent.",
+    "willExpect": "Noter sur la réservation qu’ils arrivent vers {time}{late, select, yes {, après minuit} other {}}.",
     "willRemember": "Retenir pour tous les clients de {place} : {ask}, {answer, select, yes {oui} other {non}}.",
     "agreedIn": "L’arrivée à {time} est notée. Le ménage et le code d’accès suivent.",
     "agreedOut": "Le départ à {time} est noté. Le ménage et le code d’accès suivent.",
+    "expects": "C’est noté : ils arrivent vers {time}{late, select, yes {, après minuit} other {}}.",
     "remembered": "Retenu pour tous les clients.",
     "notWritten": "La réponse est partie, mais la réservation n’a pas changé. Réglez les horaires à côté de la conversation.",
     "sending": "Envoi…",
@@ -6928,7 +6995,8 @@
       "from": "dès {time}",
       "by": "avant {time}",
       "agreed": "convenu",
-      "said": "arrive à {time}",
+      "said": "arrive à {time}{late, select, yes {, après minuit} other {}}",
+      "asksFor": "Demande : {list}",
       "until": "jusqu’au {day}",
       "people": "{adults, plural, one {# adulte} other {# adultes}}{children, plural, =0 {} one {, # enfant} other {, # enfants}}",
       "nights": "{n, plural, one {# nuit} other {# nuits}}",

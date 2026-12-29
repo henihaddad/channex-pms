@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { timeOfDay } from "@pms/core";
 import {
   DrizzleBookingEngineRepository,
   DrizzleDepositRepository,
@@ -33,12 +34,16 @@ export const savePreCheckinAction = withGuestSession<[FormData], void>(async (ct
       const [name = "", ...rest] = l.split(" ");
       return { name, surname: rest.join(" ") };
     });
+  // an old browser lets them write "after midnight": that is no hour, and still something they said
+  const typed = str(fd, "arrivalTime");
+  const arrivalTime = timeOfDay(typed);
+  const said = [arrivalTime ? "" : typed, str(fd, "preferences")].filter(Boolean).join("\n");
   await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).savePreCheckin(
     ctx.bookingId,
     {
-      arrivalTime: str(fd, "arrivalTime") || null,
+      ...(fd.has("arrivalTime") ? { arrivalTime } : {}),
       idDocumentRef: null,
-      preferences: str(fd, "preferences") || null,
+      preferences: said || null,
       guests,
     },
   );

@@ -354,7 +354,10 @@ the guest gets (09 §9.5a).
   channel that took the money sees only what was added here.
 - **Online pre-check-in**: guest details, ID/passport upload where legally
   required, arrival time, preferences — feeding the front desk board and cutting
-  arrival queues.
+  arrival queues. The hour becomes the expected arrival of the reservation, and what the guest asks
+  for stands there beside what they wrote when booking; the form opens with what they said before, so
+  nobody is asked twice ([05
+  BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)).
 - Purchase extras and upgrades.
 - **Getting in** ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)): from the
   configured time before arrival the code of every door the guest passes with what it opens, or that
@@ -383,7 +386,7 @@ bookings; every portal action audited as an `actor_type = guest` entry.
 days, forms done (with how many are missing), reminders a message before arrival (09 §9.5) will still
 send, and registrations to file (shown as "—" until a filing integration exists: SEF, Alloggiati
 and the like are not connected). The table lists everyone arriving within seven days or in
-house: the form state (done, missing n guests, not started; a saved form with no names counts
+house, in the order they come: when that is and what they ask for, the form state (done, missing n guests, not started; a saved form with no names counts
 the booker), guests listed of guests expected, whether an ID is on file (the portal has no
 upload yet, so this reads "—"), the balance in words and how they get in ("Code sent", "Code ready",
 "Code not on the door yet", "Room first, then the code", "Met at the door", "No way in yet"). Rows

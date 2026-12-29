@@ -80,9 +80,9 @@ includes contact details and so needs `booking:read_pii` (audited).
 | Section | Contents |
 |---|---|
 | **Header** | Guest, channel logo, OTA reference, status, dates, nights, total, balance, flags, actions bar. |
-| **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. |
+| **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. When the guests are expected, beside the hour check-in opens (in amber when they come before it), what they asked for when booking and on the arrival form, and what they booked on the channel: meals, promotions, what cancelling costs them there ([05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | **Access** | How this guest gets in (§8.4a): the code of every door they pass, since when the door knows it, its hours, whether they were told, and another code for them alone. Codes are covered until somebody with `access_credential:read` asks, which the activity log keeps; they cover themselves after a minute. What stays in sight is never more than a quarter of a code: of four digits the last one. |
-| **Guest** | Contact, language, country, stay history, notes, preferences. Gated by `booking:read_pii`. |
+| **Guest** | Contact, address and company, language, country, stay history. Gated by `booking:read_pii`. |
 | **Financials** | Room revenue, extras, taxes on top of them, **OTA-withheld taxes separately**, a sentence each for the tax inside the price and for the tax the channel pays itself (neither is added or taken off), OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), expected payout, folio balance, **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never gets a payment schedule (spec 10 §10.4). |
 | **Damage deposit** | Whether it is left, how, until when the bank keeps a block, the day it goes back, and what was kept with the reason (§8.9b). |
 | **Payment** | Instrument metadata (masked card / VCC balance and window). Step-up gated, audited per view. |
@@ -95,18 +95,24 @@ On screen (design canvas, November 2026) the detail is two columns under the cru
 "Reservations / guest / reference". The wide column holds a header card (property, stay, party,
 status chips: status, channel and reference, "Updated by Airbnb today", "Check-in form done",
 and the acknowledge button while a change is unacknowledged) with four tiles (**Check-in** with
-the policy time, **Check-out**, **Room**, **Getting in**: the covered code with "Code not on the door
-yet", "Code ready" or "Code sent" under it, or "Met at the door"; "Details" opens every door);
+the policy time and, until they are here, the hour the guests are expected, which one press changes,
+**Check-out**, **Room**, **Getting in**: the covered code with "Code not on the door
+yet", "Code ready" or "Code sent" under it, or "Met at the door"; "Details" opens every door) and
+what the guests asked for, with **Tell the cleaners** beside it (OPS-19);
 **Money** (nights × price, extras, taxes, commission, expected payout,
 what was collected and charged here, a "Dates changed" callout after a date revision, and the
 folio operations behind **Record payment**); **Conversation** (the last messages of the
 booking's thread, read under `message:read` without marking it read, a reply box and "Open in
-inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show) and **Notes**. The
+inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show, and under them the
+meals, the promotions and what the channel says about the payment) and **Notes** (who wrote each and
+when; one the cleaners read too says so, and one that is removed comes back with Undo, by whoever
+wrote it and from when they did). The
 narrow column holds **Guest** (stays count, country, language,
 contact sealed behind an audited "Show", **Open as the guest**, which mints a one-hour portal
 session for this booking under `booking:read_pii` because the mailed link is stored only as a
 hash, and the check-in form state), **Actions** (Check in / Check out, Move to another room,
-Change dates, Cancel reservation, with the OTA note when the change belongs to the channel),
+Change dates, Cancel reservation, with the OTA note when the change belongs to the channel and what
+cancelling there costs the guest from which day on),
 a readable **Timeline** (revisions and local events in words with dot bullets, never ISO
 timestamps or staff ids) and **Turnover**. Single keys work when focus is not in a field:
 **C** check in (or out), **D** change dates, **$** record a payment, **O** open the portal; each
@@ -134,6 +140,7 @@ code's window. The hours stay with the booking when its dates change.
 - A **human-readable diff**: "Departure 14 Mar → 16 Mar (+2 nights, +€230)".
 - Raw payload viewable by `property_manager`+ for disputes.
 - An unacknowledged-change indicator until a human confirms they saw it.
+- A new arrival time and a new wish from the channel are lines of the timeline too.
 - **RES-4** A date or unit change automatically regenerates turnover tasks and moves the door codes
   with the stay (INV-14): another room has another code, other dates give the same code other hours.
   The timeline says so.
@@ -407,6 +414,22 @@ reservation lists (Arrivals, Departures) rather than on this board.
   with an empty list by accident. A line can ask for a photo. The list is read when it is needed, so
   a change reaches every clean that is not finished.
 - **OPS-15** to **OPS-18**: how guests, and whoever works there, get in: §8.4a.
+- **OPS-19 A wish reaches whoever has to do something about it.** What a guest asked for
+  ([05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) stands
+  on the reservation, on the check-in board, on Today, in the calendar's card, beside the
+  conversation and in the arrivals report. Somebody with `note:create` presses **Tell the cleaners**
+  and sends it on, as it is or in other words: a note of the reservation that says "Cleaners see
+  this" (`note.visibility = 'cleaners'`). It then stands on the clean before the guests come, on the
+  board and on the cleaner's phone, and on the clean after they leave, each under its own heading
+  ("For the next guests", "About the guests who leave"). Nothing is passed on by itself: a wish may
+  hold what a cleaner has no business reading. Whoever answers the telephone may write down when the
+  guests come (the same permission); the hour is on the clean of the day they arrive. Personas: the
+  `ops_coordinator`, the `reservations_agent` and the `cleaner`.
+  - A clean says how much of a hurry it is in: "next guests about 18:30", or on the phone "next guest
+    arrives 16:00", the hour check-in opens, when nobody knows. When nobody comes that day it names
+    the day somebody does ("next guests Thu 31 Dec"), also in a place with one room that nobody
+    numbers, and through another listing of the same rooms; for a hotel room that no arriving guest
+    was given yet it says nothing.
 
 **Crews and checklists** (`/operations/crews`) is one page: everybody who cleans, with or without a
 crew; the towns of each crew, ticked and saved with an undo; how places are cleaned; and the
@@ -421,15 +444,15 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
 - **My day**: an ordered route of tasks (OPS-2) with addresses, how to get in (OPS-17),
   time windows and the minutes from the place before. One tap to navigate. The day is the places'
   day, whatever the phone's clock says; a step back or forward leads to the next one. A clean says
-  when the next guest really comes ("next guest arrives 16:00", "… Wed 30 Dec, 16:00") or that
-  nobody is booked after.
+  when the next guest really comes ("next guest arrives about 18:30 (check-in from 16:00)", "… Wed
+  30 Dec, 16:00") or that nobody is booked after.
 - **My repairs**: what is wrong and since when, how urgent, and whether somebody is in the room
   ("Guests are there until Thu 31 Dec, 11:00", "Empty until …"), so that nobody knocks at the wrong
   hour. "I'm on it" and "It is repaired", the latter with what was done and what it cost. Urgent
   repairs stand above the cleans. A cost typed here goes to the owner where the agreement lets it,
   and still needs an approval (§8.8).
-- Per task: a header with the place, the window and the next arrival, the manager's note,
-  big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
+- Per task: a header with the place, the window and the next arrival, the manager's note, what the
+  office passes on about the guests who come and those who leave (OPS-19), big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
   `restock:<item>`, the item in the words the cleaner saw, and shown on the coordinator's card),
   and a "Mark clean · n left" button. Every control is at least 44px tall; going offline,
   coming back and the queue emptying are announced to screen readers. Where the clean puts the next
@@ -606,7 +629,8 @@ one booking-creation code path, ever.
 
 The staff form (design canvas, November 2026) has three numbered sections, **1 · Where and
 when** (property, room / unit with its sleeping capacity, dates, party), **2 · Guest** (one
-**Full name** box split server-side into given name and surname, email, phone, language) and
+**Full name** box split server-side into given name and surname, email, phone, language, about when
+they arrive and what they ask for, which they find again on their own page) and
 **3 · Price and payment** (rate plan, every fee, tax and discount the website would charge, each of
 which can be left off this booking, a **Total** that stands for everything the guest pays and is
 spread back over the nights in whole minor units, the source, how it is paid, and an internal

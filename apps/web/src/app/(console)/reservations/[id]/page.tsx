@@ -1,8 +1,9 @@
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   checkinFormState,
+  comesEarly,
   localTime,
   revisionEvent,
   stayStatus,
@@ -11,7 +12,6 @@ import {
 import {
   Button,
   Card,
-  Checkbox,
   Chip,
   ConfirmSubmit,
   Description,
@@ -23,6 +23,9 @@ import {
   buttonClasses,
 } from "@/components/ui";
 import {
+  asWritten,
+  comesAt,
+  commas,
   countryName,
   day,
   dayMonth,
@@ -43,7 +46,6 @@ import { guard } from "@/server/guard";
 import { sendReplyAction } from "../../inbox/inbox.actions";
 import {
   acknowledgeAction,
-  addNoteAction,
   autoAssignAction,
   cancelDirectBookingAction,
   loadBookingConversation,
@@ -54,13 +56,17 @@ import {
   type BookingConversation,
 } from "../reservations.actions";
 import { BalanceChip, StatusChip, partyWords } from "../words";
+import { ExpectedArrival } from "./arrival";
 import { Bill } from "./bill";
 import { CancelWords, NoShowWords } from "./consequences";
 import { Bills } from "./folio";
 import { ClashNote, MovedNoteCard } from "./move/notes";
 import { Deposit } from "./deposit";
+import { Notes } from "./notes";
 import { Payments } from "./payments";
+import { cancellingWords } from "./terms";
 import { ToldCard, ToldNoShow } from "./told";
+import { Wishes } from "./wishes";
 import {
   ChangeDates,
   GuestContact,
@@ -190,6 +196,12 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         t("tl.totalChanged", { amount: cur(ev.toMinor) }),
         `${by} · ${when(at)}${ev.fromMinor !== null ? ` · ${t("tl.was", { value: cur(ev.fromMinor) })}` : ""}`,
       ];
+    if (ev.kind === "arrival_changed")
+      return [
+        t("tl.arrivalChanged", comesAt(ev.to)),
+        `${by} · ${when(at)}${ev.from ? ` · ${t("tl.was", { value: ev.from })}` : ""}`,
+      ];
+    if (ev.kind === "wishes_changed") return [t("tl.wishesChanged"), `${by} · ${when(at)}`];
     return [t("tl.updated"), `${by} · ${when(at)}`];
   };
   const timeline = [
@@ -280,7 +292,26 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   const tellsChannel = (roomId: string) =>
     v.told.open.noShow && d.rooms.every((r) => r.id === roomId || r.stayState === "no_show");
   const channelKnows = v.told.reports.some((r) => r.kind === "no_show" && r.state !== "refused");
-  const tile = (label: string, value: string, sub: string) => (
+  /** What they said stays open to change until they are here. */
+  const awaited = live && Boolean(expectedRoom) && d.departureDate >= v.today;
+  const where = { propertyId: d.propertyId, bookingId: d.id };
+  const terms = [
+    d.terms.meals.length > 0 &&
+      t("terms.meals", { channel: ch.label, text: asWritten(d.terms.meals, locale) }),
+    d.terms.promotions.length > 0 &&
+      t("terms.promotions", { channel: ch.label, list: commas(d.terms.promotions, locale) }),
+    d.terms.paymentInstructions.length > 0 &&
+      t("terms.aboutPayment", {
+        channel: ch.label,
+        text: asWritten(d.terms.paymentInstructions, locale),
+      }),
+  ].filter((x) => x !== false);
+  const cancelsThere = cancellingWords(d.terms.cancelling, v.today, {
+    say: (key, values) => t(`terms.${key}`, values),
+    cash: cur,
+    on: (iso) => dayMonth(iso, locale),
+  });
+  const tile = (label: string, value: string, sub: string, more?: ReactNode) => (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-4">
       <span className="text-xs font-semibold text-muted">{label}</span>
       <strong
@@ -294,6 +325,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         {value}
       </strong>
       <span className="text-xs text-muted">{sub}</span>
+      {more}
     </div>
   );
 
@@ -307,6 +339,10 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         "reservations.deposit",
         "reservations.folio",
         "reservations.actions",
+        "reservations.arrival",
+        "reservations.wishes",
+        "reservations.noteCard",
+        "reservations.guestCard",
         "doors",
         "perPlace",
       ]}
@@ -390,6 +426,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     t("tiles.checkIn"),
                     day(d.arrivalDate, locale).split(" ").slice(0, 2).join(" "),
                     t("tiles.from", { time: d.checkInTime }),
+                    awaited && (d.arrivalHour || v.mayNote) ? (
+                      <ExpectedArrival
+                        stay={where}
+                        hour={d.arrivalHour}
+                        early={d.arrivalHour !== null && comesEarly(d.arrivalHour, d.checkInTime)}
+                        can={v.mayNote}
+                      />
+                    ) : null,
                   )}
                   {tile(
                     t("tiles.checkOut"),
@@ -427,6 +471,13 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   checkOut={d.checkOutTime}
                   house={d.houseTimes}
                   readOnly={!live || nobodyCame}
+                />
+                <Wishes
+                  wishes={d.wishes}
+                  name={firstName}
+                  stay={where}
+                  told={v.notes.some((n) => n.readers === "cleaners")}
+                  canTell={v.mayNote && live && d.departureDate >= v.today}
                 />
               </div>
             </Card>
@@ -723,37 +774,28 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   </div>
                 ) : null}
               </div>
+              {terms.length > 0 ? (
+                <div
+                  className="mt-3 flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted"
+                  data-testid="channel-terms"
+                >
+                  {terms.map((line) => (
+                    <p key={line} className="wrap-anywhere">
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
             </Card>
 
-            <Card title={t("notes")} className="max-lg:order-7">
-              {v.notes.length > 0 ? (
-                <ul className="mb-3 flex flex-col gap-2 text-sm">
-                  {v.notes.map((n) => (
-                    <li key={n.id} className="flex items-start gap-2">
-                      {n.pinned ? (
-                        <Chip size="sm" color="warning">
-                          {t("pinned")}
-                        </Chip>
-                      ) : null}
-                      <span className="flex-1">{n.body}</span>
-                      <span className="text-xs text-muted">{when(n.createdAt)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <form action={addNoteAction} className="flex flex-wrap items-center gap-2">
-                {hidden()}
-                <Input
-                  name="body"
-                  required
-                  placeholder={t("addNote")}
-                  aria-label={t("addNote")}
-                  className="min-w-48 flex-1"
-                />
-                <Checkbox name="pinned">{t("pin")}</Checkbox>
-                <SubmitButton variant="secondary">{t("saveNote")}</SubmitButton>
-              </form>
-            </Card>
+            {v.notes.length > 0 || v.mayNote ? (
+              <Notes
+                notes={v.notes.map((n) => ({ ...n, when: when(n.createdAt) }))}
+                stay={where}
+                can={v.mayNote}
+                className="max-lg:order-7"
+              />
+            ) : null}
           </div>
 
           {/* ------------------------------------------------ side column */}
@@ -793,16 +835,10 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   <GuestContact
                     bookingId={d.id}
                     guestId={d.guest.id}
-                    hasEmail={d.guest.hasEmail}
-                    hasPhone={d.guest.hasPhone}
-                    labels={{
-                      email: t("guestCard.email"),
-                      phone: t("guestCard.phone"),
-                      onFile: t("guestCard.onFile"),
-                      none: "—",
-                      reveal: t("guestCard.show"),
-                      // filled in the browser, once the name is unsealed
-                      revealedFor: t.raw("guestCard.revealedFor") as string,
+                    has={{
+                      email: d.guest.hasEmail,
+                      phone: d.guest.hasPhone,
+                      address: d.guest.hasAddress,
                     }}
                   />
                 ) : null}
@@ -814,9 +850,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 <dd>
                   {form.kind === "done" ? (
                     <Chip color="success" size="sm">
-                      {d.preCheckin?.arrivalTime
-                        ? t("guestCard.formDoneAt", { time: d.preCheckin.arrivalTime })
-                        : t("guestCard.formDone")}
+                      {t("guestCard.formDone")}
                     </Chip>
                   ) : form.kind === "missing_guests" ? (
                     <Chip color="warning" size="sm">
@@ -923,6 +957,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     {live
                       ? t("actions.otaNote", { channel: ch.label })
                       : t("actions.cancelledNote")}
+                    {live && cancelsThere ? (
+                      <span className="mt-1 block" data-testid="cancelling-there">
+                        {cancelsThere}
+                      </span>
+                    ) : null}
                   </Description>
                 )}
               </div>

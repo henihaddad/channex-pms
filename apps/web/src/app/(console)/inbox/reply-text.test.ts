@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadAnswers } from "@pms/jobs";
 import { doubts, type Made } from "./assistant-note";
-import { composed, inserted, meant, promises, recommended, swapParagraph } from "./reply-text";
+import {
+  composed,
+  inserted,
+  meant,
+  promises,
+  recommended,
+  swapParagraph,
+  wasWritten,
+  willWrite,
+} from "./reply-text";
 
 const answers = {
   greeting: "Hi Ana,",
@@ -116,6 +125,23 @@ describe("the reply box and the answers above it (spec 09 §9.2a)", () => {
       house: [{ ask: "pets", answer: "no" }],
     });
     expect(promises(answers, ["no", "no"], { pets: "no" })).toEqual({ house: [] });
+  });
+
+  it("says beforehand and afterwards what else a reply writes down", () => {
+    const say = (key: string, values: Record<string, string> = {}) =>
+      `${key}(${Object.values(values).join(", ")})`;
+    const both = promises(answers, ["yes", "no"], {});
+    expect(willWrite(both, "Loft", say)).toBe(
+      "willAgreeIn(12:00) willRemember(asks.pets(), no, Loft)",
+    );
+    expect(wasWritten(both, say)).toBe("agreedIn(12:00) remembered()");
+    // an hour that is agreed says already when they come
+    expect(willWrite({ ...both, expect: "12:00", house: [] }, "Loft", say)).toBe(
+      "willAgreeIn(12:00)",
+    );
+    expect(willWrite({ expect: "00:30", house: [] }, "Loft", say)).toBe("willExpect(00:30, yes)");
+    expect(wasWritten({ expect: "18:30", house: [] }, say)).toBe("expects(18:30, no)");
+    expect(willWrite({ house: [] }, "Loft", say)).toBe("");
   });
 
   it("says what a reply in the guest's language means, and nothing when the reader reads it", () => {
