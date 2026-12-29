@@ -68,10 +68,11 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   {
     key: "ical",
     group: "distribution",
-    name: "iCal export",
-    status: "partial",
-    href: "/channels",
-    spec: "05 CX-9",
+    name: "Calendar links (iCal)",
+    status: "built",
+    href: "/channels/calendars",
+    port: "CalendarReader",
+    spec: "06 §6.7a",
   },
   {
     key: "stripe_payments",

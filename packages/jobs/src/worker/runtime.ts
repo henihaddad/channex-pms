@@ -1,6 +1,7 @@
 import {
   TRIAGE_VERSION,
   type BillingProvider,
+  type CalendarReader,
   type Clock,
   type ConnectivityProvider,
   type Crypto,
@@ -25,6 +26,7 @@ import {
 } from "../analytics.js";
 import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js";
 import { moveBookingRules } from "../availability.js";
+import { readDueCalendars } from "../calendar-links.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
@@ -116,6 +118,8 @@ export interface WorkerWiring {
   payments: PaymentProvider;
   payouts: PayoutProvider;
   billing: BillingProvider;
+  /** Asks other sites for their calendars (spec 06 §6.7a). */
+  calendars: CalendarReader;
   limiter: RateLimiter;
   breaker: CircuitBreaker;
   lease: Lease;
@@ -172,6 +176,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log, lease: w.lease },
     // spec 08: the cleans, and the door code of every guest
     ops: base,
+    calendars: { ...base, calendars: w.calendars },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
     messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
     // spec 09 §9.11: who has to hear of what, on their phone or by mail
@@ -507,6 +512,18 @@ export async function runSystemJob(
         data as { orgId: string; propertyId: string },
       );
       return;
+    case "calendar.sweep": {
+      const r = await readDueCalendars(d.calendars);
+      // a guest elsewhere leaves fewer nights for the rest, like one of ours (YR-1)
+      for (const place of r.changed)
+        if (await smartPricingWatches(db, place.orgId, place.propertyId))
+          await enqueue(QUEUES.system, "smart_pricing.property", place, {
+            jobId: `smart_pricing:${place.propertyId}:${String(Math.floor(Date.now() / 60_000))}`,
+            delayMs: 60_000,
+          });
+      if (r.read > 0) log.debug({ read: r.read, changed: r.changed.length }, "calendar.sweep.run");
+      return;
+    }
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
@@ -820,6 +837,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   // OPS-11: what an event missed, and the bookings the plan has just come near enough to
   { name: "cleaning.nightly", pattern: "20 3 * * *" },
   { name: "channel.health_poll", every: 300_000 },
+  // LINK-1: each linked calendar every ten minutes; a sweep only takes those whose turn it is
+  { name: "calendar.sweep", every: 120_000 },
   // nights whose push got lost, or that a channel shows differently
   { name: "ari.sweep", every: 300_000 },
   // bookings whose event got lost: their nights are still on sale

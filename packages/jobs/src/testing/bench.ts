@@ -1,6 +1,7 @@
 import {
   createProperty,
   FakeBillingProvider,
+  FakeCalendarReader,
   FakeClock,
   FakePaymentProvider,
   FakePayoutProvider,
@@ -245,7 +246,7 @@ export class Bench {
       ...{ db: this.db, provider: this.fake, clock: this.clock, crypto: this.crypto },
       ...{ log: this.log, mailer: { send: async () => {} }, push: noPush },
       ...{ payments: new FakePaymentProvider(), payouts: new FakePayoutProvider() },
-      billing: new FakeBillingProvider(),
+      ...{ billing: new FakeBillingProvider(), calendars: new FakeCalendarReader() },
       // the first of a listing's nights is pushed more often than a minute of the real limit allows
       limiter: new TokenBucket(this.clock, { baseRatePerSecond: 10, burst: 1000 }),
       breaker: new MemoryCircuitBreaker(this.clock),

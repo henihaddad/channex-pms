@@ -1,6 +1,6 @@
 import { selectMoneyProviders, whopKeyFrom } from "@pms/connectivity";
 import { selectProvider, type WorkerWiring } from "@pms/jobs";
-import { isHosted, selectMailer, webPush } from "@pms/runtime";
+import { isHosted, nodeCalendarReader, selectMailer, webPush } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import type { Container } from "./container.js";
 import { redisLease } from "./lease.js";
@@ -41,6 +41,7 @@ export function wire(
       payments: money.payments,
       payouts: money.payouts,
       billing: money.billing,
+      calendars: nodeCalendarReader(),
       // Channex: 10 restriction and 10 availability calls a minute per property (docs: Rate Limits)
       limiter: new TokenBucket(c.clock, { baseRatePerSecond: 10 / 60, burst: 10 }),
       breaker: new MemoryCircuitBreaker(c.clock, { failureThreshold: 5, cooldownMs: 60_000 }),

@@ -54,7 +54,9 @@ import {
 import { combineListings } from "./combine.js";
 import { replanOperations } from "./operations.js";
 import { bookStaffStay, priceStaffStay } from "./staff-booking.js";
+import type { JobControl } from "./worker/ari-push.js";
 import { deriveAvailability } from "./worker/availability-derive.js";
+import { runSystemJob, type WorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 
 /**
  * Calendars of sites that have no connection (spec 06 §6.7a), from what a site writes to what the
@@ -540,6 +542,41 @@ describe("a linked calendar", () => {
     expect(mine()).toBe(before + 1);
     await readDueCalendars(deps());
     expect(mine()).toBe(before + 1);
+  });
+
+  it("asks for new prices around a guest of another site, like around one of ours", async () => {
+    const asked: Array<[name: string, data: unknown]> = [];
+    const sweep = () =>
+      runSystemJob(
+        { log, db: handle.db } as unknown as WorkerWiring,
+        { calendars: deps() } as unknown as WorkerDeps,
+        "calendar.sweep",
+        {},
+        { id: "job-1" } as unknown as JobControl,
+        async (_queue, name, data) => void asked.push([name, data]),
+      );
+    await link([]);
+    await run((tx) =>
+      tx.insert(schema.smartPricing).values({
+        ratePlanId: home.ratePlanId,
+        orgId: ORG,
+        propertyId: home.propertyId,
+        mode: "suggest",
+        baseMinor: 10_000,
+        minMinor: 8_000,
+        maxMinor: 20_000,
+      }),
+    );
+    clock.advance("PT11M");
+    show([["2026-10-10", "2026-10-13"]]);
+    await sweep();
+    expect(asked).toEqual([
+      ["smart_pricing.property", { orgId: ORG, propertyId: home.propertyId }],
+    ]);
+    // nothing new the next time
+    clock.advance("PT11M");
+    await sweep();
+    expect(asked).toHaveLength(1);
   });
 
   it("keeps the nights a guest has slept there when the site drops the stay", async () => {

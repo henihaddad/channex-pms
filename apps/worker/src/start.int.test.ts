@@ -5,6 +5,7 @@ import { Redis } from "ioredis";
 import {
   createProperty,
   FakeBillingProvider,
+  FakeCalendarReader,
   FakePaymentProvider,
   FakePayoutProvider,
   Id,
@@ -89,6 +90,7 @@ describe.runIf(url)("the whole worker, over a real queue", () => {
         payments: new FakePaymentProvider(),
         payouts: new FakePayoutProvider(),
         billing: new FakeBillingProvider(),
+        calendars: new FakeCalendarReader(),
         limiter: new TokenBucket(clock, { baseRatePerSecond: 50, burst: 50 }),
         breaker: new MemoryCircuitBreaker(clock),
         lease: memoryLease(),
