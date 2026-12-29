@@ -16,7 +16,7 @@ import {
   type TaxRules,
 } from "@pms/core";
 import Link from "@/components/link";
-import { cn } from "@/components/ui";
+import { chevron, cn } from "@/components/ui";
 import { day, exactMoney, money } from "@/lib/format";
 import { planRows, priceRows, vatNote } from "@/lib/stay-price";
 import { MAX_PETS } from "../asked";
@@ -69,7 +69,7 @@ export function BookingPanel({
   error,
   scarce,
   labels,
-  guestOptions,
+  guests,
 }: {
   propertyId: string;
   currency: string;
@@ -100,7 +100,8 @@ export function BookingPanel({
   /** Rooms of a kind: "2 left" means something. A single unit is always the last one. */
   scarce: boolean;
   labels: Record<string, string>;
-  guestOptions: Array<{ value: string; label: string }>;
+  /** As many guests as the place sleeps, in words. */
+  guests: Record<"adults" | "children", Array<{ value: number; label: string }>>;
 }) {
   const locale = useLocale();
   const t = useTranslations("stayPrice");
@@ -248,49 +249,49 @@ export function BookingPanel({
             />
           </Labelled>
         </div>
-        <div className={cn("grid gap-2", takesPets && "grid-cols-[1fr_auto]")}>
-          <Labelled text={labels.guests!}>
-            <select
-              name="party"
-              defaultValue={`${sp.adults}-${sp.children}`}
-              onChange={(e) => {
-                const [a, c] = e.target.value.split("-");
-                const f = searchRef.current;
-                if (!f) return;
-                (f.elements.namedItem("adults") as HTMLInputElement).value = a ?? "2";
-                (f.elements.namedItem("children") as HTMLInputElement).value = c ?? "0";
-                resubmit();
-              }}
-              className={cn(control, "appearance-none")}
-            >
-              {guestOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </Labelled>
+        <div className={cn("grid grid-cols-2 gap-2", takesPets && "sm:grid-cols-[1fr_1fr_auto]")}>
+          {(["adults", "children"] as const).map((who) => (
+            <Labelled key={who} text={labels[who]!}>
+              <span className="relative">
+                <select
+                  key={sp[who]}
+                  name={who}
+                  defaultValue={sp[who]}
+                  onChange={resubmit}
+                  className={cn(control, "appearance-none truncate pe-8")}
+                >
+                  {guests[who].map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                {chevron}
+              </span>
+            </Labelled>
+          ))}
           {takesPets ? (
             <Labelled text={labels.pets!}>
               {/* pets change the price and nothing else: no new search */}
-              <select
-                name="pets"
-                value={pets}
-                onChange={(e) => setPets(Number(e.target.value))}
-                className={cn(control, "min-w-[4.5rem] appearance-none")}
-                data-testid="pets"
-              >
-                {Array.from({ length: MAX_PETS + 1 }, (_, n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
+              <span className="relative">
+                <select
+                  name="pets"
+                  value={pets}
+                  onChange={(e) => setPets(Number(e.target.value))}
+                  className={cn(control, "min-w-[4.5rem] appearance-none pe-8")}
+                  data-testid="pets"
+                >
+                  {Array.from({ length: MAX_PETS + 1 }, (_, n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+                {chevron}
+              </span>
             </Labelled>
           ) : null}
         </div>
-        <input type="hidden" name="adults" defaultValue={sp.adults} />
-        <input type="hidden" name="children" defaultValue={sp.children} />
         <details className="text-sm" open={Boolean(sp.promo) || undefined}>
           <summary className="w-fit cursor-pointer list-none text-[13px] font-semibold text-accent">
             {labels.haveCode}

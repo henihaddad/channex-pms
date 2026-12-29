@@ -366,6 +366,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A home for ten can be booked for eight on the booking site: adults and children are picked one by
+  one, as many as the place sleeps and also without JavaScript. The list was fixed and ended at six
+  adults. A link with more guests than fit is told how many do, instead of "nothing is available
+  for those dates" (spec 10 BE-17). Persona: the guest who books direct.
 - Paying an owner asks for the password over the page, and then the payout goes out with the bank
   reference that was typed. It led to a page for the password and back to a statement that looked as
   before, and only a second press paid anybody. Changing or removing a payment rule asks the same

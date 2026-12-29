@@ -377,7 +377,8 @@ function labelText(node: ReactNode): string {
   return "";
 }
 
-const chevron = (
+/** The arrow that says "a list", for a select inside something `relative`. */
+export const chevron = (
   <svg
     aria-hidden="true"
     viewBox="0 0 16 16"

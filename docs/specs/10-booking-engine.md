@@ -148,12 +148,14 @@ there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rat
 - **BE-16 Any address opens.** Dates come from links people kept, shortened and typed. What cannot
   be read is left out; one date, a departure before the arrival and a day that is over say so in a
   sentence beside the form. A day that is over where the place is can be neither searched nor held.
-- **BE-17 Too late and too far ahead are said.** When the host's booking rules
+- **BE-17 Too late, too far ahead and too many are said.** When the host's booking rules
   ([06 §6.4](./06-inventory-and-rates.md)) are what refuses the dates, the page says so ("It is too
   late to book an arrival on Mon 28 Dec", "These dates open for booking on 3 Feb 2027") instead of
   letting the guest think the place is taken, and offers the nearest stays as in BE-15. The date boxes
   offer only days that can be booked, "good to know" names the notice and the window, and the
   bottom bar on a phone says that the dates are not free instead of showing a price for them.
+  Adults and children are picked one by one, as many as the place sleeps and also without
+  JavaScript; a link that asks for more of them is told how many fit.
 - **BE-18 Cancelled where it was booked, on the terms that were accepted.** The host chooses what
   cancelling costs in the settings of a place's booking site: free until so many days before arrival
   and then a share of the stay, the first night, or everything. The page of the place and the checkout

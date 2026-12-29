@@ -159,28 +159,18 @@ export default async function PropertyBookingPage({
     timeZone: "UTC",
   }).format(new Date(`${dates[0]}T00:00:00Z`));
   const photos = p.photos.map((x) => x.storageKey);
-  // too late or too far ahead: the guest hears that, not that everything is taken
+  // too many guests, too late or too far ahead: the guest hears that, not that everything is taken
+  const tooMany = p.sleeps !== null && adults + children > p.sleeps ? { count: p.sleeps } : null;
   const refused = stay.q && offers?.length === 0 && refusedByRules(days.rules, days.open, stay.q);
-  const because = !refused
-    ? null
-    : refused.why === "too_late"
-      ? t("others.tooLate", { date: day(stay.q!.arrivalDate, locale) })
-      : t("others.tooFar", { date: dayMonthYear(refused.opensOn, locale) });
+  const because = tooMany
+    ? t("tooMany", tooMany)
+    : !refused
+      ? null
+      : refused.why === "too_late"
+        ? t("others.tooLate", { date: day(stay.q!.arrivalDate, locale) })
+        : t("others.tooFar", { date: dayMonthYear(refused.opensOn, locale) });
   const { noticeDays, noticeUntil, windowMonths } = days.rules;
   const time = noticeUntil === null ? "" : hourText(noticeUntil);
-  const guestOptions = (
-    [
-      [1, 0],
-      [2, 0],
-      [2, 1],
-      [2, 2],
-      [3, 0],
-      [4, 0],
-      [5, 0],
-      [6, 0],
-    ] as Array<[number, number]>
-  ).filter(([a, ch]) => !(a === adults && ch === children));
-  guestOptions.unshift([adults, children]);
   const goodToKnow = [
     p.policy
       ? t("goodCheckTimes", {
@@ -455,25 +445,29 @@ export default async function PropertyBookingPage({
                     ? t(`datesProblem.${stay.problem}`)
                     : null
               }
-              guestOptions={guestOptions.map(([a, ch]) => ({
-                value: `${a}-${ch}`,
-                label: [
-                  t("adultCount", { count: a }),
-                  ...(ch ? [t("childCount", { count: ch })] : []),
-                ].join(", "),
-              }))}
+              guests={{
+                adults: upTo(1, Math.max(p.sleeps ?? 12, adults)).map((count) => ({
+                  value: count,
+                  label: t("adultCount", { count }),
+                })),
+                children: upTo(0, Math.max((p.sleeps ?? 9) - 1, children)).map((count) => ({
+                  value: count,
+                  label: t("childCount", { count }),
+                })),
+              }}
               labels={{
                 bookTitle: t("bookTitle"),
                 bookShort: t("bookShort"),
-                notThen: t("notThen"),
-                otherDates: t("otherDates"),
+                notThen: tooMany ? t("sleepsCap", tooMany) : t("notThen"),
+                otherDates: tooMany ? t("guests") : t("otherDates"),
                 forNights: t("forNights", { nights: stayNights }),
                 chooseDates: t("chooseDates"),
                 from: t("from"),
                 night: t("night"),
                 checkIn: t("checkIn"),
                 checkOut: t("checkOut"),
-                guests: t("guests"),
+                adults: t("adults"),
+                children: t("children"),
                 checkPrices: t("checkPrices"),
                 update: t("update"),
                 noResults: t("noResults"),
@@ -505,6 +499,9 @@ export default async function PropertyBookingPage({
   );
 }
 
+/** The numbers from the one to the other, both included. */
+const upTo = (from: number, to: number): number[] =>
+  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
 const dayAfter = (iso: string): string => LocalDate.parse(iso).plusDays(1).toString();
 
 /** The first of the month `n` months away from the first of `month`. */

@@ -87,6 +87,16 @@ test("rules seen before they are saved, kept on every night, told to the guest, 
   await expect(none).toContainText("Those exact dates cannot be booked");
   await expect(page.locator("#main")).toContainText("Book at least 2 days before you arrive.");
 
+  // as many guests as the place sleeps can be picked, and a link with more of them is told so
+  await ask(20, 22);
+  const adults = page.locator('select[name="adults"]');
+  const sleeps = await adults.locator("option").count();
+  await adults.selectOption(String(sleeps));
+  await page.waitForURL(new RegExp(`adults=${String(sleeps)}`));
+  await expect(page.getByTestId("offer").first()).toBeVisible();
+  await page.goto(`${page.url().replace(/&children=\d+/, "")}&children=1`);
+  await expect(none).toContainText(`This place sleeps ${String(sleeps)}`);
+
   // the same rules for every place, and back again
   await page.goto("/calendar/rules");
   await hydrated(row(page, "Alfama Loft"));

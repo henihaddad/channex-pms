@@ -4125,6 +4125,7 @@
     "opensLater": "Les nuits après le {date} s'ouvrent à la réservation jour après jour.",
     "notOpen": "indisponible",
     "notThen": "Pas libre à ces dates",
+    "tooMany": "Ce logement a {count, plural, one {# couchage} other {# couchages}}. Choisissez moins de voyageurs pour voir les prix.",
     "otherDates": "Autres dates"
   },
   "guest": {

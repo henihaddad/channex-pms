@@ -4125,6 +4125,7 @@
     "opensLater": "Nights after {date} open for booking one day at a time.",
     "notOpen": "not available",
     "notThen": "Not free on those dates",
+    "tooMany": "This place sleeps {count}. Choose fewer guests to see prices.",
     "otherDates": "Other dates"
   },
   "guest": {
