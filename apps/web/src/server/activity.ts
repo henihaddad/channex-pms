@@ -53,6 +53,13 @@ const byLink = (ids: SQL): SQL =>
   sql`select u.id, u.name, case when l.user_id is not null then '/operations/crews#links' end as href
     from "user" u left join personal_link l on l.user_id = u.id where u.id = any(${ids})`;
 
+/** A clean, by its place, its room and its day. */
+const aClean = (ids: SQL): SQL =>
+  sql`select t.id, p.title as place, u.name as room, t.date::text as day,
+      '/operations?date=' || t.date as href
+    from turnover_task t join unit u on u.id = t.unit_id join property p on p.id = u.property_id
+    where t.id = any(${ids})`;
+
 /** Every kind of thing the log can name, and how to find it by its id. */
 const FIND: Record<string, (ids: SQL) => SQL> = {
   property: (ids) =>
@@ -123,11 +130,9 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
         b.date_to::text as "to", '/operations/blocks' as href
       from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id
       where b.id = any(${ids})`,
-  turnover_task: (ids) =>
-    sql`select t.id, p.title as place, u.name as room, t.date::text as day,
-        '/operations?date=' || t.date as href
-      from turnover_task t join unit u on u.id = t.unit_id join property p on p.id = u.property_id
-      where t.id = any(${ids})`,
+  turnover_task: aClean,
+  /** A clean its person said no to: the same one, in other words. */
+  declined_clean: aClean,
   maintenance_issue: (ids) =>
     sql`select m.id, m.title as name, '/maintenance?issue=' || m.id as href
       from maintenance_issue m where m.id = any(${ids})`,

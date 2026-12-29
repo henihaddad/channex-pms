@@ -5,6 +5,7 @@ import { asWritten, comesAt, day } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { WeekBoard } from "@/server/cleaning-board";
 import { endOf } from "@/server/today/cleans";
+import { WhoSaidNo } from "@/components/today/said-no";
 import { AddButton, Assignee } from "./assignee";
 import { taskStateAction } from "./operations.actions";
 
@@ -79,13 +80,17 @@ async function Who({ task: x, board }: { task: TaskRow; board: WeekBoard }) {
   if (!open || board.people.length === 0)
     return <span dir="auto">{x.assigneeName ?? t("nobodyYet")}</span>;
   return (
-    <Assignee
-      clean={{ taskId: x.id, place: placeOf(x), date: x.date }}
-      cleanerId={x.assigneeId}
-      cleanerName={x.assigneeName}
-      accepted={x.state === "accepted"}
-      added={x.addedBy !== null}
-    />
+    <>
+      <Assignee
+        clean={{ taskId: x.id, place: placeOf(x), date: x.date }}
+        cleanerId={x.assigneeId}
+        cleanerName={x.assigneeName}
+        saidNo={x.declined.map((n) => n.by)}
+        accepted={x.state === "accepted"}
+        added={x.addedBy !== null}
+      />
+      {x.assigneeId === null ? <WhoSaidNo said={x.declined} /> : null}
+    </>
   );
 }
 

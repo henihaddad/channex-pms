@@ -339,6 +339,15 @@ export function noticeText(
         title: say(w.changeoverOpen.title),
         body: say(w.changeoverOpen.body, { day: day(f.clean?.date) }),
       };
+    case "clean_declined":
+      return {
+        title: say(w.cleanDeclined.title),
+        body: sentence(
+          [clean(f.clean), quoted(names.words)].filter((x) => x !== "").join(" · "),
+          f.sameDay ? w.cleanGiven.sameDay : "",
+          w.cleanDeclined.nobody,
+        ),
+      };
     case "place_ready":
       return {
         title: say(w.placeReady.title),
@@ -477,6 +486,7 @@ export function noticePath(
     case "calendar_unreadable":
       return calendar ?? "/channels";
     case "changeover_open":
+    case "clean_declined":
     case "place_ready":
       return `/operations${f.clean ? `?date=${f.clean.date}` : ""}`;
     case "problem_reported":

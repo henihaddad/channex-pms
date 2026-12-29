@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { withPermission } from "@/server/with-permission";
-import { updateTask, type TaskUpdate } from "@/server/ops";
+import { aboutClean, type CannotDo, type TaskUpdate } from "@/server/ops";
 
-const schema = z.object({
+const update = z.object({
   state: z.enum(["accepted", "on_site", "done"]),
   progress: z
     .array(z.object({ key: z.string(), done: z.boolean(), photoRef: z.string().optional() }))
@@ -19,34 +19,29 @@ const schema = z.object({
     .optional(),
   notes: z.string().optional(),
 });
+const cannot = z.object({
+  state: z.literal("declined"),
+  why: z.string().trim().max(500).optional(),
+});
+const schema = z.discriminatedUnion("state", [update, cannot]);
 
-/** Offline queue target (OPS-6): idempotent per state transition, so a replayed update after reconnect is harmless. */
-export const PATCH = withPermission.route<TaskUpdate>(
+/** Where the phone's queue lands (OPS-6): how far a clean is, or that somebody cannot do it (CLN-5). */
+export const PATCH = withPermission.route<TaskUpdate | CannotDo>(
   "turnover:complete",
   {
     scope: "organization",
-    // the task's own cleaner, or whoever plans the cleans (`updateTask`)
+    // the task's own cleaner, or whoever plans the cleans (`aboutClean`)
     ownRows: true,
     input: async (req, params) => ({
-      taskId: String(params.id),
+      taskId: z.uuid().parse(params.id),
       ...schema.parse(await req.json()),
     }),
-    subject: (i) => ({ kind: "turnover_task", id: i.taskId }),
+    subject: (i) => ({
+      kind: i.state === "declined" ? "declined_clean" : "turnover_task",
+      id: i.taskId,
+    }),
+    // an illness is nobody's business in a log that is kept for years
+    redact: ["why"],
   },
-  async (ctx, input) => {
-    try {
-      return Response.json(await updateTask(ctx, input));
-    } catch (e) {
-      // a replayed transition (already accepted / already done) is a no-op, not an error, for the offline queue
-      if (
-        e instanceof Error &&
-        e.name === "DomainError" &&
-        /cannot move a (accepted|on_site|done|inspected) task to (accepted|on_site|done)/.test(
-          e.message,
-        )
-      )
-        return Response.json({ state: input.state, replayed: true });
-      throw e;
-    }
-  },
+  async (ctx, input) => Response.json(await aboutClean(ctx, input)),
 );

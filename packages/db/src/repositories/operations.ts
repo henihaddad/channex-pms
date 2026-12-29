@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import {
   Id,
   LocalDate,
@@ -17,7 +17,7 @@ import {
 import { SYSTEM_ROLES, SYSTEM_ROLE_TABLE } from "@pms/authz";
 import * as s from "../schema/index.js";
 import type { NoteReaders } from "../schema/operations.js";
-import { dayThere } from "../moments.js";
+import { dayThere, todayThere } from "../moments.js";
 import { ACTING_USER, ASKED_BY, rawRows, uuids, type Tx } from "../tenant.js";
 import { DrizzleCleaningRepository, WHOLE_MINUTES } from "./cleaning.js";
 import { loadSharing } from "./inventory.js";
@@ -37,6 +37,15 @@ export interface RecentIssue {
   createdOn: string;
   assigneeName: string | null;
   reportedVia: string;
+}
+
+/** Somebody who said that they cannot do a clean (CLN-5). */
+export interface SaidNo {
+  by: string;
+  /** Null when they are gone. */
+  name: string | null;
+  at: string;
+  why: string | null;
 }
 
 export interface TaskRow {
@@ -69,6 +78,8 @@ export interface TaskRow {
   progress: Array<{ key: string; done: boolean; photoRef?: string }>;
   photos: Array<{ ref: string; takenAt: string }>;
   notes: string | null;
+  /** Who said that they cannot, the last one first. */
+  declined: SaidNo[];
   /** Who added it by hand; null for what the bookings plan. */
   addedBy: string | null;
   /** Minutes the whole place takes: what the length of any clean there follows from (OPS-13). */
@@ -100,6 +111,13 @@ export interface NoteView {
 
 /** The house times of a property without a policy yet, the same as the policy table's defaults. */
 export const HOUSE_TIMES = { checkIn: "15:00", checkOut: "11:00" } as const;
+
+/** Who said no to a clean, by name; nothing is looked up where nobody did. */
+const SAID_NO = sql`(select coalesce(jsonb_agg(jsonb_build_object('by', x.n->>'by', 'name', du.name, 'at', x.n->>'at', 'why', x.n->>'why') order by x.n->>'at' desc), '[]'::jsonb)
+  from jsonb_array_elements(t.declined) as x(n) left join "user" du on du.id = (x.n->>'by')::uuid)`;
+/** What was said by everybody but one person: they say something else now. */
+const saidByOthers = (who: SQL) =>
+  sql`(select coalesce(jsonb_agg(x.n order by x.n->>'at'), '[]'::jsonb) from jsonb_array_elements(turnover_task.declined) as x(n) where x.n->>'by' <> ${who}::text)`;
 
 const MAY_CLEAN = SYSTEM_ROLES.filter((r) => SYSTEM_ROLE_TABLE[r].allow.has("turnover:complete"));
 
@@ -440,7 +458,7 @@ export class DrizzleOperationsRepository {
       coalesce(nx.agreed_checkin, (select pol.check_in_time from policy pol where pol.property_id = t.property_id order by pol.id limit 1), ${HOUSE_TIMES.checkIn}) as "arrivalTime",
       coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'about', case when n.subject_id = nx.id then 'next' else 'last' end) order by n.created_at, n.id)
         from note n where n.subject_type = 'booking' and n.visibility = 'cleaners' and n.subject_id in (case when t.type <> 'mid_stay' then nx.id end, t.departing_booking_id)), '[]') as told,
-      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.added_by as "addedBy", ${WHOLE_MINUTES} as "wholeMinutes", p.address, spot.lat, spot.lng
+      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, ${SAID_NO} as declined, t.added_by as "addedBy", ${WHOLE_MINUTES} as "wholeMinutes", p.address, spot.lat, spot.lng
       from turnover_task t join property p on p.id = t.property_id join organization o on o.id = t.org_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id
         left join booking_engine_settings spot on spot.property_id = t.property_id
         left join lateral ${NEXT_STAY} nx on true`;
@@ -456,10 +474,14 @@ export class DrizzleOperationsRepository {
     );
   }
   /** Tasks from `from` to `to` inclusive, by day then deadline: the multi-day turnover board. */
-  async tasksBetween(from: string, to: string): Promise<TaskRow[]> {
+  async tasksBetween(
+    from: string,
+    to: string,
+    opts: { assigneeId?: string } = {},
+  ): Promise<TaskRow[]> {
     return rawRows<TaskRow>(
       this.tx,
-      sql`${this.taskSelect()} where t.date between ${from}::date and ${to}::date and t.state <> 'cancelled'
+      sql`${this.taskSelect()} where t.date between ${from}::date and ${to}::date and t.state <> 'cancelled' ${opts.assigneeId ? sql`and t.assignee_id = ${opts.assigneeId}` : sql``}
         order by t.date, t.is_same_day desc, t.window_to, t.id`,
     );
   }
@@ -620,6 +642,27 @@ export class DrizzleOperationsRepository {
     return rows.map((r) => r.id);
   }
 
+  /**
+   * "I can't do it" (CLN-5): nobody's again from now on, with who said so and why. Only by whoever
+   * has it, and until its day is over at the place; false when nothing was changed.
+   */
+  async decline(
+    id: string,
+    o: { userId: string; why: string | null; nowIso: string },
+  ): Promise<boolean> {
+    const said = sql`jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('by', ${o.userId}::text, 'at', ${o.nowIso}::text, 'why', ${o.why}::text)))`;
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`update turnover_task set state = 'planned', assignee_id = null, assigned_by = ${ACTING_USER}, crew_id = null, accepted_at = null, started_at = null, escalated_level = null,
+          declined = ${saidByOthers(sql`${o.userId}`)} || ${said}, updated_at = now()
+        from property p where p.id = turnover_task.property_id and turnover_task.id = ${id} and turnover_task.org_id = ${this.orgId} and turnover_task.assignee_id = ${o.userId}
+          and turnover_task.state in ('assigned', 'accepted', 'on_site') and turnover_task.date >= ${todayThere(o.nowIso)}
+        returning turnover_task.id`,
+    );
+    if (rows.length > 0) await askNews(this.tx, this.orgId);
+    return rows.length > 0;
+  }
+
   /** How often each person has had each unit since a day: the best guess of who does it next (OPS-9). */
   async cleaningHistory(since: string): Promise<CleanedBefore[]> {
     return rawRows<{ cleanerId: string; unitId: string; propertyId: string; times: number }>(
@@ -649,8 +692,10 @@ export class DrizzleOperationsRepository {
     const next = transitionTask(cur.state as TaskState, to);
     if (!next.ok) throw next.error;
     const stamps: Record<string, unknown> = {
-      accepted: { acceptedAt: sql`now()` },
-      on_site: { startedAt: sql`now()` },
+      // whoever says yes takes back that they could not
+      accepted: { acceptedAt: sql`now()`, declined: saidByOthers(sql`assignee_id`) },
+      // back from "done" as well: pressed by mistake, and begun when it was begun
+      on_site: { startedAt: sql`coalesce(started_at, now())`, doneAt: null, doneBy: null },
       done: { doneAt: sql`now()`, doneBy: ACTING_USER },
       inspected: { inspectedAt: sql`now()` },
       cancelled: { cancelledAt: sql`now()` },
@@ -664,7 +709,9 @@ export class DrizzleOperationsRepository {
         updatedAt: sql`now()`,
       })
       .where(eq(s.turnoverTask.id, id));
-    if (to === "done" || to === "cancelled") await askNews(this.tx, this.orgId);
+    // opened again, it is not ready after all: what said so goes at once
+    if (to === "done" || to === "cancelled" || cur.state === "done")
+      await askNews(this.tx, this.orgId);
     return next.value;
   }
   async saveProgress(

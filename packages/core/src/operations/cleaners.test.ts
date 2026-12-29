@@ -121,6 +121,17 @@ describe("planCleaners (OPS-9)", () => {
     ]);
   });
 
+  it("does not ask again whoever said that they cannot, and says when that was everybody (CLN-5)", () => {
+    const usual = [{ cleanerId: "ana", unitId: "u-a", propertyId: "p-a", times: 9 }];
+    const plan = (declined: string[], cleaners = [ana, rui, ines]) =>
+      planCleaners({ jobs: [job("a", { declined })], cleaners, history: usual })[0]!;
+    expect(plan([]).cleanerId).toBe("ana");
+    expect(plan(["ana"])).toMatchObject({ cleanerId: "rui", fits: ["rui"] });
+    expect(plan(["ana", "rui"])).toMatchObject({ cleanerId: null, nobody: "no", fits: [] });
+    // Porto never could, whoever says what
+    expect(plan(["ines"], [ines])).toMatchObject({ nobody: "far" });
+  });
+
   it("does not hand out a clean whose window is shorter than the clean", () => {
     const [s] = planCleaners({ jobs: [job("a", { windowTo: "12:00" })], cleaners: [ana] });
     expect(s!.cleanerId).toBeNull();

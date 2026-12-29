@@ -53,6 +53,8 @@ export const NOTICE_KINDS = {
   /** The calendar of a site without a connection: what is booked there is not seen here. */
   calendar_unreadable: "channels",
   changeover_open: "cleaning",
+  /** Somebody cannot do a clean they were given: it is nobody's again. */
+  clean_declined: "cleaning",
   place_ready: "ready",
   problem_reported: "problems",
   repair_done: "problems",

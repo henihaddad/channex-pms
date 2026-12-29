@@ -131,12 +131,15 @@ export function Assignee({
   clean,
   cleanerId,
   cleanerName,
+  saidNo,
   accepted,
   added,
 }: {
   clean: Clean;
   cleanerId: string | null;
   cleanerName: string | null;
+  /** Who said that they cannot (CLN-5): they can still be chosen, after a word with them. */
+  saidNo: readonly string[];
   /** They said yes: it can go to somebody else, not to nobody. */
   accepted: boolean;
   /** Somebody put it on the board: it can be taken off again. */
@@ -168,7 +171,11 @@ export function Assignee({
       {stranger ? <option value={who}>{cleanerName ?? ""}</option> : null}
       {board.people.map((p) => (
         <option key={p.id} value={p.id}>
-          {p.id === board.me ? tt("you", { name: p.name }) : p.name}
+          {p.id === board.me
+            ? tt("you", { name: p.name })
+            : saidNo.includes(p.id)
+              ? tt("cleaners.cannot", { name: p.name })
+              : p.name}
         </option>
       ))}
       <option value={DROP}>{added ? t("own.remove") : tt("cleaners.skip")}</option>

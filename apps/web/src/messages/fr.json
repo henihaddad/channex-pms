@@ -735,6 +735,7 @@
       "access_credential_revoke__door": "Code retiré de la porte",
       "access_credential_issue__booking": "Autre code pour un voyageur",
       "turnover_complete__door": "Code réglé sur la porte pendant un ménage",
+      "turnover_complete__declined_clean": "Ménage refusé par la personne prévue",
       "payment_refund__hold": "Paiement rendu : il est arrivé alors qu’il n’avait plus lieu d’être"
     },
     "lead": "Qui a fait quoi, du plus récent au plus ancien. Ce qui a seulement été consulté n'apparaît que sur demande.",
@@ -3652,6 +3653,7 @@
     "issueSent": "Problème envoyé au bureau.",
     "markClean": "Marquer comme propre",
     "markCleanLeft": "Marquer comme propre · {left} sur {total} restants",
+    "mistake": "Appuyé par erreur ? Revenir en arrière",
     "restockList": "À réapprovisionner : {items}",
     "type": {
       "changeover": "Rotation le jour même",
@@ -3672,6 +3674,7 @@
     "errors": {
       "taskGone": "Le bureau a supprimé cette tâche.",
       "notYours": "Cette tâche est maintenant attribuée à quelqu'un d'autre.",
+      "over": "Vous ne pouvez plus rendre ce ménage : il est terminé, ou son jour est passé.",
       "checklist": "Reste à faire : {items}.",
       "code": "Le code du prochain voyageur n’est pas encore sur la porte : {code}.",
       "codeGone": "Le prochain voyageur n’a plus besoin d’un code de votre part."
@@ -3716,6 +3719,23 @@
     },
     "nextArrivesOn": "prochain voyageur le {day} à {time}",
     "nextNobody": "pas encore de réservation après",
+    "ahead": {
+      "title": "À venir",
+      "new": "Nouveau",
+      "more": "Afficher les {n} suivants",
+      "openDay": "Ouvrir ce jour",
+      "allYes": "{n, plural, one {Oui à # nouveau ménage} other {Oui aux # nouveaux ménages}}",
+      "allAccepted": "{n, plural, one {Vous avez accepté # ménage.} other {Vous avez accepté # ménages.}}"
+    },
+    "cannot": {
+      "open": "Je ne peux pas",
+      "why": "Pourquoi ? Vous pouvez laisser vide.",
+      "hint": "Le bureau l’apprend aussitôt et cherche quelqu’un d’autre.",
+      "send": "Dire que je ne peux pas",
+      "said": "Vous avez dit que vous ne pouvez pas faire celui-ci.",
+      "knows": "Le bureau est au courant.",
+      "waits": "Le bureau l’apprendra au retour du réseau."
+    },
     "from": "à partir de {time}",
     "settings": {
       "title": "Paramètres",
@@ -7343,10 +7363,15 @@
         "none": "aucune journée n’a de place pour lui",
         "yours": "votre choix",
         "full": "sa journée est déjà pleine",
-        "far": "aucune équipe ne travaille à {town}"
+        "far": "aucune équipe ne travaille à {town}",
+        "no": "toutes les personnes possibles ont dit non",
+        "said": "a dit ne pas pouvoir"
       },
       "who": "Qui fait le ménage : {place}, {day}",
       "nobody": "Personne pour l’instant",
+      "saidNo": "{who} ne peut pas",
+      "saidNoWhy": "{who} ne peut pas : {why}",
+      "cannot": "{name} (ne peut pas)",
       "noCrew": "Ajoutez les personnes qui font le ménage : vous verrez ici qui peut prendre quoi.",
       "addPeople": "Ajouter des personnes",
       "board": "Ouvrir le tableau du ménage",

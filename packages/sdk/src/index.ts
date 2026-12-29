@@ -1040,6 +1040,8 @@ export interface CleanPlan {
     Clean & {
       suggested?: { cleanerId: string; name: string | null; because: string };
       nobodyFits?: string;
+      /** They were asked, and said that they cannot. */
+      cannot?: Array<{ cleanerId: string; name: string | null }>;
     }
   >;
   cleaners: Array<{ cleanerId: string; name: string; crews: string[]; towns: string[] }>;

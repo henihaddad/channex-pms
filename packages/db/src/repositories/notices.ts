@@ -231,13 +231,15 @@ export class DrizzleNoticeRepository {
       () => this.refusedSyncs(),
       () => this.unreadableCalendars(),
     ]);
-    const [openCleans, readyCleans, givenCleans, repairs, doneRepairs] = await inTurn([
-      () => this.openCleans(nowIso),
-      () => this.readyCleans(since),
-      () => this.givenCleans(nowIso),
-      () => this.givenRepairs(),
-      () => this.doneRepairs(since),
-    ]);
+    const [openCleans, declinedCleans, readyCleans, givenCleans, repairs, doneRepairs] =
+      await inTurn([
+        () => this.openCleans(nowIso),
+        () => this.declinedCleans(since, nowIso),
+        () => this.readyCleans(since),
+        () => this.givenCleans(nowIso),
+        () => this.givenRepairs(),
+        () => this.doneRepairs(since),
+      ]);
     const [problems, ownerBlocks, disputes] = await inTurn([
       () => this.problems(since),
       () => this.ownerBlocks(since),
@@ -260,6 +262,7 @@ export class DrizzleNoticeRepository {
       syncs,
       unreadable,
       openCleans,
+      declinedCleans,
       readyCleans,
       givenCleans,
       repairs,
@@ -518,6 +521,22 @@ export class DrizzleNoticeRepository {
     }));
   }
 
+  /** Cleans somebody said no to since, while nobody has them: the last no of each. */
+  private async declinedCleans(
+    since: string,
+    nowIso: string,
+  ): Promise<WrittenSince["declinedCleans"]> {
+    const rows = await rawRows<TaskShape & { zone: string; by: string; atMs: number }>(
+      this.tx,
+      sql`select ${TASK}, p.timezone as zone, x.n->>'by' as "by", ${ms(sql`(x.n->>'at')::timestamptz`)} as "atMs"
+        from turnover_task t join property p on p.id = t.property_id
+          cross join lateral (select e.n from jsonb_array_elements(t.declined) as e(n) order by e.n->>'at' desc limit 1) x
+        where t.org_id = ${this.orgId} and t.date >= ${nowIso}::timestamptz::date - 1 and t.state = 'planned' and t.assignee_id is null
+          and t.declined <> '[]'::jsonb and (x.n->>'at')::timestamptz > ${since} order by x.n->>'at'`,
+    );
+    return rows.map((r) => ({ ...taskOf(r), zone: r.zone, by: r.by, atMs: r.atMs }));
+  }
+
   private async readyCleans(since: string): Promise<WrittenSince["readyCleans"]> {
     const rows = await rawRows<
       TaskShape & {
@@ -713,7 +732,8 @@ export class DrizzleNoticeRepository {
         when n.kind = 'channel_ending' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
           or exists (select 1 from property p where p.id = ${subject} and p.expected_removal_date is null)
         when n.kind in ('sync_refused', 'double_booked', 'barred_guest', 'booking_unread', 'calendar_unreadable', 'refund_refused') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
-        when n.kind = 'changeover_open' then not exists (select 1 from turnover_task t where t.id = ${subject} and t.state = 'planned' and t.assignee_id is null)
+        when n.kind in ('changeover_open', 'clean_declined') then not exists (select 1 from turnover_task t where t.id = ${subject} and t.state = 'planned' and t.assignee_id is null and t.date >= ${nowIso}::timestamptz::date - 1)
+        when n.kind = 'place_ready' then not exists (select 1 from turnover_task t where t.id = ${subject} and t.state in ('done', 'inspected'))
         when n.kind = 'problem_reported' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'open')
         when n.kind = 'repair_done' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'closed')
         when n.kind = 'owner_dispute' then not exists (select 1 from owner_statement st where st.id = ${subject} and st.dispute_state = 'open')
@@ -812,6 +832,7 @@ export class DrizzleNoticeRepository {
         review: string | null;
         issue: string | null;
         reason: string | null;
+        cannot: string | null;
         person: string | null;
         owner: string | null;
         site: string | null;
@@ -823,7 +844,8 @@ export class DrizzleNoticeRepository {
           ${isoAt(sql`n.created_at`)} as "createdAt", ${isoAt(sql`n.seen_at`)} as "seenAt", ${isoAt(sql`n.read_at`)} as "readAt", ${isoAt(sql`n.settled_at`)} as "settledAt",
           p.title as place, p.timezone as zone, case when u.is_system_managed then null else u.name end as unit,
           g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.guest_name_enc as "requestGuest", h.guest_enc as "checkoutGuest", r.guest_name_enc as reviewer,
-          m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason, usr.name as person, o.name as owner, cl.name as site,
+          m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason,
+          (select x.n->>'why' from jsonb_array_elements(nc.declined) as x(n) where x.n->>'by' = n.facts->>'by' limit 1) as cannot, usr.name as person, o.name as owner, cl.name as site,
           (select name from organization where id = n.org_id) as org
         from notification n
           left join property p on p.id = n.property_id
@@ -835,6 +857,7 @@ export class DrizzleNoticeRepository {
           left join "user" usr on usr.id = (n.facts->>'by')::uuid
           left join review r on r.id = case when n.kind = 'review_new' then n.subject_id::uuid end
           left join maintenance_issue i on i.id = case when n.kind in ('problem_reported', 'repair_given', 'repair_done') then n.subject_id::uuid end
+          left join turnover_task nc on nc.id = case when n.kind = 'clean_declined' then n.subject_id::uuid end
           left join booking_request q on q.id = case when n.kind in ('request_new', 'request_ending') then n.subject_id::uuid end
           left join payment_attempt a on a.id = case when n.kind = 'payment_returned' then n.subject_id::uuid end
           left join booking_hold h on h.id = a.hold_id
@@ -878,7 +901,7 @@ export class DrizzleNoticeRepository {
           place: placeName(r.place ?? r.org, r.unit),
           guest: guest ? shortName(guest) || null : null,
           who: r.owner ?? r.person ?? r.site,
-          words: message ?? r.review ?? r.issue ?? r.reason,
+          words: message ?? r.review ?? r.issue ?? r.reason ?? r.cannot,
           zone: r.zone ?? "UTC",
         },
       });

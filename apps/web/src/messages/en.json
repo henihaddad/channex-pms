@@ -735,6 +735,7 @@
       "access_credential_revoke__door": "Code taken off the door",
       "access_credential_issue__booking": "Another code for a guest",
       "turnover_complete__door": "Code put on the door at a clean",
+      "turnover_complete__declined_clean": "Clean turned down by its cleaner",
       "payment_refund__hold": "Payment sent back: it came when there was no use for it any more"
     },
     "lead": "Who did what, newest first. What was only opened is left out unless you ask for it.",
@@ -3652,6 +3653,7 @@
     "issueSent": "Problem sent to the office.",
     "markClean": "Mark clean",
     "markCleanLeft": "Mark clean · {left} of {total} left",
+    "mistake": "Pressed by mistake? Go back",
     "restockList": "Restock: {items}",
     "type": {
       "changeover": "Same-day turnover",
@@ -3672,6 +3674,7 @@
     "errors": {
       "taskGone": "This task was removed by the office.",
       "notYours": "This task is assigned to someone else now.",
+      "over": "You can’t hand this clean back any more: it is finished, or its day is over.",
       "checklist": "Still to do: {items}.",
       "code": "The next guest’s code is not on the door yet: {code}.",
       "codeGone": "The next guest needs no code from you any more."
@@ -3716,6 +3719,23 @@
     },
     "nextArrivesOn": "next guest arrives {day}, {time}",
     "nextNobody": "nobody booked after",
+    "ahead": {
+      "title": "Coming up",
+      "new": "New",
+      "more": "Show {n} more",
+      "openDay": "Open this day",
+      "allYes": "{n, plural, one {Yes to # new clean} other {Yes to all # new cleans}}",
+      "allAccepted": "{n, plural, one {You said yes to # clean.} other {You said yes to # cleans.}}"
+    },
+    "cannot": {
+      "open": "I can’t do it",
+      "why": "Why? You can leave this empty.",
+      "hint": "The office hears it at once and looks for somebody else.",
+      "send": "Say that I can’t",
+      "said": "You said that you can’t do this one.",
+      "knows": "The office knows.",
+      "waits": "The office hears of it when the signal is back."
+    },
     "from": "from {time}",
     "settings": {
       "title": "Settings",
@@ -7343,10 +7363,15 @@
         "none": "nobody’s day has room for it",
         "yours": "your choice",
         "full": "their day is full already",
-        "far": "no crew works in {town}"
+        "far": "no crew works in {town}",
+        "no": "everybody who could has said no",
+        "said": "has said that they can’t"
       },
       "who": "Who cleans {place} on {day}",
       "nobody": "Nobody yet",
+      "saidNo": "{who} can’t",
+      "saidNoWhy": "{who} can’t: {why}",
+      "cannot": "{name} (can’t)",
       "noCrew": "Add the people who clean, and you see here who can take which.",
       "addPeople": "Add people",
       "board": "Open the cleaning board",

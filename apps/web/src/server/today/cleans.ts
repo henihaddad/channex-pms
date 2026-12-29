@@ -5,10 +5,11 @@ import {
   townsWithoutCrew,
   type Cleaner,
   type CleanerReason,
+  type CleanerSuggestion,
   type CleaningJob,
   type TakenJob,
 } from "@pms/core";
-import { DrizzleOperationsRepository, type TaskRow } from "@pms/db";
+import { DrizzleOperationsRepository, type SaidNo, type TaskRow } from "@pms/db";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
@@ -32,8 +33,10 @@ export interface CleanView {
   sameDay: boolean;
   cleanerId: string | null;
   reason: CleanerReason | null;
-  /** Nobody to suggest: no crew works in that town, or everybody who does has a full day. */
-  nobody: "far" | "full" | null;
+  /** Nobody to suggest: no crew works in that town, all who do said no, or their day is full. */
+  nobody: CleanerSuggestion["nobody"];
+  /** Who said that they cannot, the last one first (CLN-5): they are not asked again. */
+  declined: SaidNo[];
   town: string | null;
   /** Everybody whose day has room for it. */
   fits: string[];
@@ -79,6 +82,7 @@ export const cleaningJob = (t: TaskRow): CleaningJob => ({
   town: t.address["city"]?.trim() || null,
   lat: number(t.lat),
   lng: number(t.lng),
+  declined: t.declined.map((d) => d.by),
 });
 
 type Crews = Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
@@ -183,6 +187,7 @@ export async function cleanersNeed(
       cleanerId: plan[i]!.cleanerId,
       reason: plan[i]!.reason,
       nobody: plan[i]!.nobody,
+      declined: t.declined,
       town: cleaningJob(t).town,
       fits: plan[i]!.fits,
     })),

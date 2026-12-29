@@ -10,6 +10,7 @@ import { giveCleansAction, takeCleansBackAction } from "@/app/(console)/today.ac
 import { skipCleanAction, unskipCleanAction } from "@/app/(console)/operations/operations.actions";
 import type { Outcome } from "./fixes";
 import { NeedRow } from "./need-row";
+import { WhoSaidNo } from "./said-no";
 
 /** The last choice for a clean: nobody has to do it. */
 const SKIP = "skip";
@@ -184,16 +185,14 @@ function CleanersPanel({
   const picked = need.cleans.filter((c) => cleanerOf(c, chosen) !== null).length;
   const why = (c: CleanView): { text: string; warn: boolean } => {
     const who = cleanerOf(c, chosen);
-    if (who === null)
-      return need.cleaners && c.nobody && !(c.taskId in chosen)
-        ? {
-            text:
-              c.nobody === "far"
-                ? t("cleaners.reason.far", { town: c.town ?? c.place })
-                : t("cleaners.reason.none"),
-            warn: true,
-          }
-        : { text: "", warn: false };
+    if (who === null) {
+      if (!need.cleaners || !c.nobody || c.taskId in chosen) return { text: "", warn: false };
+      const town = c.town ?? c.place;
+      const reason = { far: "far", no: "no", full: "none" } as const;
+      return { text: t(`cleaners.reason.${reason[c.nobody]}`, { town }), warn: true };
+    }
+    if (c.declined.some((n) => n.by === who))
+      return { text: t("cleaners.reason.said"), warn: true };
     if (who === c.cleanerId && c.reason)
       return { text: t(`cleaners.reason.${c.reason}`), warn: false };
     return need.cleaners && !c.fits.includes(who) && who !== need.me
@@ -230,6 +229,7 @@ function CleanersPanel({
                           ]}
                         />
                       </p>
+                      <WhoSaidNo said={c.declined} />
                     </div>
                     <div className="w-full sm:w-56">
                       <Select

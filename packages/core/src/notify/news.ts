@@ -625,6 +625,40 @@ export const openCleanNews = (
     coordinatorsFirst: r.level === "coordinator",
   }));
 
+/** A clean that starts within this time cannot wait for the morning. */
+const CLEAN_IS_NEAR_MS = 10 * HOUR;
+const isNear = (c: CleanTime, zone: string, nowMs: number): boolean => {
+  const soonest = localTime(nowMs + CLEAN_IS_NEAR_MS, zone);
+  return c.date < soonest.date || (c.date === soonest.date && c.from <= soonest.time);
+};
+
+/**
+ * Somebody said that they cannot do a clean (CLN-5), and nobody has it since. The people whose job
+ * it is hear of it first; when it starts within hours, everybody who can give it to somebody else.
+ */
+export const declinedNews = (
+  rows: ReadonlyArray<CleanRow & { zone: string; by: string; atMs: number }>,
+  nowMs: number,
+): News[] =>
+  rows
+    .filter((r) => r.clean.date >= localTime(nowMs, r.zone).date)
+    .map((r) => {
+      const urgent = isNear(r.clean, r.zone, nowMs);
+      return {
+        kind: "clean_declined",
+        subjectId: r.id,
+        propertyId: r.propertyId,
+        facts: { unitId: r.unitId, clean: r.clean, sameDay: r.sameDay, by: r.by },
+        urgent,
+        // given to them again, and declined again: that is news again
+        key: `declined:${r.id}:${r.by}:${String(r.atMs)}`,
+        atMs: r.atMs,
+        only: null,
+        by: r.by,
+        coordinatorsFirst: !urgent,
+      };
+    });
+
 /** A place somebody arrives at today: the guest can be told that they may come. */
 export const readyNews = (
   rows: ReadonlyArray<
@@ -644,7 +678,8 @@ export const readyNews = (
       propertyId: r.propertyId,
       facts: { unitId: r.unitId, clean: r.clean, at: iso(r.doneMs), next: r.next, by: r.doneBy },
       urgent: false,
-      key: `ready:${r.id}`,
+      // opened again because it was pressed by mistake, and finished then: that is news again
+      key: `ready:${r.id}:${String(r.doneMs)}`,
       atMs: r.doneMs,
       only: null,
       by: r.doneBy,
@@ -666,8 +701,6 @@ export interface GivenClean extends CleanRow {
   zone: string;
 }
 
-/** A clean that starts within this time cannot wait for the morning. */
-const CLEAN_IS_NEAR_MS = 10 * HOUR;
 /**
  * What the people who clean have to know, and what they know after it: a clean that is theirs, one
  * that moved, one that is no longer theirs. Compared with what they were told, so nothing is said
@@ -697,10 +730,7 @@ export function ownCleanNews(
     told.push({ id: r.id, told: theirs });
     const today = localTime(nowMs, r.zone);
     const over = (c: CleanTime): boolean => c.date < today.date;
-    const near = (c: CleanTime): boolean => {
-      const soonest = localTime(nowMs + CLEAN_IS_NEAR_MS, r.zone);
-      return c.date < soonest.date || (c.date === soonest.date && c.from <= soonest.time);
-    };
+    const near = (c: CleanTime): boolean => isNear(c, r.zone, nowMs);
     const one = (
       kind: NoticeKind,
       who: string,
@@ -902,6 +932,7 @@ export interface WrittenSince {
   syncs: Parameters<typeof syncNews>[0][number][];
   unreadable: Parameters<typeof unreadableNews>[0][number][];
   openCleans: Parameters<typeof openCleanNews>[0][number][];
+  declinedCleans: Parameters<typeof declinedNews>[0][number][];
   readyCleans: Parameters<typeof readyNews>[0][number][];
   givenCleans: GivenClean[];
   repairs: GivenRepair[];
@@ -935,6 +966,7 @@ export function newsIn(
     ...syncNews(w.syncs),
     ...unreadableNews(w.unreadable),
     ...openCleanNews(w.openCleans, nowMs),
+    ...declinedNews(w.declinedCleans, nowMs),
     ...readyNews(w.readyCleans),
     ...own.news,
     ...repairNews(w.repairs, nowMs),

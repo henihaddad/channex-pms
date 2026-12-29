@@ -609,6 +609,51 @@ describe("a look", () => {
     expect(await told()).toEqual(["Maya problem_reported"]);
   });
 
+  it("tells the team when somebody cannot do a clean, until somebody has it again", async () => {
+    await clear();
+    const id = await as(INES, async (tx) => {
+      const ops = new DrizzleOperationsRepository(tx, ORG);
+      return (await ops.addClean({
+        propertyId: flat.id,
+        unitId: flat.unitId,
+        date: day(6),
+        type: "deep",
+        from: "10:00",
+        to: "13:00",
+        notes: null,
+        assigneeId: RUI,
+        crewId: null,
+      }))!;
+    });
+    await lookForNews(deps, ORG);
+    await as(RUI, (tx) =>
+      new DrizzleOperationsRepository(tx, ORG).decline(id, {
+        userId: RUI,
+        why: "My child is ill",
+        nowIso: new Date().toISOString(),
+      }),
+    );
+    await lookForNews(deps, ORG);
+    // the person whose job it is, first; Rui knows what Rui said, and hears nothing more of it
+    expect(await told()).toEqual(["Ines clean_declined"]);
+    const [n] = await org((tx) =>
+      new DrizzleNoticeRepository(tx, ORG, crypto).list(
+        { id: INES, can: () => true },
+        { limit: 1 },
+      ),
+    );
+    expect(noticeText(n!, n!.names, "en", Date.now())).toMatchObject({
+      title: "Rui cannot clean Foz Beach Flat",
+      body: expect.stringMatching(
+        /10:00–13:00 · My child is ill\. Nobody has it now\.$/,
+      ) as unknown,
+    });
+    await as(INES, (tx) => new DrizzleOperationsRepository(tx, ORG).reassign(id, MAYA, null));
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual(["Maya clean_given"]);
+    await clear();
+  });
+
   it("follows a repair from the person it is given to until it is done", async () => {
     const issue = Id.next();
     const change = (userId: string, to: Parameters<DrizzleRepairRepository["change"]>[1]) =>

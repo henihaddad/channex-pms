@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import {
   checklistBlockers,
   checklistFor,
+  cleanSteps,
   dayRoute,
   LocalDate,
   localTime,
@@ -18,30 +19,77 @@ import {
 } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
-import { HttpProblem, Refusal } from "./errors";
+import { Refusal } from "./errors";
 import { portfolioToday } from "./portfolio-day";
 import { doorsOf, waysThere, type WayThere } from "./staff-ways";
 import { cleaningJob } from "./today/cleans";
 
+/** How far a person is with a clean of theirs. */
 export interface TaskUpdate {
   taskId: string;
-  state: TaskState;
-  progress?: TaskRow["progress"];
-  photos?: TaskRow["photos"];
-  notes?: string;
+  state: "accepted" | "on_site" | "done";
+  progress?: TaskRow["progress"] | undefined;
+  photos?: TaskRow["photos"] | undefined;
+  notes?: string | undefined;
+}
+/** Or that they cannot do it. */
+export interface CannotDo {
+  taskId: string;
+  state: "declined";
+  why?: string | undefined;
+}
+export interface Said {
+  state: TaskUpdate["state"] | "declined";
+  /** The office knew it already, or it is so anyway: the phone's queue sends some things twice. */
+  replayed?: true;
 }
 
+/** What somebody says about a clean of theirs (spec 08 §8.7), as it leaves the queue of the phone (OPS-6). */
+export const aboutClean = (ctx: ActorCtx, said: TaskUpdate | CannotDo): Promise<Said> =>
+  said.state === "declined" ? cannotDo(ctx, said) : updateTask(ctx, said);
+
+/** "I can't do it" (CLN-5): nobody's again, and whoever gives out the cleans hears who and why. */
+async function cannotDo(ctx: ActorCtx, { taskId, why }: CannotDo): Promise<Said> {
+  const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
+  const nowIso = (await container()).clock.now().toString();
+  if (await ops.decline(taskId, { userId: ctx.userId, why: why || null, nowIso }))
+    return { state: "declined" };
+  const t = await getTranslations("cleaner.errors");
+  const task = await ops.task(taskId);
+  if (!task) throw new Refusal(404, "not_found", t("taskGone"));
+  // said before, or the office took it away in the meantime: it is not theirs, as they want it
+  if (task.assigneeId !== ctx.userId) return { state: "declined", replayed: true };
+  throw new Refusal(409, "over", t("over"));
+}
+
+/** What a finished clean makes of its room, and what the room is again when that was a mistake. */
+const roomAfter = (type: string, done: boolean): "clean" | "dirty" | "inspected" | null =>
+  // fresh linen in a room says nothing about the rest of it
+  type === "linen"
+    ? null
+    : type === "inspection"
+      ? done
+        ? "inspected"
+        : "clean"
+      : done
+        ? "clean"
+        : "dirty";
+
 /** Cleaner task flow (spec 08 §8.7): assignee-only, checklist enforced on `done`, unit flips to clean (OPS-7). */
-export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ state: TaskState }> {
+async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<Said> {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const task = await ops.task(input.taskId);
   // the cleaner app shows `detail` as it is: in the cleaner's language, saying what to do
   const t = await getTranslations("cleaner.errors");
-  if (!task) throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
+  if (!task) throw new Refusal(404, "not_found", t("taskGone"));
   if (task.assigneeId !== ctx.userId && !(await isCoordinator(ctx)))
-    throw new HttpProblem(403, "not_yours", t("notYours"), t("notYours"));
-  if (input.progress)
+    throw new Refusal(403, "not_yours", t("notYours"));
+  const steps = cleanSteps(task.state, input.state);
+  if (!steps) throw new Refusal(409, "not_found", t("taskGone"));
+  const over = task.state === "done" || task.state === "inspected";
+  if (input.progress && !(over && steps.length === 0))
     await ops.saveProgress(input.taskId, input.progress, input.photos ?? task.photos);
+  if (steps.length === 0) return { state: input.state, replayed: true };
   if (input.state === "done") {
     const items = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklistFor(
       task.type,
@@ -57,19 +105,18 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
         })
         .map((it) => it.label)
         .join(", ");
-      const detail = t("checklist", { items: left });
-      throw new HttpProblem(422, "checklist_incomplete", detail, detail);
+      throw new Refusal(422, "checklist_incomplete", t("checklist", { items: left }));
     }
     await codeOnTheDoor(ctx, task.id, progress);
-    // fresh linen in a room says nothing about the rest of it
-    if (task.type !== "linen")
-      await ops.roomIs(task.unitId, task.type === "inspection" ? "inspected" : "clean");
   }
-  const state = await ops.setState(input.taskId, input.state, {
-    ...(input.photos ? { photos: input.photos } : {}),
-    ...(input.notes ? { notes: input.notes } : {}),
-  });
-  return { state };
+  const room = roomAfter(task.type, input.state === "done");
+  if (room && (over || input.state === "done")) await ops.roomIs(task.unitId, room);
+  for (const state of steps)
+    await ops.setState(input.taskId, state, {
+      ...(input.photos ? { photos: input.photos } : {}),
+      ...(input.notes ? { notes: input.notes } : {}),
+    });
+  return { state: input.state };
 }
 
 /** What a tick beside the next guest's code is called; `nocode:` says that it could not be set. */
@@ -129,8 +176,31 @@ async function isCoordinator(ctx: ActorCtx): Promise<boolean> {
   return (g?.n ?? 0) > 0;
 }
 
+/** A clean of the days to come. How to get in is not on it before the day before (CLN-4). */
+const inOneLine = (t: TaskRow) => ({
+  id: t.id,
+  date: t.date,
+  timezone: t.timezone,
+  type: t.type,
+  state: t.state,
+  windowFrom: t.windowFrom,
+  windowTo: t.windowTo,
+  isSameDay: t.isSameDay,
+  propertyTitle: t.propertyTitle,
+  unitName: t.unitName,
+  address: t.address,
+  notes: t.notes,
+  told: t.told,
+  nextArrival: t.nextArrival,
+  arrivalTime: t.arrivalTime,
+  expectedAt: t.expectedAt,
+});
+export type ComingClean = ReturnType<typeof inOneLine>;
+
 export interface MyDay {
   date: string;
+  /** What comes after that day, when it was asked for: to say yes or no in time. */
+  ahead?: ComingClean[];
   tasks: Array<
     TaskRow & {
       checklist: ChecklistItem[];
@@ -150,10 +220,24 @@ const isNear = (t: TaskRow, nowMs: number): boolean =>
   1;
 const TO_DO: readonly TaskState[] = ["assigned", "accepted", "on_site"];
 
+export interface DayAsked {
+  /** Left out: today. */
+  date?: string | undefined;
+  /** The days after it to look at too. */
+  ahead: number;
+}
+
 /** Only the caller's assignments, only what a cleaner needs: no financials, no PII beyond first names. */
-export async function myDay(ctx: ActorCtx, asked: string | null): Promise<MyDay> {
-  const date = asked ?? (await portfolioToday(ctx));
+export async function myDay(ctx: ActorCtx, asked: DayAsked): Promise<MyDay> {
+  const date = asked.date ?? (await portfolioToday(ctx));
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
+  const after = (n: number) => LocalDate.parse(date).plusDays(n).toString();
+  const ahead =
+    asked.ahead > 0
+      ? (await ops.tasksBetween(after(1), after(asked.ahead), { assigneeId: ctx.userId }))
+          .filter((t) => TO_DO.includes(t.state))
+          .map(inOneLine)
+      : null;
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
   const lists = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklists();
   const nowMs = (await container()).clock.now().epochMilliseconds;
@@ -169,10 +253,13 @@ export async function myDay(ctx: ActorCtx, asked: string | null): Promise<MyDay>
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return {
     date,
+    ...(ahead ? { ahead } : {}),
     tasks: dayRoute(tasks.map(cleaningJob)).map((stop) => {
       const t = byId.get(stop.jobId)!;
       return {
         ...t,
+        // who else was asked, and why they could not, is for the office
+        declined: [],
         travel: stop.travel,
         checklist: checklistFor(lists, t.type, t.propertyId),
         waysIn: near.includes(t) ? waysTo(t) : [],

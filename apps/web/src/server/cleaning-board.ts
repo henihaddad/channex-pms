@@ -58,7 +58,10 @@ export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<Week
   const from = day ?? today;
   const until = plus(from, DAYS - 1);
   const mayGive = (await rightsOf(ctx))("turnover:assign");
-  const tasks = await ops.tasksBetween(from, until);
+  // why somebody could not is for whoever gives out the cleans
+  const tasks = (await ops.tasksBetween(from, until)).map((t) =>
+    mayGive ? t : { ...t, declined: [] },
+  );
   const cleaners = whoCleans(await ops.listCrews(), await ops.cleaners());
   // days that are over need nobody any more: a suggestion starts today at the earliest
   const first = from > today ? from : today;

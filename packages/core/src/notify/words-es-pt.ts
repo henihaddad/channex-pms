@@ -124,6 +124,7 @@ export const es: NoticeWords = {
     title: "Nadie para limpiar {place}",
     body: "{day}: un huésped se va y el siguiente llega a las {time}.",
   },
+  cleanDeclined: { title: "{who} no puede limpiar {place}", nobody: "Ahora no la tiene nadie." },
   placeReady: {
     title: "{place} está listo",
     done: "{who} terminó a las {time}",
@@ -299,6 +300,7 @@ export const pt: NoticeWords = {
     title: "Ninguém para limpar {place}",
     body: "{day}: um hóspede sai e o seguinte chega às {time}.",
   },
+  cleanDeclined: { title: "{who} não pode limpar {place}", nobody: "Agora ninguém a tem." },
   placeReady: {
     title: "{place} está pronto",
     done: "{who} terminou às {time}",

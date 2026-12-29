@@ -147,6 +147,10 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
   sync_refused: [{ count: 3 }],
   calendar_unreadable: [{ linkId: "l1" }],
   changeover_open: [{ clean, time: "15:00" }],
+  clean_declined: [
+    { clean, by: "u1", sameDay: true },
+    { clean, by: "u1" },
+  ],
   place_ready: [{ clean, at: "2027-01-05T08:40:00Z", next: { date: "2027-01-05", time: "15:00" } }],
   problem_reported: [{ why: "cleaner" }, { why: "guest", threadId: "t1" }],
   repair_done: [{}, { minor: 4500, currency: "EUR" }],
@@ -327,6 +331,13 @@ describe("what a notice says", () => {
     expect(say("changeover_open").body).toBe(
       "Fri 8 Jan: one guest leaves, the next comes at 15:00.",
     );
+    const no = (words: string | null, i = 0) =>
+      en({ kind: "clean_declined", facts: EVERY.clean_declined[i]!, subjectId: "s1" }, { words });
+    expect(no("My child is ill")).toEqual({
+      title: "Ana Marques cannot clean Alfama Loft",
+      body: "Fri 8 Jan, 11:00–15:00 · My child is ill. The next guest comes the same day. Nobody has it now.",
+    });
+    expect(no(null, 1).body).toBe("Fri 8 Jan, 11:00–15:00. Nobody has it now.");
     expect(say("place_ready").body).toBe(
       "Ana Marques finished at 08:40 · next guest Tue 5 Jan, 15:00",
     );

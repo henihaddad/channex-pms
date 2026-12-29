@@ -15,6 +15,8 @@ export interface CleaningJob {
   town: string | null;
   lat: number | null;
   lng: number | null;
+  /** Whoever said that they cannot do this one (CLN-5): they are not asked again. */
+  declined?: readonly string[];
 }
 /** A clean somebody already has. */
 export interface TakenJob extends CleaningJob {
@@ -42,8 +44,8 @@ export interface CleanerSuggestion {
   /** Null when there is nobody to suggest: see `nobody`. */
   cleanerId: string | null;
   reason: CleanerReason | null;
-  /** Why nobody is suggested: nobody works there, or everybody who does has a full day. */
-  nobody: "far" | "full" | null;
+  /** Why nobody is suggested: nobody works there, all who do said no, or their day is full. */
+  nobody: "far" | "no" | "full" | null;
   /** Everybody whose day has room for it, the best first. */
   fits: string[];
 }
@@ -241,7 +243,8 @@ export function planCleaners(i: {
   );
   const answer = new Map<string, CleanerSuggestion>();
   for (const job of ordered) {
-    const near = i.cleaners.filter((c) => !outOfReach(c, job));
+    const inReach = i.cleaners.filter((c) => !outOfReach(c, job));
+    const near = inReach.filter((c) => !job.declined?.includes(c.id));
     const candidates = near.flatMap((c) => {
       const day = dayOf(c.id, job.date);
       if (!dayFits([...day, job])) return [];
@@ -279,7 +282,7 @@ export function planCleaners(i: {
             : best.near
               ? "near"
               : "free",
-      nobody: best ? null : near.length === 0 ? "far" : "full",
+      nobody: best ? null : inReach.length === 0 ? "far" : near.length === 0 ? "no" : "full",
       fits: candidates.map((c) => c.id),
     });
   }

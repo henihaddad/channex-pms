@@ -3,24 +3,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { LocalDate, localTime } from "@pms/core";
+import { CLEANS_AHEAD_DAYS, LocalDate, localTime } from "@pms/core";
 import { navIcons } from "@/app/(console)/nav-icons";
 import Link from "@/components/link";
 import { NoticeBell } from "@/components/notices/bell";
 import { ARRIVED_EVENT } from "@/components/notices/center";
 import { DeviceOffer } from "@/components/notices/device-card";
-import { announce, buttonClasses, cn } from "@/components/ui";
+import { announce, Button, buttonClasses, cn } from "@/components/ui";
 import { ask } from "@/lib/ask";
 import { useClosingMenus } from "@/lib/use-closing-menus";
 import type { MyDay } from "@/server/ops";
 import type { MyRepair } from "@/server/repairs";
 import type { MyWork } from "@/server/my-work";
-import { CleanCard } from "./clean-card";
+import { CleanCard, type CleanStep } from "./clean-card";
+import { SaidNo } from "./clean-parts";
+import { ComingUp } from "./coming-up";
 import {
   changeTicks,
   dropTicks,
+  keepAhead,
   keepDay,
   keepRepairs,
+  keptAhead,
   keptDay,
   keptRepairs,
   newId,
@@ -29,6 +33,8 @@ import {
   taskPath,
   useOnline,
   useOutbox,
+  withSaidNo,
+  type Coming,
   type Task,
 } from "./kept";
 import { FOCUS, TAP } from "./phone";
@@ -64,6 +70,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
   const [today, setToday] = useState(work.today);
   const [date, setDate] = useState(work.today);
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [ahead, setAhead] = useState<Coming[] | null>(null);
   const [repairs, setRepairs] = useState<MyRepair[] | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [status, setStatus] = useState("");
@@ -81,19 +88,26 @@ export function MyDayApp({ work }: { work: MyWork }) {
     const isNews = dayAsked();
     const since = takenSoFar();
     try {
-      const { tasks: got } = await ask<MyDay>(`/api/v1/cleaner/day?date=${date}`);
+      const got = await ask<MyDay>(
+        `/api/v1/cleaner/day?date=${date}&ahead=${String(date === today ? CLEANS_AHEAD_DAYS : 0)}`,
+      );
       if (!isNews()) return;
-      keepDay(me, date, got, since);
+      keepDay(me, date, got.tasks, since);
+      if (got.ahead) {
+        keepAhead(me, got.ahead, since);
+        setAhead((was) => withSaidNo(was, keptAhead(me) ?? []));
+      }
       if (shown.current !== date) return;
-      setTasks(keptDay(me, date));
+      setTasks((was) => withSaidNo(was, keptDay(me, date) ?? []));
       setStatus("");
     } catch {
       if (!isNews() || shown.current !== date) return;
       const kept = keptDay(me, date);
-      setTasks(kept);
+      setTasks((was) => kept && withSaidNo(was, kept));
+      setAhead((was) => was ?? keptAhead(me));
       setStatus(kept ? t("cachedDay") : t("notLoaded"));
     }
-  }, [date, dayAsked, me, t, work.cleans]);
+  }, [date, dayAsked, me, t, today, work.cleans]);
   const repairsAsked = useNewest();
   const loadRepairs = useCallback(async () => {
     if (!work.repairs) return;
@@ -204,8 +218,29 @@ export function MyDayApp({ work }: { work: MyWork }) {
     setDate(asked);
   }, [search]);
 
-  const changeTask = (id: string, to: Partial<Task>) =>
+  const changeTask = (id: string, to: Partial<Task>) => {
     setTasks((rows) => rows?.map((x) => (x.id === id ? { ...x, ...to } : x)) ?? null);
+    setAhead((rows) => rows?.map((x) => (x.id === id ? { ...x, ...to } : x)) ?? null);
+  };
+  const say = (id: string, step: CleanStep) => {
+    changeTask(id, step);
+    if (step.state === "done" || step.state === "declined") dropTicks(me, id);
+    void put({ method: "PATCH", path: taskPath(id), body: { ...step } });
+  };
+  const later = date === today ? (ahead ?? []) : [];
+  const fresh = [...(tasks ?? []), ...later].filter((c) => c.state === "assigned");
+  /** Yes to every one that is on the page now, not to one that comes while they press. */
+  const yesToAll = () => {
+    for (const c of fresh) changeTask(c.id, { state: "accepted" });
+    announce(t("ahead.allAccepted", { n: fresh.length }));
+    void put(
+      ...fresh.map((c) => ({
+        method: "PATCH" as const,
+        path: taskPath(c.id),
+        body: { state: "accepted" },
+      })),
+    );
+  };
 
   const name =
     date === today ? t("today") : date === plus(today, 1) ? t("tomorrow") : t("backToToday");
@@ -218,6 +253,17 @@ export function MyDayApp({ work }: { work: MyWork }) {
       <h2 id="my-cleans" className={repairs?.length ? "mt-1 font-semibold" : "sr-only"}>
         {t("cleans")}
       </h2>
+      {fresh.length > 1 ? (
+        <Button
+          variant="primary"
+          size="lg"
+          className="w-full"
+          onClick={yesToAll}
+          data-testid="yes-to-all"
+        >
+          {t("ahead.allYes", { n: fresh.length })}
+        </Button>
+      ) : null}
       {tasks === null ? (
         status ? null : (
           <p className="p-4 text-muted">{t("loading")}</p>
@@ -227,33 +273,34 @@ export function MyDayApp({ work }: { work: MyWork }) {
           {t("noTasks")}
         </p>
       ) : (
-        tasks.map((task) => (
-          <CleanCard
-            key={task.id}
-            task={task}
-            onTicks={(change) => changeTask(task.id, { progress: changeTicks(me, task, change) })}
-            onStep={(step) => {
-              changeTask(task.id, step);
-              if (step.state === "done") dropTicks(me, task.id);
-              void put({ method: "PATCH", path: taskPath(task.id), body: { ...step } });
-            }}
-            onCode={(codeId, set) =>
-              void put({
-                method: "POST",
-                path: `${taskPath(task.id)}/code`,
-                body: { codeId, set },
-              })
-            }
-            onProblem={(description) => {
-              setStatus(online ? t("issueSent") : t("issueKept"));
-              void put({
-                method: "POST",
-                path: `${taskPath(task.id)}/problems`,
-                body: { id: newId(), description },
-              });
-            }}
-          />
-        ))
+        tasks.map((task) =>
+          task.state === "declined" ? (
+            <SaidNo key={task.id} clean={task} />
+          ) : (
+            <CleanCard
+              key={task.id}
+              task={task}
+              nowMs={nowMs}
+              onTicks={(change) => changeTask(task.id, { progress: changeTicks(me, task, change) })}
+              onStep={(step) => say(task.id, step)}
+              onCode={(codeId, set) =>
+                void put({
+                  method: "POST",
+                  path: `${taskPath(task.id)}/code`,
+                  body: { codeId, set },
+                })
+              }
+              onProblem={(description) => {
+                setStatus(online ? t("issueSent") : t("issueKept"));
+                void put({
+                  method: "POST",
+                  path: `${taskPath(task.id)}/problems`,
+                  body: { id: newId(), description },
+                });
+              }}
+            />
+          ),
+        )
       )}
     </section>
   ) : null;
@@ -382,6 +429,15 @@ export function MyDayApp({ work }: { work: MyWork }) {
       </p>
       <DeviceOffer own />
       {pressing ? [repairsPart, cleansPart] : [cleansPart, repairsPart]}
+      <ComingUp
+        cleans={later}
+        tomorrow={plus(today, 1)}
+        onStep={(c, step) => say(c.id, step)}
+        onDay={(to) => {
+          go(to);
+          window.scrollTo({ top: 0 });
+        }}
+      />
     </main>
   );
 }

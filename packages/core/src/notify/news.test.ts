@@ -4,6 +4,7 @@ import {
   barredNews,
   bookingNews,
   channelNews,
+  declinedNews,
   doneRepairNews,
   doubleNews,
   messageNews,
@@ -637,6 +638,19 @@ describe("who hears it", () => {
     expect(told(open("property_manager")).map((x) => x[0])).toEqual(["maya", "ines"]);
     // a host alone is their own coordinator
     expect(tellings(open("coordinator"), [maya, ana]).map((t) => t.person.id)).toEqual(["maya"]);
+  });
+
+  it("tells who gives out the cleans that somebody cannot, and everybody when it is near (CLN-5)", () => {
+    const no = (over: Partial<Parameters<typeof declinedNews>[0][number]> = {}) =>
+      declinedNews([{ ...clean, zone: "Europe/Lisbon", by: "ana", atMs: NOW - MIN, ...over }], NOW);
+    const on = (date: string) => no({ clean: { ...clean.clean, date } });
+    expect(no()[0]).toMatchObject({ urgent: false, facts: { by: "ana", clean: clean.clean } });
+    expect(told(no()).map((x) => x[0])).toEqual(["ines"]);
+    expect(on("2027-01-05")[0]!.urgent).toBe(true);
+    expect(told(on("2027-01-05")).map((x) => x[0])).toEqual(["maya", "ines"]);
+    // whoever says no themselves knows it, and a day that is over needs nobody
+    expect(told(no({ by: "ines" })).map((x) => x[0])).toEqual(["maya"]);
+    expect(on("2027-01-04")).toEqual([]);
   });
 
   it("makes one line of an import, and one of a week of cleans", () => {

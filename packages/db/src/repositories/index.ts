@@ -226,6 +226,7 @@ export {
   type NoteView,
   type RecentIssue,
   type StayTimes,
+  type SaidNo,
   type TaskRow,
 } from "./operations.js";
 export { DrizzleCleaningRepository } from "./cleaning.js";

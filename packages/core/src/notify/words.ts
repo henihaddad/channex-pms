@@ -46,6 +46,7 @@ export interface NoticeWords {
   syncRefused: { title: string; body: string };
   calendarUnreadable: { title: string; body: string };
   changeoverOpen: { title: string; body: string };
+  cleanDeclined: { title: string; nobody: string };
   placeReady: { title: string; done: string; next: string };
   problem: { title: string; said: string };
   repairDone: string;
@@ -191,6 +192,7 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       title: "Nobody to clean {place}",
       body: "{day}: one guest leaves, the next comes at {time}.",
     },
+    cleanDeclined: { title: "{who} cannot clean {place}", nobody: "Nobody has it now." },
     placeReady: {
       title: "{place} is ready",
       done: "{who} finished at {time}",
@@ -364,6 +366,10 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
     changeoverOpen: {
       title: "Personne pour le ménage : {place}",
       body: "{day} : un client part, le suivant arrive à {time}.",
+    },
+    cleanDeclined: {
+      title: "{who} ne peut pas faire le ménage : {place}",
+      nobody: "Personne ne s'en charge pour l'instant.",
     },
     placeReady: {
       title: "C'est prêt : {place}",
@@ -547,6 +553,7 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       title: "لا أحد لتنظيف {place}",
       body: "{day}: يغادر ضيف ويصل التالي الساعة {time}.",
     },
+    cleanDeclined: { title: "اعتذار من {who} عن تنظيف {place}", nobody: "لا أحد يتولاها الآن." },
     placeReady: {
       title: "المكان جاهز: {place}",
       done: "انتهى التنظيف الساعة {time} ({who})",

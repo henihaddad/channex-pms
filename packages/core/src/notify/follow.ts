@@ -27,7 +27,8 @@ const SAME: ReadonlyArray<ReadonlySet<NoticeKind>> = [
   new Set(["message_new", "message_waiting"]),
   new Set(["request_new", "request_ending"]),
   new Set(["card_refused"]),
-  new Set(["changeover_open"]),
+  // both say that nobody has it
+  new Set(["changeover_open", "clean_declined"]),
   new Set(["clean_given", "clean_changed", "clean_gone"]),
   new Set(["repair_given"]),
   new Set(["problem_reported", "repair_done"]),

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { signedIn } from "@/lib/ask";
-import type { MyDay } from "@/server/ops";
+import type { ComingClean, MyDay } from "@/server/ops";
 import type { MyRepair } from "@/server/repairs";
 
 /**
@@ -10,7 +10,11 @@ import type { MyRepair } from "@/server/repairs";
  * loaded, and what was done since, until the office has it. Everything carries whose it is: on a
  * phone two people share, one never sees or sends what the other did.
  */
-export type Task = MyDay["tasks"][number];
+export type Task = OnPhone<MyDay["tasks"][number]>;
+/** A clean of the days to come, without its list, the way there and how to get in. */
+export type Coming = OnPhone<ComingClean>;
+/** One that was just turned down stays where it stood, until the page is opened again (CLN-5). */
+type OnPhone<T extends { state: string }> = Omit<T, "state"> & { state: T["state"] | "declined" };
 
 export interface Sent {
   id: string;
@@ -24,6 +28,7 @@ export interface Sent {
 
 const KEY = {
   days: "pms.cleaner.days",
+  ahead: "pms.cleaner.ahead",
   repairs: "pms.cleaner.repairs",
   queue: "pms.cleaner.queue",
   ticks: "pms.cleaner.ticks",
@@ -153,6 +158,35 @@ export const keptDay = (me: string, date: string): Task[] | null => {
     waiting().filter(mine(me)),
   ).map((t) => (t.state === "on_site" && ticks[t.id] ? { ...t, progress: ticks[t.id]! } : t));
 };
+const aheadOf = (me: string): Coming[] | null => {
+  const a = read<{ by: string; cleans: Coming[] } | null>(KEY.ahead, null);
+  return a?.by === me ? a.cleans : null;
+};
+export const keepAhead = (me: string, cleans: Coming[], since: number) =>
+  write(KEY.ahead, {
+    by: me,
+    cleans: onTop(cleans, taskPath, taken.slice(since).filter(mine(me))),
+  });
+export const keptAhead = (me: string): Coming[] | null => {
+  const kept = aheadOf(me);
+  return kept && onTop(kept, taskPath, waiting().filter(mine(me)));
+};
+/** Whether the office has not heard yet what was said about this one. */
+export const isWaiting = (path: string): boolean => waiting().some((i) => i.path === path);
+/**
+ * The office takes a clean off the list the moment it hears the no. On the page it stays where it
+ * stood, as a line that says so: nothing disappears under somebody's thumb.
+ */
+export const withSaidNo = <T extends { id: string; state: string }>(
+  was: readonly T[] | null,
+  now: readonly T[],
+): T[] => {
+  const rows = [...now];
+  was?.forEach((t, at) => {
+    if (t.state === "declined" && !now.some((x) => x.id === t.id)) rows.splice(at, 0, t);
+  });
+  return rows;
+};
 const repairsOf = (me: string): MyRepair[] | null => {
   const r = read<{ by: string; repairs: MyRepair[] } | null>(KEY.repairs, null);
   return r?.by === me ? r.repairs : null;
@@ -167,7 +201,7 @@ export const keepRepairs = (me: string, repairs: MyRepair[], since: number) =>
  * has not heard yet stays, and is sent when the same person is back.
  */
 export const forgetDays = () => {
-  for (const key of [KEY.days, KEY.repairs]) {
+  for (const key of [KEY.days, KEY.ahead, KEY.repairs]) {
     unstored.delete(key);
     try {
       localStorage.removeItem(key);
@@ -198,6 +232,8 @@ export const markTaken = (me: string, update: Sent) => {
     by: me,
     days: days.map((d) => ({ ...d, tasks: onTop(d.tasks, taskPath, [update]) })),
   });
+  const cleans = aheadOf(me);
+  if (cleans) write(KEY.ahead, { by: me, cleans: onTop(cleans, taskPath, [update]) });
   const repairs = repairsOf(me);
   if (repairs) write(KEY.repairs, { by: me, repairs: onTop(repairs, repairPath, [update]) });
 };
@@ -241,11 +277,12 @@ async function deliver(i: Sent, onRefused: (why: string) => void): Promise<Answe
   }
 }
 
+type ToSend = Pick<Sent, "method" | "path" | "body">;
 export interface Outbox {
   /** How many updates of this person still wait. */
   count: number;
   signedOut: boolean;
-  put(item: Pick<Sent, "method" | "path" | "body">): Promise<void>;
+  put(...items: ToSend[]): Promise<void>;
   flush(): Promise<void>;
 }
 
@@ -304,8 +341,9 @@ export function useOutbox(
   }, [pass]);
 
   const put = useCallback(
-    async (item: Pick<Sent, "method" | "path" | "body">) => {
-      const all = [...waiting(), { ...item, id: newId(), by: me, at: new Date().toISOString() }];
+    async (...items: ToSend[]) => {
+      const at = new Date().toISOString();
+      const all = [...waiting(), ...items.map((i) => ({ ...i, id: newId(), by: me, at }))];
       write(KEY.queue, all);
       setCount(all.filter(mine(me)).length);
       if (navigator.onLine) await flush();

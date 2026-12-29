@@ -171,6 +171,30 @@ export function transitionTask(from: TaskState, to: TaskState): Result<TaskState
   return ok(to);
 }
 
+const ON_THE_WAY: readonly TaskState[] = ["assigned", "accepted", "on_site", "done", "inspected"];
+
+/**
+ * The states a clean goes through to get where its person says it is: whoever only says "finished"
+ * was there, and had said yes. None when it is that far already, because an update that is sent
+ * twice is the normal case (OPS-6); "finished" alone is taken back, when it was pressed by mistake.
+ * Null for a clean nobody has any more.
+ */
+export function cleanSteps(
+  from: TaskState,
+  to: "accepted" | "on_site" | "done",
+): TaskState[] | null {
+  if (from === "done" && to === "on_site") return ["on_site"];
+  const at = ON_THE_WAY.indexOf(from);
+  return at < 0 ? null : ON_THE_WAY.slice(at + 1, ON_THE_WAY.indexOf(to) + 1);
+}
+
+/** So many days ahead somebody who cleans sees what is coming, to say yes or no in time (CLN-4). */
+export const CLEANS_AHEAD_DAYS = 60;
+
+/** CLN-5: whoever has a clean may say that they cannot do it, until it is done or its day is over. */
+export const mayDecline = (t: { state: TaskState; date: string }, today: string): boolean =>
+  (t.state === "assigned" || t.state === "accepted" || t.state === "on_site") && t.date >= today;
+
 /** Completing requires every item done and a photo where the checklist demands one (OPS-8). */
 export function checklistBlockers(
   items: readonly ChecklistItem[],

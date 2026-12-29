@@ -281,6 +281,7 @@
     "issueSent": "Aviso enviado ao escritório.",
     "markClean": "Marcar como limpo",
     "markCleanLeft": "Marcar como limpo · faltam {left} de {total}",
+    "mistake": "Foi engano? Voltar atrás",
     "restockList": "É preciso repor: {items}",
     "type": {
       "changeover": "Limpeza entre duas estadias",
@@ -301,6 +302,7 @@
     "errors": {
       "taskGone": "O escritório retirou esta tarefa.",
       "notYours": "Esta tarefa é agora de outra pessoa.",
+      "over": "Já não pode devolver esta limpeza: está terminada, ou o dia dela já passou.",
       "checklist": "Falta fazer: {items}.",
       "code": "O código do próximo hóspede ainda não está na porta: {code}.",
       "codeGone": "O próximo hóspede já não precisa de um código seu."
@@ -345,6 +347,23 @@
     },
     "nextArrivesOn": "o próximo hóspede chega {day}, às {time}",
     "nextNobody": "sem reservas depois",
+    "ahead": {
+      "title": "Próximos dias",
+      "new": "Nova",
+      "more": "Ver mais {n}",
+      "openDay": "Abrir este dia",
+      "allYes": "{n, plural, one {Sim a # limpeza nova} other {Sim às # limpezas novas}}",
+      "allAccepted": "{n, plural, one {Aceitou # limpeza.} other {Aceitou # limpezas.}}"
+    },
+    "cannot": {
+      "open": "Não posso fazer",
+      "why": "Porquê? Pode deixar em branco.",
+      "hint": "O escritório fica logo a saber e procura outra pessoa.",
+      "send": "Dizer que não posso",
+      "said": "Disse que não pode fazer esta.",
+      "knows": "O escritório já sabe.",
+      "waits": "O escritório fica a saber quando a rede voltar."
+    },
     "from": "a partir das {time}",
     "settings": {
       "title": "Definições",

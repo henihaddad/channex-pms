@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
 import {
   createProperty,
   diffProjection,
@@ -22,6 +23,7 @@ import { DrizzleOperationsRepository } from "./operations.js";
 let handle: DbHandle;
 const ORG = Id.next();
 const ANA = Id.next();
+const RUI = Id.next();
 const actor = { type: "user" as const, id: Id.next() };
 const clock = new FakeClock("2026-09-01T12:00:00Z");
 const crypto: Crypto = {
@@ -108,6 +110,7 @@ beforeAll(async () => {
     for (const [id, name] of [
       [actor.id, "Ops"],
       [ANA, "Ana"],
+      [RUI, "Rui"],
     ] as const)
       await tx.insert(s.user).values({ id, email: `${name}@turn.example`, name, locale: "en" });
   });
@@ -274,6 +277,89 @@ describe("cleans added by hand, and those nobody needs (OPS-12)", () => {
       await ops((o) => o.setState(task!.id, state));
     expect(await ops((o) => o.skipClean(task!.id))).toBeNull();
     expect(await board("2026-12-10")).toEqual([["departure", "Ana"]]);
+  });
+});
+
+describe("somebody cannot do a clean they were given (CLN-5)", () => {
+  /** In Lisbon it is the first of October by now, and still September in London's winter clock. */
+  const nowIso = "2026-09-30T23:30:00Z";
+  const as = <T>(userId: string, fn: (repo: DrizzleOperationsRepository) => Promise<T>) =>
+    withTenant(handle.db, { orgId: ORG, actor: { type: "user", id: userId } }, (tx) =>
+      fn(new DrizzleOperationsRepository(tx, ORG)),
+    );
+  const no = (id: string, userId: string, why: string | null, at = nowIso) =>
+    as(userId, (o) => o.decline(id, { userId, why, nowIso: at }));
+  const task = async (id: string) => (await ops((o) => o.task(id)))!;
+  const given = async (date: string, to: string = ANA) => {
+    const id = await ops((o) =>
+      o.addClean({
+        propertyId,
+        unitId,
+        date,
+        type: "extra",
+        from: "11:00",
+        to: "15:00",
+        notes: null,
+        assigneeId: to,
+        crewId: null,
+      }),
+    );
+    return id!;
+  };
+
+  it("is nobody's again at once, with who said so and why, whatever they had said before", async () => {
+    const id = await given("2026-10-20");
+    await as(ANA, (o) => o.setState(id, "accepted"));
+    await as(ANA, (o) => o.setState(id, "on_site"));
+    expect(await no(id, ANA, "My child is ill")).toBe(true);
+    expect(await task(id)).toMatchObject({
+      state: "planned",
+      assigneeId: null,
+      crewId: null,
+      declined: [{ by: ANA, name: "Ana", at: nowIso, why: "My child is ill" }],
+    });
+    // said twice: it is theirs no more
+    expect(await no(id, ANA, null)).toBe(false);
+    await ops((o) => o.reassign(id, RUI, null));
+    expect(await no(id, ANA, null)).toBe(false);
+    const later = "2026-10-01T08:00:00Z";
+    expect(await no(id, RUI, null, later)).toBe(true);
+    // the last one first
+    expect((await task(id)).declined.map((d) => [d.name, d.why])).toEqual([
+      ["Rui", null],
+      ["Ana", "My child is ill"],
+    ]);
+  });
+  it("is forgotten when the same person does it after all, and counts once when they do not", async () => {
+    const id = await given("2026-10-21");
+    await no(id, ANA, "On the coast");
+    await ops((o) => o.reassign(id, ANA, null));
+    await no(id, ANA, "Still there", "2026-10-02T09:00:00Z");
+    expect((await task(id)).declined.map((d) => d.why)).toEqual(["Still there"]);
+    await ops((o) => o.reassign(id, ANA, null));
+    await as(ANA, (o) => o.setState(id, "accepted"));
+    expect((await task(id)).declined).toEqual([]);
+  });
+  it("is over with the day at the place, and with the clean", async () => {
+    // half past midnight there: yesterday's clean needs nobody any more, today's still does
+    const yesterday = await given("2026-09-30");
+    const today = await given("2026-10-01");
+    expect(await no(yesterday, ANA, null)).toBe(false);
+    expect(await no(today, ANA, null)).toBe(true);
+    const done = await given("2026-10-22");
+    for (const state of ["accepted", "on_site", "done"] as const)
+      await as(ANA, (o) => o.setState(done, state));
+    expect(await no(done, ANA, null)).toBe(false);
+  });
+  it("goes back to where it was when it was finished by mistake", async () => {
+    const id = await given("2026-10-23");
+    for (const state of ["accepted", "on_site", "done", "on_site"] as const)
+      await as(ANA, (o) => o.setState(id, state));
+    const [row] = await run((tx) =>
+      tx.select().from(s.turnoverTask).where(eq(s.turnoverTask.id, id)),
+    );
+    expect(row).toMatchObject({ state: "on_site", doneAt: null, doneBy: null });
+    expect(row!.startedAt).not.toBeNull();
   });
 });
 

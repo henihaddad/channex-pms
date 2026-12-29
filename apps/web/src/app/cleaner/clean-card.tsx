@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { LocalDate, localTime } from "@pms/core";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
-import { comesAt, day } from "@/lib/format";
+import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
+import { CannotDo, Notes, QUIET, useCleanWords } from "./clean-parts";
 import { Directions, FOCUS, GetIn, NextCode, TAP } from "./phone";
 import type { Task, Ticking } from "./kept";
 
@@ -15,21 +17,23 @@ import type { Task, Ticking } from "./kept";
  */
 const RESTOCK = ["toiletPaper", "dishwasherTabs", "coffeePods", "soap", "binBags"] as const;
 
-export interface CleanStep {
-  state: "accepted" | "on_site" | "done";
-  progress?: Task["progress"];
-  photos?: Task["photos"];
-}
+export type CleanStep =
+  | { state: "accepted" | "on_site" }
+  | { state: "done"; progress: Task["progress"]; photos: Task["photos"] }
+  /** They cannot do it (CLN-5). */
+  | { state: "declined"; why?: string };
 
 /** One clean (spec 08 §8.7): where, until when, the list to tick off, and what is missing there. */
 export function CleanCard({
   task,
+  nowMs,
   onStep,
   onTicks,
   onCode,
   onProblem,
 }: {
   task: Task;
+  nowMs: number;
   onStep: (step: CleanStep) => void;
   /** Ticks stay on the phone until the clean is done. */
   onTicks: (change: Ticking) => void;
@@ -65,21 +69,11 @@ export function CleanCard({
     };
     reader.readAsDataURL(file);
   };
-  /** From when they may come, and about when they said they will. */
-  const next = () => {
-    const from = task.arrivalTime ?? "";
-    const time = task.expectedAt;
-    if (!task.nextArrival) return t("nextNobody");
-    if (task.nextArrival === task.date)
-      return time
-        ? t("nextExpected", { ...comesAt(time), from })
-        : t("nextArrives", { time: from });
-    const on = day(task.nextArrival, locale);
-    return time
-      ? t("nextExpectedOn", { day: on, ...comesAt(time) })
-      : t("nextArrivesOn", { day: on, time: from });
-  };
-  const typeLabel = (type: string) => (t.has(`type.${type}`) ? t(`type.${type}`) : type);
+  const { kind, hours, next } = useCleanWords();
+  /** Days since the clean, where it is: 0 on the day itself, and nothing begins before it. */
+  const ago = LocalDate.parse(task.date).daysUntil(
+    LocalDate.parse(localTime(nowMs, task.timezone).date),
+  );
   const stateLabel = (state: string) => (t.has(`state.${state}`) ? t(`state.${state}`) : state);
   const restockLabels: string[] = RESTOCK.map((k) => t(`supply.${k}`));
   const toggleRestock = (item: string) => toggle(`restock:${item}`);
@@ -108,6 +102,14 @@ export function CleanCard({
     .map((p) => p.key.slice(8));
   const extra = needed.filter((n) => !restockLabels.includes(n));
   const supplyId = `supply-${task.id}`;
+  // a day that is over cannot be given to anybody else
+  const cannot =
+    ago > 0 ? null : (
+      <CannotDo
+        id={task.id}
+        onSay={(why) => onStep({ state: "declined", ...(why ? { why } : {}) })}
+      />
+    );
   return (
     <section
       className="overflow-hidden rounded-card border border-default bg-surface shadow-sm"
@@ -117,11 +119,7 @@ export function CleanCard({
       <div className="border-t-4 border-accent bg-foreground p-4 text-background">
         <div className="flex items-center justify-between text-xs text-background/75">
           <span>
-            {day(task.date, locale)} ·{" "}
-            {/* nobody comes that day: there is an hour to begin at and none to be done by */}
-            {task.windowTo === "23:59"
-              ? t("from", { time: task.windowFrom })
-              : `${task.windowFrom}–${task.windowTo}`}
+            {day(task.date, locale)} · {hours(task)}
           </span>
           {total ? (
             <span className="font-medium text-background">{t("progress", { done, total })}</span>
@@ -131,9 +129,9 @@ export function CleanCard({
           <bdi>{placeName(task.propertyTitle, task.unitName)}</bdi>
         </h3>
         <p className="mt-1 text-xs text-background/75">
-          {typeLabel(task.type)}
+          {kind(task)}
           {task.isSameDay && task.type !== "changeover" ? ` · ${t("sameDay")}` : ""}
-          {` · ${next()}`}
+          {` · ${next(task)}`}
         </p>
         {task.travel ? (
           <p className="mt-1 text-xs text-background/75">{t("way", { n: task.travel })}</p>
@@ -146,33 +144,7 @@ export function CleanCard({
         </div>
       </div>
       <div className="flex flex-col gap-3 p-3">
-        {task.notes ? (
-          <div className="rounded-card border border-warning/40 bg-warning-soft p-3 text-xs text-warning-soft-foreground">
-            <p className="font-semibold">{t("note")}</p>
-            <p dir="auto" className="whitespace-pre-line">
-              {task.notes}
-            </p>
-          </div>
-        ) : null}
-        {(["next", "last"] as const).map((about) => {
-          const told = task.told.filter((n) => n.about === about);
-          return told.length > 0 ? (
-            <div
-              key={about}
-              className="rounded-card border border-info/30 bg-info-soft p-3 text-sm text-info-soft-foreground"
-              data-testid={`told-${about}`}
-            >
-              <p className="text-xs font-semibold">
-                {t(about === "next" ? "tellsNext" : "tellsLast")}
-              </p>
-              {told.map((n) => (
-                <p key={n.id} dir="auto" className="mt-1 whitespace-pre-line wrap-anywhere">
-                  {n.body}
-                </p>
-              ))}
-            </div>
-          ) : null;
-        })}
+        <Notes clean={task} />
         <GetIn ways={task.waysIn} />
         {task.state === "assigned" ? (
           <Button
@@ -185,10 +157,11 @@ export function CleanCard({
             {t("accept")}
           </Button>
         ) : null}
-        {task.state === "accepted" ? (
+        {/* whoever is there already does not have to say yes first */}
+        {task.state === "accepted" || (task.state === "assigned" && ago === 0) ? (
           <Button
             className="w-full"
-            variant="primary"
+            variant={task.state === "accepted" ? "primary" : "secondary"}
             size="lg"
             onClick={() => onStep({ state: "on_site" })}
             data-testid="on-site"
@@ -196,6 +169,7 @@ export function CleanCard({
             {t("onSite")}
           </Button>
         ) : null}
+        {task.state === "assigned" || task.state === "accepted" ? cannot : null}
         {task.state === "on_site" ? (
           <>
             <ul className="flex flex-col rounded-card border border-default empty:hidden">
@@ -316,11 +290,7 @@ export function CleanCard({
             </div>
             <button
               type="button"
-              className={cn(
-                TAP,
-                FOCUS,
-                "rounded-full text-center text-xs font-semibold text-danger underline-offset-2 hover:underline",
-              )}
+              className={cn(QUIET, "text-danger")}
               aria-expanded={telling}
               onClick={() => setTelling(!telling)}
             >
@@ -335,6 +305,7 @@ export function CleanCard({
                 }}
               />
             ) : null}
+            {cannot}
             <Button
               className="sticky bottom-3 w-full"
               variant="primary"
@@ -357,6 +328,16 @@ export function CleanCard({
         ) : null}
         {(task.state === "done" || task.state === "inspected") && needed.length ? (
           <p className="text-xs text-muted">{t("restockList", { items: needed.join(", ") })}</p>
+        ) : null}
+        {task.state === "done" && ago <= 1 ? (
+          <button
+            type="button"
+            className={cn(QUIET, "text-muted")}
+            onClick={() => onStep({ state: "on_site" })}
+            data-testid="mistake"
+          >
+            {t("mistake")}
+          </button>
         ) : null}
       </div>
     </section>

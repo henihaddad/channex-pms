@@ -63,6 +63,7 @@ const WHY = {
 } as const;
 const NOBODY = {
   far: "no crew works in this town",
+  no: "everybody who works there said that they cannot",
   full: "everybody who works there has a full day",
 } as const;
 
@@ -99,7 +100,7 @@ export const listCleans = op({
   name: "list_cleans",
   title: "Cleans of the coming days",
   description:
-    "Who cleans what and when: the cleans of the coming week, or of any days up to a month, each with the hour the room is free from, the hour it has to be ready by (null when nothing presses that day), and who has it. For a clean that nobody has it says who should take it (`suggested`) or why nobody fits. type: changeover (guests leave and the next ones arrive the same day), departure, mid_stay (during a longer stay), deep, inspection, linen, extra (added by hand in an empty room). state: planned (nobody has it yet), assigned, accepted, on_site, done, inspected. `nextGuests` says on which day somebody sleeps there next and, when they said so, about what hour they come; `toldToCleaner` is what the team wrote for the cleaner about the stays before and after (tell_cleaners). `cleaners` lists everybody a clean can be given to.",
+    "Who cleans what and when: the cleans of the coming week, or of any days up to a month, each with the hour the room is free from, the hour it has to be ready by (null when nothing presses that day), and who has it. For a clean that nobody has it says who should take it (`suggested`) or why nobody fits, and who already said that they cannot (`cannot`: do not give it to them again without asking). type: changeover (guests leave and the next ones arrive the same day), departure, mid_stay (during a longer stay), deep, inspection, linen, extra (added by hand in an empty room). state: planned (nobody has it yet), assigned, accepted, on_site, done, inspected. `nextGuests` says on which day somebody sleeps there next and, when they said so, about what hour they come; `toldToCleaner` is what the team wrote for the cleaner about the stays before and after (tell_cleaners). `cleaners` lists everybody a clean can be given to.",
   permission: "turnover:read",
   scope: "organization",
   write: false,
@@ -145,6 +146,9 @@ export const listCleans = op({
         const n = need.find((x) => x.taskId === t.id);
         return {
           ...readClean(t),
+          ...(t.assigneeId === null && t.declined.length > 0
+            ? { cannot: t.declined.map((d) => ({ cleanerId: d.by, name: d.name })) }
+            : {}),
           ...(n?.cleanerId
             ? {
                 suggested: {

@@ -66,6 +66,7 @@ export {
   messageNews,
   newsIn,
   openCleanNews,
+  declinedNews,
   ownCleanNews,
   ownerBlockNews,
   paymentNews,

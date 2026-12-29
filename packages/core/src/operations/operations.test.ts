@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
   checklistBlockers,
+  cleanSteps,
+  mayDecline,
   planTurnovers,
   reconcileTasks,
   taskKey,
@@ -332,6 +334,47 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
     expect(r.unchanged.map((t) => t.id)).toEqual(["t2"]);
     expect(r.cancel.map((t) => t.id)).toEqual(["t3"]);
   });
+  it("a clean gets where its person says it is, by every step in between, and said twice is once", () => {
+    expect(cleanSteps("assigned", "done")).toEqual(["accepted", "on_site", "done"]);
+    expect(cleanSteps("accepted", "accepted")).toEqual([]);
+    expect(cleanSteps("on_site", "accepted")).toEqual([]);
+    expect(cleanSteps("inspected", "on_site")).toEqual([]);
+    // pressed by mistake
+    expect(cleanSteps("done", "on_site")).toEqual(["on_site"]);
+    const states = ["assigned", "accepted", "on_site", "done", "inspected"] as const;
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...states),
+        fc.constantFrom("accepted", "on_site", "done"),
+        (from, to) => {
+          const steps = cleanSteps(from, to)!;
+          const last = steps.reduce<TaskState>((at, next) => {
+            expect(transitionTask(at, next).ok).toBe(true);
+            return next;
+          }, from);
+          if (steps.length > 0) expect(last).toBe(to);
+        },
+      ),
+    );
+    expect((["planned", "cancelled"] as const).map((x) => cleanSteps(x, "done"))).toEqual([
+      null,
+      null,
+    ]);
+  });
+  it("somebody can say that they cannot until the clean is done or its day is over (CLN-5)", () => {
+    const may = (state: TaskState, date = "2026-09-10") =>
+      mayDecline({ state, date }, "2026-09-10");
+    expect((["assigned", "accepted", "on_site"] as const).map((x) => may(x))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    const others = ["planned", "done", "inspected", "cancelled"] as const;
+    expect(others.some((x) => may(x))).toBe(false);
+    expect(may("accepted", "2026-10-01")).toBe(true);
+    expect(may("accepted", "2026-09-09")).toBe(false);
+  });
+
   it("task state machine and checklist enforcement", () => {
     expect(transitionTask("assigned", "accepted").ok).toBe(true);
     expect(transitionTask("planned", "done").ok).toBe(false);
