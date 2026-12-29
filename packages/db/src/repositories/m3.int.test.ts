@@ -409,6 +409,21 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       ),
     );
     expect(arrivals.rows.map((r) => r.otaReservationCode)).toEqual(["ABC123"]);
+    // whoever has cancelled neither comes nor goes
+    const [first] = arrivals.rows;
+    const status = (to: string) =>
+      run((tx) => tx.execute(sql`update booking set status = ${to} where id = ${first!.id}`));
+    await status("cancelled");
+    for (const [view, day] of [
+      ["arrivals_today", first!.arrivalDate],
+      ["departures_today", first!.departureDate],
+    ] as const) {
+      const moves = await run((tx) =>
+        new DrizzleReservationRepository(tx, ORG, crypto).list({ view }, day),
+      );
+      expect(moves.rows.map((r) => r.id)).not.toContain(first!.id);
+    }
+    await status(first!.status);
     const changeovers = await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).list(
         { view: "same_day_changeovers" },

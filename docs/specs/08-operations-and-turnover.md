@@ -23,7 +23,7 @@ in any order, or by their whole email address or phone number; who comes along; 
 reservation code). Part of an address or a number finds nobody here: somebody who may not read them
 could spell one out, letter by letter.
 
-Shipped views: **Arrivals today**, **Departures today**, **In stay**,
+Shipped views: **Arrivals today**, **Departures today** and **In stay** (nobody who has cancelled),
 **Same-day changeovers**, **Unassigned**, **Unmapped**, **Way in not ready** (§8.4a),
 **Cancelled this week** (cancelled in the last seven days, whenever it was booked),
 **Modified since yesterday**, **Payment action needed**.

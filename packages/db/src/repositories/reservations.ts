@@ -103,8 +103,8 @@ export interface ReservationRow {
 }
 
 export const SHIPPED_VIEWS: Record<string, (today: string) => Partial<ReservationFilters>> = {
-  arrivals_today: (t) => ({ dateType: "arrival", from: t, to: t }),
-  departures_today: (t) => ({ dateType: "departure", from: t, to: t }),
+  arrivals_today: (t) => ({ dateType: "arrival", from: t, to: t, status: "active" }),
+  departures_today: (t) => ({ dateType: "departure", from: t, to: t, status: "active" }),
   in_stay: (t) => ({ dateType: "stay", from: t, to: t, status: "active" }),
   same_day_changeovers: () => ({ view: "same_day_changeovers" }),
   unassigned: () => ({ unassigned: true }),

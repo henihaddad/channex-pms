@@ -726,6 +726,9 @@ All notable changes to this project are documented here. The format follows
 
 - What an assistant or another program wrote to a guest stands under the name of its key in the
   conversation, no longer as if you had written it (persona: `guest_relations`; spec 09 ANS-14).
+- "Arrivals today" and "Departures today" no longer count guests who have cancelled, on Today, in the
+  list of reservations and for an assistant (personas: the `reservations_agent`, the `ops_coordinator`;
+  spec 08 §8.1).
 - "By when do we have to leave the room?" is understood in eight languages, as "the flat" was: guests of
   a guest house get the hour from the guide (personas: the guest, `guest_relations`; spec 09 §9.2b).
 - The first figures of a new account with a year of bookings are there in about a second instead of 23,
