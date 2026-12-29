@@ -27,8 +27,10 @@ import {
 import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js";
 import { moveBookingRules } from "../availability.js";
 import { readDueCalendars } from "../calendar-links.js";
-import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
+import { sendAbandonmentMails } from "../booking-engine.js";
+import { expireHolds } from "../checkout.js";
 import { collectDuePayments } from "../payments.js";
+import { sweepPayments } from "../payments-sweep.js";
 import { pollChannelHealth } from "../channels.js";
 import { eachOrg } from "../each-org.js";
 import { sendAccountMail } from "../account-mail.js";
@@ -185,7 +187,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     owner: { ...base, payouts: w.payouts },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
     analytics: { ...base, mailer: w.mailer },
-    // spec 10: holds expire every minute; abandonment mails (consent, opt-in) hourly
+    // spec 10: checkouts and payments; abandonment mails (consent, opt-in)
     engine: { ...base, mailer: w.mailer, payments: w.payments, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
     platform: {
@@ -695,16 +697,13 @@ export async function runSystemJob(
       return;
     }
     case "payments.collect": {
-      const r = await collectDuePayments({
-        db,
-        payments: d.engine.payments,
-        clock: w.clock,
-        crypto: w.crypto,
-        mailer: w.mailer,
-        log,
-        appUrl: w.appUrl,
-      });
+      const r = await collectDuePayments(d.engine);
       if (r.charged + r.failed + r.cancelled > 0) log.info(r, "payments.collect.run");
+      return;
+    }
+    case "payments.sweep": {
+      const r = await sweepPayments(d.engine);
+      if (r.paid + r.failed + r.dropped > 0) log.info(r, "payments.sweep.run");
       return;
     }
     case "holds.abandoned": {
@@ -859,6 +858,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "holds.expire", every: 60_000 },
   // each property's own day and hours decide what is due; most runs find nothing
   { name: "payments.collect", pattern: "*/15 * * * *" },
+  // payments nobody has heard the end of
+  { name: "payments.sweep", every: 60_000 },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

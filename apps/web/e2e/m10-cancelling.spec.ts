@@ -23,7 +23,10 @@ async function setTerms(
   await kind.selectOption(terms.kind);
   if (terms.days) await page.locator('input[name="freeUntilDays"]').fill(terms.days);
   if (terms.share) await page.locator('input[name="lateFeePercent"]').fill(terms.share);
-  const saved = page.waitForResponse((r) => r.request().method() === "POST");
+  // the bell asks for news with a request of its own: this is the answer to the form
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().includes("/booking-engine"),
+  );
   await page.getByTestId("save-engine-settings").click();
   await saved;
   await expect(kind).toHaveValue(terms.kind);

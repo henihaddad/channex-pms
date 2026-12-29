@@ -62,6 +62,14 @@ describe("StripePaymentProvider", () => {
     expect(await p.confirmIntent("pi_2")).toEqual({ intentId: "pi_2", status: "succeeded" });
     expect(http.requests[1]!.method).toBe("GET");
     expect(http.requests[2]!.path).toBe("/v1/payment_intents/pi_2/confirm");
+    // reading alone changes nothing: the guest may be with their bank right now
+    http.next = { status: 200, headers: {}, body: { id: "pi_2", status: "requires_action" } };
+    expect((await p.read("pi_2")).status).toBe("requires_action");
+    expect(http.requests).toHaveLength(4);
+    expect(http.requests[3]).toMatchObject({
+      method: "GET",
+      path: "/v1/payment_intents/pi_2?expand%5B%5D=payment_method",
+    });
   });
 
   it("does not re-confirm an intent the browser already carried through the challenge", async () => {
@@ -100,18 +108,88 @@ describe("StripePaymentProvider", () => {
       headers: {},
       body: {
         error: {
+          type: "card_error",
           code: "card_declined",
-          message: "Your card was declined.",
+          decline_code: "insufficient_funds",
+          message: "Your card has insufficient funds.",
           payment_intent: { id: "pi_3", status: "requires_payment_method" },
         },
       },
     };
     const p = new StripePaymentProvider(http, "sk_test_x");
+    // the bank's own code where it gave one: our pages say it in the guest's language
     expect(await p.createIntent(req)).toEqual({
       intentId: "pi_3",
       status: "failed",
-      failureReason: "Your card was declined.",
+      failureReason: "insufficient_funds",
     });
+    http.next.body = { error: { type: "invalid_request_error", message: "No such token." } };
+    http.next.status = 400;
+    expect(await p.createIntent(req)).toEqual({
+      intentId: "",
+      status: "failed",
+      failureReason: "No such token.",
+    });
+  });
+
+  it("never reads trouble at Stripe as a refusal: nobody knows what became of it", async () => {
+    const http = new FakeStripe();
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    const { metadata, currency, description } = req;
+    for (const status of [409, 424, 429, 500, 503]) {
+      http.next = { status, headers: {}, body: { error: { message: "Something went wrong" } } };
+      for (const ask of [
+        () => p.createIntent(req),
+        () => p.createIntent({ ...req, keepFor: { name: "Ana", email: "ana@example.com" } }),
+        () => p.read("pi_1"),
+        () => p.capture("pi_1"),
+        () => p.release("pi_1"),
+        () => p.refund("pi_1", 100, "k"),
+        () =>
+          p.chargeSaved("cus_9:pm_9", {
+            ...{ amountMinor: 100, currency, description, metadata },
+            ...{ capture: "automatic", idempotencyKey: "k" },
+          }),
+      ])
+        await expect(ask()).rejects.toThrow(`stripe ${String(status)}`);
+    }
+    // whoever stands in front of the page is not kept waiting for ever
+    expect(http.requests.every((r) => r.timeoutMs === 25_000)).toBe(true);
+  });
+
+  it("finds a payment whose answer was lost by the try in its metadata, page after page", async () => {
+    const http = new FakeStripe();
+    http.queue = [
+      {
+        status: 200,
+        headers: {},
+        body: { data: [{ id: "pi_7", metadata: { attempt_id: "other" } }], has_more: true },
+      },
+      {
+        status: 200,
+        headers: {},
+        body: { data: [{ id: "pi_8", metadata: { attempt_id: "a1" } }], has_more: false },
+      },
+      { status: 200, headers: {}, body: { id: "pi_8", status: "succeeded" } },
+    ];
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    expect(await p.find("a1", "2026-07-01T10:00:00Z")).toEqual({
+      intentId: "pi_8",
+      status: "succeeded",
+    });
+    const asked = (i: number) => new URL(http.requests[i]!.path, "https://api.stripe.com");
+    expect(asked(0).pathname).toBe("/v1/payment_intents");
+    const from = Date.parse("2026-07-01T10:00:00Z") / 1000 - 60;
+    expect(Object.fromEntries(asked(0).searchParams)).toEqual({
+      "created[gte]": String(from),
+      "created[lte]": String(from + 3600),
+      limit: "100",
+    });
+    expect(asked(1).searchParams.get("starting_after")).toBe("pi_7");
+    http.next = { status: 200, headers: {}, body: { data: [], has_more: false } };
+    // a card that was only kept is another list of theirs
+    expect(await p.find("a2", "2026-07-01T10:00:00Z", true)).toBeNull();
+    expect(asked(3).pathname).toBe("/v1/setup_intents");
   });
 
   it("refunds by intent with an idempotency key and manual capture captures", async () => {
@@ -127,6 +205,21 @@ describe("StripePaymentProvider", () => {
     http.next = { status: 200, headers: {}, body: { id: "pi_1", status: "succeeded" } };
     expect(await p.capture("pi_1", 24000)).toEqual({ intentId: "pi_1", status: "succeeded" });
     expect(http.requests[1]!.path).toBe("/v1/payment_intents/pi_1/capture");
+    expect(http.requests[1]!.body).toBe("amount_to_capture=24000");
+    // the first answer was lost: Stripe says it was taken before, which is what was asked for
+    http.next = {
+      status: 400,
+      headers: {},
+      body: {
+        error: {
+          code: "payment_intent_unexpected_state",
+          payment_intent: { id: "pi_1", status: "succeeded" },
+        },
+      },
+    };
+    expect(await p.capture("pi_1", 24000)).toEqual({ intentId: "pi_1", status: "succeeded" });
+    http.next = { status: 200, headers: {}, body: { id: "re_2", status: "canceled" } };
+    expect((await p.refund("pi_1", 5000, "refund:b1:2")).status).toBe("failed");
   });
 
   it("lets go of a held amount by cancelling its intent", async () => {
@@ -138,8 +231,22 @@ describe("StripePaymentProvider", () => {
       method: "POST",
       path: "/v1/payment_intents/pi_1/cancel",
     });
-    http.next = { status: 400, headers: {}, body: { error: { message: "already captured" } } };
-    expect(await p.release("pi_1")).toEqual({ released: false });
+    // it is gone already: the bank let go of it, or we did and never heard
+    http.next = {
+      status: 400,
+      headers: {},
+      body: { error: { payment_intent: { id: "pi_1", status: "canceled" } } },
+    };
+    expect(await p.release("pi_1")).toEqual({ released: true });
+    http.next = {
+      status: 400,
+      headers: {},
+      body: { error: { payment_intent: { id: "pi_1", status: "succeeded" } } },
+    };
+    expect(await p.release("pi_1")).toEqual({ released: false, reason: "succeeded" });
+    http.next = { status: 200, headers: {}, body: { id: "seti_1", status: "canceled" } };
+    await p.release("seti_1");
+    expect(http.requests.at(-1)!.path).toBe("/v1/setup_intents/seti_1/cancel");
   });
 
   it("keeps the card for later amounts: a customer first, then an intent set up for off-session use", async () => {
@@ -153,20 +260,30 @@ describe("StripePaymentProvider", () => {
           id: "pi_9",
           status: "succeeded",
           customer: "cus_9",
-          payment_method: "pm_9",
+          payment_method: {
+            id: "pm_9",
+            card: { brand: "visa", last4: "4242", exp_month: 4, exp_year: 2031 },
+          },
           setup_future_usage: "off_session",
         },
       },
     ];
     const p = new StripePaymentProvider(http, "sk_test_x");
+    // which card it is comes along, so that a guest is told the right one later
     expect(
       await p.createIntent({ ...req, keepFor: { name: "Ana Sousa", email: "ana@example.com" } }),
-    ).toEqual({ intentId: "pi_9", status: "succeeded", savedCard: "cus_9:pm_9" });
+    ).toEqual({
+      intentId: "pi_9",
+      status: "succeeded",
+      savedCard: "cus_9:pm_9",
+      card: { brand: "visa", last4: "4242", expiry: "04/31" },
+    });
     expect(http.requests[0]!.path).toBe("/v1/customers");
     expect(http.requests[0]!.headers?.["idempotency-key"]).toBe("hold:h1:customer");
     expect(String(http.requests[0]!.body)).toBe("name=Ana+Sousa&email=ana%40example.com");
     expect(String(http.requests[1]!.body)).toContain("customer=cus_9");
     expect(String(http.requests[1]!.body)).toContain("setup_future_usage=off_session");
+    expect(String(http.requests[1]!.body)).toContain("expand%5B%5D=payment_method");
   });
 
   it("keeps a card without charging it through a setup intent, and confirms that one by its own path", async () => {
@@ -209,7 +326,7 @@ describe("StripePaymentProvider", () => {
       status: "succeeded",
       savedCard: "cus_9:pm_9",
     });
-    expect(http.requests[2]!.path).toBe("/v1/setup_intents/seti_1");
+    expect(http.requests[2]!.path).toBe("/v1/setup_intents/seti_1?expand%5B%5D=payment_method");
   });
 
   it("charges a kept card off-session, and calls a bank's challenge a refusal", async () => {
@@ -218,9 +335,10 @@ describe("StripePaymentProvider", () => {
     const charge = {
       amountMinor: 31_500,
       currency: "EUR",
+      capture: "automatic" as const,
       description: "Balance",
-      idempotencyKey: "schedule:s1:0",
-      metadata: { schedule_id: "s1" },
+      idempotencyKey: "attempt:a1",
+      metadata: { attempt_id: "a1", schedule_id: "s1" },
     };
     expect(await p.chargeSaved("cus_9:pm_9", charge)).toEqual({
       intentId: "pi_1",
@@ -232,6 +350,7 @@ describe("StripePaymentProvider", () => {
       "payment_method=pm_9",
       "off_session=true",
       "amount=31500",
+      "capture_method=automatic",
     ])
       expect(body).toContain(part);
     http.next = {
@@ -239,18 +358,30 @@ describe("StripePaymentProvider", () => {
       headers: {},
       body: {
         error: {
+          type: "card_error",
           code: "authentication_required",
           message: "The card was declined: authentication required",
           payment_intent: { id: "pi_2", status: "requires_payment_method" },
         },
       },
     };
-    expect(
-      await p.chargeSaved("cus_9:pm_9", { ...charge, idempotencyKey: "schedule:s1:1" }),
-    ).toEqual({
-      intentId: "pi_2",
-      status: "failed",
-      failureReason: "The card was declined: authentication required",
+    const second = { ...charge, idempotencyKey: "attempt:a2" };
+    const challenged = { intentId: "pi_2", status: "failed" };
+    expect(await p.chargeSaved("cus_9:pm_9", second)).toEqual({
+      ...challenged,
+      failureReason: "authentication_required",
     });
+    http.next = { status: 200, headers: {}, body: { id: "pi_2", status: "requires_action" } };
+    expect(await p.chargeSaved("cus_9:pm_9", second)).toEqual({
+      ...challenged,
+      failureReason: "authentication_required",
+    });
+    // a deposit is held on the same card, not taken from it
+    http.next = { status: 200, headers: {}, body: { id: "pi_3", status: "requires_capture" } };
+    expect(await p.chargeSaved("cus_9:pm_9", { ...charge, capture: "manual" })).toEqual({
+      intentId: "pi_3",
+      status: "requires_capture",
+    });
+    expect(String(http.requests.at(-1)!.body)).toContain("capture_method=manual");
   });
 });

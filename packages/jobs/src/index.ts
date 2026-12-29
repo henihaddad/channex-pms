@@ -227,9 +227,7 @@ export {
   searchPortfolio,
   createHold,
   saveHoldGuest,
-  expireHolds,
   sendAbandonmentMails,
-  confirmBooking,
   applyDirectRevision,
   guestPortal,
   guestMessage,
@@ -240,8 +238,6 @@ export {
   applyDiscount,
   priceSheet,
   quoteOffer,
-  keepsCard,
-  sendQuietly,
   EngineError,
   type BookingDays,
   type CancelCost,
@@ -250,12 +246,20 @@ export {
   type EngineDeps,
   type HoldInput,
   type HoldResult,
-  type ConfirmInput,
-  type ConfirmResult,
   type GuestPortal,
   type StorefrontResult,
   type PropertySearch,
 } from "./booking-engine.js";
+export { type NotPaid } from "./attempts.js";
+export {
+  checkoutOf,
+  confirmBooking,
+  expireHolds,
+  keepsCard,
+  type ConfirmInput,
+  type ConfirmResult,
+} from "./checkout.js";
+export { sweepPayments, type SweepRun } from "./payments-sweep.js";
 export {
   transitionTenant,
   choosePlan,
@@ -326,6 +330,7 @@ export {
   payScheduled,
   requestPayment,
   type AskOutcome,
+  type ChargeResult,
   type CollectRun,
   type PaymentPage,
   type PaymentRequest,

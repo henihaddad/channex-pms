@@ -96,13 +96,9 @@
     "requests": "Peticiones especiales",
     "consent": "Enviadme un correo si me voy sin terminar (puedes darte de baja cuando quieras)",
     "payment": "Pago",
-    "cardToken": "Tarjeta",
     "paymentHint": "Los datos de la tarjeta los recoge el proveedor de pago; este sitio nunca ve el número.",
     "confirm": "Confirmar reserva",
     "confirming": "Confirmando…",
-    "declined": "Pago no aceptado: {reason}. Puedes probar otra tarjeta.",
-    "requiresAction": "Tu banco pide un paso de verificación.",
-    "completeVerification": "Completar verificación",
     "confirmedTitle": "Reserva confirmada",
     "reference": "Referencia",
     "portal": "Abrir el portal del huésped",
@@ -112,6 +108,29 @@
     "policy": "Política de cancelación",
     "checkIn": "Entrada",
     "checkOut": "Salida"
+  },
+  "paying": {
+    "card": "Tarjeta",
+    "cardError": "No hemos podido comprobar tu tarjeta. Inténtalo de nuevo o usa otra tarjeta.",
+    "noCardField": "No se ha podido cargar el campo de la tarjeta. Comprueba tu conexión e inténtalo de nuevo.",
+    "loadAgain": "Intentar de nuevo",
+    "bankAsks": "Tu banco pide un paso de verificación.",
+    "bankDone": "Completar verificación",
+    "otherCard": "Usar otra tarjeta",
+    "goOn": "Continuar con el pago",
+    "checking": "Comprobando tu pago…",
+    "waiting": "Todavía no tenemos respuesta de tu tarjeta. No pagues otra vez: esta página te lo dirá en cuanto lo sepamos.",
+    "waitingLong": "Está tardando más de lo habitual. Puedes cerrar esta página: cuando el pago esté hecho, te escribiremos.",
+    "lookAgain": "Comprobar otra vez",
+    "nothingTaken": "No se ha cobrado nada. Inténtalo de nuevo o usa otra tarjeta.",
+    "refused": {
+      "funds": "Esta tarjeta no tiene saldo suficiente o ha llegado a su límite.",
+      "expired": "Esta tarjeta ha caducado.",
+      "details": "El número, la fecha o el código de seguridad no son correctos.",
+      "check": "Tu banco no ha podido confirmar que eras tú.",
+      "later": "El proveedor de pago no ha respondido.",
+      "other": "El banco ha rechazado esta tarjeta."
+    }
   },
   "guest": {
     "title": "Tu estancia",

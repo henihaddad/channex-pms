@@ -1,103 +1,52 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
-import { Alert, Button } from "@/components/ui";
-import { CardChallenge, CardField } from "@/components/card-field";
-import { HostedPayment, ResumeOnReturn } from "@/components/hosted-payment";
-import { payAction, type PayState } from "../pay.actions";
+import { useActionState } from "react";
+import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui";
+import { CardField } from "@/components/card-field";
+import { PaySteps, Problem } from "@/components/pay-steps";
+import type { PayStep } from "@/lib/pay-step";
+import { payAction } from "../pay.actions";
 
 const FORM_ID = "pay-form";
 
 export interface PayLabels {
-  card: string;
-  cardError: string;
   pay: string;
   paying: string;
   keepCard: string | null;
-  requiresAction: string;
-  completeVerification: string;
   hostedHint: string;
-  continueToPayment: string;
-  checking: string;
   notFinished: string;
-  /** With `{reason}` in it. */
-  declined: string;
 }
 
-/**
- * The card for one amount. The same three ways as the checkout: Stripe's own field, a bank's
- * verification answered in place, or a hosted page the guest is sent to and comes back from.
- */
+/** The card for one amount, and the steps of its payment as at the checkout (spec 10 §10.4d). */
 export function PayForm({
   token,
-  idempotencyKey,
   publishableKey,
   paymentMode,
-  returning,
+  resume,
   labels,
 }: {
   token: string;
-  idempotencyKey: string;
   publishableKey: string | null;
   paymentMode: "fields" | "redirect";
-  /** Back from the hosted page: ask once what became of the payment. */
-  returning: boolean;
+  /** They come back to a payment they began: what became of it, before anything else. */
+  resume: boolean;
   labels: PayLabels;
 }) {
-  const [state, action, pending] = useActionState<PayState, FormData>(payAction, {});
-  const problem =
-    state.declined !== undefined ? labels.declined.replace("{reason}", state.declined) : null;
-  const problemRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!problem || !problemRef.current) return;
-    problemRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
-    problemRef.current.focus({ preventScroll: true });
-  }, [state, problem]);
-  const alert = problem ? (
-    <div ref={problemRef} tabIndex={-1} className="outline-none" role="alert">
-      <Alert live={false}>
-        <span data-testid="declined">{problem}</span>
-      </Alert>
-    </div>
-  ) : null;
+  const t = useTranslations("paying");
+  const [state, action, pending] = useActionState<PayStep, FormData>(payAction, {});
   return (
     <form id={FORM_ID} action={action} className="flex flex-col gap-4" data-testid="pay-form">
       <input type="hidden" name="token" value={token} />
-      <input type="hidden" name="idempotencyKey" value={state.idempotencyKey ?? idempotencyKey} />
-      {returning && !state.requiresAction && state.declined === undefined ? (
-        <>
-          <p className="text-sm" role="status" data-testid="checking-payment">
-            {labels.checking}
-          </p>
-          <ResumeOnReturn formId={FORM_ID} />
-        </>
-      ) : state.requiresAction?.startsWith("https://") ? (
-        <>
-          <p className="text-sm" data-testid="requires-action">
-            {returning ? labels.notFinished : labels.hostedHint}
-          </p>
-          <HostedPayment
-            url={state.requiresAction}
-            go={!returning}
-            label={labels.continueToPayment}
-          />
-        </>
-      ) : state.requiresAction ? (
-        <>
-          <p className="text-sm" data-testid="requires-action">
-            {labels.requiresAction}
-          </p>
-          <CardChallenge
-            formId={FORM_ID}
-            clientSecret={state.requiresAction}
-            publishableKey={publishableKey}
-            errorLabel={labels.cardError}
-          />
-          <Button type="submit" size="lg" fullWidth disabled={pending} data-testid="complete-3ds">
-            {labels.completeVerification}
-          </Button>
-        </>
-      ) : (
+      <PaySteps
+        formId={FORM_ID}
+        state={state}
+        pending={pending}
+        publishableKey={publishableKey}
+        resume={resume}
+        hint={labels.hostedHint}
+        notFinished={labels.notFinished}
+      >
         <>
           {paymentMode === "redirect" ? (
             <p className="text-[13px] leading-relaxed text-muted" data-testid="hosted-payment">
@@ -105,12 +54,13 @@ export function PayForm({
             </p>
           ) : (
             <CardField
-              key={state.idempotencyKey ?? idempotencyKey}
               formId={FORM_ID}
               name="cardToken"
-              label={labels.card}
+              label={t("card")}
               publishableKey={publishableKey}
-              errorLabel={labels.cardError}
+              errorLabel={t("cardError")}
+              loadError={t("noCardField")}
+              loadAgain={t("loadAgain")}
             />
           )}
           {labels.keepCard ? (
@@ -124,7 +74,11 @@ export function PayForm({
               <span>{labels.keepCard}</span>
             </label>
           ) : null}
-          {alert}
+          {state.declined ? (
+            <Problem round={state.round ?? 0}>
+              <span data-testid="declined">{state.declined}</span>
+            </Problem>
+          ) : null}
           <Button
             type="submit"
             size="lg"
@@ -137,7 +91,7 @@ export function PayForm({
             {pending ? labels.paying : labels.pay}
           </Button>
         </>
-      )}
+      </PaySteps>
     </form>
   );
 }

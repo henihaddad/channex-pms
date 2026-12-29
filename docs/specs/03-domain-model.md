@@ -251,6 +251,8 @@ erDiagram
 | `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |
 | `Folio` / `FolioLine` / `Payment` / `Invoice` | see [08](./08-operations-and-turnover.md) | Native. Channex has no billing concept. |
+| `PaymentSchedule` | `booking_id`, `kind` (`rule`\|`request`), `due_on`, `amount_minor`, `state`, `attempts`, `last_error`, `link_token_hash/enc`, `asks`, `asked_at` | What a guest is still to pay and when, worked out again when the stay changes ([10 PAY-6](./10-booking-engine.md#104b-money-that-follows-the-booking)). |
+| `PaymentAttempt` | `hold_id` or `schedule_id`, `booking_id?`, `amount_minor` (nought: a card is only kept), `currency`, `provider`, `intent_ref?`, `state` (`open`\|`left`\|`paid`\|`failed`\|`dropped`\|`returning`\|`returned`), `failure?`, `source` (`guest`\|`auto`\|`staff`), `payment_id?`, `created_by?`, `settled_at?` | One try to pay, written down before the processor is asked ([10 PAY-10](./10-booking-engine.md#104d-collecting)). At most one is `open` for a checkout and for an amount. Holds no name, address or card. |
 
 ### Booking projection rule
 

@@ -51,10 +51,8 @@ import {
   applyDirectRevision,
   cancelFeeNow,
   cancelStay,
-  confirmBooking,
   createHold,
   enableDirectChannel,
-  expireHolds,
   guestCancel,
   guestMessage,
   guestPortal,
@@ -62,6 +60,7 @@ import {
   type EngineDeps,
 } from "./booking-engine.js";
 import { addExtra, followMoney, followPayments, stayCost } from "./booking-money.js";
+import { confirmBooking, expireHolds } from "./checkout.js";
 import {
   askForPayment,
   cancelPayment,
@@ -72,6 +71,7 @@ import {
   payScheduled,
   requestPayment,
 } from "./payments.js";
+import { sweepPayments } from "./payments-sweep.js";
 import { markNoShow, noShowCost, undoNoShow } from "./no-show.js";
 import { giveBack, refundAsked, settleHeld } from "./refunds.js";
 import { sendConfirmation } from "./guest-mail.js";
@@ -197,7 +197,6 @@ async function book(
     ORG,
     {
       holdId: hold.holdId,
-      idempotencyKey: hold.holdId,
       paymentMethodToken: opts.token ?? "tok_visa",
     },
     run,
@@ -349,7 +348,11 @@ beforeEach(() => {
   clock.set("2026-03-02T10:00:00Z");
 });
 /** The other tests' bookings must not fall due when this one moves the clock. */
-const alone = () => run((tx) => tx.execute(sql`delete from payment_schedule`));
+const alone = () =>
+  run(async (tx) => {
+    await tx.execute(sql`delete from payment_attempt`);
+    await tx.execute(sql`delete from payment_schedule`);
+  });
 
 describe("a direct booking's own charges (BE-12, BE-13, BE-14)", () => {
   let bookingId: string;
@@ -483,22 +486,19 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
     const page = await run((tx) => paymentPage(deps, tx, ORG, p!.id));
     expect(page).toMatchObject({ state: "open", amountMinor: 14_560, costMinor: 20_800 });
 
-    const pay = (token: string, key: string) =>
+    const pay = (token: string) =>
       payScheduled(
         deps,
         ORG,
         p!.id,
-        { idempotencyKey: key, paymentMethodToken: token, keepCard: false, returnUrl: link },
+        { paymentMethodToken: token, keepCard: false, returnUrl: link },
         run,
       );
-    expect(await pay("tok_decline", "a")).toEqual({ state: "declined", reason: "card_declined" });
-    expect(await pay("tok_3ds", "b")).toEqual({
-      state: "requires_action",
-      nextAction: "3ds:fake",
-    });
+    expect(await pay("tok_decline")).toEqual({ state: "declined", reason: "card_declined" });
+    expect(await pay("tok_3ds")).toEqual({ state: "requires_action", nextAction: "3ds:fake" });
     // back from the bank: the same payment is finished, and a second click changes nothing
-    expect(await pay("", "b")).toEqual({ state: "paid" });
-    expect(await pay("tok_visa", "c")).toEqual({ state: "paid" });
+    expect(await pay("")).toEqual({ state: "paid" });
+    expect(await pay("tok_visa")).toEqual({ state: "paid" });
     expect(await paid(id)).toBe(20_800);
     expect((await run((tx) => paymentPage(deps, tx, ORG, p!.id)))?.state).toBe("paid");
   });
@@ -510,13 +510,18 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
       deps,
       ORG,
       p!.id,
-      { idempotencyKey: "x", paymentMethodToken: "tok_3ds", keepCard: false, returnUrl: "" },
+      { paymentMethodToken: "tok_3ds", keepCard: false, returnUrl: "" },
       run,
     );
     expect(r.state).toBe("requires_action");
-    expect(await collectDuePayments(deps)).toMatchObject({ found: 0 });
-    clock.advance({ minutes: 15 });
-    expect(await collectDuePayments(deps)).toMatchObject({ found: 1 });
+    // their bank has asked them, and they have said yes there
+    const intent = [...payments.intents.values()].at(-1)!;
+    expect(await sweepPayments(deps)).toEqual({ paid: 0, failed: 0, dropped: 0 });
+    clock.advance({ minutes: 3 });
+    expect(await sweepPayments(deps)).toEqual({ paid: 0, failed: 0, dropped: 0 });
+    intent.status = "succeeded";
+    expect(await sweepPayments(deps)).toEqual({ paid: 1, failed: 0, dropped: 0 });
+    expect(await sweepPayments(deps)).toEqual({ paid: 0, failed: 0, dropped: 0 });
     expect(await paid(id)).toBe(20_800);
   });
 
@@ -564,7 +569,7 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
         requestedBy: null,
       }),
     );
-    expect(await chargeKeptCard(deps, ORG, other, run)).toEqual({ ok: true });
+    expect(await chargeKeptCard(deps, ORG, other, run)).toEqual({ state: "paid" });
     expect(await open(id)).toEqual([["Balance", "2026-09-26", 9_000]]);
   });
 
@@ -705,9 +710,7 @@ describe("cancelling and giving money back (PAY-9)", () => {
     expect(await refundAsked(deps, asked[0]!)).toEqual({ refundedMinor: 6_240, leftMinor: 0 });
     // the queue may deliver it twice
     expect(await refundAsked(deps, asked[0]!)).toEqual({ refundedMinor: 0, leftMinor: 0 });
-    expect(payments.refunds.slice(before)).toEqual([
-      { intentId: expect.any(String), amountMinor: 6_240 },
-    ]);
+    expect(payments.refunds.slice(before)).toMatchObject([{ amountMinor: 6_240 }]);
     expect(await lines(id)).toEqual([]);
     expect(await open(id)).toEqual([]);
     const s = await stay(id);
@@ -888,7 +891,7 @@ describe("cancelling on the terms that were agreed (BE-14, BE-18)", () => {
     const r = await confirmBooking(
       deps,
       ORG,
-      { holdId: hold.holdId, idempotencyKey: hold.holdId, paymentMethodToken: "tok_visa" },
+      { holdId: hold.holdId, paymentMethodToken: "tok_visa" },
       run,
     );
     if (r.state !== "confirmed") throw new Error(r.state);
@@ -1069,20 +1072,20 @@ describe("a booking is made once and never lost", () => {
     return h.holdId;
   };
   const confirm = (holdId: string) =>
-    confirmBooking(
-      deps,
-      ORG,
-      { holdId, idempotencyKey: `click-${holdId}`, paymentMethodToken: "tok_visa" },
-      run,
-    );
+    confirmBooking(deps, ORG, { holdId, paymentMethodToken: "tok_visa" }, run);
 
   it("two clicks at the same moment make one booking and one payment", async () => {
     const id = await hold("2027-03-01", "2027-03-03");
-    const [a, b] = await Promise.all([confirm(id), confirm(id)]);
-    expect([a.state, b.state]).toEqual(["confirmed", "confirmed"]);
-    const ids = [a, b].map((r) => (r.state === "confirmed" ? r.bookingId : ""));
-    expect(new Set(ids).size).toBe(1);
-    expect(await paid(ids[0]!)).toBe(6_240);
+    const before = payments.intents.size;
+    // the one that comes second waits for the first, and hears of it a moment later
+    const first = await Promise.all([confirm(id), confirm(id)]);
+    expect(first.map((r) => r.state)).toContain("confirmed");
+    const both = [...first, await confirm(id)].flatMap((r) =>
+      r.state === "confirmed" ? [r.bookingId] : [],
+    );
+    expect(new Set(both).size).toBe(1);
+    expect(payments.intents.size).toBe(before + 1);
+    expect(await paid(both[0]!)).toBe(6_240);
   });
 
   it("a mail server that is down does not undo a paid booking", async () => {
@@ -1130,6 +1133,7 @@ describe("a channel's booking that is paid here", () => {
     await run(async (tx) => {
       await tx.execute(sql`delete from booking_terms where booking_id = ${id}`);
       await tx.execute(sql`delete from payment_instrument where booking_id = ${id}`);
+      await tx.execute(sql`delete from payment_attempt where booking_id = ${id}`);
       await tx.execute(
         sql`delete from payment where folio_id in (select id from folio where booking_id = ${id})`,
       );

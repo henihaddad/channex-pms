@@ -14,15 +14,57 @@ export interface PaymentIntentRequest {
   keepFor?: { name: string; email: string };
 }
 export type PaymentIntentStatus = "succeeded" | "requires_action" | "requires_capture" | "failed";
+/** A card as whoever holds it knows it; never the number. */
+export interface CardFace {
+  /** The processor's word for the network ("visa"); with the last digits, what `cardName` reads. */
+  brand: string;
+  last4: string;
+  /** "MM/YY", where the processor says. */
+  expiry: string | null;
+}
 export interface PaymentIntent {
   intentId: string;
   status: PaymentIntentStatus;
-  /** For SCA: what the browser must do next; opaque to us. */
+  /**
+   * For SCA: what the browser must do next; opaque to us. With a refusal on a hosted page it is
+   * that page again: another card can still be tried there.
+   */
   nextAction?: string;
+  /** The processor's own code for a refusal where it has one ("insufficient_funds"), else its words. */
   failureReason?: string;
   /** The card kept for later, when that was asked for: the provider's reference, stored sealed. */
   savedCard?: string;
+  /** The card that was kept, where the provider says which it is. */
+  card?: CardFace;
 }
+
+/** Why a card was refused, as far as whoever holds it can do something about it. */
+export type CardRefusal = "funds" | "expired" | "details" | "check" | "later" | "other";
+
+/** The bank or the processor was not there; the last two are our own words for it. */
+const LATER =
+  /processing_error|issuer_(not_available|unavailable|error)|try_again|reenter|not be reached|never received/;
+
+/**
+ * A processor has fifty reasons, a guest needs six. A card reported lost or stolen, or a payment
+ * taken for fraud, is "other" on purpose: whoever holds the card is not told.
+ */
+export function cardRefusal(reason: string): CardRefusal {
+  const code = reason.toLowerCase();
+  if (/lost|stolen|fraud/.test(code)) return "other";
+  if (/insufficient_funds|limit_exceeded|card_velocity/.test(code)) return "funds";
+  if (/expired|invalid_expiry/.test(code)) return "expired";
+  if (/^(incorrect|invalid)_(card_)?(number|cvc|zip)/.test(code)) return "details";
+  if (/authentication|three_d_secure/.test(code)) return "check";
+  if (LATER.test(code)) return "later";
+  return "other";
+}
+
+/**
+ * The processor that takes the money. Every method answers what the processor decided, and throws
+ * when nobody knows: no connection, no answer in time, trouble at their end. Whoever asked then
+ * asks again with the same key, or looks the try up; a try without an answer is never a refusal.
+ */
 export interface PaymentProvider {
   readonly kind: string;
   /** Whether a card can be kept, and charged later without the guest there (PAY-8). */
@@ -41,9 +83,21 @@ export interface PaymentProvider {
    * the reference refunds use.
    */
   confirmIntent(intentId: string): Promise<PaymentIntent>;
+  /** What has become of an intent, changing nothing: the guest may be with their bank right now. */
+  read(intentId: string): Promise<PaymentIntent>;
+  /**
+   * A try whose answer never reached us, by the `attempt_id` in its metadata; null when the
+   * provider never heard of it. `kept` says it only kept a card and took nothing. Absent where
+   * nobody can have paid without our answer, because the guest is sent to the payment page with it.
+   */
+  find?(attemptId: string, sinceIso: string, kept?: boolean): Promise<PaymentIntent | null>;
+  /** Take an amount that is held (`capture: "manual"`); what is left of it is let go. */
   capture(intentId: string, amountMinor?: number): Promise<PaymentIntent>;
-  /** Let go of an amount that is only held, so it never leaves the guest's card. */
-  release?(intentId: string): Promise<{ released: boolean }>;
+  /**
+   * Let go of an amount that is only held, so it never leaves the guest's card, or of a payment
+   * nobody finished, so it can't be paid after another one. Absent where neither can be done.
+   */
+  release?(intentId: string): Promise<{ released: boolean; reason?: string }>;
   refund(
     intentId: string,
     amountMinor: number,
@@ -52,8 +106,8 @@ export interface PaymentProvider {
   /** Keep a card and charge nothing: the guarantee of a stay that is paid later. */
   keepCard?(req: KeepCardRequest): Promise<PaymentIntent>;
   /**
-   * Charge a card kept earlier. The guest is not there: a bank that wants them to approve it
-   * answers `failed`, and the guest is asked to pay on their own page instead.
+   * Charge a card kept earlier, or hold an amount on it. The guest is not there: a bank that wants
+   * them to approve it answers `failed`, and the guest is asked to pay on their own page instead.
    */
   chargeSaved?(savedCard: string, req: SavedCardCharge): Promise<PaymentIntent>;
 }
@@ -63,22 +117,48 @@ export type KeepCardRequest = Pick<
 > & { keepFor: { name: string; email: string } };
 export type SavedCardCharge = Pick<
   PaymentIntentRequest,
-  "amountMinor" | "currency" | "description" | "idempotencyKey" | "metadata"
+  "amountMinor" | "currency" | "capture" | "description" | "idempotencyKey" | "metadata"
 >;
 
 /**
- * In-memory provider for tests and the demo: a token containing "decline" fails,
- * one containing "3ds" needs an action first, everything else succeeds. A card kept from a
- * token containing "later" is good once and declined when charged again. Idempotent per key.
+ * In-memory provider for tests and the demo: a token containing "decline" fails, one containing
+ * "3ds" needs an action first, one containing "lost" goes through while its answer gets lost on
+ * the way, everything else succeeds. A card kept from a token containing "later" is good once and
+ * declined when charged again. Idempotent per key, and it remembers what it did.
  */
 export class FakePaymentProvider implements PaymentProvider {
   readonly kind = "fake";
   readonly keepsCards = true;
   readonly intents = new Map<string, PaymentIntent & { req: PaymentIntentRequest }>();
-  readonly refunds: Array<{ intentId: string; amountMinor: number }> = [];
-  private readonly refundIds = new Map<string, string>();
+  readonly refunds: Array<{ intentId: string; amountMinor: number; key: string }> = [];
+  readonly captures: Array<{ intentId: string; amountMinor: number }> = [];
+  readonly released: string[] = [];
+  /** Set by a test: so many calls do their work, and nobody hears of it. */
+  loseAnswers = 0;
+  /** Set by a test: so many calls never arrive. */
+  unreachable = 0;
+  /** Set by a test: refunds are refused. */
+  refuseRefunds = false;
   private seq = 0;
-  async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
+
+  private async answer<T>(work: () => T, lost = false): Promise<T> {
+    if (this.unreachable > 0) {
+      this.unreachable -= 1;
+      throw new Error("the card processor cannot be reached");
+    }
+    const done = work();
+    if (lost) throw new Error("no answer from the card processor");
+    if (this.loseAnswers > 0) {
+      this.loseAnswers -= 1;
+      throw new Error("no answer from the card processor");
+    }
+    return done;
+  }
+
+  createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
+    return this.answer(() => this.make(req), req.paymentMethodToken.includes("lost"));
+  }
+  private make(req: PaymentIntentRequest): PaymentIntent {
     const existing = [...this.intents.values()].find(
       (i) => i.req.idempotencyKey === req.idempotencyKey,
     );
@@ -99,13 +179,16 @@ export class FakePaymentProvider implements PaymentProvider {
       ...(status === "failed" ? { failureReason: "card_declined" } : {}),
       ...(status === "requires_action" ? { nextAction: "3ds:fake" } : {}),
       ...(req.keepFor && status !== "failed"
-        ? { savedCard: `card:${req.paymentMethodToken}` }
+        ? {
+            savedCard: `card:${req.paymentMethodToken}`,
+            card: { brand: "visa", last4: "4242", expiry: "12/34" },
+          }
         : {}),
     };
     this.intents.set(intentId, intent);
     return strip(intent);
   }
-  async keepCard(req: KeepCardRequest): Promise<PaymentIntent> {
+  keepCard(req: KeepCardRequest): Promise<PaymentIntent> {
     return this.createIntent({
       ...req,
       amountMinor: 0,
@@ -114,52 +197,82 @@ export class FakePaymentProvider implements PaymentProvider {
       description: "card kept",
     });
   }
-  async chargeSaved(savedCard: string, req: SavedCardCharge): Promise<PaymentIntent> {
-    return this.createIntent({
-      ...req,
-      paymentMethodToken: savedCard.includes("later") ? "decline" : savedCard,
-      capture: "automatic",
+  chargeSaved(savedCard: string, req: SavedCardCharge): Promise<PaymentIntent> {
+    const token = savedCard.includes("later") ? "decline" : savedCard;
+    // the answer that got lost was the one to keeping it
+    return this.createIntent({ ...req, paymentMethodToken: token.replace("lost", "kept") });
+  }
+  confirmIntent(intentId: string): Promise<PaymentIntent> {
+    return this.answer(() => {
+      const i = this.intents.get(intentId);
+      if (!i) return unknownIntent(intentId);
+      if (i.status === "requires_action")
+        i.status = i.req.capture === "manual" ? "requires_capture" : "succeeded";
+      return strip(i);
     });
   }
-  async confirmIntent(intentId: string): Promise<PaymentIntent> {
-    const i = this.intents.get(intentId);
-    if (!i) return { intentId, status: "failed", failureReason: "unknown intent" };
-    if (i.status === "requires_action")
-      i.status = i.req.capture === "manual" ? "requires_capture" : "succeeded";
-    return strip(i);
+  read(intentId: string): Promise<PaymentIntent> {
+    return this.answer(() => {
+      const i = this.intents.get(intentId);
+      return i ? strip(i) : unknownIntent(intentId);
+    });
   }
-  async capture(intentId: string): Promise<PaymentIntent> {
-    const i = this.intents.get(intentId);
-    if (!i) return { intentId, status: "failed", failureReason: "unknown intent" };
-    if (i.status === "requires_capture") i.status = "succeeded";
-    return strip(i);
+  find(attemptId: string): Promise<PaymentIntent | null> {
+    return this.answer(() => {
+      const i = [...this.intents.values()].find((x) => x.req.metadata.attempt_id === attemptId);
+      return i ? strip(i) : null;
+    });
   }
-  async release(intentId: string): Promise<{ released: boolean }> {
-    const i = this.intents.get(intentId);
-    if (i?.status !== "requires_capture") return { released: false };
-    this.intents.delete(intentId);
-    return { released: true };
+  capture(intentId: string, amountMinor?: number): Promise<PaymentIntent> {
+    return this.answer(() => {
+      const i = this.intents.get(intentId);
+      if (!i) return unknownIntent(intentId);
+      if (i.status === "requires_capture") {
+        i.status = "succeeded";
+        this.captures.push({ intentId, amountMinor: amountMinor ?? i.req.amountMinor });
+      }
+      return strip(i);
+    });
   }
-  async refund(
+  release(intentId: string): Promise<{ released: boolean; reason?: string }> {
+    return this.answer(() => {
+      if (this.released.includes(intentId)) return { released: true };
+      const i = this.intents.get(intentId);
+      if (i?.status !== "requires_capture" && i?.status !== "requires_action")
+        return { released: false, reason: i?.status ?? "unknown intent" };
+      i.status = "failed";
+      i.failureReason = "canceled";
+      this.released.push(intentId);
+      return { released: true };
+    });
+  }
+  refund(
     intentId: string,
     amountMinor: number,
-    idempotencyKey: string,
+    key: string,
   ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
-    const made = this.refundIds.get(idempotencyKey);
-    if (made) return { refundId: made, status: "succeeded" };
-    this.refunds.push({ intentId, amountMinor });
-    const refundId = `re_fake_${String(this.refunds.length)}`;
-    this.refundIds.set(idempotencyKey, refundId);
-    return { refundId, status: "succeeded" };
+    return this.answer(() => {
+      if (this.refuseRefunds) return { refundId: "", status: "failed" };
+      const same = this.refunds.findIndex((r) => r.key === key);
+      if (same < 0) this.refunds.push({ intentId, amountMinor, key });
+      const n = same < 0 ? this.refunds.length : same + 1;
+      return { refundId: `re_fake_${String(n)}`, status: "succeeded" };
+    });
   }
 }
+const unknownIntent = (intentId: string): PaymentIntent => ({
+  intentId,
+  status: "failed",
+  failureReason: "unknown intent",
+});
 const strip = (i: PaymentIntent & { req?: PaymentIntentRequest }): PaymentIntent => ({
   intentId: i.intentId,
   status: i.status,
-  ...(i.nextAction ? { nextAction: i.nextAction } : {}),
+  ...(i.nextAction && i.status === "requires_action" ? { nextAction: i.nextAction } : {}),
   ...(i.failureReason ? { failureReason: i.failureReason } : {}),
   // like the real ones: a card is kept once the payment has gone through
   ...(i.savedCard && i.status !== "requires_action" ? { savedCard: i.savedCard } : {}),
+  ...(i.card && i.status !== "requires_action" ? { card: i.card } : {}),
 });
 
 /**
@@ -176,6 +289,9 @@ export class UnconfiguredPaymentProvider implements PaymentProvider {
     return this.declined(`unconfigured:${req.idempotencyKey}`);
   }
   async confirmIntent(intentId: string): Promise<PaymentIntent> {
+    return this.declined(intentId);
+  }
+  async read(intentId: string): Promise<PaymentIntent> {
     return this.declined(intentId);
   }
   async capture(intentId: string): Promise<PaymentIntent> {

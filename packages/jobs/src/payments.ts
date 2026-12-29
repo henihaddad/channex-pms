@@ -15,20 +15,28 @@ import {
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
   duePayments,
-  rawRows,
-  sql,
-  unfinishedPayments,
   withoutTenant,
   type Db,
+  type KeptCard,
+  type PaymentAttempt,
   type ScheduledPayment,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { askingAt, takesPayments, type Asking } from "./asking.js";
+import {
+  askFor,
+  attemptsOf,
+  cameIn,
+  goOn,
+  minutesSince,
+  notPaid,
+  type NotPaid,
+} from "./attempts.js";
 import { followPayments, stayCost } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import { guestContact } from "./guest-contact.js";
-import { guestLetterFor } from "./guest-mail.js";
+import { guestLetterFor, sendQuietly, type GuestMail } from "./guest-mail.js";
 
 /**
  * Money that is due after the booking was made (spec 10 §10.4b): an instalment the payment
@@ -73,7 +81,6 @@ export interface PaymentPage {
   /** `closed`: no longer owed, because the stay was cancelled, changed or paid another way. */
   state: "open" | "paid" | "closed";
   note: string | null;
-  /** What paying takes: a payment that was started keeps the amount it was started for. */
   amountMinor: number;
   currency: string;
   dueOn: string;
@@ -90,6 +97,8 @@ export interface PaymentPage {
   later: Array<{ dueOn: string; amountMinor: number }>;
   /** Other ways to pay, in the host's own words. */
   howToPay: string | null;
+  /** They began to pay it, and nobody has heard the end of it. */
+  underWay: boolean;
 }
 
 export async function paymentPage(
@@ -109,7 +118,7 @@ export async function paymentPage(
     bookingId: p.bookingId,
     state: p.state === "paid" ? "paid" : p.state === "scheduled" ? "open" : "closed",
     note: p.note,
-    amountMinor: p.intentMinor ?? p.amountMinor,
+    amountMinor: p.amountMinor,
     currency: p.currency,
     dueOn: p.dueOn,
     paidAt: p.state === "paid" ? p.settledAt : null,
@@ -129,13 +138,15 @@ export async function paymentPage(
       .filter((x) => x.id !== p.id && x.state === "scheduled" && x.dueOn >= p.dueOn)
       .map((x) => ({ dueOn: x.dueOn, amountMinor: x.amountMinor })),
     howToPay: await new DrizzlePaymentPlanRepository(tx, orgId).howToPay(),
+    underWay: (await attemptsOf(tx, orgId).latest({ scheduleId: p.id }))?.state === "open",
   };
 }
 
 export interface PayInput {
-  /** From the pay button; a retry with the same key is the same payment. */
-  idempotencyKey: string;
+  /** From the processor's card field; none on a page of its own, or when they only come back. */
   paymentMethodToken: string | null;
+  /** They come back from the processor's page: what became of it, before anything new. */
+  back?: boolean;
   /** Keep the card for the amounts still to come; the guest was told so on the page. */
   keepCard: boolean;
   /** Where a hosted checkout sends the guest back to. */
@@ -143,12 +154,16 @@ export interface PayInput {
 }
 
 export type PayResult =
+  | NotPaid
   | { state: "paid" }
   | { state: "closed" }
-  | { state: "requires_action"; nextAction: string }
-  | { state: "declined"; reason: string };
+  /** Pressed without a card: there is nothing to pay with. */
+  | { state: "card_needed" };
 
-/** Pay one amount: read it, talk to the processor outside any transaction, write down what it did. */
+/**
+ * Pay one amount (PAY-7): what the amount is today, never what a browser says. A try that is still
+ * open comes first, so whoever presses twice, in two tabs or after a lost answer, pays once.
+ */
 export async function payScheduled(
   deps: PaymentsDeps,
   orgId: string,
@@ -156,108 +171,161 @@ export async function payScheduled(
   input: PayInput,
   run: TxRunner,
 ): Promise<PayResult> {
+  const redirect = deps.payments.checkout === "redirect";
+  const token = input.paymentMethodToken ?? "";
   const found = await run(async (tx) => {
     const p = await new DrizzlePaymentScheduleRepository(tx, orgId).get(id);
-    return p && { p, who: await guestContact(deps, tx, orgId, p.bookingId) };
+    return p && { p, last: await attemptsOf(tx, orgId).latest({ scheduleId: id }) };
   });
   if (!found) return { state: "closed" };
-  const { p, who } = found;
+  const { p, last } = found;
   if (p.state === "paid") return { state: "paid" };
-  // an amount that was dropped can still be finished if the guest had started paying it
-  if (p.state !== "scheduled" && !p.intentId) return { state: "closed" };
-  const amountMinor = p.intentMinor ?? p.amountMinor;
-  const redirect = deps.payments.checkout === "redirect";
-  const intent = p.intentId
-    ? await deps.payments.confirmIntent(p.intentId)
-    : await deps.payments.createIntent({
-        amountMinor,
-        currency: p.currency,
-        paymentMethodToken: input.paymentMethodToken ?? "",
-        capture: "automatic",
-        ...(redirect ? { returnUrl: input.returnUrl } : {}),
-        description: `${p.name} · ${who?.reference ?? p.bookingId}`,
-        idempotencyKey: `schedule:${id}:${input.idempotencyKey}`,
-        metadata: { booking_id: p.bookingId, schedule_id: id },
-        ...(input.keepCard && deps.payments.keepsCards && who?.email
-          ? { keepFor: { name: who.fullName, email: who.email } }
-          : {}),
-      });
-  if (intent.status === "requires_action") {
-    await run((tx) =>
-      new DrizzlePaymentScheduleRepository(tx, orgId).started(id, {
-        id: intent.intentId,
-        amountMinor,
-        at: deps.clock.now().toString(),
-      }),
-    );
-    return { state: "requires_action", nextAction: intent.nextAction ?? "" };
+  /** They only want to know what became of the payment they began. */
+  const asks = redirect ? input.back === true : token === "";
+  if (last?.state === "open") {
+    const wish = { finish: asks && p.state === "scheduled", amountMinor: p.amountMinor };
+    const r = await goOn(deps, orgId, last, wish, run);
+    if (r !== "gone") return settleScheduled(deps, orgId, last.id, r, run);
   }
-  if (intent.status === "failed") {
-    await run((tx) => new DrizzlePaymentScheduleRepository(tx, orgId).started(id, null));
-    return { state: "declined", reason: intent.failureReason ?? "" };
-  }
-  const receipt = await run((tx) => settle(deps, tx, orgId, id, intent, amountMinor));
-  await mail(deps, receipt);
-  return { state: "paid" };
+  if (p.state !== "scheduled") return { state: "closed" };
+  // a page that waited for an answer, and the answer has come in the meantime
+  if (asks && last?.state === "failed") return { state: "declined", reason: last.failure ?? "" };
+  if (asks && !redirect) return { state: "card_needed" };
+
+  const begun = await beginScheduled(deps, orgId, id, run, {
+    source: "guest",
+    createdBy: null,
+    keepCard: input.keepCard && deps.payments.keepsCards === true,
+  });
+  if ("state" in begun) return begun;
+  const { attempt, who } = begun;
+  const intent = await askFor(deps, attempt, (once) =>
+    deps.payments.createIntent({
+      amountMinor: attempt.amountMinor,
+      currency: attempt.currency,
+      paymentMethodToken: token,
+      capture: "automatic",
+      ...(redirect ? { returnUrl: input.returnUrl } : {}),
+      description: begun.what,
+      ...once,
+      ...(attempt.keepCard && who?.email
+        ? { keepFor: { name: who.fullName, email: who.email } }
+        : {}),
+    }),
+  );
+  return settleScheduled(deps, orgId, attempt.id, intent, run);
 }
 
-type Mail = Parameters<Mailer["send"]>[0];
+/**
+ * Write down that an amount is about to be paid. The amount is locked and read once more: a second
+ * tab that pressed the button in the same moment waits for the first.
+ */
+async function beginScheduled(
+  deps: PaymentsDeps,
+  orgId: string,
+  id: string,
+  run: TxRunner,
+  by: Pick<PaymentAttempt, "source" | "createdBy" | "keepCard">,
+): Promise<
+  | { attempt: PaymentAttempt; who: Awaited<ReturnType<typeof guestContact>>; what: string }
+  | { state: "paid" | "closed" | "waiting" }
+> {
+  return run(async (tx) => {
+    const p = await new DrizzlePaymentScheduleRepository(tx, orgId).get(id, true);
+    if (p?.state !== "scheduled") return { state: p?.state === "paid" ? "paid" : "closed" };
+    const attempts = attemptsOf(tx, orgId);
+    if ((await attempts.latest({ scheduleId: id }))?.state === "open") return { state: "waiting" };
+    const who = await guestContact(deps, tx, orgId, p.bookingId);
+    const attempt = await attempts.begin({
+      scheduleId: id,
+      bookingId: p.bookingId,
+      amountMinor: p.amountMinor,
+      currency: p.currency,
+      provider: deps.payments.kind,
+      createdAt: deps.clock.now().toString(),
+      ...by,
+      // nobody can be charged later without an address to write to when the bank refuses
+      keepCard: by.keepCard && Boolean(who?.email),
+    });
+    return { attempt, who, what: `${p.name} · ${who?.reference ?? p.bookingId}` };
+  });
+}
+
+/** Write down what became of a try for an amount, and send the receipt. Null: no answer yet. */
+export async function settleScheduled(
+  deps: PaymentsDeps,
+  orgId: string,
+  attemptId: string,
+  intent: PaymentIntent | null,
+  run: TxRunner,
+): Promise<Exclude<PayResult, { state: "card_needed" }>> {
+  if (intent === null) return { state: "waiting" };
+  const { receipt, ...result } = await run((tx) => settle(deps, tx, orgId, attemptId, intent));
+  await sendQuietly(deps, receipt);
+  return result;
+}
 
 /**
- * Money was taken for an amount: on the folio, on the amount itself, and off what is asked
- * next. Answers with the guest's receipt, or null when this very charge was written down
- * before (a double click, or the sweep and the guest arriving together).
+ * The answer to a try for an amount, written down exactly once however many ask for it: the guest
+ * who comes back, the sweep, a second tab. Money goes on the folio, on the amount itself, and off
+ * what is asked next; a card we charged ourselves and that was refused is tried again tomorrow.
  */
 async function settle(
   deps: PaymentsDeps,
   tx: Tx,
   orgId: string,
-  id: string,
+  attemptId: string,
   intent: PaymentIntent,
-  amountMinor: number,
-): Promise<Mail | null> {
+): Promise<(NotPaid | { state: "paid" } | { state: "closed" }) & { receipt: GuestMail | null }> {
+  const attempts = attemptsOf(tx, orgId);
   const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
-  const p = await schedule.get(id, true);
-  if (!p) return null;
-  const known = await rawRows<{ id: string }>(
-    tx,
-    sql`select id from payment where provider_ref = ${intent.intentId} and refund_of is null`,
-  );
-  if (known.length > 0) return null;
+  // the amount first, then the try: in this order everywhere
+  const scheduleId = (await attempts.get(attemptId))?.scheduleId;
+  const p = scheduleId ? await schedule.get(scheduleId, true) : null;
+  const a = await attempts.get(attemptId, true);
+  if (!p || !a) return { state: "closed", receipt: null };
+  if (a.state === "paid") return { state: "paid", receipt: null };
+  const nowIso = deps.clock.now().toString();
+  if (!cameIn(intent)) {
+    if (a.state === "failed") return { state: "declined", reason: a.failure ?? "", receipt: null };
+    const r = await notPaid(deps, tx, orgId, a, intent);
+    if (r.state === "declined" && a.source !== "guest")
+      await schedule.refused(p.id, r.reason, nowIso);
+    return { ...r, receipt: null };
+  }
   const billing = new DrizzleBillingRepository(tx, orgId);
-  const paymentId = await billing.addPayment(await billing.ensureFolio(p.bookingId), {
-    method: "card",
-    amountMinor,
-    state: intent.status === "requires_capture" ? "held" : "captured",
-    providerRef: intent.intentId,
+  const paymentId = await billing.addPayment(
+    await billing.ensureFolio(p.bookingId),
+    {
+      method: "card",
+      amountMinor: a.amountMinor,
+      state: "captured",
+      providerRef: intent.intentId,
+    },
+    a.createdBy ?? undefined,
+  );
+  await attempts.update(a.id, {
+    state: "paid",
+    intentRef: intent.intentId,
+    paymentId,
+    settledAt: nowIso,
   });
-  await schedule.paid(id, paymentId, amountMinor);
+  // paid twice, on a page the guest had left open: the folio shows what is too much
+  if (p.state !== "paid") await schedule.paid(p.id, paymentId, a.amountMinor);
   if (intent.savedCard)
-    await schedule.keepCard(p.bookingId, await deps.crypto.seal(intent.savedCard));
+    await schedule.keepCard(p.bookingId, await deps.crypto.seal(intent.savedCard), intent.card);
   await followPayments(deps, tx, orgId, p.bookingId);
   const letter = await guestLetterFor(deps, tx, orgId, p.bookingId);
-  if (!letter) return null;
+  if (!letter) return { state: "paid", receipt: null };
   const next = (await schedule.list(p.bookingId)).find((x) => x.state === "scheduled");
   const price = (minor: number): string => amountText(minor, p.currency, letter.who.locale);
-  return letter.mail("payment_received", {
-    amount: price(amountMinor),
-    ...(next ? { nextAmount: price(next.amountMinor), nextDate: next.dueOn } : {}),
-  });
-}
-
-/** Mail that follows from something already done: a failure is logged, and undoes nothing. */
-async function mail(deps: PaymentsDeps, m: Mail | null): Promise<boolean> {
-  if (!m) return false;
-  try {
-    await deps.mailer.send(m);
-    return true;
-  } catch (e) {
-    deps.log.error(
-      { template: m.template, err: e instanceof Error ? e.message : String(e) },
-      "payments.mail_failed",
-    );
-    return false;
-  }
+  return {
+    state: "paid",
+    receipt: letter.mail("payment_received", {
+      amount: price(a.amountMinor),
+      ...(next ? { nextAmount: price(next.amountMinor), nextDate: next.dueOn } : {}),
+    }),
+  };
 }
 
 // ---- asking (PAY-7) ----------------------------------------------------------------------------------
@@ -327,60 +395,76 @@ export async function askForPayment(
     });
   });
   if (typeof r === "string") return r;
-  if (!(await mail(deps, r))) return "not_sent";
+  if (!(await sendQuietly(deps, r))) return "not_sent";
   await run((tx) =>
     new DrizzlePaymentScheduleRepository(tx, orgId).asked(id, deps.clock.now().toString()),
   );
   return "asked";
 }
 
-/** Charge the card the guest left for one amount (PAY-8). */
+/** A guest who began to pay this recently is still at it: their try is left alone. */
+const STILL_AT_IT_MINUTES = 60;
+
+export type ChargeResult =
+  | Extract<PayResult, { state: "paid" | "closed" | "declined" | "waiting" }>
+  /** The guest left no card, or this processor keeps none. */
+  | { state: "no_card" };
+
+/**
+ * Charge the card the guest left for one amount (PAY-8), by the job or by one of the team (`by`).
+ * Never while another try is open: the guest may be paying it in this very moment, or the answer
+ * to an earlier charge got lost, and then the card is not charged a second time.
+ */
 export async function chargeKeptCard(
   deps: PaymentsDeps,
   orgId: string,
   id: string,
   run: TxRunner,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+  by: string | null = null,
+): Promise<ChargeResult> {
+  const { payments } = deps;
   const found = await run(async (tx) => {
     const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
     const p = await schedule.get(id);
-    if (!p || p.state !== "scheduled") return null;
-    const sealed = await schedule.savedCard(p.bookingId);
-    const who = await guestContact(deps, tx, orgId, p.bookingId);
-    return { p, card: sealed ? await deps.crypto.open(sealed) : null, reference: who?.reference };
+    if (!p) return null;
+    return {
+      p,
+      card: await schedule.savedCard(p.bookingId),
+      last: await attemptsOf(tx, orgId).latest({ scheduleId: id }),
+    };
   });
-  if (!found?.card || !deps.payments.chargeSaved) return { ok: false, reason: "no card kept" };
-  const { p, card } = found;
-  let intent: PaymentIntent;
-  try {
-    intent = await deps.payments.chargeSaved(card, {
-      amountMinor: p.amountMinor,
-      currency: p.currency,
-      description: `${p.name} · ${found.reference ?? p.bookingId}`,
-      // the same charge until its outcome is known, a new one after a refusal
-      idempotencyKey: `schedule:${id}:card:${String(p.attempts)}`,
-      metadata: { booking_id: p.bookingId, schedule_id: id },
-    });
-  } catch (e) {
-    // the processor could not be reached: nothing is known, the same charge is asked again later
-    const reason = e instanceof Error ? e.message : String(e);
-    deps.log.warn({ scheduleId: id, err: reason }, "payments.charge_unreachable");
-    return { ok: false, reason };
+  if (!found) return { state: "closed" };
+  const { p, card, last } = found;
+  if (last?.state === "open") {
+    const finish = minutesSince(last.createdAt, deps.clock) < STILL_AT_IT_MINUTES;
+    const wish = { finish, amountMinor: p.amountMinor };
+    const r = await goOn(deps, orgId, last, wish, run);
+    if (r !== "gone") {
+      const was = await settleScheduled(deps, orgId, last.id, r, run);
+      if (was.state === "requires_action") return { state: "waiting" };
+      if (was.state !== "declined") return was;
+    }
   }
-  if (intent.status !== "succeeded" && intent.status !== "requires_capture") {
-    const reason = intent.failureReason ?? "declined";
-    await run((tx) =>
-      new DrizzlePaymentScheduleRepository(tx, orgId).refused(
-        id,
-        reason,
-        deps.clock.now().toString(),
-      ),
-    );
-    return { ok: false, reason };
-  }
-  const receipt = await run((tx) => settle(deps, tx, orgId, id, intent, p.amountMinor));
-  await mail(deps, receipt);
-  return { ok: true };
+  if (!card || !payments.chargeSaved) return { state: "no_card" };
+  const begun = await beginScheduled(deps, orgId, id, run, {
+    source: by ? "staff" : "auto",
+    createdBy: by,
+    keepCard: false,
+  });
+  if ("state" in begun) return begun;
+  const saved = await deps.crypto.open(card.sealed);
+  const intent = await askFor(deps, begun.attempt, (once) =>
+    payments.chargeSaved!(saved, {
+      amountMinor: begun.attempt.amountMinor,
+      currency: begun.attempt.currency,
+      capture: "automatic",
+      description: begun.what,
+      ...once,
+    }),
+  );
+  const r = await settleScheduled(deps, orgId, begun.attempt.id, intent, run);
+  // nobody is there to answer a bank: the adapter has made a refusal of that already
+  return r.state === "requires_action" ? { state: "waiting" } : r;
 }
 
 // ---- payments.collect ----------------------------------------------------------------------------------
@@ -392,8 +476,6 @@ export interface CollectRun {
   /** Guests sent the link to their page. */
   asked: number;
   cancelled: number;
-  /** Payments guests had finished without coming back to our page. */
-  found: number;
 }
 
 /**
@@ -405,24 +487,7 @@ export interface CollectRun {
  */
 export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun> {
   const now = deps.clock.now().toString();
-  const out: CollectRun = { charged: 0, failed: 0, asked: 0, cancelled: 0, found: 0 };
-  for (const u of await withoutTenant(deps.db, (tx) => unfinishedPayments(tx, now))) {
-    try {
-      const intent = await deps.payments.confirmIntent(u.intentId);
-      if (intent.status !== "succeeded" && intent.status !== "requires_capture") continue;
-      const receipt = await asSystem(deps.db, u.orgId, async (tx) => {
-        const p = await new DrizzlePaymentScheduleRepository(tx, u.orgId).get(u.id);
-        return p && settle(deps, tx, u.orgId, u.id, intent, p.intentMinor ?? p.amountMinor);
-      });
-      await mail(deps, receipt);
-      out.found++;
-    } catch (e) {
-      deps.log.warn(
-        { scheduleId: u.id, err: e instanceof Error ? e.message : String(e) },
-        "payments.unfinished_unreadable",
-      );
-    }
-  }
+  const out: CollectRun = { charged: 0, failed: 0, asked: 0, cancelled: 0 };
   const asking = new Map<string, Asking>();
   const online = takesPayments(deps.payments);
   for (const item of await withoutTenant(deps.db, (tx) => duePayments(tx, now, online))) {
@@ -441,9 +506,34 @@ export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun
       );
     }
   }
-  if (out.charged + out.failed + out.asked + out.cancelled + out.found > 0)
+  if (out.charged + out.failed + out.asked + out.cancelled > 0)
     deps.log.info(out, "payments.collect.done");
   return out;
+}
+
+/** Whether the job may write to this guest: never to a channel's, whose rules come first. */
+async function mayWrite(tx: Tx, orgId: string, bookingId: string, asking: Asking) {
+  const terms = new DrizzleTermsRepository(tx, orgId);
+  const stay = asking.byItself ? await terms.stay(bookingId) : null;
+  return Boolean(stay && soldHere(stay.otaName) && (await terms.get(bookingId))?.askGuest);
+}
+
+/** The first time a card we charged is refused, its guest hears so and gets the link to pay. */
+export async function tellOfRefusal(
+  deps: PaymentsDeps,
+  orgId: string,
+  id: string,
+  run: TxRunner,
+): Promise<void> {
+  const tell = await run(async (tx) => {
+    const p = await new DrizzlePaymentScheduleRepository(tx, orgId).get(id);
+    return (
+      p?.state === "scheduled" &&
+      p.attempts === 1 &&
+      (await mayWrite(tx, orgId, p.bookingId, await askingAt(deps, tx, orgId)))
+    );
+  });
+  if (tell) await askForPayment(deps, orgId, id, run, "payment_declined");
 }
 
 async function collectOne(
@@ -451,37 +541,30 @@ async function collectOne(
   item: ScheduledPayment & { orgId: string },
   asking: Asking,
 ): Promise<keyof CollectRun | null> {
-  const run: TxRunner = (fn) => asSystem(deps.db, item.orgId, fn);
+  const { orgId } = item;
+  const run: TxRunner = (fn) => asSystem(deps.db, orgId, fn);
   const now = await run(async (tx) => {
     // the stay may have moved since the plan was written: ask for what is owed today
-    await followPayments(deps, tx, item.orgId, item.bookingId);
-    const schedule = new DrizzlePaymentScheduleRepository(tx, item.orgId);
+    await followPayments(deps, tx, orgId, item.bookingId);
+    const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
     const p = await schedule.get(item.id);
-    const terms = new DrizzleTermsRepository(tx, item.orgId);
-    const stay = await terms.stay(item.bookingId);
-    if (!p || p.state !== "scheduled" || !stay) return null;
-    return {
-      p,
-      card: (await schedule.savedCard(item.bookingId)) !== null,
-      // a channel's guest is never written to by this job: the channel's rules come first
-      ask:
-        asking.byItself &&
-        soldHere(stay.otaName) &&
-        ((await terms.get(item.bookingId))?.askGuest ?? false),
-    };
+    if (p?.state !== "scheduled") return null;
+    const card: KeptCard | null = await schedule.savedCard(item.bookingId);
+    return { p, card, write: await mayWrite(tx, orgId, item.bookingId, asking) };
   });
   if (!now) return "cancelled";
   if (now.card && now.p.kind === "rule" && deps.payments.chargeSaved && now.p.attempts < 3) {
-    const r = await chargeKeptCard(deps, item.orgId, item.id, run);
-    if (r.ok) return "charged";
-    if (now.p.attempts === 0 && now.ask)
-      await askForPayment(deps, item.orgId, item.id, run, "payment_declined");
+    const r = await chargeKeptCard(deps, orgId, item.id, run);
+    if (r.state === "paid") return "charged";
+    // no answer: the sweep finds out, and until it has nobody is asked for this money
+    if (r.state !== "declined") return null;
+    await tellOfRefusal(deps, orgId, item.id, run);
     return "failed";
   }
-  if (!now.ask) return null;
+  if (!now.write) return null;
   const outcome = await askForPayment(
     deps,
-    item.orgId,
+    orgId,
     item.id,
     run,
     now.p.asks === 0 ? "payment_due" : "payment_reminder",

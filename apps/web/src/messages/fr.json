@@ -717,7 +717,8 @@
       "access_credential_issue__door": "Code enregistré sur la porte",
       "access_credential_revoke__door": "Code retiré de la porte",
       "access_credential_issue__booking": "Autre code pour un voyageur",
-      "turnover_complete__door": "Code réglé sur la porte pendant un ménage"
+      "turnover_complete__door": "Code réglé sur la porte pendant un ménage",
+      "payment_refund__hold": "Paiement rendu : il est arrivé alors qu’il n’avait plus lieu d’être"
     },
     "lead": "Qui a fait quoi, du plus récent au plus ancien. Ce qui a seulement été consulté n'apparaît que sur demande.",
     "who": "Qui",
@@ -2726,7 +2727,7 @@
       "partBack": "dont {amount} remboursés",
       "refused": "carte refusée : {reason}",
       "askedOn": "{n, plural, one {demandé le {date}} other {demandé # fois, la dernière le {date}}}",
-      "willCharge": "la carte enregistrée sera débitée ce jour-là",
+      "willCharge": "{card} sera débitée ce jour-là",
       "willAsk": "{name} recevra un e-mail ce jour-là",
       "nobodyAsks": "aucune demande automatique",
       "wasDue": "à payer depuis le {date}",
@@ -2738,7 +2739,7 @@
       "backTitle": "Rembourser",
       "takeTitle": "Encaisser la caution",
       "letGoTitle": "Libérer {amount} ?",
-      "cardTitle": "Débiter {amount} de la carte enregistrée ?",
+      "cardTitle": "Débiter {amount} sur {card} ?",
       "linkTitle": "Le lien de paiement",
       "backCard": "L’argent repart sur la carte utilisée. Les banques l’affichent en général sous 5 à 10 jours ouvrés.",
       "backByHand": "Ce paiement n’est pas passé par le prestataire de paiement. Rendez l’argent vous-même : ceci en garde la trace.",
@@ -2812,10 +2813,22 @@
       "splitHint": "Cochez ce que quelqu’un d’autre paie. Cela aura sa propre note et sa propre facture.",
       "bills": "Note jour par jour et factures",
       "dueToday": "dû aujourd'hui",
-      "willChargeToday": "la carte enregistrée est débitée aujourd'hui",
+      "willChargeToday": "{card} est débitée aujourd’hui",
       "willAskToday": "{name} reçoit un e-mail aujourd’hui",
       "nextIs": "Prochaine échéance : {amount}",
-      "allOfIt": "Tout ce qui reste : {amount}"
+      "allOfIt": "Tout ce qui reste : {amount}",
+      "chargeWaiting": "Le prestataire de paiement n’a pas encore répondu. Ne débitez pas la carte une seconde fois : cette page affichera le paiement dès que nous le saurons.",
+      "refusal": {
+        "funds": "provision insuffisante ou plafond atteint",
+        "expired": "la carte a expiré",
+        "details": "les données de la carte sont incorrectes",
+        "check": "le client doit confirmer auprès de sa banque",
+        "later": "le prestataire de paiement n’a pas répondu",
+        "other": "la banque n’a donné aucune raison"
+      },
+      "cardOnFile": "la carte enregistrée",
+      "noCardKept": "Ce client n’a pas laissé de carte.",
+      "underWay": "un paiement commencé {when} n’est pas encore passé"
     },
     "absent": {
       "owes": "Selon votre politique, {name} doit {fee}. Le reste, {off}, n’est pas facturé.",
@@ -4216,14 +4229,9 @@
     "requests": "Quelque chose à nous dire ?",
     "consent": "M'envoyer un e-mail si je pars sans terminer (désinscription possible à tout moment)",
     "payment": "Paiement",
-    "cardToken": "Carte",
-    "cardError": "Votre carte n'a pas pu être vérifiée. Réessayez ou utilisez une autre carte.",
     "paymentHint": "Les données de carte sont collectées par le prestataire de paiement ; ce site ne voit jamais le numéro.",
     "confirm": "Confirmer la réservation",
     "confirming": "Confirmation…",
-    "declined": "Paiement refusé : {reason}. Vous pouvez essayer une autre carte.",
-    "requiresAction": "Votre banque demande une étape de vérification.",
-    "completeVerification": "Terminer la vérification",
     "confirmedTitle": "Votre réservation est confirmée",
     "reference": "Référence",
     "portal": "Ouvrir l'espace client",
@@ -4310,7 +4318,8 @@
       "promo_invalid": "Ce code promo ne s'applique pas à ce séjour.",
       "hold_gone": "Votre option sur ce logement a expiré et rien ne vous a été débité. Relancez une recherche pour réserver.",
       "guest_required": "Indiquez qui séjourne (prénom, nom et e-mail), puis confirmez à nouveau.",
-      "payment_required": "Saisissez votre carte pour confirmer cette réservation. Rien ne vous a été débité."
+      "payment_required": "Saisissez votre carte pour confirmer cette réservation. Rien ne vous a été débité.",
+      "paid_back": "Le logement a été pris pendant votre paiement. Votre argent est en route vers votre carte."
     },
     "whoIsStaying": "1 · Qui séjourne",
     "emailHint": "La confirmation et votre espace séjour arrivent ici",
@@ -4326,8 +4335,6 @@
     "byTime": "avant {time}",
     "youSave": "Vous économisez {amount} par rapport à {channel}",
     "hostedPaymentHint": "Vous payez sur la page sécurisée de Whop, puis vous revenez directement ici pour votre confirmation.",
-    "continueToPayment": "Continuer vers le paiement",
-    "checkingPayment": "Vérification de votre paiement…",
     "paymentNotFinished": "Votre paiement n'est pas encore terminé. Votre chambre reste réservée pendant que vous le finalisez.",
     "wholePriceFor": "Prix complet pour {nights, plural, one {# nuit} other {# nuits}} · {party}",
     "forNights": "pour {nights, plural, one {# nuit} other {# nuits}}",
@@ -4394,7 +4401,9 @@
     "notOpen": "indisponible",
     "notThen": "Pas libre à ces dates",
     "tooMany": "Ce logement a {count, plural, one {# couchage} other {# couchages}}. Choisissez moins de voyageurs pour voir les prix.",
-    "otherDates": "Autres dates"
+    "otherDates": "Autres dates",
+    "seeFree": "Voir ce qui est encore libre",
+    "changeDetails": "Modifier mes coordonnées"
   },
   "guest": {
     "title": "Votre séjour",
@@ -7028,6 +7037,29 @@
     "leftAfter": "Reste après ce paiement",
     "poweredBy": "Propulsé par"
   },
+  "paying": {
+    "card": "Carte",
+    "cardError": "Votre carte n’a pas pu être vérifiée. Réessayez ou utilisez une autre carte.",
+    "noCardField": "Le champ de la carte n’a pas pu être chargé. Vérifiez votre connexion et réessayez.",
+    "loadAgain": "Réessayer",
+    "bankAsks": "Votre banque demande une étape de vérification.",
+    "bankDone": "Terminer la vérification",
+    "otherCard": "Utiliser une autre carte",
+    "goOn": "Continuer vers le paiement",
+    "checking": "Vérification de votre paiement…",
+    "waiting": "Nous attendons encore la réponse de votre carte. Ne payez pas une seconde fois : cette page vous le dira dès que nous le saurons.",
+    "waitingLong": "C’est plus long que d’habitude. Vous pouvez fermer cette page : dès que votre paiement est passé, nous vous écrivons.",
+    "lookAgain": "Vérifier à nouveau",
+    "nothingTaken": "Rien n’a été débité. Réessayez ou utilisez une autre carte.",
+    "refused": {
+      "funds": "Cette carte n’a pas assez de provision, ou a atteint son plafond.",
+      "expired": "Cette carte a expiré.",
+      "details": "Le numéro, la date ou le code de sécurité n’est pas bon.",
+      "check": "Votre banque n’a pas pu confirmer que c’était bien vous.",
+      "later": "Le prestataire de paiement n’a pas répondu.",
+      "other": "La banque a refusé cette carte."
+    }
+  },
   "feesPage": {
     "title": "Frais, remises et taxes",
     "lead": "Ce que paient vos clients en plus du prix des nuits quand ils réservent en direct : sur votre site, par téléphone ou avec Claude. Airbnb peut facturer la même chose. Chaque canal peut aussi ajouter son pourcentage, pour que sa commission ne soit pas à votre charge.",
@@ -7297,6 +7329,10 @@
       "unfinished": {
         "name": "Réservation inachevée",
         "when": "Part une fois à quelqu’un qui s’est arrêté avant de payer et a accepté d’être contacté. À activer sur le site de réservation du logement."
+      },
+      "returned": {
+        "name": "Paiement rendu",
+        "when": "Part quand quelqu’un a payé sur votre site alors que le logement venait d’être pris, ou a payé deux fois. L’argent repart de lui-même."
       }
     },
     "view": {

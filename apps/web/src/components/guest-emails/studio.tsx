@@ -42,6 +42,7 @@ const LETTERS = [
   ["declined", "payment_declined"],
   ["message", "guest_message"],
   ["unfinished", "booking_abandoned"],
+  ["returned", "payment_returned"],
 ] as const satisfies ReadonlyArray<readonly [string, GuestTemplate]>;
 type LetterKey = (typeof LETTERS)[number][0];
 

@@ -52,6 +52,12 @@ const PARAMS: Record<string, Record<string, string>> = {
     note: "As agreed on the phone.",
     url: "https://app.example.com/pay/tok",
   },
+  payment_returned: {
+    ...booking,
+    amount: "€289.80",
+    sent: "1",
+    url: "https://app.example.com/book/1?arrival=2027-04-12",
+  },
   payment_reminder: {
     ...booking,
     amount: "€676.80",
@@ -178,9 +184,10 @@ describe("the letters a host looks at before there is a booking", () => {
     const e = exampleLetter(t, "en", place, at);
     const real = Object.keys(PARAMS[t]!).filter((k) => !["note", "onSite", "address"].includes(k));
     const mine = Object.keys(e.params);
-    // an unfinished booking has no number and no page of its own yet
-    const none =
-      t === "booking_abandoned" ? ["reference", "portalUrl", "checkIn", "checkOut", "total"] : [];
+    // where nothing is booked there is no number and no page of its own
+    const none = ["booking_abandoned", "payment_returned"].includes(t)
+      ? ["reference", "portalUrl", "checkIn", "checkOut", "total"]
+      : [];
     const asked: Record<string, string[]> = {
       booking_confirmation: [],
       default: ["checkIn", "checkOut", "total"],

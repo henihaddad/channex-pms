@@ -23,9 +23,22 @@ export {
   type DatesProblem,
   type OtherStay,
 } from "./other-dates.js";
+export { cardName } from "./card-name.js";
 export {
+  ANSWER_MINUTES,
+  giveUpMinutes,
+  NEVER_ARRIVED,
+  timeToLook,
+  UNREACHABLE,
+  type AttemptSource,
+  type AttemptState,
+} from "./attempts.js";
+export {
+  cardRefusal,
   FakePaymentProvider,
   UnconfiguredPaymentProvider,
+  type CardFace,
+  type CardRefusal,
   type PaymentProvider,
   type PaymentIntent,
   type PaymentIntentRequest,

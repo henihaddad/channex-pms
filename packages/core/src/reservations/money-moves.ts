@@ -1,3 +1,4 @@
+import { cardRefusal, type CardRefusal } from "../booking-engine/payment-port.js";
 import type { PaymentMethod, PaymentState } from "../operations/types.js";
 
 /**
@@ -79,7 +80,7 @@ export type MoneyMove =
       asks: number;
       askedAt: string | null;
       /** Why the guest's card was refused, when it was, and how often it has been tried. */
-      refused: string | null;
+      refused: CardRefusal | null;
       attempts: number;
     };
 
@@ -145,7 +146,7 @@ export function moneyMoves(
         overdue: p.dueOn < today,
         asks: p.asks,
         askedAt: p.askedAt,
-        refused: p.lastError,
+        refused: p.lastError === null ? null : cardRefusal(p.lastError),
         attempts: p.attempts,
       }))
       .sort((a, b) => time(a).localeCompare(time(b))),

@@ -1,5 +1,6 @@
 import {
   bookingBalance,
+  cardName,
   moneyMoves,
   owedMinor,
   rulesOf,
@@ -14,6 +15,7 @@ import {
 } from "@pms/core";
 import {
   DrizzleBillingRepository,
+  DrizzlePaymentAttemptRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
   type FolioView,
@@ -57,7 +59,10 @@ export interface BookingMoney {
   moves: MoneyMove[];
   /** Owed, and in no plan. */
   unplannedMinor: number;
-  cardKept: boolean;
+  /** The guest left a card for what is still to come, and what they know it by. */
+  card: { name: string | null } | null;
+  /** Amounts somebody has begun to pay, and since when; nobody has heard the end of them yet. */
+  underWay: Record<string, string>;
   /** A payment processor is connected, so a card can be charged. */
   online: boolean;
   /** A guest can be written to with a way to pay: a link, or the host's own words (spec 10 §10.4c). */
@@ -125,6 +130,8 @@ export async function bookingMoney(
     }
   const can = await rightsOf(ctx);
   const asking = await askingAt(c, ctx.tx, ctx.orgId);
+  const kept = await schedule.savedCard(d.id);
+  const begun = await new DrizzlePaymentAttemptRepository(ctx.tx, ctx.orgId).underWay(d.id);
   const charges =
     sold && live
       ? stayCharges({
@@ -161,7 +168,8 @@ export async function bookingMoney(
     balance: bookingBalance({ ...owed, paidMinor: stay.receivedMinor }),
     moves,
     unplannedMinor: unplannedMinor(costMinor - stay.receivedMinor, moves),
-    cardKept: (await schedule.savedCard(d.id)) !== null,
+    card: kept && { name: kept.masked ? cardName(kept.brand, kept.masked) : null },
+    underWay: Object.fromEntries(begun.map((a) => [a.scheduleId, a.since])),
     online: asking.by === "link",
     asks: asking.by !== null,
     askGuest: asking.byItself && direct && sold && live ? sold.askGuest : null,

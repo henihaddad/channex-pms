@@ -6,8 +6,10 @@ import { asSystem } from "@pms/db";
 import { confirmBooking, createHold, EngineError, saveHoldGuest } from "@pms/jobs";
 import { engineDeps, orgForHold, orgForProperty } from "@/server/booking-engine";
 import { enterGuestPortal } from "@/server/guest-session";
+import { payStep } from "@/server/pay-step";
 import { publicAction } from "@/server/public";
 import { currentLocale } from "@/server/session";
+import type { PayStep } from "@/lib/pay-step";
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 
@@ -53,14 +55,11 @@ export const holdAction = publicAction<[FormData], void>("booking_engine", async
   redirect(`/book/${propertyId}/checkout/${holdId}${fd.get("embed") ? "?embed=1" : ""}`);
 });
 
-export interface ConfirmState {
+export interface ConfirmState extends PayStep {
   /** A translated sentence; the engine's code never reaches the guest. */
   error?: string;
-  /** The engine's code for `error`, for the page to tell an expired hold from the rest. */
-  errorCode?: string;
-  declined?: string;
-  requiresAction?: string;
-  idempotencyKey?: string;
+  /** The room has gone: there is nothing left to pay for here. */
+  over?: boolean;
   /** What the guest typed, so a retry after a decline does not start from an empty form (§10.4). */
   guest?: TypedGuest | undefined;
 }
@@ -87,26 +86,34 @@ const typedGuest = (fd: FormData): TypedGuest | undefined =>
     : undefined;
 
 /** `book.errors.<code>` when there is one, the "you haven't been charged" sentence otherwise. */
-async function engineMessage(code: string): Promise<string> {
+async function problem(code: string): Promise<Pick<ConfirmState, "error" | "over">> {
   const t = await getTranslations("book.errors");
-  return t.has(code) ? t(code) : t("generic");
+  return {
+    error: t.has(code) ? t(code) : t("generic"),
+    over: code === "hold_gone" || code === "paid_back",
+  };
 }
 
-/** Steps 4 → 6: guest details, payment through the provider, idempotent confirm (BE-6). */
+/**
+ * Steps 4 → 6: guest details, payment through the provider, one booking however often it is sent
+ * (BE-6). Sent without a card it only asks what became of the payment they began.
+ */
 export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState>(
   "booking_engine",
-  async (_prev, fd) => {
+  async (prev, fd) => {
+    const round = (prev.round ?? 0) + 1;
     const holdId = str(fd, "holdId");
     const orgId = await orgForHold(holdId);
-    if (!orgId) return { error: await engineMessage("hold_gone"), errorCode: "hold_gone" };
+    if (!orgId) return { round, ...(await problem("hold_gone")) };
     const deps = await engineDeps();
-    const idempotencyKey = str(fd, "idempotencyKey");
-    const guest = typedGuest(fd);
+    // what they typed earlier stays while they are with their bank
+    const typed = typedGuest(fd);
+    const guest = typed ?? prev.guest;
     // the language they booked in is the one we write to them in
     const language = await currentLocale();
     try {
-      if (guest) {
-        const { consent, requests, ...who } = guest;
+      if (typed) {
+        const { consent, requests, ...who } = typed;
         await asSystem(deps.db, orgId, (tx) =>
           saveHoldGuest(
             deps,
@@ -121,26 +128,21 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
       const r = await confirmBooking(
         deps,
         orgId,
-        { holdId, idempotencyKey, paymentMethodToken: str(fd, "cardToken") || null },
+        {
+          holdId,
+          paymentMethodToken: str(fd, "cardToken") || null,
+          back: str(fd, "back") === "1",
+        },
         (fn) => asSystem(deps.db, orgId, fn),
       );
-      if (r.state === "declined")
-        return { declined: r.reason, idempotencyKey: deps.crypto.randomToken(8), guest };
-      if (r.state === "requires_action")
-        return { requiresAction: r.nextAction, idempotencyKey, guest };
+      if (r.state !== "confirmed") return { ...(await payStep(r, round)), guest };
       // the guest who just booked is let into their own page; the same link is in their mail
       if (r.portalToken) await enterGuestPortal(r.portalToken);
       redirect(
         `/book/confirmed/${r.bookingId}?ref=${encodeURIComponent(r.reference)}${fd.get("embed") ? "&embed=1" : ""}`,
       );
     } catch (e) {
-      if (e instanceof EngineError)
-        return {
-          error: await engineMessage(e.code),
-          errorCode: e.code,
-          idempotencyKey,
-          guest,
-        };
+      if (e instanceof EngineError) return { round, ...(await problem(e.code)), guest };
       throw e;
     }
   },

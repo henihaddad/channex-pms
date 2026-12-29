@@ -396,6 +396,30 @@ export const refusedCardNews = (rows: readonly RefusedCard[]): News[] =>
       by: null,
     }));
 
+/** Money that came when there was no use for it any more (spec 10 §10.4d). */
+export interface ReturnedMoney extends MoneyWritten {
+  /** Their stay is booked with another payment; otherwise the room had gone to somebody else. */
+  twice: boolean;
+  /** The processor would not send it back. */
+  byHand: boolean;
+}
+export const returnedNews = (rows: readonly ReturnedMoney[]): News[] =>
+  rows.map((r) => ({
+    kind: "payment_returned",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: {
+      ...stayFacts(r),
+      why: r.twice ? "twice" : "gone",
+      ...(r.byHand ? { byHand: true } : {}),
+    },
+    urgent: false,
+    key: `returned:${r.id}`,
+    atMs: r.atMs,
+    only: null,
+    by: null,
+  }));
+
 export const payoutNews = (rows: ReadonlyArray<MoneyWritten & { statementId: string }>): News[] =>
   rows.map((r) => ({
     kind: "payout_failed",
@@ -802,6 +826,7 @@ export interface WrittenSince {
   reviews: WrittenReview[];
   payments: Parameters<typeof paymentNews>[0][number][];
   refusedCards: RefusedCard[];
+  returned: ReturnedMoney[];
   payouts: Parameters<typeof payoutNews>[0][number][];
   channels: ChannelTrouble[];
   syncs: Parameters<typeof syncNews>[0][number][];
@@ -832,6 +857,7 @@ export function newsIn(
     ...reviewNews(w.reviews, nowMs),
     ...paymentNews(w.payments),
     ...refusedCardNews(w.refusedCards),
+    ...returnedNews(w.returned),
     ...payoutNews(w.payouts),
     ...channelNews(w.channels),
     ...syncNews(w.syncs),

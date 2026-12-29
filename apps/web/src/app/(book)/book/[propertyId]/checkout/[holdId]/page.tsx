@@ -1,15 +1,17 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { addressLine, channelComparison, freeUntil, Money, parsePolicy } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { keepsCard, takesPayments, wordsInstead } from "@pms/jobs";
+import { checkoutOf, keepsCard, takesPayments, wordsInstead } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
 import { clock, day, dayMonth, exactMoney, money } from "@/lib/format";
 import { paymentSentences, type SayBook } from "@/lib/payment-sentences";
 import { planRows, priceRows, vatNote } from "@/lib/stay-price";
+import { ClientMessages } from "@/components/client-messages";
 import { HowToPay } from "@/components/how-to-pay";
 import { Photo, SiteMain } from "@/components/site";
+import { LinkButton } from "@/components/ui";
 import { BookFooter, BookHeader } from "../../../chrome";
 import { stayRange } from "../../../labels";
 import { CheckoutForm } from "./checkout-form";
@@ -25,6 +27,8 @@ export async function generateMetadata() {
  * per the guarantee policy, the terms accepted, and beside it the stay and the itemised
  * quote (BE-1) with what is due now and what booking direct saved. The hold's end reads
  * on the property's own clock: where the guest is going, and what the confirmation shows.
+ * Whoever opens the page again after paying is led to their booking, or told what became of
+ * the payment (§10.4d).
  */
 export default async function CheckoutPage({
   params,
@@ -46,15 +50,16 @@ export default async function CheckoutPage({
   // the brand is a separate read: alongside the hold, not after it
   const [data, org] = await Promise.all([
     asSystem(c.db.db, orgId, async (tx) => {
+      const checkout = await checkoutOf(c, tx, orgId, holdId);
+      if (checkout?.hold.propertyId !== propertyId) return null;
+      const { hold } = checkout;
       const repo = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
-      const hold = await repo.hold(holdId);
-      if (!hold || hold.propertyId !== propertyId) return null;
       const [property] = await repo.storefront({ propertyId });
       const labels = await repo.labels(hold.roomTypeId, hold.ratePlanId);
       const { byHandMinor, later } = hold.quote;
       const owes = byHandMinor > 0 || later.length > 0;
       return {
-        hold,
+        ...checkout,
         property,
         labels,
         howToPay: owes ? await wordsInstead(c, tx, orgId) : null,
@@ -63,9 +68,27 @@ export default async function CheckoutPage({
     orgBrand(orgId, { propertyId }),
   ]);
   if (!data) notFound();
-  const { hold, property: p, labels, howToPay } = data;
+  const { hold, last, booked, property: p, labels, howToPay } = data;
   const embed = Boolean(sp.embed);
-  const expired = hold.state !== "held" || hold.expiresAt <= c.clock.now().toString();
+  if (booked)
+    redirect(
+      `/book/confirmed/${booked.bookingId}?ref=${encodeURIComponent(booked.reference)}${embed ? "&embed=1" : ""}`,
+    );
+  const paidBack = last?.state === "returning" || last?.state === "returned";
+  /** They began to pay: whatever the time says, what became of it comes first. */
+  const underWay = !paidBack && (last?.state === "open" || (sp.paid === "1" && last !== null));
+  const over = hold.state !== "held" || hold.expiresAt <= c.clock.now().toString();
+  const expired = paidBack || (over && !underWay);
+  const free = new URLSearchParams({
+    arrival: hold.arrivalDate,
+    departure: hold.departureDate,
+    adults: String(hold.adults),
+    ...(hold.children ? { children: String(hold.children) } : {}),
+    ...(hold.pets ? { pets: String(hold.pets) } : {}),
+    ...(hold.promoCode ? { promo: hold.promoCode } : {}),
+    ...(embed ? { embed: "1" } : {}),
+  });
+  const freeHref = `/book/${propertyId}?${free.toString()}`;
   const q = hold.quote;
   const cur = q.currency;
   // what they accept here is what holds, also when the host changes the policy afterwards
@@ -114,11 +137,16 @@ export default async function CheckoutPage({
             <h1 className="font-display text-[34px] leading-tight font-extrabold tracking-[-0.025em] text-foreground">
               {t("checkoutTitle")}
             </h1>
-            <p className="-mt-3 text-sm text-muted" data-testid="hold-until">
-              {expired
-                ? t("holdExpired")
-                : t("holdUntil", { time: clock(hold.expiresAt, p?.timezone ?? "UTC", locale) })}
-            </p>
+            {/* the time ran out while they were paying: what came of it stands below */}
+            {over && underWay ? null : (
+              <p className="-mt-3 text-sm text-muted" data-testid="hold-until">
+                {paidBack
+                  ? t("errors.paid_back")
+                  : expired
+                    ? t("holdExpired")
+                    : t("holdUntil", { time: clock(hold.expiresAt, p?.timezone ?? "UTC", locale) })}
+              </p>
+            )}
             {/* on a phone the full sum comes after the form: what it is for stands before it */}
             <div
               className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 lg:hidden"
@@ -147,51 +175,58 @@ export default async function CheckoutPage({
                 ) : null}
               </p>
             </div>
-            {!expired ? (
-              <CheckoutForm
-                holdId={holdId}
-                idempotencyKey={c.crypto.randomToken(8)}
-                needsPayment={q.dueNowMinor > 0 || keep}
-                guest={hold.guest ? { ...hold.guest, consent: hold.consentMarketing } : null}
-                publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
-                paymentMode={hosted ? "redirect" : "fields"}
-                returning={sp.paid === "1" && q.dueNowMinor > 0}
-                embed={embed}
-                paymentLines={paymentLines}
-                howToPay={howToPay ? <HowToPay words={howToPay} /> : null}
-                acceptLine={[
-                  t("acceptTerms", { rate: labels.ratePlan ?? t("rate"), policy: policyText }),
-                  // a card charged later, or held against a no-show, needs the guest's own yes
-                  keep ? t(q.later.length > 0 ? "agreeLater" : "agreeGuarantee") : null,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                labels={{
-                  whoIsStaying: t("whoIsStaying"),
-                  firstName: t("firstName"),
-                  lastName: t("lastName"),
-                  email: t("email"),
-                  emailHint: t("emailHint"),
-                  phone: t("phone"),
-                  requests: t("requests"),
-                  requestsPlaceholder: t("requestsPlaceholder"),
-                  consent: t("consent"),
-                  payment: t("paymentTitle"),
-                  cardToken: t("cardToken"),
-                  cardError: t("cardError"),
-                  confirm: q.dueNowMinor > 0 ? t("payAndConfirm", { amount: due }) : t("confirm"),
-                  confirming: t("confirming"),
-                  afterConfirm: t("afterConfirm"),
-                  requiresAction: t("requiresAction"),
-                  completeVerification: t("completeVerification"),
-                  hostedPaymentHint: t("hostedPaymentHint"),
-                  continueToPayment: t("continueToPayment"),
-                  checkingPayment: t("checkingPayment"),
-                  paymentNotFinished: t("paymentNotFinished"),
-                  declined: t("declined", { reason: "{reason}" }),
-                }}
-              />
-            ) : null}
+            {expired ? (
+              <LinkButton
+                href={freeHref}
+                variant="primary"
+                size="lg"
+                className="self-start"
+                data-testid="see-free"
+              >
+                {t("seeFree")}
+              </LinkButton>
+            ) : (
+              <ClientMessages namespaces={["paying"]}>
+                <CheckoutForm
+                  holdId={holdId}
+                  needsPayment={q.dueNowMinor > 0 || keep}
+                  guest={hold.guest ? { ...hold.guest, consent: hold.consentMarketing } : null}
+                  publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
+                  paymentMode={hosted ? "redirect" : "fields"}
+                  resume={underWay}
+                  embed={embed}
+                  freeHref={freeHref}
+                  paymentLines={paymentLines}
+                  howToPay={howToPay ? <HowToPay words={howToPay} /> : null}
+                  acceptLine={[
+                    t("acceptTerms", { rate: labels.ratePlan ?? t("rate"), policy: policyText }),
+                    // a card charged later, or held against a no-show, needs the guest's own yes
+                    keep ? t(q.later.length > 0 ? "agreeLater" : "agreeGuarantee") : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  labels={{
+                    whoIsStaying: t("whoIsStaying"),
+                    firstName: t("firstName"),
+                    lastName: t("lastName"),
+                    email: t("email"),
+                    emailHint: t("emailHint"),
+                    phone: t("phone"),
+                    requests: t("requests"),
+                    requestsPlaceholder: t("requestsPlaceholder"),
+                    consent: t("consent"),
+                    payment: t("paymentTitle"),
+                    confirm: q.dueNowMinor > 0 ? t("payAndConfirm", { amount: due }) : t("confirm"),
+                    confirming: t("confirming"),
+                    afterConfirm: t("afterConfirm"),
+                    hostedPaymentHint: t("hostedPaymentHint"),
+                    paymentNotFinished: t("paymentNotFinished"),
+                    changeDetails: t("changeDetails"),
+                    seeFree: t("seeFree"),
+                  }}
+                />
+              </ClientMessages>
+            )}
           </div>
           <aside className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 lg:sticky lg:top-5">
             <div className="flex items-center gap-3 border-b border-border pb-3.5">

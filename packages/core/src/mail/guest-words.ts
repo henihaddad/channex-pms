@@ -44,6 +44,14 @@ export interface GuestWords {
   reminder: Said;
   declined: Said;
   abandoned: Said & { button: string; why: string };
+  /**
+   * A payment that came when there was no use for it any more. `gone`: the room was somebody
+   * else's by then. `sent` or `byHand`: how the money gets back to them.
+   */
+  returned: Record<
+    "subject" | "title" | "gone" | "twice" | "sent" | "byHand" | "button" | "why",
+    string
+  >;
   message: { subject: string; title: string; button: string };
   why: string;
   answer: string;
@@ -123,6 +131,18 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "You started a booking from {date} and did not finish it. Nothing is reserved yet, so if you still want to come, you can carry on from here.",
       button: "Back to your dates",
       why: "You get this one email because you began a booking with {brand} and agreed to be written to about it.",
+    },
+    returned: {
+      subject: "Your payment of {amount} is coming back to you",
+      title: "Your payment is coming back to you",
+      gone: "Your payment for {place}, {dates}, reached us after the room had gone to somebody else. We are sorry: nothing is booked for you there, and you owe nothing.",
+      twice:
+        "Your stay at {place}, {dates}, was paid for twice. Your booking stands as it is, and the second payment goes back to you.",
+      sent: "We have sent {amount} back to the card you paid with. Banks often need five to ten days to show it.",
+      byHand:
+        "We are arranging for {amount} to be sent back to you, and will write if we need anything from you for it.",
+      button: "Look for other dates",
+      why: "You get this email because you paid {brand} for a stay at {place}.",
     },
     message: {
       subject: "Message about your stay at {place}",
@@ -205,6 +225,18 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Vous avez commencé une réservation à partir du {date} sans la terminer. Rien n'est encore réservé : si vous voulez toujours venir, vous pouvez reprendre ici.",
       button: "Revenir à vos dates",
       why: "Vous recevez ce seul e-mail parce que vous avez commencé une réservation chez {brand} et accepté qu'on vous écrive à ce sujet.",
+    },
+    returned: {
+      subject: "Votre paiement de {amount} vous est rendu",
+      title: "Votre paiement vous est rendu",
+      gone: "Votre paiement pour {place}, {dates}, nous est parvenu alors que le logement venait d'être réservé par quelqu'un d'autre. Nous en sommes désolés : rien n'est réservé à votre nom et vous ne devez rien.",
+      twice:
+        "Votre séjour à {place}, {dates}, a été payé deux fois. Votre réservation reste telle quelle et le second paiement vous est rendu.",
+      sent: "Nous avons renvoyé {amount} sur la carte avec laquelle vous avez payé. Les banques mettent souvent cinq à dix jours à l'afficher.",
+      byHand:
+        "Nous faisons le nécessaire pour vous rendre {amount} et vous écrirons si nous avons besoin de quelque chose de votre part.",
+      button: "Voir d'autres dates",
+      why: "Vous recevez cet e-mail parce que vous avez payé {brand} pour un séjour à {place}.",
     },
     message: {
       subject: "Message au sujet de votre séjour à {place}",
@@ -289,6 +321,18 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Volver a sus fechas",
       why: "Recibe este único correo porque empezó una reserva con {brand} y aceptó que le escribiéramos sobre ella.",
     },
+    returned: {
+      subject: "Le devolvemos su pago de {amount}",
+      title: "Le devolvemos su pago",
+      gone: "Su pago por {place}, {dates}, nos llegó cuando otra persona ya había reservado el alojamiento. Lo sentimos: no hay nada reservado a su nombre y no debe nada.",
+      twice:
+        "Su estancia en {place}, {dates}, se pagó dos veces. Su reserva sigue como está y le devolvemos el segundo pago.",
+      sent: "Hemos devuelto {amount} a la tarjeta con la que pagó. Los bancos suelen tardar de cinco a diez días en mostrarlo.",
+      byHand:
+        "Estamos gestionando la devolución de {amount} y le escribiremos si necesitamos algo de su parte.",
+      button: "Ver otras fechas",
+      why: "Recibe este correo porque pagó a {brand} por una estancia en {place}.",
+    },
     message: {
       subject: "Mensaje sobre su estancia en {place}",
       title: "Un mensaje de {brand}",
@@ -371,6 +415,18 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Voltar às suas datas",
       why: "Recebe este único e-mail porque começou uma reserva com {brand} e aceitou que lhe escrevêssemos sobre ela.",
     },
+    returned: {
+      subject: "Vamos devolver-lhe o pagamento de {amount}",
+      title: "Vamos devolver-lhe o pagamento",
+      gone: "O seu pagamento por {place}, {dates}, chegou quando outra pessoa já tinha reservado o alojamento. Lamentamos: não há nada reservado em seu nome e não deve nada.",
+      twice:
+        "A sua estadia em {place}, {dates}, foi paga duas vezes. A sua reserva mantém-se como está e devolvemos-lhe o segundo pagamento.",
+      sent: "Devolvemos {amount} ao cartão com que pagou. Os bancos costumam demorar cinco a dez dias a mostrá-lo.",
+      byHand:
+        "Estamos a tratar da devolução de {amount} e escrevemos-lhe se precisarmos de alguma coisa da sua parte.",
+      button: "Ver outras datas",
+      why: "Recebe este e-mail porque pagou a {brand} por uma estadia em {place}.",
+    },
     message: {
       subject: "Mensagem sobre a sua estadia em {place}",
       title: "Uma mensagem de {brand}",
@@ -452,6 +508,18 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "Avete iniziato una prenotazione a partire dal {date} senza concluderla. Non c'è ancora nulla di prenotato: se volete ancora venire, potete riprendere da qui.",
       button: "Tornate alle vostre date",
       why: "Ricevete quest'unica e-mail perché avete iniziato una prenotazione con {brand} e accettato che vi scrivessimo al riguardo.",
+    },
+    returned: {
+      subject: "Le restituiamo il pagamento di {amount}",
+      title: "Le restituiamo il pagamento",
+      gone: "Il suo pagamento per {place}, {dates}, ci è arrivato quando un'altra persona aveva già prenotato l'alloggio. Ci dispiace: non c'è nulla di prenotato a suo nome e non deve nulla.",
+      twice:
+        "Il suo soggiorno a {place}, {dates}, è stato pagato due volte. La prenotazione resta com'è e le restituiamo il secondo pagamento.",
+      sent: "Abbiamo restituito {amount} sulla carta con cui ha pagato. Le banche impiegano spesso da cinque a dieci giorni per mostrarlo.",
+      byHand:
+        "Stiamo provvedendo a restituirle {amount} e le scriveremo se ci serve qualcosa da parte sua.",
+      button: "Vedi altre date",
+      why: "Riceve questa e-mail perché ha pagato {brand} per un soggiorno a {place}.",
     },
     message: {
       subject: "Messaggio sul vostro soggiorno presso {place}",
@@ -536,6 +604,18 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Zurück zu Ihren Daten",
       why: "Sie erhalten diese eine E-Mail, weil Sie bei {brand} eine Buchung begonnen und zugestimmt haben, dass wir Ihnen dazu schreiben.",
     },
+    returned: {
+      subject: "Ihre Zahlung von {amount} geht an Sie zurück",
+      title: "Ihre Zahlung geht an Sie zurück",
+      gone: "Ihre Zahlung für {place}, {dates}, kam bei uns an, als die Unterkunft schon an jemand anderen vergeben war. Das tut uns leid: Für Sie ist nichts gebucht, und Sie schulden nichts.",
+      twice:
+        "Ihr Aufenthalt in {place}, {dates}, wurde zweimal bezahlt. Ihre Buchung bleibt, wie sie ist, und die zweite Zahlung geht an Sie zurück.",
+      sent: "Wir haben {amount} auf die Karte zurückgebucht, mit der Sie bezahlt haben. Banken brauchen oft fünf bis zehn Tage, bis sie es anzeigen.",
+      byHand:
+        "Wir kümmern uns darum, dass Sie {amount} zurückbekommen, und schreiben Ihnen, falls wir dafür etwas von Ihnen brauchen.",
+      button: "Andere Reisedaten ansehen",
+      why: "Sie erhalten diese E-Mail, weil Sie {brand} für einen Aufenthalt in {place} bezahlt haben.",
+    },
     message: {
       subject: "Nachricht zu Ihrem Aufenthalt: {place}",
       title: "Eine Nachricht von {brand}",
@@ -618,6 +698,18 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "U bent een boeking vanaf {date} begonnen en hebt die niet afgemaakt. Er is nog niets gereserveerd. Wilt u nog steeds komen, dan kunt u hier verdergaan.",
       button: "Terug naar uw data",
       why: "U krijgt deze ene e-mail omdat u een boeking bij {brand} bent begonnen en ermee instemde dat we u daarover schrijven.",
+    },
+    returned: {
+      subject: "Uw betaling van {amount} komt naar u terug",
+      title: "Uw betaling komt naar u terug",
+      gone: "Uw betaling voor {place}, {dates}, kwam binnen toen de accommodatie al aan iemand anders was vergeven. Het spijt ons: er is niets voor u geboekt en u bent niets verschuldigd.",
+      twice:
+        "Uw verblijf in {place}, {dates}, is twee keer betaald. Uw boeking blijft zoals die is en de tweede betaling komt naar u terug.",
+      sent: "We hebben {amount} teruggestort op de kaart waarmee u betaalde. Banken hebben vaak vijf tot tien dagen nodig om het te tonen.",
+      byHand:
+        "We zorgen ervoor dat u {amount} terugkrijgt en schrijven u als we daar iets van u voor nodig hebben.",
+      button: "Andere data bekijken",
+      why: "U krijgt deze e-mail omdat u {brand} hebt betaald voor een verblijf in {place}.",
     },
     message: {
       subject: "Bericht over uw verblijf in {place}",
@@ -706,6 +798,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       lead: "بدأتم حجزًا ابتداءً من {date} ولم تكملوه. لم يُحجز شيء بعد، فإذا كنتم لا تزالون ترغبون في المجيء يمكنكم المتابعة من هنا.",
       button: "العودة إلى تواريخكم",
       why: "تصلكم هذه الرسالة الوحيدة لأنكم بدأتم حجزًا لدى {brand} ووافقتم على أن نراسلكم بشأنه.",
+    },
+    returned: {
+      subject: "سنعيد إليك دفعتك بمبلغ {amount}",
+      title: "سنعيد إليك دفعتك",
+      gone: "وصلتنا دفعتك عن {place}، {dates}، بعد أن حجز شخص آخر المكان. نعتذر منك: لا يوجد أي حجز باسمك، ولا يترتب عليك أي مبلغ.",
+      twice:
+        "دُفع ثمن إقامتك في {place}، {dates}، مرتين. يبقى حجزك كما هو، ونعيد إليك الدفعة الثانية.",
+      sent: "أعدنا {amount} إلى البطاقة التي دفعت بها. تحتاج البنوك غالبًا من خمسة إلى عشرة أيام حتى يظهر المبلغ.",
+      byHand: "نعمل على إعادة {amount} إليك، وسنكتب إليك إن احتجنا منك إلى شيء.",
+      button: "تصفّح تواريخ أخرى",
+      why: "تصلك هذه الرسالة لأنك دفعت إلى {brand} ثمن إقامة في {place}.",
     },
     message: {
       subject: "رسالة بخصوص إقامتكم في {place}",

@@ -6,6 +6,7 @@ import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { paymentOfLink } from "@/server/payment-link";
 import { dateThere, day, exactMoney, stay } from "@/lib/format";
+import { ClientMessages } from "@/components/client-messages";
 import { HowToPay } from "@/components/how-to-pay";
 import { Logo } from "@/components/logo";
 import { Brand, HostColour, Photo, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
@@ -105,27 +106,22 @@ export default async function PayPage({
               </div>
               {p.state === "open" ? (
                 online ? (
-                  <PayForm
-                    token={decodeURIComponent(token)}
-                    idempotencyKey={c.crypto.randomToken(8)}
-                    publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
-                    paymentMode={c.payments.checkout === "redirect" ? "redirect" : "fields"}
-                    returning={sp.back === "1"}
-                    labels={{
-                      card: tb("cardToken"),
-                      cardError: tb("cardError"),
-                      pay: t("pay", { amount: price(p.amountMinor) }),
-                      paying: t("paying"),
-                      keepCard: p.later.length > 0 && c.payments.keepsCards ? t("keepCard") : null,
-                      requiresAction: tb("requiresAction"),
-                      completeVerification: tb("completeVerification"),
-                      hostedHint: t("hostedHint"),
-                      continueToPayment: tb("continueToPayment"),
-                      checking: tb("checkingPayment"),
-                      notFinished: t("notFinished"),
-                      declined: tb("declined", { reason: "{reason}" }),
-                    }}
-                  />
+                  <ClientMessages namespaces={["paying"]}>
+                    <PayForm
+                      token={decodeURIComponent(token)}
+                      publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
+                      paymentMode={c.payments.checkout === "redirect" ? "redirect" : "fields"}
+                      resume={p.underWay || sp.back === "1"}
+                      labels={{
+                        pay: t("pay", { amount: price(p.amountMinor) }),
+                        paying: t("paying"),
+                        keepCard:
+                          p.later.length > 0 && c.payments.keepsCards ? t("keepCard") : null,
+                        hostedHint: t("hostedHint"),
+                        notFinished: t("notFinished"),
+                      }}
+                    />
+                  </ClientMessages>
                 ) : (
                   <p className="text-sm" data-testid="payment-offline">
                     {t(p.howToPay ? "openByHand" : "offline", { host: org?.name ?? "" })}

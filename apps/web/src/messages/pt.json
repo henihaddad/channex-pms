@@ -96,13 +96,9 @@
     "requests": "Pedidos especiais",
     "consent": "Enviem-me um e-mail se sair sem concluir (pode cancelar a qualquer momento)",
     "payment": "Pagamento",
-    "cardToken": "Cartão",
     "paymentHint": "Os dados do cartão são recolhidos pelo prestador de pagamentos; este site nunca vê o número.",
     "confirm": "Confirmar reserva",
     "confirming": "A confirmar…",
-    "declined": "Pagamento recusado: {reason}. Pode tentar outro cartão.",
-    "requiresAction": "O seu banco pede um passo de verificação.",
-    "completeVerification": "Concluir verificação",
     "confirmedTitle": "Reserva confirmada",
     "reference": "Referência",
     "portal": "Abrir o portal do hóspede",
@@ -112,6 +108,29 @@
     "policy": "Política de cancelamento",
     "checkIn": "Check-in",
     "checkOut": "Check-out"
+  },
+  "paying": {
+    "card": "Cartão",
+    "cardError": "Não foi possível verificar o seu cartão. Tente de novo ou use outro cartão.",
+    "noCardField": "Não foi possível carregar o campo do cartão. Verifique a ligação e tente de novo.",
+    "loadAgain": "Tentar de novo",
+    "bankAsks": "O seu banco pede um passo de verificação.",
+    "bankDone": "Concluir verificação",
+    "otherCard": "Usar outro cartão",
+    "goOn": "Continuar para o pagamento",
+    "checking": "A verificar o seu pagamento…",
+    "waiting": "Ainda não temos resposta do seu cartão. Não pague outra vez: esta página avisa assim que soubermos.",
+    "waitingLong": "Está a demorar mais do que o habitual. Pode fechar esta página: assim que o pagamento estiver concluído, escrevemos-lhe.",
+    "lookAgain": "Verificar de novo",
+    "nothingTaken": "Nada foi cobrado. Tente de novo ou use outro cartão.",
+    "refused": {
+      "funds": "Este cartão não tem saldo suficiente ou atingiu o limite.",
+      "expired": "Este cartão expirou.",
+      "details": "O número, a data ou o código de segurança não estão certos.",
+      "check": "O seu banco não conseguiu confirmar que era você.",
+      "later": "O prestador de pagamentos não respondeu.",
+      "other": "O banco recusou este cartão."
+    }
   },
   "guest": {
     "title": "A sua estadia",

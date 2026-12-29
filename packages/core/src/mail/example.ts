@@ -44,6 +44,12 @@ export interface ExamplePlace extends Letterhead {
   checkOut: string;
 }
 
+/** Letters to somebody who has no booking: no number, and no page of their own. */
+const BOOKED_NOTHING: ReadonlySet<GuestTemplate> = new Set([
+  "booking_abandoned",
+  "payment_returned",
+]);
+
 export function exampleLetter(
   template: GuestTemplate,
   locale: string,
@@ -88,6 +94,7 @@ export function exampleLetter(
     payment_due: { amount: price(44_800), dueOn: day(10), url: `${o.appUrl}/pay` },
     payment_reminder: { amount: price(44_800), dueOn: day(-3), url: `${o.appUrl}/pay` },
     payment_declined: { amount: price(44_800), dueOn: day(0), url: `${o.appUrl}/pay` },
+    payment_returned: { amount: price(19_200), sent: "1", url: `${o.appUrl}/book` },
     guest_message: { body: SAID[language] },
   };
   return {
@@ -96,7 +103,7 @@ export function exampleLetter(
     params: {
       ...letterheadParams(place),
       name: WHO[language],
-      ...(template === "booking_abandoned" ? {} : { reference, portalUrl }),
+      ...(BOOKED_NOTHING.has(template) ? {} : { reference, portalUrl }),
       arrival,
       departure,
       ...about[template],

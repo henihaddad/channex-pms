@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import type {
+  AttemptSource,
+  AttemptState,
   BookedExtra,
   CancellationPolicy,
   DepositTerms,
@@ -12,6 +14,7 @@ import type {
 } from "@pms/core";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -24,6 +27,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organization, property } from "./identity.js";
 import { roomType, ratePlan } from "./inventory.js";
+import { payment } from "./operations.js";
 import { booking } from "./reservations.js";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
@@ -96,10 +100,8 @@ export const bookingHold = pgTable(
     consentMarketing: boolean("consent_marketing").notNull().default(false),
     state: text("state").notNull().default("held"), // held|converted|expired|released
     expiresAt: ts("expires_at").notNull(),
-    /** BE-6: the confirm button's key; a second click finds the booking already made. */
-    idempotencyKey: text("idempotency_key"),
+    /** BE-6: what it became; a second click finds the booking already made. */
     bookingId: uuid("booking_id"),
-    paymentIntentId: text("payment_intent_id"),
     /** Abandonment recovery (spec 10 §10.5): one mail per abandoned checkout, never more. */
     recoveryMailedAt: ts("recovery_mailed_at"),
     createdAt: ts("created_at").notNull().default(now()),
@@ -107,7 +109,6 @@ export const bookingHold = pgTable(
   },
   (t) => [
     index("booking_hold_room_type_idx").on(t.roomTypeId, t.state, t.expiresAt),
-    uniqueIndex("booking_hold_idempotency_idx").on(t.orgId, t.idempotencyKey),
     index("booking_hold_booking_idx")
       .on(t.bookingId)
       .where(sql`booking_id is not null`),
@@ -248,10 +249,6 @@ export const paymentSchedule = pgTable(
     paymentId: uuid("payment_id"),
     linkTokenHash: text("link_token_hash").unique(),
     linkTokenEnc: text("link_token_enc"),
-    /** A payment the guest started on the link and has not finished, and what it was for. */
-    intentId: text("intent_id"),
-    intentMinor: integer("intent_minor"),
-    intentAt: ts("intent_at"),
     /** Who tried the card by hand last, and saw what came of it; null when the worker did. */
     triedBy: uuid("tried_by"),
     /** When the guest was last asked, and how many times. */
@@ -270,6 +267,65 @@ export const paymentSchedule = pgTable(
     uniqueIndex("payment_schedule_open_rule_idx")
       .on(t.bookingId, t.ruleId, t.dueOn)
       .where(sql`state = 'scheduled'`),
+  ],
+);
+
+/**
+ * One try to pay (spec 10 §10.4d), written down before the processor is asked: what became of it
+ * can be looked up whatever happened to the answer, to the guest or to our own server.
+ */
+export const paymentAttempt = pgTable(
+  "payment_attempt",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    /** What it pays: a checkout, or an amount a booking is asked for. One of the two. */
+    holdId: uuid("hold_id").references(() => bookingHold.id),
+    scheduleId: uuid("schedule_id").references(() => paymentSchedule.id),
+    /** The booking it went to; for a checkout, once there is one. */
+    bookingId: uuid("booking_id").references(() => booking.id),
+    /** Nought: a card is kept, and nothing is taken. */
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    /** Which processor was asked: another one cannot say what became of it. */
+    provider: text("provider").notNull(),
+    /** What the processor calls it; none while its answer has not come. */
+    intentRef: text("intent_ref"),
+    state: text("state").notNull().default("open").$type<AttemptState>(),
+    /** Why it was refused, as the processor put it (`cardRefusal` reads it). */
+    failure: text("failure"),
+    source: text("source").notNull().$type<AttemptSource>(),
+    /** The guest's own yes to keeping the card for what is still to come (PAY-8). */
+    keepCard: boolean("keep_card").notNull().default(false),
+    paymentId: uuid("payment_id").references(() => payment.id),
+    createdBy: uuid("created_by"),
+    createdAt: ts("created_at").notNull().default(now()),
+    settledAt: ts("settled_at"),
+  },
+  (t) => [
+    check("payment_attempt_for_one", sql`num_nonnulls(hold_id, schedule_id) = 1`),
+    check("payment_attempt_amount", sql`amount_minor >= 0`),
+    // nobody pays for the same thing twice at once
+    uniqueIndex("payment_attempt_open_hold_idx")
+      .on(t.holdId)
+      .where(sql`state = 'open' and hold_id is not null`),
+    uniqueIndex("payment_attempt_open_schedule_idx")
+      .on(t.scheduleId)
+      .where(sql`state = 'open' and schedule_id is not null`),
+    index("payment_attempt_unsettled_idx")
+      .on(t.createdAt)
+      .where(sql`state in ('open', 'left', 'returning')`),
+    index("payment_attempt_hold_idx")
+      .on(t.holdId, t.createdAt)
+      .where(sql`hold_id is not null`),
+    index("payment_attempt_schedule_idx")
+      .on(t.scheduleId, t.createdAt)
+      .where(sql`schedule_id is not null`),
+    index("payment_attempt_booking_idx").on(t.bookingId),
+    index("payment_attempt_payment_idx").on(t.paymentId),
+    index("payment_attempt_org_idx").on(t.orgId, t.createdAt),
   ],
 );
 

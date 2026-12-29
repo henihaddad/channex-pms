@@ -124,9 +124,7 @@ export interface HoldRow {
   consentMarketing: boolean;
   state: string;
   expiresAt: string;
-  idempotencyKey: string | null;
   bookingId: string | null;
-  paymentIntentId: string | null;
 }
 
 const DEFAULT_SETTINGS = (propertyId: string): EngineSettings => ({
@@ -512,11 +510,16 @@ export class DrizzleBookingEngineRepository {
     return id;
   }
 
-  async hold(id: string): Promise<HoldRow | null> {
-    const [r] = await this.tx
+  /**
+   * `lock` holds the row until the transaction ends: whoever pays for it, books it or gives its
+   * room back does so one after the other.
+   */
+  async hold(id: string, lock = false): Promise<HoldRow | null> {
+    const q = this.tx
       .select()
       .from(s.bookingHold)
       .where(and(eq(s.bookingHold.id, id), eq(s.bookingHold.orgId, this.orgId)));
+    const [r] = await (lock ? q.for("update") : q);
     if (!r) return null;
     return {
       id: r.id,
@@ -541,9 +544,7 @@ export class DrizzleBookingEngineRepository {
       consentMarketing: r.consentMarketing,
       state: r.state,
       expiresAt: new Date(r.expiresAt).toISOString(),
-      idempotencyKey: r.idempotencyKey,
       bookingId: r.bookingId,
-      paymentIntentId: r.paymentIntentId,
     };
   }
 
@@ -555,8 +556,9 @@ export class DrizzleBookingEngineRepository {
       promoCode?: string | null;
       guest?: NonNullable<HoldRow["guest"]>;
       consentMarketing?: boolean;
-      paymentIntentId?: string | null;
       expiresAt?: string;
+      /** The room is kept for them again. */
+      state?: "held";
     },
   ): Promise<void> {
     await this.tx
@@ -569,47 +571,11 @@ export class DrizzleBookingEngineRepository {
         ...(patch.consentMarketing !== undefined
           ? { consentMarketing: patch.consentMarketing }
           : {}),
-        ...(patch.paymentIntentId !== undefined ? { paymentIntentId: patch.paymentIntentId } : {}),
         ...(patch.expiresAt ? { expiresAt: patch.expiresAt } : {}),
+        ...(patch.state ? { state: patch.state } : {}),
         updatedAt: sql`now()`,
       })
       .where(and(eq(s.bookingHold.id, id), eq(s.bookingHold.orgId, this.orgId)));
-  }
-
-  /**
-   * BE-6: convert the hold exactly once. The idempotency key is unique per org;
-   * a second confirm with the same key returns the booking the first one made.
-   */
-  async claimHold(
-    id: string,
-    idempotencyKey: string,
-  ): Promise<{ claimed: boolean; bookingId: string | null; state: string }> {
-    const rows = await rawRows<{
-      state: string;
-      booking_id: string | null;
-      idempotency_key: string | null;
-    }>(
-      this.tx,
-      sql`select state, booking_id, idempotency_key from booking_hold where id = ${id} and org_id = ${this.orgId} for update`,
-    );
-    const r = rows[0];
-    if (!r) return { claimed: false, bookingId: null, state: "missing" };
-    if (r.state === "converted")
-      return { claimed: false, bookingId: r.booking_id, state: "converted" };
-    if (r.state !== "held") return { claimed: false, bookingId: null, state: r.state };
-    await this.tx.execute(
-      sql`update booking_hold set idempotency_key = ${idempotencyKey}, updated_at = now() where id = ${id}`,
-    );
-    return { claimed: true, bookingId: null, state: "held" };
-  }
-
-  /** Hold the row until the transaction ends, and say which booking it already became, if any. */
-  async lockedHoldBooking(id: string): Promise<string | null> {
-    const [r] = await rawRows<{ booking_id: string | null }>(
-      this.tx,
-      sql`select booking_id from booking_hold where id = ${id} and org_id = ${this.orgId} for update`,
-    );
-    return r?.booking_id ?? null;
   }
 
   async convertHold(id: string, bookingId: string): Promise<void> {
@@ -631,45 +597,26 @@ export class DrizzleBookingEngineRepository {
     return rows.length > 0;
   }
 
-  /** Holds past their expiry, still counted against availability: the sweep releases them (BE-5). */
+  /** Holds whose time is over (BE-5): the job that runs every minute gives their rooms back. */
   async expiredHolds(nowIso: string): Promise<
     Array<{
       id: string;
-      propertyId: string;
       roomTypeId: string;
       arrivalDate: string;
       departureDate: string;
-      /** A payment started for this hold (a redirect checkout the guest may still complete). */
-      paymentIntentId: string | null;
-      expiresAt: string;
     }>
   > {
-    const rows = await rawRows<{
-      id: string;
-      property_id: string;
-      room_type_id: string;
-      arrival_date: string;
-      departure_date: string;
-      payment_intent_id: string | null;
-      expires_at: string;
-    }>(
+    return rawRows(
       this.tx,
-      sql`select id, property_id, room_type_id, arrival_date::text, departure_date::text, payment_intent_id,
-            to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as expires_at
+      sql`select id, room_type_id as "roomTypeId", arrival_date::text as "arrivalDate", departure_date::text as "departureDate"
           from booking_hold where org_id = ${this.orgId} and state = 'held' and expires_at <= ${nowIso}`,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      propertyId: r.property_id,
-      roomTypeId: r.room_type_id,
-      arrivalDate: r.arrival_date,
-      departureDate: r.departure_date,
-      paymentIntentId: r.payment_intent_id,
-      expiresAt: r.expires_at,
-    }));
   }
 
-  /** Abandoned checkouts with consent (spec 10 §10.5): guest details entered, no booking, hold gone. */
+  /**
+   * Abandoned checkouts with consent (spec 10 §10.5): guest details entered, no booking, hold gone.
+   * Not whoever paid, or may have: a payment still being looked for, or on its way back to them.
+   */
   async abandoned(sinceIso: string): Promise<
     Array<{
       id: string;
@@ -689,7 +636,10 @@ export class DrizzleBookingEngineRepository {
       locale: string;
     }>(
       this.tx,
-      sql`select id, property_id, guest_enc, arrival_date::text, departure_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
+      sql`select h.id, h.property_id, h.guest_enc, h.arrival_date::text, h.departure_date::text, h.locale from booking_hold h
+          where h.org_id = ${this.orgId} and h.state in ('expired', 'released') and h.consent_marketing and h.guest_enc is not null
+            and h.recovery_mailed_at is null and h.updated_at >= ${sinceIso}
+            and not exists (select 1 from payment_attempt a where a.hold_id = h.id and a.state in ('open', 'returning', 'returned'))`,
     );
     const out = [];
     for (const r of rows)

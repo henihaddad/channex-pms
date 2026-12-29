@@ -117,6 +117,11 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
     { ...stay, why: "link" },
     { ...stay, why: "last" },
   ],
+  payment_returned: [
+    { ...stay, bookingId: null, why: "gone" },
+    { ...stay, why: "twice" },
+    { ...stay, bookingId: null, why: "gone", byHand: true },
+  ],
   payout_failed: [{ minor: 98_050, currency: "EUR", statementId: "s1" }],
   channel_stopped: [
     { channel: "AirBNB", why: "off" },
@@ -275,6 +280,13 @@ describe("what a notice says", () => {
     expect(say("card_refused").body).toBe(
       "Camille L. · Alfama Loft · 12–15 January. We try again tomorrow.",
     );
+    expect(say("payment_returned")).toEqual({
+      title: "Payment sent back: €1,214",
+      body: "Camille L. · Alfama Loft · 12–15 January. It came when the room had gone to somebody else, so nothing is booked.",
+    });
+    expect(say("payment_returned", 1).body).toMatch(/paid for twice\. The booking stands\.$/);
+    expect(say("payment_returned", 2).title).toBe("Payment to send back: €1,214");
+    expect(say("payment_returned", 2).body).toMatch(/would not return it/);
     const payout = (words: string) =>
       en({ kind: "payout_failed", facts: EVERY.payout_failed[0]!, subjectId: "s1" }, { words });
     expect(payout("account_closed")).toEqual({

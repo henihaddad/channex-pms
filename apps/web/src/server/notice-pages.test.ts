@@ -50,6 +50,7 @@ const FACTS: NoticeFacts[] = [
   { clean },
   { why: "place" },
   { why: "channel" },
+  { bookingId: null, from: "2027-01-12" },
 ];
 const every = (Object.keys(NOTICE_KINDS) as NoticeKind[]).flatMap((kind) =>
   FACTS.map((facts): Notice => ({ kind, facts, subjectId: "x1" })),

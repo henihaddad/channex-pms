@@ -166,10 +166,10 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await expect(guest.getByTestId("booking-confirmed")).toBeVisible();
   const reference = (await guest.getByTestId("booking-reference").textContent()) ?? "";
   expect(reference.length).toBeGreaterThan(3);
-  // the same hold cannot be confirmed twice: the checkout is gone
-  const again = await guest.goto(holdUrl);
-  expect(again?.status()).toBe(200);
-  await expect(guest.getByTestId("hold-until")).toContainText(/expired/);
+  // the same checkout is one booking: opened again it leads there, and nothing is left to pay
+  await guest.goto(holdUrl);
+  await expect(guest).toHaveURL(/\/book\/confirmed\//);
+  await expect(guest.getByTestId("booking-reference")).toHaveText(reference);
   expect(await grid(arrival)).toBe(0);
 
   // manager: one direct reservation, and the door knows its code already

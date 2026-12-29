@@ -94,6 +94,7 @@ export {
   type NoticePerson,
   type OpenRequest,
   type RefusedCard,
+  type ReturnedMoney,
   type Told,
   type UnreadBooking,
   type WaitingThread,

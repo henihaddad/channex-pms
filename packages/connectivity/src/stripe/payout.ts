@@ -66,14 +66,21 @@ function toOutcome(status: number, body: unknown): PayoutOutcome {
   };
 }
 
-/** A transport for Stripe's form-encoded REST API: bodies are sent as given, responses parsed as JSON. */
+/**
+ * A transport for Stripe's form-encoded REST API: bodies are sent as given, responses parsed as
+ * JSON. It throws when no answer comes in time, a minute where the request names none.
+ */
 export function stripeTransport(
   baseUrl = "https://api.stripe.com",
   fetchImpl: typeof fetch = fetch,
 ): HttpTransport {
   return {
     async request(req) {
-      const init: RequestInit = { method: req.method, headers: { ...req.headers } };
+      const init: RequestInit = {
+        method: req.method,
+        headers: { ...req.headers },
+        signal: AbortSignal.timeout(req.timeoutMs ?? 60_000),
+      };
       if (req.body !== undefined)
         init.body = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
       const res = await fetchImpl(`${baseUrl}${req.path}`, init);

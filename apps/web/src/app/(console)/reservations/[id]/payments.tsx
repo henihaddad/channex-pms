@@ -27,7 +27,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { priceInput } from "@/components/calendar-price";
-import { dateThere, day, dayMonth, exactMoney } from "@/lib/format";
+import { dateThere, day, dayMonth, exactMoney, moment } from "@/lib/format";
 import { usePasswordAgain, type PasswordNeeded } from "@/components/password-again";
 import type { BookingMoney } from "@/server/booking-money";
 import {
@@ -71,7 +71,8 @@ export interface PaymentsProps {
     | "balance"
     | "moves"
     | "unplannedMinor"
-    | "cardKept"
+    | "card"
+    | "underWay"
     | "online"
     | "asks"
     | "askGuest"
@@ -238,7 +239,7 @@ export function Payments(p: PaymentsProps) {
                       {x.asks > 0 ? t("pay.emailAgain") : t("pay.emailLink")}
                     </Button>
                   ) : null}
-                  {m.online && m.cardKept && m.can.take ? (
+                  {m.online && m.card && m.can.take ? (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -442,17 +443,24 @@ function Move({
     );
   }
   const today = x.dueOn === m.today;
-  const next = x.refused
-    ? t("pay.refused", { reason: x.refused })
-    : x.asks > 0
-      ? t("pay.askedOn", { n: x.asks, date: x.askedAt ? on(x.askedAt) : dayMonth(x.dueOn, locale) })
-      : x.overdue
-        ? null
-        : m.online && m.cardKept && !x.reason.request
-          ? t(today ? "pay.willChargeToday" : "pay.willCharge")
-          : m.askGuest && hasEmail
-            ? t(today ? "pay.willAskToday" : "pay.willAsk", { name: guest })
-            : t("pay.nobodyAsks");
+  const since = m.underWay[x.id];
+  const card = m.card?.name ?? t("pay.cardOnFile");
+  const next = since
+    ? t("pay.underWay", { when: moment(since, locale, m.timezone) })
+    : x.refused
+      ? t("pay.refused", { reason: t(`pay.refusal.${x.refused}`) })
+      : x.asks > 0
+        ? t("pay.askedOn", {
+            n: x.asks,
+            date: x.askedAt ? on(x.askedAt) : dayMonth(x.dueOn, locale),
+          })
+        : x.overdue
+          ? null
+          : m.online && m.card && !x.reason.request
+            ? t(today ? "pay.willChargeToday" : "pay.willCharge", { card })
+            : m.askGuest && hasEmail
+              ? t(today ? "pay.willAskToday" : "pay.willAsk", { name: guest })
+              : t("pay.nobodyAsks");
   return (
     <Row
       dot={x.overdue || x.refused ? "late" : "open"}
@@ -539,7 +547,10 @@ function MoneyDialog(p: DialogProps) {
               : open.do === "letGo"
                 ? t("letGoTitle", { amount: p.amount(open.payment.amountMinor) })
                 : open.do === "card"
-                  ? t("cardTitle", { amount: p.amount(open.payment.amountMinor) })
+                  ? t("cardTitle", {
+                      amount: p.amount(open.payment.amountMinor),
+                      card: p.money.card?.name ?? t("cardOnFile"),
+                    })
                   : t("linkTitle");
   const description = !open
     ? null

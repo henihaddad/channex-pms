@@ -25,6 +25,7 @@ export interface WhopCallOptions {
   query?: Record<string, string>;
   body?: unknown;
   idempotencyKey?: string;
+  timeoutMs?: number;
 }
 
 export class WhopClient {
@@ -59,6 +60,7 @@ export class WhopClient {
         "api-version-date": WHOP_API_VERSION_DATE,
         ...(opts.idempotencyKey ? { "idempotency-key": opts.idempotencyKey.slice(0, 255) } : {}),
       },
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
     });
     if (res.status >= 400) {
       const e = (res.body as { error?: { message?: string; code?: string } } | null)?.error;
@@ -93,11 +95,18 @@ export function fromWhopAmount(amount: string | number, currency: string): numbe
   return Money.parse(text, currency).minor;
 }
 
-/** JSON over fetch, with the query string; `fetch` is called on the global (Workers insist). */
+/**
+ * JSON over fetch, with the query string; `fetch` is called on the global (Workers insist). It
+ * throws when no answer comes in time, a minute where the request names none.
+ */
 export function whopTransport(baseUrl = WHOP_API, fetchImpl: typeof fetch = fetch): HttpTransport {
   return {
     async request(req) {
-      const init: RequestInit = { method: req.method, headers: { ...req.headers } };
+      const init: RequestInit = {
+        method: req.method,
+        headers: { ...req.headers },
+        signal: AbortSignal.timeout(req.timeoutMs ?? 60_000),
+      };
       if (req.body !== undefined) init.body = JSON.stringify(req.body);
       const res = await fetchImpl.call(
         globalThis,

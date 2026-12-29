@@ -4,47 +4,41 @@ import { redirect } from "next/navigation";
 import { asSystem } from "@pms/db";
 import { payScheduled } from "@pms/jobs";
 import { engineDeps } from "@/server/booking-engine";
+import { payStep } from "@/server/pay-step";
 import { paymentOfLink } from "@/server/payment-link";
 import { publicAction } from "@/server/public";
+import type { PayStep } from "@/lib/pay-step";
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 
-export interface PayState {
-  declined?: string;
-  requiresAction?: string;
-  idempotencyKey?: string;
-}
-
 /**
  * Pay the amount a link stands for (spec 10 §10.4b, PAY-7). The token is the proof: whoever
- * holds the link may pay, and can see nothing but what the page shows. One key per press, so a
- * double click is one payment; a declined card gets a fresh one.
+ * holds the link may pay, and can see nothing but what the page shows. Sent without a card it
+ * only asks what became of the payment they began, so a double click is one payment (§10.4d).
  */
-export const payAction = publicAction<[PayState, FormData], PayState>(
+export const payAction = publicAction<[PayStep, FormData], PayStep>(
   "guest_portal",
-  async (_prev, fd) => {
+  async (prev, fd) => {
     const token = str(fd, "token");
     const link = await paymentOfLink(token);
     if (!link) redirect(`/pay/${encodeURIComponent(token)}`);
     const deps = await engineDeps();
-    const idempotencyKey = str(fd, "idempotencyKey");
+    const round = (prev.round ?? 0) + 1;
     const here = `/pay/${encodeURIComponent(token)}`;
     const r = await payScheduled(
       deps,
       link.orgId,
       link.id,
       {
-        idempotencyKey,
         paymentMethodToken: str(fd, "cardToken") || null,
+        back: str(fd, "back") === "1",
         keepCard: fd.get("keepCard") === "on",
         returnUrl: `${deps.appUrl ?? ""}${here}?back=1`,
       },
       (fn) => asSystem(deps.db, link.orgId, fn),
     );
-    if (r.state === "declined")
-      return { declined: r.reason, idempotencyKey: deps.crypto.randomToken(8) };
-    if (r.state === "requires_action") return { requiresAction: r.nextAction, idempotencyKey };
     // paid, or nothing left to pay: the page says which
-    redirect(here);
+    if (r.state === "paid" || r.state === "closed") redirect(here);
+    return r.state === "card_needed" ? { round } : payStep(r, round);
   },
 );

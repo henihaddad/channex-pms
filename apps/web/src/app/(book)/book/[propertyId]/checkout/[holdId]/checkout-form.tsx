@@ -1,11 +1,12 @@
 "use client";
 
 import type React from "react";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
+import { useTranslations } from "next-intl";
 import { confirmAction, type ConfirmState } from "../../../book.actions";
-import { Alert, Button, Field, TextareaField } from "@/components/ui";
-import { CardChallenge, CardField } from "@/components/card-field";
-import { HostedPayment, ResumeOnReturn } from "@/components/hosted-payment";
+import { Button, Field, LinkButton, TextareaField } from "@/components/ui";
+import { CardField } from "@/components/card-field";
+import { PaySteps, Problem } from "@/components/pay-steps";
 
 const FORM_ID = "checkout-form";
 
@@ -29,39 +30,39 @@ type Guest = {
 };
 
 /**
- * One form, one idempotency key (BE-6): a double click sends the same key twice and
- * gets the same booking. A declined card gets a fresh key so the retry is a new
- * attempt. The card is entered in Stripe's hosted field mounted on the marked element
- * and never reaches us; with no publishable key the field takes a token, which is what
- * the fake provider expects (spec 10 §10.4). With Whop (`paymentMode` "redirect") there is
- * no card field: the confirm sends the guest to Whop's page, and coming back (`returning`)
- * confirms again by itself. The guest accepts the rate's terms before
- * paying (BE-1: nothing about the cancellation policy is a surprise). What went wrong
- * shows next to the button that was pressed, and takes the focus so a phone scrolls to it.
+ * One form, one booking (BE-6): however often it is sent, the server goes on with the payment that
+ * was begun. The card is entered in Stripe's hosted field mounted on the marked element and never
+ * reaches us; with no publishable key the field takes a token, which is what the fake provider
+ * expects (spec 10 §10.4). With Whop (`paymentMode` "redirect") there is no card field: the
+ * confirm sends the guest to Whop's page. Whoever comes back to a payment they began (`resume`),
+ * from there or by opening the page again, is told what became of it first (§10.4d). The guest
+ * accepts the rate's terms before paying (BE-1: nothing about the cancellation policy is a
+ * surprise).
  */
 export function CheckoutForm({
   holdId,
-  idempotencyKey,
   needsPayment,
   guest,
   publishableKey,
   paymentMode = "fields",
-  returning = false,
+  resume = false,
   embed = false,
+  freeHref,
   paymentLines,
   howToPay,
   acceptLine,
   labels,
 }: {
   holdId: string;
-  idempotencyKey: string;
   needsPayment: boolean;
   guest: Guest | null;
   publishableKey: string | null;
   paymentMode?: "fields" | "redirect";
-  returning?: boolean;
+  resume?: boolean;
   /** Shown in a frame on the host's own site: the next page draws no header there either. */
   embed?: boolean;
+  /** The home on the same dates, for a guest whose room has gone. */
+  freeHref: string;
   /** What is taken now, what comes later and with which card, a sentence each. */
   paymentLines: string[];
   /** The host's own words, where something is due and no card can be charged. */
@@ -69,69 +70,39 @@ export function CheckoutForm({
   acceptLine: string;
   labels: Record<string, string>;
 }) {
+  const t = useTranslations("paying");
   const [state, action, pending] = useActionState<ConfirmState, FormData>(confirmAction, {});
-  const key = state.idempotencyKey ?? idempotencyKey;
+  const round = state.round ?? 0;
   // React resets a form after its action; remount the fields with what the guest typed
   const g: Guest | null = state.guest ?? guest;
-  const problem =
-    state.error ?? (state.declined ? labels.declined!.replace("{reason}", state.declined) : null);
-  const problemRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!problem || !problemRef.current) return;
-    problemRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
-    problemRef.current.focus({ preventScroll: true });
-  }, [state, problem]);
-  const problemAlert = problem ? (
-    <div ref={problemRef} tabIndex={-1} className="outline-none" role="alert">
-      <Alert live={false}>
-        {state.declined ? <span data-testid="declined">{problem}</span> : problem}
-      </Alert>
-    </div>
-  ) : null;
+  const problem = state.error ?? state.declined;
+  if (state.over)
+    return (
+      <Section>
+        <Problem round={round}>{problem}</Problem>
+        <LinkButton href={freeHref} variant="primary" size="lg" data-testid="see-free">
+          {labels.seeFree}
+        </LinkButton>
+      </Section>
+    );
   return (
     <form id={FORM_ID} action={action} className="flex flex-col gap-5" data-testid="checkout-form">
       <input type="hidden" name="holdId" value={holdId} />
-      <input type="hidden" name="idempotencyKey" value={key} />
       {embed ? <input type="hidden" name="embed" value="1" /> : null}
-      {returning && !state.requiresAction && !state.declined && !state.error ? (
-        <Section title={labels.payment}>
-          <p className="text-sm" data-testid="checking-payment" role="status">
-            {labels.checkingPayment}
-          </p>
-          <ResumeOnReturn formId={FORM_ID} />
-        </Section>
-      ) : state.requiresAction?.startsWith("https://") ? (
-        <Section title={labels.payment}>
-          <p className="text-sm" data-testid="requires-action">
-            {returning ? labels.paymentNotFinished : labels.hostedPaymentHint}
-          </p>
-          {problemAlert}
-          <HostedPayment
-            url={state.requiresAction}
-            go={!returning}
-            label={labels.continueToPayment!}
-          />
-        </Section>
-      ) : state.requiresAction ? (
-        <Section title={labels.payment}>
-          <p className="text-sm" data-testid="requires-action">
-            {labels.requiresAction}
-          </p>
-          <CardChallenge
-            formId={FORM_ID}
-            clientSecret={state.requiresAction}
-            publishableKey={publishableKey}
-            errorLabel={labels.cardError!}
-          />
-          {problemAlert}
-          <Button type="submit" disabled={pending} data-testid="complete-3ds">
-            {labels.completeVerification}
-          </Button>
-        </Section>
-      ) : (
+      <PaySteps
+        formId={FORM_ID}
+        state={state}
+        pending={pending}
+        publishableKey={publishableKey}
+        resume={resume}
+        hint={labels.hostedPaymentHint!}
+        notFinished={labels.paymentNotFinished!}
+        again={labels.changeDetails!}
+        frame={(step) => <Section title={labels.payment}>{step}</Section>}
+      >
         <>
           <Section title={labels.whoIsStaying}>
-            <div className="grid gap-3.5 sm:grid-cols-2" key={key}>
+            <div className="grid gap-3.5 sm:grid-cols-2" key={round}>
               <Field
                 label={labels.firstName!}
                 name="firstName"
@@ -162,7 +133,7 @@ export function CheckoutForm({
                 defaultValue={g?.phone ?? undefined}
               />
             </div>
-            <div className="flex flex-col gap-3.5" key={`${key}-more`}>
+            <div className="flex flex-col gap-3.5" key={`${String(round)}-more`}>
               <TextareaField
                 label={labels.requests!}
                 name="requests"
@@ -197,9 +168,11 @@ export function CheckoutForm({
                 <CardField
                   formId={FORM_ID}
                   name="cardToken"
-                  label={labels.cardToken!}
+                  label={t("card")}
                   publishableKey={publishableKey}
-                  errorLabel={labels.cardError!}
+                  errorLabel={t("cardError")}
+                  loadError={t("noCardField")}
+                  loadAgain={t("loadAgain")}
                 />
               </div>
             ) : null}
@@ -216,7 +189,11 @@ export function CheckoutForm({
               <span>{acceptLine}</span>
             </label>
           </Section>
-          {problemAlert}
+          {problem ? (
+            <Problem round={round}>
+              {state.declined ? <span data-testid="declined">{problem}</span> : problem}
+            </Problem>
+          ) : null}
           <Button
             type="submit"
             size="lg"
@@ -230,7 +207,7 @@ export function CheckoutForm({
           </Button>
           <p className="text-xs text-muted">{labels.afterConfirm}</p>
         </>
-      )}
+      </PaySteps>
     </form>
   );
 }

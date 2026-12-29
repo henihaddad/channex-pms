@@ -212,9 +212,10 @@ export class DrizzleNoticeRepository {
       () => this.threads(since, nowIso),
       () => this.reviews(since),
     ]);
-    const [payments, refusedCards, payouts, channels, syncs, unreadable] = await inTurn([
+    const [payments, refusedCards, returned, payouts, channels, syncs, unreadable] = await inTurn([
       () => this.payments(since),
       () => this.refusedCards(since),
+      () => this.returned(since),
       () => this.payouts(since),
       () => this.channelTrouble(since),
       () => this.refusedSyncs(),
@@ -241,6 +242,7 @@ export class DrizzleNoticeRepository {
       reviews,
       payments,
       refusedCards,
+      returned,
       payouts,
       channels,
       syncs,
@@ -366,6 +368,18 @@ export class DrizzleNoticeRepository {
         from payment_schedule ps join booking b on b.id = ps.booking_id
         where ps.org_id = ${this.orgId} and ps.attempts > 0 and ps.asked_at > ${since} and ps.last_error is not null
           and ps.tried_by is null and ps.state in ('scheduled', 'failed') order by ps.asked_at`,
+    );
+  }
+
+  /** Payments there was no use for: they went back, or the processor would not send them. */
+  private returned(since: string): Promise<WrittenSince["returned"]> {
+    return rawRows(
+      this.tx,
+      sql`select a.id, h.booking_id as "bookingId", h.property_id as "propertyId", h.arrival_date::text as "from", h.departure_date::text as "to",
+          a.amount_minor as minor, a.currency, ${ms(sql`a.settled_at`)} as "atMs", h.booking_id is not null as twice, a.state = 'returning' as "byHand"
+        from payment_attempt a join booking_hold h on h.id = a.hold_id
+        where a.org_id = ${this.orgId} and a.settled_at > ${since} and (a.state = 'returned' or (a.state = 'returning' and a.failure is not null))
+        order by a.settled_at`,
     );
   }
 
@@ -644,6 +658,7 @@ export class DrizzleNoticeRepository {
         when n.kind = 'booking_unplaced' then exists (select 1 from booking b where b.id = ${subject} and (b.status = 'cancelled' or b.mapping_state = 'mapped'))
         when n.kind = 'review_new' then not exists (select 1 from review r where r.id = ${subject} and r.response_state = 'pending')
         when n.kind = 'card_refused' then not exists (select 1 from payment_schedule ps where ps.id = ${subject} and ps.state in ('scheduled', 'failed'))
+        when n.kind = 'payment_returned' then coalesce((n.facts->>'byHand')::boolean, false) and exists (select 1 from payment_attempt a where a.id = ${subject} and a.state = 'returned')
         when n.kind = 'payout_failed' then not exists (select 1 from owner_payout o where o.id = ${subject} and ${payoutStillFailed("o")})
         when n.kind = 'channel_stopped' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
         when n.kind = 'channel_ending' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
@@ -742,6 +757,7 @@ export class DrizzleNoticeRepository {
         guestSurname: string | null;
         threadGuest: string | null;
         requestGuest: string | null;
+        checkoutGuest: string | null;
         reviewer: string | null;
         message: string | null;
         review: string | null;
@@ -757,7 +773,7 @@ export class DrizzleNoticeRepository {
       sql`select n.id, n.user_id as "userId", n.kind, n.subject_id as "subjectId", n.property_id as "propertyId", n.facts, n.urgent,
           ${isoAt(sql`n.created_at`)} as "createdAt", ${isoAt(sql`n.seen_at`)} as "seenAt", ${isoAt(sql`n.read_at`)} as "readAt", ${isoAt(sql`n.settled_at`)} as "settledAt",
           p.title as place, p.timezone as zone, case when u.is_system_managed then null else u.name end as unit,
-          g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.details->>'guestName' as "requestGuest", r.guest_name_enc as reviewer,
+          g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.details->>'guestName' as "requestGuest", h.guest_enc as "checkoutGuest", r.guest_name_enc as reviewer,
           m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason, usr.name as person, o.name as owner, cl.name as site,
           (select name from organization where id = n.org_id) as org
         from notification n
@@ -771,6 +787,8 @@ export class DrizzleNoticeRepository {
           left join review r on r.id = case when n.kind = 'review_new' then n.subject_id::uuid end
           left join maintenance_issue i on i.id = case when n.kind in ('problem_reported', 'repair_given', 'repair_done') then n.subject_id::uuid end
           left join booking_request q on q.id = case when n.kind in ('request_new', 'request_ending') then n.subject_id::uuid end
+          left join payment_attempt a on a.id = case when n.kind = 'payment_returned' then n.subject_id::uuid end
+          left join booking_hold h on h.id = a.hold_id
           left join owner_payout op on op.id = case when n.kind = 'payout_failed' then n.subject_id::uuid end
           left join unit_block k on k.id = case when n.kind = 'owner_blocked' then n.subject_id::uuid end
           left join calendar_link cl on cl.id = (n.facts->>'linkId')::uuid
@@ -788,7 +806,9 @@ export class DrizzleNoticeRepository {
           ? `${await this.crypto.open(r.guestName)} ${r.guestSurname ? await this.crypto.open(r.guestSurname) : ""}`
           : other
             ? await this.crypto.open(other)
-            : r.requestGuest;
+            : r.checkoutGuest
+              ? await this.whoPaid(r.checkoutGuest)
+              : r.requestGuest;
       const message =
         r.message && reader.can("message:read", r.propertyId)
           ? await this.crypto.open(r.message)
@@ -815,6 +835,12 @@ export class DrizzleNoticeRepository {
       });
     }
     return out;
+  }
+
+  /** The name on a checkout that became no booking. */
+  private async whoPaid(sealed: string): Promise<string> {
+    const g = JSON.parse(await this.crypto.open(sealed)) as { name?: string; surname?: string };
+    return `${g.name ?? ""} ${g.surname ?? ""}`;
   }
 
   async byIds(

@@ -40,6 +40,8 @@ export const NOTICE_KINDS = {
   review_new: "reviews",
   payment_in: "money",
   card_refused: "money",
+  /** It came when there was no use for it: the room had gone, or the stay was paid for twice. */
+  payment_returned: "money",
   payout_failed: "money",
   channel_stopped: "channels",
   channel_ending: "channels",
@@ -113,6 +115,8 @@ export interface NoticeFacts {
   why?: string;
   /** Tries so far. */
   tries?: number;
+  /** Nothing does it by itself: somebody has to. */
+  byHand?: boolean;
   /** Who did it, where that is somebody with an account or an owner. */
   by?: string | null;
 }

@@ -52,6 +52,7 @@ export default async function BillingPage({
   const cardReturn = cardParam === "saved";
   const t = await getTranslations("billing");
   const to = await getTranslations("org.states");
+  const paying = await getTranslations("paying");
   const locale = await getLocale();
   const v = await guard(() => loadBilling());
   const off = (bps: number) => percent(bps / 10_000, { locale });
@@ -248,6 +249,8 @@ export default async function BillingPage({
                   hint={t("cardHint")}
                   publishableKey={publishableKey}
                   errorLabel={t("cardError")}
+                  loadError={paying("noCardField")}
+                  loadAgain={paying("loadAgain")}
                   setupUrl="/api/v1/billing/card-setup"
                 />
               </div>

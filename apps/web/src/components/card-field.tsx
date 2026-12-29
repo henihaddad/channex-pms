@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Input, Label } from "@/components/ui";
+import { Button, cn, Input, Label } from "@/components/ui";
 
 /**
  * Card entry through Stripe.js: the number never touches our servers or our DOM,
  * only Stripe's iframe. On submit the element is exchanged for a payment method
  * id, which is what our adapters send (`payment_method` on an intent, `attach`
  * on a subscription). A challenge (3-D Secure, mandatory in Europe) is answered
- * in place through `handleNextAction` and the form is submitted again.
+ * in place through `handleNextAction` and the form is submitted again. As long as Stripe's
+ * script is not there nothing is sent; when it cannot be loaded the field says so and offers
+ * to try again.
  *
  * Without a publishable key — a self-hosted install with no Stripe, the test
  * hooks, development — the field is a plain token input and the fake provider
@@ -21,6 +23,8 @@ export function CardField({
   hint,
   publishableKey,
   errorLabel,
+  loadError,
+  loadAgain,
   setupUrl,
 }: {
   formId: string;
@@ -29,6 +33,9 @@ export function CardField({
   hint?: string;
   publishableKey: string | null;
   errorLabel: string;
+  /** Stripe's script did not come, and the button that asks for it once more. */
+  loadError: string;
+  loadAgain: string;
   /**
    * Where to ask for a card-setup client secret. Given one, the card is set up through a
    * SetupIntent: the 3-D Secure challenge a European card needs is answered here, once, so
@@ -41,6 +48,8 @@ export function CardField({
   const hidden = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     if (!publishableKey) return;
@@ -51,9 +60,10 @@ export function CardField({
 
     const onSubmit = (e: Event) => {
       const input = hidden.current;
-      if (!input || !stripe || !element || input.value !== "") return;
+      if (!input || input.value !== "") return;
       e.preventDefault();
       e.stopPropagation();
+      if (!stripe || !element) return;
       setError(null);
       const s = stripe;
       const el = element;
@@ -66,37 +76,47 @@ export function CardField({
           setError(err instanceof Error ? err.message : errorLabel);
         });
     };
+    // the form is emptied after each answer: the next try asks for a new token, never the used one
+    const onReset = () => {
+      if (hidden.current) hidden.current.value = "";
+    };
+    form?.addEventListener("submit", onSubmit, true);
+    form?.addEventListener("reset", onReset);
 
-    void loadStripe(publishableKey).then((s) => {
-      if (cancelled || !mount.current) return;
-      stripe = s;
-      const elements = s.elements();
-      element = elements.create("card", {
-        hidePostalCode: true,
-        style: {
-          base: {
-            fontSize: "14px",
-            fontFamily: "inherit",
-            color: "#0f172a",
-            "::placeholder": { color: "#94a3b8" },
+    loadStripe(publishableKey)
+      .then((s) => {
+        if (cancelled || !mount.current) return;
+        stripe = s;
+        const elements = s.elements();
+        element = elements.create("card", {
+          hidePostalCode: true,
+          style: {
+            base: {
+              fontSize: "14px",
+              fontFamily: "inherit",
+              color: "#0f172a",
+              "::placeholder": { color: "#94a3b8" },
+            },
           },
-        },
+        });
+        element.mount(mount.current);
+        element.on("change", (ev) => {
+          setError(ev.error?.message ?? null);
+          if (hidden.current) hidden.current.value = "";
+        });
+        setReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setMissing(true);
       });
-      element.mount(mount.current);
-      element.on("change", (ev) => {
-        setError(ev.error?.message ?? null);
-        if (hidden.current) hidden.current.value = "";
-      });
-      setReady(true);
-      form?.addEventListener("submit", onSubmit, true);
-    });
 
     return () => {
       cancelled = true;
       form?.removeEventListener("submit", onSubmit, true);
+      form?.removeEventListener("reset", onReset);
       element?.unmount();
     };
-  }, [publishableKey, formId, errorLabel, setupUrl]);
+  }, [publishableKey, formId, errorLabel, setupUrl, tries]);
 
   if (!publishableKey)
     return (
@@ -119,10 +139,28 @@ export function CardField({
         role="group"
         aria-labelledby={`${name}-label`}
         aria-describedby={error ? `${name}-err` : hint ? `${name}-hint` : undefined}
-        className="mt-1.5 rounded-xl border border-border-control bg-background px-3 py-3"
+        className={cn(
+          "mt-1.5 min-h-[43px] rounded-xl border border-border-control bg-background px-3 py-3",
+          missing && "hidden",
+        )}
         aria-busy={!ready}
       />
       <input ref={hidden} type="hidden" name={name} />
+      {missing ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-3 text-sm" role="alert">
+          <span className="text-danger">{loadError}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setMissing(false);
+              setTries((n) => n + 1);
+            }}
+          >
+            {loadAgain}
+          </Button>
+        </div>
+      ) : null}
       {error ? (
         <p id={`${name}-err`} className="mt-1 text-xs text-danger" role="alert">
           {error}
@@ -256,6 +294,10 @@ function loadStripe(key: string): Promise<StripeJs> {
     };
     el.onerror = () => reject(new Error("Stripe.js did not load"));
     document.head.appendChild(el);
+  }).catch((e: unknown) => {
+    // the next one who asks gets a new script, not this answer again
+    loading = null;
+    throw e;
   });
   return loading;
 }

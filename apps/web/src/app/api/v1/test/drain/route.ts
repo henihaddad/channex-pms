@@ -53,6 +53,7 @@ import {
   fetchEarlier,
   sendAccountMail,
   sendConfirmation,
+  sweepPayments,
   tellPeople,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -80,6 +81,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     calendarsNow?: boolean;
     /** Collect every amount that is due by now, as the worker does four times an hour (PAY-8). */
     collectDue?: boolean;
+    /** Look at once for the end of payments nobody has heard the end of (spec 10 §10.4d). */
+    paymentsNow?: boolean;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
     platform?: boolean;
     /** Send every push and mail of the bell now instead of after its wait (NOTIFY-5). */
@@ -217,6 +220,14 @@ export const POST = publicRoute("test_hook", async (req) => {
     appUrl: c.config.NEXT_PUBLIC_APP_URL,
   };
   const holds = await expireHolds(engine, body.orgId);
+  if (body.paymentsNow && body.orgId) {
+    await asSystem(c.db.db, body.orgId, (tx) =>
+      tx.execute(
+        sql`update payment_attempt set created_at = created_at - interval '3 minutes' where state in ('open', 'left')`,
+      ),
+    );
+    await sweepPayments(engine);
+  }
   // PAY-9: what a cancellation left to give back; PAY-8: what is due by now
   let refundedMinor = 0;
   for (const e of events)

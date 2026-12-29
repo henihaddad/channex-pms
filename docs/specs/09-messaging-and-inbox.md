@@ -572,7 +572,7 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
 | Requests | an Airbnb question, request or change; one that is about to run out | `booking:modify` |
 | Messages | a guest's message; a guest who is still waiting past the answer time | `message:send` |
 | Reviews | a new review | `review:respond` |
-| Money | a payment that came in, a card that was refused; a failed payout | `folio:update`; `payout:execute` |
+| Money | a payment that came in, a card that was refused, a payment that was sent back or has to be; a failed payout | `folio:update`; `payout:execute` |
 | Channels | a connection that stopped or is about to be deleted; a linked calendar that cannot be read; prices or nights a channel refused | `channel:update_settings`; `ari:update_rate` |
 | Cleaning | a changeover of today that has nobody | `turnover:assign` |
 | Places ready | a place is clean, with the next guest's day and hour | `booking:check_in_out` |

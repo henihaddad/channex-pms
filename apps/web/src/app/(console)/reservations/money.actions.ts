@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { localToInstant } from "@pms/core";
+import { cardRefusal, localToInstant } from "@pms/core";
 import {
   askConfirmation,
   askForPayment,
@@ -175,11 +175,16 @@ export const chargeCardAction = withPermission.outside<[FormData], string, Money
   async (ctx, fd) =>
     (await plannedOf(ctx, await assertBookingInProperty(ctx, fd), text(fd, "id"))).id,
   async (id, after, fd) => {
-    const r = await chargeKeptCard(await engineDeps(), after.orgId, id, after.write);
+    const r = await chargeKeptCard(await engineDeps(), after.orgId, id, after.write, after.userId);
     refresh(fd);
-    return r.ok
-      ? { ok: true }
-      : { ok: false, error: (await words(after.locale))("cardRefused", { reason: r.reason }) };
+    if (r.state === "paid") return { ok: true };
+    const t = await words(after.locale);
+    if (r.state === "declined") {
+      const reason = t(`refusal.${cardRefusal(r.reason)}`);
+      return { ok: false, error: t("cardRefused", { reason }) };
+    }
+    if (r.state === "waiting") return { ok: false, error: t("chargeWaiting") };
+    return { ok: false, error: t(r.state === "no_card" ? "noCardKept" : "refusedTo.closed") };
   },
 );
 

@@ -411,6 +411,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Nobody pays twice, and a late payment is not lost** (spec 10 §10.4d, PAY-10; personas: the guest,
+  `finance`, the `reservations_agent`). Every try to pay is written down before the processor is asked,
+  so a second press, a second tab, a closed page or an answer that never arrives ends in one payment
+  and one booking. As long as nobody knows what became of it, the guest's page says so, asks them not
+  to pay again and looks again by itself, and the reservation shows that a payment is under way. A
+  guest whose room had gone when their payment came, or who paid the same checkout twice, gets the
+  money back by itself; they hear so on the page and by mail, and the team in the bell. Where the
+  processor will not send it back, the notice says that a person has to. Migration 0061.
+- A refused card is told in words a guest can act on, in their language: not enough money, expired,
+  wrong details, the bank could not confirm that it was them, or nobody answered. While their bank
+  asks, they can go back and take another card. A checkout opened again after paying leads to the
+  booking. The reservation names the card that will be charged (spec 10 §10.4). Persona: the guest.
 - The confirmation of a booking names every payment still to come with its day, and not only the next
   one. The button "Show the guest's card" stands where a channel sent a card: behind a card that the
   payment provider keeps there is nothing to show. Personas: the guest, the `reservations_agent`.

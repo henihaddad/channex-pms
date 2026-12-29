@@ -717,7 +717,8 @@
       "access_credential_issue__door": "Code put on the door",
       "access_credential_revoke__door": "Code taken off the door",
       "access_credential_issue__booking": "Another code for a guest",
-      "turnover_complete__door": "Code put on the door at a clean"
+      "turnover_complete__door": "Code put on the door at a clean",
+      "payment_refund__hold": "Payment sent back: it came when there was no use for it any more"
     },
     "lead": "Who did what, newest first. What was only opened is left out unless you ask for it.",
     "who": "Who",
@@ -2726,7 +2727,7 @@
       "partBack": "{amount} of it went back",
       "refused": "the card was refused: {reason}",
       "askedOn": "{n, plural, one {asked on {date}} =2 {asked twice, last on {date}} other {asked # times, last on {date}}}",
-      "willCharge": "the card on file is charged that day",
+      "willCharge": "{card} is charged that day",
       "willAsk": "{name} gets an email that day",
       "nobodyAsks": "nobody is asked automatically",
       "wasDue": "was due {date}",
@@ -2738,7 +2739,7 @@
       "backTitle": "Give money back",
       "takeTitle": "Take the deposit",
       "letGoTitle": "Let {amount} go?",
-      "cardTitle": "Charge {amount} to the card on file?",
+      "cardTitle": "Charge {amount} to {card}?",
       "linkTitle": "The payment link",
       "backCard": "It goes to the card it was paid with. Banks usually show it within 5 to 10 working days.",
       "backByHand": "This payment did not go through the payment processor. Hand the money over or send it yourself: this writes it down.",
@@ -2812,10 +2813,22 @@
       "splitHint": "Tick what somebody else pays. It gets a bill and an invoice of its own.",
       "bills": "Bill by day, and invoices",
       "dueToday": "due today",
-      "willChargeToday": "the card on file is charged today",
+      "willChargeToday": "{card} is charged today",
       "willAskToday": "{name} gets an email today",
       "nextIs": "What is due next: {amount}",
-      "allOfIt": "Everything that is left: {amount}"
+      "allOfIt": "Everything that is left: {amount}",
+      "chargeWaiting": "The card company has not answered yet. Do not charge the card again: this page shows the payment as soon as we know.",
+      "refusal": {
+        "funds": "not enough money, or the limit is reached",
+        "expired": "the card has expired",
+        "details": "the card details are not right",
+        "check": "the guest has to confirm it with their bank",
+        "later": "the card company did not answer",
+        "other": "the bank gave no reason"
+      },
+      "cardOnFile": "the card on file",
+      "noCardKept": "This guest left no card to charge.",
+      "underWay": "a payment was begun {when} and is not through yet"
     },
     "absent": {
       "owes": "By your policy {name} owes {fee}. The other {off} is not charged.",
@@ -4216,14 +4229,9 @@
     "requests": "Anything we should know?",
     "consent": "Email me if I leave without finishing (you can opt out any time)",
     "payment": "Payment",
-    "cardToken": "Card",
-    "cardError": "Your card could not be checked. Try again or use another card.",
     "paymentHint": "Card details are collected by the payment provider; this site never sees the number.",
     "confirm": "Confirm booking",
     "confirming": "Confirming…",
-    "declined": "Payment was not accepted: {reason}. You can try another card.",
-    "requiresAction": "Your bank asks for a verification step.",
-    "completeVerification": "Complete verification",
     "confirmedTitle": "You are booked",
     "reference": "Reference",
     "portal": "Open the guest portal",
@@ -4310,7 +4318,8 @@
       "promo_invalid": "That promo code does not apply to this stay.",
       "hold_gone": "Your hold on this room has expired and you haven't been charged. Search again to book.",
       "guest_required": "Add who is staying (first name, last name and email), then confirm again.",
-      "payment_required": "Enter your card details to confirm this booking. You haven't been charged."
+      "payment_required": "Enter your card details to confirm this booking. You haven't been charged.",
+      "paid_back": "The room was taken while you were paying. Your money is on its way back to your card."
     },
     "whoIsStaying": "1 · Who is staying",
     "emailHint": "Confirmation and your stay portal go here",
@@ -4326,8 +4335,6 @@
     "byTime": "by {time}",
     "youSave": "You save {amount} vs {channel}",
     "hostedPaymentHint": "You pay on Whop's secure page and come straight back here to your confirmation.",
-    "continueToPayment": "Continue to payment",
-    "checkingPayment": "Checking your payment…",
     "paymentNotFinished": "Your payment isn't finished yet. Your room is still held while you complete it.",
     "wholePriceFor": "Whole price for {nights, plural, one {# night} other {# nights}} · {party}",
     "forNights": "for {nights, plural, one {# night} other {# nights}}",
@@ -4394,7 +4401,9 @@
     "notOpen": "not available",
     "notThen": "Not free on those dates",
     "tooMany": "This place sleeps {count}. Choose fewer guests to see prices.",
-    "otherDates": "Other dates"
+    "otherDates": "Other dates",
+    "seeFree": "See what is still free",
+    "changeDetails": "Change my details"
   },
   "guest": {
     "title": "Your stay",
@@ -7028,6 +7037,29 @@
     "leftAfter": "Left after this payment",
     "poweredBy": "Powered by"
   },
+  "paying": {
+    "card": "Card",
+    "cardError": "Your card could not be checked. Try again or use another card.",
+    "noCardField": "The card field could not be loaded. Check your connection and try again.",
+    "loadAgain": "Try again",
+    "bankAsks": "Your bank asks for a verification step.",
+    "bankDone": "Complete verification",
+    "otherCard": "Use another card",
+    "goOn": "Continue to payment",
+    "checking": "Checking your payment…",
+    "waiting": "The card company has not answered yet. Please do not pay again: this page tells you as soon as we know.",
+    "waitingLong": "This takes longer than usual. You can close this page: when your payment is through, we write to you.",
+    "lookAgain": "Look again",
+    "nothingTaken": "Nothing was taken. Try again, or use another card.",
+    "refused": {
+      "funds": "There is not enough money on this card, or it has reached its limit.",
+      "expired": "This card has expired.",
+      "details": "The number, the date or the security code is not right.",
+      "check": "Your bank could not confirm that it was you.",
+      "later": "The card company did not answer.",
+      "other": "The bank refused this card."
+    }
+  },
   "feesPage": {
     "title": "Fees, discounts and taxes",
     "lead": "What guests pay on top of the nightly price when they book with you directly: on your website, by phone or through Claude. Airbnb can charge the same. Each channel can also add its own percentage, so its commission is not yours to pay.",
@@ -7297,6 +7329,10 @@
       "unfinished": {
         "name": "Unfinished booking",
         "when": "Goes out once to somebody who stopped before paying and agreed to hear from you. Switch it on in the place’s booking site."
+      },
+      "returned": {
+        "name": "Payment sent back",
+        "when": "Goes out when somebody paid on your site after the room had gone to somebody else, or paid twice. The money goes back by itself."
       }
     },
     "view": {

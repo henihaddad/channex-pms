@@ -35,6 +35,21 @@ import { guestContact, type GuestContact } from "./guest-contact.js";
  */
 export type GuestMail = Parameters<Mailer["send"]>[0];
 
+/** Mail that follows from something already done: a failure is logged, and undoes nothing. */
+export async function sendQuietly(
+  deps: { mailer: Mailer; log: Pick<Logger, "error"> },
+  mail: GuestMail | null,
+): Promise<boolean> {
+  if (!mail) return false;
+  try {
+    await deps.mailer.send(mail);
+    return true;
+  } catch (err) {
+    deps.log.error({ template: mail.template, err }, "mail.after_commit_failed");
+    return false;
+  }
+}
+
 export interface GuestMailDeps {
   crypto: Crypto;
   clock: Clock;

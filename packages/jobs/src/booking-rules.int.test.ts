@@ -33,11 +33,11 @@ import {
   bookingDays,
   createHold,
   enableDirectChannel,
-  expireHolds,
   searchPortfolio,
   searchProperty,
   type EngineDeps,
 } from "./booking-engine.js";
+import { expireHolds } from "./checkout.js";
 import { extendHorizons } from "./horizon.js";
 import { bookStaffStay, priceStaffStay } from "./staff-booking.js";
 

@@ -19,6 +19,7 @@ export const GUEST_TEMPLATES = [
   "payment_due",
   "payment_reminder",
   "payment_declined",
+  "payment_returned",
   "guest_message",
 ] as const;
 export type GuestTemplate = (typeof GUEST_TEMPLATES)[number];
@@ -215,6 +216,17 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
         lead: [say(w.abandoned.lead)],
         ...(p.url ? { button: { label: w.abandoned.button, url: p.url } } : {}),
         footer: [...(p.replyTo ? [{ text: w.answer }] : []), { text: say(w.abandoned.why) }],
+      });
+    case "payment_returned":
+      return letter({
+        subject: say(w.returned.subject),
+        title: w.returned.title,
+        lead: [
+          say(p.twice ? w.returned.twice : w.returned.gone),
+          say(p.sent ? w.returned.sent : w.returned.byHand),
+        ],
+        ...(p.url ? { button: { label: w.returned.button, url: p.url } } : {}),
+        footer: [...(p.replyTo ? [{ text: w.answer }] : []), { text: say(w.returned.why) }],
       });
     case "guest_message": {
       const body = p.body ?? "";

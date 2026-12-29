@@ -32,6 +32,8 @@ export interface NoticeWords {
   review: { hidden: string; hiddenBody: string };
   paymentIn: string;
   cardRefused: { title: string; link: string; again: string; last: string };
+  /** `gone`: the room was somebody else's by then. `refused` tells who has to send it by hand how. */
+  paymentReturned: Record<"title" | "byHand" | "gone" | "twice" | "refused", string>;
   /** `why`: the reasons that come as a code; a provider's own sentence is shown as it wrote it. */
   payoutFailed: { title: string; why: Record<string, string> };
   channelStopped: { title: string; off: string; listing: string; refused: string; gone: string };
@@ -122,6 +124,14 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       link: "The guest has a link to pay with another card.",
       again: "We try again tomorrow.",
       last: "That was the third try. Ask for another card.",
+    },
+    paymentReturned: {
+      title: "Payment sent back: {amount}",
+      byHand: "Payment to send back: {amount}",
+      gone: "It came when the room had gone to somebody else, so nothing is booked.",
+      twice: "The stay had been paid for twice. The booking stands.",
+      refused:
+        "The card processor would not return it: do it in your account there, or another way.",
     },
     payoutFailed: {
       title: "The payout to {who} failed",
@@ -274,6 +284,14 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       link: "Le client a un lien pour payer avec une autre carte.",
       again: "Nous réessayons demain.",
       last: "C'était le troisième essai. Demandez une autre carte.",
+    },
+    paymentReturned: {
+      title: "Paiement rendu : {amount}",
+      byHand: "Paiement à rendre : {amount}",
+      gone: "Il est arrivé alors que le logement venait d'être pris : rien n'est réservé.",
+      twice: "Le séjour avait été payé deux fois. La réservation reste en place.",
+      refused:
+        "Le prestataire de paiement a refusé de le renvoyer : faites-le depuis votre compte chez lui, ou autrement.",
     },
     payoutFailed: {
       title: "Le versement à {who} a échoué",
@@ -436,6 +454,13 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       link: "لدى الضيف رابط للدفع ببطاقة أخرى.",
       again: "سنحاول مجددًا غدًا.",
       last: "كانت هذه المحاولة الثالثة. اطلب بطاقة أخرى.",
+    },
+    paymentReturned: {
+      title: "أُعيدت دفعة: {amount}",
+      byHand: "دفعة يجب إعادتها: {amount}",
+      gone: "وصلت بعد أن حُجز المكان لغيره، فلم يُحجز شيء.",
+      twice: "دُفع ثمن الإقامة مرتين، والحجز قائم كما هو.",
+      refused: "رفضت شركة الدفع إعادتها: أعدها من حسابك لديها أو بطريقة أخرى.",
     },
     payoutFailed: {
       title: "فشل تحويل المبلغ إلى {who}",

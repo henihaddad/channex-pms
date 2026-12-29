@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 /**
  * Whop's hosted checkout (ADR-0014): the guest is sent to pay there. On the way out the page
@@ -19,15 +19,4 @@ export function HostedPayment({ url, go, label }: { url: string; go: boolean; la
       {label}
     </a>
   );
-}
-
-/** Back from the hosted checkout: confirm again once, so the server reads what was paid. */
-export function ResumeOnReturn({ formId }: { formId: string }) {
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit();
-  }, [formId]);
-  return null;
 }

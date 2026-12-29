@@ -270,6 +270,15 @@ export function noticeText(
               : w.cardRefused.again,
         ),
       };
+    case "payment_returned":
+      return {
+        title: say(f.byHand ? w.paymentReturned.byHand : w.paymentReturned.title),
+        body: sentence(
+          facts(guest, names.place, dates),
+          f.why === "twice" ? w.paymentReturned.twice : w.paymentReturned.gone,
+          f.byHand ? w.paymentReturned.refused : "",
+        ),
+      };
     case "payout_failed": {
       const why = names.words ?? "";
       return {
@@ -423,6 +432,9 @@ export function noticePath(
     // where the nights can be closed until it is in
     case "booking_unread":
       return can("ari:read") ? nights : "/reservations";
+    // the stay that is paid for, or the nights somebody else has now
+    case "payment_returned":
+      return f.bookingId ? booking : can("ari:read") ? nights : "/reservations";
     // straight to the way out: who is on their way, and where one of them could go
     case "double_booked":
       return f.bookingId ? `${booking}/move` : (calendar ?? "/reservations");

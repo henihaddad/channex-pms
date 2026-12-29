@@ -58,8 +58,9 @@ Requirements:
   cannot double-sell the last room during a slow card entry.
   Nobody's card is charged before the room is known to be there: a guest whose time ran
   out gets it back while nobody else has it, and keeps it at least ten minutes to pay.
-- **BE-6** Idempotent submission — a double-clicked confirm button creates one
-  booking.
+  While nobody knows what became of a payment the room is kept for 40 minutes from its start.
+- **BE-6** Idempotent submission — one checkout is one payment and one booking, however often
+  the button is pressed, the page is opened again, or an answer is lost on the way (PAY-10).
 - **BE-7** Confirmation email in the guest's language with a portal magic link and
   an `.ics` attachment.
 - **BE-8** Full audit trail from search to confirmation for dispute resolution.
@@ -195,7 +196,10 @@ reads how to pay in the host's own words (PAY-5). The demo's fake provider never
   with the field named, before anything is saved. Fees, discounts and taxes are set on their own
   page (§10.2b); the booking site's settings show what they come to and link there.
 - SCA / 3-D Secure where applicable; failures surface as recoverable, with a retry
-  that does not lose the booking form.
+  that does not lose the booking form. While their bank asks, the guest can go back and take
+  another card. A refusal is told in words they can act on (not enough money, expired, wrong
+  details, the bank could not confirm that it was them, nobody answered), never in the processor's
+  code; whoever holds a card that was reported lost or stolen reads only that the bank refused it.
 - **We never see a PAN.** Card fields are provider-hosted elements; our servers
   receive a token ([13](./13-nfr-security-compliance.md)).
 - Refunds and cancellation fees are computed from the policy the guest accepted (BE-18) and executed
@@ -285,13 +289,32 @@ property tests: what is due adds up to the price, whatever the stay, the plan an
 
 **Personas:** the guest pays; `finance` and the front office only see what needs a person.
 
-The `payments.collect` job runs every quarter of an hour. It finishes payments guests completed
-without coming back, charges kept cards on their day (PAY-8), and writes to whoever booked here with a
-link to pay or, where no card can be charged, with the host's words (PAY-5): twice at most, three days
-apart and between nine and eight in the evening where the stay is. After that the amount waits for the
-host as late. A channel's guest is never written to by it. "Write to guests by itself" switches the
-messages off for the account, the one after a refused card included; cards are charged all the same,
-and the host can still ask with a button or copy the link.
+The `payments.collect` job runs every quarter of an hour. It charges kept cards on their day (PAY-8),
+and writes to whoever booked here with a link to pay or, where no card can be charged, with the host's
+words (PAY-5): twice at most, three days apart and between nine and eight in the evening where the stay
+is. After that the amount waits for the host as late. A channel's guest is never written to by it.
+"Write to guests by itself" switches the messages off for the account, the one after a refused card
+included; cards are charged all the same, and the host can still ask with a button or copy the link.
+
+- **PAY-10 Nobody pays twice, and no payment gets lost.** Before the processor is asked, the try is
+  written down (`payment_attempt`): what it is for, how much, who began it. At most one is open for a
+  checkout or an amount. Whoever presses twice, opens a second tab or comes back later goes on with
+  that one. A new one begins only after it was refused, or let go of so that nobody can pay it any
+  more.
+  - *When no answer comes*, nobody knows whether the card was charged. The page says so, asks the
+    guest not to pay again, looks again by itself, and tells them that they may close it: whoever has
+    paid hears so by mail. The reservation says that a payment is under way, and neither the job nor
+    the team can charge the card in the meantime.
+  - *When nobody comes back*, `payments.sweep` finds out: it looks every minute at first, every ten
+    minutes after a quarter of an hour, and once an hour after three. A guest who closed the page
+    while their bank was asking gets their booking, and an amount its receipt, as if the answer had
+    come at once. What nobody finished within two days (seven on a page of the processor's own) is
+    let go of.
+  - *When the room has gone*, because somebody else booked it while the payment was on its way, or
+    when the same checkout was paid a second time on a page left open, the money goes back by itself.
+    The guest reads so on the page and in a letter (`payment_returned`), and the team is told. The
+    same request is repeated until the processor has answered it; where it refuses, or has not
+    answered after twenty hours, the notice says that a person has to send the money back.
 
 ## 10.5 Direct-only commercial tools
 
@@ -458,18 +481,25 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
 - **Holds (BE-5).** `booking_hold` rows count against availability: `recomputeAvailability`
   subtracts live holds next to bookings and blocks, so the decrement reaches every OTA through
   the ordinary push. Expiry is 15 minutes, swept every minute by `holds.expire`.
-- **Confirm (BE-6)** runs in three phases so no card call happens inside a tenant transaction:
-  claim the hold under the confirm button's idempotency key and make sure that it still owns its
-  room (`keepHold`), talk to the `PaymentProvider`,
-  then apply the booking on the one revision path (`applyDirectRevision`, shared with staff
-  bookings). A second confirm with the same key returns the same booking; a decline keeps the
-  hold and hands the guest a new attempt key. Everything the guest typed (names, email, phone,
-  requests, the marketing opt-in) comes back filled in, and the reason shows next to the confirm
-  button in the guest's language (an engine code never reaches the screen; an unknown one reads
-  "We couldn't complete your booking and you haven't been charged").
+- **Confirm (BE-6, PAY-10)** is `packages/jobs/src/checkout.ts`, in three steps so that no card call
+  happens inside a tenant transaction: lock the hold, make sure that it still has its room
+  (`keepRoom`) and write the try down; ask the `PaymentProvider`, with the id of the try as the key
+  that makes a repeated request the same payment; write the answer down and apply the booking on the
+  one revision path (`applyDirectRevision`, shared with staff bookings). `settleCheckout` does the
+  last step for everybody who may hear the answer first: the guest, the sweep of the holds,
+  `payments.sweep`. What all tries have in common is in `attempts.ts` (`askFor`, `lookUp`, `goOn`,
+  `letGo`), what an amount of a booking adds to it in `payments.ts`. A provider throws when nobody
+  knows, and answers `failed` only when the processor decided; `find` looks a try up by the
+  `attempt_id` in its metadata when not even its number arrived.
+  Everything the guest typed (names, email, phone, requests, the marketing opt-in) comes back
+  filled in, and the reason shows next to the confirm button in the guest's language (`cardRefusal`;
+  an engine code never reaches the screen; an unknown one reads "We couldn't complete your booking
+  and you haven't been charged"). `PaySteps` shows a payment on the checkout and on the page of a
+  payment link alike. A checkout opened again after paying leads to its booking.
 - **Payments (§10.4).** `StripePaymentProvider` speaks the PaymentIntents REST API over the
   `HttpTransport` port and is unit-tested with a fake transport; `FakePaymentProvider` drives
-  tests and the demo (`tok_decline`, `tok_3ds`). The checkout marks a `data-payment-mount`
+  tests and the demo (`tok_decline`, `tok_3ds`, `tok_lost` for an answer that never arrives,
+  `tok_later` for a kept card that is refused later). The checkout marks a `data-payment-mount`
   element; when `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is set, `CardField` mounts Stripe's hosted
   Card Element there, loading `js.stripe.com` only on that page, and exchanges it for a `pm_…`
   on submit, so no card data reaches our DOM or our servers. Without the key the field takes a
@@ -482,10 +512,11 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   answers `requires_action` with the checkout URL; the page goes there, and Whop sends the
   guest back to `…/checkout/<hold>?paid=1`, which confirms again by itself. `confirmIntent`
   finds the checkout's payments by its price; a paid one answers with the Whop payment id,
-  which is the folio payment's reference and what refunds use. A guest who paid and never came
-  back still gets the booking: the hold sweep reads the payment of an expired hold before
-  giving the room back, converts a paid one at the price it quoted, and keeps one still being
-  paid for 30 minutes past its expiry.
+  which is the folio payment's reference and what refunds use. A page of Whop's cannot be taken
+  back, so a try the guest left for another one stays under observation (`left`), and what is paid
+  there after all goes back. A guest who paid and never came back still gets the booking: the sweep
+  of the holds reads the payment of an expired hold before giving the room back and books a paid
+  one at the price it quoted.
   A card for later amounts is kept through a Stripe customer (`setup_future_usage`, or a
   SetupIntent when nothing is due today) and charged with `off_session` (PAY-8, December 2026).
   *Deferred:* multi-room bookings in one transaction (BE-3, one room type per hold today).

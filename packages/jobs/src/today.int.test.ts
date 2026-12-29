@@ -35,7 +35,8 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import { runReport } from "./analytics.js";
-import { createHold, enableDirectChannel, expireHolds } from "./booking-engine.js";
+import { createHold, enableDirectChannel } from "./booking-engine.js";
+import { expireHolds } from "./checkout.js";
 import { watchDoubleBookings } from "./double-bookings.js";
 import { transactions } from "./financial-overview.js";
 import { generateDueStatements } from "./owners.js";

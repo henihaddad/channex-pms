@@ -291,10 +291,17 @@ describe("WhopPaymentProvider", () => {
           status: "open",
           substatus: "failed",
           currency: "eur",
+          decline_code: "insufficient_funds",
           failure_message: "Insufficient funds",
         },
       ]),
-    ).toEqual({ intentId: "ch_h1", status: "failed", failureReason: "Insufficient funds" });
+    ).toEqual({
+      intentId: "ch_h1",
+      status: "failed",
+      failureReason: "insufficient_funds",
+      // the page takes another card
+      nextAction: "https://whop.com/checkout/plan_h1/",
+    });
     expect(await confirm([])).toEqual({
       intentId: "ch_h1",
       status: "requires_action",
@@ -315,6 +322,26 @@ describe("WhopPaymentProvider", () => {
     expect(r.body).toEqual({ partial_amount: 120.5 });
     expect(r.headers!["idempotency-key"]).toBe("refund:b1");
     expect(await p.refund("ch_unpaid", 100, "k")).toEqual({ refundId: "", status: "failed" });
+  });
+
+  it("tells a refusal from silence", async () => {
+    const http = new FakeWhop().fail("POST /checkout_configurations", 400, "price too low");
+    const p = new WhopPaymentProvider(client(http));
+    expect(await p.createIntent(req)).toEqual({
+      intentId: "",
+      status: "failed",
+      failureReason: "price too low",
+    });
+    for (const status of [409, 429, 500, 503]) {
+      http.fail("POST /checkout_configurations", status, "busy");
+      await expect(p.createIntent(req)).rejects.toThrow("busy");
+    }
+    http.on("GET /payments/pay_1", { id: "pay_1", status: "paid", currency: "eur" });
+    http.fail("POST /payments/pay_1/refund", 400, "partial_amount is not a number");
+    expect(await p.refund("pay_1", 12050, "k")).toEqual({ refundId: "", status: "failed" });
+    http.fail("POST /payments/pay_1/refund", 502, "bad gateway");
+    await expect(p.refund("pay_1", 12050, "k")).rejects.toThrow("bad gateway");
+    expect(http.requests.every((r) => r.timeoutMs === 25_000)).toBe(true);
   });
 });
 

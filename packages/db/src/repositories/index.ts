@@ -250,11 +250,18 @@ export {
   DrizzlePaymentScheduleRepository,
   duePayments,
   paymentByLink,
-  unfinishedPayments,
+  type KeptCard,
   type ScheduledPayment,
   type ScheduleKind,
   type ScheduleState,
 } from "./payment-schedule.js";
+export {
+  DrizzlePaymentAttemptRepository,
+  unsettledAttempts,
+  type NewAttempt,
+  type PaidFor,
+  type PaymentAttempt,
+} from "./payment-attempts.js";
 export { moneyInSql, OWED, owesBy } from "./money.js";
 export { lastSentAt, ofItsPlaces } from "./its-places.js";
 export {

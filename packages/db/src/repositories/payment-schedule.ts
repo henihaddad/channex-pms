@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { Id, type Instalment } from "@pms/core";
+import { Id, type CardFace, type Instalment } from "@pms/core";
 import * as s from "../schema/index.js";
 import { ACTING_USER, rawRows, type Tx } from "../tenant.js";
 import { askNews } from "./outbox.js";
@@ -22,18 +22,23 @@ export interface ScheduledPayment {
   attempts: number;
   lastError: string | null;
   paymentId: string | null;
-  /** A payment the guest started on the link and has not finished, and what it was for. */
-  intentId: string | null;
-  intentMinor: number | null;
   /** When the guest was last asked, or their card last tried, and how often they were asked. */
   askedAt: string | null;
   asks: number;
   settledAt: string | null;
 }
 
+/** A card the guest let us keep: the processor's reference, sealed, and what the guest knows it by. */
+export interface KeptCard {
+  sealed: string;
+  brand: string | null;
+  masked: string | null;
+  expiry: string | null;
+}
+
 const COLUMNS = sql`ps.id, ps.booking_id as "bookingId", ps.kind, ps.rule_id as "ruleId", ps.name, ps.note, ps.due_on::text as "dueOn",
   ps.amount_minor as "amountMinor", ps.currency, ps.state, ps.attempts, ps.last_error as "lastError", ps.payment_id as "paymentId",
-  ps.intent_id as "intentId", ps.intent_minor as "intentMinor", ps.asked_at::text as "askedAt", ps.asks, ps.settled_at::text as "settledAt"`;
+  ps.asked_at::text as "askedAt", ps.asks, ps.settled_at::text as "settledAt"`;
 
 /** The instalments and payment requests of a booking, kept in step with what it costs (spec 10 §10.4b). */
 export class DrizzlePaymentScheduleRepository {
@@ -61,7 +66,7 @@ export class DrizzlePaymentScheduleRepository {
   /**
    * Make the open instalments say what the rules expect now. An instalment that moved keeps its
    * link and the record of what the guest was sent; one that is no longer owed goes away, or is
-   * kept as cancelled when the guest already heard about it.
+   * kept as cancelled when the guest already heard about it, or tried to pay it.
    */
   async follow(bookingId: string, currency: string, plan: readonly Instalment[]): Promise<void> {
     const open = (await this.list(bookingId)).filter(
@@ -76,7 +81,7 @@ export class DrizzlePaymentScheduleRepository {
           .update(s.paymentSchedule)
           .set({ dueOn: next.dueOn, amountMinor: next.amountMinor, name: next.name })
           .where(eq(s.paymentSchedule.id, p.id));
-      } else if (p.asks > 0 || p.attempts > 0) await this.cancel(p.id);
+      } else if (p.asks > 0 || p.attempts > 0 || (await this.tried(p.id))) await this.cancel(p.id);
       else await this.tx.delete(s.paymentSchedule).where(eq(s.paymentSchedule.id, p.id));
     }
     for (const i of plan)
@@ -139,9 +144,6 @@ export class DrizzlePaymentScheduleRepository {
         paymentId,
         amountMinor,
         lastError: null,
-        intentId: null,
-        intentMinor: null,
-        intentAt: null,
         settledAt: sql`now()`,
       })
       .where(eq(s.paymentSchedule.id, id));
@@ -169,41 +171,39 @@ export class DrizzlePaymentScheduleRepository {
       .where(eq(s.paymentSchedule.id, id));
   }
 
-  /** A payment started on the guest's page and not finished, or null when it came to nothing. */
-  async started(
-    id: string,
-    intent: { id: string; amountMinor: number; at: string } | null,
-  ): Promise<void> {
-    await this.tx
-      .update(s.paymentSchedule)
-      .set({
-        intentId: intent?.id ?? null,
-        intentMinor: intent?.amountMinor ?? null,
-        intentAt: intent?.at ?? null,
-      })
-      .where(eq(s.paymentSchedule.id, id));
+  private async tried(id: string): Promise<boolean> {
+    const rows = await rawRows(
+      this.tx,
+      sql`select 1 from payment_attempt where schedule_id = ${id} limit 1`,
+    );
+    return rows.length > 0;
   }
 
   /**
-   * The card the guest agreed to have charged later, sealed; null when there is none. It goes
-   * thirty days after the stay with the rest of the card data (PCI-4).
+   * The card the guest agreed to have charged later; null when there is none. It goes thirty days
+   * after the stay with the rest of the card data (PCI-4).
    */
-  async savedCard(bookingId: string): Promise<string | null> {
-    const [r] = await rawRows<{ card: string | null }>(
+  async savedCard(bookingId: string): Promise<KeptCard | null> {
+    const [r] = await rawRows<KeptCard>(
       this.tx,
-      sql`select provider_token_ref as card from payment_instrument
+      sql`select provider_token_ref as sealed, card_type as brand, masked_number as masked, expiry from payment_instrument
         where booking_id = ${bookingId} and type = 'saved_card' and provider_token_ref is not null order by created_at desc limit 1`,
     );
-    return r?.card ?? null;
+    return r ?? null;
   }
 
-  async keepCard(bookingId: string, sealed: string): Promise<void> {
+  /** `card`: which one it is, where the processor says. */
+  async keepCard(bookingId: string, sealed: string, card?: CardFace): Promise<void> {
     await this.tx.insert(s.paymentInstrument).values({
       id: Id.next(),
       orgId: this.orgId,
       bookingId,
       type: "saved_card",
       providerTokenRef: sealed,
+      // written the way a channel writes its cards: never a whole number (BK-7)
+      ...(card
+        ? { cardType: card.brand, maskedNumber: `**** ${card.last4}`, expiry: card.expiry }
+        : {}),
     });
   }
 
@@ -249,29 +249,12 @@ export async function paymentByLink(
 }
 
 /**
- * Payments a guest started and did not come back from, across tenants: some of them were paid.
- * Left alone for ten minutes, while the guest may still be at it, and given up after three days.
- */
-export async function unfinishedPayments(
-  tx: Tx,
-  nowIso: string,
-  limit = 100,
-): Promise<Array<{ id: string; orgId: string; intentId: string }>> {
-  return rawRows<{ id: string; orgId: string; intentId: string }>(
-    tx,
-    sql`select id, org_id as "orgId", intent_id as "intentId" from payment_schedule
-      where intent_id is not null and state <> 'paid'
-        and intent_at between ${nowIso}::timestamptz - interval '3 days' and ${nowIso}::timestamptz - interval '10 minutes'
-      order by intent_at limit ${limit}`,
-  );
-}
-
-/**
  * Amounts whose day has come at their property and that something can be done about, across
  * tenants: the collection job's queue. There is a card to charge, or a guest who agreed to be
  * written to, has not been asked twice, and can be told how to pay (spec 10 §10.4c). Each is looked
- * at once a day, so a refused card waits a night and nobody is chased. What nothing can be done
- * about stays out: it would stand in the way of everybody behind it.
+ * at once a day, so a refused card waits a night and nobody is chased. An amount that somebody
+ * began to pay within the hour is left to them. What nothing can be done about stays out: it would
+ * stand in the way of everybody behind it.
  */
 export async function duePayments(
   tx: Tx,
@@ -286,7 +269,9 @@ export async function duePayments(
       join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
       join organization o on o.id = ps.org_id
       left join booking_terms bt on bt.booking_id = b.id left join guest g on g.id = b.guest_id
-      where ps.state = 'scheduled' and ps.intent_id is null
+      where ps.state = 'scheduled'
+        and not exists (select 1 from payment_attempt a where a.schedule_id = ps.id and a.state = 'open'
+              and a.created_at > ${nowIso}::timestamptz - interval '1 hour')
         and ps.due_on <= (${nowIso}::timestamptz at time zone p.timezone)::date
         and ps.due_on > (${nowIso}::timestamptz at time zone p.timezone)::date - 45
         and (ps.asked_at is null or ps.asked_at < ${nowIso}::timestamptz - interval '20 hours')
