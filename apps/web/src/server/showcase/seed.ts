@@ -36,6 +36,7 @@ import {
 import { withIdMap, type FakeProvider } from "@pms/connectivity";
 import { planAccess } from "@pms/jobs";
 import { getTranslations } from "next-intl/server";
+import { identity } from "../auth-flows";
 import type { WebContainer } from "../container";
 import {
   ARRIVAL,
@@ -775,6 +776,14 @@ async function seedOperations(
       createdBy: userId,
     });
   }
+  // somebody without an account: their link opens their cleans in Portuguese (spec 08 §8.7a)
+  const fatima = await (
+    await identity(tx)
+  ).addByLink({
+    ...{ orgId: orgId as Id, name: "Fátima Duarte", locale: "pt", roleKey: "cleaner" },
+    ...{ phone: null, email: null, addedBy: userId as Id },
+  });
+  if (!fatima.ok) throw fatima.error;
   const lisbon = Id.next();
   const porto = Id.next();
   await ops.insertCrew({
@@ -796,11 +805,15 @@ async function seedOperations(
   await ops.addCrewMember(porto, people[2]!);
   const at = (key: string) => places.find((p) => p.key === key);
   const cleaning = new DrizzleCleaningRepository(tx, orgId);
-  // a clean a week for guests who stay long; the house with the garden takes twice as long
+  // a clean a week for guests who stay long; the house with the garden takes twice as long; and
+  // three places have somebody who always cleans them, so nobody gives those cleans out
   await cleaning.setHabits(null, { minutes: 120, every: 7 });
   for (const [key, own] of [
     ["belem", { minutes: 240 }],
     ["principe", { minutes: 75 }],
+    ["ericeira", { who: fatima.value.user.id }],
+    ["ribeira", { who: people[2]! }],
+    ["foz", { who: people[2]! }],
   ] as const) {
     const p = at(key);
     if (p) await cleaning.setHabits(p.id, own);

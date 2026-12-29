@@ -35,6 +35,7 @@ All notable changes to this project are documented here. The format follows
     somebody the same list in a chat.
   - Their cleans in the calendar of their own phone, which follows changes by itself.
   - What a link opens is the work of its person in your organization and nothing else (spec 02 RBAC-13).
+  - `pnpm sample` prints such a link to try on a telephone.
 - **Photos of a clean, and a page for each one** (spec 08 OPS-8 and OPS-20; personas: the
   `ops_coordinator`, the `cleaner`, the `maintenance_tech`).
   - Photos a phone takes are kept and shown now: of the steps that ask for one, of the home as it was

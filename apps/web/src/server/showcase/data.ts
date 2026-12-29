@@ -346,7 +346,7 @@ export const CLEANS: Record<string, string> = {
   principe: "Ana Marques",
   cascais: "Ana Marques",
   sintra: "Rui Tavares",
-  ericeira: "Rui Tavares",
+  ericeira: "Fátima Duarte",
   largo: "Rui Tavares",
   ribeira: "Inês Lopes",
   foz: "Inês Lopes",

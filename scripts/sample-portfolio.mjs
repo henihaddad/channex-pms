@@ -154,7 +154,7 @@ async function main() {
     await post("showcase", { orgId, step: "people" });
     await drain();
   });
-  const { logins } = await step("What came in this morning", async () => {
+  const { logins, links } = await step("What came in this morning", async () => {
     const latest = await post("showcase", { orgId, step: "latest" });
     await drain({ rollups: true, statements: true });
     return latest;
@@ -164,7 +164,9 @@ async function main() {
   console.log(`\nReady: ${base}/login\nEverybody's password: correct horse battery staple\n`);
   for (const p of [{ name: "Maya Costa, who runs it", email }, ...logins])
     console.log(`  ${p.name.padEnd(26)} ${p.email}`);
-  console.log(`\n  The booking site           ${base}/book?org=${orgId}`);
+  console.log(`\n  ${"The booking site".padEnd(26)} ${base}/book?org=${orgId}`);
+  // whoever cleans without an account: made for a phone, and opens without a password
+  for (const l of links) console.log(`  ${`${l.name}, by link`.padEnd(26)} ${base}${l.page}`);
   if (once) return;
 
   console.log(

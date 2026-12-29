@@ -14,6 +14,7 @@ import {
 } from "@pms/db";
 import type { FakeProvider } from "@pms/connectivity";
 import { bookStaffStay, priceStaffStay, type StaffStay } from "@pms/jobs";
+import { identity } from "../auth-flows";
 import type { WebContainer } from "../container";
 import { ASKING, CHARGES, CLEANS, DIRECT } from "./data";
 import { asHost, loadPlaces, type PlacedProperty } from "./seed";
@@ -24,14 +25,20 @@ export const PASSWORD = "correct horse battery staple";
 /**
  * The last step: what a stay costs beyond its nights, a few guests who booked with the host
  * themselves, two on Airbnb who wait for a yes, the cleans of today given out, the automatic
- * messages switched on, and a login for those who clean and for an owner. It asks which nights are
- * free, so the bookings of the step before must have reached the calendar (the drain hook).
+ * messages switched on, and a login for those who clean and for an owner, or the page a link opens.
+ * It asks which nights are free, so the bookings of the step before must have reached the calendar
+ * (the drain hook).
  */
 export async function seedLatest(
   c: WebContainer,
   fake: FakeProvider,
   input: { orgId: string; userId: string },
-): Promise<{ direct: number; asking: number; logins: Array<{ name: string; email: string }> }> {
+): Promise<{
+  direct: number;
+  asking: number;
+  logins: Array<{ name: string; email: string }>;
+  links: Array<{ name: string; page: string }>;
+}> {
   const { orgId, userId } = input;
   const places = await loadPlaces(c, orgId);
   const today = c.clock.today("Europe/Lisbon");
@@ -126,7 +133,20 @@ export async function seedLatest(
       await journey.setEnabled(m.id, true, c.clock.now().toString());
     return seedLogins(tx, c, orgId, userId);
   });
-  return { direct, asking, logins };
+  return { direct, asking, logins, links: await within((tx) => linksOf(tx, orgId)) };
+}
+
+/** Where the links of those without an account lead. */
+async function linksOf(tx: Tx, orgId: string): Promise<Array<{ name: string; page: string }>> {
+  const links = await rawRows<{ name: string; tokenSealed: string }>(
+    tx,
+    sql`select u.name, l.token_enc as "tokenSealed" from personal_link l join "user" u on u.id = l.user_id
+        where l.org_id = ${orgId} order by u.name`,
+  );
+  const service = await identity(tx);
+  const pages: Array<{ name: string; page: string }> = [];
+  for (const l of links) pages.push({ name: l.name, page: `/cleaner/${await service.keyOf(l)}` });
+  return pages;
 }
 
 async function seedCharges(tx: Tx, c: WebContainer, orgId: string, places: PlacedProperty[]) {
@@ -181,7 +201,8 @@ async function seedCleans(
     const key = places.find((p) => p.id === t.propertyId)?.key ?? "";
     const who = team.find((u) => u.name === CLEANS[key]);
     if (!who || (t.date === tomorrow && key === "largo")) continue;
-    await ops.reassign(t.id, who.id, who.crewId);
+    // where somebody cleans regularly it is theirs already
+    if (t.assigneeId !== who.id) await ops.reassign(t.id, who.id, who.crewId);
     if (t.date < today)
       await tx.execute(sql`
         update turnover_task set state = 'done', accepted_at = (date + time '08:30') at time zone 'Europe/Lisbon',

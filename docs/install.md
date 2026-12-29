@@ -21,6 +21,8 @@ After two or three minutes, most of them for the build, it prints who can sign i
   stays from Airbnb, Booking.com, Vrbo and direct, guests who arrive today, questions in several languages,
   reviews, repairs, crews and what the owners get;
 - three **cleaners**, whose page is made for a phone (`/cleaner`);
+- **Fátima**, who cleans the house in Ericeira and has no account: a link, printed below the logins,
+  opens their page in Portuguese;
 - an **owner**, who sees their own places, stays and statements (`/owner`);
 - and the address of the **booking site** her guests see.
 
