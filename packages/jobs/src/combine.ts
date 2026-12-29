@@ -11,6 +11,7 @@ import {
   type Tx,
 } from "@pms/db";
 import { recountAhead } from "./availability.js";
+import { onlyLooking } from "./only-looking.js";
 
 export interface CombineRequest {
   /** What is sold as a whole. */
@@ -105,24 +106,10 @@ export async function combineListings(
   };
 }
 
-/** Says "do not keep any of this" to the transaction around it. */
-class OnlyLooking extends Error {}
-
-/** The same, looked at before anybody decides: done for real, and taken back. */
-export async function previewCombine(
+/** The same, looked at before anybody decides. */
+export const previewCombine = (
   deps: { clock: Clock },
   tx: Tx,
   orgId: string,
   i: CombineRequest,
-): Promise<CombineResult> {
-  let result: CombineResult | undefined;
-  try {
-    await tx.transaction(async (inner) => {
-      result = await combineListings(deps, inner, orgId, i);
-      throw new OnlyLooking();
-    });
-  } catch (e) {
-    if (!(e instanceof OnlyLooking)) throw e;
-  }
-  return result!;
-}
+): Promise<CombineResult> => onlyLooking(tx, (inner) => combineListings(deps, inner, orgId, i));

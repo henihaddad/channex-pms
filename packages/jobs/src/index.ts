@@ -42,6 +42,7 @@ export {
   type NightsLeft,
   type WhereTo,
 } from "./moves.js";
+export { onlyLooking } from "./only-looking.js";
 export { watchDoubleBookings } from "./double-bookings.js";
 export {
   changeCalendarLink,
