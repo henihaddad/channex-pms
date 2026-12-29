@@ -18,15 +18,16 @@ import {
 import {
   asSystem,
   DrizzleAriStore,
-  DrizzleGuideRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzlePropertyRepository,
   DrizzleRoomsRepository,
+  placesSay,
   rawRows,
   sql,
   withoutTenant,
   type MessageRow,
+  type PlaceSays,
   type PropertyRoomPlan,
   type ThreadDetail,
   type Tx,
@@ -99,6 +100,9 @@ const channelNames: Record<string, string> = {
   "booking.com": "Booking.com",
   booking_com: "Booking.com",
 };
+/** The channel a stay was sold on, as a guest knows it; null for one that was booked here. */
+export const soldOn = (otaName: string | null): string | null =>
+  soldHere(otaName) ? null : (channelNames[(otaName ?? "").toLowerCase()] ?? otaName);
 
 async function stayFacts(
   deps: { crypto: Crypto; clock: Clock },
@@ -156,7 +160,7 @@ async function stayFacts(
         ? rooms.reduce((n, r) => n + (r.sleeps ?? 0), 0)
         : null,
     phase: stayStands(booking, today),
-    channel: soldHere(otaName) ? null : (channelNames[(otaName ?? "").toLowerCase()] ?? otaName),
+    channel: soldOn(otaName),
   };
 }
 
@@ -332,7 +336,7 @@ export async function answersFor(
   };
 }
 
-type AskedOfTheHouse = Omit<HouseFacts, "stay">;
+export type AskedOfTheHouse = Omit<HouseFacts, "stay">;
 
 const NOTHING_ASKED: AskedOfTheHouse = {
   guide: null,
@@ -353,55 +357,36 @@ async function houseFacts(
   language: ReplyLanguage,
   look: { covered?: boolean },
 ): Promise<AskedOfTheHouse> {
-  const { tx, orgId, crypto } = deps;
-  const { propertyId } = detail;
-  // GUIDE-1: a guide still being written is quoted to nobody
-  const guides = (await new DrizzleGuideRepository(tx, orgId).forProperty(propertyId)).filter(
-    (g) => g.published,
-  );
-  const { houseAnswers } = await new DrizzleMessagingRepository(tx, orgId, crypto).inboxSettings(
-    propertyId,
-  );
-  const { access, guideOpen } = await wayInOf(deps, detail, language);
-  const place = await placeOf(tx, propertyId, language);
+  const { tx, orgId } = deps;
+  const place = (await placesSay(tx, orgId, [detail.propertyId])).get(detail.propertyId);
+  if (!place) return NOTHING_ASKED;
+  const way = await wayInOf(deps, detail, language);
+  return saidByThePlace(place, way, read, language, look);
+}
+
+/** What a place says to a guest who reads this language, as far as they may hear it by now. */
+export function saidByThePlace(
+  place: PlaceSays,
+  { access, guideOpen }: { access: GuestAccess; guideOpen: boolean },
+  read: Pick<Triage, "asks">,
+  language: string,
+  look: { covered?: boolean } = {},
+): AskedOfTheHouse {
+  const { city, postcode: _code, country: _land, ...where } = place.address ?? {};
+  // "Lisbon, Portugal" tells nobody where to go
+  const street = Object.values(where).some((v) => v?.trim());
   return {
-    guide: isOff(access) ? null : pickGuide(guides, language),
+    guide: isOff(access) ? null : pickGuide(place.guides, language),
     guideOpen,
     wayIn: tellable(access, look.covered === true),
     foreignNote: access.state === "revealed" && access.foreign,
-    address: read.asks.some((a) => a.kind === "address") ? place.address : null,
-    house: houseAnswers,
+    address:
+      street && read.asks.some((a) => a.kind === "address")
+        ? addressLine(place.address, language)
+        : null,
+    house: place.houseAnswers,
     amenities: place.amenities,
-    names: [detail.propertyTitle, ...place.names],
-  };
-}
-
-/**
- * What stands at the listing itself: the street and the town in one line, null while nobody has
- * written the street down; and what it has, by the listing or by its page on the host's own site.
- */
-async function placeOf(
-  tx: Tx,
-  propertyId: string,
-  language: string,
-): Promise<{ address: string | null; amenities: string[]; names: string[] }> {
-  const [p] = await rawRows<{
-    address: Record<string, string> | null;
-    amenities: unknown;
-    site: unknown;
-  }>(
-    tx,
-    sql`select p.address, p.settings #> '{content,amenities}' as amenities, b.attributes as site
-        from property p left join booking_engine_settings b on b.property_id = p.id where p.id = ${propertyId}`,
-  );
-  const { city, postcode: _code, country: _land, ...where } = p?.address ?? {};
-  const words = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  return {
-    // "Lisbon, Portugal" tells nobody where to go
-    address: Object.values(where).some((v) => v?.trim()) ? addressLine(p?.address, language) : null,
-    amenities: [...words(p?.amenities), ...words(p?.site)],
-    names: city?.trim() ? [city.trim()] : [],
+    names: [place.title, ...(city?.trim() ? [city.trim()] : [])],
   };
 }
 

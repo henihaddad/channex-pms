@@ -3,13 +3,14 @@ import { normaliseSections, type GuideSection, type PropertyGuide } from "@pms/c
 import * as s from "../schema/index.js";
 import type { Tx } from "../tenant.js";
 
-const row = (r: {
+export interface StoredGuide {
   propertyId: string;
   locale: string;
   sections: Array<Record<string, unknown>>;
   published: boolean;
   updatedAt: string;
-}): PropertyGuide => ({
+}
+export const guideRow = (r: StoredGuide): PropertyGuide => ({
   propertyId: r.propertyId,
   locale: r.locale,
   sections: normaliseSections(r.sections as unknown as GuideSection[]),
@@ -31,7 +32,7 @@ export class DrizzleGuideRepository {
       .from(s.propertyGuide)
       .where(eq(s.propertyGuide.propertyId, propertyId))
       .orderBy(asc(s.propertyGuide.locale));
-    return rows.map(row);
+    return rows.map(guideRow);
   }
 
   async get(propertyId: string, locale: string): Promise<PropertyGuide | null> {
@@ -40,7 +41,7 @@ export class DrizzleGuideRepository {
       .from(s.propertyGuide)
       .where(and(eq(s.propertyGuide.propertyId, propertyId), eq(s.propertyGuide.locale, locale)))
       .limit(1);
-    return r ? row(r) : null;
+    return r ? guideRow(r) : null;
   }
 
   /**

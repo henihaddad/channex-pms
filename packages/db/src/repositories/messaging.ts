@@ -133,7 +133,11 @@ export interface PropertyAnswerSettings extends InboxSettings {
   guide: boolean;
 }
 
-type StoredAutoAnswer = Partial<Record<keyof AutoAnswer, unknown>> | null | undefined;
+/** Both as `property.settings` holds them, in whatever shape. */
+export interface StoredInbox {
+  house: Record<string, unknown> | null | undefined;
+  auto: Partial<Record<keyof AutoAnswer, unknown>> | null | undefined;
+}
 
 const HOUR = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const hoursOf = (v: unknown): AutoAnswer["hours"] => {
@@ -148,10 +152,7 @@ const sinceSql = (p: SQL, on: SQL, nowIso: string): SQL =>
   sql`jsonb_build_object('since', case when ${on} then case when (${p}.settings -> 'auto_answer' ->> 'on')::boolean then ${p}.settings -> 'auto_answer' -> 'since' else to_jsonb(${nowIso}::text) end end)`;
 
 /** What `property.settings` holds, read with care: it is JSON that older versions wrote too. */
-function readInboxSettings(
-  house: Record<string, unknown> | null | undefined,
-  auto: StoredAutoAnswer,
-): InboxSettings {
+export function readInboxSettings({ house, auto }: StoredInbox): InboxSettings {
   return {
     houseAnswers: Object.fromEntries(
       HOUSE_ASKS.flatMap((k) => {
@@ -309,8 +310,8 @@ export interface ReviewRow {
  * A rule's own message (alias `m`): "thank you for booking", "we got your message". It is not an
  * answer to what the guest asked. An automatic answer from the guide is (`assist.automatic`).
  */
-const NOTICE = sql`(m.author_type = 'automation' and coalesce((m.assist->>'automatic')::boolean, false) = false)`;
-const NOTICE_O = sql`(o.author_type = 'automation' and coalesce((o.assist->>'automatic')::boolean, false) = false)`;
+export const NOTICE = sql`(m.author_type = 'automation' and coalesce((m.assist->>'automatic')::boolean, false) = false)`;
+export const NOTICE_O = sql`(o.author_type = 'automation' and coalesce((o.assist->>'automatic')::boolean, false) = false)`;
 
 /** A message somebody took in hand and never reported back on: their worker died with it. */
 const LEFT_IN_HAND = sql`interval '5 minutes'`;
@@ -1046,26 +1047,18 @@ export class DrizzleMessagingRepository {
 
   /** How this property answers by itself: the house answers it gave once, and automatic answers (§9.2a). */
   async inboxSettings(propertyId: string): Promise<InboxSettings> {
-    const [r] = await rawRows<{
-      house: Record<string, unknown> | null;
-      auto: StoredAutoAnswer;
-    }>(
+    const [r] = await rawRows<StoredInbox>(
       this.tx,
       sql`select settings -> 'house_answers' as house, settings -> 'auto_answer' as auto from property where id = ${propertyId}`,
     );
-    return readInboxSettings(r?.house, r?.auto);
+    return readInboxSettings(r ?? { house: null, auto: null });
   }
 
   /** The same for every property at once, with what an answer needs: a published guide (§9.2a). */
   async answerSettings(): Promise<PropertyAnswerSettings[]> {
-    const rows = await rawRows<{
-      id: string;
-      title: string;
-      kill: boolean | null;
-      house: Record<string, unknown> | null;
-      auto: StoredAutoAnswer;
-      guide: boolean;
-    }>(
+    const rows = await rawRows<
+      StoredInbox & { id: string; title: string; kill: boolean | null; guide: boolean }
+    >(
       this.tx,
       sql`select p.id, p.title, (p.settings ->> 'automation_kill_switch')::boolean as kill,
             p.settings -> 'house_answers' as house, p.settings -> 'auto_answer' as auto,
@@ -1077,7 +1070,7 @@ export class DrizzleMessagingRepository {
       title: r.title,
       killSwitch: r.kill === true,
       guide: r.guide,
-      ...readInboxSettings(r.house, r.auto),
+      ...readInboxSettings(r),
     }));
   }
 

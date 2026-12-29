@@ -2,9 +2,12 @@ export {
   DOOR_KNOWS,
   doorCodes,
   DrizzleAccessRepository,
+  noteOf,
   NOTHING_TO_TELL,
+  shownOf,
   WAY_IN,
   wayInNote,
+  waysIn,
   wayShown,
   type CodeForClean,
   type CodeHolder,
@@ -17,7 +20,9 @@ export {
   type StaffWay,
   type StayWithCodes,
   type UnsaidPlace,
+  type WayShown,
   type WayToSave,
+  type WayToShow,
 } from "./access.js";
 export { DrizzleAssistantRepository, type AssistantConnection } from "./assistant.js";
 export {
@@ -467,6 +472,7 @@ export {
   type WaitingElsewhere,
 } from "./today.js";
 export { DrizzleAutoAnswerRepository, type OpenTurn } from "./auto-answers.js";
+export { placesSay, type PlaceSays } from "./place-says.js";
 export {
   DrizzleBookingRulesRepository,
   placesWithRules,

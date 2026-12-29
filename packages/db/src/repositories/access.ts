@@ -788,6 +788,43 @@ export interface CodeMark {
   setTo: string | null;
 }
 
+/** A way in as a look at it shows it: the code covered, and what the host says beside it. */
+export interface WayToShow {
+  /** Null for the place's own way. */
+  unitId: string | null;
+  room: string | null;
+  way: Way;
+  opens: Opens;
+  masked: string | null;
+  digits: number;
+  notes: Record<string, string>;
+  mainLocale: string;
+}
+
+/**
+ * The ways in of these places, looked up once however many guests they are shown for; of their
+ * rooms only these, when some are named.
+ */
+export async function waysIn(
+  tx: Tx,
+  propertyIds: readonly string[],
+  unitIds?: readonly string[],
+): Promise<Map<string, WayToShow[]>> {
+  const rows = await rawRows<WayToShow & { propertyId: string }>(
+    tx,
+    sql`select w.property_id as "propertyId", w.unit_id as "unitId", u.name as room, w.way, w.opens, w.code_masked as masked, w.digits, w.notes, w.main_locale as "mainLocale"
+        from way_in w left join unit u on u.id = w.unit_id
+        where w.property_id = any(${uuids(propertyIds)}) ${unitIds ? sql`and (w.unit_id is null or w.unit_id = any(${uuids(unitIds)}))` : sql``}
+        order by w.unit_id is not null, u.name, w.id`,
+  );
+  const ways = new Map<string, WayToShow[]>();
+  for (const { propertyId, ...w } of rows)
+    ways.set(propertyId, [...(ways.get(propertyId) ?? []), w]);
+  return ways;
+}
+const forRooms = (ways: readonly WayToShow[], unitIds: readonly string[]): WayToShow[] =>
+  ways.filter((w) => w.unitId === null || unitIds.includes(w.unitId));
+
 /**
  * What a guest is told beside the code, or instead of one: the place's words, then their room's.
  * `foreign`: part of it is written in a language they are not known to read.
@@ -798,12 +835,15 @@ export async function wayInNote(
   unitIds: readonly string[],
   reads: Reads,
 ): Promise<{ text: string; foreign: boolean } | null> {
-  const rows = await rawRows<{ notes: Record<string, string>; mainLocale: string }>(
-    tx,
-    sql`select w.notes, w.main_locale as "mainLocale" from way_in w where w.property_id = ${propertyId}
-          and (w.unit_id is null or w.unit_id = any(${uuids(unitIds)})) order by w.unit_id is not null, w.id`,
-  );
-  const said = rows.flatMap(({ notes, mainLocale }) => {
+  const ways = await waysIn(tx, [propertyId], unitIds);
+  return noteOf(ways.get(propertyId) ?? [], unitIds, reads);
+}
+export function noteOf(
+  ways: readonly WayToShow[],
+  unitIds: readonly string[],
+  reads: Reads,
+): { text: string; foreign: boolean } | null {
+  const said = forRooms(ways, unitIds).flatMap(({ notes, mainLocale }) => {
     const written = Object.keys(notes).filter((l) => notes[l]?.trim());
     const main = written.includes(mainLocale) ? mainLocale : (written[0] ?? mainLocale);
     const picked = pickLanguage(written, reads, main);
@@ -815,6 +855,11 @@ export async function wayInNote(
     : { text: said.map((s) => s.text).join("\n"), foreign: said.some((s) => s.foreign) };
 }
 
+export interface WayShown {
+  way: "door" | "met" | null;
+  codes: DoorCode[];
+}
+
 /**
  * What a look at a message shows of a place nobody has booked for this look: its codes covered.
  * `way` null: nobody has said how guests get in.
@@ -823,18 +868,12 @@ export async function wayShown(
   tx: Tx,
   propertyId: string,
   unitIds: readonly string[],
-): Promise<{ way: "door" | "met" | null; codes: DoorCode[] }> {
-  const rows = await rawRows<{
-    way: Way;
-    opens: Opens;
-    masked: string | null;
-    digits: number;
-    room: string | null;
-  }>(
-    tx,
-    sql`select w.way, w.opens, w.code_masked as masked, w.digits, u.name as room from way_in w left join unit u on u.id = w.unit_id
-        where w.property_id = ${propertyId} and (w.unit_id is null or w.unit_id = any(${uuids(unitIds)})) order by w.unit_id is not null, u.name, w.id`,
-  );
+): Promise<WayShown> {
+  const ways = await waysIn(tx, [propertyId], unitIds);
+  return shownOf(ways.get(propertyId) ?? [], unitIds);
+}
+export function shownOf(ways: readonly WayToShow[], unitIds: readonly string[]): WayShown {
+  const rows = forRooms(ways, unitIds);
   const codes = rows
     .filter((r) => r.way !== "met")
     .map((r) => ({ code: r.masked ?? "•".repeat(r.digits), opens: r.opens, room: r.room }));
