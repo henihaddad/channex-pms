@@ -1,6 +1,6 @@
 /**
  * Drawn scenes that stand in for photographs in the sample portfolio, so a screenshot needs no
- * network and no licence. `/api/v1/test/showcase/photo/<name>` serves them.
+ * network and no licence. `/api/v1/sample/photos/<name>` serves them.
  */
 interface Scene {
   sky: [string, string];
@@ -133,7 +133,8 @@ const SCENES: Record<string, Scene | string> = {
 };
 
 export function showcasePhoto(name: string): string | null {
-  const s = SCENES[name.replace(/\.svg$/, "")];
+  const scene = name.replace(/\.svg$/, "");
+  const s = Object.hasOwn(SCENES, scene) ? SCENES[scene] : undefined;
   if (!s) return null;
   const body =
     typeof s === "string"

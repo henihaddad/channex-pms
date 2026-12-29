@@ -17,9 +17,11 @@ pnpm sample
 After two or three minutes, most of them for the build, it prints who can sign in at
 `http://localhost:3000/login`, all with the password `correct horse battery staple`:
 
-- **Maya**, who runs ten places in Portugal, a guest house with rooms among them: thirteen months of
-  stays from Airbnb, Booking.com, Vrbo and direct, guests who arrive today, questions in several languages,
-  reviews, repairs, crews and what the owners get;
+- **Maya**, who runs ten places in Portugal, a guest house with rooms among them: a year of stays from
+  Airbnb, Booking.com, Vrbo and direct and what is booked for the next months, guests who leave and
+  arrive today, questions in several languages, reviews, repairs, prices, reports and what the owners get;
+- **Sofia**, who answers the guests, and **Miguel**, who keeps the books: each of them sees what their
+  role lets them see;
 - three **cleaners**, whose page is made for a phone (`/cleaner`);
 - **Fátima**, who cleans the house in Ericeira and has no account: a link, printed below the logins,
   opens their page in Portuguese;

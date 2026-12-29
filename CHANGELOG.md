@@ -340,10 +340,15 @@ All notable changes to this project are documented here. The format follows
   *After upgrading:* codes are no longer made up (see Fixed), so Today asks how guests get into each
   place somebody comes to within two days. Migration 0051.
 
-- **See it with a portfolio in it** (personas: whoever tries the product, and contributors): after
-  `pnpm install`, `pnpm sample` starts the product with ten places in Portugal, thirteen months of
-  stays, conversations, reviews, owners, crews and repairs, and prints who can sign in. It needs no
-  Docker, no database and no keys ([install.md](docs/install.md#try-it-with-a-sample-portfolio)).
+- **See it with a company in it** (spec 12 §12.3b, SMP-1 to SMP-6; personas: whoever tries the
+  product, and contributors): after `pnpm install`, `pnpm sample` starts the product with ten places in
+  Portugal and prints who can sign in. It needs no Docker, no database and no keys
+  ([install.md](docs/install.md#try-it-with-a-sample-portfolio)).
+  - A year of business and what is booked for the next months: 1,500 stays, some of guests who come
+    again, two hundred conversations with what was answered by itself, a hundred reviews, guests' money in
+    every state, owners with their statements, expenses, budgets, smart prices and an activity log.
+  - The day is as far as the clock is: who has left, how far each cleaner is, who has arrived.
+  - Oversights included, so that you see what the product finds.
 
 - **Automatic messages, read as one stay** (spec 09 §9.5 AUTO-1 to AUTO-12; personas: the
   `property_manager` who writes them, the guest who reads them). The page shows the messages from the

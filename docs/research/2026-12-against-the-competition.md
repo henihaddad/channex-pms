@@ -177,9 +177,10 @@ merged, these should come along:
   "where is" and "extra night" were never understood. "What time is check-in?" was answered with the
   arrival section of the guide, and "what is the address?" with nothing.
 
-**Seeing it.** `pnpm install && pnpm sample` starts the product with ten places in Portugal, thirteen
-months of stays, conversations in several languages, owners, crews and repairs, and prints a login for
-the host, three cleaners and an owner. It needs no Docker, no database and no keys, and says when it is
+**Seeing it.** `pnpm install && pnpm sample` starts the product with a whole company in it: ten places
+in Portugal, a year of stays and what is booked for the next months, conversations in several languages,
+guests' money, owners, crews and repairs, and prints a login for the host, everybody on the team and an
+owner. It needs no Docker, no database and no keys, and says when it is
 ready, after two to three minutes ([install.md](../install.md#try-it-with-a-sample-portfolio)).
 
 **Merging.** With this version as the base its migrations 0032 to 0051 stay as they are: databases have

@@ -127,9 +127,15 @@ const LENT_BY = [
   "guests.quickconnect.rentals",
 ];
 
-/** An address the channel lends the guest for this stay: it stops working soon after. */
+/**
+ * An address the channel lends the guest for this stay: it stops working soon after. Those of the
+ * sample company end in `.example`, where no mail can ever arrive.
+ */
 export function isLentAddress(email: string): boolean {
-  const host = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+  const host = email
+    .slice(email.lastIndexOf("@") + 1)
+    .toLowerCase()
+    .replace(/\.example$/, ".com");
   return LENT_BY.some((lent) => host === lent || host.endsWith(`.${lent}`));
 }
 

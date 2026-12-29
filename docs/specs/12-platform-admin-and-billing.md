@@ -120,6 +120,39 @@ to five more nights; what is left even then stands in the operator log with the 
 taken down by hand. On a server of one's own nothing is taken down there: that account is the
 operator's own, and other programs may work with it.
 
+## 12.3b The sample company
+
+A new user judges a PMS by what it looks like with their business in it, and on the first day it is
+empty. `pnpm sample` ([install.md](../install.md#try-it-with-a-sample-portfolio)) fills an account with
+an invented one: Saudade Stays, nine homes and a guest house with seven rooms in Portugal, a year
+behind it and five months ahead. Personas: whoever looks at the product before they decide, the
+manager who shows it to a colleague, the contributor who needs data behind a page.
+
+- **SMP-1 Every page has something to show, on the first day as well.** 1,500 stays of 1,400 people
+  from four channels, some of whom come again, on another channel or directly; a team of six with
+  their roles, and one who cleans by a link; two months of cleans with their photos, repairs and what
+  they cost; owners with agreements, a year of expenses and statements in every state, one of them
+  questioned and one payout that waits for a second person; budgets, seasons, codes, booking rules and
+  three months of smart prices; two hundred conversations, a hundred reviews, an activity log that
+  goes back to the day the company began, and its own plan with six invoices.
+- **SMP-2 The product has made it.** What stands in the sample is what its jobs would have written, by
+  the same functions: payment plans (`agreeWithPlan`), automatic messages (`ruleApplies`, `momentOf`,
+  `messageStep`), what the guide answered at night (`lookAtConversation`), statements
+  (`generateStatement`), door codes, cleans (`replan`). `showcase.int.test.ts` runs the job that
+  follows the money over all of it once more, and nothing changes.
+- **SMP-3 Oversights included.** A company in which everything is right shows nothing of what the
+  product finds. One guest who is not wanted back has booked again, one never came, two pay late, a card
+  was refused; cleans have nobody, a boiler is broken, an owner asks about a statement; one place has
+  prices nobody has looked at, nights closed without a reason and a channel less than the others.
+- **SMP-4 Its day is as far as the clock is.** Whoever opens it at nine finds guests who are packing
+  and cleaners who have said yes; at seven in the evening the rooms are done and most guests are in.
+- **SMP-5 It is there quickly**: about fifteen seconds for all of it, twenty on the database in memory.
+  It is written in few statements, because behind the hosted service every one of them is a way to the
+  database and back.
+- **SMP-6 Nobody in it exists.** Names are put together by chance, addresses end in `example.com` or
+  `.example`, no country has numbers like theirs, and the photographs are drawn
+  (`/api/v1/sample/photos/<name>.svg`).
+
 ## 12.4 Quotas and fair use (SaaS mode)
 
 Per plan: properties, rooms, users, API requests/minute, webhook endpoints,

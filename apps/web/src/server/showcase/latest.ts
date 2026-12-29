@@ -1,139 +1,148 @@
-import { DEFAULT_PRICING, Id, type Id as IdT, type StayFee } from "@pms/core";
+import { checkSellable, Id, type Id as IdT, type LocalDate } from "@pms/core";
 import {
-  asSystem,
-  DrizzleBookingEngineRepository,
+  DrizzleAriStore,
   DrizzleIdentityRepository,
-  DrizzleJourneyRepository,
-  DrizzleOperationsRepository,
   DrizzleOwnerRepository,
-  DrizzlePricingDefaultsRepository,
+  DrizzlePropertyRepository,
   rawRows,
   schema,
   sql,
   type Tx,
 } from "@pms/db";
 import type { FakeProvider } from "@pms/connectivity";
-import { bookStaffStay, priceStaffStay, type StaffStay } from "@pms/jobs";
+import { bookStaffStay, type StaffStay } from "@pms/jobs";
 import { identity } from "../auth-flows";
 import type { WebContainer } from "../container";
-import { ASKING, CHARGES, CLEANS, DIRECT } from "./data";
-import { asHost, loadPlaces, type PlacedProperty } from "./seed";
+import { seedAutomatic } from "./automatic";
+import { ASKING, DIRECT } from "./data";
+import { seedLog } from "./log";
+import { seedOversights } from "./prices";
+import { asHost, loadPlaces } from "./seed";
+import type { PlacedProperty } from "./stays";
+import { STAFF } from "./team";
+import { seedDay } from "./today";
 
 /** What every login of the sample opens with. */
 export const PASSWORD = "correct horse battery staple";
 
+/** So many days on from the first that suits them, guests take the next free ones. */
+const LOOKS_DAYS = 60;
+/** What Airbnb leaves the host of the nights, in per mille. */
+const AIRBNB_LEAVES = 845;
+
 /**
- * The last step: what a stay costs beyond its nights, a few guests who booked with the host
- * themselves, two on Airbnb who wait for a yes, the cleans of today given out, the automatic
- * messages switched on, and a login for those who clean and for an owner, or the page a link opens.
- * It asks which nights are free, so the bookings of the step before must have reached the calendar
- * (the drain hook).
+ * The last step: a few guests who booked with the host themselves, two on Airbnb who wait for a yes,
+ * the day as far as it is, the automatic messages of the last month, and a login for everybody on
+ * the team and for an owner, or the page a link opens.
  */
 export async function seedLatest(
   c: WebContainer,
-  fake: FakeProvider,
-  input: { orgId: string; userId: string },
+  tx: Tx,
+  input: { orgId: string; userId: string; fake: FakeProvider },
 ): Promise<{
   direct: number;
   asking: number;
   logins: Array<{ name: string; email: string }>;
   links: Array<{ name: string; page: string }>;
 }> {
-  const { orgId, userId } = input;
-  const places = await loadPlaces(c, orgId);
+  const { orgId, userId, fake } = input;
+  const places = await loadPlaces(tx, orgId);
   const today = c.clock.today("Europe/Lisbon");
-  const within = <T>(run: (tx: Tx) => Promise<T>) => asSystem(c.db.db, orgId, run);
-  await within((tx) => seedCharges(tx, c, orgId, places));
-
-  /** The first nights that are free, for so many people, in the first room type of a place. */
-  const free = async (
-    tx: Tx,
-    p: PlacedProperty,
-    want: { from: number; nights: number; adults: number },
-  ): Promise<{ stay: StaffStay; nightsMinor: number } | null> => {
-    const [room] = p.roomTypes;
-    const plan = p.idMap.ratePlans.find((x) => x.remote === room?.planRemote)?.local;
-    if (!room || !plan) return null;
-    for (let i = want.from; i < want.from + 60; i++) {
-      const stay: StaffStay = {
-        propertyId: p.id,
-        roomTypeId: room.id,
-        ratePlanId: plan,
-        arrivalDate: today.plusDays(i).toString(),
-        departureDate: today.plusDays(i + want.nights).toString(),
-        adults: want.adults,
-        children: 0,
-        pets: 0,
-        waived: [],
-        totalMinor: null,
-      };
-      const { priced, broken, nightly } = await priceStaffStay(c, tx, orgId, stay);
-      if (priced && broken.length === 0)
-        return { stay, nightsMinor: Object.values(nightly).reduce((a, b) => a + b, 0) };
-    }
-    return null;
-  };
 
   let direct = 0;
   for (const d of DIRECT) {
     const p = places.find((x) => x.key === d.listing);
-    if (!p) continue;
-    await within(async (tx) => {
-      const found = await free(tx, p, d);
-      if (!found) return;
-      const [name, surname] = d.guest;
-      const booked = await bookStaffStay(c, tx, orgId, {
-        ...found.stay,
-        guest: { name, surname },
-        email: `${name}.${surname}@example.com`.toLowerCase(),
-        language: d.language,
-        payment: d.paid ? "card" : "later",
-        allowBroken: false,
-        askGuest: !d.paid,
-        confirm: false,
-        source: d.source,
-        createdBy: userId,
-      });
-      if (booked.ok) direct += 1;
+    const found = p && (await firstFree(tx, orgId, p, d, today));
+    if (!found) continue;
+    const [name, surname] = d.guest;
+    const booked = await bookStaffStay(c, tx, orgId, {
+      ...found.stay,
+      guest: { name, surname },
+      email: `${name}.${surname}@example.com`.toLowerCase(),
+      language: d.language,
+      payment: d.paid ? "card" : "later",
+      allowBroken: false,
+      askGuest: !d.paid,
+      confirm: false,
+      source: d.source,
+      createdBy: userId,
     });
+    if (booked.ok) direct += 1;
   }
+  const asking = await seedAsking(c, tx, orgId, { places, today, fake });
 
+  await asHost(tx, userId);
+  const nowMs = c.clock.now().epochMilliseconds;
+  await seedDay(tx, places, { orgId, userId, today, nowMs });
+  await seedAutomatic(c, tx, { orgId, today, nowMs });
+  await seedOversights(tx, places, { orgId, userId, today, nowMs });
+  const logins = await seedLogins(tx, c, orgId, userId);
+  await seedLog(c, tx, { orgId, userId, today, nowMs });
+  return { direct, asking, logins, links: await linksOf(tx, orgId) };
+}
+
+/** The first nights that are free, for so many people, in the first room type of a place. */
+async function firstFree(
+  tx: Tx,
+  orgId: string,
+  p: PlacedProperty,
+  want: { from: number; nights: number; adults: number },
+  today: LocalDate,
+): Promise<{ stay: StaffStay; nightsMinor: number } | null> {
+  const [room] = p.roomTypes;
+  if (!room) return null;
+  const day = (i: number) => today.plusDays(want.from + i).toString();
+  const span = [day(0), day(LOOKS_DAYS + want.nights)] as const;
+  const cells = await new DrizzlePropertyRepository(tx, orgId).rateCells(room.planId, ...span);
+  const left = await new DrizzleAriStore(tx).roomsLeft(p.id, ...span);
+  const availability = new Map(
+    left.flatMap((n) => (n.roomTypeId === room.id ? [[n.date, n.available] as const] : [])),
+  );
+  for (let i = 0; i < LOOKS_DAYS; i++) {
+    const dates = { arrivalDate: day(i), departureDate: day(i + want.nights) };
+    const { ok, totalMinor } = checkSellable({ ...dates, rateCells: cells, availability });
+    if (!ok) continue;
+    const party = { adults: want.adults, children: 0, pets: 0 };
+    return {
+      stay: {
+        ...{ propertyId: p.id, roomTypeId: room.id, ratePlanId: room.planId, ...dates },
+        ...{ ...party, waived: [], totalMinor: null },
+      },
+      nightsMinor: totalMinor,
+    };
+  }
+  return null;
+}
+
+/**
+ * Two guests of Airbnb who ask first and wait for a yes: through the pretend channel, or in the
+ * words of its feed where no channel knows the places.
+ */
+async function seedAsking(
+  c: WebContainer,
+  tx: Tx,
+  orgId: string,
+  { places, today, fake }: { places: PlacedProperty[]; today: LocalDate; fake: FakeProvider },
+): Promise<number> {
   let asking = 0;
   for (const a of ASKING) {
     const p = places.find((x) => x.key === a.listing);
-    if (!p) continue;
-    const found = await within((tx) => free(tx, p, { ...a, adults: a.guests }));
+    const found = p && (await firstFree(tx, orgId, p, { ...a, adults: a.guests }, today));
     if (!found) continue;
-    // what Airbnb would leave the host of the nights
-    const payout = Math.round((found.nightsMinor * 845) / 1000);
+    const payout = Math.round((found.nightsMinor * AIRBNB_LEAVES) / 1000);
     const at = new Date(c.clock.now().epochMilliseconds - a.minutesAgo * 60_000).toISOString();
+    const guest = { propertyId: p.remote!, guestName: a.guest };
     fake.nowSource = () => at;
     const { threadId } = fake.emitBookingRequest({
-      propertyId: p.remote,
-      kind: a.kind,
-      checkIn: found.stay.arrivalDate,
-      checkOut: found.stay.departureDate,
-      guests: a.guests,
-      guestName: a.guest,
+      ...{ ...guest, kind: a.kind, guests: a.guests },
+      ...{ checkIn: found.stay.arrivalDate, checkOut: found.stay.departureDate },
       payoutText: `€${String(Math.trunc(payout / 100))}.${String(payout % 100).padStart(2, "0")}`,
     });
-    if (a.says && threadId)
-      fake.emitGuestMessage({ propertyId: p.remote, threadId, body: a.says, guestName: a.guest });
+    if (a.says && threadId) fake.emitGuestMessage({ ...guest, threadId, body: a.says });
     asking += 1;
   }
   fake.nowSource = () => new Date().toISOString();
-
-  await asHost(c, orgId, userId, (tx) =>
-    seedCleans(tx, orgId, places, today.toString(), today.plusDays(1).toString()),
-  );
-
-  const logins = await within(async (tx) => {
-    const journey = new DrizzleJourneyRepository(tx, orgId, c.crypto);
-    for (const m of await journey.messages())
-      await journey.setEnabled(m.id, true, c.clock.now().toString());
-    return seedLogins(tx, c, orgId, userId);
-  });
-  return { direct, asking, logins, links: await within((tx) => linksOf(tx, orgId)) };
+  return asking;
 }
 
 /** Where the links of those without an account lead. */
@@ -149,70 +158,7 @@ async function linksOf(tx: Tx, orgId: string): Promise<Array<{ name: string; pag
   return pages;
 }
 
-async function seedCharges(tx: Tx, c: WebContainer, orgId: string, places: PlacedProperty[]) {
-  const pricing = new DrizzlePricingDefaultsRepository(tx);
-  const engine = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
-  for (const p of places) {
-    const charge = CHARGES[p.key];
-    if (!charge) continue;
-    const cleaning: StayFee = {
-      id: "cleaning",
-      kind: "cleaning",
-      name: null,
-      amountMinor: charge.cleaningMinor,
-      per: "stay",
-      includedGuests: null,
-      minNights: null,
-      maxNights: null,
-    };
-    await pricing.save(p.id, {
-      ...DEFAULT_PRICING,
-      discounts: { ...DEFAULT_PRICING.discounts, weeklyBps: 800, monthlyBps: 2000 },
-      fees: charge.cleaningMinor > 0 ? [cleaning] : [],
-    });
-    await engine.saveSettings(p.id, {
-      taxes: { vatBps: 0, cityTaxPerPersonNightMinor: charge.cityTaxMinor, cityTaxMaxNights: 7 },
-    });
-  }
-}
-
-/**
- * Yesterday's cleans are done, today's have their people, and Ana has said yes to hers. Those of
- * the guest house tomorrow wait for somebody, as on most days.
- */
-async function seedCleans(
-  tx: Tx,
-  orgId: string,
-  places: PlacedProperty[],
-  today: string,
-  tomorrow: string,
-) {
-  const ops = new DrizzleOperationsRepository(tx, orgId);
-  const team = await rawRows<{ id: string; name: string; crewId: string | null }>(
-    tx,
-    sql`select u.id, u.name, (select m.crew_id from crew_member m join crew c on c.id = m.crew_id where m.user_id = u.id and c.org_id = ${orgId} limit 1) as "crewId"
-        from "user" u join "grant" g on g.subject_id = u.id where g.org_id = ${orgId} and g.role_key = 'cleaner'`,
-  );
-  const since = await rawRows<{ from: string }>(
-    tx,
-    sql`select coalesce(min(date), ${today}::date)::text as "from" from turnover_task where org_id = ${orgId}`,
-  );
-  for (const t of await ops.tasksBetween(since[0]!.from, tomorrow)) {
-    const key = places.find((p) => p.id === t.propertyId)?.key ?? "";
-    const who = team.find((u) => u.name === CLEANS[key]);
-    if (!who || (t.date === tomorrow && key === "largo")) continue;
-    // where somebody cleans regularly it is theirs already
-    if (t.assigneeId !== who.id) await ops.reassign(t.id, who.id, who.crewId);
-    if (t.date < today)
-      await tx.execute(sql`
-        update turnover_task set state = 'done', accepted_at = (date + time '08:30') at time zone 'Europe/Lisbon',
-          started_at = (date + time '11:20') at time zone 'Europe/Lisbon', done_at = (date + time '13:05') at time zone 'Europe/Lisbon',
-          done_by = assignee_id, duration_actual_minutes = 105 where id = ${t.id}`);
-    else if (who.name === "Ana Marques") await ops.setState(t.id, "accepted");
-  }
-}
-
-/** Those who clean get a password; the owner of the garden house gets into the portal. */
+/** Everybody on the team gets a password; the owner of the garden house gets into the portal. */
 async function seedLogins(
   tx: Tx,
   c: WebContainer,
@@ -223,7 +169,7 @@ async function seedLogins(
   const logins = await rawRows<{ name: string; email: string }>(
     tx,
     sql`update "user" u set password_hash = ${passwordHash} from "grant" g
-        where g.org_id = ${orgId} and g.subject_id = u.id and g.role_key = 'cleaner' and u.email is not null and u.password_hash is null returning u.name, u.email`,
+        where g.org_id = ${orgId} and g.subject_id = u.id and g.role_key in ${STAFF} and u.email is not null and u.password_hash is null returning u.name, u.email`,
   );
   const owners = new DrizzleOwnerRepository(tx, orgId, c.crypto);
   const [teresa] = await rawRows<{ id: string; name: string; groupId: string }>(

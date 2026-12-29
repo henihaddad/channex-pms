@@ -114,6 +114,7 @@ describe("an address and a number", () => {
 
   it("knows the addresses that channels lend, and leaves them as they are", () => {
     for (const lent of [
+      "ana.sousa.70021@guest.booking.example",
       "ana-1f2e+x@guest.airbnb.com",
       "asousa.123@guest.booking.com",
       "k3j@m.expediapartnercentral.com",

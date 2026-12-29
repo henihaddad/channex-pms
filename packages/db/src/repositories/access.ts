@@ -108,6 +108,8 @@ export interface NewCode {
   /** With these hours; without, the lock knows none and just opens. */
   hours: boolean;
   issuedBy: string;
+  /** When it was made and put there, where that is not now. */
+  at?: string;
 }
 
 /** A guest's code as the console shows it: covered. */
@@ -469,6 +471,7 @@ export class DrizzleAccessRepository {
   async issue(codes: readonly NewCode[], nowIso: string): Promise<string[]> {
     const rows = [];
     for (const c of codes) {
+      const at = c.at ?? nowIso;
       // INV-7 / PCI-3: nothing that looks like a card number is kept, sealed or not
       if (/\d{13,19}/.test(c.code.replace(/[\s-]/g, "")))
         throw new RangeError("a door code that looks like a card number (INV-7)");
@@ -485,8 +488,8 @@ export class DrizzleAccessRepository {
         validFrom: c.window.validFrom,
         validTo: c.window.validTo,
         issuedBy: c.issuedBy,
-        issuedAt: nowIso,
-        setAt: c.set ? nowIso : null,
+        issuedAt: at,
+        setAt: c.set ? at : null,
         setBy: c.set && c.madeBy !== "fixed" ? ASKED_BY : null,
         setFrom: c.set && c.hours ? c.window.validFrom : null,
         setTo: c.set && c.hours ? c.window.validTo : null,
@@ -561,10 +564,10 @@ export class DrizzleAccessRepository {
   }
 
   /** This guest was told how to get in: every code the doors know, by message or on their page. */
-  async markTold(bookingId: string): Promise<void> {
+  async markTold(...bookingIds: string[]): Promise<void> {
     await this.tx.execute(
       sql`update access_credential ac set delivery_state = 'delivered'
-          where ac.booking_id = ${bookingId} and ac.org_id = ${this.orgId} and ${OPENS_NOW} and ac.delivery_state <> 'delivered' and ${DOOR_KNOWS}`,
+          where ac.booking_id = any(${uuids(bookingIds)}) and ac.org_id = ${this.orgId} and ${OPENS_NOW} and ac.delivery_state <> 'delivered' and ${DOOR_KNOWS}`,
     );
   }
 

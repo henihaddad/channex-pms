@@ -1,7 +1,9 @@
-import { rawRows, sql, withoutTenant } from "@pms/db";
-import { signUpFlow } from "../auth-flows";
-import { container } from "../container";
-import { notFound } from "../errors";
+import { Id } from "@pms/core";
+import { asSystem, DrizzleIdentityRepository, rawRows, sql, withoutTenant } from "@pms/db";
+import { container, type WebContainer } from "../container";
+import { HttpProblem, notFound } from "../errors";
+import { seedSubscription } from "./billing";
+import { openCompany } from "./company";
 import { PASSWORD, seedLatest } from "./latest";
 import { seedPeople, seedPlaces } from "./seed";
 
@@ -13,24 +15,13 @@ export type ShowcaseStep =
   | { step: "latest"; orgId: string };
 
 /**
- * One step of the sample portfolio. Between two of them the drain hook has to run: the places are
- * made known to the pretend channel, then the bookings reach the calendar. `pnpm sample` does it all.
+ * One step of the sample portfolio. After the places the drain hook has to run, which makes them known
+ * to the pretend channel; at the end it sends the calendar there. `pnpm sample` does it all.
  */
 export async function showcaseStep(body: ShowcaseStep, origin: string): Promise<object> {
   const c = await container();
   if (!c.fake) throw notFound();
-  if (body.step === "account") {
-    const { orgId } = await signUpFlow({
-      name: "Maya Costa",
-      email: body.email,
-      password: PASSWORD,
-      organizationName: "Saudade Stays",
-      slug: `saudade-${Date.now().toString(36)}`,
-      country: "PT",
-      currency: "EUR",
-    });
-    return { orgId, email: body.email, password: PASSWORD };
-  }
+  if (body.step === "account") return openAccount(c, body.email);
   const { orgId } = body;
   const [member] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ userId: string }>(
@@ -40,11 +31,35 @@ export async function showcaseStep(body: ShowcaseStep, origin: string): Promise<
   );
   if (!member) throw notFound();
   const input = { orgId, userId: member.userId };
-  if (body.step === "places") return { places: await seedPlaces(c, { ...input, origin }) };
-  if (body.step === "latest") return seedLatest(c, c.fake, input);
-  return seedPeople(c, c.fake, {
-    ...input,
-    pastDays: Math.min(body.pastDays ?? 400, 500),
-    futureDays: Math.min(body.futureDays ?? 150, 300),
+  const fake = c.fake;
+  const made = await asSystem(c.db.db, orgId, async (tx) => {
+    if (body.step === "places") return { places: await seedPlaces(c, tx, { ...input, origin }) };
+    if (body.step === "latest") return seedLatest(c, tx, { ...input, fake });
+    return seedPeople(c, tx, {
+      ...input,
+      pastDays: Math.min(body.pastDays ?? 400, 500),
+      futureDays: Math.min(body.futureDays ?? 150, 300),
+    });
   });
+  // a database without a server never counts its rows by itself, and guesses badly until it has
+  if (body.step === "people" && c.db.driver === "pglite") await c.db.db.execute(sql`analyze`);
+  return made;
+}
+
+/** The company with its owner, who signs in with the address and the password of every login here. */
+async function openAccount(c: WebContainer, email: string): Promise<object> {
+  const [orgId, userId] = [Id.next(), Id.next()];
+  const passwordHash = await c.hasher.hash(PASSWORD);
+  await asSystem(c.db.db, orgId, async (tx) => {
+    const repo = new DrizzleIdentityRepository(tx);
+    if (await repo.findUserByEmail(email)) throw new HttpProblem(422, "email_taken", "Taken");
+    await repo.createUser({
+      ...{ id: userId, email, name: "Maya Costa", locale: "en", passwordHash },
+      ...{ totpSecretSealed: null, totpEnabled: false, failedLoginCount: 0 },
+      ...{ lockedUntil: null, lastLoginAt: null },
+    });
+    await openCompany(c, tx, { orgId, userId, slug: `saudade-${Date.now().toString(36)}` });
+    await seedSubscription(c, tx, { orgId, today: c.clock.today("Europe/Lisbon"), email });
+  });
+  return { orgId, email, password: PASSWORD };
 }

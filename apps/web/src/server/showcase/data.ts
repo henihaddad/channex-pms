@@ -2,6 +2,9 @@
  * The sample portfolio behind `/api/v1/test/showcase`: ten places in Portugal, the people who
  * stay in them, and what they write. Every name, address and message is invented.
  */
+import type { BlockReason, Extra } from "@pms/core";
+import type { SoldBy } from "./people";
+
 export interface ShowcaseListing {
   key: string;
   title: string;
@@ -228,115 +231,107 @@ export const LISTINGS: ShowcaseListing[] = [
   },
 ];
 
-/** [first name, surname, country, language] */
-export const GUESTS: Array<[string, string, string, string]> = [
-  ["Clara", "Dubois", "FR", "fr"],
-  ["Marco", "Bellini", "IT", "it"],
-  ["Hannah", "Weber", "DE", "de"],
-  ["James", "Whitfield", "GB", "en"],
-  ["Lucía", "Navarro", "ES", "es"],
-  ["Emily", "Carter", "US", "en"],
-  ["Pieter", "van Dijk", "NL", "nl"],
-  ["Sofia", "Lindqvist", "SE", "sv"],
-  ["Thomas", "Moreau", "FR", "fr"],
-  ["Giulia", "Romano", "IT", "it"],
-  ["Jonas", "Keller", "DE", "de"],
-  ["Olivia", "Hughes", "GB", "en"],
-  ["Diego", "Torres", "ES", "es"],
-  ["Michael", "Reed", "US", "en"],
-  ["Anouk", "de Vries", "NL", "nl"],
-  ["Erik", "Johansen", "NO", "no"],
-  ["Camille", "Laurent", "FR", "fr"],
-  ["Luca", "Ferrari", "IT", "it"],
-  ["Lena", "Schmitt", "DE", "de"],
-  ["Charlotte", "Evans", "GB", "en"],
-  ["Pablo", "Ortega", "ES", "es"],
-  ["Sarah", "Mitchell", "US", "en"],
-  ["Bram", "Visser", "NL", "nl"],
-  ["Freja", "Nielsen", "DK", "da"],
-  ["Julien", "Petit", "FR", "fr"],
-  ["Chiara", "Conti", "IT", "it"],
-  ["Felix", "Braun", "DE", "de"],
-  ["Harriet", "Cole", "GB", "en"],
-  ["Carmen", "Vidal", "ES", "es"],
-  ["Daniel", "Brooks", "US", "en"],
-  ["Mariana", "Azevedo", "BR", "pt"],
-  ["Rafael", "Monteiro", "BR", "pt"],
-  ["Yuki", "Tanaka", "JP", "ja"],
-  ["Min-jun", "Park", "KR", "ko"],
-  ["Aoife", "Murphy", "IE", "en"],
-  ["Liam", "O’Connor", "IE", "en"],
-  ["Noor", "Haddad", "AE", "ar"],
-  ["Elif", "Demir", "TR", "tr"],
-  ["Kasia", "Nowak", "PL", "pl"],
-  ["Tomáš", "Dvořák", "CZ", "cs"],
-  ["Nora", "Becker", "DE", "de"],
-  ["Paul", "Lefèvre", "FR", "fr"],
-  ["Alice", "Martin", "FR", "fr"],
-  ["Matteo", "Greco", "IT", "it"],
-  ["Sven", "Larsson", "SE", "sv"],
-  ["Grace", "Walker", "GB", "en"],
-  ["Henry", "Foster", "US", "en"],
-  ["Ruth", "Adler", "US", "en"],
-  ["Inés", "Castro", "ES", "es"],
-  ["Javier", "Molina", "ES", "es"],
-  ["Sanne", "Bakker", "NL", "nl"],
-  ["Mads", "Kristensen", "DK", "da"],
-  ["Ingrid", "Solberg", "NO", "no"],
-  ["Katharina", "Vogel", "DE", "de"],
-  ["Omar", "Farouk", "EG", "ar"],
-  ["Beatriz", "Rocha", "BR", "pt"],
-  ["Wei", "Chen", "SG", "en"],
-  ["Priya", "Nair", "IN", "en"],
-  ["Zofia", "Kowalska", "PL", "pl"],
-  ["Andrei", "Popescu", "RO", "ro"],
-];
+/** What became of the money of the few guests who have a story of their own (`guest-money.ts`). */
+export type MoneyStory =
+  /** Their bank refuses the card they left for the second part. */
+  | "refused"
+  /** They pay by transfer, and the transfer has not come. */
+  | "waits"
+  /** No hot water on the first evening: some of it went back to them. */
+  | "sorry"
+  /** A lamp broke, and part of the deposit was kept. */
+  | "broken"
+  /** They cancelled in time: what they paid by card is back on it. */
+  | "back"
+  /** So did they, but it came by transfer: somebody here has to send it back. */
+  | "to_send";
 
-/**
- * The stays around today that the conversations, the cleans and the doors tell of: the first night
- * counted from today, how many nights, and what the guest speaks. Chance draws the rest around them.
- */
-export const STORY: Record<
-  string,
-  ReadonlyArray<readonly [from: number, nights: number, language: string]>
-> = {
+/** A stay that something tells of: a conversation, a clean, a door or a payment. */
+export interface Told {
+  /** The first night, counted from today. */
+  from: number;
+  nights: number;
+  /** What the guest speaks. */
+  language: string;
+  /** Who sold it and how many days ago, where that is a part of the story. */
+  soldBy?: SoldBy;
+  bookedDaysAgo?: number;
+  money?: MoneyStory;
+}
+const told = (
+  from: number,
+  nights: number,
+  language: string,
+  more: Omit<Told, "from" | "nights" | "language"> = {},
+): Told => ({ from, nights, language, ...more });
+
+/** The stays that are told of, place by place. Chance draws the rest around them. */
+export const STORY: Record<string, readonly Told[]> = {
   alfama: [
-    [-1, 3, "en"],
-    [2, 4, "nl"],
+    told(-13, 4, "es", { soldBy: "direct", bookedDaysAgo: 71, money: "sorry" }),
+    told(-1, 3, "en"),
+    // asked for the price a week before, as every guest of Booking.com is since lately, and paid it
+    told(2, 4, "nl", { soldBy: "BookingCom", bookedDaysAgo: 5 }),
   ],
   belem: [
-    [-2, 7, "fr"],
-    [5, 7, "en"],
+    told(-2, 7, "fr"),
+    // booked yesterday for next week: asked for the price at once, and has not paid it yet
+    told(5, 7, "en", { soldBy: "BookingCom", bookedDaysAgo: 1 }),
   ],
-  chiado: [
-    [-3, 5, "en"],
-    [2, 5, "fr"],
-  ],
+  chiado: [told(-3, 5, "en"), told(2, 5, "fr")],
   principe: [
-    [-4, 4, "es"],
-    [0, 3, "de"],
+    told(-4, 4, "es"),
+    told(0, 3, "de"),
+    told(36, 3, "fr", { soldBy: "direct", bookedDaysAgo: 4, money: "waits" }),
   ],
   cascais: [
-    [-3, 3, "en"],
-    [0, 2, "it"],
-    [3, 3, "da"],
-    [12, 3, "en"],
+    told(-9, 4, "fr", { soldBy: "direct", bookedDaysAgo: 48, money: "broken" }),
+    told(-3, 3, "en"),
+    told(0, 2, "it"),
+    told(3, 3, "da"),
+    told(12, 3, "en", { soldBy: "BookingCom", bookedDaysAgo: 9 }),
   ],
-  sintra: [
-    [-3, 4, "de"],
-    [1, 6, "en"],
-  ],
-  ribeira: [[-1, 9, "it"]],
+  // in the house, and the deposit is with us
+  sintra: [told(-3, 4, "de", { soldBy: "direct", bookedDaysAgo: 57 }), told(1, 6, "en")],
+  ribeira: [told(-1, 9, "it")],
   foz: [
-    [-7, 4, "en"],
-    [-2, 2, "sv"],
-    [0, 3, "da"],
+    told(-7, 4, "en"),
+    told(-2, 2, "sv"),
+    told(0, 3, "da"),
+    told(27, 3, "en", { soldBy: "direct", bookedDaysAgo: 76, money: "refused" }),
   ],
-  ericeira: [
-    [-1, 3, "fr"],
-    [2, 5, "de"],
-  ],
+  ericeira: [told(-1, 3, "fr"), told(2, 5, "de", { soldBy: "direct", bookedDaysAgo: 49 })],
 };
+
+/** Whose guests changed their mind in these days after they had booked with the host themselves. */
+export const CHANGED_THEIR_MIND: Readonly<Record<string, MoneyStory>> = {
+  chiado: "back",
+  cascais: "to_send",
+};
+
+/** Nights nobody can book, counted from today: an owner's own week, and one for the workmen. */
+export const KEPT: ReadonlyArray<{
+  listing: string;
+  from: number;
+  nights: number;
+  reason: BlockReason;
+  note: string;
+}> = [
+  {
+    listing: "belem",
+    from: 96,
+    nights: 7,
+    reason: "owner_stay",
+    note: "Teresa and her family",
+  },
+  {
+    listing: "ericeira",
+    from: 30,
+    nights: 4,
+    reason: "renovation",
+    note: "New floor in the living room",
+  },
+];
 
 /** Who cleans where in the days around today. */
 export const CLEANS: Record<string, string> = {
@@ -362,6 +357,8 @@ export interface ShowcaseThread {
   /** What the guest writes in, so the conversation goes to somebody who speaks it. */
   language: string;
   guest?: [string, string, string, string];
+  /** Who has taken it on; nobody, and it waits for whoever comes first. */
+  whose?: "sofia" | "host";
   /** When, who, what. */
   messages: Array<[When, "guest" | "host", string]>;
 }
@@ -449,6 +446,7 @@ export const THREADS: ShowcaseThread[] = [
     listing: "cascais",
     stay: "later",
     language: "en",
+    whose: "sofia",
     messages: [
       [
         "-4 11:20",
@@ -469,6 +467,7 @@ export const THREADS: ShowcaseThread[] = [
     listing: "foz",
     stay: "past",
     language: "en",
+    whose: "host",
     messages: [
       ["-3 11:10", "guest", "We left the keys in the box. Thank you, we had a wonderful stay!"],
       ["-3 12:40", "host", "Thank you for looking after the flat so well. Come back soon!"],
@@ -514,6 +513,262 @@ export const THREADS: ShowcaseThread[] = [
   },
 ];
 
+/**
+ * What guests of the last weeks have written in between and Sofia has answered: true of every home.
+ * So many days before they come, after they have come or after they have left; and so many minutes
+ * after the word before it.
+ */
+export const EXCHANGES: ReadonlyArray<{
+  language: string;
+  when: readonly ["before" | "there" | "after", number];
+  time: string;
+  words: readonly [
+    guest: string,
+    ...rest: ReadonlyArray<readonly [minutes: number, words: string]>,
+  ];
+}> = [
+  {
+    ...{ language: "en", when: ["before", 6], time: "10:12" },
+    words: [
+      "Hi! Our flight lands at 9 in the morning. Could we drop our bags off before check-in?",
+      [12, "Hi {name}, of course. Come by from 10:00, somebody will be there to take them."],
+      [5, "Perfect, see you then!"],
+    ],
+  },
+  {
+    ...{ language: "de", when: ["before", 5], time: "18:22" },
+    words: [
+      "Hallo, gibt es in der Nähe einen Bäcker?",
+      [15, "Hallo {name}, ja, gleich um die Ecke. Er macht um 7 Uhr auf."],
+    ],
+  },
+  {
+    ...{ language: "fr", when: ["before", 7], time: "12:15" },
+    words: [
+      "Bonjour, y a-t-il un lit bébé dans le logement ?",
+      [11, "Bonjour {name}, oui, nous l’installons pour vous avant votre arrivée."],
+      [3, "Super, merci !"],
+    ],
+  },
+  {
+    ...{ language: "en", when: ["there", 1], time: "20:15" },
+    words: [
+      "Thank you for the restaurant tip, it was wonderful!",
+      [22, "So glad you liked it, {name}! Enjoy the rest of your stay."],
+    ],
+  },
+  {
+    ...{ language: "es", when: ["before", 4], time: "17:45" },
+    words: [
+      "Hola, ¿podrían dejarnos un par de almohadas más?",
+      [13, "Hola {name}, claro que sí. Estarán en el dormitorio cuando lleguen."],
+    ],
+  },
+  {
+    ...{ language: "en", when: ["after", 1], time: "09:05" },
+    words: [
+      "Hi, I think I left my phone charger in the bedroom. Could you have a look?",
+      [40, "Hi {name}, we found it next to the bed. Shall we post it to you?"],
+      [14, "That would be great, thank you so much!"],
+      [9, "It leaves tomorrow morning. Safe travels!"],
+    ],
+  },
+  {
+    ...{ language: "it", when: ["before", 6], time: "15:25" },
+    words: [
+      "Buongiorno, c’è un ferro da stiro?",
+      [9, "Buongiorno {name}, sì, lo trovate nell’armadio dell’ingresso."],
+    ],
+  },
+  {
+    ...{ language: "de", when: ["there", 1], time: "08:55" },
+    words: [
+      "Guten Morgen, haben Sie noch eine zweite Decke für uns?",
+      [5, "Guten Morgen {name}, im Schrank im Flur liegen zwei. Reicht das?"],
+      [7, "Ja, gefunden. Danke!"],
+    ],
+  },
+  {
+    ...{ language: "en", when: ["before", 9], time: "19:05" },
+    words: [
+      "Hello, do you have a travel cot for our little one?",
+      [25, "Hello {name}, yes. We will put it up for you with fresh sheets before you arrive."],
+      [6, "You are the best, thank you"],
+    ],
+  },
+  {
+    ...{ language: "fr", when: ["there", 1], time: "19:30" },
+    words: [
+      "Bonsoir, où peut-on acheter du pain le dimanche ?",
+      [7, "Bonsoir {name}, la boulangerie au coin de la rue est ouverte jusqu’à 13 h le dimanche."],
+    ],
+  },
+  {
+    ...{ language: "pt", when: ["before", 3], time: "13:05" },
+    words: [
+      "Boa tarde, seria possível termos mais um jogo de toalhas?",
+      [8, "Boa tarde {name}, claro. Deixamos tudo no quarto."],
+    ],
+  },
+  {
+    ...{ language: "en", when: ["before", 3], time: "14:36" },
+    words: [
+      "What is the best way to get to you from the airport?",
+      [
+        17,
+        "A taxi is the easiest, {name}. The way by train is in the message you get before you come.",
+      ],
+      [4, "Taxi it is. Thanks!"],
+    ],
+  },
+  {
+    ...{ language: "nl", when: ["before", 5], time: "20:05" },
+    words: ["Hallo, is er een föhn aanwezig?", [6, "Hallo {name}, ja, die ligt in de badkamer."]],
+  },
+  {
+    ...{ language: "de", when: ["before", 12], time: "09:40" },
+    words: [
+      "Guten Tag, könnten wir bitte eine Rechnung auf die Firma bekommen?",
+      [
+        33,
+        "Guten Tag {name}, gern. Schreiben Sie uns Name, Adresse und Steuernummer, dann bekommen Sie sie am Tag der Abreise.",
+      ],
+    ],
+  },
+  {
+    ...{ language: "en", when: ["before", 2], time: "16:40" },
+    words: [
+      "Is there a supermarket close by that is open in the evening?",
+      [8, "Yes, {name}, five minutes away on foot, and open until 21:00 every day."],
+    ],
+  },
+  {
+    ...{ language: "es", when: ["there", 1], time: "11:10" },
+    words: [
+      "¿Nos recomienda algún sitio para cenar esta noche?",
+      [16, "Sí, {name}, en la guía están nuestros favoritos. ¿Quiere que les reservemos mesa?"],
+      [5, "Sí, por favor, a las 21:00 para dos"],
+      [10, "Hecho. ¡Que aproveche!"],
+    ],
+  },
+  {
+    ...{ language: "fr", when: ["before", 2], time: "10:05" },
+    words: [
+      "Bonjour, peut-on déposer nos valises vers 11 h ?",
+      [19, "Bonjour {name}, bien sûr, quelqu’un sera là à partir de 10 h."],
+    ],
+  },
+  {
+    ...{ language: "en", when: ["before", 4], time: "11:48" },
+    words: [
+      "Would it be possible to have a second set of towels?",
+      [10, "Of course, {name}. They will be on the bed when you arrive."],
+    ],
+  },
+  {
+    ...{ language: "it", when: ["there", 1], time: "09:45" },
+    words: [
+      "Buongiorno, dove possiamo buttare la spazzatura?",
+      [12, "Buongiorno {name}, i bidoni sono accanto al portone, a sinistra."],
+    ],
+  },
+  {
+    ...{ language: "de", when: ["before", 3], time: "21:10" },
+    words: [
+      "Hallo, können wir vor Ort Fahrräder leihen?",
+      [
+        52,
+        "Hallo {name}, ja, der Verleih ist zehn Minuten entfernt. Sagen Sie uns, wie viele Sie brauchen, dann reservieren wir sie.",
+      ],
+    ],
+  },
+  {
+    ...{ language: "pt", when: ["after", 1], time: "10:50" },
+    words: [
+      "Obrigada por tudo, foi uma estadia maravilhosa!",
+      [21, "Obrigada nós, {name}! Voltem sempre."],
+    ],
+  },
+  {
+    ...{ language: "fr", when: ["after", 2], time: "14:20" },
+    words: [
+      "Merci encore pour tout, les enfants veulent déjà revenir !",
+      [28, "Avec grand plaisir, {name}. À très bientôt !"],
+    ],
+  },
+  {
+    ...{ language: "en", when: ["there", 1], time: "09:20" },
+    words: [
+      "Good morning! Could we have a late breakfast somewhere on a Monday?",
+      [6, "Good morning {name}! The café on the square is open all day. Try the eggs."],
+    ],
+  },
+];
+
+/**
+ * What guests ask at night, on the evening they arrive or the one before they leave (spec 09 §9.2b).
+ * What stands in the guide is answered without anybody; for the rest there is what Sofia wrote.
+ */
+export const ASKED_THE_HOUSE: ReadonlyArray<{
+  listing: string;
+  language: string;
+  evening: "first" | "last";
+  time: string;
+  words: string;
+  thanks?: string;
+  answer: string;
+}> = [
+  {
+    ...{ listing: "largo", language: "en", evening: "first", time: "21:52" },
+    ...{ words: "Hi, what is the Wi-Fi password?", thanks: "Thank you!" },
+    answer: "It is on the card beside the bed. Tell us if it does not work.",
+  },
+  {
+    ...{ listing: "largo", language: "fr", evening: "last", time: "22:47" },
+    words: "Bonsoir, à quelle heure faut-il libérer la chambre demain ?",
+    thanks: "Parfait, merci !",
+    answer: "Bonsoir, avant 11 h. Vous pouvez laisser vos bagages à la réception ensuite.",
+  },
+  {
+    ...{ listing: "largo", language: "es", evening: "first", time: "23:20" },
+    words: "Hola, ¿cuál es la contraseña del wifi?",
+    thanks: "¡Muchas gracias!",
+    answer: "Hola, está en la tarjeta junto a la cama.",
+  },
+  {
+    ...{ listing: "largo", language: "de", evening: "last", time: "21:15" },
+    words: "Hallo, bis wann müssen wir morgen aus dem Zimmer sein?",
+    answer: "Guten Abend, bis 11 Uhr. Ihr Gepäck können Sie danach bei uns lassen.",
+  },
+  {
+    ...{ listing: "largo", language: "it", evening: "first", time: "20:58" },
+    words: "Buonasera, qual è la password del Wi-Fi?",
+    thanks: "Grazie!",
+    answer: "Buonasera, la trova sul biglietto accanto al letto.",
+  },
+  {
+    ...{ listing: "cascais", language: "en", evening: "last", time: "22:05" },
+    ...{ words: "What time is check-out tomorrow?", thanks: "Great, thanks" },
+    answer: "By 11:00, please. Have a good evening!",
+  },
+  {
+    ...{ listing: "alfama", language: "en", evening: "first", time: "20:31" },
+    ...{ words: "Hello, where can we park?", thanks: "Found it, thank you" },
+    answer: "The garage at the end of the street has places at night. Shall we show you the way?",
+  },
+  {
+    ...{ listing: "chiado", language: "en", evening: "first", time: "21:40" },
+    words: "Where do we take the rubbish?",
+    answer: "The bins are behind the green door on the left as you leave the house. Sleep well!",
+  },
+  {
+    ...{ listing: "largo", language: "en", evening: "last", time: "19:12" },
+    words: "Is there an iron somewhere? And could a taxi pick us up at five in the morning?",
+    answer:
+      "The iron is in the wardrobe in the hallway. The taxi is booked for 5:00, it waits in front of the door.",
+  },
+];
+
 /** What a direct stay pays on top of its nights: the last clean, and the town's tax a person and night. */
 export const CHARGES: Record<string, { cleaningMinor: number; cityTaxMinor: number }> = {
   alfama: { cleaningMinor: 4500, cityTaxMinor: 400 },
@@ -527,6 +782,32 @@ export const CHARGES: Record<string, { cleaningMinor: number; cityTaxMinor: numb
   ericeira: { cleaningMinor: 11000, cityTaxMinor: 200 },
   largo: { cleaningMinor: 0, cityTaxMinor: 400 },
 };
+
+/** What whoever books with the host can have besides, at a home and in the guest house. */
+export const EXTRAS: Readonly<
+  Record<ShowcaseListing["kind"], ReadonlyArray<Omit<Extra, "id"> & { description: string }>>
+> = {
+  single_unit: [
+    {
+      ...{ name: "Airport pick-up", priceMinor: 3_500, per: "stay" },
+      description: "One of us waits at the gate with your name. For up to four with their luggage.",
+    },
+    {
+      ...{ name: "Late check-out until 14:00", priceMinor: 3_000, per: "stay" },
+      description: "Three more hours in the house on the day you leave.",
+    },
+  ],
+  multi_unit: [
+    {
+      ...{ name: "Garage under the square", priceMinor: 1_800, per: "night" },
+      description: "One car, height up to 2 metres. Come and go as you like.",
+    },
+  ],
+};
+
+/** What guests read who would rather not pay by card. */
+export const HOW_TO_PAY =
+  "Bank transfer to Saudade Stays, IBAN PT50 0002 0123 1234 5678 9015 4. Please write the number of your booking with it.";
 
 /** Guests who booked with the host themselves, from the first free nights `from` days ahead. */
 export const DIRECT: ReadonlyArray<{
