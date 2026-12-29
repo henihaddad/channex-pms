@@ -115,10 +115,8 @@ export const pushDevice = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** Signing out of a browser silences it. */
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => session.id, { onDelete: "cascade" }),
+    /** Signing out of a browser silences it; null for a phone that came with a link of its person's own. */
+    sessionId: uuid("session_id").references(() => session.id, { onDelete: "cascade" }),
     /** The address the browser gave, hashed to find it again and sealed to send to it. */
     endpointHash: text("endpoint_hash").notNull().unique(),
     subscriptionEnc: text("subscription_enc").notNull(),

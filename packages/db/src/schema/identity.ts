@@ -21,7 +21,8 @@ export const user = pgTable(
   "user",
   {
     id: uuid("id").primaryKey(),
-    email: text("email").notNull(),
+    /** What they sign in with; null for somebody whose way in is a link of their own (`personal_link`). */
+    email: text("email"),
     passwordHash: text("password_hash"),
     name: text("name").notNull(),
     locale: text("locale").notNull().default("en"),
@@ -217,6 +218,36 @@ export const magicLink = pgTable("magic_link", {
   usedAt: ts("used_at"),
   createdAt: ts("created_at").notNull().default(now()),
 });
+
+/**
+ * The way in of somebody who has neither an address nor a password here (spec 02 RBAC-13): they clean
+ * or repair for one organization, and open their work with a link that is theirs alone. The link is
+ * found by its hash and kept sealed, so that the office can send it once more.
+ */
+export const personalLink = pgTable(
+  "personal_link",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => user.id),
+    /** Where it opens anything at all, whatever else this person may be. */
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenEnc: text("token_enc").notNull(),
+    /** How the office reaches them: digits with the country code, as WhatsApp wants them. */
+    phone: text("phone"),
+    /** Where their mails go. Never what they sign in with: whoever typed it need not be right. */
+    email: text("email"),
+    /** When the person last opened it; a preview or the office looking does not count. */
+    seenAt: ts("seen_at"),
+    createdBy: uuid("created_by"),
+    createdAt: ts("created_at").notNull().default(now()),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [index("personal_link_org_idx").on(t.orgId)],
+);
 
 export const serviceAccount = pgTable("service_account", {
   id: uuid("id").primaryKey(),

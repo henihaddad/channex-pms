@@ -116,6 +116,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   user: "global",
   session: "global",
   magic_link: "global",
+  // somebody who cleans or repairs without an account of their own (spec 02 RBAC-13)
+  personal_link: "org",
   org_membership: "global",
   // M8 (spec 12)
   plan: "global",
@@ -148,6 +150,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   calendar_link_entry: "org",
   // what every write changed on the calendar (spec 06 CAL-8)
   rate_change: "org",
+  // what the phone took at a clean (spec 08 OPS-8)
+  clean_photo: "org",
 };
 
 export const ORG_TABLES = Object.entries(TENANCY)

@@ -628,7 +628,8 @@ describe("offboarding (§12.3)", () => {
     ]);
     expect(bundle.tables.team).toEqual([
       {
-        ...{ id: USER, name: "Mia", email: "owner@example.com" },
+        // the number is the one somebody with a link of their own is reached at (spec 02 RBAC-13)
+        ...{ id: USER, name: "Mia", email: "owner@example.com", phone: null },
         roles: [{ role: "org_owner", scope: "organization", scope_id: ORG }],
       },
     ]);

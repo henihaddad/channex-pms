@@ -33,6 +33,13 @@ export interface ToldClean {
   sameDay: boolean;
 }
 
+/** Somebody who cannot do a clean they were given (spec 08 CLN-5): they are not asked again by itself. */
+export interface DeclinedClean {
+  by: string;
+  at: string;
+  why?: string;
+}
+
 /** Blocks: maintenance, owner stays, staff, renovation (spec 03 §3.6). Owner stays feed the statement. */
 export const unitBlock = pgTable(
   "unit_block",
@@ -171,6 +178,8 @@ export const turnoverTask = pgTable(
     assignedBy: uuid("assigned_by"),
     /** What the person was last told about this clean (spec 09 §9.11); null when nobody was. */
     told: jsonb("told").$type<ToldClean | null>(),
+    /** Who said that they cannot, the first one first. */
+    declined: jsonb("declined").notNull().default([]).$type<DeclinedClean[]>(),
     crewId: uuid("crew_id"),
     /** Not used any more: the order of a day is worked out when it is read (OPS-2). */
     sequence: integer("sequence"),

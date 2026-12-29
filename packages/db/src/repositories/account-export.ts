@@ -116,6 +116,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
     "oauth_grant",
     "org_key",
     "payment_instrument",
+    "personal_link",
     "plugin",
     "service_account",
     "support_access_grant",
@@ -158,7 +159,11 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
     "subscription",
     "usage_record",
   ]),
-  ...because("a file: only its name would be in the bundle", ["attachment", "owner_document"]),
+  ...because("a file: only its name would be in the bundle", [
+    "attachment",
+    "clean_photo",
+    "owner_document",
+  ]),
 };
 
 function because(why: string, tables: readonly string[]): Record<string, string> {
@@ -178,10 +183,11 @@ export async function accountExport(
     ),
     team: await rawRows(
       tx,
-      sql`select u.id, u.name, u.email,
+      sql`select u.id, u.name, coalesce(u.email, l.email) as email, l.phone,
             (select coalesce(jsonb_agg(jsonb_build_object('role', g.role_key, 'scope', g.scope_type, 'scope_id', g.scope_id)), '[]'::jsonb)
               from "grant" g where g.org_id = ${orgId} and g.subject_type = 'user' and g.subject_id = u.id and g.revoked_at is null) as roles
-          from org_membership m join "user" u on u.id = m.user_id where m.org_id = ${orgId}`,
+          from org_membership m join "user" u on u.id = m.user_id left join personal_link l on l.org_id = m.org_id and l.user_id = u.id
+          where m.org_id = ${orgId}`,
     ),
   };
   for (const [name, { table, without = [], by, nights }] of Object.entries(EXPORTED)) {
