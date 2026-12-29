@@ -2,9 +2,17 @@ import { describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { FakeClock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
-import { IdentityService } from "./service.js";
+import { IdentityService, onTheLink } from "./service.js";
 import type { Crypto, IdentityRepository, Mailer, PasswordHasher, TotpVerifier } from "./ports.js";
-import type { GrantRecord, Invitation, MagicLink, Organization, Session, User } from "./types.js";
+import type {
+  GrantRecord,
+  Invitation,
+  MagicLink,
+  Organization,
+  PersonalLink,
+  Session,
+  User,
+} from "./types.js";
 
 class MemoryRepo implements IdentityRepository {
   users = new Map<string, User>();
@@ -13,7 +21,20 @@ class MemoryRepo implements IdentityRepository {
   invitations: Invitation[] = [];
   sessions = new Map<string, Session>();
   links: MagicLink[] = [];
+  personal = new Map<string, PersonalLink>();
 
+  async createPersonalLink(l: PersonalLink) {
+    this.personal.set(l.userId, { ...l });
+  }
+  async findPersonalLink(userId: string) {
+    return this.personal.get(userId) ?? null;
+  }
+  async renewPersonalLink(userId: string, key: Partial<PersonalLink>) {
+    this.personal.set(userId, { ...this.personal.get(userId)!, ...key });
+  }
+  async endPersonalLink(userId: string) {
+    this.personal.delete(userId);
+  }
   async findUserByEmail(email: string) {
     return [...this.users.values()].find((u) => u.email === email) ?? null;
   }
@@ -420,7 +441,7 @@ describe("IdentityService", () => {
     // another company asks the same address: its link opens nothing but the question for the code
     const elsewhere = await svc.invite({
       orgId: Id.next(),
-      email: owner.email,
+      email: owner.email!,
       invitedBy: Id.next(),
       letter: { locale: "en", orgName: "Elsewhere", zone: "Europe/Lisbon" },
       grant: as("viewer", orgId),
@@ -493,6 +514,93 @@ describe("IdentityService", () => {
     const second = await join("bob@example.com", "viewer");
     await svc.changeRole(second.grant, "ops_coordinator", owner.id);
     expect(await repo.listGrantsForSubject("user", user.id)).toHaveLength(1);
+  });
+
+  describe("somebody who works with a link of their own (RBAC-13)", () => {
+    const maria = {
+      ...{ name: " Maria ", locale: "pt", roleKey: "cleaner" },
+      ...{ phone: "351912345678", email: "Ana@Example.com" },
+    };
+    const team = async () => {
+      const s = setup();
+      const su = await s.svc.signUp({ ...signup, orgId: Id.next() });
+      if (!su.ok) throw new Error();
+      const [orgId, boss] = [su.value.organization.id, su.value.user.id];
+      const added = await s.svc.addByLink({ ...maria, orgId, addedBy: boss });
+      if (!added.ok) throw new Error();
+      return { ...s, ...added.value, orgId, boss };
+    };
+
+    it("is on the team without an address or a password, and the link stands sealed", async () => {
+      const { repo, user, token, orgId, boss } = await team();
+      expect(user).toMatchObject({ name: "Maria", locale: "pt", email: null, passwordHash: null });
+      expect(await repo.listGrantsForSubject("user", user.id)).toMatchObject([
+        { roleKey: "cleaner", scopeType: "organization", scopeId: orgId, createdBy: boss },
+      ]);
+      expect(token).toMatch(/^[A-Za-z0-9]{32}$/);
+      expect(repo.personal.get(user.id)).toEqual({
+        ...{ userId: user.id, orgId, createdBy: boss, phone: "351912345678" },
+        ...{ tokenHash: crypto.sha256Hex(token), tokenSealed: `sealed:${token}` },
+        email: "ana@example.com",
+      });
+    });
+
+    it("an address the office typed opens nothing: it may be somebody else's", async () => {
+      const { svc, repo, user, boss } = await team();
+      const { token } = await svc.requestMagicLink("ana@example.com", "login", "en");
+      const entry = await svc.consumeMagicLink(token!, "dev-1");
+      expect(entry.ok && entry.value.kind === "session" && entry.value.user.id).toBe(boss);
+      expect(await repo.findUserByEmail("ana@example.com")).not.toMatchObject({ id: user.id });
+    });
+
+    it("carries the work of a cleaner or a technician and nothing else", async () => {
+      const { svc, repo, user, orgId, boss } = await team();
+      const more = await svc.addByLink({ ...maria, roleKey: "viewer", orgId, addedBy: boss });
+      expect(!more.ok && more.error.code).toBe("identity.link_role");
+      expect(repo.users.size).toBe(2);
+      const [grant] = await repo.listGrantsForSubject("user", user.id);
+      const up = await svc.changeRole(grant!, "org_admin", boss);
+      expect(!up.ok && up.error.code).toBe("identity.link_role");
+      const across = await svc.changeRole(grant!, "maintenance_tech", boss);
+      expect(across.ok && across.value.roleKey).toBe("maintenance_tech");
+    });
+
+    it("opens that much and no more, whatever else its person is given one day", () => {
+      const org = Id.next();
+      const plain = { orgId: org, customRoleId: null, overrides: null };
+      const cleans = { ...plain, roleKey: "cleaner" };
+      expect(
+        onTheLink(
+          [
+            cleans,
+            { ...plain, roleKey: "org_admin" },
+            { ...plain, roleKey: "cleaner", orgId: Id.next() },
+            { ...plain, roleKey: null, customRoleId: Id.next() },
+            { ...cleans, overrides: { allow: ["guest:read"], deny: ["maintenance:create"] } },
+          ],
+          org,
+        ),
+      ).toEqual([cleans, { ...cleans, overrides: { deny: ["maintenance:create"] } }]);
+    });
+
+    it("needs a name", async () => {
+      const { svc, orgId, boss } = await team();
+      const nobody = await svc.addByLink({ ...maria, name: "  ", orgId, addedBy: boss });
+      expect(!nobody.ok && nobody.error.code).toBe("identity.name_required");
+    });
+
+    it("another link ends the one before, and leaving the team ends the last", async () => {
+      const { svc, repo, user, token, boss } = await team();
+      const { token: next } = await svc.renewLink({ userId: user.id });
+      expect(next).not.toBe(token);
+      expect(repo.personal.get(user.id)).toMatchObject({
+        ...{ tokenHash: crypto.sha256Hex(next), tokenSealed: `sealed:${next}` },
+        phone: "351912345678",
+      });
+      const [grant] = await repo.listGrantsForSubject("user", user.id);
+      expect((await svc.revokeGrant(grant!, boss)).ok).toBe(true);
+      expect(repo.personal.size).toBe(0);
+    });
   });
 
   it("lets nobody change their own role, nor the last owner's (RBAC-4, RBAC-5)", async () => {

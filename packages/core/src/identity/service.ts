@@ -10,6 +10,7 @@ import type {
   IssuedTokens,
   RefreshedSession,
   Organization,
+  PersonalLink,
   Session,
   User,
 } from "./types.js";
@@ -47,6 +48,8 @@ const DEFAULTS: IdentityConfig = {
 };
 
 const MIN_PASSWORD = 12;
+/** So long is the key in a link of somebody's own: 190 bits nobody guesses. */
+const LINK_KEY = 32;
 
 export interface SignUpInput {
   /** Allocated by the adapter before opening the tenant transaction (RLS needs it set). */
@@ -215,7 +218,8 @@ export class IdentityService {
     const challengeToken = this.deps.crypto.randomToken(32);
     await this.deps.repo.createMagicLink({
       id: Id.next(),
-      email: user.email,
+      // the person is found by what the link carries; the address is only for reading the table
+      email: user.email ?? "",
       purpose: "login",
       tokenHash: this.deps.crypto.sha256Hex(challengeToken),
       payload: {
@@ -268,7 +272,10 @@ export class IdentityService {
       totpSecretSealed: await this.deps.crypto.seal(secret),
       totpEnabled: false,
     });
-    return ok({ secret, uri: this.deps.totp.uri(secret, user.email, this.cfg.totpIssuer) });
+    return ok({
+      secret,
+      uri: this.deps.totp.uri(secret, user.email ?? user.name, this.cfg.totpIssuer),
+    });
   }
 
   async confirmTotpEnrolment(userId: Id, code: string): Promise<Result<void>> {
@@ -540,6 +547,13 @@ export class IdentityService {
       return err(new DomainError("identity.own_role", "Nobody changes their own role (RBAC-5)"));
     if (grant.roleKey === roleKey) return ok(grant);
     if (await this.lastOwner(grant)) return err(lastOwnerError());
+    if (!worksByLink(roleKey) && (await this.deps.repo.findPersonalLink(grant.subjectId)))
+      return err(
+        new DomainError(
+          "identity.link_role",
+          "A link carries the work of a cleaner or a technician and nothing else (RBAC-13)",
+        ),
+      );
     const next: GrantRecord = {
       ...grant,
       id: Id.next(),
@@ -561,7 +575,10 @@ export class IdentityService {
     );
   }
 
-  /** RBAC-4 and RBAC-5: an organization keeps at least one org_owner; nobody removes their own last grant. */
+  /**
+   * RBAC-4 and RBAC-5: an organization keeps at least one org_owner; nobody removes their own last
+   * grant. A link of somebody's own ends with the last access it opened.
+   */
   async revokeGrant(grant: GrantRecord, actorUserId: Id): Promise<Result<void>> {
     if (await this.lastOwner(grant)) return err(lastOwnerError());
     if (grant.subjectType === "user" && grant.subjectId === actorUserId) {
@@ -577,7 +594,72 @@ export class IdentityService {
         );
     }
     await this.deps.repo.revokeGrant(grant.id, this.now());
+    if (
+      grant.subjectType === "user" &&
+      !(await this.deps.repo.listGrantsForSubject("user", grant.subjectId)).some(
+        (g) => g.id !== grant.id && g.orgId === grant.orgId,
+      )
+    )
+      await this.deps.repo.endPersonalLink(grant.subjectId);
     return ok(undefined);
+  }
+
+  /**
+   * Somebody who cleans or repairs and shall not have to sign up for it (RBAC-13): on the team like
+   * everybody else, with a link of their own instead of an address and a password. An address the
+   * office typed is only where their mails go, so it never opens somebody else's account.
+   */
+  async addByLink(input: {
+    orgId: Id;
+    name: string;
+    locale: string;
+    roleKey: string;
+    phone: string | null;
+    email: string | null;
+    addedBy: Id;
+  }): Promise<Result<{ user: User; token: string }>> {
+    if (!worksByLink(input.roleKey))
+      return err(new DomainError("identity.link_role", "A link cannot carry this role (RBAC-13)"));
+    const name = input.name.trim();
+    if (!name) return err(new DomainError("identity.name_required", "A name is required"));
+    const user: User = {
+      ...{ id: Id.next(), email: null, name, locale: input.locale, passwordHash: null },
+      ...{ totpSecretSealed: null, totpEnabled: false, failedLoginCount: 0 },
+      ...{ lockedUntil: null, lastLoginAt: null },
+    };
+    await this.deps.repo.createUser(user);
+    await this.deps.repo.createGrant({
+      ...{ id: Id.next(), orgId: input.orgId, subjectType: "user", subjectId: user.id },
+      ...{ roleKey: input.roleKey, customRoleId: null, overrides: null, expiresAt: null },
+      ...{ scopeType: "organization", scopeId: input.orgId, createdBy: input.addedBy },
+    });
+    const { token, ...key } = await this.newKey();
+    await this.deps.repo.createPersonalLink({
+      ...{ userId: user.id, orgId: input.orgId, ...key },
+      ...{ phone: input.phone, email: input.email && normaliseEmail(input.email) },
+      createdBy: input.addedBy,
+    });
+    return ok({ user, token });
+  }
+
+  /** Another link for the same person: the one they had opens nothing from this moment on. */
+  async renewLink(link: Pick<PersonalLink, "userId">): Promise<{ token: string }> {
+    const { token, ...key } = await this.newKey();
+    await this.deps.repo.renewPersonalLink(link.userId, key);
+    return { token };
+  }
+
+  /** Letters and digits alone, so that no chat ends the link before it is over. */
+  private async newKey(): Promise<{ token: string; tokenHash: string; tokenSealed: string }> {
+    let token = "";
+    while (token.length < LINK_KEY)
+      token += this.deps.crypto.randomToken(32).replace(/[^A-Za-z0-9]/g, "");
+    token = token.slice(0, LINK_KEY);
+    return {
+      token,
+      tokenHash: this.deps.crypto.sha256Hex(token),
+      tokenSealed: await this.deps.crypto.seal(token),
+    };
   }
 
   /** A portal user with no password: owners and cleaners sign in by magic link only (spec 02 §2.6, spec 17 §17.5). */
@@ -611,12 +693,13 @@ export class IdentityService {
     purpose: SignInPurpose,
     locale: string,
   ): Promise<{ token: string | null }> {
-    const user = await this.deps.repo.findUserByEmail(normaliseEmail(email));
+    const address = normaliseEmail(email);
+    const user = await this.deps.repo.findUserByEmail(address);
     if (!user) return { token: null };
     const token = this.deps.crypto.randomToken(32);
     await this.deps.repo.createMagicLink({
       id: Id.next(),
-      email: user.email,
+      email: address,
       purpose,
       tokenHash: this.deps.crypto.sha256Hex(token),
       payload: { userId: user.id },
@@ -624,7 +707,7 @@ export class IdentityService {
       usedAt: null,
     });
     await this.deps.mailer.send({
-      to: user.email,
+      to: address,
       template: "magic_link",
       locale,
       params: { token, purpose, minutes: String(this.cfg.magicLinkTtlMinutes) },
@@ -694,6 +777,30 @@ export function normaliseEmail(email: string): string {
 /** Those who come rarely, and from a phone, need no password: a link by email opens it (spec 02 §2.6). */
 const BY_LINK: ReadonlySet<string | null> = new Set(["cleaner", "maintenance_tech", "owner"]);
 export const signsInByLink = (roleKey: string | null): boolean => BY_LINK.has(roleKey);
+
+/**
+ * What a link of somebody's own may carry (RBAC-13): the work of a phone in a stairwell. Whoever
+ * finds the link finds that much and no more, whatever else its person is given one day.
+ */
+const ON_A_LINK: ReadonlySet<string | null> = new Set(["cleaner", "maintenance_tech"]);
+export const worksByLink = (roleKey: string | null): boolean => ON_A_LINK.has(roleKey);
+
+/**
+ * Of what somebody may do, the part their link carries: the two roles in the organization that made
+ * it, without anything that was added to them there. What was taken away stays away.
+ */
+export const onTheLink = <
+  G extends Pick<GrantRecord, "orgId" | "roleKey" | "customRoleId" | "overrides">,
+>(
+  grants: readonly G[],
+  orgId: Id,
+): G[] =>
+  grants
+    .filter((g) => g.orgId === orgId && g.customRoleId === null && worksByLink(g.roleKey))
+    .map((g) => ({ ...g, overrides: g.overrides?.deny ? { deny: g.overrides.deny } : null }));
+
+/** The page behind a link; everything else its person opens is below it. */
+export const personalPage = (key: string): string => `/cleaner/${key}`;
 
 type Access = Pick<GrantRecord, "roleKey" | "customRoleId" | "scopeType" | "scopeId">;
 const sameAccess = (a: Access, b: Access): boolean =>

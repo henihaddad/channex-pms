@@ -916,8 +916,79 @@ describe("what goes out", () => {
     });
   });
 
+  it("leads whoever works with a link of their own through that link, in their language", async () => {
+    const [NUNO, EVA] = [Id.next(), Id.next()];
+    await withoutTenant(handle.db, async (tx) => {
+      for (const [id, name] of [
+        [NUNO, "Nuno"],
+        [EVA, "Eva"],
+      ] as const)
+        await tx.insert(schema.user).values({ id, name, locale: "pt" });
+    });
+    await org(async (tx) => {
+      for (const [userId, email] of [
+        [NUNO, "nuno@example.com"],
+        [EVA, null],
+      ] as const) {
+        await tx.insert(schema.grant).values({
+          ...{ id: Id.next(), orgId: ORG, subjectType: "user", subjectId: userId },
+          ...{ roleKey: "cleaner", scopeType: "organization", scopeId: ORG },
+        });
+        await tx.insert(schema.personalLink).values({
+          ...{ userId, orgId: ORG, email, tokenHash: `h-${userId}`, tokenEnc: `s:key-${userId}` },
+        });
+        await new DrizzleNoticeRepository(tx, ORG, crypto).saveSettings(userId, LOUD as never);
+      }
+      await new DrizzlePushRepository(tx, crypto).add({
+        ...{ userId: EVA, sessionId: null, name: "eva-phone" },
+        target: {
+          endpoint: "https://fcm.googleapis.com/fcm/send/eva-phone",
+          p256dh: "k",
+          auth: "a",
+        },
+      });
+    });
+    for (const [i, who] of [NUNO, EVA].entries()) {
+      const booking = await book(loft, 76 + 3 * i, 2, `L${String(i)}`);
+      await as(INES, async (tx) => {
+        const [t] = await rawRows<{ id: string }>(
+          tx,
+          sql`select id from turnover_task where departing_booking_id = ${booking} and state = 'planned'`,
+        );
+        await new DrizzleOperationsRepository(tx, ORG).assign(t!.id, who, null);
+      });
+    }
+    await tellPeople(deps, ORG);
+    const toEva = pushed.filter((p) => p.to === "eva-phone");
+    expect(toEva).toHaveLength(1);
+    expect(toEva[0]!.push.notification).toMatchObject({
+      lang: "pt",
+      title: "Nova limpeza: Alfama Loft",
+      navigate: expect.stringMatching(
+        new RegExp(`^https://app\\.example\\.com/cleaner/key-${EVA}/n/[0-9a-f-]{36}$`),
+      ) as string,
+    });
+    clock.advance({ minutes: 20 });
+    await tellPeople(deps, ORG);
+    // nobody knows an address of Eva's: her phone is all there is
+    const letters = mails.filter((m) =>
+      ["Nuno", "Eva"].some((x) => m.to.startsWith(x.toLowerCase())),
+    );
+    expect(letters.map((m) => m.to)).toEqual(["nuno@example.com"]);
+    const door = `https://app.example.com/cleaner/key-${NUNO}`;
+    expect(letters[0]).toMatchObject({
+      locale: "pt",
+      params: { url: `${door}/n?org=${ORG}`, choose: `${door}/n/settings?org=${ORG}` },
+    });
+    const items = JSON.parse(letters[0]!.params.items!) as Array<{ url: string }>;
+    expect(items[0]!.url.startsWith(`${door}/n/`)).toBe(true);
+    await org((tx) =>
+      tx.execute(sql`update "grant" set revoked_at = now() where subject_id in (${NUNO}, ${EVA})`),
+    );
+  });
+
   it("does nothing for somebody who left", async () => {
-    await book(loft, 80, 2, "Lea");
+    await book(loft, 84, 2, "Lea");
     await lookForNews(deps, ORG);
     await org((tx) =>
       tx.execute(sql`update "grant" set revoked_at = now() where subject_id = ${TOM}`),

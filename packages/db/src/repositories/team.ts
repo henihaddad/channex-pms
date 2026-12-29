@@ -1,14 +1,25 @@
 import { sql } from "drizzle-orm";
-import { ACTING_USER, rawRows, type Tx } from "../tenant.js";
+import { ACTING_USER, isoAt, rawRows, type Tx } from "../tenant.js";
 import { askNews } from "./outbox.js";
 
 export interface MemberRow {
   grantId: string;
   userId: string;
   name: string;
-  email: string;
+  /** What they sign in with; null for somebody with a link of their own. */
+  email: string | null;
   roleKey: string | null;
   expiresAt: string | null;
+  link: PersonsLink | null;
+}
+
+/** How somebody without an account is reached, and whether they came (spec 02 RBAC-13). */
+export interface PersonsLink {
+  /** Digits with the country code. */
+  phone: string | null;
+  email: string | null;
+  /** When they last opened their link; null until they do. */
+  seenAt: string | null;
 }
 
 /** What somebody had to do and has not begun: it needs somebody else now. */
@@ -36,8 +47,10 @@ export class DrizzleTeamRepository {
   async members(): Promise<MemberRow[]> {
     return rawRows<MemberRow>(
       this.tx,
-      sql`select g.id as "grantId", u.id as "userId", u.name, u.email, g.role_key as "roleKey", g.expires_at::text as "expiresAt"
+      sql`select g.id as "grantId", u.id as "userId", u.name, u.email, g.role_key as "roleKey", g.expires_at::text as "expiresAt",
+          case when l.user_id is not null then json_build_object('phone', l.phone, 'email', l.email, 'seenAt', ${isoAt(sql`l.seen_at`)}) end as link
         from "grant" g join "user" u on u.id = g.subject_id
+          left join personal_link l on l.org_id = g.org_id and l.user_id = u.id
         where g.org_id = ${this.orgId} and g.subject_type = 'user' and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())
           and g.role_key is distinct from 'owner'
         order by lower(u.name), u.id, g.created_at`,

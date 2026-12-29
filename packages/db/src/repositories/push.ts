@@ -6,7 +6,8 @@ import { isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 export interface DeviceRow {
   id: string;
   name: string;
-  sessionId: string;
+  /** Null for one that came with a link of its person's own. */
+  sessionId: string | null;
   createdAt: string;
   lastUsedAt: string | null;
 }
@@ -17,6 +18,14 @@ export interface DeviceTarget extends PushTarget {
 
 /** A push service that says no this many times in a row will not say yes: the device is forgotten. */
 const REFUSALS = 5;
+
+/**
+ * Device `d` still shows what comes in: its person is signed in on it, or came with a link that
+ * opens something to this day (spec 02 RBAC-13). Such a link is read in its own organization only.
+ */
+export const LISTENING = sql`case when d.session_id is null
+  then exists (select 1 from personal_link l where l.user_id = d.user_id)
+  else exists (select 1 from session s where s.id = d.session_id and s.revoked_at is null and s.expires_at > now()) end`;
 
 /**
  * The devices that show notices, and the key they are sent with (spec 09 §9.11). Global like the
@@ -34,16 +43,17 @@ export class DrizzlePushRepository {
    */
   async add(d: {
     userId: string;
-    sessionId: string;
+    sessionId: string | null;
     target: PushTarget;
     name: string;
   }): Promise<string> {
     const sealed = await this.crypto.seal(JSON.stringify(d.target));
     // a browser has one address: an older one of the same session is not listened to any more
     const hash = this.crypto.sha256Hex(d.target.endpoint);
-    await this.tx.execute(
-      sql`delete from push_device where session_id = ${d.sessionId} and endpoint_hash <> ${hash}`,
-    );
+    if (d.sessionId !== null)
+      await this.tx.execute(
+        sql`delete from push_device where session_id = ${d.sessionId} and endpoint_hash <> ${hash}`,
+      );
     const [r] = await rawRows<{ id: string }>(
       this.tx,
       sql`insert into push_device (id, user_id, session_id, endpoint_hash, subscription_enc, name)
@@ -55,14 +65,29 @@ export class DrizzlePushRepository {
     return r!.id;
   }
 
-  /** The devices this person still is signed in on. */
+  /** The devices this person still is signed in on, or came to with their link. */
   async of(userId: string): Promise<DeviceRow[]> {
     return rawRows(
       this.tx,
       sql`select d.id, d.name, d.session_id as "sessionId", ${isoAt(sql`d.created_at`)} as "createdAt", ${isoAt(sql`d.last_used_at`)} as "lastUsedAt"
-        from push_device d join session s on s.id = d.session_id
-        where d.user_id = ${userId} and s.revoked_at is null and s.expires_at > now() order by d.created_at`,
+        from push_device d where d.user_id = ${userId} and ${LISTENING} order by d.created_at`,
     );
+  }
+
+  /**
+   * Whether this browser is one of theirs still, and was not switched off from another one: by the
+   * sign-in it has, or by its address where it came with a link.
+   */
+  async knows(d: { userId: string; sessionId: string | null; endpoint: string }): Promise<boolean> {
+    const here =
+      d.sessionId === null
+        ? sql`d.session_id is null and d.endpoint_hash = ${this.crypto.sha256Hex(d.endpoint)}`
+        : sql`d.session_id = ${d.sessionId}`;
+    const found = await rawRows(
+      this.tx,
+      sql`select 1 from push_device d where d.user_id = ${d.userId} and ${here} and ${LISTENING} limit 1`,
+    );
+    return found.length > 0;
   }
 
   async targets(userIds: readonly string[]): Promise<DeviceTarget[]> {
@@ -70,8 +95,7 @@ export class DrizzlePushRepository {
     const rows = await rawRows<{ id: string; userId: string; sealed: string }>(
       this.tx,
       sql`select d.id, d.user_id as "userId", d.subscription_enc as sealed
-        from push_device d join session s on s.id = d.session_id
-        where d.user_id = any(${uuids(userIds)}) and s.revoked_at is null and s.expires_at > now()`,
+        from push_device d where d.user_id = any(${uuids(userIds)}) and ${LISTENING}`,
     );
     return Promise.all(
       rows.map(async (r) => ({

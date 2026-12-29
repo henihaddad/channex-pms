@@ -39,9 +39,10 @@ export async function seedDemo(
 
   await withTenant(db, { orgId: orgA, actor: { type: "system", id: "seed" } }, async (tx) => {
     const svc = svcFor(tx);
+    const boss = `org_owner${stamp}@coastal.example`;
     const owner = await svc.signUp({
       orgId: orgA,
-      email: `org_owner${stamp}@coastal.example`,
+      email: boss,
       password: DEMO_PASSWORD,
       name: "Ana Owner",
       deviceFingerprint: "seed",
@@ -53,7 +54,7 @@ export async function seedDemo(
       },
     });
     if (!owner.ok) throw new Error(owner.error.message);
-    users.org_owner = { id: owner.value.user.id, email: owner.value.user.email };
+    users.org_owner = { id: owner.value.user.id, email: boss };
 
     const lisbon = Id.next();
     const algarve = Id.next();
@@ -111,9 +112,10 @@ export async function seedDemo(
           : role === "cleaner" || role === "property_manager"
             ? { scopeType: "group" as const, scopeId: lisbon }
             : { scopeType: "organization" as const, scopeId: orgA };
+      const email = `${role}${stamp}@coastal.example`;
       const inv = await svc.invite({
         orgId: orgA,
-        email: `${role}${stamp}@coastal.example`,
+        email,
         invitedBy: users.org_owner.id,
         letter: { locale: "en", orgName: "Coastal Stays", zone: "Europe/Lisbon" },
         grant: { roleKey: role, customRoleId: null, overrides: null, expiresAt: null, ...scope },
@@ -125,7 +127,7 @@ export async function seedDemo(
         deviceFingerprint: "seed",
       });
       if (!acc.ok) throw new Error(acc.error.message);
-      users[role] = { id: acc.value.user.id, email: acc.value.user.email };
+      users[role] = { id: acc.value.user.id, email };
     }
   });
 
@@ -133,9 +135,10 @@ export async function seedDemo(
     db,
     { orgId: orgB, actor: { type: "system", id: "seed" } },
     async (tx) => {
+      const email = `owner${stamp}@medina.example`;
       const r = await svcFor(tx).signUp({
         orgId: orgB,
-        email: `owner${stamp}@medina.example`,
+        email,
         password: DEMO_PASSWORD,
         name: "Youssef",
         deviceFingerprint: "seed",
@@ -147,7 +150,7 @@ export async function seedDemo(
         },
       });
       if (!r.ok) throw new Error(r.error.message);
-      return { id: r.value.user.id, email: r.value.user.email };
+      return { id: r.value.user.id, email };
     },
   );
 

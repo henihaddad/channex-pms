@@ -1,5 +1,13 @@
 import type { Id } from "../shared/id.js";
-import type { GrantRecord, Invitation, MagicLink, Organization, Session, User } from "./types.js";
+import type {
+  GrantRecord,
+  Invitation,
+  MagicLink,
+  Organization,
+  PersonalLink,
+  Session,
+  User,
+} from "./types.js";
 
 export interface PasswordHasher {
   hash(password: string): Promise<string>;
@@ -64,6 +72,17 @@ export interface IdentityRepository {
   ): Promise<void>;
   withdrawInvitation(id: Id): Promise<void>;
   markInvitationAccepted(id: Id, at: string): Promise<void>;
+
+  createPersonalLink(link: PersonalLink): Promise<void>;
+  /** The link of somebody who came without an account; null for everybody else. */
+  findPersonalLink(userId: Id): Promise<PersonalLink | null>;
+  /** Another key for the same person: whoever holds the one before, a phone included, is out. */
+  renewPersonalLink(
+    userId: Id,
+    key: Pick<PersonalLink, "tokenHash" | "tokenSealed">,
+  ): Promise<void>;
+  /** The link, its phones and how to reach the person are gone; what they did keeps their name. */
+  endPersonalLink(userId: Id): Promise<void>;
 
   createSession(session: Session): Promise<void>;
   findSessionByRefreshHash(hash: string): Promise<Session | null>;

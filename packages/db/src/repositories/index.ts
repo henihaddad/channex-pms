@@ -20,7 +20,14 @@ export {
   type WayToSave,
 } from "./access.js";
 export { DrizzleAssistantRepository, type AssistantConnection } from "./assistant.js";
-export { DrizzleIdentityRepository, evaluated, overTheWhole, scopeGraph } from "./identity.js";
+export {
+  DrizzleIdentityRepository,
+  evaluated,
+  overTheWhole,
+  personOfLink,
+  sawLink,
+  scopeGraph,
+} from "./identity.js";
 export {
   DrizzleNoticeRepository,
   type NewNotice,

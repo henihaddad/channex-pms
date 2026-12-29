@@ -1,7 +1,7 @@
 import {
-  accountLanguage,
   follow,
   groupPushes,
+  linkLanguage,
   MAIL_APART_MS,
   mailsAlone,
   manyText,
@@ -10,6 +10,7 @@ import {
   NOTICE_KINDS,
   noticeMark,
   noticeText,
+  personalPage,
   pushPayload,
   tellings,
   topicOf,
@@ -68,6 +69,12 @@ const AT_ONCE = 8;
 const iso = (ms: number): string => new Date(ms).toISOString();
 /** The reader's list. Somebody with two organizations lands in the right one. */
 const listPath = (orgId: string): string => `/n?org=${orgId}`;
+/** What stands before every address for somebody whose way in is a link of their own (RBAC-13). */
+const doorOf = async (
+  crypto: Pick<Crypto, "open">,
+  person: Pick<NoticeReader, "linkSealed">,
+): Promise<string> =>
+  person.linkSealed === null ? "" : personalPage(await crypto.open(person.linkSealed));
 
 /** Look once: what is new, for whom, and what has settled by itself. Returns how many were told. */
 export async function lookForNews(
@@ -122,7 +129,12 @@ async function tell(
     const { pushAt, mailAt } = whenToTell(
       { kind: now.kind, urgent: now.urgent, atMs: nowMs },
       person.settings,
-      { devices: person.devices > 0, active: person.active, zone: person.zone },
+      {
+        devices: person.devices > 0,
+        mail: person.email !== null,
+        active: person.active,
+        zone: person.zone,
+      },
     );
     // the second message does not make the first one wait longer
     const before = theirs.filter((u) => instead.includes(u.id));
@@ -189,11 +201,14 @@ export function pushesFor(
   o: {
     orgId: string;
     appUrl: string;
+    /** Before every path, for somebody who comes by link. */
+    door?: string;
     count: number;
     nowMs: number;
     sha256Hex: (s: string) => string;
   },
 ): PushMessage[] {
+  const door = o.door ?? "";
   // the oldest first, so the latest ends up on top
   const { each: single, together } = groupPushes(
     [...notices].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
@@ -206,7 +221,7 @@ export function pushesFor(
           title: [...p.title].slice(0, 160).join(""),
           body: [...p.body].slice(0, 320).join(""),
           count: o.count,
-          lang: accountLanguage(person.locale),
+          lang: linkLanguage(person.locale),
         },
         o.appUrl,
       ),
@@ -223,7 +238,7 @@ export function pushesFor(
               together.map((n) => topicOf(n.kind)),
               person.locale,
             ),
-            path: listPath(o.orgId),
+            path: `${door}${listPath(o.orgId)}`,
             tag: "many",
             urgent: false,
             at: together.at(-1)!.createdAt,
@@ -233,7 +248,7 @@ export function pushesFor(
     ...single.map((n) =>
       message({
         ...noticeText(n, n.names, person.locale, o.nowMs),
-        path: `/n/${n.id}`,
+        path: `${door}/n/${n.id}`,
         tag: noticeMark(n),
         urgent: n.urgent,
         at: n.createdAt,
@@ -277,6 +292,7 @@ export async function sendPushes(
         messages: pushesFor(person, notices, {
           orgId,
           appUrl: deps.appUrl,
+          door: await doorOf(deps.crypto, person),
           count: (await repo.waiting(person.id)).unseen,
           nowMs,
           sha256Hex: (s) => deps.crypto.sha256Hex(s),
@@ -345,13 +361,17 @@ export async function sendNoticeMails(
     if (due.length === 0) return [];
     const { brand } = await organizationVoice(tx, orgId);
     const letters = await readers(repo, new Map(due.map((d) => [d.userId, d.ids])));
-    return letters.map(({ person, notices }) => {
+    const doors = new Map<string, string>();
+    for (const { person } of letters) doors.set(person.id, await doorOf(deps.crypto, person));
+    return letters.flatMap(({ person, notices }) => {
+      if (person.email === null) return [];
+      const door = doors.get(person.id) ?? "";
       // what cannot wait first, then the latest
       const items = [...notices]
         .sort((a, b) => Number(b.urgent) - Number(a.urgent))
         .map((n) => ({
           ...noticeText(n, n.names, person.locale, nowMs),
-          url: page(`/n/${n.id}`),
+          url: page(`${door}/n/${n.id}`),
         }));
       return {
         ids: notices.map((n) => n.id),
@@ -365,8 +385,8 @@ export async function sendNoticeMails(
             items: JSON.stringify(
               items.slice(0, MAIL_LISTS).map((i) => ({ title: i.title, text: i.body, url: i.url })),
             ),
-            url: page(listPath(orgId)),
-            choose: page(`/n/settings?org=${orgId}`),
+            url: page(`${door}${listPath(orgId)}`),
+            choose: page(`${door}/n/settings?org=${orgId}`),
           },
         },
       };

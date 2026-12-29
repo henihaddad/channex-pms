@@ -47,7 +47,13 @@ export interface TellInput {
 export function whenToTell(
   n: TellInput,
   s: NoticeSettings,
-  person: { devices: boolean; active: boolean; zone: string },
+  person: {
+    devices: boolean;
+    /** There is an address to write to. */
+    mail: boolean;
+    active: boolean;
+    zone: string;
+  },
 ): { pushAt: number | null; mailAt: number | null } {
   const ways = s.topics[topicOf(n.kind)];
   const zone = s.zone ?? person.zone;
@@ -58,7 +64,8 @@ export function whenToTell(
   );
   const pushAt = ways.push && person.devices ? awake(n.atMs + (n.urgent ? 0 : hold)) : null;
   const wait = pushAt === null ? MAIL_ALONE_AFTER_MS : MAIL_AFTER_MS;
-  return { pushAt, mailAt: ways.mail ? awake((pushAt ?? n.atMs) + wait) : null };
+  const mails = ways.mail && person.mail;
+  return { pushAt, mailAt: mails ? awake((pushAt ?? n.atMs) + wait) : null };
 }
 
 /** What a phone shows for what is due now: each one, or the urgent ones and a line for the rest. */

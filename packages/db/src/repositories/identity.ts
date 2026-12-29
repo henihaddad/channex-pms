@@ -7,6 +7,7 @@ import {
   type Invitation,
   type MagicLink,
   type Organization,
+  type PersonalLink,
   type Session,
   type User,
   type Id,
@@ -253,6 +254,49 @@ export class DrizzleIdentityRepository implements IdentityRepository {
     await this.tx.update(s.invitation).set({ acceptedAt: at }).where(eq(s.invitation.id, id));
   }
 
+  async createPersonalLink(l: PersonalLink): Promise<void> {
+    const { tokenSealed, ...link } = l;
+    await this.tx.insert(s.personalLink).values({ ...link, tokenEnc: tokenSealed });
+  }
+
+  async findPersonalLink(userId: Id): Promise<PersonalLink | null> {
+    const [row] = await this.tx
+      .select()
+      .from(s.personalLink)
+      .where(eq(s.personalLink.userId, userId))
+      .limit(1);
+    return row ? toPersonalLink(row) : null;
+  }
+
+  async renewPersonalLink(
+    userId: Id,
+    key: Pick<PersonalLink, "tokenHash" | "tokenSealed">,
+  ): Promise<void> {
+    await this.tx
+      .update(s.personalLink)
+      .set({
+        ...{ tokenHash: key.tokenHash, tokenEnc: key.tokenSealed },
+        ...{ seenAt: null, updatedAt: sql`now()` },
+      })
+      .where(eq(s.personalLink.userId, userId));
+    await this.forgetPhones(userId);
+  }
+
+  async endPersonalLink(userId: Id): Promise<void> {
+    const gone = await this.tx
+      .delete(s.personalLink)
+      .where(eq(s.personalLink.userId, userId))
+      .returning({ userId: s.personalLink.userId });
+    if (gone.length > 0) await this.forgetPhones(userId);
+  }
+
+  /** The phones that came with the link show nothing more (spec 09 §9.11). */
+  private async forgetPhones(userId: Id): Promise<void> {
+    await this.tx
+      .delete(s.pushDevice)
+      .where(and(eq(s.pushDevice.userId, userId), isNull(s.pushDevice.sessionId)));
+  }
+
   async createSession(x: Session): Promise<void> {
     await this.tx.insert(s.session).values({
       id: x.id,
@@ -383,6 +427,50 @@ function toInvitation(row: typeof s.invitation.$inferSelect): Invitation {
     acceptedAt: row.acceptedAt,
     createdBy: row.createdBy as Id | null,
   };
+}
+
+function toPersonalLink(row: typeof s.personalLink.$inferSelect): PersonalLink {
+  return {
+    userId: row.userId as Id,
+    orgId: row.orgId as Id,
+    tokenHash: row.tokenHash,
+    tokenSealed: row.tokenEnc,
+    phone: row.phone,
+    email: row.email,
+    createdBy: row.createdBy as Id | null,
+  };
+}
+
+/** Who a link of somebody's own belongs to, asked before the organization is known; null for none. */
+export async function personOfLink(
+  tx: Tx,
+  tokenHash: string,
+): Promise<{ userId: Id; orgId: Id; name: string; locale: string } | null> {
+  const [found] = await tx
+    .select({
+      userId: s.personalLink.userId,
+      orgId: s.personalLink.orgId,
+      name: s.user.name,
+      locale: s.user.locale,
+    })
+    .from(s.personalLink)
+    .innerJoin(s.user, eq(s.user.id, s.personalLink.userId))
+    .where(eq(s.personalLink.tokenHash, tokenHash))
+    .limit(1);
+  return found ? { ...found, userId: found.userId as Id, orgId: found.orgId as Id } : null;
+}
+
+/** They opened it: kept once an hour, because an open page asks for the day every few minutes. */
+export async function sawLink(tx: Tx, userId: string, nowIso: string): Promise<void> {
+  await tx
+    .update(s.personalLink)
+    .set({ seenAt: nowIso })
+    .where(
+      and(
+        eq(s.personalLink.userId, userId),
+        sql`(${s.personalLink.seenAt} is null or ${s.personalLink.seenAt} < ${nowIso}::timestamptz - interval '1 hour')`,
+      ),
+    );
 }
 
 function toGrant(row: typeof s.grant.$inferSelect): GrantRecord {

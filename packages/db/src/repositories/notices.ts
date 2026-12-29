@@ -24,12 +24,16 @@ import { inTurn, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { evaluated, scopeGraph } from "./identity.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
+import { LISTENING } from "./push.js";
 import { UNANSWERED } from "./unanswered.js";
 
 /** Somebody who can be told something in this organization (spec 09 §9.11). */
 export interface NoticeReader extends NoticePerson {
   name: string;
-  email: string;
+  /** Where their mails go; null when nobody knows an address of theirs. */
+  email: string | null;
+  /** The key of the link that is their way in, sealed (spec 02 RBAC-13); null for an account. */
+  linkSealed: string | null;
   locale: string;
   settings: NoticeSettings;
   /** Browsers and phones of theirs that show notices now. */
@@ -133,14 +137,15 @@ export class DrizzleNoticeRepository {
     );
   }
 
-  /** Everybody with an account here, what they may do and how they want to hear of things. */
+  /** Everybody who works here, what they may do and how they want to hear of things. */
   async people(only?: readonly string[]): Promise<NoticeReader[]> {
     const [rows, graph] = await inTurn([
       () =>
         rawRows<{
           id: string;
           name: string;
-          email: string;
+          email: string | null;
+          linkSealed: string | null;
           locale: string;
           settings: unknown;
           active: boolean;
@@ -149,17 +154,17 @@ export class DrizzleNoticeRepository {
           grants: Array<Pick<GrantRecord, "roleKey" | "scopeType" | "scopeId" | "overrides">>;
         }>(
           this.tx,
-          sql`select u.id, u.name, u.email, u.locale, n.settings,
+          sql`select u.id, u.name, coalesce(u.email, l.email) as email, l.token_enc as "linkSealed", u.locale, n.settings,
               coalesce(n.active_at > now() - make_interval(mins => ${ACTIVE_MINUTES}), false) as active,
               ${zoneOfMost(this.orgId)} as zone,
-              (select count(*)::int from push_device d join session x on x.id = d.session_id
-                where d.user_id = u.id and x.revoked_at is null and x.expires_at > now()) as devices,
+              (select count(*)::int from push_device d where d.user_id = u.id and ${LISTENING}) as devices,
               json_agg(json_build_object('roleKey', g.role_key, 'scopeType', g.scope_type, 'scopeId', g.scope_id, 'overrides', g.overrides)) as grants
             from "grant" g join "user" u on u.id = g.subject_id
+              left join personal_link l on l.org_id = g.org_id and l.user_id = u.id
               left join notification_settings n on n.org_id = g.org_id and n.user_id = u.id
             where g.org_id = ${this.orgId} and g.subject_type = 'user' and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())
               ${only ? sql`and u.id = any(${uuids(only)})` : sql``}
-            group by u.id, n.settings, n.active_at order by u.id`,
+            group by u.id, l.user_id, n.settings, n.active_at order by u.id`,
         ),
       () => scopeGraph(this.tx, this.orgId),
     ]);
@@ -170,6 +175,7 @@ export class DrizzleNoticeRepository {
         id: r.id,
         name: r.name,
         email: r.email,
+        linkSealed: r.linkSealed,
         locale: r.locale,
         active: r.active,
         zone: r.zone,

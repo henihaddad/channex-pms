@@ -5,7 +5,8 @@ export type ScopeType = "organization" | "group" | "property";
 
 export interface User {
   id: Id;
-  email: string;
+  /** What they sign in with; null for somebody whose way in is a link of their own (`PersonalLink`). */
+  email: string | null;
   name: string;
   locale: string;
   passwordHash: string | null;
@@ -78,6 +79,23 @@ export interface MagicLink {
   payload: Record<string, unknown>;
   expiresAt: string;
   usedAt: string | null;
+}
+
+/**
+ * The way in of somebody who works here without an account (spec 02 RBAC-13): a link that is theirs
+ * alone, good until the office makes another one or takes them off the team.
+ */
+export interface PersonalLink {
+  userId: Id;
+  orgId: Id;
+  tokenHash: string;
+  /** The token itself, sealed, so that the office can send the same link again. */
+  tokenSealed: string;
+  /** Digits with the country code. */
+  phone: string | null;
+  /** Where their mails go. Nobody signs in with it: whoever typed it need not be right. */
+  email: string | null;
+  createdBy: Id | null;
 }
 
 /** Tokens the identity service hands back; the adapter turns them into cookies. */
