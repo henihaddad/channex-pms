@@ -828,21 +828,26 @@ export class FakeProvider implements ConnectivityProvider {
     }
     return out;
   }
-  /** Consent is immediate: the link is the caller's own callback with a freshly remembered channel. */
+  /**
+   * Consent is immediate: the link is the caller's own callback with a freshly remembered channel, or
+   * with the one that is authorised once more.
+   */
   async createAirbnbConnectionLink(
     spec: AirbnbConnectionLinkSpec,
     meta: CallMeta,
   ): Promise<{ url: string }> {
     this.guard("airbnb.connection_link", meta);
-    const ref = this.remember("channel", {
-      adapterCode: "AirBNB",
-      propertyId: spec.propertyIds[0] ?? "",
-      settings: { properties: spec.propertyIds },
-      mappings: [],
-    });
+    const channelId =
+      spec.channelId ??
+      this.remember("channel", {
+        adapterCode: "AirBNB",
+        propertyId: spec.propertyIds[0] ?? "",
+        settings: { properties: spec.propertyIds },
+        mappings: [],
+      }).id;
     const u = new URL(spec.redirectUri);
     u.searchParams.set("success", "true");
-    u.searchParams.set("channel_id", ref.id);
+    u.searchParams.set("channel_id", channelId);
     u.searchParams.set("token", spec.token);
     return { url: u.toString() };
   }
@@ -1547,33 +1552,14 @@ export class FakeProvider implements ConnectivityProvider {
    * `booking:<id>` addresses a booking that has no thread yet (an automation
    * writing first); the provider opens the thread. Faults on `messages.send`
    * are how tests see a failed delivery rendered as failed (spec 09 §9.2).
+   *
+   * Everything here is gone when the program stops, and what is written to the database at once was
+   * never here. So a conversation or a review nobody has heard of is taken for a forgotten one.
    */
   async sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef> {
     const fault = this.guard("messages.send", meta);
-    let thread = this.threads.get(m.threadId);
-    if (!thread && m.threadId.startsWith("booking:")) {
-      const bookingId = m.threadId.slice("booking:".length);
-      thread = [...this.threads.values()].find((t) => t.bookingId === bookingId);
-      if (!thread) {
-        const b = this.bookings.get(bookingId);
-        if (!b) throw new ValidationError("messages.send: unknown booking", { id: bookingId });
-        thread = {
-          id: Id.next(),
-          propertyId: b.propertyId,
-          bookingId,
-          provider: b.otaName,
-          guestName: `${b.customer.name} ${b.customer.surname}`,
-          guestLanguage: "en",
-          kind: "booking",
-          state: "open",
-          updatedAt: this.stamp(),
-          messages: [],
-        };
-        this.threads.set(thread.id, thread);
-      }
-    }
-    if (!thread) throw new ValidationError("messages.send: thread not found", { id: m.threadId });
     if (m.body.trim() === "") throw new ValidationError("messages.send: empty body");
+    const thread = this.threadFor(m.threadId);
     const at = this.stamp();
     const message: FakeMessage = {
       id: Id.next(),
@@ -1597,6 +1583,25 @@ export class FakeProvider implements ConnectivityProvider {
     if (fault === "lost_answer") throw new TransientError("messages.send: the answer got lost");
     return { id: message.id };
   }
+
+  private threadFor(address: string): FakeThread {
+    const [, bookingId] = /^booking:(.+)$/.exec(address) ?? [];
+    const known =
+      this.threads.get(address) ??
+      [...this.threads.values()].find((t) => bookingId && t.bookingId === bookingId);
+    if (known) return known;
+    const b = bookingId === undefined ? undefined : this.bookings.get(bookingId);
+    const thread: FakeThread = {
+      ...{ id: bookingId === undefined ? address : Id.next(), bookingId },
+      ...{ propertyId: b?.propertyId ?? "", provider: b?.otaName ?? "" },
+      guestName: b ? `${b.customer.name} ${b.customer.surname}` : "",
+      ...{ guestLanguage: "en", kind: "booking", state: "open" },
+      ...{ updatedAt: this.stamp(), messages: [] },
+    };
+    this.threads.set(thread.id, thread);
+    return thread;
+  }
+
   async uploadAttachment(a: AttachmentUpload, meta: CallMeta): Promise<ProviderRef> {
     this.guard("attachments.upload", meta);
     const id = Id.next();
@@ -1611,8 +1616,7 @@ export class FakeProvider implements ConnectivityProvider {
   }
   async closeThread(ref: ProviderRef, _reason: CloseReason, meta: CallMeta): Promise<void> {
     this.guard("threads.close", meta);
-    const t = this.threads.get(ref.id);
-    if (!t) throw new ValidationError("threads.close: not found", { id: ref.id });
+    const t = this.threadFor(ref.id);
     t.state = "closed";
     t.updatedAt = this.stamp();
   }
@@ -1657,19 +1661,17 @@ export class FakeProvider implements ConnectivityProvider {
   async respondToReview(ref: ProviderRef, body: string, meta: CallMeta): Promise<void> {
     this.guard("reviews.reply", meta);
     const r = this.reviews.get(ref.id);
-    if (!r) throw new ValidationError("reviews.reply: not found", { id: ref.id });
-    r.response = body;
+    if (r) r.response = body;
     this.ledger.reviewResponses.push({ reviewId: ref.id, body });
   }
 
   async reviewGuest(ref: ProviderRef, review: GuestReview, meta: CallMeta): Promise<void> {
     this.guard("reviews.guest_review", meta);
     const r = this.reviews.get(ref.id);
-    if (!r) throw new ValidationError("reviews.guest_review: not found", { id: ref.id });
-    if (!r.ota.toLowerCase().includes("airbnb"))
+    if (r && !r.ota.toLowerCase().includes("airbnb"))
       throw new ValidationError("reviews.guest_review: Airbnb only", { id: ref.id });
     // Airbnb reveals the guest's review once the host has written theirs
-    r.hidden = false;
+    if (r) r.hidden = false;
     this.ledger.guestReviews.push({ reviewId: ref.id, review });
   }
 

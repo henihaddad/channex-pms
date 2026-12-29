@@ -150,6 +150,34 @@ describe("FakeProvider", () => {
     expect(a).toContain("ok");
   });
 
+  it("takes a conversation or a review it has not heard of for one it has forgotten", async () => {
+    const p = new FakeProvider();
+    const { id } = await p.sendMessage({ threadId: "before", body: "Hello" }, meta);
+    expect(id).toBeTruthy();
+    // a booking of before gets one thread, however often it is written to
+    await p.sendMessage({ threadId: "booking:b1", body: "Welcome" }, meta);
+    await p.sendMessage({ threadId: "booking:b1", body: "See you soon" }, meta);
+    const threads = p.ledger.messagesSent.map((m) => m.threadId);
+    expect(new Set(threads).size).toBe(2);
+    await p.closeThread({ id: "before" }, "resolved", meta);
+    expect(p.thread("before")?.state).toBe("closed");
+    await p.respondToReview({ id: "r1" }, "Thank you!", meta);
+    expect(p.ledger.reviewResponses).toEqual([{ reviewId: "r1", body: "Thank you!" }]);
+  });
+
+  it("authorises an account on Airbnb once more without making another channel of it", async () => {
+    const p = new FakeProvider();
+    const back = "https://host.example/back";
+    const spec = { propertyIds: ["p1"], redirectUri: back, failureRedirectUri: back };
+    const channelOf = async (again: { channelId?: string }) => {
+      const link = { ...spec, ...again, token: "t", title: "Airbnb" };
+      const { url } = await p.createAirbnbConnectionLink(link, meta);
+      return new URL(url).searchParams.get("channel_id");
+    };
+    expect(await channelOf({ channelId: "kept" })).toBe("kept");
+    expect(await channelOf({})).not.toBe("kept");
+  });
+
   it("partial 422 rejects every other entry and applies the rest", async () => {
     const fake = new FakeProvider({
       seed: 1,

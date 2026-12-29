@@ -112,6 +112,7 @@ export class FakeBillingProvider implements BillingProvider {
   }
   async charge(input: {
     customerRef: string;
+    paymentMethodRef?: string | null;
     draft: InvoiceDraft;
     idempotencyKey: string;
   }): Promise<BillingInvoiceResult> {
@@ -122,8 +123,9 @@ export class FakeBillingProvider implements BillingProvider {
     const existing = [...this.invoices.entries()].find(([k]) => k === input.idempotencyKey);
     if (existing) return strip(existing[1]);
     this.seq += 1;
-    const method = this.methods.get(input.customerRef);
-    const declined = !method || method.methodRef.includes("decline");
+    // it forgets every card when the program stops; whoever charges one says which it is
+    const method = this.methods.get(input.customerRef)?.methodRef ?? input.paymentMethodRef;
+    const declined = !method || method.includes("decline");
     const inv = {
       invoiceRef: `in_fake_${String(this.seq).padStart(4, "0")}`,
       state: (input.draft.totalMinor === 0
