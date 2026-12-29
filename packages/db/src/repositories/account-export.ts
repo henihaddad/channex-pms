@@ -42,6 +42,7 @@ export const EXPORTED: Readonly<Record<string, Exported>> = {
     nights: true,
   },
   rate_history: { table: "rate_day", without: ["synced_values", ...ON_ITS_WAY], nights: true },
+  price_changes: { table: "rate_change", by: "changed_at" },
   price_settings: { table: "smart_pricing" },
   price_imports: { table: "rate_import_settings" },
   channels: { table: "channel_connection", without: ["settings_enc"] },

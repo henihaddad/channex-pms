@@ -144,6 +144,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   // calendars shared with sites that have no connection (spec 06 §6.7a)
   calendar_link: "org",
   calendar_link_entry: "org",
+  // what every write changed on the calendar (spec 06 CAL-8)
+  rate_change: "org",
 };
 
 export const ORG_TABLES = Object.entries(TENANCY)
