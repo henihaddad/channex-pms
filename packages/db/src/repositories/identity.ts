@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import type { Grant, Permission, RoleKey, ScopeGraph } from "@pms/authz";
+import { evaluate, type Grant, type Permission, type RoleKey, type ScopeGraph } from "@pms/authz";
 import type {
   GrantRecord,
   IdentityRepository,
@@ -43,6 +43,23 @@ export const evaluated = (
       : {}),
     expiresAt: g.expiresAt,
   }));
+
+const NO_GROUPS: ScopeGraph["groupProperties"] = new Map();
+
+/** The right to something in the whole organization; one's own rows only is none here (RBAC-10). */
+export const overTheWhole =
+  (grants: readonly Grant[], orgId: string, now?: string) =>
+  (permission: Permission): boolean => {
+    const d = evaluate({
+      grants,
+      permission,
+      target: { kind: "organization", id: orgId },
+      // a group never covers the organization, so nobody has to look up what is in it
+      graph: { orgId, groupProperties: NO_GROUPS },
+      ...(now ? { now } : {}),
+    });
+    return d.allow && !d.rowFilter;
+  };
 
 /** Which places every group of the organization holds (spec 02 §2.1). */
 export async function scopeGraph(tx: Tx, orgId: string): Promise<ScopeGraph> {

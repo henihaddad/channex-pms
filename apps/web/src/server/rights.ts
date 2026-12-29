@@ -1,22 +1,8 @@
-import { evaluate, mayGive, type Grant, type Permission, type SystemRole } from "@pms/authz";
-import { DrizzleIdentityRepository, evaluated } from "@pms/db";
+import { mayGive, type Grant, type Permission, type SystemRole } from "@pms/authz";
+import { DrizzleIdentityRepository, evaluated, overTheWhole } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 
 const NO_GROUPS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
-
-/** The right to something in the whole organization; one's own rows only is none here (RBAC-10). */
-export const overTheWhole =
-  (grants: readonly Grant[], orgId: string, now?: string) =>
-  (permission: Permission): boolean => {
-    const d = evaluate({
-      grants,
-      permission,
-      target: { kind: "organization", id: orgId },
-      graph: { orgId, groupProperties: NO_GROUPS },
-      ...(now ? { now } : {}),
-    });
-    return d.allow && !d.rowFilter;
-  };
 
 const grantsOf = async (ctx: Pick<ActorCtx, "tx" | "userId" | "actor">): Promise<Grant[]> =>
   evaluated(

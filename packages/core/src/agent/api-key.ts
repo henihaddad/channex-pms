@@ -4,6 +4,8 @@
  * The first characters stay visible so a host can tell two keys apart in the list.
  */
 
+import { byText } from "../shared/order.js";
+
 export const API_KEY_PREFIX = "otab_";
 /** `otab_` and seven characters: enough to tell keys apart, far too few to guess one. */
 export const API_KEY_VISIBLE_LENGTH = 12;
@@ -119,18 +121,17 @@ const PRICES = [
  * The permissions a key of this access level holds, drawn from the catalogue (passed in so
  * core stays free of the authz package). Sorted, deduplicated, never a `NEVER_ON_A_KEY` entry.
  */
-export function apiKeyPermissions(level: ApiKeyAccess, catalogue: readonly string[]): string[] {
-  const known = new Set(catalogue);
-  const pick = (ps: Iterable<string>) =>
-    [...new Set(ps)].filter((p) => known.has(p) && !NEVER_ON_A_KEY.has(p)).sort();
-  switch (level) {
-    case "full":
-      return pick(catalogue);
-    case "read_only":
-      return pick(catalogue.filter((p) => READ.test(p)));
-    case "messages":
-      return pick(MESSAGES);
-    case "prices":
-      return pick(PRICES);
-  }
+export function apiKeyPermissions<P extends string>(
+  level: ApiKeyAccess,
+  catalogue: readonly P[],
+): P[] {
+  const asked: Record<ApiKeyAccess, (p: string) => boolean> = {
+    full: () => true,
+    read_only: (p) => READ.test(p),
+    messages: (p) => MESSAGES.includes(p),
+    prices: (p) => PRICES.includes(p),
+  };
+  return [...new Set(catalogue)]
+    .filter((p) => asked[level](p) && !NEVER_ON_A_KEY.has(p))
+    .sort(byText);
 }

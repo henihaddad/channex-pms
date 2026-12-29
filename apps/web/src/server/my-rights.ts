@@ -1,11 +1,17 @@
 import { cache } from "react";
 import { evaluate, type Grant, type Permission } from "@pms/authz";
 import { consoleAccess, stateHere, type Id, type TenantState } from "@pms/core";
-import { DrizzleIdentityRepository, evaluated, rawRows, sql, withoutTenant } from "@pms/db";
+import {
+  DrizzleIdentityRepository,
+  evaluated,
+  overTheWhole,
+  rawRows,
+  sql,
+  withoutTenant,
+} from "@pms/db";
 import { closedToOperator, openWhenSuspended } from "./closed";
 import { container } from "./container";
 import { currentImpersonation } from "./operator";
-import { overTheWhole } from "./rights";
 import { currentOrgId, currentSession } from "./session";
 
 /** Once per request (React `cache`): the menu, the account line and the page ask the same thing. */

@@ -379,6 +379,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- A key for the API, or an app connected by sign-in, gets a permission only where its author holds it
+  for the whole organization and for every row (spec 02 §2.8). What somebody may do for their own rows
+  alone is no longer given on.
+
 - Libraries are past their known holes: Next.js 16.5.3 (critical ones in 16.3), Vite, the MCP SDK,
   `ws`, zod, BullMQ, Wrangler and what they bring along (`cross-spawn`, `proxy-addr`, `body-parser`,
   `hono` …). `pnpm audit` named 6 critical and 23 high ones; no critical or high one is left.

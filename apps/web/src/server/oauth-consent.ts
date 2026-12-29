@@ -1,4 +1,3 @@
-import { evaluate, type RoleKey } from "@pms/authz";
 import {
   authorizationRedirect,
   checkAuthorizationRequest,
@@ -9,6 +8,8 @@ import {
 import {
   DrizzleIdentityRepository,
   DrizzleOAuthStore,
+  evaluated,
+  overTheWhole,
   rawRows,
   sql,
   withoutTenant,
@@ -75,20 +76,8 @@ async function eligibleOrgs(userId: string): Promise<Array<{ id: string; name: s
         )[0]?.name,
       }),
     );
-    const allowed = evaluate({
-      permission: "api_key:create",
-      target: { kind: "organization", id: m.orgId },
-      graph: { orgId: m.orgId, groupProperties: new Map() },
-      grants: grants
-        .filter((g) => g.roleKey)
-        .map((g) => ({
-          role: g.roleKey as RoleKey,
-          scope: { kind: g.scopeType, id: g.scopeId },
-          ...(g.overrides ? { overrides: g.overrides as never } : {}),
-          expiresAt: g.expiresAt,
-        })),
-    }).allow;
-    if (allowed) out.push({ id: m.orgId, name: name ?? (m.name || m.slug) });
+    if (overTheWhole(evaluated(grants), m.orgId)("api_key:create"))
+      out.push({ id: m.orgId, name: name ?? (m.name || m.slug) });
   }
   return out;
 }

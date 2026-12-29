@@ -352,7 +352,8 @@ operators to authorise.
 - **One service account per key**, created with the key on Settings → Connect Claude & API
   (`api_key:create`). The host picks an access level, each an explicit permission list
   (core `apiKeyPermissions`), narrowed to what the creating person holds at organization
-  scope (no escalation by authoring, as for custom roles §2.5):
+  scope and for every row (no escalation by authoring, as for custom roles §2.5; a right to one's
+  own rows only, RBAC-10, is not given on):
 
   | Access level | What the key can do |
   |---|---|
