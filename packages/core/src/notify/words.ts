@@ -30,7 +30,8 @@ export interface NoticeWords {
   barredGuest: Record<"title" | "act" | "maybe" | "compare", string>;
   requestNew: { inquiry: string; request: string; change: string; until: string };
   requestEnding: { title: string; body: string };
-  message: { title: string; file: string };
+  /** `goes`: the place answers it by itself. `covered`: others can see the screen it stands on. */
+  message: Record<"title" | "file" | "goes" | "covered", string>;
   waiting: { title: string; since: string };
   review: { hidden: string; hiddenBody: string };
   paymentIn: string;
@@ -133,7 +134,12 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       title: "Answer by {time}: {place}",
       body: "{guest}, {dates}. After that the request is lost.",
     },
-    message: { title: "{guest} · {place}", file: "Sent a picture or a file." },
+    message: {
+      title: "{guest} · {place}",
+      file: "Sent a picture or a file.",
+      goes: "The answer goes out by itself at {time}.",
+      covered: "Wrote a message.",
+    },
     waiting: {
       title: "{guest} is still waiting for an answer",
       since: "{place}, since {time}",
@@ -326,7 +332,12 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       title: "Répondre avant {time} : {place}",
       body: "{guest}, {dates}. Après, la demande est perdue.",
     },
-    message: { title: "{guest} · {place}", file: "Une photo ou un fichier." },
+    message: {
+      title: "{guest} · {place}",
+      file: "Une photo ou un fichier.",
+      goes: "La réponse part d'elle-même à {time}.",
+      covered: "Un nouveau message.",
+    },
     waiting: {
       title: "{guest} attend toujours une réponse",
       since: "{place}, depuis {time}",
@@ -539,7 +550,12 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       title: "آخر موعد للرد {time}: {place}",
       body: "{guest}، {dates}. بعد ذلك يضيع الطلب.",
     },
-    message: { title: "{guest} · {place}", file: "صورة أو ملف." },
+    message: {
+      title: "{guest} · {place}",
+      file: "صورة أو ملف.",
+      goes: "يُرسل الرد وحده الساعة {time}.",
+      covered: "رسالة جديدة.",
+    },
     waiting: { title: "{guest}: لا رد بعد", since: "{place}، منذ {time}" },
     review: {
       hidden: "تقييم جديد من {guest}: {place}",

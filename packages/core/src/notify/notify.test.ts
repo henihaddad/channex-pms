@@ -10,6 +10,7 @@ import {
   dayChat,
   firstWords,
   groupPushes,
+  inPublic,
   isQuiet,
   MAIL_AFTER_MS,
   MAIL_ALONE_AFTER_MS,
@@ -125,7 +126,10 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
     { ...stay, why: "alteration_request" },
   ],
   request_ending: [{ ...stay, at: "2027-01-05T12:00:00Z", threadId: "t1" }],
-  message_new: [{ threadId: "t1", channel: "AirBNB" }],
+  message_new: [
+    { threadId: "t1", channel: "AirBNB" },
+    { threadId: "t1", channel: "AirBNB", goes: "2027-01-05T10:30:00Z" },
+  ],
   message_waiting: [{ threadId: "t1", at: "2027-01-05T07:30:00Z" }],
   review_new: [
     { rating: 9.6, channel: "BookingCom" },
@@ -234,6 +238,26 @@ describe("what a notice says", () => {
       }
   });
 
+  it("keeps names and words to itself on a screen that others can see", () => {
+    for (const locale of LANGUAGES)
+      for (const n of every) {
+        const { title, body } = noticeText(n, inPublic(names), locale, NOW);
+        const label = `${locale} ${n.kind}`;
+        expect(plain(`${title} ${body}`), label).not.toMatch(/Camille|shower|door sticks/);
+        expect(plain(title), label).not.toMatch(/: *$/);
+        expect(plain(body), label).not.toMatch(/: *$|· ·|·$|^·/);
+      }
+    const say = (kind: NoticeKind, i = 0) =>
+      noticeText({ kind, facts: EVERY[kind][i]!, subjectId: "s1" }, inPublic(names), "en", NOW);
+    expect(say("message_new")).toEqual({
+      title: "A guest · Alfama Loft",
+      body: "Wrote a message.",
+    });
+    expect(plain(say("booking_new").body)).toMatch(/^A guest · 12–15 January/);
+    // who it was may be said: a colleague, or whoever owns the place
+    expect(plain(say("problem_reported").body)).toBe("Ana Marques");
+  });
+
   it("uses every sentence there is", () => {
     const flat = (o: object): string[] =>
       Object.values(o).flatMap((v: unknown) =>
@@ -246,6 +270,7 @@ describe("what a notice says", () => {
           [
             names,
             { ...names, words: null },
+            inPublic(names),
             { ...names, cleans: [casa] },
             ...CODES.map((words) => ({ ...names, words })),
           ].map((x) => noticeText(n, x, locale, NOW)),
@@ -325,6 +350,13 @@ describe("what a notice says", () => {
       title: "Camille L. · Alfama Loft",
       body: "The shower drips and the door sticks",
     });
+    expect(say("message_new", 1).body).toBe(
+      "The shower drips and the door sticks · The answer goes out by itself at 10:30.",
+    );
+    expect(
+      en({ kind: "message_new", facts: EVERY.message_new[1]!, subjectId: "s1" }, { words: null })
+        .body,
+    ).toBe("Sent a picture or a file. The answer goes out by itself at 10:30.");
     expect(say("message_waiting").body).toBe("Alfama Loft, since 07:30");
     expect(say("review_new").title).toBe("★★★★★ Alfama Loft");
     expect(say("review_new", 1).title).toBe("Camille L. reviewed Alfama Loft");
@@ -629,6 +661,14 @@ describe("when a notice is told", () => {
       at + MESSAGE_WAITS_MS,
     );
     expect(whenToTell({ kind: "message_new", urgent: true, atMs: at }, s, person).pushAt).toBe(at);
+    // what was looked at first has waited already
+    const looked = (wroteMs: number) =>
+      whenToTell({ kind: "message_new", urgent: false, atMs: at, wroteMs }, s, person).pushAt;
+    expect(looked(at - 30_000)).toBe(at + MESSAGE_WAITS_MS - 30_000);
+    expect(looked(at - MESSAGE_WAITS_MS)).toBe(at);
+    expect(looked(at - 3_600_000)).toBe(at);
+    // the channel's clock is ahead of ours
+    expect(looked(at + 5_000)).toBe(at + MESSAGE_WAITS_MS);
     // at work in the app they see it there: the phone gives them a moment, unless it cannot wait
     const busy = { ...person, active: true };
     expect(whenToTell({ kind: "booking_new", urgent: false, atMs: at }, s, busy).pushAt).toBe(
@@ -748,6 +788,12 @@ describe("what somebody chose", () => {
     expect(s.topics.reviews).toEqual({ push: false, mail: true });
     expect(Object.keys(s.topics)).toEqual([...NOTICE_TOPICS]);
     expect(s.quiet).toEqual({ on: true, from: "22:00", to: "06:30" });
+    // more notices, and fewer words in them: only for whoever asked for it
+    expect([s.everyMessage, s.discreet]).toEqual([false, false]);
+    expect(parseNoticeSettings({ everyMessage: true, discreet: "yes" })).toMatchObject({
+      everyMessage: true,
+      discreet: false,
+    });
     expect(s.zone).toBeNull();
   });
 

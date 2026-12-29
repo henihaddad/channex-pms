@@ -150,6 +150,8 @@ export function noticeText(
   /** Somebody's own words, in whatever language they wrote them. */
   const quoted = (text: string | null | undefined): string =>
     text ? fill("{text}", { text: firstWords(text) }) : "";
+  /** Who said it, and what; the person alone where the words are kept from others. */
+  const said = (who: string): string => (names.words ? say(w.problem.said, { who }) : facts(who));
   /** Facts, then what follows from them: a full stop only where something follows. */
   const sentence = (...lines: string[]): string => {
     const said = lines.filter((x) => x !== "");
@@ -256,11 +258,20 @@ export function noticeText(
         title: say(w.requestEnding.title, { time: moment(f.at) }),
         body: say(w.requestEnding.body),
       };
-    case "message_new":
+    case "message_new": {
+      // never more than half a day ahead, so the hour alone says which one
+      const goes = f.goes
+        ? fill(w.message.goes, { time: localTime(Date.parse(f.goes), names.zone).time })
+        : "";
+      const wrote = quoted(names.words);
       return {
         title: say(w.message.title),
-        body: quoted(names.words) || w.message.file,
+        // what the guest wrote stands apart from what we say about it
+        body: wrote
+          ? [wrote, goes].filter((x) => x !== "").join(" · ")
+          : sentence(names.covered ? w.message.covered : w.message.file, goes),
       };
+    }
     case "message_waiting":
       return {
         title: say(w.waiting.title),
@@ -370,10 +381,13 @@ export function noticeText(
     case "problem_reported":
       return {
         title: say(w.problem.title),
-        body: f.why === "guest" ? say(w.problem.said, { who: guest }) : say(w.problem.said),
+        body: said(f.why === "guest" ? guest : (names.who ?? w.someone)),
       };
     case "repair_done":
-      return { title: say(w.repairDone), body: facts(say(w.problem.said), money(f.minor)) };
+      return {
+        title: say(w.repairDone),
+        body: facts(said(names.who ?? w.someone), money(f.minor)),
+      };
     case "owner_blocked":
       return { title: say(w.ownerBlocked.title), body: say(w.ownerBlocked.body) };
     case "owner_dispute":

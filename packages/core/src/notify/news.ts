@@ -1,8 +1,16 @@
 import { triedAgain } from "../booking-engine/collecting.js";
 import { channelKey } from "../pricing/defaults.js";
-import type { CleanTime, Notice, NoticeFacts, NoticeKind, NoticeTopic } from "./types.js";
+import type {
+  CleanTime,
+  Notice,
+  NoticeFacts,
+  NoticeKind,
+  NoticeSettings,
+  NoticeTopic,
+} from "./types.js";
 import { NOTICE_KINDS, NOTICE_TOPICS, topicOf } from "./types.js";
 import { dayRoute, type CleaningJob } from "../operations/cleaners.js";
+import type { AnswerOutcome } from "../replies/turn.js";
 import { LocalDate } from "../shared/local-date.js";
 import { localTime } from "../shared/zone-time.js";
 
@@ -25,6 +33,8 @@ export interface News extends Notice {
   by: string | null;
   /** Nor for whoever holds this right: they know it from something else. */
   unless?: string;
+  /** Nobody has to do anything about it: only for whoever wants to hear of every message. */
+  needsNobody?: boolean;
   /** First the people who coordinate; everybody later, when nobody has done anything. */
   coordinatorsFirst?: boolean;
 }
@@ -282,13 +292,70 @@ export interface WaitingThread {
   propertyId: string;
   bookingId: string | null;
   channel: string;
-  /** The guest's last message, when it came in since the last look. */
-  message: { id: string; atMs: number } | null;
+  /** The guest's last message: when they wrote it, and when it came in here. */
+  message: { id: string; atMs: number; cameMs: number } | null;
+  /** What the place does about it by itself; null where people answer. */
+  alone: AnsweredAlone | null;
   sinceMs: number;
   dueMs: number | null;
+  /** Somebody put it off until later: nobody is late. */
+  setAside: boolean;
   urgent: boolean;
   /** Somebody answers for it: the others are not disturbed. */
   assigneeId: string | null;
+}
+
+/** What became of a message where the place answers by itself (spec 09 §9.2b). */
+export interface AnsweredAlone {
+  /** Null as long as nothing was decided. */
+  state: AnswerOutcome | null;
+  /** When it was. */
+  atMs: number | null;
+  /** When the answer goes out, while it waits. */
+  goesMs: number | null;
+  /** Somebody of the team had a hand in it: they know. */
+  byPerson: boolean;
+}
+
+/**
+ * What a guest writes is looked at within a minute, and an answer goes out within the minute after
+ * its time. What takes longer than this is not happening: people have to hear of it.
+ */
+export const ALONE_WITHIN_MS = 3 * 60_000;
+
+/**
+ * Since when people have to hear of a message, or whoever wants to hear of each one; null when
+ * nobody does (NOTIFY-10). A phone rings for what a place leaves to people, and stays silent for
+ * what it answers by itself before anybody would be late.
+ */
+function heardOf(
+  { message, alone, urgent, dueMs }: WaitingThread,
+  nowMs: number,
+): { atMs: number; goesMs?: number; needsNobody?: boolean } | null {
+  if (!message) return null;
+  // what is written down has happened, also when the clock of the database is ahead of ours
+  const past = (ms: number): number => Math.min(ms, nowMs);
+  if (!alone || urgent) return { atMs: past(message.cameMs) };
+  const { state, atMs, goesMs, byPerson } = alone;
+  if (state === null || atMs === null) return { atMs: message.cameMs + ALONE_WITHIN_MS };
+  if (state === "waiting" && goesMs !== null)
+    return {
+      atMs: past(atMs),
+      goesMs,
+      needsNobody: goesMs <= Math.max(dueMs ?? 0, atMs + ALONE_WITHIN_MS),
+    };
+  return state === "left" || (state === "stopped" && !byPerson) ? { atMs: past(atMs) } : null;
+}
+
+/** Whoever just heard of a message has this long, before everybody hears that the guest waits. */
+const THEIR_MOMENT_MS = 10 * 60_000;
+
+/** When a guest has waited too long. An answer that goes out by itself is late when it did not go. */
+function lateAt({ dueMs, setAside, alone }: WaitingThread, heardMs?: number): number | null {
+  if (setAside || dueMs === null) return null;
+  return alone?.state === "waiting" && alone.goesMs !== null
+    ? Math.max(dueMs, alone.goesMs + ALONE_WITHIN_MS)
+    : Math.max(dueMs, (heardMs ?? alone?.atMs ?? 0) + THEIR_MOMENT_MS);
 }
 
 export function messageNews(
@@ -296,6 +363,7 @@ export function messageNews(
   sinceMs: number,
   nowMs: number,
 ): News[] {
+  const since = (ms: number | null): boolean => ms !== null && ms > sinceMs && ms <= nowMs;
   return rows.flatMap((r) => {
     const base = {
       subjectId: r.threadId,
@@ -308,24 +376,33 @@ export function messageNews(
       channel: channelKey(r.channel) === "direct" ? null : r.channel,
     };
     const out: News[] = [];
-    if (r.message)
+    const heard = heardOf(r, nowMs);
+    const late = lateAt(r, heard?.atMs);
+    if (r.message && heard && since(heard.atMs))
       out.push({
         ...base,
         kind: "message_new",
-        facts: { ...facts, messageId: r.message.id, at: iso(r.message.atMs) },
+        facts: {
+          ...facts,
+          messageId: r.message.id,
+          at: iso(r.message.atMs),
+          ...(heard.goesMs === undefined ? {} : { goes: iso(heard.goesMs) }),
+        },
         urgent: r.urgent,
-        key: `message:${r.message.id}`,
+        // left to them after all: that is news again to whoever heard that it goes by itself
+        key: `message:${r.message.id}${heard.goesMs === undefined ? "" : ":goes"}`,
         atMs: nowMs,
         only: r.assigneeId ? [r.assigneeId] : null,
+        ...(heard.needsNobody ? { needsNobody: true } : {}),
       });
-    else if (r.dueMs !== null && r.dueMs > sinceMs && r.dueMs <= nowMs)
+    if (since(late))
       // whoever had it did not answer in time, so everybody hears of it
       out.push({
         ...base,
         kind: "message_waiting",
         facts: { ...facts, at: iso(r.sinceMs) },
         urgent: r.urgent,
-        key: `waiting:${r.threadId}:${String(r.dueMs)}`,
+        key: `waiting:${r.threadId}:${String(late)}`,
         atMs: nowMs,
         only: null,
       });
@@ -1080,10 +1157,12 @@ export interface NoticePerson {
   id: string;
   /** Whether they hold a right for a place, or for the whole organization when there is none. */
   can: (right: string, propertyId: string | null) => boolean;
+  settings?: Pick<NoticeSettings, "everyMessage">;
 }
 
 /** The people one piece of news is for. */
-function peopleFor<P extends NoticePerson>(n: News, people: readonly P[]): P[] {
+function peopleFor<P extends NoticePerson>(n: News, everybody: readonly P[]): P[] {
+  const people = n.needsNobody ? everybody.filter((p) => p.settings?.everyMessage) : everybody;
   if (n.only)
     return people.filter((p) => {
       if (!n.only!.includes(p.id) || p.id === n.by) return false;
@@ -1112,12 +1191,20 @@ const firstOf = (news: readonly News[]): News =>
     return day(a).localeCompare(day(b));
   })[0]!;
 
-/** What the message of the evening names is not told a second time as a clean of its own. */
+/**
+ * What the message of the evening names is not told a second time as a clean of its own, nor a
+ * guest who still waits as one who has just written.
+ */
 function withoutTwice(mine: readonly News[]): News[] {
   const named = new Set(
     mine.flatMap((n) => (n.kind === "cleans_tomorrow" ? (n.facts.cleans ?? []) : [])),
   );
-  return mine.filter((n) => n.kind !== "clean_given" || !named.has(n.subjectId));
+  const wait = new Set(mine.flatMap((n) => (n.kind === "message_waiting" ? [n.subjectId] : [])));
+  return mine.filter(
+    (n) =>
+      !(n.kind === "clean_given" && named.has(n.subjectId)) &&
+      !(n.kind === "message_new" && wait.has(n.subjectId)),
+  );
 }
 
 /** Many of a kind at once are one line for the person who hears of them. */

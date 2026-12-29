@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { evaluate } from "@pms/authz";
 import {
+  ALONE_WITHIN_MS,
   EVENING,
   eveningKey,
   Id,
@@ -9,6 +10,7 @@ import {
   placeName,
   shortName,
   soldHere,
+  type AnswerOutcome,
   type CleanOfDay,
   type Crypto,
   type GrantRecord,
@@ -27,6 +29,7 @@ import { inTurn, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { evaluated, scopeGraph } from "./identity.js";
 import { cleaningJob, DrizzleOperationsRepository, HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
+import { ANSWERS_HERE } from "./auto-answers.js";
 import { LISTENING } from "./push.js";
 import { UNANSWERED } from "./unanswered.js";
 
@@ -103,6 +106,9 @@ const untold = (since: string): SQL =>
 const HANDS_ON: ReadonlySet<string> = new Set(["cleaner", "maintenance_tech"]);
 
 const ms = (at: SQL): SQL => sql`(extract(epoch from ${at}) * 1000)::float8`;
+/** When it was decided what becomes of a message a place may answer by itself (alias `a`). */
+const DECIDED = sql`coalesce(a.settled_at, a.decided_at, a.created_at)`;
+const ALONE_WITHIN = sql`make_interval(secs => ${ALONE_WITHIN_MS / 1000})`;
 /** Somebody at the console did it: they and their team know. */
 const NOT_BY_STAFF = (column: SQL): SQL => sql`(${column} is null or ${column} <> 'user')`;
 
@@ -332,31 +338,47 @@ export class DrizzleNoticeRepository {
     );
   }
 
+  /**
+   * Conversations whose guest waits, where something may be news: they wrote, a place that answers
+   * by itself has decided what becomes of it, or an answer is late now.
+   */
   private async threads(since: string, nowIso: string): Promise<WrittenSince["threads"]> {
     const rows = await rawRows<
-      Omit<WrittenSince["threads"][number], "message"> & {
+      Omit<WrittenSince["threads"][number], "message" | "alone"> & {
         messageId: string | null;
-        messageMs: number | null;
+        messageMs: number;
+        cameMs: number;
+        alone: boolean;
+        state: AnswerOutcome | null;
+        decidedMs: number | null;
+        goesMs: number | null;
+        byPerson: boolean;
       }
     >(
       this.tx,
       sql`select t.id as "threadId", t.property_id as "propertyId", t.booking_id as "bookingId", t.provider as channel,
-          m.id as "messageId", ${ms(sql`m.sent_at`)} as "messageMs", ${ms(sql`t.first_response_due_at`)} as "dueMs",
+          case when t.last_inbound_at > ${nowIso}::timestamptz - interval '1 day' then q.id end as "messageId", ${ms(sql`q.sent_at`)} as "messageMs", ${ms(sql`q.created_at`)} as "cameMs",
+          a.id is not null or (q.author_type = 'guest' and ${ANSWERS_HERE}) as alone, a.state, ${ms(DECIDED)} as "decidedMs", ${ms(sql`a.due_at`)} as "goesMs",
+          a.settled_by is not null as "byPerson", ${ms(sql`t.first_response_due_at`)} as "dueMs", coalesce(t.snoozed_until > ${nowIso}, false) as "setAside",
           ${ms(sql`coalesce((select min(f.sent_at) from message f where f.thread_id = t.id and f.direction = 'inbound' and f.sent_at > coalesce(t.last_outbound_at, '-infinity'::timestamptz)), t.last_inbound_at)`)} as "sinceMs",
           coalesce(t.triage->>'urgency' = 'now', false) as urgent, t.assignee_id as "assigneeId"
-        from message_thread t
-          left join lateral (select x.id, x.sent_at from message x where x.thread_id = t.id and x.direction = 'inbound' and x.kind = 'guest_message'
-            and x.created_at > ${since} order by x.sent_at desc limit 1) m on true
+        from message_thread t join property p on p.id = t.property_id
+          left join lateral (select x.id, x.sent_at, x.created_at, x.author_type from message x
+            where x.thread_id = t.id and x.direction = 'inbound' and x.kind = 'guest_message' order by x.sent_at desc, x.created_at desc limit 1) q on true
+          left join auto_answer a on a.message_id = q.id
         where t.org_id = ${this.orgId} and t.provider <> 'owner' and ${UNANSWERED}
           and t.last_inbound_at > ${nowIso}::timestamptz - interval '7 days'
-          and ((m.id is not null and t.last_inbound_at > ${nowIso}::timestamptz - interval '1 day')
-            or (t.first_response_due_at > ${since} and t.first_response_due_at <= ${nowIso} and (t.snoozed_until is null or t.snoozed_until <= ${nowIso})))
+          and (greatest(q.created_at, ${DECIDED}) > ${since}::timestamptz - interval '15 minutes'
+            or greatest(t.first_response_due_at, a.due_at + ${ALONE_WITHIN}) between ${since}::timestamptz and ${nowIso}::timestamptz)
         order by t.last_inbound_at`,
     );
-    return rows.map(({ messageId, messageMs, ...r }) => ({
-      ...r,
-      message: messageId === null ? null : { id: messageId, atMs: messageMs ?? r.sinceMs },
-    }));
+    return rows.map(
+      ({ messageId, messageMs, cameMs, alone, state, decidedMs, goesMs, byPerson, ...r }) => ({
+        ...r,
+        message: messageId === null ? null : { id: messageId, atMs: messageMs, cameMs },
+        alone: alone ? { state, atMs: decidedMs, goesMs, byPerson } : null,
+      }),
+    );
   }
 
   private reviews(since: string): Promise<WrittenSince["reviews"]> {

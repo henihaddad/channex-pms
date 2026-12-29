@@ -59,7 +59,12 @@ export const es: NoticeWords = {
     title: "Responde antes de {time}: {place}",
     body: "{guest}, {dates}. Después, la solicitud se pierde.",
   },
-  message: { title: "{guest} · {place}", file: "Ha enviado una foto o un archivo." },
+  message: {
+    title: "{guest} · {place}",
+    file: "Ha enviado una foto o un archivo.",
+    goes: "La respuesta sale sola a las {time}.",
+    covered: "Ha escrito un mensaje.",
+  },
   waiting: { title: "{guest} sigue esperando una respuesta", since: "{place}, desde {time}" },
   review: {
     hidden: "{guest} ha valorado {place}",
@@ -253,7 +258,12 @@ export const pt: NoticeWords = {
     title: "Responda até {time}: {place}",
     body: "{guest}, {dates}. Depois disso, o pedido perde-se.",
   },
-  message: { title: "{guest} · {place}", file: "Enviou uma foto ou um ficheiro." },
+  message: {
+    title: "{guest} · {place}",
+    file: "Enviou uma foto ou um ficheiro.",
+    goes: "A resposta sai sozinha às {time}.",
+    covered: "Escreveu uma mensagem.",
+  },
   waiting: { title: "{guest} ainda espera uma resposta", since: "{place}, desde {time}" },
   review: {
     hidden: "{guest} avaliou {place}",

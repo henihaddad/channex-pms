@@ -11,6 +11,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 /** What a guest wrote since our last answer, and what became of it so far (spec 09 §9.2b). */
 export interface OpenTurn {
@@ -47,7 +48,7 @@ const FRESH = sql`interval '12 hours'`;
 const WRITING = sql`interval '15 minutes'`;
 
 /** The place (`p`) answers by itself, and did when this message (`q`) came. */
-const ANSWERS_HERE = sql`(p.archived_at is null and coalesce((p.settings -> 'auto_answer' ->> 'on')::boolean, false)
+export const ANSWERS_HERE = sql`(p.archived_at is null and coalesce((p.settings -> 'auto_answer' ->> 'on')::boolean, false)
     and not coalesce((p.settings ->> 'automation_kill_switch')::boolean, false)
     and q.sent_at >= coalesce((p.settings -> 'auto_answer' ->> 'since')::timestamptz, '-infinity'))`;
 
@@ -86,10 +87,10 @@ export class DrizzleAutoAnswerRepository {
 
   /**
    * Answers that nobody waits for any more: somebody was quicker, or the place no longer answers
-   * by itself.
+   * by itself, and people have to hear of what they answer now.
    */
   async settle(nowIso: string): Promise<number> {
-    const rows = await rawRows(
+    const rows = await rawRows<{ state: AnswerOutcome }>(
       this.tx,
       sql`with over as (
             select a.id, ${ANSWERS_HERE} as here, not (${WAITS} and t.answer_needed) as taken,
@@ -99,8 +100,9 @@ export class DrizzleAutoAnswerRepository {
             where a.org_id = ${this.orgId} and a.state = 'waiting')
           update auto_answer a set state = case when o.taken then 'passed' else 'stopped' end, due_at = null, settled_at = ${nowIso},
             settled_by = case when o.taken then o.by end
-          from over o where o.id = a.id and (o.taken or not o.here) returning a.id`,
+          from over o where o.id = a.id and (o.taken or not o.here) returning a.state`,
     );
+    if (rows.some((r) => r.state === "stopped")) await askNews(this.tx, this.orgId);
     return rows.length;
   }
 
@@ -178,7 +180,8 @@ export class DrizzleAutoAnswerRepository {
 
   /**
    * Writes down what becomes of a turn: a new line, or the one it had, which goes along with what
-   * the guest wrote since. What somebody stopped stays stopped until they have an answer.
+   * the guest wrote since. What somebody stopped stays stopped until they have an answer. Whoever
+   * has to hear of it does now, not before (NOTIFY-10).
    */
   async decide(
     turn: Pick<OpenTurn, "threadId" | "propertyId" | "messageId" | "decided">,
@@ -202,6 +205,7 @@ export class DrizzleAutoAnswerRepository {
           ? await this.crypto.seal(JSON.stringify(read.unsure))
           : null,
       dueAt,
+      decidedAt: nowIso,
       settledAt: verdict.state === "closed" ? nowIso : null,
       settledBy: null,
     };
@@ -217,6 +221,7 @@ export class DrizzleAutoAnswerRepository {
       })
       .onConflictDoUpdate({ target: s.autoAnswer.id, set: row });
     await this.touch(turn.threadId);
+    if (verdict.state !== "closed") await askNews(this.tx, this.orgId);
     return id;
   }
 
@@ -260,7 +265,7 @@ export class DrizzleAutoAnswerRepository {
     const turn = await this.turn(threadId, nowIso);
     if (!turn?.waits || turn.decided?.state !== "stopped") return false;
     await this.tx.execute(sql`
-      update auto_answer set state = 'waiting', due_at = ${nowIso}, settled_at = null, settled_by = null where id = ${turn.decided.id}`);
+      update auto_answer set state = 'waiting', due_at = ${nowIso}, decided_at = ${nowIso}, settled_at = null, settled_by = null where id = ${turn.decided.id}`);
     await this.touch(threadId);
     return true;
   }

@@ -37,8 +37,10 @@ import {
   type Told,
   type UnreadBooking,
   type WaitingThread,
+  type AnsweredAlone,
   type WrittenBooking,
 } from "./index.js";
+import type { AnswerOutcome } from "../replies/index.js";
 
 const NOW = Date.parse("2027-01-05T09:00:00Z");
 const MIN = 60_000;
@@ -282,9 +284,11 @@ describe("messages", () => {
     propertyId: "p1",
     bookingId: "b1",
     channel: "airbnb",
-    message: { id: "m1", atMs: NOW - MIN },
+    message: { id: "m1", atMs: NOW - MIN, cameMs: NOW - MIN },
+    alone: null,
     sinceMs: NOW - MIN,
     dueMs: NOW + 29 * MIN,
+    setAside: false,
     urgent: false,
     assigneeId: null,
   };
@@ -295,14 +299,156 @@ describe("messages", () => {
       only: ["ana"],
     });
     expect(messageNews([thread], NOW - 2 * MIN, NOW)[0]!.only).toBeNull();
-    const later = { ...mine, message: null };
-    expect(messageNews([later], NOW, NOW + 10 * MIN)).toEqual([]);
-    expect(messageNews([later], NOW + 28 * MIN, NOW + 30 * MIN)[0]).toMatchObject({
+    expect(messageNews([mine], NOW, NOW + 10 * MIN)).toEqual([]);
+    expect(messageNews([mine], NOW + 28 * MIN, NOW + 30 * MIN)[0]).toMatchObject({
       kind: "message_waiting",
       only: null,
       facts: { at: new Date(NOW - MIN).toISOString() },
     });
-    expect(messageNews([later], NOW + 30 * MIN, NOW + 32 * MIN)).toEqual([]);
+    expect(messageNews([mine], NOW + 30 * MIN, NOW + 32 * MIN)).toEqual([]);
+    // put off until tomorrow: nobody is late
+    const off = { ...mine, setAside: true };
+    expect(messageNews([off], NOW + 28 * MIN, NOW + 30 * MIN)).toEqual([]);
+    // it only came in when an answer was late already: ana has a moment before the others hear of it
+    const old = { ...mine, dueMs: NOW - 5 * MIN };
+    expect(messageNews([old], NOW - 2 * MIN, NOW)).toMatchObject([
+      { kind: "message_new", only: ["ana"] },
+    ]);
+    expect(messageNews([old], NOW + 8 * MIN, NOW + 9 * MIN)).toMatchObject([
+      { kind: "message_waiting", only: null },
+    ]);
+  });
+
+  it("hears of a message although the clock of the database is ahead", () => {
+    const ahead = { ...thread, message: { id: "m1", atMs: NOW, cameMs: NOW + 900 } };
+    expect(kinds(messageNews([ahead], NOW - 2 * MIN, NOW))).toEqual(["message_new"]);
+  });
+
+  it("does not lose the late answer when nobody looked for half an hour", () => {
+    const news = messageNews([thread], NOW - 2 * MIN, NOW + 40 * MIN);
+    expect(kinds(news)).toEqual(["message_new", "message_waiting"]);
+    // one line for whoever hears of both
+    const ana: NoticePerson = { id: "ana", can: () => true };
+    expect(kinds(tellings(news, [ana])[0]!.news)).toEqual(["message_waiting"]);
+  });
+
+  describe("where a place answers by itself", () => {
+    const decided = (
+      state: AnswerOutcome | null,
+      over: Partial<AnsweredAlone> = {},
+    ): WaitingThread => ({
+      ...thread,
+      alone: {
+        ...{ state, atMs: state === null ? null : NOW, goesMs: null, byPerson: false },
+        ...over,
+      },
+    });
+    const at = (r: WaitingThread, since: number, now: number) => messageNews([r], since, now);
+
+    it("rings for what it leaves to people, once it has", () => {
+      const open = decided(null);
+      expect(at(open, NOW - 2 * MIN, NOW)).toEqual([]);
+      const left = decided("left");
+      expect(at(left, NOW - 2 * MIN, NOW)).toMatchObject([
+        { kind: "message_new", key: "message:m1", only: null },
+      ]);
+      expect(at({ ...left, assigneeId: "ana" }, NOW - 2 * MIN, NOW)[0]!.only).toEqual(["ana"]);
+      expect(at(left, NOW, NOW + MIN)).toEqual([]);
+      expect(at(left, NOW + 28 * MIN, NOW + 29 * MIN)[0]!.kind).toBe("message_waiting");
+    });
+
+    it("rings for a message nobody looked at in time", () => {
+      const open = decided(null);
+      expect(at(open, NOW - MIN, NOW + MIN)).toEqual([]);
+      const [n] = at(open, NOW + MIN, NOW + 2 * MIN);
+      expect(n).toMatchObject({ kind: "message_new", key: "message:m1" });
+      expect(n!.needsNobody).toBeUndefined();
+    });
+
+    it("does not wait for what cannot wait", () => {
+      const now = { ...decided(null), urgent: true };
+      expect(at(now, NOW - 2 * MIN, NOW)).toMatchObject([{ key: "message:m1", urgent: true }]);
+      // and does not say it twice when it is left to people a moment later
+      const left = { ...decided("left"), urgent: true };
+      expect(at(left, NOW - 2 * MIN, NOW)[0]!.key).toBe("message:m1");
+    });
+
+    it("is silent about an answer that goes out in time, except for whoever wants to hear", () => {
+      const goes = decided("waiting", { goesMs: NOW + 4 * MIN });
+      const [n] = at(goes, NOW - 2 * MIN, NOW);
+      expect(n).toMatchObject({
+        needsNobody: true,
+        facts: { messageId: "m1", goes: new Date(NOW + 4 * MIN).toISOString() },
+      });
+      const all = { can: () => true };
+      const people: NoticePerson[] = [
+        { ...all, id: "ana" },
+        { ...all, id: "bo", settings: { everyMessage: true } },
+        { ...all, id: "cy", settings: { everyMessage: false } },
+      ];
+      expect(tellings([n!], people).map((x) => x.person.id)).toEqual(["bo"]);
+      // left to them after all: news to everybody, also to whoever heard that it goes by itself
+      const [left] = at(decided("left"), NOW - 2 * MIN, NOW);
+      expect(tellings([left!], people).map((x) => x.person.id)).toEqual(["ana", "bo", "cy"]);
+      expect(left!.key).not.toBe(n!.key);
+    });
+
+    it("tells of an answer that goes out too late to be in time, and when", () => {
+      const goes = decided("waiting", { goesMs: NOW + 9 * HOUR });
+      const [n] = at(goes, NOW - 2 * MIN, NOW);
+      expect(n!.needsNobody).toBeUndefined();
+      expect(n!.facts.goes).toBe(new Date(NOW + 9 * HOUR).toISOString());
+      // they know since when and until when: no second word about it at half past nine
+      expect(at(goes, NOW + 28 * MIN, NOW + 30 * MIN)).toEqual([]);
+      // it should have gone out by now
+      expect(at(goes, NOW + 9 * HOUR, NOW + 9 * HOUR + 2 * MIN)).toEqual([]);
+      expect(at(goes, NOW + 9 * HOUR + 2 * MIN, NOW + 9 * HOUR + 3 * MIN)).toMatchObject([
+        { kind: "message_waiting", only: null },
+      ]);
+      // let go again when an answer was late already: it is on its way
+      const again = { ...decided("waiting", { goesMs: NOW + MIN }), dueMs: NOW - HOUR };
+      expect(at(again, NOW - 2 * MIN, NOW)[0]!.needsNobody).toBe(true);
+    });
+
+    it("says nothing to people about what one of them has done", () => {
+      const window = [NOW - 2 * MIN, NOW] as const;
+      expect(at(decided("stopped", { byPerson: true }), ...window)).toEqual([]);
+      // the place stopped answering by itself: what waited is theirs
+      expect(at(decided("stopped"), ...window)).toMatchObject([{ key: "message:m1" }]);
+      for (const state of ["sent", "closed", "passed"] as const)
+        expect(at(decided(state), ...window)).toEqual([]);
+    });
+
+    it("never leaves a guest without anybody who heard of them", () => {
+      fc.assert(
+        fc.property(
+          fc.constantFrom<AnswerOutcome | null>(null, "waiting", "left", "stopped"),
+          fc.integer({ min: 0, max: 3 * 60 }),
+          fc.integer({ min: 1, max: 12 * 60 }),
+          fc.boolean(),
+          (state, afterS, goesIn, urgent) => {
+            const atMs = NOW + afterS * 1_000;
+            const r: WaitingThread = {
+              ...decided(state, {
+                atMs: state === null ? null : atMs,
+                goesMs: state === "waiting" ? atMs + goesIn * MIN : null,
+              }),
+              urgent,
+            };
+            // a look every minute until everything is over, and the answer never goes out
+            const heard = Array.from({ length: 13 * 60 }, (_, i) => NOW + (i - 1) * MIN)
+              .flatMap((now) => at(r, now - 3 * MIN, now))
+              .filter((n) => !n.needsNobody);
+            expect(heard.length).toBeGreaterThan(0);
+            const first = Math.min(...heard.map((n) => n.atMs));
+            // nobody is later to hear of it than half an hour, or the time it was to go out
+            const latest = state === "waiting" ? atMs + goesIn * MIN + 4 * MIN : NOW + 4 * MIN;
+            expect(first).toBeLessThanOrEqual(Math.max(latest, NOW + 34 * MIN));
+          },
+        ),
+        { numRuns: 60 },
+      );
+    });
   });
 });
 

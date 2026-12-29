@@ -1,6 +1,8 @@
 import {
+  ALONE_WITHIN_MS,
   follow,
   groupPushes,
+  inPublic,
   linkLanguage,
   MAIL_APART_MS,
   mailsAlone,
@@ -21,6 +23,7 @@ import {
   type News,
   type NoticeKind,
   type NoticePush,
+  type NoticeSettings,
   type PushKey,
   type PushMessage,
   type PushSender,
@@ -127,7 +130,14 @@ async function tell(
     for (const id of instead) replaced.add(id);
     if (!now) continue;
     const { pushAt, mailAt } = whenToTell(
-      { kind: now.kind, urgent: now.urgent, atMs: nowMs },
+      {
+        kind: now.kind,
+        urgent: now.urgent,
+        atMs: nowMs,
+        ...(now.kind === "message_new" && now.facts.at
+          ? { wroteMs: Date.parse(now.facts.at) }
+          : {}),
+      },
       person.settings,
       {
         devices: person.devices > 0,
@@ -196,7 +206,7 @@ const each = async <T>(items: readonly T[], run: (item: T) => Promise<void>): Pr
 
 /** What one phone shows for what is due: each notice, or one line for many. */
 export function pushesFor(
-  person: Pick<NoticeReader, "locale">,
+  person: Pick<NoticeReader, "locale"> & { settings: Pick<NoticeSettings, "discreet"> },
   notices: readonly ReadableNotice[],
   o: {
     orgId: string;
@@ -247,7 +257,12 @@ export function pushesFor(
       : []),
     ...single.map((n) =>
       message({
-        ...noticeText(n, n.names, person.locale, o.nowMs),
+        ...noticeText(
+          n,
+          person.settings.discreet ? inPublic(n.names) : n.names,
+          person.locale,
+          o.nowMs,
+        ),
         path: `${door}/n/${n.id}`,
         tag: noticeMark(n),
         urgent: n.urgent,
@@ -436,18 +451,24 @@ export async function tellPeople(
 const ROUND_MINUTES = 15;
 
 /**
- * Who needs a look this minute although nothing was written: an answer that is late now, a request
- * that ends soon, a notice whose time has come. And a part of everybody, so that a look nobody
- * asked for is at most a quarter of an hour late.
+ * Who needs a look this minute although nothing was written: an answer that is late now, a message
+ * a place should have answered by itself or looked at by now, a request that ends soon, a notice
+ * whose time has come. And a part of everybody, so that a look nobody asked for is at most a
+ * quarter of an hour late.
  */
 export async function orgsToTell(db: Db, nowIso: string): Promise<string[]> {
   const minute = Math.floor(Date.parse(nowIso) / 60_000) % ROUND_MINUTES;
+  /** What should have happened by itself some minutes ago; twice, in case one tick is late. */
+  const overdue = sql`between ${nowIso}::timestamptz - make_interval(secs => ${(2 * ALONE_WITHIN_MS) / 1000}) and ${nowIso}::timestamptz - make_interval(secs => ${ALONE_WITHIN_MS / 1000})`;
   const rows = await withoutTenant(db, (tx) =>
     rawRows<{ id: string }>(
       tx,
       sql`select org_id as id from notification where push_at <= ${nowIso}
         union select org_id from notification where mail_at <= ${nowIso}
         union select org_id from message_thread where first_response_due_at > ${nowIso}::timestamptz - interval '3 minutes' and first_response_due_at <= ${nowIso}
+        union select org_id from auto_answer where state = 'waiting' and due_at ${overdue}
+        union select t.org_id from property p join message_thread t on t.org_id = p.org_id and t.property_id = p.id and t.state = 'open' and t.last_inbound_at ${overdue}
+          where p.archived_at is null and (p.settings -> 'auto_answer' ->> 'on')::boolean
         union select org_id from booking_request where state = 'open' and respond_by > ${nowIso}::timestamptz + interval '177 minutes' and respond_by <= ${nowIso}::timestamptz + interval '3 hours'
         union select id from organization where mod(abs(hashtext(id::text)::bigint), ${ROUND_MINUTES}) = ${minute}`,
     ),

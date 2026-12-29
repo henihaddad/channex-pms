@@ -123,6 +123,8 @@ export interface NoticeFacts {
   count?: number;
   /** An instant: a deadline, when something was done, since when somebody waits. */
   at?: string;
+  /** When the place answers a message by itself, unless somebody is quicker. */
+  goes?: string;
   /** Hours at the place, "HH:MM". */
   time?: string;
   /** The next guest's day, and hour. */
@@ -158,7 +160,17 @@ export interface NoticeNames {
   zone: string;
   /** Of the cleans a notice names, those that are still its reader's, in order. */
   cleans?: readonly CleanOfDay[];
+  /** Others may see where this stands: there is a name or words, and they are left out. */
+  covered?: boolean;
 }
+
+/** What may stand on a screen that others can see: no guest's name, and nothing anybody wrote. */
+export const inPublic = (names: NoticeNames): NoticeNames => ({
+  ...names,
+  guest: null,
+  words: null,
+  covered: true,
+});
 
 export interface Notice {
   kind: NoticeKind;
@@ -182,6 +194,10 @@ export interface QuietHours {
 
 export interface NoticeSettings {
   topics: Record<NoticeTopic, TopicWays>;
+  /** Also of guests' messages that a place answers by itself in time (NOTIFY-10). */
+  everyMessage: boolean;
+  /** Others may see their screens: no guest's name on them, and nothing anybody wrote (NOTIFY-11). */
+  discreet: boolean;
   quiet: QuietHours;
   /** The clock of the person's device; null until one told us. */
   zone: string | null;
@@ -203,6 +219,8 @@ export const DEFAULT_NOTICE_SETTINGS: NoticeSettings = {
     owners: BOTH,
     my_work: BOTH,
   },
+  everyMessage: false,
+  discreet: false,
   quiet: { on: false, from: "22:00", to: "07:00" },
   zone: null,
 };
@@ -234,6 +252,8 @@ export function parseNoticeSettings(
         return [t, { push: yes(w.push, d.topics[t].push), mail: yes(w.mail, d.topics[t].mail) }];
       }),
     ) as Record<NoticeTopic, TopicWays>,
+    everyMessage: yes(s.everyMessage, d.everyMessage),
+    discreet: yes(s.discreet, d.discreet),
     quiet: {
       on: yes(quiet.on, usual.quiet ?? d.quiet.on),
       from: hour(quiet.from, d.quiet.from),

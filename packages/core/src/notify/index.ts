@@ -1,5 +1,6 @@
 export {
   DEFAULT_NOTICE_SETTINGS,
+  inPublic,
   isNoticeKind,
   NOTICE_KINDS,
   NOTICE_TOPICS,
@@ -58,6 +59,7 @@ export {
   type PushTarget,
 } from "./push.js";
 export {
+  ALONE_WITHIN_MS,
   barredNews,
   bookingNews,
   BOOKINGS_TOGETHER,
@@ -93,6 +95,7 @@ export {
   topicsFor,
   unreadableNews,
   unreadNews,
+  type AnsweredAlone,
   type BarredBooking,
   type ChannelTrouble,
   type CleanAhead,

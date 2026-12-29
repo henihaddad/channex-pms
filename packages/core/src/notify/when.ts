@@ -6,10 +6,7 @@ import { topicOf } from "./types.js";
 
 const MINUTE = 60_000;
 
-/**
- * A guest rarely says everything in one message, and an automatic answer needs a moment: the
- * phone waits this long, unless it cannot wait.
- */
+/** A guest rarely says everything in one message: the phone waits this long, unless it cannot wait. */
 export const MESSAGE_WAITS_MS = 45_000;
 /** Somebody at work in the app sees it there first: once they have, their phone stays quiet. */
 export const ACTIVE_WAITS_MS = 45_000;
@@ -38,6 +35,8 @@ export interface TellInput {
   /** It cannot wait for the morning: a guest at the door, a clean that starts in a few hours. */
   urgent: boolean;
   atMs: number;
+  /** When the guest wrote it: what was looked at first has waited already. */
+  wroteMs?: number;
 }
 
 /**
@@ -58,9 +57,11 @@ export function whenToTell(
   const ways = s.topics[topicOf(n.kind)];
   const zone = s.zone ?? person.zone;
   const awake = (ms: number): number => (n.urgent ? ms : afterQuiet(ms, s.quiet, zone));
+  const more = MESSAGE_WAITS_MS - Math.max(0, n.atMs - (n.wroteMs ?? n.atMs));
   const hold = Math.max(
-    n.kind === "message_new" ? MESSAGE_WAITS_MS : 0,
+    n.kind === "message_new" ? more : 0,
     person.active ? ACTIVE_WAITS_MS : 0,
+    0,
   );
   const pushAt = ways.push && person.devices ? awake(n.atMs + (n.urgent ? 0 : hold)) : null;
   const wait = pushAt === null ? MAIL_ALONE_AFTER_MS : MAIL_AFTER_MS;
