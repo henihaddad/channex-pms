@@ -1,24 +1,9 @@
-import { isHosted, QUEUES, selectMailer, webPush, type QueueName } from "@pms/runtime";
-import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
-import { FakeBillingProvider, FakePaymentProvider, FakePayoutProvider } from "@pms/core";
-import {
-  StripeBillingProvider,
-  StripeConnectPayoutProvider,
-  StripePaymentProvider,
-  stripeTransport,
-} from "@pms/connectivity";
-import {
-  buildWorkerDeps,
-  handleQueueJob,
-  SCHEDULE,
-  selectProvider,
-  type WorkerWiring,
-} from "@pms/jobs";
+import { SCHEDULE } from "@pms/jobs";
+import { QUEUES } from "@pms/runtime";
 import { buildContainer } from "./container.js";
-import { startOutboxPublisher } from "./jobs/outbox-publisher.js";
-import { bullEnqueue, bullPublisher, bullWorkers } from "./jobs/queues.js";
 import { keepSchedule, tidy } from "./jobs/schedule.js";
-import { redisLease } from "./lease.js";
+import { startWorker } from "./start.js";
+import { wire } from "./wiring.js";
 
 /**
  * BullMQ adapter around the shared job runtime (@pms/jobs/worker). The
@@ -27,63 +12,13 @@ import { redisLease } from "./lease.js";
  */
 const c = await buildContainer();
 const log = c.log;
-const { provider, kind: providerKind } = selectProvider(c.config, process.env, log, {
-  onResponse: ({ op, status, durationMs }) =>
-    log.debug({ op, status, durationMs }, "provider.response"),
-});
-const stripeKey = process.env.STRIPE_SECRET_KEY;
-const wiring: WorkerWiring = {
-  db: c.db.db,
-  provider,
-  clock: c.clock,
-  crypto: c.crypto,
-  log,
-  mailer: selectMailer(c.config, log),
-  push: webPush({ appUrl: c.config.NEXT_PUBLIC_APP_URL }),
-  payments: stripeKey
-    ? new StripePaymentProvider(stripeTransport(), stripeKey)
-    : new FakePaymentProvider(),
-  payouts: stripeKey
-    ? new StripeConnectPayoutProvider(stripeTransport(), stripeKey)
-    : new FakePayoutProvider(),
-  billing: stripeKey
-    ? new StripeBillingProvider(stripeTransport(), stripeKey)
-    : new FakeBillingProvider(),
-  // Channex: 10 restriction and 10 availability calls a minute per property (docs: Rate Limits)
-  limiter: new TokenBucket(c.clock, { baseRatePerSecond: 10 / 60, burst: 10 }),
-  breaker: new MemoryCircuitBreaker(c.clock, { failureThreshold: 5, cooldownMs: 60_000 }),
-  lease: redisLease(c.redis),
-  sha256Hex: c.sha256Hex,
-  appUrl: c.config.NEXT_PUBLIC_APP_URL,
-  hosted: isHosted(c.config),
-  sellerCountry: process.env.PMS_SELLER_COUNTRY ?? "PT",
-  realtime: c.redis,
-};
-const deps = buildWorkerDeps(wiring);
-
-const enqueue = bullEnqueue(c.queues);
-
-const CONCURRENCY: Partial<Record<QueueName, number>> = {
-  [QUEUES.ariPush]: 4,
-  [QUEUES.webhookIngest]: 8,
-  [QUEUES.reconcileAri]: 1,
-  [QUEUES.messagesSync]: 2,
-  [QUEUES.automationRun]: 1,
-  [QUEUES.notifyDeliver]: 4,
-  [QUEUES.system]: 2,
-};
-
-const workers = bullWorkers({
-  connection: c.redis,
-  concurrency: (queue) => CONCURRENCY[queue] ?? c.config.WORKER_CONCURRENCY,
-  run: (queue, name, data, ctl) => handleQueueJob(wiring, deps, queue, name, data, ctl, enqueue),
-  log,
-});
-
-const stopOutbox = startOutboxPublisher(c.db.db, bullPublisher(c.queues, log), {
-  intervalMs: 1000,
-  onError: (e) =>
-    log.error({ err: e instanceof Error ? e.message : String(e) }, "outbox.publish.failed"),
+const { wiring, provider, processor } = wire(c, process.env);
+const stop = startWorker({
+  wiring,
+  redis: c.redis,
+  queues: c.queues,
+  concurrency: c.config.WORKER_CONCURRENCY,
+  outboxEveryMs: 1000,
 });
 
 async function main(): Promise<void> {
@@ -95,7 +30,8 @@ async function main(): Promise<void> {
     {
       queues: Object.values(QUEUES),
       driver: c.db.driver,
-      provider: providerKind,
+      provider,
+      processor,
       concurrency: c.config.WORKER_CONCURRENCY,
     },
     "worker.started",
@@ -104,8 +40,7 @@ async function main(): Promise<void> {
 
 async function shutdown(signal: string): Promise<void> {
   log.info({ signal }, "worker.shutdown");
-  await stopOutbox();
-  await Promise.all(workers.map((w) => w.close()));
+  await stop();
   await c.close();
   process.exit(0);
 }

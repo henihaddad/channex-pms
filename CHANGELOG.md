@@ -610,6 +610,9 @@ All notable changes to this project are documented here. The format follows
   BE-18).
 - The rules of a property are one set, its house times and what cancelling costs. A second policy
   could be added on its page and had no effect (persona: the property manager; spec 03).
+- A server of your own takes payments in the background jobs through the processor whose key it has,
+  Whop first, as its pages do. With no key nothing is collected, and nothing is reported as paid
+  (persona: the owner-operator with a server of their own; ADR-0014).
 - An alert that was over and is true again opens again on the same day (spec 11 ALRT-1).
 - Forms keep what you filled in when something is wrong with it, choices and ticks as well (every
   persona; spec 14 §14.4).

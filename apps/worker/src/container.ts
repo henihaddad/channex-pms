@@ -29,14 +29,21 @@ export interface Container {
   close(): Promise<void>;
 }
 
+/** Every queue on one Redis; tests give theirs a `prefix` of their own. */
+export const queuesOn = (redis: Redis, prefix?: string): Record<QueueName, Queue> =>
+  Object.fromEntries(
+    Object.values(QUEUES).map((name) => [
+      name,
+      new Queue(name, { connection: redis, ...(prefix ? { prefix } : {}) }),
+    ]),
+  ) as Record<QueueName, Queue>;
+
 export async function buildContainer(env: NodeJS.ProcessEnv = process.env): Promise<Container> {
   const config = loadConfig(env);
   const log = createLogger({ level: config.LOG_LEVEL, service: "worker" });
   const db = await connect(env);
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null, lazyConnect: true });
-  const queues = Object.fromEntries(
-    Object.values(QUEUES).map((name) => [name, new Queue(name, { connection: redis })]),
-  ) as Record<QueueName, Queue>;
+  const queues = queuesOn(redis);
   return {
     config,
     log,
