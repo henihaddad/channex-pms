@@ -323,18 +323,10 @@ describe("folios, gapless invoices and daily close (spec 08 §8.9)", () => {
         amountMinor: 5000,
       }),
     );
-    const held = await run((tx) =>
-      new DrizzleBillingRepository(tx, ORG).addPayment(folioId, {
-        method: "card",
-        amountMinor: 20000,
-        state: "held",
-      }),
-    );
     let f = await run((tx) => new DrizzleBillingRepository(tx, ORG).folio(folioId));
     expect(f?.balance).toEqual({
       chargesMinor: 10400,
       paidMinor: 5000,
-      heldMinor: 20000,
       balanceMinor: 5400,
     });
     const inv1 = await run((tx) =>
@@ -362,11 +354,7 @@ describe("folios, gapless invoices and daily close (spec 08 §8.9)", () => {
       ),
       /credit note/,
     );
-    await run((tx) =>
-      new DrizzleBillingRepository(tx, ORG).setPaymentState(held, "captured", "broken lamp"),
-    );
-    f = await run((tx) => new DrizzleBillingRepository(tx, ORG).folio(folioId));
-    expect(f?.balance.balanceMinor).toBe(13400 - 25000);
+    expect(f?.balance.balanceMinor).toBe(13400 - 5000);
   });
 });
 

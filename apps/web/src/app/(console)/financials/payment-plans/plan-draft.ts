@@ -1,6 +1,7 @@
 import {
   atTheDoor,
   checkPlan,
+  DEPOSIT_DAYS,
   hasAmounts,
   MAX_PARTS,
   type InstalmentTerms,
@@ -31,13 +32,21 @@ export interface PartDraft {
   days: string;
 }
 
+/** The damage deposit as typed. What stands in its fields stays there while it is switched off. */
+export interface DepositDraft {
+  on: boolean;
+  amount: string;
+  opens: string;
+  returns: string;
+}
+
 export interface PlanDraft {
   name: string;
   /** False while the name follows the plan; true once somebody typed one. */
   named: boolean;
   parts: PartDraft[];
   keepCard: boolean;
-  deposit: PaymentPlan["deposit"];
+  deposit: DepositDraft;
   everywhere: boolean;
   chosen: string[];
   allChannels: boolean;
@@ -54,6 +63,8 @@ export type PlanProblem =
   | "amount"
   | "over_100"
   | "nothing_left"
+  | "deposit"
+  | "deposit_days"
   | "listings"
   | "channels";
 
@@ -72,6 +83,17 @@ function partDraft(t: InstalmentTerms & { id?: string }, currency: string): Part
   };
 }
 
+/** A deposit as fields; without one, the days a host starts from, and no amount. */
+function depositDraft(d: PaymentPlan["deposit"], currency: string): DepositDraft {
+  const { opensDaysBefore, returnDaysAfter } = d ?? DEPOSIT_DAYS;
+  return {
+    on: d !== null,
+    amount: d ? minorToDecimal(d.amountMinor, currency) : "",
+    opens: String(opensDaysBefore),
+    returns: String(returnDaysAfter),
+  };
+}
+
 /** A plan as fields; without one, what most hosts start from. */
 export function draftOf(plan: Partial<PlanFields> | null, currency: string): PlanDraft {
   const parts = plan?.parts ?? [
@@ -83,7 +105,7 @@ export function draftOf(plan: Partial<PlanFields> | null, currency: string): Pla
     named: Boolean(plan?.name),
     parts: parts.map((p) => partDraft(p, currency)),
     keepCard: plan?.keepCard ?? true,
-    deposit,
+    deposit: depositDraft(deposit, currency),
     everywhere: propertyIds.length === 0,
     chosen: propertyIds,
     allChannels: channels.length === 0,
@@ -159,23 +181,33 @@ const termsOf = (p: PartDraft, currency: string): PlanFields["parts"][number] =>
   amount: amountOf(p, currency),
 });
 
+const depositOf = (d: DepositDraft, currency: string): PaymentPlan["deposit"] =>
+  d.on
+    ? {
+        amountMinor: parsePrice(d.amount, currency) ?? 0,
+        opensDaysBefore: days(d.opens),
+        returnDaysAfter: days(d.returns),
+      }
+    : null;
+
 /** The plan as typed, and what is wrong with it. `fallback` is its name while nobody typed one. */
 export function readPlan(
   d: PlanDraft,
   currency: string,
-  fallback: (p: Pick<PlanFields, "parts">) => string,
+  fallback: (p: Pick<PlanFields, "parts" | "deposit">) => string,
 ): { plan: PlanFields; problems: PlanProblem[] } {
   // whatever the others leave can only be known last
   const parts = [...d.parts]
     .sort((a, b) => Number(a.share === "rest") - Number(b.share === "rest"))
     .map((p) => termsOf(p, currency));
-  const name = (d.named ? d.name : fallback({ parts })).trim();
+  const deposit = depositOf(d.deposit, currency);
+  const name = (d.named ? d.name : fallback({ parts, deposit })).trim();
   const plan: PlanFields = {
     name,
     parts,
     keepCard: d.keepCard,
-    deposit: d.deposit,
-    currency: hasAmounts({ parts, deposit: d.deposit }) ? currency : null,
+    deposit,
+    currency: hasAmounts({ parts, deposit }) ? currency : null,
     propertyIds: d.everywhere ? [] : d.chosen,
     channels: d.allChannels ? [] : d.picked,
     enabled: d.enabled,

@@ -52,6 +52,19 @@ export interface GuestWords {
     "subject" | "title" | "gone" | "twice" | "sent" | "byHand" | "button" | "why",
     string
   >;
+  /** The damage deposit: asked for, left, given back, or kept in part (spec 08 §8.9b). */
+  deposit: {
+    label: string;
+    value: string;
+    /** By how it is taken: blocked on a card, charged, or handed over. */
+    due: Record<
+      "subject" | "again" | "title" | "hold" | "charge" | "hand" | "refused" | "button" | "how",
+      string
+    >;
+    held: Record<"subject" | "title" | "hold" | "charge", string>;
+    back: Record<"subject" | "title" | "hold" | "charge", string>;
+    kept: Record<"subject" | "title" | "lead" | "hold" | "charge" | "hand", string>;
+  };
   message: { subject: string; title: string; button: string };
   why: string;
   answer: string;
@@ -143,6 +156,46 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
         "We are arranging for {amount} to be sent back to you, and will write if we need anything from you for it.",
       button: "Look for other dates",
       why: "You get this email because you paid {brand} for a stay at {place}.",
+    },
+    deposit: {
+      label: "Damage deposit, from {date}",
+      value: "{amount}, given back after your stay",
+      due: {
+        subject: "Deposit for your stay at {place}: {amount}",
+        again: "Reminder: deposit for your stay at {place}, {amount}",
+        title: "A deposit of {amount} before you arrive",
+        hold: "For your stay at {place}, {dates}, we ask for a deposit against damage. The amount is only blocked on your card, not taken. If nothing is broken we let it go by {day}.",
+        charge:
+          "For your stay at {place}, {dates}, we ask for a deposit against damage. The amount is taken from your card and, if nothing is broken, goes back to it by {day}.",
+        hand: "For your stay at {place}, {dates}, we ask for a deposit of {amount} against damage. You get it back after your stay.",
+        refused:
+          "Your bank refused the deposit on the card you left with us. Please use another card, or try the same one again.",
+        button: "Leave the deposit",
+        how: "You enter your card on a secure page. It takes a minute and needs no account.",
+      },
+      held: {
+        subject: "Your deposit for {place}: {amount}",
+        title: "Thank you for your deposit",
+        hold: "{amount} is blocked on your card for your stay at {place}, {dates}. Nothing was taken. If nothing is broken we let it go by {day}.",
+        charge:
+          "We received your deposit of {amount} for your stay at {place}, {dates}. If nothing is broken it goes back to your card by {day}.",
+      },
+      back: {
+        subject: "Your deposit for {place} is yours again",
+        title: "Your deposit is yours again",
+        hold: "We have let go of the {amount} blocked on your card for your stay at {place}, {dates}. Nothing was taken.",
+        charge:
+          "We have sent your deposit of {amount} for your stay at {place}, {dates}, back to your card. Banks often need five to ten days to show it.",
+      },
+      kept: {
+        subject: "About your deposit for {place}",
+        title: "We kept {kept} of your deposit",
+        lead: "After your stay at {place}, {dates}, we kept {kept} of your deposit of {amount}. This is why:",
+        hold: "The rest, {rest}, is free again on your card.",
+        charge:
+          "The rest, {rest}, is on its way back to your card. Banks often need five to ten days to show it.",
+        hand: "You get the rest, {rest}, back from us.",
+      },
     },
     message: {
       subject: "Message about your stay at {place}",
@@ -237,6 +290,46 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
         "Nous faisons le nécessaire pour vous rendre {amount} et vous écrirons si nous avons besoin de quelque chose de votre part.",
       button: "Voir d'autres dates",
       why: "Vous recevez cet e-mail parce que vous avez payé {brand} pour un séjour à {place}.",
+    },
+    deposit: {
+      label: "Caution, à partir du {date}",
+      value: "{amount}, rendus après votre séjour",
+      due: {
+        subject: "Caution pour votre séjour à {place} : {amount}",
+        again: "Rappel : caution pour votre séjour à {place}, {amount}",
+        title: "Une caution de {amount} avant votre arrivée",
+        hold: "Pour votre séjour à {place}, {dates}, nous demandons une caution. Le montant est seulement bloqué sur votre carte, pas débité. Si rien n'est cassé, nous le libérons au plus tard le {day}.",
+        charge:
+          "Pour votre séjour à {place}, {dates}, nous demandons une caution. Le montant est débité de votre carte et, si rien n'est cassé, y revient au plus tard le {day}.",
+        hand: "Pour votre séjour à {place}, {dates}, nous demandons une caution de {amount}. Elle vous est rendue après votre séjour.",
+        refused:
+          "Votre banque a refusé la caution sur la carte que vous nous aviez laissée. Utilisez une autre carte, ou essayez de nouveau avec la même.",
+        button: "Déposer la caution",
+        how: "Vous saisissez votre carte sur une page sécurisée. Cela prend une minute, sans créer de compte.",
+      },
+      held: {
+        subject: "Votre caution pour {place} : {amount}",
+        title: "Merci pour votre caution",
+        hold: "{amount} sont bloqués sur votre carte pour votre séjour à {place}, {dates}. Rien n'a été débité. Si rien n'est cassé, nous les libérons au plus tard le {day}.",
+        charge:
+          "Nous avons bien reçu votre caution de {amount} pour votre séjour à {place}, {dates}. Si rien n'est cassé, elle revient sur votre carte au plus tard le {day}.",
+      },
+      back: {
+        subject: "Votre caution pour {place} vous est rendue",
+        title: "Votre caution vous est rendue",
+        hold: "Nous avons libéré les {amount} bloqués sur votre carte pour votre séjour à {place}, {dates}. Rien n'a été débité.",
+        charge:
+          "Nous avons renvoyé sur votre carte la caution de {amount} de votre séjour à {place}, {dates}. Les banques mettent souvent cinq à dix jours à l'afficher.",
+      },
+      kept: {
+        subject: "Au sujet de votre caution pour {place}",
+        title: "Nous avons gardé {kept} de votre caution",
+        lead: "Après votre séjour à {place}, {dates}, nous avons gardé {kept} de votre caution de {amount}. Voici pourquoi :",
+        hold: "Le reste, {rest}, est de nouveau disponible sur votre carte.",
+        charge:
+          "Le reste, {rest}, est en route vers votre carte. Les banques mettent souvent cinq à dix jours à l'afficher.",
+        hand: "Nous vous rendons le reste, {rest}.",
+      },
     },
     message: {
       subject: "Message au sujet de votre séjour à {place}",
@@ -333,6 +426,46 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Ver otras fechas",
       why: "Recibe este correo porque pagó a {brand} por una estancia en {place}.",
     },
+    deposit: {
+      label: "Fianza, a partir del {date}",
+      value: "{amount}, se devuelven después de su estancia",
+      due: {
+        subject: "Fianza para su estancia en {place}: {amount}",
+        again: "Recordatorio: fianza para su estancia en {place}, {amount}",
+        title: "Una fianza de {amount} antes de su llegada",
+        hold: "Para su estancia en {place}, {dates}, pedimos una fianza por si hay daños. El importe solo se bloquea en su tarjeta, no se cobra. Si no se ha roto nada, lo liberamos, como muy tarde, el {day}.",
+        charge:
+          "Para su estancia en {place}, {dates}, pedimos una fianza por si hay daños. El importe se cobra en su tarjeta y, si no se ha roto nada, vuelve a ella, como muy tarde, el {day}.",
+        hand: "Para su estancia en {place}, {dates}, pedimos una fianza de {amount} por si hay daños. Se la devolvemos después de su estancia.",
+        refused:
+          "Su banco rechazó la fianza en la tarjeta que nos dejó. Use otra tarjeta o pruebe de nuevo con la misma.",
+        button: "Dejar la fianza",
+        how: "Introduce su tarjeta en una página segura. Lleva un minuto y no hace falta una cuenta.",
+      },
+      held: {
+        subject: "Su fianza para {place}: {amount}",
+        title: "Gracias por su fianza",
+        hold: "{amount} están bloqueados en su tarjeta para su estancia en {place}, {dates}. No se ha cobrado nada. Si no se rompe nada, los liberamos, como muy tarde, el {day}.",
+        charge:
+          "Hemos recibido su fianza de {amount} para su estancia en {place}, {dates}. Si no se rompe nada, vuelve a su tarjeta, como muy tarde, el {day}.",
+      },
+      back: {
+        subject: "Le devolvemos su fianza de {place}",
+        title: "Le devolvemos su fianza",
+        hold: "Hemos liberado los {amount} bloqueados en su tarjeta para su estancia en {place}, {dates}. No se ha cobrado nada.",
+        charge:
+          "Hemos devuelto a su tarjeta la fianza de {amount} de su estancia en {place}, {dates}. Los bancos suelen tardar de cinco a diez días en mostrarlo.",
+      },
+      kept: {
+        subject: "Sobre su fianza de {place}",
+        title: "Nos hemos quedado con {kept} de su fianza",
+        lead: "Después de su estancia en {place}, {dates}, nos hemos quedado con {kept} de su fianza de {amount}. El motivo:",
+        hold: "El resto, {rest}, vuelve a estar disponible en su tarjeta.",
+        charge:
+          "El resto, {rest}, va de camino a su tarjeta. Los bancos suelen tardar de cinco a diez días en mostrarlo.",
+        hand: "Le devolvemos el resto, {rest}.",
+      },
+    },
     message: {
       subject: "Mensaje sobre su estancia en {place}",
       title: "Un mensaje de {brand}",
@@ -427,6 +560,46 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Ver outras datas",
       why: "Recebe este e-mail porque pagou a {brand} por uma estadia em {place}.",
     },
+    deposit: {
+      label: "Caução, a partir de {date}",
+      value: "{amount}, devolvidos depois da sua estadia",
+      due: {
+        subject: "Caução para a sua estadia em {place}: {amount}",
+        again: "Lembrete: caução para a sua estadia em {place}, {amount}",
+        title: "Uma caução de {amount} antes da sua chegada",
+        hold: "Para a sua estadia em {place}, {dates}, pedimos uma caução para eventuais danos. O valor fica apenas bloqueado no seu cartão, não é cobrado. Se nada se partir, libertamo-lo até {day}.",
+        charge:
+          "Para a sua estadia em {place}, {dates}, pedimos uma caução para eventuais danos. O valor é cobrado no seu cartão e, se nada se partir, volta para ele até {day}.",
+        hand: "Para a sua estadia em {place}, {dates}, pedimos uma caução de {amount} para eventuais danos. Devolvemo-la depois da sua estadia.",
+        refused:
+          "O seu banco recusou a caução no cartão que nos deixou. Use outro cartão ou tente de novo com o mesmo.",
+        button: "Deixar a caução",
+        how: "Introduz o seu cartão numa página segura. Demora um minuto e não precisa de conta.",
+      },
+      held: {
+        subject: "A sua caução para {place}: {amount}",
+        title: "Obrigado pela sua caução",
+        hold: "{amount} estão bloqueados no seu cartão para a sua estadia em {place}, {dates}. Nada foi cobrado. Se nada se partir, libertamo-los até {day}.",
+        charge:
+          "Recebemos a sua caução de {amount} para a sua estadia em {place}, {dates}. Se nada se partir, volta para o seu cartão até {day}.",
+      },
+      back: {
+        subject: "A sua caução de {place} foi devolvida",
+        title: "A sua caução foi devolvida",
+        hold: "Libertámos os {amount} bloqueados no seu cartão para a sua estadia em {place}, {dates}. Nada foi cobrado.",
+        charge:
+          "Devolvemos ao seu cartão a caução de {amount} da sua estadia em {place}, {dates}. Os bancos costumam demorar cinco a dez dias a mostrá-lo.",
+      },
+      kept: {
+        subject: "Sobre a sua caução de {place}",
+        title: "Ficámos com {kept} da sua caução",
+        lead: "Depois da sua estadia em {place}, {dates}, ficámos com {kept} da sua caução de {amount}. O motivo:",
+        hold: "O resto, {rest}, está de novo disponível no seu cartão.",
+        charge:
+          "O resto, {rest}, está a caminho do seu cartão. Os bancos costumam demorar cinco a dez dias a mostrá-lo.",
+        hand: "Devolvemos-lhe o resto, {rest}.",
+      },
+    },
     message: {
       subject: "Mensagem sobre a sua estadia em {place}",
       title: "Uma mensagem de {brand}",
@@ -510,16 +683,56 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       why: "Ricevete quest'unica e-mail perché avete iniziato una prenotazione con {brand} e accettato che vi scrivessimo al riguardo.",
     },
     returned: {
-      subject: "Le restituiamo il pagamento di {amount}",
-      title: "Le restituiamo il pagamento",
-      gone: "Il suo pagamento per {place}, {dates}, ci è arrivato quando un'altra persona aveva già prenotato l'alloggio. Ci dispiace: non c'è nulla di prenotato a suo nome e non deve nulla.",
+      subject: "Vi restituiamo il pagamento di {amount}",
+      title: "Vi restituiamo il pagamento",
+      gone: "Il vostro pagamento per {place}, {dates}, ci è arrivato quando un'altra persona aveva già prenotato l'alloggio. Ci dispiace: non c'è nulla di prenotato a vostro nome e non dovete nulla.",
       twice:
-        "Il suo soggiorno a {place}, {dates}, è stato pagato due volte. La prenotazione resta com'è e le restituiamo il secondo pagamento.",
-      sent: "Abbiamo restituito {amount} sulla carta con cui ha pagato. Le banche impiegano spesso da cinque a dieci giorni per mostrarlo.",
+        "Il vostro soggiorno presso {place}, {dates}, è stato pagato due volte. La prenotazione resta com'è e vi restituiamo il secondo pagamento.",
+      sent: "Abbiamo restituito {amount} sulla carta con cui avete pagato. Le banche impiegano spesso da cinque a dieci giorni per mostrarlo.",
       byHand:
-        "Stiamo provvedendo a restituirle {amount} e le scriveremo se ci serve qualcosa da parte sua.",
-      button: "Vedi altre date",
-      why: "Riceve questa e-mail perché ha pagato {brand} per un soggiorno a {place}.",
+        "Stiamo provvedendo a restituirvi {amount} e vi scriveremo se ci serve qualcosa da parte vostra.",
+      button: "Guardate altre date",
+      why: "Ricevete questa e-mail perché avete pagato {brand} per un soggiorno presso {place}.",
+    },
+    deposit: {
+      label: "Cauzione, dal {date}",
+      value: "{amount}, restituiti dopo il soggiorno",
+      due: {
+        subject: "Cauzione per il vostro soggiorno presso {place}: {amount}",
+        again: "Promemoria: cauzione per il vostro soggiorno presso {place}, {amount}",
+        title: "Una cauzione di {amount} prima del vostro arrivo",
+        hold: "Per il vostro soggiorno presso {place}, {dates}, chiediamo una cauzione per eventuali danni. L'importo viene solo bloccato sulla vostra carta, non addebitato. Se non si rompe nulla, lo sblocchiamo entro il {day}.",
+        charge:
+          "Per il vostro soggiorno presso {place}, {dates}, chiediamo una cauzione per eventuali danni. L'importo viene addebitato sulla vostra carta e, se non si rompe nulla, vi torna entro il {day}.",
+        hand: "Per il vostro soggiorno presso {place}, {dates}, chiediamo una cauzione di {amount} per eventuali danni. Ve la restituiamo dopo il soggiorno.",
+        refused:
+          "La vostra banca ha rifiutato la cauzione sulla carta che ci avete lasciato. Usate un'altra carta, o riprovate con la stessa.",
+        button: "Lasciate la cauzione",
+        how: "Inserite la vostra carta su una pagina sicura. Basta un minuto e non serve un account.",
+      },
+      held: {
+        subject: "La vostra cauzione per {place}: {amount}",
+        title: "Grazie per la cauzione",
+        hold: "{amount} sono bloccati sulla vostra carta per il soggiorno presso {place}, {dates}. Non è stato addebitato nulla. Se non si rompe nulla, li sblocchiamo entro il {day}.",
+        charge:
+          "Abbiamo ricevuto la vostra cauzione di {amount} per il soggiorno presso {place}, {dates}. Se non si rompe nulla, torna sulla vostra carta entro il {day}.",
+      },
+      back: {
+        subject: "Vi restituiamo la cauzione di {place}",
+        title: "Vi restituiamo la cauzione",
+        hold: "Abbiamo sbloccato i {amount} bloccati sulla vostra carta per il soggiorno presso {place}, {dates}. Non è stato addebitato nulla.",
+        charge:
+          "Abbiamo restituito sulla vostra carta la cauzione di {amount} del soggiorno presso {place}, {dates}. Le banche impiegano spesso da cinque a dieci giorni per mostrarlo.",
+      },
+      kept: {
+        subject: "A proposito della cauzione di {place}",
+        title: "Abbiamo trattenuto {kept} della vostra cauzione",
+        lead: "Dopo il vostro soggiorno presso {place}, {dates}, abbiamo trattenuto {kept} della vostra cauzione di {amount}. Ecco perché:",
+        hold: "Il resto, {rest}, è di nuovo disponibile sulla vostra carta.",
+        charge:
+          "Il resto, {rest}, sta tornando sulla vostra carta. Le banche impiegano spesso da cinque a dieci giorni per mostrarlo.",
+        hand: "Vi restituiamo il resto, {rest}.",
+      },
     },
     message: {
       subject: "Messaggio sul vostro soggiorno presso {place}",
@@ -616,6 +829,46 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Andere Reisedaten ansehen",
       why: "Sie erhalten diese E-Mail, weil Sie {brand} für einen Aufenthalt in {place} bezahlt haben.",
     },
+    deposit: {
+      label: "Kaution, ab {date}",
+      value: "{amount}, nach Ihrem Aufenthalt zurück",
+      due: {
+        subject: "Kaution für Ihren Aufenthalt: {place}, {amount}",
+        again: "Erinnerung: Kaution für Ihren Aufenthalt, {place}, {amount}",
+        title: "Eine Kaution von {amount} vor Ihrer Anreise",
+        hold: "Für Ihren Aufenthalt in der Unterkunft {place}, {dates}, bitten wir um eine Kaution für mögliche Schäden. Der Betrag wird auf Ihrer Karte nur blockiert, nicht abgebucht. Wenn nichts zu Bruch geht, geben wir ihn spätestens am {day} wieder frei.",
+        charge:
+          "Für Ihren Aufenthalt in der Unterkunft {place}, {dates}, bitten wir um eine Kaution für mögliche Schäden. Der Betrag wird von Ihrer Karte abgebucht und geht, wenn nichts zu Bruch geht, spätestens am {day} dorthin zurück.",
+        hand: "Für Ihren Aufenthalt in der Unterkunft {place}, {dates}, bitten wir um eine Kaution von {amount} für mögliche Schäden. Sie bekommen sie nach Ihrem Aufenthalt zurück.",
+        refused:
+          "Ihre Bank hat die Kaution auf der Karte abgelehnt, die Sie bei uns hinterlegt haben. Bitte nehmen Sie eine andere Karte oder versuchen Sie es noch einmal mit derselben.",
+        button: "Kaution hinterlegen",
+        how: "Sie geben Ihre Karte auf einer sicheren Seite ein. Das dauert eine Minute und braucht kein Konto.",
+      },
+      held: {
+        subject: "Ihre Kaution für {place}: {amount}",
+        title: "Danke für Ihre Kaution",
+        hold: "Für Ihren Aufenthalt in der Unterkunft {place}, {dates}, sind {amount} auf Ihrer Karte blockiert. Abgebucht wurde nichts. Wenn nichts zu Bruch geht, geben wir den Betrag spätestens am {day} wieder frei.",
+        charge:
+          "Wir haben Ihre Kaution von {amount} für Ihren Aufenthalt in der Unterkunft {place}, {dates}, erhalten. Wenn nichts zu Bruch geht, geht sie spätestens am {day} auf Ihre Karte zurück.",
+      },
+      back: {
+        subject: "Sie bekommen Ihre Kaution für {place} zurück",
+        title: "Sie bekommen Ihre Kaution zurück",
+        hold: "Wir haben die {amount} wieder freigegeben, die für Ihren Aufenthalt in der Unterkunft {place}, {dates}, auf Ihrer Karte blockiert waren. Abgebucht wurde nichts.",
+        charge:
+          "Wir haben Ihre Kaution von {amount} für Ihren Aufenthalt in der Unterkunft {place}, {dates}, auf Ihre Karte zurückgebucht. Banken brauchen oft fünf bis zehn Tage, bis sie es anzeigen.",
+      },
+      kept: {
+        subject: "Zu Ihrer Kaution für {place}",
+        title: "Wir haben {kept} Ihrer Kaution einbehalten",
+        lead: "Nach Ihrem Aufenthalt in der Unterkunft {place}, {dates}, haben wir {kept} Ihrer Kaution von {amount} einbehalten. Der Grund:",
+        hold: "Der Rest, {rest}, ist auf Ihrer Karte wieder frei.",
+        charge:
+          "Der Rest, {rest}, ist auf dem Weg zurück auf Ihre Karte. Banken brauchen oft fünf bis zehn Tage, bis sie es anzeigen.",
+        hand: "Den Rest, {rest}, bekommen Sie von uns zurück.",
+      },
+    },
     message: {
       subject: "Nachricht zu Ihrem Aufenthalt: {place}",
       title: "Eine Nachricht von {brand}",
@@ -711,6 +964,46 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Andere data bekijken",
       why: "U krijgt deze e-mail omdat u {brand} hebt betaald voor een verblijf in {place}.",
     },
+    deposit: {
+      label: "Borg, vanaf {date}",
+      value: "{amount}, na uw verblijf terug",
+      due: {
+        subject: "Borg voor uw verblijf in {place}: {amount}",
+        again: "Herinnering: borg voor uw verblijf in {place}, {amount}",
+        title: "Een borg van {amount} voor uw aankomst",
+        hold: "Voor uw verblijf in {place}, {dates}, vragen we een borg voor eventuele schade. Het bedrag wordt alleen geblokkeerd op uw kaart, niet afgeschreven. Als er niets kapotgaat, geven we het uiterlijk {day} vrij.",
+        charge:
+          "Voor uw verblijf in {place}, {dates}, vragen we een borg voor eventuele schade. Het bedrag wordt van uw kaart afgeschreven en gaat, als er niets kapotgaat, uiterlijk {day} terug.",
+        hand: "Voor uw verblijf in {place}, {dates}, vragen we een borg van {amount} voor eventuele schade. U krijgt die na uw verblijf terug.",
+        refused:
+          "Uw bank heeft de borg geweigerd op de kaart die u bij ons had achtergelaten. Gebruik een andere kaart, of probeer dezelfde nog eens.",
+        button: "Borg achterlaten",
+        how: "U vult uw kaart in op een beveiligde pagina. Het duurt een minuut en u hebt geen account nodig.",
+      },
+      held: {
+        subject: "Uw borg voor {place}: {amount}",
+        title: "Bedankt voor uw borg",
+        hold: "{amount} is geblokkeerd op uw kaart voor uw verblijf in {place}, {dates}. Er is niets afgeschreven. Als er niets kapotgaat, geven we het uiterlijk {day} vrij.",
+        charge:
+          "We hebben uw borg van {amount} ontvangen voor uw verblijf in {place}, {dates}. Als er niets kapotgaat, gaat die uiterlijk {day} terug naar uw kaart.",
+      },
+      back: {
+        subject: "U krijgt uw borg voor {place} terug",
+        title: "U krijgt uw borg terug",
+        hold: "We hebben de {amount} vrijgegeven die op uw kaart was geblokkeerd voor uw verblijf in {place}, {dates}. Er is niets afgeschreven.",
+        charge:
+          "We hebben uw borg van {amount} voor uw verblijf in {place}, {dates}, teruggestort op uw kaart. Banken hebben vaak vijf tot tien dagen nodig om het te tonen.",
+      },
+      kept: {
+        subject: "Over uw borg voor {place}",
+        title: "We hebben {kept} van uw borg gehouden",
+        lead: "Na uw verblijf in {place}, {dates}, hebben we {kept} van uw borg van {amount} gehouden. De reden:",
+        hold: "De rest, {rest}, is weer vrij op uw kaart.",
+        charge:
+          "De rest, {rest}, is onderweg terug naar uw kaart. Banken hebben vaak vijf tot tien dagen nodig om het te tonen.",
+        hand: "De rest, {rest}, krijgt u van ons terug.",
+      },
+    },
     message: {
       subject: "Bericht over uw verblijf in {place}",
       title: "Een bericht van {brand}",
@@ -800,15 +1093,55 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       why: "تصلكم هذه الرسالة الوحيدة لأنكم بدأتم حجزًا لدى {brand} ووافقتم على أن نراسلكم بشأنه.",
     },
     returned: {
-      subject: "سنعيد إليك دفعتك بمبلغ {amount}",
-      title: "سنعيد إليك دفعتك",
-      gone: "وصلتنا دفعتك عن {place}، {dates}، بعد أن حجز شخص آخر المكان. نعتذر منك: لا يوجد أي حجز باسمك، ولا يترتب عليك أي مبلغ.",
+      subject: "سنعيد إليكم دفعتكم بمبلغ {amount}",
+      title: "سنعيد إليكم دفعتكم",
+      gone: "وصلتنا دفعتكم عن {place}، {dates}، بعد أن حجز شخص آخر المكان. نعتذر منكم: لا يوجد أي حجز باسمكم، ولا يترتب عليكم أي مبلغ.",
       twice:
-        "دُفع ثمن إقامتك في {place}، {dates}، مرتين. يبقى حجزك كما هو، ونعيد إليك الدفعة الثانية.",
-      sent: "أعدنا {amount} إلى البطاقة التي دفعت بها. تحتاج البنوك غالبًا من خمسة إلى عشرة أيام حتى يظهر المبلغ.",
-      byHand: "نعمل على إعادة {amount} إليك، وسنكتب إليك إن احتجنا منك إلى شيء.",
-      button: "تصفّح تواريخ أخرى",
-      why: "تصلك هذه الرسالة لأنك دفعت إلى {brand} ثمن إقامة في {place}.",
+        "دُفع ثمن إقامتكم في {place}، {dates}، مرتين. يبقى حجزكم كما هو، ونعيد إليكم الدفعة الثانية.",
+      sent: "أعدنا {amount} إلى البطاقة التي دفعتم بها. تحتاج البنوك غالبًا من خمسة إلى عشرة أيام حتى يظهر المبلغ.",
+      byHand: "نعمل على إعادة {amount} إليكم، وسنكتب إليكم إن احتجنا منكم إلى شيء.",
+      button: "تصفّحوا تواريخ أخرى",
+      why: "تصلكم هذه الرسالة لأنكم دفعتم إلى {brand} ثمن إقامة في {place}.",
+    },
+    deposit: {
+      label: "مبلغ التأمين، ابتداءً من {date}",
+      value: "{amount}، يُعاد بعد إقامتكم",
+      due: {
+        subject: "مبلغ التأمين لإقامتكم في {place}: {amount}",
+        again: "تذكير: مبلغ التأمين لإقامتكم في {place}، {amount}",
+        title: "مبلغ تأمين قدره {amount} قبل وصولكم",
+        hold: "نطلب لإقامتكم في {place}، {dates}، مبلغ تأمين ضد الأضرار. يُحجز المبلغ على بطاقتكم فقط ولا يُخصم. وإذا لم يتضرر شيء نحرّره في موعد أقصاه {day}.",
+        charge:
+          "نطلب لإقامتكم في {place}، {dates}، مبلغ تأمين ضد الأضرار. يُخصم المبلغ من بطاقتكم، وإذا لم يتضرر شيء يُعاد إليها في موعد أقصاه {day}.",
+        hand: "نطلب لإقامتكم في {place}، {dates}، مبلغ تأمين قدره {amount} ضد الأضرار. ونعيده إليكم بعد إقامتكم.",
+        refused:
+          "رفض مصرفكم مبلغ التأمين على البطاقة التي تركتموها لدينا. استخدموا بطاقة أخرى، أو جرّبوا البطاقة نفسها مرة أخرى.",
+        button: "اتركوا مبلغ التأمين",
+        how: "تُدخلون بطاقتكم في صفحة آمنة. يستغرق ذلك دقيقة ولا يحتاج إلى حساب.",
+      },
+      held: {
+        subject: "مبلغ تأمينكم عن {place}: {amount}",
+        title: "شكرًا على مبلغ التأمين",
+        hold: "{amount} محجوز على بطاقتكم لإقامتكم في {place}، {dates}. لم يُخصم شيء. وإذا لم يتضرر شيء نحرّره في موعد أقصاه {day}.",
+        charge:
+          "استلمنا مبلغ تأمينكم {amount} لإقامتكم في {place}، {dates}. وإذا لم يتضرر شيء يُعاد إلى بطاقتكم في موعد أقصاه {day}.",
+      },
+      back: {
+        subject: "أُعيد إليكم مبلغ التأمين عن {place}",
+        title: "أُعيد إليكم مبلغ التأمين",
+        hold: "حرّرنا مبلغ {amount} الذي كان محجوزًا على بطاقتكم لإقامتكم في {place}، {dates}. لم يُخصم شيء.",
+        charge:
+          "أعدنا إلى بطاقتكم مبلغ التأمين {amount} عن إقامتكم في {place}، {dates}. تحتاج البنوك غالبًا من خمسة إلى عشرة أيام حتى يظهر المبلغ.",
+      },
+      kept: {
+        subject: "بخصوص مبلغ تأمينكم عن {place}",
+        title: "احتفظنا بمبلغ {kept} من تأمينكم",
+        lead: "بعد إقامتكم في {place}، {dates}، احتفظنا بمبلغ {kept} من مبلغ تأمينكم البالغ {amount}. والسبب:",
+        hold: "الباقي، {rest}، متاح على بطاقتكم من جديد.",
+        charge:
+          "الباقي، {rest}، في طريقه إلى بطاقتكم. تحتاج البنوك غالبًا من خمسة إلى عشرة أيام حتى يظهر المبلغ.",
+        hand: "نعيد إليكم الباقي، {rest}.",
+      },
     },
     message: {
       subject: "رسالة بخصوص إقامتكم في {place}",

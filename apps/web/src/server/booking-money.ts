@@ -24,12 +24,14 @@ import {
 import {
   askingAt,
   cancelFeeNow,
+  depositView,
   followPayments,
   noShowCost,
   paymentLink,
   planOfStay,
   requestPayment,
   type CancelCost,
+  type DepositView,
   type NoShowCost,
 } from "@pms/jobs";
 import { container } from "./container";
@@ -61,7 +63,7 @@ export interface BookingMoney {
   unplannedMinor: number;
   /** The guest left a card for what is still to come, and what they know it by. */
   card: { name: string | null } | null;
-  /** Amounts somebody has begun to pay, and since when; nobody has heard the end of them yet. */
+  /** Amounts, or the deposit, somebody has begun to pay, and since when: nobody has heard the end yet. */
   underWay: Record<string, string>;
   /** A payment processor is connected, so a card can be charged. */
   online: boolean;
@@ -71,6 +73,10 @@ export interface BookingMoney {
   askGuest: boolean | null;
   /** The payments the booking is held to, which its instalments come from. */
   rules: PaymentRule[];
+  /** The damage deposit, which is no part of what the stay costs. */
+  deposit: DepositView | null;
+  /** This guest can be asked for one: the stay is on, and its channel allows it. */
+  mayAskDeposit: boolean;
   /** The bills, for a booking split between several payers. */
   bills: Array<{ id: string; label: string }>;
   cancel: CancelCost | null;
@@ -110,7 +116,8 @@ export async function bookingMoney(
   const live = d.status !== "cancelled";
   const today = c.clock.today(d.timezone).toString();
   const payments = folios.flatMap((f) => f.payments);
-  const moves = moneyMoves(payments, await schedule.list(d.id), today);
+  const { deposit, mayAsk, kept } = await depositView(c, ctx.tx, ctx.orgId, stay);
+  const moves = moneyMoves(payments, await schedule.list(d.id), today, new Set(kept));
   const owed = {
     status: d.status,
     paymentCollect: d.paymentCollect,
@@ -130,7 +137,7 @@ export async function bookingMoney(
     }
   const can = await rightsOf(ctx);
   const asking = await askingAt(c, ctx.tx, ctx.orgId);
-  const kept = await schedule.savedCard(d.id);
+  const card = await schedule.savedCard(d.id);
   const begun = await new DrizzlePaymentAttemptRepository(ctx.tx, ctx.orgId).underWay(d.id);
   const charges =
     sold && live
@@ -168,12 +175,14 @@ export async function bookingMoney(
     balance: bookingBalance({ ...owed, paidMinor: stay.receivedMinor }),
     moves,
     unplannedMinor: unplannedMinor(costMinor - stay.receivedMinor, moves),
-    card: kept && { name: kept.masked ? cardName(kept.brand, kept.masked) : null },
-    underWay: Object.fromEntries(begun.map((a) => [a.scheduleId, a.since])),
+    card: card && { name: card.masked ? cardName(card.brand, card.masked) : null },
+    underWay: Object.fromEntries(begun.map((a) => [a.id, a.since])),
     online: asking.by === "link",
     asks: asking.by !== null,
     askGuest: asking.byItself && direct && sold && live ? sold.askGuest : null,
     rules: sold?.rules ?? rulesOf(await planOfStay(ctx.tx, ctx.orgId, stay)),
+    deposit,
+    mayAskDeposit: mayAsk,
     bills: folios.map((f) => ({ id: f.id, label: f.label })),
     cancel: direct && live ? await cancelFeeNow(c, ctx.tx, ctx.orgId, d.id, d) : null,
     noShow,
@@ -236,8 +245,6 @@ export interface NewPayment {
   amountMinor: number;
   /** Noon of the day it came in, or null for now. */
   receivedAt: string | null;
-  /** A deposit that is only held. */
-  hold: boolean;
 }
 
 /** Money that came in outside the processor: cash, a transfer, a card terminal. */
@@ -248,7 +255,7 @@ export async function recordPayment(ctx: ActorCtx, p: NewPayment): Promise<void>
     {
       method: p.method,
       amountMinor: p.amountMinor,
-      state: p.hold ? "held" : "captured",
+      state: "captured",
       ...(p.receivedAt ? { receivedAt: p.receivedAt } : {}),
     },
     ctx.userId,

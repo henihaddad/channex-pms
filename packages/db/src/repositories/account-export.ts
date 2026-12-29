@@ -77,6 +77,7 @@ export const EXPORTED: Readonly<Record<string, Exported>> = {
     table: "payment_schedule",
     without: ["link_token_enc", "link_token_hash"],
   },
+  deposits: { table: "deposit", without: ["link_token_enc", "link_token_hash"] },
   invoices: { table: "invoice" },
   extras: { table: "extra" },
   promo_codes: { table: "promo_code" },

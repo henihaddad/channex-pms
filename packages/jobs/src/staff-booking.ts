@@ -13,6 +13,7 @@ import {
   type ChargedFee,
   type Clock,
   type Crypto,
+  type DepositTerms,
   type Instalment,
   type PricedStay,
   type StayTerms,
@@ -20,6 +21,7 @@ import {
 import {
   DrizzleAriStore,
   DrizzleBillingRepository,
+  DrizzleDepositRepository,
   DrizzleMessagingRepository,
   DrizzlePropertyRepository,
   DrizzleRoomsRepository,
@@ -95,6 +97,8 @@ export interface StaffPrice {
   terms: Omit<StayTerms, "askGuest">;
   /** What the guest is asked for, and when. */
   plan: Instalment[];
+  /** The damage deposit they are asked for as well, never part of the price. */
+  deposit: DepositTerms | null;
   /** The property's own day: what is due by it is due now. */
   bookedOn: string;
 }
@@ -255,6 +259,7 @@ export async function priceStaffStay(
           planned: false,
         })
       : [],
+    deposit: sheet.plan?.currency === currency ? sheet.plan.deposit : null,
   };
 }
 
@@ -342,6 +347,14 @@ export async function bookStaffStay(
     );
   }
   await followPayments(deps, tx, orgId, bookingId);
+  if (price.deposit)
+    await new DrizzleDepositRepository(tx, orgId).ask({
+      ...price.deposit,
+      bookingId,
+      currency: price.currency,
+      createdBy: null,
+      createdAt: nowIso,
+    });
   // a guest with an address can be written to from the inbox, like any other
   if (b.email)
     await new DrizzleMessagingRepository(tx, orgId, deps.crypto).ensureThreadForBooking(bookingId);

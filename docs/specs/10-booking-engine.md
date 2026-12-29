@@ -208,7 +208,8 @@ reads how to pay in the host's own words (PAY-5). The demo's fake provider never
 - The checkout ("Almost there") is numbered sections — who is staying, payment, and
   the guest ticking that they accept the rate's cancellation policy, written out
   with its free-until date — beside a summary of the stay and the itemised quote with
-  what is due now. The accept box is required; the pay button says the amount.
+  what is due now. Whoever books after that date reads what cancelling costs them from the first
+  minute, never a date that has passed. The accept box is required; the pay button says the amount.
 
 ## 10.4b Money that follows the booking
 
@@ -256,12 +257,16 @@ for the money, and what is still to come is worked out again whenever the stay c
 - **PAY-2 An agreement, not a rule.** `planPayments` turns the plan into the days and amounts of this
   stay when it is booked: what is already past is due on the day of booking, no payment takes more
   than is left, and what they leave open is paid on arrival. The booking keeps those terms (BE-14), so
-  a plan that changes later changes nothing for guests who have booked. A payment due on the day they
+  a plan that changes later changes nothing for guests who have booked. A plan can ask for a damage
+  deposit as well, or for nothing else: an amount, from how many days before arrival, and how many days
+  after departure it goes back ([08 §8.9b](./08-operations-and-turnover.md#89b-damage-deposits)). It is
+  no payment and in no sum. A payment due on the day they
   arrive is paid at the door: it is never charged or asked for by itself.
 - **PAY-3 A card is kept only with a yes.** Where the plan has later payments and the processor can
   keep a card, the sentence above the pay button names each later day and amount, and that sentence is
   what the guest agrees to (`paymentSentences`). A plan that keeps the card without later payments
-  keeps it as a guarantee, and says so.
+  keeps it as a guarantee, and says so. When the kept card will be used for a damage deposit, the
+  sentence says that too: the day, the amount, and whether it is blocked or taken.
 - **PAY-4 Channels.** Bookings from Booking.com, Vrbo, Expedia and the others follow a plan where the
   guest pays the host (Channex `payment_collect = property`): the days and amounts stand on the
   reservation and under Financials, and nobody writes to the guest by itself. Where the channel
@@ -276,11 +281,11 @@ for the money, and what is still to come is worked out again whenever the stay c
   whoever changes them says where guests send their money; saving a plan moves nothing and does not.
 
 The page (Financials › Payment plans; `/financials/payment-rules` and `/booking-engine/payments`
-redirect there) shows what was paid online, is late, is held and went back in 30 days, the plans in the
+redirect there) shows what was paid online, is late, is held as deposits and went back in 30 days, the plans in the
 order they apply with a switch each, whether guests are written to by themselves, the words on how to
-pay, and what happens by itself. Ready-made plans start the first one. The editor has three boxes (what
-and when, for which bookings, the name) and an example stay: the days as a timeline, and the sentences
-the guest will read, both from the code that runs.
+pay, and what happens by itself. Ready-made plans start the first one. The editor has four boxes (what
+and when, the damage deposit, for which bookings, the name) and an example stay: the days as a timeline,
+the deposit among them, and the sentences the guest will read, both from the code that runs.
 
 `packages/core/src/booking-engine/payment-plans.ts` and `payment-rules.ts` hold the rules, covered by
 property tests: what is due adds up to the price, whatever the stay, the plan and the day of booking.
@@ -289,7 +294,8 @@ property tests: what is due adds up to the price, whatever the stay, the plan an
 
 **Personas:** the guest pays; `finance` and the front office only see what needs a person.
 
-The `payments.collect` job runs every quarter of an hour. It charges kept cards on their day (PAY-8),
+The `payments.collect` job runs every quarter of an hour. It asks for damage deposits
+([08 DEP-3](./08-operations-and-turnover.md#89b-damage-deposits)), charges kept cards on their day (PAY-8),
 and writes to whoever booked here with a link to pay or, where no card can be charged, with the host's
 words (PAY-5): twice at most, three days apart and between nine and eight in the evening where the stay
 is. After that the amount waits for the host as late. A channel's guest is never written to by it.

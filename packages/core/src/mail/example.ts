@@ -36,6 +36,17 @@ const SAID: Record<GuestLanguage, string> = {
   ar: "صندوق المفاتيح على يسار الباب.\nاتصلوا بي في أي وقت إن نقصكم شيء.",
 };
 
+const BROKE: Record<GuestLanguage, string> = {
+  en: "The lamp in the bedroom was broken. A new one costs this much.",
+  fr: "La lampe de la chambre a été cassée. En voici le prix.",
+  es: "Se rompió la lámpara del dormitorio. Esto es lo que cuesta otra.",
+  pt: "O candeeiro do quarto partiu-se. É quanto custa um novo.",
+  it: "La lampada della camera si è rotta. Questo è il prezzo di una nuova.",
+  de: "Die Lampe im Schlafzimmer ging zu Bruch. So viel kostet eine neue.",
+  nl: "De lamp in de slaapkamer is gebroken. Dit kost een nieuwe.",
+  ar: "انكسر مصباح غرفة النوم. هذا ثمن مصباح جديد.",
+};
+
 export interface ExamplePlace extends Letterhead {
   address: PostalAddress;
   currency: string;
@@ -66,6 +77,7 @@ export function exampleLetter(
   const reference = "4F7A2C91";
   const portalUrl = `${o.appUrl}/guest`;
   const address = addressLine(place.address, language);
+  const deposit = { amount: price(20_000), how: "hold", returnOn: day(29) };
   const about: Record<GuestTemplate, Record<string, string>> = {
     booking_confirmation: {
       address,
@@ -95,6 +107,14 @@ export function exampleLetter(
     payment_reminder: { amount: price(44_800), dueOn: day(-3), url: `${o.appUrl}/pay` },
     payment_declined: { amount: price(44_800), dueOn: day(0), url: `${o.appUrl}/pay` },
     payment_returned: { amount: price(19_200), sent: "1", url: `${o.appUrl}/book` },
+    deposit_due: { ...deposit, url: `${o.appUrl}/pay` },
+    deposit_held: deposit,
+    deposit_settled: {
+      ...deposit,
+      kept: price(4_500),
+      back: price(15_500),
+      reason: BROKE[language],
+    },
     guest_message: { body: SAID[language] },
   };
   return {

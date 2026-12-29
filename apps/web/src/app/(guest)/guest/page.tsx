@@ -17,8 +17,10 @@ import {
   daysFrom,
   exactMoney,
   money,
+  oneStop,
   written,
 } from "@/lib/format";
+import { depositSentence } from "@/lib/deposit-words";
 import { chargeLabel } from "@/lib/stay-price";
 import { HowToPay } from "@/components/how-to-pay";
 import { LinkedText } from "@/components/linked-text";
@@ -28,6 +30,7 @@ import { Alert, cn, Input, SubmitButton, Textarea } from "@/components/ui";
 import {
   addExtraAction,
   cancelBookingAction,
+  leaveDepositAction,
   payNowAction,
   savePreCheckinAction,
   sendGuestMessageAction,
@@ -172,10 +175,6 @@ const mapLink = (address: string, spot: Spot | null): string =>
     ? `https://www.openstreetmap.org/?${new URLSearchParams({ mlat: spot.lat, mlon: spot.lng })}#map=17/${spot.lat}/${spot.lng}`
     : `https://www.openstreetmap.org/search?${new URLSearchParams({ query: address })}`;
 
-/** "… jusqu'au mer. 30 déc." ends with the month's own full stop already. */
-const oneStop = (sentence: string): string =>
-  sentence.endsWith("..") ? sentence.slice(0, -1) : sentence;
-
 const pill =
   "inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors";
 
@@ -197,9 +196,10 @@ export default async function GuestPortalPage({
 }) {
   const sp = await searchParams;
   if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
-  const [t, tg, words, locale] = await Promise.all([
+  const [t, tg, td, words, locale] = await Promise.all([
     getTranslations("guest"),
     getTranslations("guides"),
+    getTranslations("deposit"),
     getTranslations("stayPrice"),
     getLocale(),
   ]);
@@ -564,6 +564,39 @@ export default async function GuestPortalPage({
                     ))}
                   </ul>
                   {p.howToPay ? (
+                    <div className="mt-3">
+                      <HowToPay words={p.howToPay} />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {p.deposit ? (
+                <div
+                  className="mt-2 border-t border-border pt-3 text-[13px] leading-relaxed"
+                  data-testid="guest-deposit"
+                  data-state={p.deposit.state}
+                >
+                  <h3 className="text-sm font-semibold">{td("title")}</h3>
+                  <p className="mt-0.5 text-muted">{depositSentence(p.deposit, td, locale)}</p>
+                  {p.deposit.state === "early" ||
+                  (p.deposit.state === "open" && p.deposit.byCard) ? (
+                    <p className="mt-1">
+                      {oneStop(
+                        td(p.deposit.byCard ? "byCard" : "early", {
+                          date: day(p.deposit.opensOn, locale),
+                        }),
+                      )}
+                    </p>
+                  ) : null}
+                  {p.deposit.state === "open" && !p.deposit.byCard && online ? (
+                    <form action={leaveDepositAction} className="mt-2">
+                      <input type="hidden" name="id" value={p.deposit.id} />
+                      <SubmitButton size="sm" testId="leave-deposit">
+                        {td("leave")}
+                      </SubmitButton>
+                    </form>
+                  ) : null}
+                  {p.deposit.state === "open" && p.howToPay && p.toPay.length === 0 ? (
                     <div className="mt-3">
                       <HowToPay words={p.howToPay} />
                     </div>

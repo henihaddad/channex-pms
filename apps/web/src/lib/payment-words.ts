@@ -1,5 +1,5 @@
 import type { InstalmentTerms, PaymentPlan } from "@pms/core";
-import { money, share } from "./format";
+import { exactMoney, money, share } from "./format";
 
 /**
  * A payment plan in words (spec 10 §10.4c): "30% when they book · the rest 30 days before arrival".
@@ -45,14 +45,17 @@ const place = (t: InstalmentTerms): number => {
   return t.trigger === "before_arrival" ? -t.offsetDays : t.offsetDays;
 };
 
-/** The whole plan, its payments in the order guests meet them. */
-export const planWords = (
-  plan: { parts: readonly InstalmentTerms[] } | Pick<PaymentPlan, "parts">,
+/** The whole plan: its payments in the order guests meet them, then the damage deposit. */
+export function planWords(
+  { parts, deposit }: { parts: readonly InstalmentTerms[] } & Pick<PaymentPlan, "deposit">,
   say: SayPlan,
   currency: string,
   locale: string,
-): string =>
-  [...plan.parts]
+): string {
+  const words = [...parts]
     .sort((a, b) => place(a) - place(b))
-    .map((p) => partWords(p, plan.parts.length === 1, say, currency, locale))
-    .join(" · ");
+    .map((p) => partWords(p, parts.length === 1, say, currency, locale));
+  if (deposit)
+    words.push(say("deposit", { amount: exactMoney(deposit.amountMinor, currency, locale) }));
+  return words.join(" · ");
+}

@@ -11,6 +11,7 @@ import {
 import { withIdMap } from "@pms/connectivity";
 import {
   closeThreadRemote,
+  collectDeposits,
   collectDuePayments,
   deliverRequestDecision,
   computeAlerts,
@@ -53,6 +54,7 @@ import {
   fetchEarlier,
   sendAccountMail,
   sendConfirmation,
+  settleDeposits,
   sweepPayments,
   tellPeople,
 } from "@pms/jobs";
@@ -227,6 +229,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       ),
     );
     await sweepPayments(engine);
+    await settleDeposits(engine);
   }
   // PAY-9: what a cancellation left to give back; PAY-8: what is due by now
   let refundedMinor = 0;
@@ -269,7 +272,9 @@ export const POST = publicRoute("test_hook", async (req) => {
     else if (e.type === "channel.earlier")
       await fetchEarlier({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
     else if (e.type === "cleaning.plan") await planAllPlaces(opsDeps, e.orgId);
+  // payments.collect: what is due by now, and the deposits whose day has come (08 §8.9b)
   const collected = body.collectDue ? await collectDuePayments(engine) : null;
+  if (body.collectDue) await collectDeposits(engine);
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {
     const platformDeps = {

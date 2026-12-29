@@ -4,7 +4,6 @@ import { getLocale, getTranslations } from "next-intl/server";
 import {
   addressLine,
   channelComparison,
-  freeUntil,
   LocalDate,
   Money,
   nightlyPrices,
@@ -16,7 +15,8 @@ import { bookingDays, priceSheet, searchProperty, type PropertySearch } from "@p
 import { container } from "@/server/container";
 import { propertySite } from "@/server/booking-engine";
 import { amenityName } from "@/lib/amenities";
-import { day, dayMonth, dayMonthYear, listed, money } from "@/lib/format";
+import { guestTerms } from "@/lib/cancel-terms";
+import { day, dayMonthYear, listed, money } from "@/lib/format";
 import { feeWords } from "@/lib/fee-words";
 import { hourText } from "@/components/rules/words";
 import { ClientMessages } from "@/components/client-messages";
@@ -117,16 +117,7 @@ export default async function PropertyBookingPage({
         }
       : null;
   };
-  const terms =
-    policy.type === "non_refundable"
-      ? t("termsNonRefundable")
-      : policy.type === "first_night"
-        ? t("termsFirstNight")
-        : arrival
-          ? t("termsFreeUntil", {
-              date: dayMonth(freeUntil(policy, arrival)!, locale),
-            })
-          : t("termsFreeDays", { days: policy.freeUntilDaysBefore });
+  const terms = guestTerms(policy, { arrival: arrival ?? null, today }, t, locale).short;
   const offers: PanelOffer[] | null = search
     ? search.offers.map((offer) => ({
         offer,

@@ -1,13 +1,14 @@
 import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { addressLine, channelComparison, freeUntil, Money, parsePolicy } from "@pms/core";
+import { addressLine, channelComparison, Money, parsePolicy } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { checkoutOf, keepsCard, takesPayments, wordsInstead } from "@pms/jobs";
+import { canHold, checkoutOf, keepsCard, takesPayments, wordsInstead } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
-import { clock, day, dayMonth, exactMoney, money } from "@/lib/format";
+import { guestTerms } from "@/lib/cancel-terms";
+import { clock, day, exactMoney, money } from "@/lib/format";
 import { paymentSentences, type SayBook } from "@/lib/payment-sentences";
-import { planRows, priceRows, vatNote } from "@/lib/stay-price";
+import { depositNote, planRows, priceRows, vatNote } from "@/lib/stay-price";
 import { ClientMessages } from "@/components/client-messages";
 import { HowToPay } from "@/components/how-to-pay";
 import { Photo, SiteMain } from "@/components/site";
@@ -56,8 +57,8 @@ export default async function CheckoutPage({
       const repo = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
       const [property] = await repo.storefront({ propertyId });
       const labels = await repo.labels(hold.roomTypeId, hold.ratePlanId);
-      const { byHandMinor, later } = hold.quote;
-      const owes = byHandMinor > 0 || later.length > 0;
+      const { byHandMinor, later, deposit } = hold.quote;
+      const owes = byHandMinor > 0 || later.length > 0 || deposit !== null;
       return {
         ...checkout,
         property,
@@ -93,20 +94,11 @@ export default async function CheckoutPage({
   const cur = q.currency;
   // what they accept here is what holds, also when the host changes the policy afterwards
   const policy = hold.terms?.cancellation ?? parsePolicy(p?.policy?.cancellation);
-  const policyText =
-    policy.type === "non_refundable"
-      ? t("termsNonRefundable")
-      : policy.type === "first_night"
-        ? t("termsFirstNight")
-        : t("policyFlexible", {
-            date: dayMonth(freeUntil(policy, hold.arrivalDate)!, locale),
-            fee:
-              policy.lateFeePercent >= 100
-                ? t("feeAll")
-                : t("feePercent", { percent: policy.lateFeePercent }),
-          });
+  const today = c.clock.today(p?.timezone ?? "UTC").toString();
+  const terms = guestTerms(policy, { arrival: hold.arrivalDate, today }, t, locale);
   const plan = planRows(q, words, locale);
   const included = vatNote(q, words, locale);
+  const deposit = depositNote(q.deposit, cur, words, locale);
   // what is taken now, and with which card the rest is paid: nothing about it is a surprise (BE-1)
   const keep = keepsCard(c.payments, q);
   const hosted = c.payments.checkout === "redirect";
@@ -114,7 +106,13 @@ export default async function CheckoutPage({
   const due = exactMoney(nowMinor, cur, locale);
   const paymentLines = paymentSentences({
     quote: q,
-    cards: { online: takesPayments(c.payments), kept: keep, redirect: hosted },
+    stay: { arrival: hold.arrivalDate, departure: hold.departureDate, today },
+    cards: {
+      online: takesPayments(c.payments),
+      kept: keep,
+      redirect: hosted,
+      holds: canHold(c.payments),
+    },
     say: t as unknown as SayBook,
     locale,
   });
@@ -199,7 +197,7 @@ export default async function CheckoutPage({
                   paymentLines={paymentLines}
                   howToPay={howToPay ? <HowToPay words={howToPay} /> : null}
                   acceptLine={[
-                    t("acceptTerms", { rate: labels.ratePlan ?? t("rate"), policy: policyText }),
+                    t("acceptTerms", { rate: labels.ratePlan ?? t("rate"), policy: terms.full }),
                     // a card charged later, or held against a no-show, needs the guest's own yes
                     keep ? t(q.later.length > 0 ? "agreeLater" : "agreeGuarantee") : null,
                   ]
@@ -299,8 +297,15 @@ export default async function CheckoutPage({
                 )}
               </tbody>
             </table>
-            <p className="text-xs text-muted">
-              {[included, t("chargeCurrency", { currency: cur })].filter(Boolean).join(" ")}
+            {deposit ? (
+              <p className="text-xs text-muted" data-testid="quote-deposit">
+                {deposit}
+              </p>
+            ) : null}
+            <p className="text-xs text-muted empty:hidden">
+              {[included, q.dueNowMinor > 0 || keep ? t("chargeCurrency", { currency: cur }) : null]
+                .filter(Boolean)
+                .join(" ")}
             </p>
             {there && saved > 0 ? (
               <p>

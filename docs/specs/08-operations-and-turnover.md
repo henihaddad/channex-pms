@@ -84,6 +84,7 @@ includes contact details and so needs `booking:read_pii` (audited).
 | **Access** | How this guest gets in (§8.4a): the code of every door they pass, since when the door knows it, its hours, whether they were told, and another code for them alone. Codes are covered until somebody with `access_credential:read` asks, which the activity log keeps; they cover themselves after a minute. What stays in sight is never more than a quarter of a code: of four digits the last one. |
 | **Guest** | Contact, language, country, stay history, notes, preferences. Gated by `booking:read_pii`. |
 | **Financials** | Room revenue, extras, taxes on top of them, **OTA-withheld taxes separately**, a sentence each for the tax inside the price and for the tax the channel pays itself (neither is added or taken off), OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), expected payout, folio balance, **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never gets a payment schedule (spec 10 §10.4). |
+| **Damage deposit** | Whether it is left, how, until when the bank keeps a block, the day it goes back, and what was kept with the reason (§8.9b). |
 | **Payment** | Instrument metadata (masked card / VCC balance and window). Step-up gated, audited per view. |
 | **Operations** | The linked turnover tasks: previous departure clean, pre-arrival inspection, states and photos. |
 | **Revisions** | The timeline (§8.3). |
@@ -506,8 +507,8 @@ Native to us; Channex has no billing concept.
   the same night says the difference, so yesterday's report still adds up.
 - **BILL-3 One card for the money.** The reservation page says what the stay costs and why, what was
   paid, what is still to come and when, and what can be done about it, with the reason when
-  something cannot: record a payment, send a payment link, hold a deposit, give a part back, add a
-  charge, take something off. Lines the product writes are named in the reader's language; words
+  something cannot: record a payment, send a payment link, give a part back, add a charge, take
+  something off, and the damage deposit with whatever is next for it (§8.9b). Lines the product writes are named in the reader's language; words
   somebody typed stand as typed. Writing down money that arrived another way, and asking for money,
   need `folio:update`; moving money on a card needs `payment:capture` or `payment:refund` and the
   password again, asked over the page ([02 §2.6](./02-personas-and-rbac.md#26-authentication-and-step-up)).
@@ -516,8 +517,8 @@ Native to us; Channex has no billing concept.
   fees, damage charges, cancellation and no-show fees.
 - **Payments**: card via `PaymentProvider`, cash, bank transfer, OTA-collected,
   virtual cards. OTA-collected amounts and commission reconcile to expected payout.
-- **Security deposits**: pre-authorisation hold via the payment provider, release
-  or capture with a reason; the STR damage-deposit flow, first-class.
+- **Damage deposits**: blocked on the guest's card or taken and given back, without anybody having to
+  think of it: §8.9b.
 - **Virtual cards**: balance and charge window surfaced with a deadline reminder —
   a missed VCC window is unrecoverable revenue.
 - **Invoices**: gapless sequential numbering per property (a legal requirement in
@@ -528,6 +529,61 @@ Native to us; Channex has no billing concept.
 - **Night audit** (`hotel` kind) / **daily close** (STR kinds): posts revenue,
   rolls the business date, flags unbalanced folios, feeds the daily report.
   Idempotent and re-runnable.
+
+### 8.9b Damage deposits
+
+**Personas:** the owner-operator asks for one, the guest leaves it, and whoever looks at the place
+after them (`property_manager`, `front_desk`) settles it.
+
+- **DEP-1 It is the guest's money the whole time.** A deposit is never counted as paid, never part of
+  the price or the balance, and in no figure of revenue. Only what is kept for damage becomes a
+  payment, beside the charge it pays (`damage`). What is held stands in a figure of its own above the
+  payment plans.
+- **DEP-2 Nobody has to choose between a block and a charge.** A bank keeps an amount that is only
+  blocked for seven days when the guest leaves it themselves, and on a Visa they left with us earlier
+  for four days and eighteen hours
+  ([Stripe, "Place a hold on a payment method"](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method)).
+  We count on six days and on four (`HOLD_DAYS`). When that lasts until the day the deposit goes back,
+  the card is blocked and nothing is taken; for a longer stay the amount is charged and given back.
+  The editor says up to how many nights it stays a block, and the guest reads which of the two it is
+  before they leave it. A processor that cannot block an amount (Whop) charges it.
+- **DEP-3 It comes and goes by itself.** It opens two days before arrival and goes back the day after
+  departure, in the evening (six o'clock where the place is), so that there was time to look around.
+  Both days can be changed, for a plan and for one guest. A guest who left their card when they booked
+  has nothing to do: that card is used once, as late as lets a block last and on the day they arrive at
+  the latest, and the sentence above the booking button had said so with the day. Everybody else gets
+  the link on the first day, and once more the day before they arrive; so does a guest whose bank
+  refuses the card.
+- **DEP-4 Said before they book.** The deposit stands beside the price on the page of the place, at the
+  checkout, in the confirmation and in the form of the team, never inside the sum, with what happens to
+  it. Afterwards it is on the guest's page, where they leave it and see what became of it.
+- **DEP-5 Keeping some of it needs an amount and a reason,** which the guest reads. It needs
+  `payment:refund` and the password, and it cannot be taken back. Damage that costs more than the
+  deposit goes on the bill as a whole; the rest is open there and is neither taken from a card nor
+  asked for until somebody does so. Whoever does not know yet what the damage costs moves the day it
+  goes back; a blocked card no further than the bank keeps it.
+- **DEP-6 Cash works too.** A deposit handed over at the door, sent by transfer or left on the host's
+  own terminal is written down with how it came. It waits for a person: what was left by hand is never
+  given back by itself. Where no card can be charged, the letter about the deposit has the host's own
+  words on how to pay (10 PAY-5).
+- **DEP-7 What was decided is carried out.** The decision is written down first, then the processor is
+  asked, then what became of it is written down. What it refuses to give back is asked for again once a
+  day for a week and says so on the reservation, where a person can finish it with "I have given it back
+  myself". When no answer came for twenty hours, only a person goes on: a second request could give the
+  money back twice. When the bank had let go of a block before some of it was kept, the damage stays on
+  the bill, and the reservation says that nothing was taken.
+- **DEP-8 Airbnb guests are never asked for one.** "Most hosts are not allowed to charge a security
+  deposit or credit card hold for incidentals"
+  ([Airbnb help article 2799](https://www.airbnb.com/help/article/2799), text of October 2026).
+
+A deposit comes with the payment plan of a booking ([10 PAY-1](./10-booking-engine.md#104c-payment-plans))
+or is asked of one guest from their reservation; "Not needed" takes it back for this guest, and it can
+be asked for after all. A stay that is cancelled and a guest who never came need none: one that was
+waited for is not any more, one that is held goes back at once.
+
+Core `operations/deposit.ts` holds the days and the rules, `packages/jobs/src/deposits.ts` what is done
+(`payments.collect` asks and blocks, `payments.sweep` gives back), the table `deposit` the state:
+`asked`, `held`, `settling`, then `returned`, `part_kept`, `kept`, `waived` or `lapsed`.
 
 ## 8.10 Front desk (hotel-kind properties)
 

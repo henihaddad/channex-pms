@@ -16,6 +16,7 @@ import {
 import {
   BOOKED_AT,
   dayThere,
+  DrizzleDepositRepository,
   DrizzleOwnerRepository,
   DrizzlePaymentPlanRepository,
   DrizzlePropertyRepository,
@@ -28,6 +29,7 @@ import {
   type Tx,
   inTurn,
 } from "@pms/db";
+import { canHold } from "./deposit-days.js";
 
 /**
  * The Financials overview (spec 11 §11.5b, design board "Financials"): how money is doing
@@ -318,11 +320,7 @@ export async function guestPaymentStats(
           from booking b) x
         where minor > 0 group by 1`,
   );
-  const held = await rawRows<Sum>(
-    tx,
-    sql`select f.currency, sum(p.amount_minor)::float8 as minor, count(*)::int as n
-        from payment p join folio f on f.id = p.folio_id where p.state = 'held' group by 1`,
-  );
+  const held = await new DrizzleDepositRepository(tx, orgId).inHand();
   const refunds = await rawRows<Sum>(
     tx,
     sql`select f.currency, sum(-p.amount_minor)::float8 as minor, count(*)::int as n
@@ -420,7 +418,7 @@ export async function paymentPlansView(
     processor: {
       kind: payments.kind,
       keeps: payments.keepsCards === true && "keepCard" in payments && "chargeSaved" in payments,
-      holds: "release" in payments,
+      holds: canHold(payments),
       redirect: payments.checkout === "redirect",
     },
     reminders: await repo.reminders(),

@@ -200,6 +200,9 @@ export const shortStay = (arrival: string, departure: string, locale = "en"): st
     : // over New Year the browser would write both years out, in the one column without room
       `${dayMonth(arrival, locale)} – ${dayMonth(departure, locale)}`;
 
+/** A month cut short ends a sentence with its own full stop: "… au plus tard le 30 déc." */
+export const oneStop = (text: string): string => text.replace(/\.\.(?=\s|$)/g, ".");
+
 /** The arrow of "from → to", pointing the way the language is read. */
 export const onward = (locale = "en"): string => (locale.startsWith("ar") ? "←" : "→");
 

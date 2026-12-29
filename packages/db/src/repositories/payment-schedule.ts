@@ -236,14 +236,20 @@ export class DrizzlePaymentScheduleRepository {
   }
 }
 
+/** What a guest's payment page is for: an amount of the stay, or the damage deposit. */
+export interface PaymentLink {
+  kind: "amount" | "deposit";
+  id: string;
+  orgId: string;
+  bookingId: string;
+}
+
 /** Whose payment page a link opens: read across tenants, by the hash of the token only. */
-export async function paymentByLink(
-  tx: Tx,
-  tokenHash: string,
-): Promise<{ id: string; orgId: string; bookingId: string } | null> {
-  const [r] = await rawRows<{ id: string; orgId: string; bookingId: string }>(
+export async function paymentByLink(tx: Tx, tokenHash: string): Promise<PaymentLink | null> {
+  const [r] = await rawRows<PaymentLink>(
     tx,
-    sql`select id, org_id as "orgId", booking_id as "bookingId" from payment_schedule where link_token_hash = ${tokenHash}`,
+    sql`select 'amount' as kind, id, org_id as "orgId", booking_id as "bookingId" from payment_schedule where link_token_hash = ${tokenHash}
+      union all select 'deposit', id, org_id, booking_id from deposit where link_token_hash = ${tokenHash}`,
   );
   return r ?? null;
 }

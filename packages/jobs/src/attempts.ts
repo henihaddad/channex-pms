@@ -15,7 +15,8 @@ import type { TxRunner } from "./channels.js";
  * transaction, so a try takes three steps: it is written down, the processor is asked, and the
  * answer is written down. Whoever loses the line in between finds the try again and learns what
  * became of it, and nobody is asked to pay twice. What the money is for is the business of whoever
- * began the try: a checkout (`booking-engine.ts`) or an amount of a booking (`payments.ts`).
+ * began the try: a checkout (`checkout.ts`), an amount of a booking (`payments.ts`) or its deposit
+ * (`deposits.ts`).
  */
 export interface AttemptDeps {
   payments: PaymentProvider;
@@ -25,6 +26,9 @@ export interface AttemptDeps {
 
 export const attemptsOf = (tx: Tx, orgId: string): DrizzlePaymentAttemptRepository =>
   new DrizzlePaymentAttemptRepository(tx, orgId);
+
+/** The processor answers the same request with the same key for a day; asked later it pays twice. */
+export const SAFE_TO_REPEAT_MINUTES = 20 * 60;
 
 /** What somebody who waits for a try is told as long as it is not paid. */
 export type NotPaid =
@@ -59,6 +63,7 @@ export async function askFor(
       ...(a.bookingId ? { booking_id: a.bookingId } : {}),
       ...(a.holdId ? { hold_id: a.holdId } : {}),
       ...(a.scheduleId ? { schedule_id: a.scheduleId } : {}),
+      ...(a.depositId ? { deposit_id: a.depositId } : {}),
     },
   };
   try {

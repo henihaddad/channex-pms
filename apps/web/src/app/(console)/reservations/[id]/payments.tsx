@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useId,
-  useOptimistic,
-  useState,
-  useTransition,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useId, useOptimistic, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { MoneyMove, MoneyReason } from "@pms/core";
 import {
@@ -17,18 +10,12 @@ import {
   DateInput,
   Description,
   Dialog,
-  FieldError,
-  Input,
-  Label,
   Segmented,
   Select,
   Switch,
   cn,
-  useToast,
 } from "@/components/ui";
-import { priceInput } from "@/components/calendar-price";
-import { dateThere, day, dayMonth, exactMoney, moment } from "@/lib/format";
-import { usePasswordAgain, type PasswordNeeded } from "@/components/password-again";
+import { dateThere, day, dayMonth, moment } from "@/lib/format";
 import type { BookingMoney } from "@/server/booking-money";
 import {
   addChargeAction,
@@ -40,9 +27,17 @@ import {
   giveBackAction,
   paymentLinkAction,
   recordPaymentAction,
-  settleHeldAction,
-  type MoneyDone,
 } from "../money.actions";
+import {
+  Actions,
+  AmountField,
+  Line,
+  LinkBox,
+  MoneyForm,
+  Row,
+  useMoneyHands,
+  type MoneyHands,
+} from "./money-parts";
 import { Kbd } from "./panels";
 
 /**
@@ -81,67 +76,23 @@ export interface PaymentsProps {
   >;
 }
 
-type Received = Extract<MoneyMove, { kind: "received" | "held" }>;
+type Received = Extract<MoneyMove, { kind: "received" }>;
 type Planned = Extract<MoneyMove, { kind: "planned" }>;
 type Open =
   | { do: "record" }
   | { do: "ask" }
   | { do: "charge" }
   | { do: "back"; payment: Received; minor: number }
-  | { do: "take" | "letGo"; payment: Received }
   | { do: "card"; payment: Planned }
   | { do: "link"; url: string; asked?: string }
   | null;
 
 export function Payments(p: PaymentsProps) {
   const t = useTranslations("reservations");
-  const locale = useLocale();
   const [open, setOpen] = useState<Open>(null);
-  const [toast, show] = useToast();
-  const [password, withPassword] = usePasswordAgain();
-  const [pending, start] = useTransition();
   const { money: m } = p;
-  const amount = (minor: number) => exactMoney(minor, m.currency, locale);
-  const form = (extra: Record<string, string> = {}): FormData => {
-    const fd = new FormData();
-    for (const [k, v] of Object.entries({
-      bookingId: p.bookingId,
-      propertyId: p.propertyId,
-      ...extra,
-    }))
-      fd.set(k, v);
-    return fd;
-  };
-  const say = (r: MoneyDone | void, text: string) =>
-    show(r && !r.ok ? { text: r.error, error: true } : { text });
-  const failed = () => show({ text: t("pay.failed"), error: true });
-
-  const copyLink = (id: string) =>
-    start(async () => {
-      const r = await paymentLinkAction(form({ id })).catch(() => null);
-      if (!r) return failed();
-      try {
-        await navigator.clipboard.writeText(r.url);
-        show({ text: t("pay.copied") });
-      } catch {
-        // a browser that lets nobody write to the clipboard after a wait: the link itself, then
-        setOpen({ do: "link", url: r.url });
-      }
-    });
-  const email = (id: string) =>
-    start(async () =>
-      say(
-        await emailPaymentAction(form({ id })).catch(() => ({
-          ok: false as const,
-          error: t("pay.failed"),
-        })),
-        t("pay.sentTo", { name: p.guest }),
-      ),
-    );
-  const drop = (id: string) =>
-    start(async () => {
-      await dropPaymentAction(form({ id })).catch(failed);
-    });
+  const hands = useMoneyHands({ ...p, currency: m.currency });
+  const { amount, form, pending, start, failed } = hands;
 
   const credit = m.balance.kind === "credit" ? m.balance.creditMinor : 0;
   const giveable = m.moves
@@ -212,20 +163,6 @@ export function Payments(p: PaymentsProps) {
                   </Button>
                 </Actions>
               ) : null}
-              {x.kind === "held" && m.can.giveBack ? (
-                <Actions>
-                  <Button size="sm" onClick={() => setOpen({ do: "take", payment: x })}>
-                    {t("pay.take")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setOpen({ do: "letGo", payment: x })}
-                  >
-                    {t("pay.letGo")}
-                  </Button>
-                </Actions>
-              ) : null}
               {x.kind === "planned" && m.can.bill ? (
                 <Actions>
                   {m.asks && p.hasEmail ? (
@@ -234,7 +171,12 @@ export function Payments(p: PaymentsProps) {
                       variant="secondary"
                       disabled={pending}
                       data-testid="email-link"
-                      onClick={() => email(x.id)}
+                      onClick={() =>
+                        hands.press(
+                          () => emailPaymentAction(form({ id: x.id })),
+                          t("pay.sentTo", { name: p.guest }),
+                        )
+                      }
                     >
                       {x.asks > 0 ? t("pay.emailAgain") : t("pay.emailLink")}
                     </Button>
@@ -254,7 +196,12 @@ export function Payments(p: PaymentsProps) {
                       variant="ghost"
                       disabled={pending}
                       data-testid="copy-link"
-                      onClick={() => copyLink(x.id)}
+                      onClick={() =>
+                        hands.copy(
+                          () => paymentLinkAction(form({ id: x.id })),
+                          (url) => setOpen({ do: "link", url }),
+                        )
+                      }
                     >
                       {t("pay.copyLink")}
                     </Button>
@@ -265,7 +212,9 @@ export function Payments(p: PaymentsProps) {
                       variant="ghost"
                       disabled={pending}
                       data-testid="drop-payment"
-                      onClick={() => drop(x.id)}
+                      onClick={() =>
+                        start(() => dropPaymentAction(form({ id: x.id })).catch(failed))
+                      }
                     >
                       {t("pay.drop")}
                     </Button>
@@ -331,64 +280,19 @@ export function Payments(p: PaymentsProps) {
         open={open}
         due={due}
         credit={credit}
+        currency={m.currency}
         amount={amount}
         form={form}
-        withPassword={withPassword}
+        withPassword={hands.withPassword}
         onClose={() => setOpen(null)}
         onDone={(text) => {
           setOpen(null);
-          show({ text });
+          hands.show({ text });
         }}
         onLink={(url, asked) => setOpen({ do: "link", url, ...(asked ? { asked } : {}) })}
       />
-      {password}
-      {toast}
+      {hands.around}
     </section>
-  );
-}
-
-const Actions = ({ children }: { children: ReactNode }) => (
-  <div className="flex flex-wrap gap-1.5 ps-5">{children}</div>
-);
-
-function Row({
-  dot,
-  title,
-  sub,
-  amount,
-  struck = false,
-}: {
-  dot: "in" | "held" | "back" | "open" | "late";
-  title: ReactNode;
-  sub: ReactNode;
-  amount: string;
-  struck?: boolean;
-}) {
-  return (
-    <div className="flex items-baseline gap-2.5">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-2.5 shrink-0 translate-y-px rounded-full",
-          {
-            in: "bg-success",
-            held: "border-2 border-accent",
-            back: "bg-muted/50",
-            open: "border-2 border-border-control",
-            late: "border-2 border-danger",
-          }[dot],
-        )}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">
-          <bdi>{title}</bdi>
-        </p>
-        <p className="text-xs text-muted">{sub}</p>
-      </div>
-      <bdi dir="ltr" className={cn("font-semibold tabular-nums", struck && "text-muted")}>
-        {amount}
-      </bdi>
-    </div>
   );
 }
 
@@ -425,17 +329,17 @@ function Move({
   const why = x.reason
     ? (x.reason.note ?? (x.reason.request ? t("pay.requested") : planned(x.reason)))
     : null;
-  if (x.kind !== "planned") {
+  if (x.kind === "received") {
     const back = x.amountMinor - x.leftMinor;
     const method = t(`folio.methods.${x.method}`);
+    const kept = x.damage !== null;
     return (
       <Row
-        dot={x.kind === "held" ? "held" : "in"}
-        title={x.kind === "held" ? t("pay.held") : (why ?? method)}
+        dot="in"
+        title={kept ? t("deposit.keptOfIt") : (why ?? method)}
         sub={list(
           on(x.at),
-          x.kind === "held" || why ? method : null,
-          x.kind === "held" ? t("pay.heldHint") : null,
+          kept ? x.damage : why ? method : null,
           back > 0 ? t("pay.partBack", { amount: amount(back) }) : null,
         )}
         amount={amount(x.amountMinor)}
@@ -516,18 +420,15 @@ function AskWhenDue({
 
 // ---- the dialogs --------------------------------------------------------------------------------------
 
-type DialogProps = PaymentsProps & {
-  open: Open;
-  due: number;
-  credit: number;
-  amount: (minor: number) => string;
-  form: (extra?: Record<string, string>) => FormData;
-  /** Sends it, asking for the password first where money moves. */
-  withPassword: <R extends PasswordNeeded>(send: () => Promise<R>) => Promise<R>;
-  onClose: () => void;
-  onDone: (text: string) => void;
-  onLink: (url: string, asked?: string) => void;
-};
+type DialogProps = PaymentsProps &
+  MoneyHands & {
+    open: Open;
+    due: number;
+    credit: number;
+    amount: (minor: number) => string;
+    onDone: (text: string) => void;
+    onLink: (url: string, asked?: string) => void;
+  };
 
 function MoneyDialog(p: DialogProps) {
   const t = useTranslations("reservations.pay");
@@ -542,35 +443,27 @@ function MoneyDialog(p: DialogProps) {
           ? t("chargeTitle")
           : open.do === "back"
             ? t("backTitle")
-            : open.do === "take"
-              ? t("takeTitle")
-              : open.do === "letGo"
-                ? t("letGoTitle", { amount: p.amount(open.payment.amountMinor) })
-                : open.do === "card"
-                  ? t("cardTitle", {
-                      amount: p.amount(open.payment.amountMinor),
-                      card: p.money.card?.name ?? t("cardOnFile"),
-                    })
-                  : t("linkTitle");
+            : open.do === "card"
+              ? t("cardTitle", {
+                  amount: p.amount(open.payment.amountMinor),
+                  card: p.money.card?.name ?? t("cardOnFile"),
+                })
+              : t("linkTitle");
   const description = !open
     ? null
     : open.do === "back"
       ? open.payment.byProcessor
         ? t("backCard")
         : t("backByHand")
-      : open.do === "take"
-        ? t("takeHint")
-        : open.do === "letGo"
-          ? t("letGoHint")
-          : open.do === "card"
-            ? t("cardHint", { name: p.guest })
-            : open.do === "link"
-              ? open.asked === "asked"
-                ? t("linkSent", { name: p.guest })
-                : open.asked
-                  ? t(`refusedTo.${open.asked}`)
-                  : t("linkHint")
-              : null;
+      : open.do === "card"
+        ? t("cardHint", { name: p.guest })
+        : open.do === "link"
+          ? open.asked === "asked"
+            ? t("linkSent", { name: p.guest })
+            : open.asked
+              ? t(`refusedTo.${open.asked}`)
+              : t("linkHint")
+          : null;
   return (
     <Dialog
       open={open !== null}
@@ -583,153 +476,9 @@ function MoneyDialog(p: DialogProps) {
       {open?.do === "ask" ? <AskForm {...p} /> : null}
       {open?.do === "charge" ? <ChargeForm {...p} /> : null}
       {open?.do === "back" ? <BackForm {...p} payment={open.payment} minor={open.minor} /> : null}
-      {open?.do === "take" || open?.do === "letGo" ? (
-        <HeldForm {...p} payment={open.payment} take={open.do === "take"} />
-      ) : null}
       {open?.do === "card" ? <CardForm {...p} payment={open.payment} /> : null}
       {open?.do === "link" ? <LinkBox url={open.url} onClose={p.onClose} /> : null}
     </Dialog>
-  );
-}
-
-/** A dialog's form: what was typed stays when the answer is an error, which is said under it. */
-function MoneyForm({
-  p,
-  action,
-  extra,
-  submit,
-  tone = "primary",
-  onOk,
-  children,
-}: {
-  p: DialogProps;
-  action: (fd: FormData) => Promise<MoneyDone>;
-  extra?: Record<string, string>;
-  submit: string;
-  tone?: "primary" | "danger";
-  onOk: (r: Extract<MoneyDone, { ok: true }>) => void;
-  children?: ReactNode;
-}) {
-  const t = useTranslations("reservations.pay");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const send = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    for (const [k, v] of p.form(extra)) fd.set(k, v);
-    setError(null);
-    start(async () => {
-      const r = await p
-        .withPassword(() => action(fd))
-        .catch(() => ({ ok: false as const, error: t("failed") }));
-      if (r.ok) onOk(r);
-      else setError(r.error);
-    });
-  };
-  return (
-    <form onSubmit={send} className="flex flex-col gap-4">
-      {children}
-      <FieldError>{error}</FieldError>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={p.onClose}>
-          {t("close")}
-        </Button>
-        <Button
-          type="submit"
-          disabled={pending}
-          aria-busy={pending || undefined}
-          data-testid="money-submit"
-          className={cn(tone === "danger" && "bg-danger hover:bg-danger/90")}
-        >
-          {pending ? t("working") : submit}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function AmountField({
-  p,
-  minor,
-  max,
-  others = [],
-}: {
-  p: DialogProps;
-  /** What the field starts with; empty when there is nothing to suggest. */
-  minor: number;
-  max?: number;
-  /** Other amounts it is likely to be, one press each. */
-  others?: ReadonlyArray<{ label: string; minor: number }>;
-}) {
-  const t = useTranslations("reservations.pay");
-  const locale = useLocale();
-  const id = useId();
-  const currency = p.money.currency;
-  const typed = (x: number) => (x > 0 ? priceInput(x, currency, locale) : "");
-  const [value, setValue] = useState(typed(minor));
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{t("amountIn", { currency })}</Label>
-      <Input
-        id={id}
-        name="amount"
-        required
-        inputMode="decimal"
-        autoComplete="off"
-        dir="ltr"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        aria-describedby={max === undefined ? undefined : `${id}-max`}
-        data-testid="money-amount"
-        className="w-40 text-start"
-      />
-      {others
-        .filter((o) => typed(o.minor) !== value)
-        .map((o) => (
-          <button
-            key={o.label}
-            type="button"
-            data-testid="other-amount"
-            onClick={() => setValue(typed(o.minor))}
-            className="w-fit text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-11"
-          >
-            {o.label}
-          </button>
-        ))}
-      {max === undefined ? null : (
-        <Description id={`${id}-max`}>{t("atMost", { amount: p.amount(max) })}</Description>
-      )}
-    </div>
-  );
-}
-
-function Line({
-  name,
-  label,
-  hint,
-  required,
-  defaultValue,
-}: {
-  name: string;
-  label: string;
-  hint?: string;
-  required?: boolean;
-  defaultValue?: string;
-}) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        name={name}
-        required={required}
-        maxLength={200}
-        defaultValue={defaultValue}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-      />
-      {hint ? <Description id={`${id}-hint`}>{hint}</Description> : null}
-    </div>
   );
 }
 
@@ -792,7 +541,6 @@ function RecordForm(p: DialogProps) {
         ))}
       </Select>
       <BillField bills={p.money.bills} />
-      <Checkbox name="hold">{t("pay.hold")}</Checkbox>
     </MoneyForm>
   );
 }
@@ -916,29 +664,6 @@ function BackForm(p: DialogProps & { payment: Received; minor: number }) {
   );
 }
 
-function HeldForm(p: DialogProps & { payment: Received; take: boolean }) {
-  const t = useTranslations("reservations.pay");
-  return (
-    <MoneyForm
-      p={p}
-      action={settleHeldAction}
-      extra={{ paymentId: p.payment.id, action: p.take ? "take" : "let_go" }}
-      submit={p.take ? t("take") : t("letGo")}
-      onOk={() => p.onDone(p.take ? t("taken") : t("letGone"))}
-    >
-      {p.take ? (
-        <AmountField p={p} minor={p.payment.amountMinor} max={p.payment.amountMinor} />
-      ) : null}
-      <Line
-        name="reason"
-        label={t("why")}
-        required
-        {...(p.take ? {} : { defaultValue: t("allFine") })}
-      />
-    </MoneyForm>
-  );
-}
-
 function CardForm(p: DialogProps & { payment: Planned }) {
   const t = useTranslations("reservations.pay");
   return (
@@ -949,39 +674,5 @@ function CardForm(p: DialogProps & { payment: Planned }) {
       submit={t("chargeCard")}
       onOk={() => p.onDone(t("cardCharged"))}
     />
-  );
-}
-
-/** The address of the payment page, to paste in any message. */
-function LinkBox({ url, onClose }: { url: string; onClose: () => void }) {
-  const t = useTranslations("reservations.pay");
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex flex-col gap-4">
-      <Input
-        readOnly
-        value={url}
-        dir="ltr"
-        aria-label={t("linkTitle")}
-        data-testid="payment-url"
-        onFocus={(e) => e.currentTarget.select()}
-      />
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onClose}>
-          {t("close")}
-        </Button>
-        <Button
-          type="button"
-          onClick={() =>
-            void navigator.clipboard.writeText(url).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            )
-          }
-        >
-          {copied ? t("copied") : t("copyLink")}
-        </Button>
-      </div>
-    </div>
   );
 }

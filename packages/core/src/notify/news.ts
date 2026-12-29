@@ -349,6 +349,8 @@ export interface RefusedCard extends MoneyWritten {
   final: boolean;
   /** The guest was sent a link to pay on. */
   link: boolean;
+  /** It was for the damage deposit, which is tried once: the guest gets the link by itself. */
+  deposit: boolean;
 }
 
 /** A booking pays its first instalment as it is made: the notice of the booking says enough. */
@@ -387,7 +389,15 @@ export const refusedCardNews = (rows: readonly RefusedCard[]): News[] =>
       facts: {
         ...stayFacts(r),
         tries: r.tries,
-        why: r.final && r.tries > 1 ? "last" : r.link ? "link" : r.final ? "last" : "again",
+        why: r.deposit
+          ? "deposit"
+          : r.final && r.tries > 1
+            ? "last"
+            : r.link
+              ? "link"
+              : r.final
+                ? "last"
+                : "again",
       },
       urgent: false,
       key: `card:${r.id}:${r.final ? "last" : "first"}`,

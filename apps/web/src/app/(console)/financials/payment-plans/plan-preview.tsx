@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { atTheDoor, LocalDate, Money, quotePayment } from "@pms/core";
+import { atTheDoor, LocalDate, Money, planDeposit, quotePayment } from "@pms/core";
 import { latinDigits, parsePrice } from "@/components/calendar-price";
 import { Amount } from "@/components/editor-parts";
 import { cn } from "@/components/ui/cn";
@@ -45,7 +45,7 @@ export function PlanPreview({
   /** Without a price where nobody has booked in this currency yet. */
   usual: { totalMinor: number | null; nights: number; leadDays: number };
   today: string;
-  cards: { online: boolean; keeps: boolean; redirect: boolean };
+  cards: { online: boolean; keeps: boolean; holds: boolean; redirect: boolean };
   /** How whoever leaves no card is asked on the day, without anybody pressing a button. */
   asks: Asks;
 }) {
@@ -85,6 +85,10 @@ export function PlanPreview({
     const kept = q.keepCard && cards.keeps;
     const asked = asks && t(asks === "link" ? "byLink" : "byHand");
     const now = q.dueNowMinor + q.byHandMinor;
+    const stay = { arrival, departure, today };
+    const deposit =
+      q.deposit && planDeposit({ ...stay, terms: q.deposit, canHold: cards.holds, keptCard: kept });
+    const amount = cash(q.deposit?.amountMinor ?? 0);
     const events: Event[] = [
       {
         on: today,
@@ -95,12 +99,41 @@ export function PlanPreview({
         on: l.dueOn,
         lines: [pays(l.amountMinor, kept ? t("byCard") : asked)],
       })),
+      ...(deposit && cards.online
+        ? [
+            {
+              on: deposit.open ? today : deposit.opensOn,
+              lines: [
+                {
+                  text: t(`deposit.${deposit.how}`, { amount }),
+                  // from the card they left, nobody is asked for anything
+                  ...(asked && !kept ? { hint: asked } : {}),
+                },
+              ],
+            },
+          ]
+        : []),
       {
         on: arrival,
         title: t("arrives"),
-        lines: q.onSiteMinor > 0 ? [pays(q.onSiteMinor, t("atDoor"))] : [],
+        lines: [
+          ...(q.onSiteMinor > 0 ? [pays(q.onSiteMinor, t("atDoor"))] : []),
+          ...(deposit && !cards.online ? [{ text: t("deposit.hand", { amount }) }] : []),
+        ],
       },
       { on: departure, title: t("leaves"), lines: [] },
+      ...(deposit
+        ? [
+            {
+              on: deposit.returnOn,
+              lines: [
+                cards.online
+                  ? { text: t("back.self"), hint: t("back.selfHint") }
+                  : { text: t("back.hand") },
+              ],
+            },
+          ]
+        : []),
     ];
     // two things on one day are one entry, in the order they happen
     const byDay = new Map<string, Event>();
@@ -131,7 +164,8 @@ export function PlanPreview({
       late,
       sentences: paymentSentences({
         quote: { ...q, currency, totalMinor },
-        cards: { online: cards.online, kept, redirect: cards.redirect },
+        stay,
+        cards: { online: cards.online, kept, redirect: cards.redirect, holds: cards.holds },
         say: sayBook,
         locale,
       }),

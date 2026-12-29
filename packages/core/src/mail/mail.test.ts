@@ -70,6 +70,23 @@ const PARAMS: Record<string, Record<string, string>> = {
     dueOn: "2027-04-05",
     url: "https://app.example.com/pay/tok",
   },
+  deposit_due: {
+    ...booking,
+    amount: "€200.00",
+    how: "hold",
+    returnOn: "2027-04-22",
+    url: "https://app.example.com/pay/tok",
+  },
+  deposit_held: { ...booking, amount: "€200.00", how: "hold", returnOn: "2027-04-22" },
+  deposit_settled: {
+    ...booking,
+    amount: "€200.00",
+    how: "charge",
+    returnOn: "2027-04-22",
+    kept: "€45.00",
+    back: "€155.00",
+    reason: "The lamp in the bedroom",
+  },
   guest_message: { ...booking, body: "Hi Clara,\nthe key is under the mat." },
   magic_link: { token: "t0k", minutes: "15" },
   invitation: {
@@ -371,6 +388,46 @@ describe("writeMail", () => {
     expect(m.replyTo).toBeNull();
     expect(m.text).toContain(
       "Write to us on your booking page instead.\nhttps://app.example.com/guest?token=abc",
+    );
+  });
+
+  it("a deposit is asked for by what really happens to it, and answered by what became of it", () => {
+    const say = (template: string, params: Record<string, string>) =>
+      writeMail({ template, locale: "en", params: { ...PARAMS.deposit_due!, ...params } }, house);
+    const due = say("deposit_due", {});
+    expect(due.subject).toBe("Deposit for your stay at Alfama Loft: €200.00");
+    expect(due.text).toContain(
+      "The amount is only blocked on your card, not taken. If nothing is broken we let it go by 22 April 2027.",
+    );
+    expect(due.text).toContain("Leave the deposit:\nhttps://app.example.com/pay/tok");
+    expect(say("deposit_due", { how: "charge" }).text).toContain(
+      "The amount is taken from your card and, if nothing is broken, goes back to it by 22 April 2027.",
+    );
+    const refused = say("deposit_due", { refused: "1" });
+    expect(refused.subject).toBe("Reminder: deposit for your stay at Alfama Loft, €200.00");
+    expect(refused.text).toContain("Your bank refused the deposit on the card you left with us.");
+    expect(say("deposit_held", {}).text).toContain("Nothing was taken.");
+    const back = say("deposit_settled", { how: "charge" });
+    expect(back.text).toContain("We have sent your deposit of €200.00");
+    const kept = say("deposit_settled", { kept: "€45.00", back: "€155.00", reason: "The <lamp>" });
+    expect(kept.text).toContain("we kept €45.00 of your deposit of €200.00. This is why:");
+    expect(kept.text).toContain("The <lamp>");
+    expect(kept.html).toContain("The &lt;lamp&gt;");
+    expect(kept.text).toContain("The rest, €155.00, is free again on your card.");
+    expect(say("deposit_settled", { kept: "€200.00", reason: "x" }).text).not.toContain("The rest");
+  });
+
+  it("a confirmation names the deposit beside the price", () => {
+    const m = writeMail(
+      {
+        template: "booking_confirmation",
+        locale: "en",
+        params: { ...PARAMS.booking_confirmation!, deposit: "€200.00", depositOn: "2027-04-10" },
+      },
+      house,
+    );
+    expect(m.text).toContain(
+      "Damage deposit, from 10 April 2027: €200.00, given back after your stay",
     );
   });
 

@@ -4,6 +4,7 @@ import { LocalDate } from "../shared/local-date.js";
 import {
   checkDeposit,
   DEPOSIT_DAYS,
+  depositTurn,
   HOLD_DAYS,
   longestHold,
   planDeposit,
@@ -14,28 +15,56 @@ import {
 const terms = { opensDaysBefore: 2, returnDaysAfter: 2 };
 
 describe("planDeposit (spec 08 §8.9b)", () => {
+  const at = {
+    terms,
+    arrival: "2027-03-05",
+    today: "2027-03-04",
+    canHold: true,
+    keptCard: false,
+  };
+
   it("holds the card for a short stay and charges it for one a bank would not wait for", () => {
-    const at = { terms, arrival: "2027-03-05", today: "2027-03-04", canHold: true };
     expect(planDeposit({ ...at, departure: "2027-03-08" })).toEqual({
       how: "hold",
       opensOn: "2027-03-03",
       open: true,
       returnOn: "2027-03-10",
+      holdsUntil: "2027-03-10",
     });
-    expect(planDeposit({ ...at, departure: "2027-03-12" }).how).toBe("charge");
+    expect(planDeposit({ ...at, departure: "2027-03-12" })).toMatchObject({
+      how: "charge",
+      holdsUntil: null,
+    });
     expect(planDeposit({ ...at, departure: "2027-03-08", canHold: false }).how).toBe("charge");
   });
 
   it("does not take it weeks ahead", () => {
-    expect(
-      planDeposit({
-        terms,
-        arrival: "2027-03-05",
-        departure: "2027-03-08",
-        today: "2027-02-01",
-        canHold: true,
-      }).open,
-    ).toBe(false);
+    const early = { ...at, departure: "2027-03-07", today: "2027-02-01" };
+    expect(planDeposit(early)).toMatchObject({ open: false, holdsUntil: "2027-03-09" });
+  });
+
+  it("blocks a card the guest left with us as late as it takes for the block to last", () => {
+    const kept = { ...at, keptCard: true, terms: DEPOSIT_DAYS };
+    // back on the 9th: blocked on the 5th, the day they arrive, and not on the 3rd
+    expect(planDeposit({ ...kept, departure: "2027-03-08" })).toEqual({
+      how: "hold",
+      opensOn: "2027-03-05",
+      open: false,
+      returnOn: "2027-03-09",
+      holdsUntil: "2027-03-09",
+    });
+    expect(planDeposit({ ...kept, departure: "2027-03-07" }).opensOn).toBe("2027-03-04");
+    // one night: the first day will do
+    expect(planDeposit({ ...kept, departure: "2027-03-06" })).toMatchObject({
+      opensOn: "2027-03-03",
+      open: true,
+      how: "hold",
+    });
+    // no block lasts for five nights: it is taken on the first day, and waiting would not help
+    expect(planDeposit({ ...kept, departure: "2027-03-10" })).toMatchObject({
+      how: "charge",
+      opensOn: "2027-03-03",
+    });
   });
 
   it("a hold always outlasts the day the deposit goes back", () => {
@@ -47,7 +76,8 @@ describe("planDeposit (spec 08 §8.9b)", () => {
         fc.nat(10),
         fc.nat(5),
         fc.nat(60),
-        (arrivesIn, nights, opensDaysBefore, returnDaysAfter, today) => {
+        fc.boolean(),
+        (arrivesIn, nights, opensDaysBefore, returnDaysAfter, today, keptCard) => {
           const base = LocalDate.parse("2027-01-01");
           const arrival = base.plusDays(arrivesIn);
           const now = base.plusDays(today);
@@ -57,17 +87,23 @@ describe("planDeposit (spec 08 §8.9b)", () => {
             departure: arrival.plusDays(nights).toString(),
             today: now.toString(),
             canHold: true,
+            keptCard,
           });
           // before it opens, the answer is the one for the day it does
           const opens = LocalDate.parse(p.opensOn);
           const left = now.isBefore(opens) ? opens : now;
-          const lasts = left.daysUntil(LocalDate.parse(p.returnOn)) <= HOLD_DAYS;
+          const days = keptCard ? HOLD_DAYS.keptCard : HOLD_DAYS.guest;
+          const lasts = left.daysUntil(LocalDate.parse(p.returnOn)) <= days;
           expect(p.how).toBe(lasts ? "hold" : "charge");
+          if (p.holdsUntil) expect(p.holdsUntil >= p.returnOn).toBe(true);
           // and what the host was told while choosing the days is what happens
           if (!opens.isBefore(now))
             expect(p.how === "hold").toBe(
-              nights <= longestHold({ opensDaysBefore, returnDaysAfter }),
+              nights <= longestHold({ opensDaysBefore, returnDaysAfter }, keptCard),
             );
+          // whatever the card, it opens by the day they arrive and never before the host said
+          expect(opens.isAfter(arrival)).toBe(false);
+          expect(opens.isBefore(arrival.minusDays(opensDaysBefore))).toBe(false);
           if (p.how === "hold") holds++;
         },
       ),
@@ -77,10 +113,54 @@ describe("planDeposit (spec 08 §8.9b)", () => {
   });
 });
 
+describe("whose turn it is with a deposit nobody has left yet (spec 08 §8.9b)", () => {
+  const now = {
+    plan: { open: true },
+    arrival: "2027-03-05",
+    today: "2027-03-03",
+    hour: 10,
+    card: false,
+    write: true,
+    asks: 0,
+    askedOn: null,
+    justBooked: false,
+  };
+
+  it("tries the card they left, at any hour, before anybody is written to", () => {
+    expect(depositTurn({ ...now, card: true, hour: 3 })).toBe("card");
+    expect(depositTurn({ ...now, card: true, plan: { open: false } })).toBeNull();
+  });
+
+  it("asks on the first day and once more on the last, by day", () => {
+    expect(depositTurn(now)).toBe("ask");
+    expect(depositTurn({ ...now, hour: 8 })).toBeNull();
+    expect(depositTurn({ ...now, hour: 20 })).toBeNull();
+    const asked = { ...now, asks: 1, askedOn: "2027-03-03" };
+    expect(depositTurn(asked)).toBeNull();
+    expect(depositTurn({ ...asked, today: "2027-03-04" })).toBe("remind");
+    // asked for the first time the day before: again on the morning they come, and never twice a day
+    expect(depositTurn({ ...asked, today: "2027-03-04", askedOn: "2027-03-04" })).toBeNull();
+    expect(depositTurn({ ...asked, today: "2027-03-05", askedOn: "2027-03-04" })).toBe("remind");
+    expect(depositTurn({ ...asked, today: "2027-03-05", asks: 2 })).toBeNull();
+  });
+
+  it("answers whoever books at night for tomorrow at once", () => {
+    expect(depositTurn({ ...now, hour: 23, justBooked: true })).toBe("ask");
+  });
+
+  it("leaves alone whoever may not be written to, and whoever is there already", () => {
+    expect(depositTurn({ ...now, write: false })).toBeNull();
+    expect(depositTurn({ ...now, today: "2027-03-06" })).toBeNull();
+    expect(depositTurn({ ...now, today: "2027-03-06", card: true })).toBeNull();
+  });
+});
+
 describe("the terms of a deposit (spec 08 §8.9b)", () => {
-  it("offers days that block the card for a long weekend", () => {
-    expect(longestHold(DEPOSIT_DAYS)).toBe(3);
-    expect(longestHold({ opensDaysBefore: 30, returnDaysAfter: 7 })).toBe(0);
+  it("offers days that block the card for a long weekend, whoever leaves it", () => {
+    expect(longestHold(DEPOSIT_DAYS, false)).toBe(3);
+    expect(longestHold(DEPOSIT_DAYS, true)).toBe(3);
+    expect(longestHold({ opensDaysBefore: 30, returnDaysAfter: 7 }, false)).toBe(0);
+    expect(longestHold({ opensDaysBefore: 30, returnDaysAfter: 1 }, true)).toBe(3);
   });
 
   it("refuses what could never be asked for", () => {

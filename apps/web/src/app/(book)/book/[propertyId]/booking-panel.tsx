@@ -18,7 +18,7 @@ import {
 import Link from "@/components/link";
 import { chevron, cn } from "@/components/ui";
 import { day, exactMoney, money } from "@/lib/format";
-import { planRows, priceRows, vatNote } from "@/lib/stay-price";
+import { depositNote, planRows, priceRows, vatNote } from "@/lib/stay-price";
 import { MAX_PETS } from "../asked";
 import { holdAction } from "../book.actions";
 
@@ -144,6 +144,7 @@ export function BookingPanel({
   const problem = promoProblem ?? q?.codeProblem ?? null;
   const plan = q ? planRows(q, t, locale) : [];
   const included = q ? vatNote(q, t, locale) : null;
+  const deposit = q ? depositNote(q.deposit, q.currency, t, locale) : null;
   const dueMinor = q ? q.dueNowMinor + q.byHandMinor : 0;
   const resubmit = () => {
     const f = searchRef.current;
@@ -502,6 +503,11 @@ export function BookingPanel({
                 ))}
               </dl>
             </div>
+          ) : null}
+          {deposit ? (
+            <p className="-mt-1 text-xs text-muted" data-testid="panel-deposit">
+              {deposit}
+            </p>
           ) : null}
           <button
             type="submit"

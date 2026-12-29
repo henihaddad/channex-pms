@@ -7,9 +7,10 @@ import { isoAt, rawRows, type Tx } from "../tenant.js";
 export interface PaymentAttempt {
   id: string;
   orgId: string;
-  /** What it pays: a checkout, or an amount a booking is asked for. */
+  /** What it pays: a checkout, an amount a booking is asked for, or its deposit. */
   holdId: string | null;
   scheduleId: string | null;
+  depositId: string | null;
   bookingId: string | null;
   /** Nought: a card is kept, and nothing is taken. */
   amountMinor: number;
@@ -26,18 +27,23 @@ export interface PaymentAttempt {
   /** When it was paid, refused, let go of or sent back; until it is sent back, when that began. */
   settledAt: string | null;
 }
-export type PaidFor = { holdId: string } | { scheduleId: string };
+export type PaidFor = { holdId: string } | { scheduleId: string } | { depositId: string };
 export type NewAttempt = PaidFor &
   Pick<PaymentAttempt, "bookingId" | "amountMinor" | "currency" | "provider" | "source"> &
   Pick<PaymentAttempt, "keepCard" | "createdBy" | "createdAt">;
 
-const COLUMNS = sql`a.id, a.org_id as "orgId", a.hold_id as "holdId", a.schedule_id as "scheduleId", a.booking_id as "bookingId",
+const COLUMNS = sql`a.id, a.org_id as "orgId", a.hold_id as "holdId", a.schedule_id as "scheduleId",
+  a.deposit_id as "depositId", a.booking_id as "bookingId",
   a.amount_minor as "amountMinor", a.currency, a.provider, a.intent_ref as "intentRef", a.state, a.failure, a.source,
   a.keep_card as "keepCard", a.payment_id as "paymentId", a.created_by as "createdBy", ${isoAt(sql`a.created_at`)} as "createdAt",
   ${isoAt(sql`a.settled_at`)} as "settledAt"`;
 
 const forThis = (w: PaidFor): SQL =>
-  "holdId" in w ? sql`a.hold_id = ${w.holdId}` : sql`a.schedule_id = ${w.scheduleId}`;
+  "holdId" in w
+    ? sql`a.hold_id = ${w.holdId}`
+    : "scheduleId" in w
+      ? sql`a.schedule_id = ${w.scheduleId}`
+      : sql`a.deposit_id = ${w.depositId}`;
 
 export class DrizzlePaymentAttemptRepository {
   constructor(
@@ -69,12 +75,12 @@ export class DrizzlePaymentAttemptRepository {
     return r ?? null;
   }
 
-  /** The amounts of a booking somebody has begun to pay, and nobody has heard the end of. */
-  underWay(bookingId: string): Promise<Array<{ scheduleId: string; since: string }>> {
+  /** What of a booking somebody has begun to pay, an amount or the deposit, and nobody has heard the end of. */
+  underWay(bookingId: string): Promise<Array<{ id: string; since: string }>> {
     return rawRows(
       this.tx,
-      sql`select a.schedule_id as "scheduleId", ${isoAt(sql`a.created_at`)} as since from payment_attempt a
-        where a.booking_id = ${bookingId} and a.schedule_id is not null and a.state = 'open'`,
+      sql`select coalesce(a.schedule_id, a.deposit_id) as id, ${isoAt(sql`a.created_at`)} as since from payment_attempt a
+        where a.booking_id = ${bookingId} and a.hold_id is null and a.state = 'open'`,
     );
   }
 

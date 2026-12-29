@@ -43,7 +43,14 @@ import {
 } from "@pms/jobs";
 import { parsePrice } from "@/components/calendar-price";
 import { exactMoney } from "@/lib/format";
-import { feeLabel, planRows, priceRows, vatNote, type PriceRow } from "@/lib/stay-price";
+import {
+  depositNote,
+  feeLabel,
+  planRows,
+  priceRows,
+  vatNote,
+  type PriceRow,
+} from "@/lib/stay-price";
 import { bookingMoney, type BookingMoney } from "@/server/booking-money";
 import { aboutBooking, assertBookingInProperty, bookingScope } from "@/server/booking-scope";
 import { rightsOf } from "@/server/rights";
@@ -546,6 +553,8 @@ export interface StaffQuote {
   /** Nights, discount, fees and taxes, as the guest sees them; empty without a price. */
   rows: PriceRow[];
   vatNote: string | null;
+  /** The damage deposit they leave as well, which is no part of the total. */
+  depositNote: string | null;
   /** Everything the guest pays; null when there is no price. */
   totalMinor: number | null;
   /** The price list's total, when another figure was typed. */
@@ -587,6 +596,7 @@ export const quoteStaffBookingAction = withPermission<[StaffStay], StaffQuote>(
         ? priceRows({ ...p.priced, currency: p.currency, nights: p.nights }, t, ctx.locale)
         : [],
       vatNote: p.priced ? vatNote({ ...p.priced, currency: p.currency }, t, ctx.locale) : null,
+      depositNote: depositNote(p.deposit, p.currency, t, ctx.locale),
       totalMinor: p.priced?.totalMinor ?? null,
       listMinor: p.listMinor,
       leastMinor: p.leastMinor,

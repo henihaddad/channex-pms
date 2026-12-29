@@ -4,8 +4,10 @@ import { attemptsOf, cameIn, letGo, lookUp, minutesSince } from "./attempts.js";
 import { EngineError, type EngineDeps } from "./booking-engine.js";
 import type { TxRunner } from "./channels.js";
 import { neverBooked, sendMoneyBack, settleCheckout } from "./checkout.js";
-import { eachOrg, oneByOne } from "./each-org.js";
-import { settleScheduled, tellOfRefusal } from "./payments.js";
+import { eachOfOrgs } from "./each-org.js";
+import { depositToLeave } from "./deposits.js";
+import { settleTry, type ToPay } from "./pay.js";
+import { amountToPay, tellOfRefusal } from "./payments.js";
 
 export interface SweepRun {
   /** Payments that had gone through while nobody was there to hear it. */
@@ -29,25 +31,19 @@ export async function sweepPayments(deps: EngineDeps): Promise<SweepRun> {
     (a) => timeToLook(minutesSince(a.createdAt, deps.clock), minute),
   );
   const out: SweepRun = { paid: 0, failed: 0, dropped: 0 };
-  const orgs = [...new Set(open.map((a) => a.orgId))];
-  await eachOrg(deps.log, "payments.sweep", orgs, async (orgId) => {
-    const ends = await oneByOne(
-      open.filter((a) => a.orgId === orgId),
-      (a) => lookInto(deps, orgId, a),
-      (a, err) => {
-        deps.log.error({ orgId, attemptId: a.id, err }, "payments.sweep.error");
-      },
-    );
-    for (const end of ends) if (end) out[end]++;
-  });
+  for (const end of await eachOfOrgs(deps.log, "payments.sweep", open, (a) => lookInto(deps, a)))
+    if (end) out[end]++;
   return out;
 }
 
-async function lookInto(
-  deps: EngineDeps,
-  orgId: string,
-  a: PaymentAttempt,
-): Promise<keyof SweepRun | null> {
+/** What a try is for that was made after the booking: an amount of the stay, or its deposit. */
+const whatItPays = (deps: EngineDeps, a: PaymentAttempt): ToPay =>
+  a.depositId
+    ? depositToLeave(deps, a.orgId, a.depositId)
+    : amountToPay(deps, a.orgId, a.scheduleId!);
+
+async function lookInto(deps: EngineDeps, a: PaymentAttempt): Promise<keyof SweepRun | null> {
+  const { orgId } = a;
   const run: TxRunner = (fn) => asSystem(deps.db, orgId, fn);
   if (a.state === "returning") {
     await sendMoneyBack(deps, orgId, a.id, run);
@@ -59,7 +55,7 @@ async function lookInto(
   if (now && cameIn(now)) return written(deps, orgId, a, now, over, run);
   if (now?.status === "failed" && now.nextAction === undefined) {
     if (a.holdId) await settleCheckout(deps, orgId, a, now, run);
-    else await settleScheduled(deps, orgId, a.id, now, run);
+    else await settleTry(deps, orgId, whatItPays(deps, a), a.id, now, run);
     // a card we charged ourselves: its guest hears of a refusal as if it had come at once
     if (a.scheduleId && a.source === "auto") await tellOfRefusal(deps, orgId, a.scheduleId, run);
     return "failed";
@@ -74,7 +70,7 @@ async function lookInto(
   return "dropped";
 }
 
-/** The money is there: on the folio of its booking, or a booking of its own. */
+/** The money is there: on the folio of its booking, as its deposit, or a booking of its own. */
 async function written(
   deps: EngineDeps,
   orgId: string,
@@ -84,7 +80,7 @@ async function written(
   run: TxRunner,
 ): Promise<"paid"> {
   if (!a.holdId) {
-    await settleScheduled(deps, orgId, a.id, intent, run);
+    await settleTry(deps, orgId, whatItPays(deps, a), a.id, intent, run);
     return "paid";
   }
   try {

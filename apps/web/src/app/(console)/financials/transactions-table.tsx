@@ -4,7 +4,7 @@ import { Chip, DataTable } from "@/components/ui";
 import { day, money, signed } from "@/lib/format";
 import type { TransactionRow } from "./financials.actions";
 
-type Tone = "success" | "warning" | "info" | "default" | "danger";
+type Tone = "success" | "warning" | "default" | "danger";
 
 /** Money in and out as the design lists it: date, what, where, a signed amount and its state. */
 export async function TransactionsTable({
@@ -35,10 +35,8 @@ export async function TransactionsTable({
         : r.state === "failed"
           ? { label: t("txState.failed"), tone: "danger" }
           : { label: t("txState.pending"), tone: "warning" };
-    if (r.state === "held") return { label: t("txState.held"), tone: "info" };
     if (r.kind === "refund" || r.state === "refunded")
       return { label: t("txState.refunded"), tone: "default" };
-    if (r.state === "released") return { label: t("txState.released"), tone: "default" };
     return { label: t("txState.received"), tone: "success" };
   };
   return (

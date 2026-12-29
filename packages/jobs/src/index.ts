@@ -329,15 +329,39 @@ export {
   paymentPage,
   payScheduled,
   requestPayment,
-  type AskOutcome,
-  type ChargeResult,
   type CollectRun,
   type PaymentPage,
   type PaymentRequest,
+} from "./payments.js";
+export {
+  type AskOutcome,
+  type ChargeResult,
   type PaymentsDeps,
   type PayInput,
+  type PayPlace,
   type PayResult,
-} from "./payments.js";
+} from "./pay.js";
+export {
+  askDeposit,
+  askForDeposit,
+  closeDeposit,
+  collectDeposits,
+  depositByHand,
+  depositFromCard,
+  depositLink,
+  depositPage,
+  depositView,
+  gaveBackByHand,
+  leaveDeposit,
+  moveReturn,
+  settleAgain,
+  settleDeposits,
+  waiveDeposit,
+  type DepositOutcome,
+  type DepositPage,
+  type DepositView,
+} from "./deposits.js";
+export { canHold, daysOfDeposit, depositNow, type DepositNow } from "./deposit-days.js";
 export { askingAt, takesPayments, wordsInstead, type Asking } from "./asking.js";
 export {
   askConfirmation,
@@ -367,11 +391,9 @@ export {
   askRefund,
   giveBack,
   refundAsked,
-  settleHeld,
   type GiveBack,
   type GivenBack,
   type RefundDeps,
-  type SettleHeld,
 } from "./refunds.js";
 export {
   markNoShow,

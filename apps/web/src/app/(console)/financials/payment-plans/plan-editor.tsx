@@ -2,9 +2,9 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { MAX_PARTS, PAYING_CHANNELS } from "@pms/core";
+import { longestHold, MAX_PARTS, PAYING_CHANNELS } from "@pms/core";
 import type { PaymentPlansView } from "@pms/jobs";
-import { ListingPicker, PartBox } from "@/components/editor-parts";
+import { Amount, ListingPicker, PartBox } from "@/components/editor-parts";
 import {
   Button,
   Card,
@@ -23,6 +23,7 @@ import {
   draftOf,
   readPlan,
   withOneMore,
+  type DepositDraft,
   type PartDraft,
   type PlanDraft,
   type PlanFields,
@@ -39,12 +40,14 @@ const PART = {
   amount: "what",
   over_100: "what",
   nothing_left: "what",
+  deposit: "deposit",
+  deposit_days: "deposit",
   listings: "listings",
   channels: "channels",
   name: "name",
 } as const satisfies Record<PlanProblem, string>;
 type Part = (typeof PART)[PlanProblem];
-const PARTS: readonly Part[] = ["what", "listings", "channels", "name"];
+const PARTS: readonly Part[] = ["what", "deposit", "listings", "channels", "name"];
 const isProblem = (code: string | null): code is PlanProblem => code !== null && code in PART;
 
 const MAX_NAME = 120;
@@ -85,6 +88,8 @@ export function PlanEditor({
   const own = plan?.currency ?? view.currency;
   const [draft, setDraft] = useState(() => draftOf(plan, own));
   const set = (change: Partial<PlanDraft>) => setDraft((d) => ({ ...d, ...change }));
+  const setDeposit = (change: Partial<DepositDraft>) =>
+    setDraft((d) => ({ ...d, deposit: { ...d.deposit, ...change } }));
   const setPart = (key: number, change: Partial<PartDraft>) =>
     setDraft((d) => ({
       ...d,
@@ -103,12 +108,14 @@ export function PlanEditor({
   const covered = draft.everywhere ? listings : listings.filter((l) => chosen.includes(l.id));
   const currency = currencyOf(covered, own);
   const others = [...new Set(covered.map((l) => l.currency))].filter((c) => c !== currency);
-  const words = (p: Pick<PlanFields, "parts">) => {
+  const words = (p: Pick<PlanFields, "parts" | "deposit">) => {
     const text = planWords(p, say, currency, locale).slice(0, MAX_NAME);
     return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
   };
   const read = readPlan({ ...draft, chosen }, currency, words);
-  const terms = read.problems.some((p) => PART[p] === "what") ? null : read.plan;
+  const bad = (part: Part) => read.problems.some((p) => PART[p] === part);
+  // a deposit that does not read yet is no reason to hide what the payments do
+  const terms = bad("what") ? null : { ...read.plan, ...(bad("deposit") ? { deposit: null } : {}) };
   const name = draft.named ? draft.name : terms ? words(terms) : "";
   const problems = [...read.problems, ...(isProblem(refused) ? [refused] : [])];
   const wrong = (part: Part): string | null => {
@@ -122,7 +129,7 @@ export function PlanEditor({
     setTried(true);
     setRefused(null);
     if (read.problems.length > 0) {
-      const at = PARTS.find((part) => read.problems.some((p) => PART[p] === part));
+      const at = PARTS.find(bad);
       form.current
         ?.querySelector<HTMLElement>(
           `[data-part="${String(at)}"] :is(input, select, button):not([type="hidden"])`,
@@ -145,6 +152,17 @@ export function PlanEditor({
     if (view.asks === "words") return t("editor.noCards");
     return t(view.wordsMissing ? "editor.noWay" : "editor.noLetters");
   };
+  const onKeptCard = processor.keeps && draft.keepCard && use !== null;
+  // who sees to the deposit when its day has come, and with what
+  const depositBy = onKeptCard ? "card" : (view.asks ?? (online ? "you" : "hand"));
+  // whether a card is blocked or charged for it is worked out from the days, never asked
+  const deposit = bad("deposit") ? null : read.plan.deposit;
+  const depositHow = (() => {
+    if (!online || !deposit) return null;
+    if (!processor.holds) return t("editor.depositHow.cannot", { name: processorName });
+    const n = longestHold(deposit, onKeptCard);
+    return n > 0 ? t("editor.depositHow.some", { n }) : t("editor.depositHow.never");
+  })();
   return (
     <form
       ref={form}
@@ -206,6 +224,51 @@ export function PlanEditor({
               )}
             </div>
           )}
+        </Card>
+
+        <Card title={t("editor.deposit")}>
+          <PartBox {...partProps("deposit")}>
+            <Checkbox
+              checked={draft.deposit.on}
+              onChange={(on) => setDeposit({ on })}
+              description={t("editor.depositHint")}
+              testId="plan-deposit"
+            >
+              <span className="font-semibold">{t("editor.depositOn")}</span>
+            </Checkbox>
+            {draft.deposit.on ? (
+              <>
+                <div className="flex flex-wrap gap-x-6 gap-y-2.5">
+                  <Amount
+                    before={t("editor.depositAmount")}
+                    after={currency}
+                    value={draft.deposit.amount}
+                    onChange={(amount) => setDeposit({ amount })}
+                    decimal
+                    wide
+                    testId="deposit-amount"
+                  />
+                  <Amount
+                    before={t("editor.opens")}
+                    after={t("editor.opensAfter")}
+                    value={draft.deposit.opens}
+                    onChange={(opens) => setDeposit({ opens })}
+                    testId="deposit-opens"
+                  />
+                  <Amount
+                    before={t("editor.returns")}
+                    after={t("editor.returnsAfter")}
+                    value={draft.deposit.returns}
+                    onChange={(returns) => setDeposit({ returns })}
+                    testId="deposit-returns"
+                  />
+                </div>
+                <p className="text-xs text-muted" data-testid="deposit-how">
+                  {[t(`editor.depositBy.${depositBy}`), depositHow].filter(Boolean).join(" ")}
+                </p>
+              </>
+            ) : null}
+          </PartBox>
         </Card>
 
         <Card title={t("editor.who")}>
@@ -320,7 +383,12 @@ export function PlanEditor({
           currency === view.currency ? view.usual : { ...view.usual, totalMinor: null }
         }
         today={view.today}
-        cards={{ online, keeps: processor.keeps, redirect: processor.redirect }}
+        cards={{
+          online,
+          keeps: processor.keeps,
+          holds: processor.holds,
+          redirect: processor.redirect,
+        }}
         asks={view.asks}
       />
     </form>

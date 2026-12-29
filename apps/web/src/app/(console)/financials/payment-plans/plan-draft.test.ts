@@ -1,7 +1,15 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { hasAmounts, READY_PLANS, type InstalmentTerms } from "@pms/core";
-import { cardUse, currencyOf, draftOf, readPlan, withOneMore, type PlanFields } from "./plan-draft";
+import {
+  cardUse,
+  currencyOf,
+  draftOf,
+  readPlan,
+  withOneMore,
+  type DepositDraft,
+  type PlanFields,
+} from "./plan-draft";
 
 const plan = (over: Partial<PlanFields> = {}): PlanFields => ({
   name: "Summer",
@@ -47,8 +55,16 @@ describe("a payment plan while it is edited (spec 10 §10.4c)", () => {
           { minLength: 0, maxLength: 5 },
         ),
         when,
+        fc.option(
+          fc.record({
+            amountMinor: fc.integer({ min: 1, max: 9_999_999 }),
+            opensDaysBefore: fc.integer({ min: 0, max: 365 }),
+            returnDaysAfter: fc.integer({ min: 0, max: 60 }),
+          }),
+          { nil: null },
+        ),
         fc.constantFrom("EUR", "TND", "JPY"),
-        (shares, last, currency) => {
+        (shares, last, deposit, currency) => {
           let n = 0;
           const terms = (
             w: typeof last,
@@ -67,7 +83,8 @@ describe("a payment plan while it is edited (spec 10 §10.4c)", () => {
           ];
           const p = plan({
             parts,
-            currency: hasAmounts({ parts, deposit: null }) ? currency : null,
+            deposit,
+            currency: hasAmounts({ parts, deposit }) ? currency : null,
           });
           fixed += parts.some((x) => x.amount.kind === "fixed") ? 1 : 0;
           arrival += parts.some((x) => x.trigger !== "confirmation" && x.offsetDays === 0) ? 1 : 0;
@@ -99,6 +116,14 @@ describe("a payment plan while it is edited (spec 10 §10.4c)", () => {
     ]);
     expect(wrong((d) => Object.assign(d, { named: true, name: "  " }))).toEqual(["name"]);
     expect(wrong((d) => Object.assign(d, { parts: [] }))).toEqual(["empty"]);
+    // a deposit without an amount is no deposit of nothing, and its days are days
+    const deposit = (change: Partial<DepositDraft>) =>
+      wrong((d) => Object.assign(d.deposit, { on: true, amount: "200", ...change }));
+    expect(deposit({})).toEqual([]);
+    expect(deposit({ amount: "" })).toEqual(["deposit"]);
+    expect(deposit({ returns: "61" })).toEqual(["deposit_days"]);
+    expect(deposit({ opens: "soon" })).toEqual(["deposit_days"]);
+    expect(deposit({ on: false, amount: "a lot" })).toEqual([]);
   });
 
   it("the rest comes last wherever it stands on the screen, and Arabic digits read as well", () => {

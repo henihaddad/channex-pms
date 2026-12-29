@@ -20,6 +20,9 @@ export const GUEST_TEMPLATES = [
   "payment_reminder",
   "payment_declined",
   "payment_returned",
+  "deposit_due",
+  "deposit_held",
+  "deposit_settled",
   "guest_message",
 ] as const;
 export type GuestTemplate = (typeof GUEST_TEMPLATES)[number];
@@ -62,7 +65,12 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
     amount: p.amount ?? "",
     dates: stayDates(p.arrival, p.departure, language),
     date: plainDay(p.dueOn ?? p.arrival, language),
+    day: plainDay(p.returnOn, language),
+    kept: p.kept ?? "",
+    rest: p.back ?? "",
   };
+  /** How a deposit is with the host: blocked on a card, charged, or handed over. */
+  const how = p.how === "hold" || p.how === "charge" ? p.how : "hand";
   const say = (sentence: string, more: Record<string, string> = {}): string =>
     fill(sentence, { ...values, ...more })
       // a mail about a booking whose dates are not known ends its sentence without them
@@ -132,6 +140,15 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
           value: amount,
         })),
         ...(p.onSite ? [{ label: w.label.onSite, value: p.onSite }] : []),
+        // beside the price and never a part of it
+        ...(p.deposit
+          ? [
+              {
+                label: fill(w.deposit.label, { date: plainDay(p.depositOn, language) }),
+                value: fill(w.deposit.value, { amount: p.deposit }),
+              },
+            ]
+          : []),
       ];
       return letter({
         subject: say(said.subject),
@@ -228,6 +245,50 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
         ...(p.url ? { button: { label: w.returned.button, url: p.url } } : {}),
         footer: [...(p.replyTo ? [{ text: w.answer }] : []), { text: say(w.returned.why) }],
       });
+    case "deposit_due": {
+      const d = w.deposit.due;
+      return letter({
+        subject: say(p.reminder || p.refused ? d.again : d.subject),
+        title: say(d.title),
+        lead: [...(p.refused ? [d.refused] : []), say(d[how])],
+        facts: reference,
+        ...howTo,
+        ...(p.url ? { button: { label: d.button, url: p.url }, after: [d.how] } : {}),
+        footer: notes(true),
+      });
+    }
+    case "deposit_held": {
+      const d = w.deposit.held;
+      return letter({
+        subject: say(d.subject),
+        title: d.title,
+        lead: [say(how === "hold" ? d.hold : d.charge)],
+        facts: reference,
+        footer: notes(true),
+      });
+    }
+    case "deposit_settled": {
+      if (!p.kept) {
+        const d = w.deposit.back;
+        return letter({
+          subject: say(d.subject),
+          title: d.title,
+          lead: [say(how === "hold" ? d.hold : d.charge)],
+          facts: reference,
+          footer: notes(true),
+        });
+      }
+      const d = w.deposit.kept;
+      return letter({
+        subject: say(d.subject),
+        title: say(d.title),
+        lead: [say(d.lead)],
+        quote: p.reason ?? "",
+        facts: reference,
+        ...(p.back ? { after: [say(d[how])] } : {}),
+        footer: notes(true),
+      });
+    }
     case "guest_message": {
       const body = p.body ?? "";
       const {

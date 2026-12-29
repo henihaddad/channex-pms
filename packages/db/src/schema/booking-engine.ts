@@ -4,7 +4,10 @@ import type {
   AttemptState,
   BookedExtra,
   CancellationPolicy,
+  DepositHow,
+  DepositState,
   DepositTerms,
+  PaymentMethod,
   PaymentRule,
   PlanPart,
   StayDiscount,
@@ -271,6 +274,90 @@ export const paymentSchedule = pgTable(
 );
 
 /**
+ * The damage deposit of a booking (spec 08 §8.9b): the guest's money the whole time, so it is no
+ * payment of the stay. What is kept of it for damage becomes one (`payment_id`).
+ */
+export const deposit = pgTable(
+  "deposit",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    opensDaysBefore: integer("opens_days_before").notNull(),
+    returnDaysAfter: integer("return_days_after").notNull(),
+    state: text("state").notNull().default("asked").$type<DepositState>(),
+    /** None until it is left. */
+    how: text("how").$type<DepositHow>(),
+    /** How the host got one that did not come through the card processor. */
+    method: text("method").$type<PaymentMethod>(),
+    /** What the processor calls the payment, or the hold, it stands on. */
+    providerRef: text("provider_ref"),
+    heldAt: ts("held_at"),
+    /** The last day we count on the bank to keep the hold. */
+    holdsUntil: date("holds_until", { mode: "string" }),
+    /** The day it goes back, where that is not so many days after the guest leaves. */
+    returnOn: date("return_on", { mode: "string" }),
+    /** What the damage costs, and what of it the deposit covers. */
+    damageMinor: integer("damage_minor").notNull().default(0),
+    keptMinor: integer("kept_minor").notNull().default(0),
+    /** What was kept, as money the host has taken. */
+    paymentId: uuid("payment_id").references(() => payment.id),
+    /** Why something was kept, or why nobody waits for it; the guest reads the first. */
+    reason: text("reason"),
+    /** Why the card on file was refused, or why the processor would not give it back. */
+    lastError: text("last_error"),
+    /** Whoever decided; none when it went back by itself. */
+    settledBy: uuid("settled_by"),
+    /** While it is being settled, when the processor was asked; then, when it was over. */
+    settledAt: ts("settled_at"),
+    linkTokenHash: text("link_token_hash").unique(),
+    linkTokenEnc: text("link_token_enc"),
+    askedAt: ts("asked_at"),
+    asks: integer("asks").notNull().default(0),
+    /** Whoever asked for it; none when it came with the payment plan of the booking. */
+    createdBy: uuid("created_by"),
+    createdAt: ts("created_at").notNull().default(now()),
+  },
+  (t) => [
+    check("deposit_amount", sql`amount_minor > 0`),
+    check(
+      "deposit_state",
+      sql`state in ('asked', 'held', 'settling', 'returned', 'kept', 'part_kept', 'waived', 'lapsed')`,
+    ),
+    check("deposit_how", sql`how in ('hold', 'charge', 'hand')`),
+    // whatever is with us or with the bank says since when and how it came
+    check(
+      "deposit_held",
+      sql`state not in ('held', 'settling') or (how is not null and held_at is not null)`,
+    ),
+    check(
+      "deposit_settled",
+      sql`kept_minor between 0 and amount_minor and damage_minor >= kept_minor and (damage_minor = 0 or state in ('settling', 'kept', 'part_kept', 'lapsed'))`,
+    ),
+    check(
+      "deposit_days",
+      sql`opens_days_before between 0 and 365 and return_days_after between 0 and 60`,
+    ),
+    // a guest is never asked for two at once
+    uniqueIndex("deposit_asked_idx")
+      .on(t.bookingId)
+      .where(sql`state = 'asked'`),
+    index("deposit_open_idx")
+      .on(t.state)
+      .where(sql`state in ('asked', 'held', 'settling')`),
+    index("deposit_booking_idx").on(t.bookingId),
+    index("deposit_payment_idx").on(t.paymentId),
+    index("deposit_org_idx").on(t.orgId),
+  ],
+);
+
+/**
  * One try to pay (spec 10 §10.4d), written down before the processor is asked: what became of it
  * can be looked up whatever happened to the answer, to the guest or to our own server.
  */
@@ -281,9 +368,10 @@ export const paymentAttempt = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organization.id),
-    /** What it pays: a checkout, or an amount a booking is asked for. One of the two. */
+    /** What it pays: a checkout, an amount a booking is asked for, or its deposit. One of them. */
     holdId: uuid("hold_id").references(() => bookingHold.id),
     scheduleId: uuid("schedule_id").references(() => paymentSchedule.id),
+    depositId: uuid("deposit_id").references(() => deposit.id),
     /** The booking it went to; for a checkout, once there is one. */
     bookingId: uuid("booking_id").references(() => booking.id),
     /** Nought: a card is kept, and nothing is taken. */
@@ -305,7 +393,7 @@ export const paymentAttempt = pgTable(
     settledAt: ts("settled_at"),
   },
   (t) => [
-    check("payment_attempt_for_one", sql`num_nonnulls(hold_id, schedule_id) = 1`),
+    check("payment_attempt_for_one", sql`num_nonnulls(hold_id, schedule_id, deposit_id) = 1`),
     check("payment_attempt_amount", sql`amount_minor >= 0`),
     // nobody pays for the same thing twice at once
     uniqueIndex("payment_attempt_open_hold_idx")
@@ -314,6 +402,9 @@ export const paymentAttempt = pgTable(
     uniqueIndex("payment_attempt_open_schedule_idx")
       .on(t.scheduleId)
       .where(sql`state = 'open' and schedule_id is not null`),
+    uniqueIndex("payment_attempt_open_deposit_idx")
+      .on(t.depositId)
+      .where(sql`state = 'open' and deposit_id is not null`),
     index("payment_attempt_unsettled_idx")
       .on(t.createdAt)
       .where(sql`state in ('open', 'left', 'returning')`),
@@ -323,6 +414,9 @@ export const paymentAttempt = pgTable(
     index("payment_attempt_schedule_idx")
       .on(t.scheduleId, t.createdAt)
       .where(sql`schedule_id is not null`),
+    index("payment_attempt_deposit_idx")
+      .on(t.depositId, t.createdAt)
+      .where(sql`deposit_id is not null`),
     index("payment_attempt_booking_idx").on(t.bookingId),
     index("payment_attempt_payment_idx").on(t.paymentId),
     index("payment_attempt_org_idx").on(t.orgId, t.createdAt),

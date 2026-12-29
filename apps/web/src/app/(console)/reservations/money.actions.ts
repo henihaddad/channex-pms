@@ -2,14 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { cardRefusal, localToInstant } from "@pms/core";
+import { localToInstant } from "@pms/core";
 import {
   askConfirmation,
   askForPayment,
   cancelPayment,
   chargeKeptCard,
   giveBack,
-  settleHeld,
   type AskOutcome,
 } from "@pms/jobs";
 import { parsePrice } from "@/components/calendar-price";
@@ -27,6 +26,7 @@ import {
 } from "@/server/booking-money";
 import { aboutBooking, assertBookingInProperty, bookingCurrency } from "@/server/booking-scope";
 import { container } from "@/server/container";
+import { whyNotAsked, whyNotCharged } from "@/server/money-words";
 import { dayOfPage } from "@/server/portfolio-day";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 
@@ -56,6 +56,8 @@ const words = (locale: string) => getTranslations({ locale, namespace: "reservat
 const refresh = (fd: FormData) => revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
 const text = (fd: FormData, name: string) => String(fd.get(name) ?? "").trim();
 const optional = (fd: FormData, name: string) => text(fd, name) || null;
+const doneOr = (error: string | null): MoneyDone =>
+  error === null ? { ok: true } : { ok: false, error };
 
 /** The amount as typed, in the booking's currency; an error in words when it is not one. */
 async function typedAmount(
@@ -84,7 +86,6 @@ export const recordPaymentAction = withPermission<[FormData], MoneyDone>(
       // an earlier day is that day at the place, wherever the server is
       receivedAt:
         day && day < today ? new Date(localToInstant(day, "12:00", zone)).toISOString() : null,
-      hold: fd.get("hold") === "on",
     });
     refresh(fd);
     return { ok: true };
@@ -155,8 +156,7 @@ export const emailPaymentAction = withPermission.outside<[FormData], string, Mon
   async (id, after, fd) => {
     const asked = await askForPayment(await engineDeps(), after.orgId, id, after.write);
     refresh(fd);
-    if (asked === "asked") return { ok: true, asked };
-    return { ok: false, error: (await words(after.locale))(`refusedTo.${asked}`) };
+    return doneOr(await whyNotAsked(asked, after.locale));
   },
 );
 
@@ -177,14 +177,7 @@ export const chargeCardAction = withPermission.outside<[FormData], string, Money
   async (id, after, fd) => {
     const r = await chargeKeptCard(await engineDeps(), after.orgId, id, after.write, after.userId);
     refresh(fd);
-    if (r.state === "paid") return { ok: true };
-    const t = await words(after.locale);
-    if (r.state === "declined") {
-      const reason = t(`refusal.${cardRefusal(r.reason)}`);
-      return { ok: false, error: t("cardRefused", { reason }) };
-    }
-    if (r.state === "waiting") return { ok: false, error: t("chargeWaiting") };
-    return { ok: false, error: t(r.state === "no_card" ? "noCardKept" : "refusedTo.closed") };
+    return doneOr(await whyNotCharged(r, after.locale));
   },
 );
 
@@ -238,38 +231,6 @@ export const giveBackAction = withPermission.outside<
     refresh(fd);
     if (r.refundedMinor > 0) return { ok: true };
     return { ok: false, error: (await words(after.locale))("notReturned") };
-  },
-);
-
-/** A held deposit is taken, all or a part, or let go. */
-export const settleHeldAction = withPermission.outside<
-  [FormData],
-  { bookingId: string; amountMinor?: number } | string,
-  MoneyDone
->(
-  "payment:refund",
-  movesMoney,
-  async (ctx, fd) => {
-    if (!text(fd, "reason")) return (await words(ctx.locale))("sayWhy");
-    return fd.get("action") === "take"
-      ? typedAmount(ctx, fd)
-      : { bookingId: await assertBookingInProperty(ctx, fd) };
-  },
-  async (a, after, fd) => {
-    if (typeof a === "string") return { ok: false, error: a };
-    const r = await settleHeld(
-      await engineDeps(),
-      after.orgId,
-      {
-        ...a,
-        paymentId: text(fd, "paymentId"),
-        action: fd.get("action") === "take" ? "take" : "let_go",
-        reason: text(fd, "reason"),
-      },
-      after.write,
-    );
-    refresh(fd);
-    return r.ok ? r : { ok: false, error: (await words(after.locale))("notSettled") };
   },
 );
 

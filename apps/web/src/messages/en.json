@@ -2209,18 +2209,10 @@
       "restFollows": "Fees, taxes and what is still to be paid followed."
     },
     "folio": {
-      "title": "Folio · {label}",
-      "held": "held {amount}",
       "invoiced": "invoiced",
-      "reason": "Reason",
-      "release": "Release",
-      "refund": "Refund",
       "method": "Method",
-      "amount": "Amount",
-      "amountIn": "Amount ({currency})",
       "date": "Date",
       "kind": "Kind",
-      "description": "Description",
       "splitLabel": "Split label",
       "kinds": {
         "room": "Room",
@@ -2239,12 +2231,6 @@
         "bank_transfer": "Bank transfer",
         "ota_collected": "Collected by the channel",
         "virtual_card": "Virtual card"
-      },
-      "states": {
-        "captured": "Received",
-        "held": "Deposit held",
-        "released": "Deposit released",
-        "refunded": "Refunded"
       }
     },
     "conversation": {
@@ -2336,7 +2322,10 @@
         "by_hand": "your team gave this guest another one",
         "code_changed": "the place has another code",
         "way_changed": "guests get in another way now"
-      }
+      },
+      "deposit_left": "Damage deposit of {amount} left",
+      "deposit_kept": "{amount} of the damage deposit kept",
+      "deposit_back": "Damage deposit given back: {amount}"
     },
     "turnover": {
       "title": "Turnover",
@@ -2696,8 +2685,6 @@
       "nothing": "Nothing paid yet, and nothing is asked for.",
       "giveBack": "Give back",
       "giveBackOf": "Give back a part or all of {amount}",
-      "take": "Take it",
-      "letGo": "Let it go",
       "emailLink": "Email the guest",
       "emailAgain": "Email it again",
       "chargeCard": "Charge the card",
@@ -2715,8 +2702,6 @@
       "given": "Given back",
       "toCard": "to the card",
       "requested": "Payment you asked for",
-      "held": "Deposit, held",
-      "heldHint": "not taken",
       "partBack": "{amount} of it went back",
       "refused": "the card was refused: {reason}",
       "askedOn": "{n, plural, one {asked on {date}} =2 {asked twice, last on {date}} other {asked # times, last on {date}}}",
@@ -2730,14 +2715,10 @@
       "askTitle": "Ask {name} for a payment",
       "chargeTitle": "Change the bill",
       "backTitle": "Give money back",
-      "takeTitle": "Take the deposit",
-      "letGoTitle": "Let {amount} go?",
       "cardTitle": "Charge {amount} to {card}?",
       "linkTitle": "The payment link",
       "backCard": "It goes to the card it was paid with. Banks usually show it within 5 to 10 working days.",
       "backByHand": "This payment did not go through the payment processor. Hand the money over or send it yourself: this writes it down.",
-      "takeHint": "Take all of it or a part. The guest gets the rest back.",
-      "letGoHint": "The guest gets all of it back. You cannot take it afterwards.",
       "cardHint": "{name} left this card for the payments of this stay, and gets a receipt by email.",
       "linkSent": "{name} has it by email. You can also paste it in a message.",
       "linkHint": "Paste it in a message to the guest. It opens without signing in.",
@@ -2757,7 +2738,6 @@
       "recorded": "Payment saved",
       "cameOn": "Received on",
       "cardByHand": "Card, on your own terminal",
-      "hold": "It is a deposit I give back later",
       "askSave": "Ask for it",
       "payBy": "To pay by",
       "whatFor": "What for",
@@ -2785,16 +2765,12 @@
         "less": "A broken boiler, a gesture, an extra you could not deliver",
         "owed": "To pay another way, for example"
       },
-      "taken": "Deposit taken",
-      "letGone": "Deposit let go",
-      "allFine": "Everything was in order",
       "cardCharged": "Card charged",
       "badAmount": "Enter an amount, such as 30 or 30.50.",
       "sayWhat": "Write what it is for.",
       "sayWhy": "Write a reason first.",
       "cardRefused": "The card was refused: {reason}",
       "notReturned": "Nothing could be given back. This payment may have gone back already, or the bank refused.",
-      "notSettled": "The bank did not accept this. The hold on the card may have run out.",
       "removeTitle": "Take “{name}” off the bill?",
       "removeBody": "The total changes by {amount}, and what is still to be paid follows.",
       "remove": "Remove",
@@ -2822,6 +2798,138 @@
       "cardOnFile": "the card on file",
       "noCardKept": "This guest left no card to charge.",
       "underWay": "a payment was begun {when} and is not through yet"
+    },
+    "deposit": {
+      "title": "Damage deposit",
+      "keptOfIt": "Kept of the damage deposit",
+      "ask": "Ask for a damage deposit",
+      "afterAll": "Ask for it after all",
+      "asked": "Not left yet",
+      "next": {
+        "card": {
+          "hold": "{card} is blocked on {date}",
+          "holdToday": "{card} is blocked today",
+          "charge": "{card} is charged on {date}",
+          "chargeToday": "{card} is charged today"
+        },
+        "mail": "{name} gets an email on {date}",
+        "mailToday": "{name} gets an email today",
+        "mailAgain": "asked on {date}, and once more the day before they arrive",
+        "nobody": "nobody is asked automatically",
+        "nobodyUntil": "{name} can leave it from {date}, nobody is asked automatically"
+      },
+      "how": {
+        "hold": "It is only blocked on the card, nothing is taken.",
+        "charge": "It is charged, and goes back to the card after the stay.",
+        "offline": "No card processor is connected: you take it yourself."
+      },
+      "fromCard": {
+        "hold": "Block it on the card",
+        "charge": "Charge it to the card"
+      },
+      "cardTitle": {
+        "hold": "Block {amount} on {card}?",
+        "charge": "Charge {amount} to {card}?"
+      },
+      "cardHint": {
+        "hold": "Nothing is taken. {name} is told by email.",
+        "charge": "It goes back to the card after the stay. {name} is told by email."
+      },
+      "cardDone": "The deposit is there",
+      "byHand": "I have it already",
+      "byHandTitle": "How did you get the deposit?",
+      "byHandHint": "You give it back the same way. Nothing goes back by itself.",
+      "byHandSave": "Save",
+      "byHandDone": "Deposit saved",
+      "change": "Change",
+      "changeTitle": "Change the deposit",
+      "changeSave": "Save",
+      "changeDone": "Deposit changed",
+      "notNeeded": "Not needed",
+      "notNeededDone": "{name} need not leave a deposit",
+      "askTitle": "Ask {name} for a damage deposit",
+      "askHint": "It is the guest’s money the whole time. It goes back by itself, unless you keep some of it for damage.",
+      "askSave": "Ask for it",
+      "askDone": "Deposit asked for",
+      "opens": "Days before arrival they can leave it",
+      "returns": "Days after departure it goes back",
+      "days": "{name} can leave it from {from}. It goes back on {back}.",
+      "daysNow": "{name} can leave it now. It goes back on {back}.",
+      "held": {
+        "hold": "Blocked on the card",
+        "charge": "Charged to the card",
+        "hand": "With you: {method}"
+      },
+      "goesBack": "goes back by itself on {date}",
+      "handBack": "you give it back yourself",
+      "bankUntil": "The bank keeps the block only until {date}. Decide by then.",
+      "settle": "Give back or keep some",
+      "settleTitle": "The damage deposit of {name}",
+      "question": "What happens to it?",
+      "all": "Give all of it back",
+      "some": "Keep what the damage costs",
+      "someHint": "Something is broken or missing, or needs extra cleaning.",
+      "wait": "I do not know yet",
+      "waitHint": "It waits for another day. Nothing goes back before.",
+      "damage": "What the damage costs ({currency})",
+      "why": "What happened",
+      "whyHint": "{name} reads this.",
+      "until": "Wait until",
+      "effect": {
+        "kept": "{amount} is kept.",
+        "back": {
+          "hold": "{amount} on the card is let go.",
+          "charge": "{amount} goes back to the card. Banks usually show it within 5 to 10 working days.",
+          "hand": "You hand back {amount}."
+        },
+        "more": "The damage costs {amount} more than the deposit. That stands on the bill, and nobody is asked for it automatically.",
+        "told": "{name} gets an email with what you wrote."
+      },
+      "settleOpen": "Keep some of it",
+      "keepSome": "Keep {amount}",
+      "giveAll": "Give back {amount}",
+      "settled": "Deposit settled",
+      "waitSave": "Wait until then",
+      "waits": "The deposit waits until {date}",
+      "settling": "Being settled",
+      "settlingHint": "The card processor has not answered yet. This page shows it as soon as we know.",
+      "problem": {
+        "refused": "The card processor refused to give it back. It is asked again every day for a week.",
+        "silent": "The card processor never said whether it went back. Look there first."
+      },
+      "finish": {
+        "again": "Try again now",
+        "byHand": {
+          "refused": "I have given it back myself",
+          "silent": "It has gone back"
+        },
+        "title": {
+          "again": "Try to give it back again?",
+          "byHand": "Does the guest have it back?"
+        },
+        "hint": {
+          "refused": "The card processor is asked once more.",
+          "silent": "Look at your card processor first. If it did go back, the guest gets it twice.",
+          "byHand": "The deposit is closed, and nothing more is sent to the card."
+        }
+      },
+      "returned": "Given back",
+      "keptAll": "Kept",
+      "keptSome": "{kept} kept, {back} given back",
+      "lapsed": "The bank had let it go",
+      "lapsedHint": "Nothing could be kept. The damage of {amount} stands on the bill.",
+      "waived": "Not needed",
+      "cannot": {
+        "airbnb": "Airbnb does not let hosts ask for a deposit. Damage is claimed at Airbnb.",
+        "over": "This stay is over or cancelled.",
+        "left": "The deposit has changed in the meantime. Look at how it stands now.",
+        "terms": "Enter an amount, such as 200, and the days as whole numbers.",
+        "amount": "Enter what the damage costs, such as 80.",
+        "reason": "Write what happened first.",
+        "bank": "The bank does not keep the block that long.",
+        "past": "Choose a day that is still ahead.",
+        "refused": "The card processor refused once more."
+      }
     },
     "absent": {
       "owes": "By your policy {name} owes {fee}. The other {off} is not charged.",
@@ -4121,6 +4229,7 @@
     "termsFirstNight": "If you cancel, the first night is kept",
     "termsFreeUntil": "Free cancellation until {date}",
     "termsFreeDays": "Free cancellation until {days, plural, one {# day} other {# days}} before arrival",
+    "termsLate": "If you cancel, {fee} is kept",
     "allPhotos": "{count, plural, one {# photo} other {All # photos}}",
     "whatsHere": "What's here",
     "pricesByNight": "Prices by night · {month}",
@@ -4200,6 +4309,15 @@
     "cardKept": "The payment provider keeps your card as a guarantee: if you cancel late or do not come, the cancellation fee can be taken from it.",
     "restOnSite": "You pay at the property.",
     "partOnSite": "You pay the remaining {amount} at the property.",
+    "depositCard": {
+      "hold": "On {date} we also block a damage deposit of {amount} on this card. It is not taken, and we let it go after your stay if nothing is damaged.",
+      "charge": "On {date} we also take a damage deposit of {amount} from this card. It goes back after your stay if nothing is damaged."
+    },
+    "depositLink": {
+      "hold": "From {date} you also leave a damage deposit of {amount}: we email you a link. It is only blocked on your card, and let go after your stay if nothing is damaged.",
+      "charge": "From {date} you also leave a damage deposit of {amount}: we email you a link. It goes back to your card after your stay if nothing is damaged."
+    },
+    "depositHand": "You also leave a damage deposit of {amount} with your host, and get it back after your stay if nothing is damaged.",
     "agreeLater": "I agree that the later amounts are taken from this card on the days shown.",
     "agreeGuarantee": "I agree that this card is kept as a guarantee.",
     "confirmedSent": "We have also emailed you all of this, with a link to your booking page.",
@@ -4853,6 +4971,7 @@
       }
     },
     "part": "{amount} {when}",
+    "deposit": "deposit of {amount}",
     "amount": {
       "all": "everything",
       "rest": "the rest"
@@ -4886,7 +5005,11 @@
       "keepsNot": "{name} cannot keep a card: later payments are asked for with a link.",
       "manage": "Card settings",
       "test": "The test card processor",
-      "cancelledBodyHand": "Nothing more is asked for. What they paid above the cancellation fee is yours to give back."
+      "cancelledBodyHand": "Nothing more is asked for. What they paid above the cancellation fee is yours to give back.",
+      "deposit": "A damage deposit",
+      "depositHolds": "Blocked on the card for short stays, charged for longer ones. After the stay it goes back by itself, unless you keep some for damage.",
+      "depositCharges": "Charged before the stay. Afterwards it goes back by itself, unless you keep some for damage.",
+      "depositHand": "You take it and give it back yourself. The reservation shows who has left one."
     },
     "editor": {
       "newTitle": "New payment plan",
@@ -4942,6 +5065,8 @@
         "amount": "Every payment needs an amount above zero.",
         "over_100": "The shares add up to more than 100%.",
         "nothing_left": "The shares take everything already: nothing is left for “the rest”.",
+        "deposit": "Say how much the deposit is.",
+        "deposit_days": "From 0 to 365 days before arrival, and from 0 to 60 days after they leave.",
         "listings": "Choose at least one listing.",
         "channels": "Choose at least one channel."
       },
@@ -4950,7 +5075,27 @@
       "keepCardDoor": "As a guarantee: nothing is taken when they book, and if they cancel late or do not come, the fee can be taken from it.",
       "noCards": "No card processor is connected. On the day of each payment they get a message with what you wrote under “Other ways to pay you”.",
       "noWay": "No card processor is connected, and you have not written how to pay you. Nobody is written to about these payments until you do, under “Other ways to pay you”.",
-      "noLetters": "“Write to guests by itself” is off: you ask for each later payment yourself."
+      "noLetters": "“Write to guests by itself” is off: you ask for each later payment yourself.",
+      "deposit": "Damage deposit",
+      "depositOn": "Ask for a deposit",
+      "depositHint": "On top of the price, and never counted as income. When something is broken you keep what it costs, and the guest reads why.",
+      "depositAmount": "Amount",
+      "opens": "From",
+      "opensAfter": "days before arrival",
+      "returns": "Given back",
+      "returnsAfter": "days after they leave",
+      "depositBy": {
+        "card": "It is taken from the card they left when they booked.",
+        "link": "They get a message with a link on the first day they can leave it.",
+        "you": "“Write to guests by itself” is off: you send them the link from the reservation.",
+        "words": "No card processor is connected. They get a message with what you wrote under “Other ways to pay you”. Note it on the reservation once you have it, and give it back yourself.",
+        "hand": "No card processor is connected: take it when they arrive, note it on the reservation, and give it back yourself."
+      },
+      "depositHow": {
+        "some": "For stays of up to {n, plural, one {# night} other {# nights}} it is only blocked on the card. For longer ones it is charged and given back, because a bank keeps an amount blocked for a few days only.",
+        "never": "With these days it is always charged and given back: a bank keeps an amount blocked for a few days only.",
+        "cannot": "{name} cannot block an amount, so it is charged and given back."
+      }
     },
     "preview": {
       "title": "An example",
@@ -4971,7 +5116,17 @@
       "priceLabel": "Price of the stay",
       "leadLabel": "Days between booking and arrival",
       "nightsLabel": "Nights",
-      "byHand": "asked for with your own words on how to pay"
+      "byHand": "asked for with your own words on how to pay",
+      "deposit": {
+        "hold": "Deposit: {amount} blocked on their card",
+        "charge": "Deposit: {amount} charged to their card",
+        "hand": "They give you a deposit of {amount}"
+      },
+      "back": {
+        "self": "The deposit goes back",
+        "selfHint": "by itself, unless you keep some for damage",
+        "hand": "You give the deposit back"
+      }
     },
     "readOnly": "Only people who may take payments can change the plans.",
     "failed": "That did not work. Please try again.",
@@ -5372,9 +5527,7 @@
       "paid": "Paid",
       "failed": "Failed",
       "pending": "Pending",
-      "held": "Held",
       "refunded": "Refunded",
-      "released": "Released",
       "received": "Received"
     }
   },
@@ -6848,6 +7001,7 @@
     "on": "On {date}",
     "onSite": "At the property",
     "howYouPay": "How you pay",
+    "deposit": "Plus a damage deposit of {amount}, given back after the stay.",
     "cancellationFee": "Cancellation fee",
     "noShowFee": "No-show fee",
     "codeBeaten": "Your stay already gets a bigger discount than this code gives.",
@@ -6911,6 +7065,11 @@
     "pay": "Pay {amount}",
     "paying": "Paying…",
     "keepCard": "Keep this card with the payment provider and take the later amounts below from it, each on its day.",
+    "keepCardOnly": "Keep this card with the payment provider.",
+    "keepCardDeposit": {
+      "hold": "Also block the damage deposit of {amount} on it on {date}, without taking it.",
+      "charge": "Also take the damage deposit of {amount} from it on {date}, and give it back after the stay."
+    },
     "hostedHint": "You pay on the payment provider's secure page and come straight back here.",
     "notFinished": "Your payment isn't finished yet.",
     "offline": "{host} does not take card payments online. Ask them how they would like to be paid.",
@@ -6918,6 +7077,41 @@
     "paidSoFar": "Paid so far",
     "leftAfter": "Left after this payment",
     "poweredBy": "Powered by"
+  },
+  "deposit": {
+    "title": "Damage deposit",
+    "titles": {
+      "early": "Damage deposit of {amount}",
+      "open": "Damage deposit of {amount}",
+      "held": "Thank you. Your deposit is there.",
+      "settling": "Your deposit is being settled",
+      "returned": "Your deposit has gone back",
+      "kept": "About your deposit",
+      "part_kept": "About your deposit",
+      "closed": "No deposit is needed any more"
+    },
+    "ask": {
+      "hold": "{amount} is only blocked on your card, not taken. If nothing is damaged, we let it go by {date}.",
+      "charge": "{amount} is taken from your card. If nothing is damaged, it goes back to the card by {date}.",
+      "hand": "Your host asks for a deposit of {amount}. You get it back after your stay if nothing is damaged."
+    },
+    "early": "You can leave it from {date}.",
+    "byCard": "On {date} we use the card you left when you booked. There is nothing for you to do.",
+    "leave": "Leave the deposit",
+    "held": {
+      "hold": "{amount} is blocked on your card, not taken. If nothing is damaged, we let it go by {date}.",
+      "charge": "We have your {amount}. If nothing is damaged, it goes back to your card by {date}.",
+      "hand": "We have your {amount}. You get it back after your stay if nothing is damaged."
+    },
+    "settling": "We have asked the card company to settle your deposit of {amount}. This page shows it as soon as it is done.",
+    "returned": {
+      "hold": "The {amount} on your card is free again. Some banks take a few days to show it.",
+      "charge": "{amount} went back to your card. Banks often take 5 to 10 days to show it.",
+      "hand": "You have your {amount} back."
+    },
+    "kept": "{kept} was kept. The reason: {reason}",
+    "part_kept": "{kept} was kept, and {back} went back to you. The reason: {reason}",
+    "closed": "The booking changed or was cancelled, or your host needs no deposit. There is nothing for you to do here."
   },
   "paying": {
     "card": "Card",
@@ -7203,6 +7397,18 @@
       "declined": {
         "name": "Card declined",
         "when": "Goes out when the card kept for the booking is refused, with a page to pay another way."
+      },
+      "deposit": {
+        "name": "Damage deposit",
+        "when": "Goes out on the first day a guest can leave their deposit, and once more the day before they arrive. Nobody gets it when the card they left is used."
+      },
+      "deposit_left": {
+        "name": "Deposit received",
+        "when": "Goes out when the deposit is blocked on their card or charged, and says when it goes back."
+      },
+      "deposit_settled": {
+        "name": "Deposit settled",
+        "when": "Goes out when the deposit goes back, or when you keep some of it, with the reason you wrote."
       },
       "message": {
         "name": "Your message",

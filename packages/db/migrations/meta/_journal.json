@@ -456,6 +456,13 @@
       "when": 1798522047282,
       "tag": "0064_price_history",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798522625182,
+      "tag": "0065_deposits",
+      "breakpoints": true
     }
   ]
 }

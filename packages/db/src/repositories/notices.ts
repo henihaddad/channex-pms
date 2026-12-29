@@ -364,10 +364,15 @@ export class DrizzleNoticeRepository {
       this.tx,
       sql`select ps.id, b.id as "bookingId", b.property_id as "propertyId", b.arrival_date::text as "from", b.departure_date::text as "to",
           ps.amount_minor as minor, ps.currency, ${ms(sql`ps.asked_at`)} as "atMs", ps.attempts as tries,
-          (ps.attempts >= 3 or ps.state = 'failed') as final, ps.asks > 0 as link
+          (ps.attempts >= 3 or ps.state = 'failed') as final, ps.asks > 0 as link, false as deposit
         from payment_schedule ps join booking b on b.id = ps.booking_id
         where ps.org_id = ${this.orgId} and ps.attempts > 0 and ps.asked_at > ${since} and ps.last_error is not null
-          and ps.tried_by is null and ps.state in ('scheduled', 'failed') order by ps.asked_at`,
+          and ps.tried_by is null and ps.state in ('scheduled', 'failed')
+        union all select d.id, b.id, b.property_id, b.arrival_date::text, b.departure_date::text,
+          a.amount_minor, a.currency, ${ms(sql`a.settled_at`)}, 1, false, false, true
+        from payment_attempt a join deposit d on d.id = a.deposit_id join booking b on b.id = d.booking_id
+        where a.org_id = ${this.orgId} and a.source = 'auto' and a.state = 'failed' and a.settled_at > ${since} and d.state = 'asked'
+        order by "atMs"`,
     );
   }
 
@@ -658,6 +663,7 @@ export class DrizzleNoticeRepository {
         when n.kind = 'booking_unplaced' then exists (select 1 from booking b where b.id = ${subject} and (b.status = 'cancelled' or b.mapping_state = 'mapped'))
         when n.kind = 'review_new' then not exists (select 1 from review r where r.id = ${subject} and r.response_state = 'pending')
         when n.kind = 'card_refused' then not exists (select 1 from payment_schedule ps where ps.id = ${subject} and ps.state in ('scheduled', 'failed'))
+          and not exists (select 1 from deposit d where d.id = ${subject} and d.state = 'asked')
         when n.kind = 'payment_returned' then coalesce((n.facts->>'byHand')::boolean, false) and exists (select 1 from payment_attempt a where a.id = ${subject} and a.state = 'returned')
         when n.kind = 'payout_failed' then not exists (select 1 from owner_payout o where o.id = ${subject} and ${payoutStillFailed("o")})
         when n.kind = 'channel_stopped' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)

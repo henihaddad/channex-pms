@@ -10,6 +10,7 @@ export function DateInput({
   name,
   label,
   defaultValue,
+  onChange,
   min,
   max,
   required,
@@ -21,6 +22,8 @@ export function DateInput({
   name: string;
   label?: string;
   defaultValue?: string | null;
+  /** The day as it is typed, for a form that says what will come of it. */
+  onChange?: (iso: string) => void;
   min?: string | null;
   max?: string | null;
   required?: boolean;
@@ -36,6 +39,7 @@ export function DateInput({
       type="date"
       name={name}
       defaultValue={defaultValue?.slice(0, 10) ?? undefined}
+      onChange={onChange && ((e) => onChange(e.target.value))}
       min={min?.slice(0, 10) ?? undefined}
       max={max?.slice(0, 10) ?? undefined}
       required={required}

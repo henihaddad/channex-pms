@@ -263,11 +263,9 @@ export function noticeText(
         title: say(w.cardRefused.title),
         body: sentence(
           facts(guest, names.place, dates),
-          f.why === "last"
-            ? w.cardRefused.last
-            : f.why === "link"
-              ? w.cardRefused.link
-              : w.cardRefused.again,
+          f.why === "last" || f.why === "link" || f.why === "deposit"
+            ? w.cardRefused[f.why]
+            : w.cardRefused.again,
         ),
       };
     case "payment_returned":

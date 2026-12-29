@@ -46,20 +46,16 @@ export function touristTax(
  * came in and went out again. One rule, written once more in SQL (`MONEY_IN`, packages/db).
  */
 export function moneyIn(p: Pick<Payment, "state" | "amountMinor">): number {
-  if (p.state === "captured") return p.amountMinor;
-  return p.state === "refunded" ? Math.min(0, p.amountMinor) : 0;
+  return p.state === "captured" ? p.amountMinor : Math.min(0, p.amountMinor);
 }
 
 export function folioBalance(
   lines: readonly FolioLine[],
   payments: readonly Payment[],
-): { chargesMinor: number; paidMinor: number; heldMinor: number; balanceMinor: number } {
+): { chargesMinor: number; paidMinor: number; balanceMinor: number } {
   const chargesMinor = lines.reduce((a, l) => a + l.amountMinor, 0);
   const paidMinor = payments.reduce((a, p) => a + moneyIn(p), 0);
-  const heldMinor = payments
-    .filter((p) => p.state === "held")
-    .reduce((a, p) => a + p.amountMinor, 0);
-  return { chargesMinor, paidMinor, heldMinor, balanceMinor: chargesMinor - paidMinor };
+  return { chargesMinor, paidMinor, balanceMinor: chargesMinor - paidMinor };
 }
 
 /** Cancellation fee from a policy: none, first night, a percentage, or everything, by how late it is. */

@@ -50,15 +50,20 @@ export {
 export {
   checkDeposit,
   DEPOSIT_DAYS,
+  depositTurn,
   HOLD_DAYS,
+  holdsUntil,
   longestHold,
   planDeposit,
   settleDeposit,
+  takeDeposit,
   type DepositHow,
   type DepositPlan,
   type DepositSettlement,
   type DepositState,
+  type DepositTaken,
   type DepositTerms,
+  type DepositTurn,
 } from "./deposit.js";
 export {
   REPAIR_SEVERITIES,

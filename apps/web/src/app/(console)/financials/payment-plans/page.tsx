@@ -267,6 +267,7 @@ function PlanGlyph({ plan }: { plan: Ready }) {
 async function Itself({ view: v }: { view: PlansPage }) {
   const t = await getTranslations("paymentPlans");
   const online = v.processor.kind !== "unconfigured";
+  const deposit = online ? (v.processor.holds ? "depositHolds" : "depositCharges") : "depositHand";
   const facts: Array<[string, string]> = [
     ...(online
       ? [
@@ -278,6 +279,9 @@ async function Itself({ view: v }: { view: PlansPage }) {
       : []),
     [t("itself.changed"), t("itself.changedBody")],
     [t("itself.cancelled"), t(online ? "itself.cancelledBody" : "itself.cancelledBodyHand")],
+    ...(v.plans.some((p) => p.deposit)
+      ? [[t("itself.deposit"), t(`itself.${deposit}`)] as [string, string]]
+      : []),
   ];
   return (
     <Card title={t("itself.title")}>

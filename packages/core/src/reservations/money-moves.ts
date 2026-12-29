@@ -50,7 +50,7 @@ export interface MoneyReason {
 
 export type MoneyMove =
   | {
-      kind: "received" | "held";
+      kind: "received";
       id: string;
       at: string;
       method: PaymentMethod;
@@ -60,6 +60,8 @@ export type MoneyMove =
       /** The processor took it, so the processor gives it back. */
       byProcessor: boolean;
       reason: MoneyReason | null;
+      /** Kept of the damage deposit, and what for. */
+      damage: string | null;
     }
   | {
       kind: "returned";
@@ -97,6 +99,8 @@ export function moneyMoves(
   planned: readonly PlannedEntry[],
   /** The property's day. */
   today: string,
+  /** The payments that were kept of a damage deposit. */
+  fromDeposit: ReadonlySet<string> = new Set(),
 ): MoneyMove[] {
   const given = new Map<string, number>();
   for (const p of payments)
@@ -104,11 +108,11 @@ export function moneyMoves(
       given.set(p.refundOf, (given.get(p.refundOf) ?? 0) - p.amountMinor);
   const past = payments.flatMap((p): MoneyMove[] => {
     const byProcessor = p.providerRef !== undefined;
-    if (p.state === "captured" || p.state === "held") {
+    if (p.state === "captured") {
       const settled = planned.find((x) => x.paymentId === p.id);
       return [
         {
-          kind: p.state === "held" ? "held" : "received",
+          kind: "received",
           id: p.id,
           at: p.receivedAt,
           method: p.method,
@@ -116,11 +120,10 @@ export function moneyMoves(
           leftMinor: Math.max(0, p.amountMinor - (given.get(p.id) ?? 0)),
           byProcessor,
           reason: settled ? reasonOf(settled) : null,
+          damage: fromDeposit.has(p.id) ? (p.reason ?? "") : null,
         },
       ];
     }
-    // a deposit that was let go never was money in hand
-    if (p.state === "released") return [];
     return [
       {
         kind: "returned",

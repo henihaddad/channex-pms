@@ -58,6 +58,7 @@ import { Bill } from "./bill";
 import { CancelWords, NoShowWords } from "./consequences";
 import { Bills } from "./folio";
 import { ClashNote, MovedNoteCard } from "./move/notes";
+import { Deposit } from "./deposit";
 import { Payments } from "./payments";
 import { ToldCard, ToldNoShow } from "./told";
 import {
@@ -203,9 +204,13 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           ? e.detail
             ? t("tl.messageSentNamed", { name: e.detail })
             : t("tl.messageSent")
-          : t(`tl.${e.kind}`, { channel: ch.label }),
+          : t(`tl.${e.kind}`, {
+              channel: ch.label,
+              amount: e.kind.startsWith("deposit_") ? cur(Number(e.detail)) : "",
+            }),
       sub: [
-        ...(e.kind.startsWith("code_")
+        // nobody in particular: these can happen by themselves
+        ...(/^(code|deposit)_/.test(e.kind)
           ? []
           : [
               e.kind === "message_sent"
@@ -282,7 +287,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         title={value}
         className={cn(
           "font-display font-bold tracking-tight",
-          value.length > 9 ? "line-clamp-2 text-lg leading-tight" : "truncate text-2xl",
+          // "Wed 30" has to fit beside three others: a day that is cut short says nothing
+          value.length > 9 ? "line-clamp-2 text-lg leading-tight" : "truncate text-xl",
         )}
       >
         {value}
@@ -298,6 +304,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         "stayPrice",
         "replies.hours",
         "reservations.pay",
+        "reservations.deposit",
         "reservations.folio",
         "reservations.actions",
         "doors",
@@ -512,6 +519,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                           ].join(" · "),
                         }
                   }
+                  money={money}
+                />
+                <Deposit
+                  bookingId={d.id}
+                  propertyId={d.propertyId}
+                  guest={firstName}
+                  hasEmail={d.guest?.hasEmail ?? false}
+                  stay={{ arrival: d.arrivalDate, departure: d.departureDate }}
                   money={money}
                 />
                 <details id="folio" className="group border-t border-border pt-4">

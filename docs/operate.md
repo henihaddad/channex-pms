@@ -18,7 +18,7 @@ What to watch, what runs when, and where to look when something is off.
 | ------------------------------------------------------------------------------------ | ------------ | -------------------------------------------------------------------------------- |
 | `heartbeat`, `booking.ack_sweep`, `booking.poll`                                     | every minute | Life sign; acknowledge stored revisions; pull the feed (BK-3, HOOK-6)            |
 | `holds.expire`                                                                       | every minute | Release expired booking-engine holds (BE-5)                                      |
-| `payments.sweep`                                                                     | every minute | What became of payments whose answer never came; money that goes back (PAY-10)   |
+| `payments.sweep`                                                                     | every minute | What became of payments whose answer never came; money and deposits that go back |
 | `automation.tick`, `ops.escalate`                                                    | every minute | Automatic messages and answers; changeovers nobody has (OPS-4)                   |
 | `notify.tick`                                                                        | every minute | Notifications that are due, and what no event announced (NOTIFY-5)               |
 | `exports.run`                                                                        | every minute | Build requested data exports                                                     |
@@ -27,7 +27,7 @@ What to watch, what runs when, and where to look when something is off.
 | `calendar.sweep`                                                                     | 2 min        | Reads each linked calendar once in ten minutes (LINK-1)                          |
 | `channel.health_poll`, `booking_rules.tick`                                          | 5 min        | Connections that stopped; nights that open or close by a booking rule            |
 | `ari.sweep`                                                                          | 5 min        | Sends again what is still on its way to the channels and was asked for by nobody |
-| `rollups.fresh`, `alerts.compute`, `payments.collect`                                | 15 min       | Figures where something happened; alerts; guests' payments that fall due         |
+| `rollups.fresh`, `alerts.compute`, `payments.collect`                                | 15 min       | Figures where something happened; alerts; payments and deposits that fall due    |
 | `events.sweep`                                                                       | 15 min       | Bookings of the last day whose nights, cleans or codes nobody has followed yet   |
 | `otb.snapshot`, `payouts.poll`, `daily_close`, `holds.abandoned`, `reviews.sweep`    | hourly       | Snapshots, payouts, night audit, abandoned checkouts, reviews                    |
 | `reports.scheduled`                                                                  | hourly       | Reports by mail whose morning (six o'clock) has come where the property is       |

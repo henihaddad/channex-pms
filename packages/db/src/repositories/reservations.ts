@@ -340,6 +340,9 @@ export class DrizzleReservationRepository {
           union all select 'checked_out', ss.checked_out_at::text, null from stay_state ss where ss.booking_id = ${id} and ss.checked_out_at is not null
           union all select 'no_show', ss.updated_at::text, ss.no_show_reason from stay_state ss where ss.booking_id = ${id} and ss.state = 'no_show'
           union all select 'told_' || r.kind, r.reported_at::text, r.state from channel_report r where r.booking_id = ${id}
+          union all select 'deposit_left', d.held_at::text, d.amount_minor::text from deposit d where d.booking_id = ${id} and d.held_at is not null
+          union all select 'deposit_kept', d.settled_at::text, d.kept_minor::text from deposit d where d.booking_id = ${id} and d.state in ('kept', 'part_kept')
+          union all select 'deposit_back', d.settled_at::text, (d.amount_minor - d.kept_minor)::text from deposit d where d.booking_id = ${id} and d.state in ('returned', 'part_kept')
           union all select 'message_sent', ar.executed_at::text, coalesce(r.name, '') from automation_run ar left join automation_rule r on r.id = ar.rule_id where ar.booking_id = ${id} and ar.state = 'sent'
         ) e order by at desc`,
     );
@@ -936,7 +939,8 @@ export interface ReservationDetail {
   }>;
   /**
    * Local events on the stay, newest first: form done, code issued or revoked, check-in/out, a
-   * no-show, what the channel was told (its answer is the detail), messages sent.
+   * no-show, what the channel was told (its answer is the detail), the damage deposit (its amount
+   * is the detail, in minor units), messages sent.
    */
   events: Array<{
     kind:
@@ -948,6 +952,9 @@ export interface ReservationDetail {
       | "checked_out"
       | "no_show"
       | `told_${ChannelReportKind}`
+      | "deposit_left"
+      | "deposit_kept"
+      | "deposit_back"
       | "message_sent";
     at: string;
     detail: string | null;

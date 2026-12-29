@@ -116,6 +116,7 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
     { ...stay, why: "again" },
     { ...stay, why: "link" },
     { ...stay, why: "last" },
+    { ...stay, why: "deposit" },
   ],
   payment_returned: [
     { ...stay, bookingId: null, why: "gone" },

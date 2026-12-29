@@ -772,6 +772,11 @@ export function StaffBookingForm({
                 ) : (
                   <p className="mt-1 text-xs text-muted">{tr("nothingPlanned")}</p>
                 )}
+                {quote.depositNote ? (
+                  <p className="mt-2 text-xs text-muted" data-testid="plan-deposit">
+                    {quote.depositNote}
+                  </p>
+                ) : null}
               </div>
             </div>
           ) : null}

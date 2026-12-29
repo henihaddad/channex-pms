@@ -57,6 +57,7 @@ import {
   DrizzleBookingRepository,
   DrizzleBookingRulesRepository,
   DrizzleChannelRepository,
+  DrizzleDepositRepository,
   DrizzleGuideRepository,
   DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
@@ -83,6 +84,7 @@ import type { Logger } from "@pms/runtime";
 import { guestAccess, isOff, type GuestAccess } from "./access.js";
 import { offerNow, recomputeAvailability, recomputeNights } from "./availability.js";
 import { bookedExtras, followMoney, stayCost } from "./booking-money.js";
+import { depositNow, type DepositNow } from "./deposit-days.js";
 import { askConfirmation } from "./guest-mail.js";
 import { takesPayments, wordsInstead } from "./asking.js";
 import { askRefund } from "./refunds.js";
@@ -726,6 +728,8 @@ export interface GuestPortal {
   toPay: Array<{ id: string; note: string | null; dueOn: string; amountMinor: number }>;
   /** A card the guest left is charged on those days. */
   cardKept: boolean;
+  /** Their damage deposit, from when it is asked for until it has gone back. */
+  deposit: DepositNow | null;
   /** How to pay, in the host's own words, where no card can be charged. */
   howToPay: string | null;
   access: GuestAccess;
@@ -789,6 +793,9 @@ export async function guestPortal(
   const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
   const costMinor = stay ? stayCost(stay) : 0;
   const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
+  const cardKept = (await schedule.savedCard(bookingId)) !== null;
+  const left = (await new DrizzleDepositRepository(tx, orgId).list(bookingId)).at(-1);
+  const deposit = left ? depositNow(deps, left, cardKept) : null;
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const thread = await messaging.threadForBooking(bookingId);
   const td = thread ? await messaging.detail(thread.id, nowIso) : null;
@@ -850,7 +857,8 @@ export async function guestPortal(
     toPay: (await schedule.list(bookingId))
       .filter((p) => p.state === "scheduled")
       .map((p) => ({ id: p.id, note: p.note, dueOn: p.dueOn, amountMinor: p.amountMinor })),
-    cardKept: (await schedule.savedCard(bookingId)) !== null,
+    cardKept,
+    deposit: deposit?.state === "closed" ? null : deposit,
     howToPay: await wordsInstead(deps, tx, orgId),
     access,
     preCheckin: {

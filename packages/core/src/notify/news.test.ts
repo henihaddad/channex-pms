@@ -287,11 +287,16 @@ describe("money, reviews and channels", () => {
   });
   it("tells the first refusal and the last one", () => {
     const card = (tries: number, final: boolean, link = false) =>
-      refusedCardNews([{ ...paid, tries, final, link }]).map((n) => n.facts.why);
+      refusedCardNews([{ ...paid, tries, final, link, deposit: false }]).map((n) => n.facts.why);
     expect(card(1, false)).toEqual(["again"]);
     expect(card(1, false, true)).toEqual(["link"]);
     expect(card(2, false)).toEqual([]);
     expect(card(3, true)).toEqual(["last"]);
+    // a deposit is tried once, and it is not a payment that is missing
+    const deposit = refusedCardNews([
+      { ...paid, tries: 1, final: true, link: false, deposit: true },
+    ]);
+    expect(deposit.map((n) => n.facts.why)).toEqual(["deposit"]);
   });
   it("ignores the old reviews an import brings", () => {
     const review = {

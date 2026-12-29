@@ -101,26 +101,33 @@ test("a phone booking: a link, cash, a deposit, something given back, and the re
   await expect(page.getByTestId("bill-total")).toHaveText(euros(total));
   await expect(moves(page, "unplanned")).toHaveCount(0);
 
-  // 4. a deposit is held, not taken, and let go again
-  await page.getByTestId("record-payment").click();
-  await dialog(page).getByTestId("money-amount").fill("200");
-  await dialog(page).locator('input[name="hold"]').check();
-  await dialog(page).getByTestId("money-submit").click();
-  await expect(moves(page, "held")).toContainText("€200.00");
+  // 4. a deposit is the guest's money: handed over in cash, no part of the bill, and given back
+  const deposit = page.getByTestId("deposit");
+  const about = page.getByTestId("deposit-dialog");
+  await deposit.getByTestId("ask-deposit").click();
+  await about.getByTestId("money-amount").fill("200");
+  await about.getByTestId("money-submit").click();
+  await expect(deposit).toHaveAttribute("data-state", "asked");
+  await deposit.getByTestId("deposit-by-hand").click();
+  await about.getByTestId("money-submit").click();
+  await expect(deposit).toHaveAttribute("data-state", "held");
+  await expect(deposit).toContainText("With you: Cash");
+  await expect(page.getByTestId("bill-total")).toHaveText(euros(total));
   await expect(main(page).getByText("Paid", { exact: true })).toBeVisible();
   // money moves: the password once more, over the dialog, which keeps what was typed (the one from
   // signing in counts for five minutes)
   await page.request.post("/api/v1/test/forget-password");
-  await moves(page, "held").getByRole("button", { name: "Let it go" }).click();
-  await dialog(page).getByTestId("money-submit").click();
-  const again = page.getByTestId("password-again");
+  await deposit.getByTestId("deposit-settle").click();
+  await expect(about.getByTestId("deposit-effects")).toContainText("You hand back €200.00");
+  await about.getByTestId("money-submit").click();
+  const again = page.locator('dialog[open][data-testid="password-again"]');
   await again.locator('input[name="password"]').fill("not my password");
   await again.getByTestId("password-confirm").click();
   await expect(again).toContainText("not right");
   await again.locator('input[name="password"]').fill("correct horse battery staple");
   await again.getByTestId("password-confirm").click();
-  await expect(again).toBeHidden();
-  await expect(moves(page, "held")).toHaveCount(0);
+  await expect(again).toHaveCount(0);
+  await expect(deposit).toHaveAttribute("data-state", "returned");
 
   // 5. part of the card payment goes back, and the stay costs that much less; no password now
   await moves(page, "received").filter({ hasText: "First part" }).getByTestId("give-back").click();

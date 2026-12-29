@@ -58,6 +58,32 @@ export async function eachOrg<T>(
   return done;
 }
 
+/** The same for work that was read across all of them: each organization's own, one by one. */
+export async function eachOfOrgs<I extends { id: string; orgId: string }, T>(
+  log: Pick<Logger, "error" | "warn">,
+  job: string,
+  items: readonly I[],
+  work: (item: I) => Promise<T>,
+): Promise<T[]> {
+  const orgs = [...new Set(items.map((i) => i.orgId))];
+  const done = await eachOrg(log, job, orgs, (orgId) =>
+    oneByOne(
+      items.filter((i) => i.orgId === orgId),
+      work,
+      ({ id }, err) => {
+        log.error({ orgId, id, err }, `${job}.error`);
+      },
+    ),
+  );
+  return done.flat();
+}
+
+/** Both, whatever becomes of either: what went wrong is thrown when both are through. */
+export async function both<A, B>(one: Promise<A>, other: Promise<B>): Promise<[A, B]> {
+  await Promise.allSettled([one, other]);
+  return Promise.all([one, other]);
+}
+
 /** Every customer with at least one place. */
 export const orgsWithPlaces = async (db: Db): Promise<string[]> =>
   (

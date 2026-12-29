@@ -17,6 +17,7 @@ import {
 import {
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleDepositRepository,
   DrizzlePaymentPlanRepository,
   DrizzlePaymentScheduleRepository,
   DrizzlePricingDefaultsRepository,
@@ -126,7 +127,8 @@ export const stayCost = (stay: StayMoney): number =>
 /**
  * What a live booking's instalments are worked out from (`followPlan`). A direct booking keeps
  * the payments it was sold with; a channel's booking that is paid here follows the plan in force.
- * A quote for other dates asks the same of another total and another arrival.
+ * A quote for other dates asks the same of another total and another arrival. Damage is in no plan:
+ * it is taken from the deposit, or settled between the host and the guest, never off a card by itself.
  */
 export async function planBasis(
   deps: { clock: Clock },
@@ -139,13 +141,13 @@ export async function planBasis(
   const open = rows.filter((p) => p.state === "scheduled");
   return {
     rules: terms?.rules ?? rulesOf(await planOfStay(tx, orgId, stay)),
-    totalMinor: stayCost(stay),
+    totalMinor: stayCost(stay) - stay.damageMinor,
     currency: stay.currency,
     arrival: stay.arrivalDate,
     bookedOn: stay.bookedOn,
     paymentCollect: stay.paymentCollect,
     today: deps.clock.today(stay.timezone).toString(),
-    receivedMinor: stay.receivedMinor,
+    receivedMinor: stay.receivedMinor - stay.fromDepositMinor,
     requestedMinor: spoken(open.filter((p) => p.kind === "request").map((p) => p.amountMinor)),
     open: open.filter((p) => p.kind === "rule").map((p) => ({ ruleId: p.ruleId, dueOn: p.dueOn })),
     planned: rows.some((p) => p.kind === "rule"),
@@ -154,7 +156,7 @@ export async function planBasis(
 
 /**
  * Make the open instalments ask for what the plan expects on what the stay costs now, less
- * what was received or asked for by hand (PAY-6).
+ * what was received or asked for by hand (PAY-6). A deposit is waited for as long as somebody comes.
  */
 export async function followPayments(
   deps: { clock: Clock },
@@ -166,6 +168,11 @@ export async function followPayments(
   const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
   const stay = await terms.stay(bookingId);
   if (!stay) return;
+  await new DrizzleDepositRepository(tx, orgId).follow(
+    bookingId,
+    stay.status !== "cancelled" && !stay.absent,
+    deps.clock.now().toString(),
+  );
   if (stay.status === "cancelled") {
     await schedule.cancelOpen(bookingId);
     return;

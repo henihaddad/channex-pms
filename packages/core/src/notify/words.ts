@@ -31,7 +31,7 @@ export interface NoticeWords {
   waiting: { title: string; since: string };
   review: { hidden: string; hiddenBody: string };
   paymentIn: string;
-  cardRefused: { title: string; link: string; again: string; last: string };
+  cardRefused: { title: string; link: string; again: string; last: string; deposit: string };
   /** `gone`: the room was somebody else's by then. `refused` tells who has to send it by hand how. */
   paymentReturned: Record<"title" | "byHand" | "gone" | "twice" | "refused", string>;
   /** `why`: the reasons that come as a code; a provider's own sentence is shown as it wrote it. */
@@ -124,6 +124,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       link: "The guest has a link to pay with another card.",
       again: "We try again tomorrow.",
       last: "That was the third try. Ask for another card.",
+      deposit: "The damage deposit is still open: they can leave it with another card.",
     },
     paymentReturned: {
       title: "Payment sent back: {amount}",
@@ -284,6 +285,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       link: "Le client a un lien pour payer avec une autre carte.",
       again: "Nous réessayons demain.",
       last: "C'était le troisième essai. Demandez une autre carte.",
+      deposit: "La caution reste à verser : le client peut la laisser avec une autre carte.",
     },
     paymentReturned: {
       title: "Paiement rendu : {amount}",
@@ -454,6 +456,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       link: "لدى الضيف رابط للدفع ببطاقة أخرى.",
       again: "سنحاول مجددًا غدًا.",
       last: "كانت هذه المحاولة الثالثة. اطلب بطاقة أخرى.",
+      deposit: "ما زال مبلغ التأمين مطلوبًا: يمكن للضيف تركه ببطاقة أخرى.",
     },
     paymentReturned: {
       title: "أُعيدت دفعة: {amount}",

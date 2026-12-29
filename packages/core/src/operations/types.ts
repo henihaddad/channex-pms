@@ -113,8 +113,8 @@ export interface FolioLine {
   postingKey?: string;
 }
 export type PaymentMethod = "card" | "cash" | "bank_transfer" | "ota_collected" | "virtual_card";
-/** Captured, or a held deposit (pre-authorisation) not yet captured. */
-export type PaymentState = "captured" | "held" | "released" | "refunded";
+/** Money in, or money back; a damage deposit is neither (`deposit.ts`). */
+export type PaymentState = "captured" | "refunded";
 export interface Payment {
   id: Id;
   method: PaymentMethod;

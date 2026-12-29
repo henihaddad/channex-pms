@@ -2,10 +2,12 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { hydrated, idOfAlfama, lisbonDay, main, samplePlaces, signUp } from "./sample";
 
 /**
- * Guest money (spec 10 §10.4c; personas: the owner-operator, `finance`, the guest): the host takes a
- * ready-made payment plan and sees it on an example stay; a guest reads every day and amount before
- * they pay the first, the reservation says the same, and a plan that changes later changes nothing
- * for them. Money that moves on its own day needs a clock: `booking-money.int.test.ts` has one.
+ * Guest money (spec 10 §10.4c, 08 §8.9b; personas: the owner-operator, `finance`, the guest): the
+ * host takes a ready-made payment plan and sees it on an example stay; a guest reads every day and
+ * amount before they pay the first, the reservation says the same, and a plan that changes later
+ * changes nothing for them. A damage deposit is read before booking, blocked on its day, and what is
+ * kept of it says why. Money that moves on its own day needs a clock: `booking-money.int.test.ts`
+ * and `deposits.int.test.ts` have one.
  */
 test.use({ actionTimeout: 30_000 });
 
@@ -27,8 +29,8 @@ async function checkout(guest: Page, place: string, from: number, to: number): P
 }
 
 /** Who is staying, the card, the terms, and the button. */
-async function bookWith(guest: Page, email: string, card: string): Promise<void> {
-  await guest.getByLabel("First name").fill("Ana");
+async function bookWith(guest: Page, email: string, card: string, name = "Ana"): Promise<void> {
+  await guest.getByLabel("First name").fill(name);
   await guest.getByLabel("Last name").fill("Silva");
   await guest.getByLabel("Email", { exact: true }).fill(email);
   await guest.getByLabel("Card", { exact: true }).fill(card);
@@ -196,4 +198,107 @@ test("nobody pays twice: an answer that got lost, a check by the bank, a page th
   await expect(ana.getByTestId("payment-page")).toHaveAttribute("data-state", "paid");
   await page.reload();
   await expect(moves(page, "received")).toHaveCount(2);
+});
+
+test("a damage deposit: read before booking, blocked by itself, and what is kept says why", async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  const slug = `deposit-${Date.now().toString(36)}`;
+  const orgId = await signUp(page, "Mia", slug);
+  test.skip(!(await samplePlaces(request, orgId)), "test hooks disabled");
+  const alfama = await idOfAlfama(page);
+  const onTime = () =>
+    request.post("/api/v1/test/drain", { data: { orgId, collectDue: true, paymentsNow: true } });
+
+  // the host asks for it in the plan, and reads what a card is for
+  await page.goto("/financials/payment-plans");
+  await page.getByTestId("ready-on_arrival").click();
+  const editor = page.getByTestId("plan-editor");
+  const preview = page.getByTestId("plan-preview");
+  await hydrated(editor.getByTestId("plan-deposit"));
+  await editor.getByTestId("plan-deposit").check();
+  await editor.getByTestId("save-plan").click();
+  await expect(editor).toContainText("Say how much the deposit is.");
+  await editor.getByTestId("deposit-amount").fill("200");
+  await expect(editor.getByTestId("deposit-how")).toContainText("For stays of up to 3 nights");
+  // the example says which it is for its own nights
+  await preview.getByTestId("example-nights").fill("7");
+  await expect(preview.getByTestId("example-days")).toContainText("€200.00 charged to their card");
+  await preview.getByTestId("example-nights").fill("2");
+  await expect(preview.getByTestId("example-days")).toContainText("€200.00 blocked on their card");
+  await expect(preview.getByTestId("example-sentences")).toContainText("damage deposit of €200.00");
+  await editor.getByTestId("save-plan").click();
+  await expect(page.getByTestId("plan-row")).toContainText("deposit of €200.00");
+
+  // a guest who comes tomorrow reads it beside the price and above the button, never in the total
+  const ana = await somebody(browser);
+  await checkout(ana, alfama, 1, 3);
+  const total = await ana.getByTestId("quote-total").textContent();
+  await expect(ana.getByTestId("quote-deposit")).toContainText("€200.00, given back");
+  await expect(ana.getByTestId("checkout-form")).toContainText("It is not taken");
+  await bookWith(ana, `ana-${slug}@example.com`, "tok_visa");
+  await expect(ana.getByTestId("booking-confirmed")).toBeVisible();
+
+  // it is blocked on the card they left, without anybody pressing a button
+  await onTime();
+  await page.goto("/reservations");
+  await page.locator('[data-testid="reservations-table"] tbody tr a').first().click();
+  const deposit = page.getByTestId("deposit");
+  await expect(deposit).toHaveAttribute("data-state", "held");
+  await expect(deposit).toContainText("Blocked on the card");
+  await expect(page.getByTestId("bill-total")).toHaveText(total ?? "");
+
+  // a lamp is broken: the host keeps what it costs, and the guest reads why
+  await hydrated(deposit.getByTestId("deposit-settle"));
+  await deposit.getByTestId("deposit-settle").click();
+  const about = page.getByTestId("deposit-dialog");
+  await about.getByRole("radio", { name: "Keep what the damage costs" }).check({ force: true });
+  await about.getByTestId("money-amount").fill("50");
+  await about.locator('[name="reason"]').fill("The lamp by the bed is broken");
+  await expect(about.getByTestId("deposit-effects")).toContainText("€150.00 on the card is let go");
+  await about.getByTestId("money-submit").click();
+  await expect(deposit).toHaveAttribute("data-state", "part_kept");
+  await expect(page.getByTestId("bill-total")).toHaveText(euros(minor(total) + 5_000));
+  const { mail } = (await (
+    await request.get(`/api/v1/test/last-mail?template=deposit_settled&to=ana-${slug}@example.com`)
+  ).json()) as { mail: { params: Record<string, string> } };
+  const own = new URL(mail.params.portalUrl!);
+  await ana.goto(own.pathname + own.search);
+  await expect(ana.getByTestId("guest-deposit")).toHaveAttribute("data-state", "part_kept");
+  await expect(ana.getByTestId("guest-deposit")).toContainText("The lamp by the bed is broken");
+
+  // another guest leaves theirs by a link: too far ahead for a bank to keep it blocked
+  const ben = await somebody(browser);
+  await checkout(ben, alfama, 60, 63);
+  await bookWith(ben, `ben-${slug}@example.com`, "tok_visa", "Ben");
+  await expect(ben.getByTestId("booking-confirmed")).toBeVisible();
+  await page.goto("/reservations");
+  await page
+    .getByTestId("reservations-table")
+    .getByRole("row", { name: "Ben" })
+    .getByRole("link")
+    .first()
+    .click();
+  await expect(deposit).toHaveAttribute("data-state", "asked");
+  await hydrated(deposit.getByTestId("deposit-change"));
+  await deposit.getByTestId("deposit-change").click();
+  await about.getByTestId("deposit-opens").fill("100");
+  await about.getByTestId("money-submit").click();
+  await expect(about).toBeHidden();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await deposit.getByTestId("deposit-link").click();
+  await expect(deposit).toContainText("Link copied");
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  await ben.goto(new URL(link).pathname);
+  await expect(ben.getByTestId("payment-page")).toHaveAttribute("data-state", "open");
+  await expect(ben.getByTestId("payment-page")).toContainText("€200.00 is taken from your card");
+  await ben.getByLabel("Card", { exact: true }).fill("tok_visa");
+  await ben.getByTestId("pay").click();
+  await expect(ben.getByTestId("payment-page")).toHaveAttribute("data-state", "held");
+  await page.reload();
+  await expect(deposit).toHaveAttribute("data-state", "held");
+  await expect(deposit).toContainText("Charged to the card");
 });

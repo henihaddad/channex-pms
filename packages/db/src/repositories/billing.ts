@@ -38,7 +38,7 @@ export interface FolioView {
   balance: ReturnType<typeof folioBalance>;
 }
 
-/** Folios, charges, payments, deposits, gapless invoices and the daily close (spec 08 §8.9). */
+/** Folios, charges, payments, gapless invoices and the daily close (spec 08 §8.9). */
 export class DrizzleBillingRepository {
   constructor(
     private readonly tx: Tx,
@@ -293,30 +293,6 @@ export class DrizzleBillingRepository {
     });
     if (p.amountMinor > 0) await askNews(this.tx, this.orgId);
     return id;
-  }
-  async setPaymentState(id: string, state: Payment["state"], reason: string): Promise<void> {
-    await this.tx.update(s.payment).set({ state, reason }).where(eq(s.payment.id, id));
-  }
-
-  /** A deposit that is still held, locked so that it is taken or let go once. */
-  async held(
-    bookingId: string,
-    paymentId: string,
-  ): Promise<{ amountMinor: number; providerRef: string | null } | null> {
-    const [r] = await rawRows<{ amountMinor: number; providerRef: string | null }>(
-      this.tx,
-      sql`select p.amount_minor::int as "amountMinor", p.provider_ref as "providerRef" from payment p join folio f on f.id = p.folio_id
-        where p.id = ${paymentId} and f.booking_id = ${bookingId} and p.state = 'held' for update of p`,
-    );
-    return r ?? null;
-  }
-
-  /** Take a held deposit, all of it or a part: what was not needed was never taken. */
-  async takeHeld(paymentId: string, amountMinor: number, reason: string): Promise<void> {
-    await this.tx
-      .update(s.payment)
-      .set({ state: "captured", amountMinor, reason })
-      .where(eq(s.payment.id, paymentId));
   }
 
   /** Gapless numbering: lock the sequence row for the property and year, then stamp the lines (spec 08 §8.9). */

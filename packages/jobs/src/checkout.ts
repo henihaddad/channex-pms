@@ -15,6 +15,7 @@ import {
 import {
   asSystem,
   DrizzleBillingRepository,
+  DrizzleDepositRepository,
   DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
   DrizzlePaymentScheduleRepository,
@@ -35,6 +36,7 @@ import {
   goOn,
   minutesSince,
   notPaid,
+  SAFE_TO_REPEAT_MINUTES,
   type NotPaid,
 } from "./attempts.js";
 import { freeForGuest, recomputeAvailability } from "./availability.js";
@@ -492,6 +494,14 @@ async function makeBooking(
       );
   }
   await followPayments(deps, tx, orgId, bookingId);
+  if (quote.deposit)
+    await new DrizzleDepositRepository(tx, orgId).ask({
+      ...quote.deposit,
+      bookingId,
+      currency: quote.currency,
+      createdBy: null,
+      createdAt: nowIso,
+    });
 
   // the direct thread (spec 10 §10.6), the door code (spec 15 M7 exit), the portal link, the mail (BE-7)
   await new DrizzleMessagingRepository(tx, orgId, deps.crypto).ensureThreadForBooking(bookingId);
@@ -528,9 +538,6 @@ function nightlyFrom(hold: HoldRow): Record<string, number> {
 }
 
 // ---- money nobody has a use for any more -------------------------------------------------------------
-
-/** The processor answers the same request with the same key for a day; asked later it pays twice. */
-const SAFE_TO_REPEAT_MINUTES = 20 * 60;
 
 /** Its room has gone, or its checkout is booked with another payment: it is to go back. */
 async function noUseForIt(

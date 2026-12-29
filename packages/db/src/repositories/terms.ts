@@ -31,8 +31,12 @@ export interface StayMoney {
   roomChargesMinor: number;
   /** Everything else on the folios. */
   otherChargesMinor: number;
+  /** Of it, what damage costs: the host and the guest settle that between them. */
+  damageMinor: number;
   /** Money in hand: taken, less what went back. */
   receivedMinor: number;
+  /** Of it, what was kept of a damage deposit. */
+  fromDepositMinor: number;
   /** Nobody of the party came: every room is marked as a no-show. */
   absent: boolean;
 }
@@ -123,15 +127,18 @@ export class DrizzleTermsRepository {
             (b.departure_date - b.arrival_date) as nights, b.total_amount_minor as "nightsMinor",
             ${dayThere(BOOKED_AT)}::text as "bookedOn",
             coalesce(party.adults, 0)::int as adults, coalesce(party.children, 0)::int as children,
-            coalesce(f.room, 0) as "roomChargesMinor", coalesce(f.other, 0) as "otherChargesMinor", coalesce(pay.received, 0) as "receivedMinor",
+            coalesce(f.room, 0) as "roomChargesMinor", coalesce(f.other, 0) as "otherChargesMinor", coalesce(f.damage, 0) as "damageMinor",
+            coalesce(pay.received, 0) as "receivedMinor", coalesce(pay.kept, 0) as "fromDepositMinor",
             coalesce((select bool_and(coalesce(ss.state, 'expected') = 'no_show') from booking_room br left join stay_state ss on ss.booking_room_id = br.id
               where br.booking_id = b.id), false) as absent
           from booking b join property p on p.id = b.property_id
           left join lateral (select sum((br.occupancy->>'adults')::int) as adults, sum(coalesce((br.occupancy->>'children')::int, 0)) as children
             from booking_room br where br.booking_id = b.id) party on true
-          left join lateral (select sum(l.amount_minor) filter (where l.kind = 'room') as room, sum(l.amount_minor) filter (where l.kind <> 'room') as other
+          left join lateral (select sum(l.amount_minor) filter (where l.kind = 'room') as room, sum(l.amount_minor) filter (where l.kind <> 'room') as other,
+              sum(l.amount_minor) filter (where l.kind = 'damage') as damage
             from folio_line l join folio fo on fo.id = l.folio_id where fo.booking_id = b.id) f on true
-          left join lateral (select sum(${moneyInSql("pm")}) as received
+          left join lateral (select sum(${moneyInSql("pm")}) as received,
+              sum(${moneyInSql("pm")}) filter (where exists (select 1 from deposit d where d.payment_id = coalesce(pm.refund_of, pm.id))) as kept
             from payment pm join folio fo on fo.id = pm.folio_id where fo.booking_id = b.id) pay on true
           where b.id = ${bookingId}`,
     );
@@ -142,7 +149,9 @@ export class DrizzleTermsRepository {
           nightsMinor: Number(r.nightsMinor),
           roomChargesMinor: Number(r.roomChargesMinor),
           otherChargesMinor: Number(r.otherChargesMinor),
+          damageMinor: Number(r.damageMinor),
           receivedMinor: Number(r.receivedMinor),
+          fromDepositMinor: Number(r.fromDepositMinor),
         }
       : null;
   }

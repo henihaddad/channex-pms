@@ -724,7 +724,13 @@ describe("the financials overview", () => {
     // cash at the desk did not come in online
     await pays(500, "captured", null);
     await pays(-1000, "refunded", null);
-    await pays(700, "held", "pi_2");
+    await asSystem(handle.db, ORG, (tx) =>
+      rawRows(
+        tx,
+        sql`insert into deposit (id, org_id, booking_id, amount_minor, currency, opens_days_before, return_days_after, state, how, method, provider_ref, held_at)
+            values (${Id.next()}, ${ORG}, ${b!.id}, 700, 'EUR', 2, 1, 'held', 'hold', 'card', 'pi_2', ${now})`,
+      ),
+    );
     const paid = await stats();
     expect(eur(paid.online)).toBe(eur(before.online) + 3000);
     expect(paid.onlineCount).toBe(before.onlineCount + 1);

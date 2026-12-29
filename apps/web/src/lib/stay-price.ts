@@ -105,6 +105,15 @@ export const vatNote = (
     ? t("vatIncluded", { amount: exactMoney(p.vatMinor, p.currency, locale) })
     : null;
 
+/** "Plus a damage deposit of €200.00, given back after the stay": beside the price, never in it. */
+export const depositNote = (
+  deposit: { amountMinor: number } | null,
+  currency: string,
+  t: PriceWords,
+  locale: string,
+): string | null =>
+  deposit && t("deposit", { amount: exactMoney(deposit.amountMinor, currency, locale) });
+
 /**
  * When the total is paid: today, on the days the property's payment plan says, and what is left for
  * the property. Nothing when it is all paid today or all on site, which one sentence says better.

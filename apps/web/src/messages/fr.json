@@ -2209,18 +2209,10 @@
       "restFollows": "Les frais, les taxes et le reste à payer ont suivi."
     },
     "folio": {
-      "title": "Folio · {label}",
-      "held": "bloqué {amount}",
       "invoiced": "facturé",
-      "reason": "Motif",
-      "release": "Libérer",
-      "refund": "Rembourser",
       "method": "Moyen",
-      "amount": "Montant",
-      "amountIn": "Montant ({currency})",
       "date": "Date",
       "kind": "Type",
-      "description": "Description",
       "splitLabel": "Nom du folio",
       "kinds": {
         "room": "Nuitée",
@@ -2239,12 +2231,6 @@
         "bank_transfer": "Virement",
         "ota_collected": "Encaissé par le canal",
         "virtual_card": "Carte virtuelle"
-      },
-      "states": {
-        "captured": "Reçu",
-        "held": "Caution bloquée",
-        "released": "Caution libérée",
-        "refunded": "Remboursé"
       }
     },
     "conversation": {
@@ -2336,7 +2322,10 @@
         "by_hand": "votre équipe en a donné un autre",
         "code_changed": "le logement a un autre code",
         "way_changed": "on entre autrement maintenant"
-      }
+      },
+      "deposit_left": "Caution de {amount} déposée",
+      "deposit_kept": "{amount} de la caution gardés",
+      "deposit_back": "Caution rendue : {amount}"
     },
     "turnover": {
       "title": "Ménage",
@@ -2696,8 +2685,6 @@
       "nothing": "Rien n’est encore payé, et rien n’est demandé.",
       "giveBack": "Rembourser",
       "giveBackOf": "Rembourser tout ou partie de {amount}",
-      "take": "Encaisser",
-      "letGo": "Libérer",
       "emailLink": "Écrire au client",
       "emailAgain": "Renvoyer par e-mail",
       "chargeCard": "Débiter la carte",
@@ -2715,8 +2702,6 @@
       "given": "Remboursé",
       "toCard": "sur la carte",
       "requested": "Paiement demandé",
-      "held": "Caution, bloquée",
-      "heldHint": "non encaissée",
       "partBack": "dont {amount} remboursés",
       "refused": "carte refusée : {reason}",
       "askedOn": "{n, plural, one {demandé le {date}} other {demandé # fois, la dernière le {date}}}",
@@ -2730,14 +2715,10 @@
       "askTitle": "Demander un paiement à {name}",
       "chargeTitle": "Modifier la note",
       "backTitle": "Rembourser",
-      "takeTitle": "Encaisser la caution",
-      "letGoTitle": "Libérer {amount} ?",
       "cardTitle": "Débiter {amount} sur {card} ?",
       "linkTitle": "Le lien de paiement",
       "backCard": "L’argent repart sur la carte utilisée. Les banques l’affichent en général sous 5 à 10 jours ouvrés.",
       "backByHand": "Ce paiement n’est pas passé par le prestataire de paiement. Rendez l’argent vous-même : ceci en garde la trace.",
-      "takeHint": "Encaissez tout ou partie. Le client récupère le reste.",
-      "letGoHint": "Le client récupère tout. Vous ne pourrez plus l’encaisser ensuite.",
       "cardHint": "{name} a laissé cette carte pour les paiements de ce séjour et recevra un reçu par e-mail.",
       "linkSent": "{name} l’a reçu par e-mail. Vous pouvez aussi le coller dans un message.",
       "linkHint": "Collez-le dans un message au client. Il s’ouvre sans se connecter.",
@@ -2757,7 +2738,6 @@
       "recorded": "Paiement enregistré",
       "cameOn": "Reçu le",
       "cardByHand": "Carte, sur votre terminal",
-      "hold": "C’est une caution que je rendrai",
       "askSave": "Demander",
       "payBy": "À payer au plus tard le",
       "whatFor": "Pour quoi",
@@ -2785,16 +2765,12 @@
         "less": "Une panne, un geste commercial, un supplément non fourni",
         "owed": "Pour payer autrement, par exemple"
       },
-      "taken": "Caution encaissée",
-      "letGone": "Caution libérée",
-      "allFine": "Tout était en ordre",
       "cardCharged": "Carte débitée",
       "badAmount": "Saisissez un montant, comme 30 ou 30,50.",
       "sayWhat": "Écrivez de quoi il s’agit.",
       "sayWhy": "Écrivez d’abord un motif.",
       "cardRefused": "La carte a été refusée : {reason}",
       "notReturned": "Rien n’a pu être remboursé. Ce paiement l’est peut-être déjà, ou la banque a refusé.",
-      "notSettled": "La banque a refusé. Le blocage sur la carte a peut-être expiré.",
       "removeTitle": "Retirer « {name} » de la note ?",
       "removeBody": "Le total change de {amount}, et le reste à payer suit.",
       "remove": "Retirer",
@@ -2805,7 +2781,7 @@
       "splitTitle": "Partager entre deux payeurs",
       "splitHint": "Cochez ce que quelqu’un d’autre paie. Cela aura sa propre note et sa propre facture.",
       "bills": "Note jour par jour et factures",
-      "dueToday": "dû aujourd'hui",
+      "dueToday": "dû aujourd’hui",
       "willChargeToday": "{card} est débitée aujourd’hui",
       "willAskToday": "{name} reçoit un e-mail aujourd’hui",
       "nextIs": "Prochaine échéance : {amount}",
@@ -2822,6 +2798,138 @@
       "cardOnFile": "la carte enregistrée",
       "noCardKept": "Ce client n’a pas laissé de carte.",
       "underWay": "un paiement commencé {when} n’est pas encore passé"
+    },
+    "deposit": {
+      "title": "Caution",
+      "keptOfIt": "Retenu sur la caution",
+      "ask": "Demander une caution",
+      "afterAll": "La demander quand même",
+      "asked": "Pas encore déposée",
+      "next": {
+        "card": {
+          "hold": "elle sera bloquée sur {card} le {date}",
+          "holdToday": "elle est bloquée sur {card} aujourd’hui",
+          "charge": "{card} sera débitée le {date}",
+          "chargeToday": "{card} est débitée aujourd’hui"
+        },
+        "mail": "{name} recevra un e-mail le {date}",
+        "mailToday": "{name} reçoit un e-mail aujourd’hui",
+        "mailAgain": "demandée le {date}, et une fois encore la veille de l’arrivée",
+        "nobody": "aucune demande automatique",
+        "nobodyUntil": "{name} peut la déposer à partir du {date}, aucune demande automatique"
+      },
+      "how": {
+        "hold": "Elle est seulement bloquée sur la carte, rien n’est débité.",
+        "charge": "Elle est débitée, puis rendue sur la carte après le séjour.",
+        "offline": "Aucun prestataire de paiement n’est connecté : vous la prenez vous-même."
+      },
+      "fromCard": {
+        "hold": "La bloquer sur la carte",
+        "charge": "La débiter de la carte"
+      },
+      "cardTitle": {
+        "hold": "Bloquer {amount} sur {card} ?",
+        "charge": "Débiter {amount} sur {card} ?"
+      },
+      "cardHint": {
+        "hold": "Rien n’est débité. {name} en est informé par e-mail.",
+        "charge": "La somme revient sur la carte après le séjour. {name} en est informé par e-mail."
+      },
+      "cardDone": "La caution est déposée",
+      "byHand": "Je l’ai déjà",
+      "byHandTitle": "Comment avez-vous reçu la caution ?",
+      "byHandHint": "Vous la rendez de la même façon. Rien n’est rendu tout seul.",
+      "byHandSave": "Enregistrer",
+      "byHandDone": "Caution enregistrée",
+      "change": "Modifier",
+      "changeTitle": "Modifier la caution",
+      "changeSave": "Enregistrer",
+      "changeDone": "Caution modifiée",
+      "notNeeded": "Pas nécessaire",
+      "notNeededDone": "Aucune caution pour {name}",
+      "askTitle": "Demander une caution à {name}",
+      "askHint": "Cet argent reste celui du client. Il lui revient tout seul, sauf si vous en gardez une partie pour des dégâts.",
+      "askSave": "La demander",
+      "askDone": "Caution demandée",
+      "opens": "Jours avant l’arrivée pour la déposer",
+      "returns": "Jours après le départ pour la rendre",
+      "days": "{name} peut la déposer à partir du {from}. Elle est rendue le {back}.",
+      "daysNow": "{name} peut la déposer maintenant. Elle est rendue le {back}.",
+      "held": {
+        "hold": "Bloquée sur la carte",
+        "charge": "Débitée de la carte",
+        "hand": "Chez vous : {method}"
+      },
+      "goesBack": "rendue toute seule le {date}",
+      "handBack": "vous la rendez vous-même",
+      "bankUntil": "La banque ne garde le blocage que jusqu’au {date}. Décidez d’ici là.",
+      "settle": "Rendre ou garder une partie",
+      "settleTitle": "La caution de {name}",
+      "question": "Qu’en faites-vous ?",
+      "all": "Tout rendre",
+      "some": "Garder ce que coûtent les dégâts",
+      "someHint": "Quelque chose est cassé, manque, ou demande un ménage en plus.",
+      "wait": "Je ne sais pas encore",
+      "waitHint": "Elle attend un autre jour. Rien n’est rendu avant.",
+      "damage": "Coût des dégâts ({currency})",
+      "why": "Ce qui s’est passé",
+      "whyHint": "{name} le lira.",
+      "until": "Attendre jusqu’au",
+      "effect": {
+        "kept": "{amount} sont gardés.",
+        "back": {
+          "hold": "{amount} sont libérés sur la carte.",
+          "charge": "{amount} reviennent sur la carte. Les banques l’affichent en général sous 5 à 10 jours ouvrés.",
+          "hand": "Vous rendez {amount}."
+        },
+        "more": "Les dégâts coûtent {amount} de plus que la caution. Cette somme est sur la note, sans demande automatique.",
+        "told": "{name} reçoit un e-mail avec ce que vous avez écrit."
+      },
+      "settleOpen": "En garder une partie",
+      "keepSome": "Garder {amount}",
+      "giveAll": "Rendre {amount}",
+      "settled": "Caution réglée",
+      "waitSave": "Attendre jusque-là",
+      "waits": "La caution attend jusqu’au {date}",
+      "settling": "En cours de règlement",
+      "settlingHint": "Le prestataire de paiement n’a pas encore répondu. Cette page l’affichera dès que nous le saurons.",
+      "problem": {
+        "refused": "Le prestataire de paiement a refusé de la rendre. Nous redemandons chaque jour pendant une semaine.",
+        "silent": "Le prestataire de paiement n’a jamais dit si elle a été rendue. Vérifiez d’abord chez lui."
+      },
+      "finish": {
+        "again": "Réessayer maintenant",
+        "byHand": {
+          "refused": "Je l’ai rendue moi-même",
+          "silent": "Elle a été rendue"
+        },
+        "title": {
+          "again": "Essayer encore de la rendre ?",
+          "byHand": "Le client l’a-t-il récupérée ?"
+        },
+        "hint": {
+          "refused": "Le prestataire de paiement est sollicité une fois de plus.",
+          "silent": "Vérifiez d’abord chez votre prestataire de paiement. Si elle a déjà été rendue, le client la reçoit deux fois.",
+          "byHand": "La caution est close, et plus rien n’est envoyé à la carte."
+        }
+      },
+      "returned": "Rendue",
+      "keptAll": "Gardée",
+      "keptSome": "{kept} gardés, {back} rendus",
+      "lapsed": "La banque l’avait déjà libérée",
+      "lapsedHint": "Rien n’a pu être gardé. Les dégâts de {amount} sont sur la note.",
+      "waived": "Pas nécessaire",
+      "cannot": {
+        "airbnb": "Airbnb ne permet pas aux hôtes de demander une caution. Les dégâts se déclarent chez Airbnb.",
+        "over": "Ce séjour est terminé ou annulé.",
+        "left": "La caution a changé entre-temps. Regardez où elle en est.",
+        "terms": "Saisissez un montant, comme 200, et les jours en nombres entiers.",
+        "amount": "Saisissez ce que coûtent les dégâts, comme 80.",
+        "reason": "Écrivez d’abord ce qui s’est passé.",
+        "bank": "La banque ne garde pas le blocage aussi longtemps.",
+        "past": "Choisissez un jour à venir.",
+        "refused": "Le prestataire de paiement a refusé encore une fois."
+      }
     },
     "absent": {
       "owes": "Selon votre politique, {name} doit {fee}. Le reste, {off}, n’est pas facturé.",
@@ -4121,6 +4229,7 @@
     "termsFirstNight": "En cas d'annulation, la première nuit est due",
     "termsFreeUntil": "Annulation gratuite jusqu'au {date}",
     "termsFreeDays": "Annulation gratuite jusqu'à {days, plural, one {# jour} other {# jours}} avant l'arrivée",
+    "termsLate": "En cas d'annulation, {fee} reste dû",
     "allPhotos": "{count, plural, one {# photo} other {Les # photos}}",
     "whatsHere": "Sur place",
     "pricesByNight": "Prix par nuit · {month}",
@@ -4200,6 +4309,15 @@
     "cardKept": "Le prestataire de paiement garde votre carte en garantie : si vous annulez tard ou ne venez pas, les frais d’annulation peuvent y être prélevés.",
     "restOnSite": "Vous payez sur place.",
     "partOnSite": "Vous payez les {amount} restants sur place.",
+    "depositCard": {
+      "hold": "Le {date}, nous bloquons aussi une caution de {amount} sur cette carte. Elle n’est pas débitée, et nous la libérons après votre séjour si rien n’est abîmé.",
+      "charge": "Le {date}, nous prélevons aussi une caution de {amount} sur cette carte. Elle y revient après votre séjour si rien n’est abîmé."
+    },
+    "depositLink": {
+      "hold": "À partir du {date}, vous déposez aussi une caution de {amount} : nous vous envoyons un lien par e-mail. Elle est seulement bloquée sur votre carte, et libérée après votre séjour si rien n’est abîmé.",
+      "charge": "À partir du {date}, vous déposez aussi une caution de {amount} : nous vous envoyons un lien par e-mail. Elle revient sur votre carte après votre séjour si rien n’est abîmé."
+    },
+    "depositHand": "Vous remettez aussi une caution de {amount} à votre hôte, et la récupérez après votre séjour si rien n’est abîmé.",
     "agreeLater": "J'accepte que les montants suivants soient prélevés sur cette carte aux dates indiquées.",
     "agreeGuarantee": "J'accepte que cette carte soit gardée en garantie.",
     "confirmedSent": "Nous vous avons aussi envoyé tout cela par e-mail, avec le lien vers votre page de réservation.",
@@ -4853,6 +4971,7 @@
       }
     },
     "part": "{amount} {when}",
+    "deposit": "caution de {amount}",
     "amount": {
       "all": "tout",
       "rest": "le reste"
@@ -4886,7 +5005,11 @@
       "keepsNot": "{name} ne peut pas garder de carte : les paiements suivants sont demandés par un lien.",
       "manage": "Réglages des cartes",
       "test": "Le prestataire de test",
-      "cancelledBodyHand": "Plus rien n’est demandé. Ce qu’il a payé au-delà des frais d’annulation, c’est à vous de le rendre."
+      "cancelledBodyHand": "Plus rien n’est demandé. Ce qu’il a payé au-delà des frais d’annulation, c’est à vous de le rendre.",
+      "deposit": "Une caution",
+      "depositHolds": "Bloquée sur la carte pour les courts séjours, débitée pour les plus longs. Après le séjour, elle est rendue toute seule, sauf si vous en gardez une partie pour des dégâts.",
+      "depositCharges": "Débitée avant le séjour. Ensuite, elle est rendue toute seule, sauf si vous en gardez une partie pour des dégâts.",
+      "depositHand": "Vous la prenez et la rendez vous-même. La réservation indique qui en a laissé une."
     },
     "editor": {
       "newTitle": "Nouveau plan de paiement",
@@ -4942,6 +5065,8 @@
         "amount": "Chaque paiement doit être supérieur à zéro.",
         "over_100": "Les parts dépassent 100 % au total.",
         "nothing_left": "Les parts prennent déjà tout : il ne reste rien pour « le reste ».",
+        "deposit": "Indiquez le montant de la caution.",
+        "deposit_days": "De 0 à 365 jours avant l’arrivée, et de 0 à 60 jours après le départ.",
         "listings": "Choisissez au moins un logement.",
         "channels": "Choisissez au moins un canal."
       },
@@ -4950,7 +5075,27 @@
       "keepCardDoor": "Comme garantie : rien n’est prélevé à la réservation, et s’ils annulent tard ou ne viennent pas, les frais peuvent y être prélevés.",
       "noCards": "Aucun prestataire de paiement n’est connecté. Le jour de chaque paiement, ils reçoivent un message avec ce que vous avez écrit sous « Autres façons de vous payer ».",
       "noWay": "Aucun prestataire de paiement n’est connecté, et vous n’avez pas écrit comment vous payer. Personne ne reçoit de message pour ces paiements tant que ce n’est pas fait, sous « Autres façons de vous payer ».",
-      "noLetters": "« Écrire aux voyageurs tout seul » est désactivé : c’est vous qui demandez chaque paiement suivant."
+      "noLetters": "« Écrire aux voyageurs tout seul » est désactivé : c’est vous qui demandez chaque paiement suivant.",
+      "deposit": "Caution",
+      "depositOn": "Demander une caution",
+      "depositHint": "En plus du prix, et jamais comptée comme un revenu. Si quelque chose est cassé, vous gardez ce que cela coûte, et le voyageur lit pourquoi.",
+      "depositAmount": "Montant",
+      "opens": "À partir de",
+      "opensAfter": "jours avant l’arrivée",
+      "returns": "Rendue",
+      "returnsAfter": "jours après le départ",
+      "depositBy": {
+        "card": "Elle est prise sur la carte laissée à la réservation.",
+        "link": "Ils reçoivent un message avec un lien le premier jour où ils peuvent la déposer.",
+        "you": "« Écrire aux voyageurs tout seul » est désactivé : vous leur envoyez le lien depuis la réservation.",
+        "words": "Aucun prestataire de paiement n’est connecté. Ils reçoivent un message avec ce que vous avez écrit sous « Autres façons de vous payer ». Notez la caution sur la réservation quand vous l’avez, et rendez-la vous-même.",
+        "hand": "Aucun prestataire de paiement n’est connecté : prenez la caution à l’arrivée, notez-la sur la réservation et rendez-la vous-même."
+      },
+      "depositHow": {
+        "some": "Jusqu’à {n, plural, one {# nuit} other {# nuits}}, elle est seulement bloquée sur la carte. Au-delà, elle est débitée puis rendue, car une banque ne garde un montant bloqué que quelques jours.",
+        "never": "Avec ces délais, elle est toujours débitée puis rendue : une banque ne garde un montant bloqué que quelques jours.",
+        "cannot": "{name} ne peut pas bloquer un montant : elle est débitée puis rendue."
+      }
     },
     "preview": {
       "title": "Un exemple",
@@ -4971,7 +5116,17 @@
       "priceLabel": "Prix du séjour",
       "leadLabel": "Jours entre la réservation et l’arrivée",
       "nightsLabel": "Nuits",
-      "byHand": "demandé avec vos propres mots sur la façon de payer"
+      "byHand": "demandé avec vos propres mots sur la façon de payer",
+      "deposit": {
+        "hold": "Caution : {amount} bloqués sur leur carte",
+        "charge": "Caution : {amount} débités de leur carte",
+        "hand": "Ils vous remettent une caution de {amount}"
+      },
+      "back": {
+        "self": "La caution est rendue",
+        "selfHint": "toute seule, sauf si vous en gardez une partie pour des dégâts",
+        "hand": "Vous rendez la caution"
+      }
     },
     "readOnly": "Seules les personnes qui peuvent encaisser des paiements peuvent modifier les plans.",
     "failed": "Cela n’a pas fonctionné. Réessayez.",
@@ -5372,9 +5527,7 @@
       "paid": "Payé",
       "failed": "Échec",
       "pending": "En attente",
-      "held": "Bloqué",
       "refunded": "Remboursé",
-      "released": "Libéré",
       "received": "Reçu"
     }
   },
@@ -6848,6 +7001,7 @@
     "on": "Le {date}",
     "onSite": "Sur place",
     "howYouPay": "Quand vous payez",
+    "deposit": "Plus une caution de {amount}, rendue après le séjour.",
     "cancellationFee": "Frais d'annulation",
     "noShowFee": "Frais de non-présentation",
     "codeBeaten": "Votre séjour a déjà une remise plus forte que celle de ce code.",
@@ -6911,6 +7065,11 @@
     "pay": "Payer {amount}",
     "paying": "Paiement en cours…",
     "keepCard": "Garder cette carte chez le prestataire de paiement et y prélever les montants suivants, chacun à sa date.",
+    "keepCardOnly": "Garder cette carte chez le prestataire de paiement.",
+    "keepCardDeposit": {
+      "hold": "Y bloquer aussi la caution de {amount} le {date}, sans la débiter.",
+      "charge": "Y prélever aussi la caution de {amount} le {date}, et la rendre après le séjour."
+    },
     "hostedHint": "Vous payez sur la page sécurisée du prestataire de paiement, puis vous revenez ici.",
     "notFinished": "Votre paiement n'est pas encore terminé.",
     "offline": "{host} ne prend pas de paiement par carte en ligne. Demandez comment régler.",
@@ -6918,6 +7077,41 @@
     "paidSoFar": "Déjà payé",
     "leftAfter": "Reste après ce paiement",
     "poweredBy": "Propulsé par"
+  },
+  "deposit": {
+    "title": "Caution",
+    "titles": {
+      "early": "Caution de {amount}",
+      "open": "Caution de {amount}",
+      "held": "Merci. Votre caution est bien déposée.",
+      "settling": "Votre caution est en cours de règlement",
+      "returned": "Votre caution vous a été rendue",
+      "kept": "Au sujet de votre caution",
+      "part_kept": "Au sujet de votre caution",
+      "closed": "Plus besoin de caution"
+    },
+    "ask": {
+      "hold": "{amount} sont seulement bloqués sur votre carte, pas débités. Si rien n’est abîmé, nous les libérons au plus tard le {date}.",
+      "charge": "{amount} sont débités de votre carte. Si rien n’est abîmé, ils y reviennent au plus tard le {date}.",
+      "hand": "Votre hôte demande une caution de {amount}. Elle vous est rendue après votre séjour si rien n’est abîmé."
+    },
+    "early": "Vous pourrez la déposer à partir du {date}.",
+    "byCard": "Le {date}, nous utilisons la carte laissée lors de la réservation. Vous n’avez rien à faire.",
+    "leave": "Déposer la caution",
+    "held": {
+      "hold": "{amount} sont bloqués sur votre carte, pas débités. Si rien n’est abîmé, nous les libérons au plus tard le {date}.",
+      "charge": "Nous avons vos {amount}. Si rien n’est abîmé, ils reviennent sur votre carte au plus tard le {date}.",
+      "hand": "Nous avons vos {amount}. Ils vous sont rendus après votre séjour si rien n’est abîmé."
+    },
+    "settling": "Nous avons demandé le règlement de votre caution de {amount}. Cette page l’affichera dès que ce sera fait.",
+    "returned": {
+      "hold": "Les {amount} sur votre carte sont de nouveau libres. Certaines banques mettent quelques jours à l’afficher.",
+      "charge": "{amount} sont revenus sur votre carte. Les banques mettent souvent 5 à 10 jours à l’afficher.",
+      "hand": "Vous avez récupéré vos {amount}."
+    },
+    "kept": "{kept} ont été gardés. Le motif : {reason}",
+    "part_kept": "{kept} ont été gardés, et {back} vous ont été rendus. Le motif : {reason}",
+    "closed": "La réservation a changé ou a été annulée, ou votre hôte n’a pas besoin de caution. Vous n’avez rien à faire ici."
   },
   "paying": {
     "card": "Carte",
@@ -7203,6 +7397,18 @@
       "declined": {
         "name": "Carte refusée",
         "when": "Part quand la carte enregistrée pour la réservation est refusée, avec une page pour payer autrement."
+      },
+      "deposit": {
+        "name": "Caution à déposer",
+        "when": "Part le premier jour où un client peut déposer sa caution, et une fois encore la veille de l’arrivée. Personne ne le reçoit quand la carte enregistrée est utilisée."
+      },
+      "deposit_left": {
+        "name": "Caution déposée",
+        "when": "Part quand la caution est bloquée sur la carte ou débitée, et dit quand elle sera rendue."
+      },
+      "deposit_settled": {
+        "name": "Caution réglée",
+        "when": "Part quand la caution est rendue, ou quand vous en gardez une partie, avec le motif que vous avez écrit."
       },
       "message": {
         "name": "Votre message",

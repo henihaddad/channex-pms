@@ -418,11 +418,24 @@ beforeAll(async () => {
       paid(bill, "card", 32_000, "2026-11-13T10:00:00Z"),
       paid(bill, "cash", 3700, "2026-11-13T10:05:00Z"),
       paid(bill, "card", -2500, "2026-11-14T10:00:00Z", "refunded"),
-      // a deposit that is only held, and a card that was refused, are nobody's money
-      paid(bill, "card", 20_000, "2026-11-10T10:00:00Z", "held"),
+      // a card that was refused is nobody's money
       paid(bill, "card", 32_000, "2026-11-12T10:00:00Z", "failed"),
       paid(dinars, "bank_transfer", 3 * PALACE, "2026-11-28T10:00:00Z"),
     ]);
+    // a deposit stays the guest's money the whole time
+    await tx.insert(schema.deposit).values({
+      id: Id.next(),
+      orgId: ORG,
+      bookingId: ana.id,
+      amountMinor: 20_000,
+      currency: "EUR",
+      opensDaysBefore: 2,
+      returnDaysAfter: 1,
+      state: "held",
+      how: "charge",
+      method: "card",
+      heldAt: "2026-11-10T10:00:00Z",
+    });
 
     await tx.insert(schema.review).values([
       {

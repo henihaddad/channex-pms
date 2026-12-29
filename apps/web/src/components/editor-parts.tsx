@@ -56,8 +56,8 @@ export function Amount({
 }: {
   before?: string;
   after?: string;
-  /** What the figure is, for whoever does not see the words around it. */
-  label: string;
+  /** What the figure is, for whoever does not see the words around it; not needed when they say it. */
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   decimal?: boolean;

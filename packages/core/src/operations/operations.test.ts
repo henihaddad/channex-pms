@@ -448,16 +448,15 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
       {
         id: Id.next(),
         method: "card" as const,
-        amountMinor: 30000,
+        amountMinor: -1000,
         receivedAt: "x",
-        state: "held" as const,
+        state: "refunded" as const,
       },
     ];
     expect(folioBalance(lines, payments)).toEqual({
       chargesMinor: 10400,
-      paidMinor: 5000,
-      heldMinor: 30000,
-      balanceMinor: 5400,
+      paidMinor: 4000,
+      balanceMinor: 6400,
     });
   });
   it("cancellation fees and invoice numbers", () => {

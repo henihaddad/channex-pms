@@ -73,7 +73,7 @@ import {
 } from "./payments.js";
 import { sweepPayments } from "./payments-sweep.js";
 import { markNoShow, noShowCost, undoNoShow } from "./no-show.js";
-import { giveBack, refundAsked, settleHeld } from "./refunds.js";
+import { giveBack, refundAsked } from "./refunds.js";
 import { sendConfirmation } from "./guest-mail.js";
 import { rememberDiscount, stayChangeBasis } from "./stay-change.js";
 import {
@@ -1488,67 +1488,6 @@ describe("a guest who never came (spec 08 §8.4)", () => {
     );
     expect(r).toEqual({ feeMinor: 0 });
     expect(stayCost(await stay(id))).toBe(0);
-  });
-});
-
-describe("a deposit held on a card (spec 08 §8.9)", () => {
-  const held = async (bookingId: string, amountMinor: number, providerRef?: string) =>
-    run(async (tx) => {
-      const billing = new DrizzleBillingRepository(tx, ORG);
-      return billing.addPayment(await billing.ensureFolio(bookingId), {
-        method: "card",
-        amountMinor,
-        state: "held",
-        ...(providerRef ? { providerRef } : {}),
-      });
-    });
-
-  it("is taken in part or let go at the processor, once", async () => {
-    const id = await book("2026-10-21", "2026-10-23");
-    const before = await paid(id);
-    const intent = await payments.createIntent({
-      amountMinor: 20_000,
-      currency: "EUR",
-      paymentMethodToken: "tok_visa",
-      capture: "manual",
-      description: "Deposit",
-      idempotencyKey: "deposit:1",
-      metadata: {},
-    });
-    const first = await held(id, 20_000, intent.intentId);
-    // a hold is not money in hand
-    expect(await paid(id)).toBe(before);
-    const take = {
-      bookingId: id,
-      paymentId: first,
-      action: "take" as const,
-      amountMinor: 5_000,
-      reason: "Broken lamp",
-    };
-    expect(await settleHeld(deps, ORG, take, run)).toEqual({ ok: true });
-    expect(await paid(id)).toBe(before + 5_000);
-    expect(await settleHeld(deps, ORG, take, run)).toEqual({ ok: false, reason: "not held" });
-
-    const second = await held(id, 8_000, "pi_unknown");
-    expect(
-      await settleHeld(
-        deps,
-        ORG,
-        { bookingId: id, paymentId: second, action: "let_go", reason: "All fine" },
-        run,
-      ),
-    ).toEqual({ ok: false, reason: "not released" });
-    // one from a terminal is only written down here
-    const third = await held(id, 8_000);
-    expect(
-      await settleHeld(
-        deps,
-        ORG,
-        { bookingId: id, paymentId: third, action: "let_go", reason: "All fine" },
-        run,
-      ),
-    ).toEqual({ ok: true });
-    expect(await paid(id)).toBe(before + 5_000);
   });
 });
 

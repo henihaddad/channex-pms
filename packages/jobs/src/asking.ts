@@ -1,5 +1,5 @@
-import type { PaymentProvider } from "@pms/core";
-import { DrizzlePaymentPlanRepository, type Tx } from "@pms/db";
+import { soldHere, type PaymentProvider } from "@pms/core";
+import { DrizzlePaymentPlanRepository, DrizzleTermsRepository, type Tx } from "@pms/db";
 
 /** Can a guest pay online at all here? Without a processor nobody is sent to a page that declines them. */
 export const takesPayments = (payments: PaymentProvider): boolean =>
@@ -38,4 +38,11 @@ export async function wordsInstead(
   return takesPayments(deps.payments)
     ? null
     : new DrizzlePaymentPlanRepository(tx, orgId).howToPay();
+}
+
+/** Whether the job may write to this guest: never to a channel's, whose rules come first. */
+export async function mayWrite(tx: Tx, orgId: string, bookingId: string, asking: Asking) {
+  const terms = new DrizzleTermsRepository(tx, orgId);
+  const stay = asking.byItself ? await terms.stay(bookingId) : null;
+  return Boolean(stay && soldHere(stay.otaName) && (await terms.get(bookingId))?.askGuest);
 }

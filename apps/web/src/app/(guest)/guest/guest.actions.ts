@@ -4,10 +4,18 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   DrizzleBookingEngineRepository,
+  DrizzleDepositRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
 } from "@pms/db";
-import { addExtra, EngineError, guestCancel, guestMessage, paymentLink } from "@pms/jobs";
+import {
+  addExtra,
+  depositLink,
+  EngineError,
+  guestCancel,
+  guestMessage,
+  paymentLink,
+} from "@pms/jobs";
 import { engineDeps } from "@/server/booking-engine";
 import { withGuestSession } from "@/server/guest-session";
 import { HttpProblem } from "@/server/errors";
@@ -69,6 +77,19 @@ export const payNowAction = withGuestSession.outside<[FormData], void>(async (ct
     const p = await new DrizzlePaymentScheduleRepository(tx, ctx.orgId).get(str(fd, "id"));
     return p?.bookingId === ctx.bookingId && p.state === "scheduled"
       ? paymentLink(deps, tx, ctx.orgId, p.id)
+      : null;
+  });
+  if (url) redirect(url);
+  revalidatePath("/guest");
+});
+
+/** Open the page where this stay's damage deposit is left (spec 08 §8.9b). */
+export const leaveDepositAction = withGuestSession.outside<[FormData], void>(async (ctx, fd) => {
+  const deps = await engineDeps();
+  const url = await ctx.run(async (tx) => {
+    const d = await new DrizzleDepositRepository(tx, ctx.orgId).get(str(fd, "id"));
+    return d?.bookingId === ctx.bookingId && d.state === "asked"
+      ? depositLink(deps, tx, ctx.orgId, d.id)
       : null;
   });
   if (url) redirect(url);

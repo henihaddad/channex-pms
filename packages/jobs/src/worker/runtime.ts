@@ -29,9 +29,10 @@ import { readDueCalendars } from "../calendar-links.js";
 import { sendAbandonmentMails } from "../booking-engine.js";
 import { expireHolds } from "../checkout.js";
 import { collectDuePayments } from "../payments.js";
+import { collectDeposits, settleDeposits } from "../deposits.js";
 import { sweepPayments } from "../payments-sweep.js";
 import { pollChannelHealth } from "../channels.js";
-import { eachOrg } from "../each-org.js";
+import { both, eachOrg } from "../each-org.js";
 import { sendAccountMail } from "../account-mail.js";
 import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
@@ -697,13 +698,15 @@ export async function runSystemJob(
       return;
     }
     case "payments.collect": {
-      const r = await collectDuePayments(d.engine);
+      const [r, deposits] = await both(collectDuePayments(d.engine), collectDeposits(d.engine));
       if (r.charged + r.failed + r.cancelled > 0) log.info(r, "payments.collect.run");
+      if (deposits.held + deposits.refused > 0) log.info(deposits, "deposits.collect.run");
       return;
     }
     case "payments.sweep": {
-      const r = await sweepPayments(d.engine);
+      const [r, deposits] = await both(sweepPayments(d.engine), settleDeposits(d.engine));
       if (r.paid + r.failed + r.dropped > 0) log.info(r, "payments.sweep.run");
+      if (deposits.settled > 0) log.info(deposits, "deposits.settle.run");
       return;
     }
     case "holds.abandoned": {

@@ -8,6 +8,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Damage deposits that come and go by themselves** (spec 08 §8.9b, DEP-1 to DEP-8; personas: the
+  owner-operator, the guest, and whoever looks at the place after them).
+  - A payment plan can ask for a deposit: how much, from how many days before arrival, and how many days
+    after departure it goes back. Whether the card is only blocked or charged and given back is decided
+    from how long a bank keeps a block, and the editor says up to how many nights it stays a block.
+  - Guests read it beside the price before they book. Who let their card be kept has nothing to do: it
+    is blocked just before they arrive. Everybody else gets a link, on the first day and the day before
+    they arrive, and finds it on their page.
+  - It goes back by itself in the evening of its day. To keep some of it takes an amount and a reason,
+    which the guest reads; the damage goes on the bill, and what the deposit does not cover is never
+    taken from a card without somebody deciding so.
+  - On a reservation: ask this one guest, change it, "Not needed", write down cash that was handed over,
+    take it from the card, or wait with it because nobody knows yet what the damage costs.
+  - It is the guest's money the whole time: in no price, no balance and no figure of revenue. Airbnb
+    guests are never asked for one. Payments that were written down as held move here. Migration 0065.
+
 - **A night says who changed its price, and one press puts the old one back** (spec 06 CAL-8; personas:
   the `revenue_manager`, the owner-operator who wonders why a price moved). "What changed" stands in the
   panel of a night, behind the key H, in the right-click menu and at the end of the sheet on a phone.
@@ -476,6 +492,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Whoever books directly after the last day to cancel for free reads what cancelling costs, on the page
+  of the place and at the checkout, instead of a date that has passed (persona: a direct guest; spec 10
+  §10.4).
+- The day of arrival and of departure stand in full on a reservation, also with a long name for the day
+  (persona: the `reservations_agent`; spec 08 §8.2).
 - **Nobody pays twice, and a late payment is not lost** (spec 10 §10.4d, PAY-10; personas: the guest,
   `finance`, the `reservations_agent`). Every try to pay is written down before the processor is asked,
   so a second press, a second tab, a closed page or an answer that never arrives ends in one payment

@@ -268,6 +268,7 @@ export {
   duePayments,
   paymentByLink,
   type KeptCard,
+  type PaymentLink,
   type ScheduledPayment,
   type ScheduleKind,
   type ScheduleState,
@@ -279,6 +280,14 @@ export {
   type PaidFor,
   type PaymentAttempt,
 } from "./payment-attempts.js";
+export {
+  awaitedDeposits,
+  depositsToSettle,
+  DrizzleDepositRepository,
+  NOBODY_KNOWS,
+  type AwaitedDeposit,
+  type Deposit,
+} from "./deposits.js";
 export { moneyInSql, OWED, owesBy } from "./money.js";
 export { lastSentAt, ofItsPlaces } from "./its-places.js";
 export {

@@ -31,12 +31,14 @@ interface Returnable {
   method: PaymentMethod;
   providerRef: string | null;
   currency: string;
+  /** What was kept of a damage deposit. */
+  forDamage: boolean;
   /** What was taken less what already went back. */
   leftMinor: number;
   backMinor: number;
 }
 
-/** Payments of a booking that can still be given back, newest first. */
+/** Payments of a booking that can still be given back, the newest first and those for damage last. */
 async function returnable(
   tx: Tx,
   bookingId: string,
@@ -45,11 +47,12 @@ async function returnable(
   const rows = await rawRows<Returnable>(
     tx,
     sql`select p.id, p.folio_id as "folioId", p.method, p.provider_ref as "providerRef", f.currency,
+          exists (select 1 from deposit d where d.payment_id = p.id) as "forDamage",
           (p.amount_minor + coalesce(r.back, 0))::int as "leftMinor", (-coalesce(r.back, 0))::int as "backMinor"
         from payment p join folio f on f.id = p.folio_id
         left join lateral (select sum(x.amount_minor) as back from payment x where x.refund_of = p.id) r on true
         where f.booking_id = ${bookingId} and p.state = 'captured' and p.amount_minor > 0 ${paymentId ? sql`and p.id = ${paymentId}` : sql``}
-        order by p.received_at desc, p.id desc`,
+        order by "forDamage", p.received_at desc, p.id desc`,
   );
   return rows.filter((r) => r.leftMinor > 0);
 }
@@ -107,7 +110,7 @@ export async function giveBack(
     await run(async (tx) => {
       if (ref !== null && (await recorded(tx, p.id, ref))) return;
       const billing = new DrizzleBillingRepository(tx, orgId);
-      if (g.offThePrice) await lowerPrice(deps, tx, orgId, g, p.folioId, part);
+      if (g.offThePrice) await lowerPrice(deps, tx, orgId, g, p, part);
       await billing.addPayment(
         p.folioId,
         {
@@ -133,7 +136,7 @@ async function lowerPrice(
   tx: Tx,
   orgId: string,
   g: GiveBack,
-  folioId: string,
+  p: Pick<Returnable, "folioId" | "forDamage">,
   part: number,
 ): Promise<void> {
   const stay = await new DrizzleTermsRepository(tx, orgId).stay(g.bookingId);
@@ -141,9 +144,9 @@ async function lowerPrice(
   const credit = Math.max(0, stay.receivedMinor - stayCost(stay));
   if (part <= credit) return;
   await new DrizzleBillingRepository(tx, orgId).addLine(
-    folioId,
+    p.folioId,
     {
-      kind: "adjustment",
+      kind: p.forDamage ? "damage" : "adjustment",
       description: g.reason,
       date: deps.clock.today(stay.timezone).toString(),
       amountMinor: credit - part,
@@ -216,50 +219,4 @@ export async function refundAsked(
   if (r.leftMinor > 0)
     deps.log.warn({ orgId: event.orgId, bookingId: asked.bookingId, ...r }, "payment.refund.left");
   return r;
-}
-
-// ---- deposits ------------------------------------------------------------------------------------------
-
-export interface SettleHeld {
-  bookingId: string;
-  paymentId: string;
-  /** Take it, all or a part, or let it go. */
-  action: "take" | "let_go";
-  /** For a part; all of it when left out. */
-  amountMinor?: number;
-  reason: string;
-}
-
-/**
- * A deposit held on a card is taken or let go once (spec 08 §8.9). One the processor holds is
- * settled there first; one written down by hand, from a terminal, only here.
- */
-export async function settleHeld(
-  deps: RefundDeps,
-  orgId: string,
-  h: SettleHeld,
-  run: TxRunner,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const held = await run((tx) =>
-    new DrizzleBillingRepository(tx, orgId).held(h.bookingId, h.paymentId),
-  );
-  if (!held) return { ok: false, reason: "not held" };
-  const amountMinor = Math.min(h.amountMinor ?? held.amountMinor, held.amountMinor);
-  if (held.providerRef) {
-    if (h.action === "take") {
-      const r = await deps.payments.capture(held.providerRef, amountMinor);
-      if (r.status !== "succeeded") return { ok: false, reason: r.failureReason ?? r.status };
-    } else {
-      const r = await deps.payments.release?.(held.providerRef);
-      if (!r?.released) return { ok: false, reason: "not released" };
-    }
-  }
-  await run(async (tx) => {
-    const billing = new DrizzleBillingRepository(tx, orgId);
-    if (!(await billing.held(h.bookingId, h.paymentId))) return;
-    if (h.action === "take") await billing.takeHeld(h.paymentId, amountMinor, h.reason);
-    else await billing.setPaymentState(h.paymentId, "released", h.reason);
-    await followPayments(deps, tx, orgId, h.bookingId);
-  });
-  return { ok: true };
 }

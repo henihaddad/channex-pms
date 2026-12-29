@@ -75,13 +75,17 @@ describe("moneyMoves", () => {
     expect(moves[3]).toMatchObject({ overdue: false });
   });
 
-  it("keeps a deposit apart from money in hand, and forgets one that was let go", () => {
+  it("tells what was kept for damage from what was paid for the stay", () => {
     const moves = moneyMoves(
-      [paid("hold", 20_000, { state: "held" }), paid("gone", 20_000, { state: "released" })],
+      [paid("stay", 50_000), paid("lamp", 5_000, { reason: "Broken lamp" })],
       [],
       "2027-04-10",
+      new Set(["lamp"]),
     );
-    expect(moves.map((m) => [m.kind, m.id])).toEqual([["held", "hold"]]);
+    expect(moves).toMatchObject([
+      { id: "stay", damage: null },
+      { id: "lamp", kind: "received", amountMinor: 5_000, damage: "Broken lamp" },
+    ]);
   });
 
   it("reads a payment that was only marked refunded, as older ones were", () => {

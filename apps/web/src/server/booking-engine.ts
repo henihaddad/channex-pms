@@ -103,14 +103,12 @@ export async function orgForBooking(bookingId: string): Promise<string | null> {
 /** The host a public page belongs to, in the colour of the place it is about. */
 export async function orgBrand(
   orgId: string,
-  about: { propertyId?: string; bookingId?: string; paymentId?: string } = {},
+  about: { propertyId?: string; bookingId?: string } = {},
 ): Promise<HostBrand> {
   const c = await container();
   const place = about.propertyId
     ? sql`${about.propertyId}::uuid`
-    : about.bookingId
-      ? sql`(select property_id from booking where id = ${about.bookingId})`
-      : sql`(select b.property_id from payment_schedule s join booking b on b.id = s.booking_id where s.id = ${about.paymentId ?? null}::uuid)`;
+    : sql`(select property_id from booking where id = ${about.bookingId ?? null}::uuid)`;
   const [r] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ name: string; colour: string | null }>(
       tx,

@@ -14,6 +14,7 @@ import {
 import {
   asSystem,
   DrizzleBookingEngineRepository,
+  DrizzleDepositRepository,
   DrizzleOperationsRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
@@ -26,6 +27,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { wordsInstead } from "./asking.js";
 import { stayCost } from "./booking-money.js";
+import { daysOfDeposit } from "./deposit-days.js";
 import { guestContact, type GuestContact } from "./guest-contact.js";
 
 /**
@@ -153,7 +155,9 @@ export async function confirmationMail(
     on: p.dueOn,
     amount: price(p.amountMinor),
   });
-  const howToPay = open.length > 0 ? await wordsInstead(deps, tx, orgId) : null;
+  const deposit = await new DrizzleDepositRepository(tx, orgId).live(bookingId);
+  const cardKept = (await schedule.savedCard(bookingId)) !== null;
+  const howToPay = open.length > 0 || deposit ? await wordsInstead(deps, tx, orgId) : null;
   return letter.mail("booking_confirmation", {
     address: who.address,
     checkIn: times.checkIn,
@@ -162,9 +166,15 @@ export async function confirmationMail(
     total: price(total),
     ...(stay.receivedMinor > 0 ? { paid: price(stay.receivedMinor) } : {}),
     ...(open.length > 0 ? { toPay: JSON.stringify(open.map(toPay)) } : {}),
-    ...((await schedule.savedCard(bookingId)) ? { cardKept: "1" } : {}),
+    ...(cardKept ? { cardKept: "1" } : {}),
     ...(onSite > 0 ? { onSite: price(onSite) } : {}),
     ...(howToPay ? { howToPay } : {}),
+    ...(deposit?.state === "asked"
+      ? {
+          deposit: price(deposit.amountMinor),
+          depositOn: daysOfDeposit(deps, deposit, cardKept && deposit.createdBy === null).opensOn,
+        }
+      : {}),
     ics: icsFor({
       bookingId,
       now: deps.clock.now().toString(),

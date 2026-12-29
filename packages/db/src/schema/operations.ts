@@ -433,7 +433,7 @@ export const payment = pgTable(
       .references(() => folio.id),
     method: text("method").notNull(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
-    state: text("state").notNull().default("captured"), // captured|held|released|refunded
+    state: text("state").notNull().default("captured"), // captured|refunded
     reason: text("reason"),
     providerRef: text("provider_ref"),
     /** For money given back: the payment it came from. Its own amount is negative. */
