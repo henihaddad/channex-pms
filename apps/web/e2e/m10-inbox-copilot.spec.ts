@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
+  answersAlone,
   bookAlfama,
   hydrated,
   idOfAlfama,
@@ -155,13 +156,8 @@ test("a property answers by itself only what its guide says, and only when it wa
   await expect(card(page, "parking")).toBeVisible(); // written, and left for a person: nobody allowed it
   await expect(main(page).getByTestId("messages")).not.toContainText("Automatic answer");
 
-  await page.goto("/inbox/automation");
-  const place = main(page).getByTestId("answer-property").filter({ hasText: "Alfama Loft" });
-  await hydrated(place);
-  await place.locator("summary").click();
-  await place.getByTestId("auto-answer").check({ force: true });
+  const place = await answersAlone(page, "Alfama Loft");
   await place.getByTestId("house-pets").getByRole("radio", { name: "No" }).check({ force: true });
-  await expect(place).toHaveAttribute("data-on", "1");
   await expect(place.locator("summary")).toContainText("Pets: no");
   await expect(async () => {
     await page.reload();
@@ -169,7 +165,20 @@ test("a property answers by itself only what its guide says, and only when it wa
     await expect(place.locator("summary")).toContainText("Pets: no", { timeout: 2_000 });
   }).toPass();
 
+  // what came before it was allowed stays with a person
   await request.post("/api/v1/test/drain", { data: { orgId } });
+  await openThread(page, "Ana Weber");
+  await expect(main(page).getByTestId("auto-line")).toHaveCount(0);
+  await expect(main(page).getByTestId("messages")).not.toContainText("Automatic answer");
+
+  await writes(request, orgId, {
+    propertyId,
+    localBookingId: ana,
+    guestName: "Ana Weber",
+    body: "Is there parking near the flat?",
+    minutesAgo: 8,
+    answering: true,
+  });
   await openThread(page, "Ana Weber");
   await expect(main(page).getByTestId("messages")).toContainText(
     "Automatic answer from your guide",

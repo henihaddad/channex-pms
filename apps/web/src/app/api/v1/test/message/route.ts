@@ -1,4 +1,4 @@
-import { rawRows, sql, withoutTenant } from "@pms/db";
+import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
 import { container } from "@/server/container";
 import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
@@ -33,11 +33,13 @@ export const POST = publicRoute("test_hook", async (req) => {
     photo?: boolean;
     /** Written a while ago, for whatever depends on how long the guest has waited. */
     minutesAgo?: number;
+    /** The place has answered by itself since yesterday, not only since the switch was pressed (ANS-1). */
+    answering?: boolean;
   };
   const [p] = await withoutTenant(c.db.db, (tx) =>
-    rawRows<{ remote: string | null }>(
+    rawRows<{ remote: string | null; org: string }>(
       tx,
-      sql`select channex_property_id as remote from property where id = ${body.propertyId}`,
+      sql`select channex_property_id as remote, org_id as org from property where id = ${body.propertyId}`,
     ),
   );
   if (!p?.remote) throw notFound();
@@ -50,6 +52,12 @@ export const POST = publicRoute("test_hook", async (req) => {
     );
     if (b) body.bookingId = b.cid;
   }
+  if (body.answering)
+    await asSystem(c.db.db, p.org, (tx) =>
+      tx.execute(sql`
+        update property set settings = jsonb_set(settings, '{auto_answer,since}', to_jsonb(now() - interval '1 day'))
+        where id = ${body.propertyId}`),
+    );
   const at = Date.now() - (body.minutesAgo ?? 0) * 60_000;
   c.fake.nowSource = () => new Date(at).toISOString();
   const r = c.fake.emitGuestMessage({

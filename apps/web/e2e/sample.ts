@@ -91,11 +91,30 @@ export async function writes(
     guestName: string;
     body: string;
     minutesAgo?: number;
+    /** The place has answered by itself since yesterday (spec 09 ANS-1). */
+    answering?: boolean;
   },
 ): Promise<void> {
   const r = await request.post("/api/v1/test/message", { data: m });
   expect(r.status()).toBe(201);
   await request.post("/api/v1/test/drain", { data: { orgId } });
+}
+
+/** The place answers by itself what its guide says, by the switch a host presses. Returns its row. */
+export async function answersAlone(page: Page, place: string): Promise<Locator> {
+  await page.goto("/inbox/automation");
+  const row = main(page).getByTestId("answer-property").filter({ hasText: place });
+  await hydrated(row);
+  await row.locator("summary").click();
+  await row.getByTestId("auto-answer").check({ force: true });
+  // it counts from the moment it is saved, and the switch shows it before that
+  await expect(async () => {
+    await page.reload();
+    await expect(row).toHaveAttribute("data-on", "1", { timeout: 2_000 });
+  }).toPass();
+  await hydrated(row);
+  await row.locator("summary").click();
+  return row;
 }
 
 export async function openThread(page: Page, guest: string): Promise<void> {
