@@ -3717,6 +3717,13 @@
     "permission": "message:send"
   },
   {
+    "file": "src/app/api/v1/money-due/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "folio:read"
+  },
+  {
     "file": "src/app/api/v1/notices/devices/[id]/route.ts",
     "export": "DELETE",
     "kind": "route",
@@ -3948,6 +3955,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "note:create"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/ask-to-pay/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "folio:update"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/cancel/route.ts",

@@ -18,6 +18,8 @@ export const OTHER_CHARGES = sql`coalesce((select sum(l.amount_minor) from folio
 export const PAID = sql`coalesce((select sum(${moneyInSql("pm")}) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id), 0)`;
 /** What the guest of booking `b` still has to pay, the whole stay counted from the day it is booked. */
 export const OWED = sql`((case when b.payment_collect = 'ota' then 0 when b.status = 'cancelled' then ${ROOM_CHARGES} else greatest(b.total_amount_minor, ${ROOM_CHARGES}) end) + ${OTHER_CHARGES} - ${PAID})`;
+/** Some of what the nights of booking `b` cost is unpaid, not only what was charged on top of them. */
+export const PRICE_OPEN = sql`(${OWED} > ${OTHER_CHARGES})`;
 /** The guest of booking `b` has paid us more than the stay costs now, and has that to come. */
 export const IN_CREDIT = sql`(b.payment_collect is distinct from 'ota' and ${OWED} < 0
   and exists (select 1 from payment x join folio f on f.id = x.folio_id where f.booking_id = b.id and x.amount_minor > 0))`;

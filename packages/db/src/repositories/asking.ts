@@ -1,7 +1,8 @@
 import { sql, type SQL } from "drizzle-orm";
-import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { SOLD_HERE } from "./channel-name.js";
 import { STOPPED } from "./journey.js";
+import { PRICE_OPEN } from "./money.js";
 
 /** What decides whether the guest of a booking is written to about money, and where (spec 10 §10.4c). */
 export interface WhomToAsk {
@@ -46,6 +47,22 @@ export async function whomToAsk(
       : sql`select ${whomToAskSql({ byHand: sql`false`, price: sql`true`, askedIn: sql`null::uuid` })} from booking b join property p on p.id = b.property_id where b.id = ${about.bookingId}`,
   );
   return r ?? null;
+}
+
+/**
+ * The guests of several bookings, about all that is open of each. The price is not in question any
+ * more once it is paid: what is left then was charged here.
+ */
+export async function whomToAskForAll(
+  tx: Tx,
+  bookingIds: readonly string[],
+): Promise<Map<string, WhomToAsk>> {
+  const rows = await rawRows<WhomToAsk & { id: string }>(
+    tx,
+    sql`select b.id, ${whomToAskSql({ byHand: sql`false`, price: PRICE_OPEN, askedIn: sql`null::uuid` })}
+      from booking b join property p on p.id = b.property_id where b.id = any(${uuids(bookingIds)})`,
+  );
+  return new Map(rows.map(({ id, ...whom }) => [id, whom]));
 }
 
 /** Of a deposit `d`: one that did not come with the payment plan was asked for by somebody here. */

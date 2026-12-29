@@ -80,6 +80,8 @@ describe("sdk client", () => {
     await c.conversations.cancelMessage("m1", "t1", "p");
     await c.pricing.suggestions({ propertyId: "p", limit: 3 });
     await c.pricing.putBack({ propertyId: "p", changeId: "c1", night: "2026-12-30" });
+    await c.moneyDue({ limit: 5 });
+    await c.reservations.askToPay("r1", "p");
     expect(calls).toEqual([
       {
         url: "https://pms.example/api/v1/conversations/t1/messages",
@@ -105,6 +107,8 @@ describe("sdk client", () => {
         url: "https://pms.example/api/v1/pricing/put-back",
         body: { propertyId: "p", changeId: "c1", night: "2026-12-30" },
       },
+      { url: "https://pms.example/api/v1/money-due?limit=5", body: null },
+      { url: "https://pms.example/api/v1/reservations/r1/ask-to-pay", body: { propertyId: "p" } },
     ]);
   });
 

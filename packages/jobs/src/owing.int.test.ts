@@ -19,8 +19,10 @@ import {
   withoutTenant,
   type DbHandle,
 } from "@pms/db";
+import { amountToAskFor, whomNotToAsk } from "./ask-to-pay.js";
 import { guestPaymentStats } from "./financial-overview.js";
-import { guestsOwing, outlook, stepNow, type GuestOwing } from "./owing.js";
+import { guestsOwing, outlook, stepNow, turnOf, type GuestOwing } from "./owing.js";
+import { letterFor } from "./payments.js";
 
 /**
  * Whose turn it is (spec 10 §10.4d, 11 §11.5b): what the job does with an amount, what the pages say
@@ -82,7 +84,7 @@ interface Stay {
   amounts?: Amount[];
   /** Paid by any means. */
   paid?: number;
-  /** What a cancelled stay cost. */
+  /** Charged on top of the nights: the tax, or what a cancelled stay cost. */
   fee?: number;
 }
 
@@ -134,7 +136,7 @@ async function stay(o: Stay): Promise<string> {
         );
       if (o.fee)
         await tx.execute(
-          sql`insert into folio_line (id, org_id, folio_id, kind, description, date, amount_minor) values (${Id.next()}, ${ORG}, ${folio}, 'extra', 'Cancellation fee', ${day(o.cancelledOn!)}, ${o.fee})`,
+          sql`insert into folio_line (id, org_id, folio_id, kind, description, date, amount_minor) values (${Id.next()}, ${ORG}, ${folio}, 'extra', 'Fee', ${day(o.cancelledOn ?? 0)}, ${o.fee})`,
         );
     }
     const lost = async (): Promise<string> => {
@@ -400,6 +402,147 @@ describe("guests who should have paid by now", () => {
     await stay({ name: "June", from: -20 });
     expect((await list()).rows.map((r) => r.reference)).toEqual(["SPRING", "JUNE"]);
     expect((await list({ pressing: true })).rows.map((r) => r.reference)).toEqual(["JUNE"]);
+  });
+});
+
+describe("asking a guest to pay, without naming an amount (PAY-13)", () => {
+  const ask = (bookingId: string, payments: PaymentProvider = cards) =>
+    run((tx) => amountToAskFor({ clock, payments }, tx, ORG, { bookingId, by: null }));
+  /** What they are asked for, by when and in which letter; or why they are not. */
+  const asked = async (bookingId: string) => {
+    const a = await ask(bookingId);
+    return typeof a === "string" ? a : [a.amountMinor / 100, a.dueOn, letterFor(a)].join(" ");
+  };
+  /** What the guest can still be asked for: a planned payment, or an amount named by hand. */
+  const open = async (bookingId: string) =>
+    (
+      await run((tx) => outlook({ clock, payments: cards }, tx, ORG, { bookingIds: [bookingId] }))
+    ).map((a) => [a.kind, a.amountMinor / 100, a.note, a.asks]);
+  const soon = { from: 14, paid: 10_000 };
+
+  it("takes the payment that is due, else the next one, else all that is open", async () => {
+    const due = await stay({ ...soon, name: "Due", amounts: [{ due: -2, minor: 30_000 }] });
+    expect(await asked(due)).toBe(`300 ${day(-2)} payment_due`);
+    const again = await stay({
+      ...soon,
+      name: "Again",
+      amounts: [
+        { due: -6, minor: 10_000, asked: [-3, 2] },
+        { due: 7, minor: 20_000 },
+      ],
+    });
+    expect(await asked(again)).toBe(`100 ${day(-6)} payment_reminder`);
+    const refused = await stay({
+      ...soon,
+      name: "Refused",
+      card: true,
+      amounts: [{ due: -2, minor: 30_000, refused: [-1, 1], asked: [-2, 1] }],
+    });
+    expect(await asked(refused)).toBe(`300 ${day(-2)} payment_declined`);
+    const ahead = await stay({
+      ...soon,
+      name: "Ahead",
+      amounts: [
+        { due: 7, minor: 10_000 },
+        { due: 9, minor: 20_000 },
+      ],
+    });
+    expect(await asked(ahead)).toBe(`100 ${day(7)} payment_due`);
+    for (const id of [due, again, refused]) expect((await open(id))[0]![0]).toBe("rule");
+
+    // nothing is planned: what is open is asked for today, as an amount of its own
+    const door = await stay({ ...soon, name: "Door" });
+    expect(await asked(door)).toBe(`300 ${TODAY} payment_due`);
+    expect(await open(door)).toEqual([["request", 300, null, 0]]);
+    // the same again is the same amount
+    expect(await asked(door)).toBe(`300 ${TODAY} payment_due`);
+    expect(await open(door)).toHaveLength(1);
+  });
+
+  it("makes one of all that is due, and goes on counting", async () => {
+    const id = await stay({
+      ...{ name: "Several", from: 0, paid: 10_000 },
+      amounts: [
+        { due: -9, minor: 12_000, asked: [-2, 3] },
+        { due: -1, minor: 5_000 },
+        { due: -1, minor: 3_000, byHand: true },
+        { due: 2, minor: 4_000, byHand: true },
+      ],
+    });
+    // €300 is open, and €40 of it was asked for by a later day
+    expect((await list()).rows.map((r) => r.amountMinor)).toEqual([26_000]);
+    expect(await asked(id)).toBe(`260 ${TODAY} payment_reminder`);
+    expect(await open(id)).toEqual([
+      ["request", 260, null, 3],
+      ["request", 40, null, 0],
+    ]);
+    expect((await list()).rows.map((r) => [r.amountMinor, r.asks])).toEqual([[26_000, 3]]);
+  });
+
+  it("says why somebody is not asked, and leaves what is open alone", async () => {
+    const due: Pick<Stay, "from" | "paid" | "amounts"> = {
+      ...soon,
+      amounts: [
+        { due: -2, minor: 10_000 },
+        { due: -1, minor: 20_000 },
+      ],
+    };
+    const never = {
+      airbnb: await stay({ ...due, name: "Airbnb", channel: "AirBNB" }),
+      virtual_card: await stay({ ...due, name: "Card", channel: "Expedia", virtualCard: true }),
+      no_address: await stay({ ...due, name: "Nowhere", email: false }),
+    };
+    for (const [why, id] of Object.entries(never)) {
+      expect(await asked(id)).toBe(why);
+      expect(await open(id)).toHaveLength(2);
+    }
+    const fine = await stay({ ...due, name: "Fine" });
+    expect(await ask(fine, new UnconfiguredPaymentProvider())).toBe("no_way");
+    expect(
+      await run((tx) =>
+        whomNotToAsk({ payments: cards }, tx, ORG, [...Object.values(never), fine]),
+      ),
+    ).toEqual(new Map(Object.entries(never).map(([why, id]) => [id, why])));
+
+    expect(await asked(await stay({ name: "Over", from: 14, cancelledOn: -3, fee: 12_000 }))).toBe(
+      "cancelled",
+    );
+    expect(await asked(await stay({ name: "Even", from: 14, paid: 40_000 }))).toBe("nothing_open");
+    const today = await stay({
+      ...soon,
+      name: "Today",
+      amounts: [{ due: -5, minor: 30_000, asked: [0, 2] }],
+    });
+    expect(await asked(today)).toBe("asked_today");
+    const paying = await stay({ ...due, name: "Paying" });
+    await run((tx) =>
+      tx.execute(
+        sql`insert into payment_attempt (id, org_id, booking_id, schedule_id, provider, source, amount_minor, currency, state, created_at)
+            select ${Id.next()}, org_id, booking_id, id, 'fake', 'guest', amount_minor, currency, 'open', ${`${TODAY}T09:50:00Z`} from payment_schedule where booking_id = ${paying} and amount_minor = 10000`,
+      ),
+    );
+    expect(await asked(paying)).toBe("paying");
+  });
+
+  it("asks a guest whose channel paid the price for what was charged here on top", async () => {
+    const id = await stay({
+      ...{ name: "Taxed", from: 0, channel: "BookingCom", virtualCard: true },
+      ...{ paid: 40_000, fee: 1_400 },
+    });
+    expect(await asked(id)).toBe(`14 ${TODAY} payment_due`);
+  });
+
+  it("says of an amount to come what happens on its day", async () => {
+    const turns = async (o: Partial<Stay>) => {
+      const id = await stay({ ...soon, name: "Later", amounts: [{ due: 5, minor: 30_000 }], ...o });
+      const [a] = await run((tx) =>
+        outlook({ clock, payments: cards }, tx, ORG, { bookingIds: [id] }),
+      );
+      return turnOf(a!);
+    };
+    expect(await turns({})).toEqual({ turn: "ask", on: day(5), why: null });
+    expect(await turns({ card: true })).toEqual({ turn: "charge", on: day(5), why: null });
+    expect(await turns({ agreed: false })).toEqual({ turn: "yours", on: null, why: "not_asked" });
   });
 });
 

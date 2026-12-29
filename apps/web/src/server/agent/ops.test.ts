@@ -51,6 +51,8 @@ describe("agent operations", () => {
         "get_reservation",
         "quote_stay",
         "create_reservation",
+        "list_money_due",
+        "ask_guest_to_pay",
         "set_arrival_time",
         "tell_cleaners",
         "find_guests",

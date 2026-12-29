@@ -41,6 +41,9 @@ const { undoId } = await pms.opportunities.take({
   opportunityId: gap.opportunityId,
 });
 await pms.ari.undo(undoId, gap.propertyId); // back to how it was
+const { guestsOwe } = await pms.moneyDue(); // who should have paid by now, and whose turn it is
+const [late] = guestsOwe.filter((g) => g.whoseTurn === "host" && g.canAsk);
+if (late) await pms.reservations.askToPay(late.reservationId, late.propertyId); // one letter
 ```
 
 The same operations are an MCP server at `/api/mcp` for Claude. The OpenAPI document is served at `/api/v1/openapi.json`. Money is integer minor units; dates are

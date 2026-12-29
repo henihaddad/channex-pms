@@ -26,7 +26,7 @@ export {
 } from "./tenant.js";
 export { CANCELLED_AT, dayThere, onDaysThere, todayThere } from "./moments.js";
 export { BOOKED_AT, cameWith } from "./repositories/booked-at.js";
-export { whomToAsk, type WhomToAsk } from "./repositories/asking.js";
+export { whomToAsk, whomToAskForAll, type WhomToAsk } from "./repositories/asking.js";
 export {
   earliestToday,
   listingDayOf,

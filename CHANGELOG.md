@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Ask your assistant who still owes you money** (spec 10 PAY-13, spec 04 §4.7a; personas: the
+  owner-operator, `finance`).
+  - `list_money_due` says which guests should have paid by now and what happens next: their card is
+    charged, they are asked, or it is your turn and why. It also says who has money to come back.
+  - `ask_guest_to_pay` writes to one of them: one letter about all that is due, with one page to pay on.
+    Nobody is asked twice on one day that way, and where a guest can't be asked it says why.
+  - `get_reservation` says what came in, what is still to come and when, and how the damage deposit
+    stands. Taking, writing down and giving back money stays with people. In the SDK:
+    `client.moneyDue` and `client.reservations.askToPay`.
 - **Transactions you can search, add up and hand to the accountant** (spec 11 §11.5b FIN-9; personas:
   `finance`, the owner-operator).
   - Every payment, refund, expense and owner payout reads like a bank statement: by day, who first, then

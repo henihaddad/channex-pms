@@ -77,16 +77,18 @@ export async function outlook(
   });
 }
 
-/** A guest who began to pay this recently is still at it, and is left alone. */
 const STILL_AT_IT_MINUTES = 60;
+
+/** A guest who began to pay it this recently is still at it, and is left alone. */
+export const stillAtIt = (deps: Pick<OutlookDeps, "clock">, a: Pick<Outlook, "begunAt">): boolean =>
+  a.begunAt !== null && minutesSince(a.begunAt, deps.clock) < STILL_AT_IT_MINUTES;
 
 /** What there is to do about an amount at this moment: by day, and not while its guest is paying it. */
 export function stepNow(
   deps: Pick<OutlookDeps, "clock">,
   a: Outlook,
 ): "charge" | "ask" | "tell" | null {
-  if (!decentHour(a.hour) || justCame(deps, a)) return null;
-  if (a.begunAt && minutesSince(a.begunAt, deps.clock) < STILL_AT_IT_MINUTES) return null;
+  if (!decentHour(a.hour) || justCame(deps, a) || stillAtIt(deps, a)) return null;
   if (a.next.chargeOn === a.today) return "charge";
   if (a.next.askOn === a.today) return "ask";
   return a.next.tellOn === a.today ? "tell" : null;
@@ -127,6 +129,26 @@ export interface GuestsOwing {
   amounts: CurrencyAmount[];
 }
 
+/** What happens by itself next with some amounts, whichever comes first. */
+const nextStep = (
+  amounts: readonly Outlook[],
+): { turn: "charge" | "ask"; on: string } | undefined =>
+  amounts
+    .flatMap(({ next }) => [
+      ...(next.chargeOn ? [{ turn: "charge" as const, on: next.chargeOn }] : []),
+      ...(next.askOn ? [{ turn: "ask" as const, on: next.askOn }] : []),
+    ])
+    .sort((a, b) => a.on.localeCompare(b.on))[0];
+
+/** Whose turn it is with one amount, also with one whose day is still to come. */
+export function turnOf(a: Outlook): Pick<GuestOwing, "turn" | "on" | "why"> {
+  if (a.begunAt !== null) return { turn: "wait", on: null, why: null };
+  const next = nextStep([a]);
+  const why = a.ours ?? (next ? null : a.quiet);
+  if (why) return { turn: "yours", on: null, why };
+  return { ...(next ?? { turn: "wait", on: null }), why: null };
+}
+
 function whoseTurn(
   o: OwingNow,
   open: readonly Outlook[],
@@ -139,13 +161,6 @@ function whoseTurn(
   const unplanned = o.amountMinor > inPlan;
   const waiting = due.filter((a) => a.begunAt === null);
   const ours = waiting.filter((a) => a.ours !== null);
-  const steps = waiting
-    .flatMap(({ next }) => [
-      { turn: "charge" as const, on: next.chargeOn },
-      { turn: "ask" as const, on: next.askOn },
-    ])
-    .filter((s) => s.on !== null)
-    .sort((a, b) => a.on!.localeCompare(b.on!));
   const refused = due.findLast((a) => a.lastError !== null)?.lastError;
   const gone = cancelledOn !== null || o.departure < today;
   const beside = cancelledOn !== null ? "cancelled" : gone ? "left" : "door";
@@ -156,7 +171,7 @@ function whoseTurn(
       ...due.map((a) => a.dueOn),
       ...(unplanned ? [cancelledOn ?? o.arrival] : []),
     ].sort()[0]!,
-    ...(why ? { turn: "yours", on: null } : (steps[0] ?? { turn: "wait", on: null })),
+    ...(why ? { turn: "yours", on: null } : (nextStep(waiting) ?? { turn: "wait", on: null })),
     why,
     asks: Math.max(0, ...due.map((a) => a.asks)),
     refused: refused ? cardRefusal(refused) : null,
@@ -167,20 +182,23 @@ function whoseTurn(
 /**
  * Guests who should have paid by now (spec 11 §11.5b), the same as "Balance due" in the reservation
  * list. `pressing`: only those somebody should see to today, without whoever left long ago.
+ * `propertyId`: only those of one place.
  */
 export async function guestsOwing(
   deps: OutlookDeps & { crypto: Crypto },
   tx: Tx,
   orgId: string,
-  { limit = 5, pressing = false }: { limit?: number; pressing?: boolean } = {},
+  {
+    limit = 5,
+    pressing = false,
+    propertyId,
+  }: { limit?: number; pressing?: boolean; propertyId?: string | undefined } = {},
 ): Promise<GuestsOwing> {
   const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
-  const owing = await owingNow(
-    tx,
-    orgId,
-    today,
-    pressing ? shiftDate(today, -LONG_AGO_DAYS) : null,
-  );
+  const owing = await owingNow(tx, orgId, today, {
+    propertyId,
+    ...(pressing ? { leftSince: shiftDate(today, -LONG_AGO_DAYS) } : {}),
+  });
   const open = new Map<string, Outlook[]>();
   for (const a of await outlook(deps, tx, orgId, { bookingIds: owing.map((o) => o.bookingId) }))
     open.set(a.bookingId, [...(open.get(a.bookingId) ?? []), a]);

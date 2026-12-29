@@ -784,6 +784,61 @@ export interface OpportunityTaken {
   undoId: string;
   note: string;
 }
+/** What happens next with money a guest owes: `host` means nothing more happens by itself. */
+export type WhoseTurn = "card_is_charged" | "guest_is_asked" | "guest_is_paying" | "host";
+export interface GuestOwes {
+  reservationId: string;
+  code: string;
+  propertyId: string;
+  property: string;
+  guest: string | null;
+  channel: string | null;
+  arrival: string;
+  departure: string;
+  currency: string;
+  amountMinor: number;
+  /** The first day on which some of it was due. */
+  dueSince: string;
+  timesAsked: number;
+  /** Why the bank refused the card they left: `funds`, `expired`, `details`, `check`, `later`, `other`. */
+  cardRefused: string | null;
+  whoseTurn: WhoseTurn;
+  nextOn: string | null;
+  /** Why it is the host's turn; `reasons` puts it in words. */
+  why: string | null;
+  /** Whether `reservations.askToPay` works for this guest. */
+  canAsk: boolean;
+  link: string;
+}
+export interface MoneyToGiveBack {
+  /** None for a payment that never became a booking. */
+  reservationId: string | null;
+  propertyId: string;
+  property: string;
+  guest: string | null;
+  currency: string;
+  amountMinor: number;
+  why: "paid_too_much" | "deposit_to_return" | "refund_not_arrived";
+  link: string;
+}
+export interface MoneyDue {
+  guestsOwe: GuestOwes[];
+  toGiveBack: MoneyToGiveBack[];
+  reasons: Record<string, string>;
+  /** All of it, also what `limit` left out. */
+  inAll: Record<
+    "guestsOwe" | "toGiveBack",
+    { guests: number; amounts: Array<{ currency: string; amountMinor: number }> }
+  >;
+}
+export interface AskedToPay {
+  reservationId: string;
+  currency: string;
+  amountMinor: number;
+  timesAsked: number;
+  /** The page they pay on; null where the host is paid another way. */
+  payLink: string | null;
+}
 export interface StayDatesInput {
   propertyId: string;
   arrivalDate: string;
@@ -1331,6 +1386,13 @@ export function createClient(opts: ClientOptions) {
           cancellationFeeMinor: number;
           refundMinor: number;
         }>("POST", `/api/v1/reservations/${id}/cancel`, { propertyId, ...opts }),
+      /**
+       * Write to the guest about all that is due, or about the next payment while nothing is. An
+       * `ApiError` with status 409 says in `detail` why they are not asked; the same day a second
+       * call is one of the reasons (`code: "asked_today"`).
+       */
+      askToPay: (id: string, propertyId: string) =>
+        call<AskedToPay>("POST", `/api/v1/reservations/${id}/ask-to-pay`, { propertyId }),
       /** Guests who have the same rooms on the same nights, from today on. */
       doubleBookings: () =>
         call<{ total: number; doubleBookings: DoubleBooking[] }>("GET", "/api/v1/double-bookings"),
@@ -1695,6 +1757,12 @@ export function createClient(opts: ClientOptions) {
       },
     },
     syncHealth: () => call<Record<string, unknown>>("GET", "/api/v1/sync-health"),
+    /** Guests who should have paid by now, whose turn it is, and money that is to go back. */
+    moneyDue: (q: { propertyId?: string; limit?: number } = {}) =>
+      call<MoneyDue>("GET", "/api/v1/money-due", undefined, {
+        ...q,
+        limit: q.limit === undefined ? undefined : String(q.limit),
+      }),
     opportunities: {
       /** Free nights nobody can book, guests who could stay longer, channels to add. Most useful first. */
       list: (q: { propertyId?: string; kind?: OpportunityKind; limit?: number } = {}) =>

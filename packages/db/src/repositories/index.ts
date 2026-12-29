@@ -363,7 +363,7 @@ export {
   type ScheduleState,
   type WhichAmounts,
 } from "./payment-schedule.js";
-export { owingNow, type OwingNow } from "./owing.js";
+export { owingNow, type OwingNow, type OwingOf } from "./owing.js";
 export {
   DrizzlePaymentAttemptRepository,
   unsettledAttempts,

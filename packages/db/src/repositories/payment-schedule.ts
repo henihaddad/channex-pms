@@ -118,6 +118,8 @@ export class DrizzlePaymentScheduleRepository {
     name: string;
     note: string | null;
     requestedBy: string | null;
+    /** How often its guest was asked already, for one that takes the place of others. */
+    asks?: number;
   }): Promise<string> {
     const id = Id.next();
     await this.tx

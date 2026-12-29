@@ -59,12 +59,20 @@ export type Quiet =
   /** They are switched off for this guest. */
   | "not_asked";
 
-export function whyQuiet(g: WhomToAsk, asking: Asking): Quiet | null {
+/** Why nobody can ask a guest for what they owe, not even by pressing a button. */
+export type CannotAsk = Extract<Quiet, "airbnb" | "virtual_card" | "no_way" | "no_address">;
+
+export function cannotAsk(g: WhomToAsk, asking: Asking): CannotAsk | null {
   const talk = moneyTalk(g.otaName);
   if (talk === null) return "airbnb";
   if (g.virtualCard) return "virtual_card";
   if (asking.by === null) return "no_way";
-  if (talk === "mail" && !g.address) return "no_address";
+  return talk === "mail" && !g.address ? "no_address" : null;
+}
+
+export function whyQuiet(g: WhomToAsk, asking: Asking): Quiet | null {
+  const never = cannotAsk(g, asking);
+  if (never) return never;
   if (!asking.byItself) return "off";
   if (g.stopped) return "stopped";
   if (g.agreed) return null;

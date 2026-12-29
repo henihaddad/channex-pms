@@ -364,11 +364,21 @@ export {
   type DepositView,
 } from "./deposits.js";
 export { canHold, daysOfDeposit, depositNow, type DepositNow } from "./deposit-days.js";
-export { askingAt, takesPayments, wordsInstead, type Asking, type Quiet } from "./asking.js";
+export {
+  askingAt,
+  cannotAsk,
+  takesPayments,
+  wordsInstead,
+  type Asking,
+  type CannotAsk,
+  type Quiet,
+} from "./asking.js";
+export { amountToAskFor, askForAmount, whomNotToAsk, type NotAsked } from "./ask-to-pay.js";
 export { asksWhenDue, askWhenDue, type WhenDue } from "./agreement.js";
 export {
   guestsOwing,
   outlook,
+  turnOf,
   type GuestOwing,
   type GuestsOwing,
   type OurTurn,

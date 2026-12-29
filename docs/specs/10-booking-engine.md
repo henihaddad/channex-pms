@@ -374,6 +374,13 @@ switch on the reservation does the same for one guest.
     What somebody here sends with a button goes out all the same.
   - *A message that does not get through* does not count: the amount says that it is our turn, until it
     is sent again from the inbox.
+- **PAY-13 "Ask them to pay".** Whoever names the guest and no amount, as an assistant does
+  ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)), asks for all that is due;
+  while nothing is, for the next payment; and where none is planned, for all that is open. It is one
+  letter with one page to pay on: two payments and the tax at the door become one amount, which takes
+  their place and goes on counting how often the guest was asked. A guest is not asked twice on one day
+  this way, nor while they are paying. Where they can't be asked at all, the answer says why: Airbnb,
+  a virtual card that pays the price, no address, no way to pay, or a stay that was cancelled.
 
 - **PAY-10 Nobody pays twice, and no payment gets lost.** Before the processor is asked, the try is
   written down (`payment_attempt`): what it is for, how much, who began it. At most one is open for a

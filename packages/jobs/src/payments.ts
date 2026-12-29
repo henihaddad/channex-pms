@@ -192,6 +192,8 @@ export interface PaymentRequest {
   dueOn: string;
   note: string | null;
   requestedBy: string | null;
+  /** How often the guest was asked already, for one that takes the place of others. */
+  asks?: number;
 }
 
 /**
@@ -225,13 +227,23 @@ export async function cancelPayment(
   await followPayments(deps, tx, orgId, p.bookingId);
 }
 
+/** What a guest is written about one amount. */
+type AskingLetter = "payment_due" | "payment_reminder" | "payment_declined";
+
+/** The letter that asks for an amount: what its guest does not know yet comes first. */
+export const letterFor = (a: Outlook): AskingLetter => {
+  if (a.triedOn !== null && (a.askedOn === null || a.triedOn > a.askedOn))
+    return "payment_declined";
+  return a.asks === 0 ? "payment_due" : "payment_reminder";
+};
+
 /** Write to the guest about one amount, now. */
 export const askForPayment = (
   deps: PaymentsDeps,
   orgId: string,
   id: string,
   run: TxRunner,
-  template: "payment_due" | "payment_reminder" | "payment_declined" = "payment_due",
+  template: AskingLetter = "payment_due",
 ): Promise<AskOutcome> =>
   askGuest(
     deps,
@@ -327,13 +339,6 @@ export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun
   if (Object.values(out).some((n) => n > 0)) deps.log.info(out, "payments.collect.done");
   return out;
 }
-
-/** The letter that asks for an amount: what its guest does not know yet comes first. */
-const letterFor = (a: Outlook) => {
-  if (a.triedOn !== null && (a.askedOn === null || a.triedOn > a.askedOn))
-    return "payment_declined";
-  return a.asks === 0 ? "payment_due" : "payment_reminder";
-};
 
 async function collectOne(
   deps: PaymentsDeps,

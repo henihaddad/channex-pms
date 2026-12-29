@@ -13,6 +13,7 @@ import {
   type Deposit,
 } from "@pms/db";
 import { asksWhenDue, askWhenDue } from "./agreement.js";
+import { amountToAskFor, askForAmount } from "./ask-to-pay.js";
 import { leaveDeposit } from "./deposits.js";
 import { guestsOwing } from "./owing.js";
 import { payOnPage } from "./pay.js";
@@ -337,6 +338,27 @@ describe("what somebody here decides about a guest of a channel", () => {
     await morning(4);
     expect([said(), await turns()]).toEqual([[], ["yours not_asked"]]);
     expect(await agreed(id)).toEqual({ parts: [], ask: false });
+  });
+
+  it("asked to pay without an amount, they read one letter about all that is due", async () => {
+    await plan();
+    const id = await book();
+    b.clock.set(`${b.night(14)}T10:00:00Z`);
+    const toAsk = () =>
+      b.inOrg((tx) => amountToAskFor(b.worker, tx, b.orgId, { bookingId: id, by: null }));
+    const all = await toAsk();
+    if (typeof all === "string") throw new Error(all);
+    expect(await askForAmount(b.worker, b.orgId, all, b.inOrg)).toBe("asked");
+    await b.work();
+    const [letter, ...more] = said();
+    expect([letter!.includes("€200.00"), more]).toEqual([true, []]);
+    expect(await open(id)).toEqual([[b.night(0), 200]]);
+    // neither the job nor another word of ours asks them twice on one day
+    await b.runOnTime("payments.collect");
+    expect([said(), await toAsk()]).toEqual([[], "asked_today"]);
+
+    expect(await pay(letter)).toEqual({ state: "paid" });
+    expect([await open(id), await toAsk()]).toEqual([[], "nothing_open"]);
   });
 
   it("a guest of Airbnb is asked for nothing, whoever wants to", async () => {

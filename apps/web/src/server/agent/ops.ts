@@ -44,6 +44,7 @@ import {
 import { CALENDAR_OPS } from "./calendar-ops";
 import { FEE_OPS } from "./fee-ops";
 import { GUEST_OPS, guestFor } from "./guest-ops";
+import { MONEY_OPS, paymentsOf } from "./money-ops";
 import { MOVE_OPS } from "./move-ops";
 import { OPPORTUNITY_OPS } from "./opportunity-ops";
 import { PRICING_OPS } from "./pricing-ops";
@@ -372,7 +373,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, what the team wrote about this guest at any stay and whether the host does not want them back (more in get_guest), when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, what the team wrote about this guest at any stay and whether the host does not want them back (more in get_guest), when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), what came in, what is still to come and what happens next with it (payments), the damage deposit, payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -404,6 +405,7 @@ export const getReservation = op({
       currency: d.currency,
       totalMinor: money?.stayTotalMinor ?? d.totalAmountMinor,
       balanceMinor: money?.balanceMinor ?? 0,
+      payments: await paymentsOf(ctx, d, money?.paidMinor ?? 0),
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
       // on which terms the channel sold it, in the channel's own words
@@ -1039,6 +1041,7 @@ export const OPS: readonly Op[] = [
   quoteStay,
   createReservation,
   ...STAY_OPS,
+  ...MONEY_OPS,
   ...GUEST_OPS,
   cancelReservation,
   ...MOVE_OPS,
