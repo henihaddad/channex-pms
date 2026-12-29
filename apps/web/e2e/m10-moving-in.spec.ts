@@ -66,8 +66,6 @@ test("a listing from elsewhere comes with its prices and closed nights", async (
   // an Airbnb listing is shown field by field before anything of it is written
   await page.goto("/channels");
   await page.getByTestId("connect-airbnb").click();
-  await page.getByLabel("Password").fill("correct horse battery staple");
-  await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page).toHaveURL(/\/channels\/[0-9a-f-]+$/);
 
   await page.goto("/properties/import?listing=10000002&property=new");

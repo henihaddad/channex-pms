@@ -23,8 +23,6 @@ test("one place for fees: brought from Airbnb, changed here, the same there, and
   // the host's Airbnb listings come in with what they charge
   await page.goto("/channels");
   await page.getByTestId("connect-airbnb").click();
-  await page.getByLabel("Password").fill("correct horse battery staple");
-  await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page).toHaveURL(/\/channels\/[0-9a-f-]+$/);
   await page.getByTestId("import-listings").click();
   await page.getByTestId("import-run").click();
