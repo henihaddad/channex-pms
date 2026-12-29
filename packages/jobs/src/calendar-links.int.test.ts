@@ -55,6 +55,7 @@ import {
   type LinkReading,
 } from "./calendar-links.js";
 import { combineListings } from "./combine.js";
+import { onlyLooking } from "./only-looking.js";
 import { replanOperations } from "./operations.js";
 import { bookStaffStay, priceStaffStay } from "./staff-booking.js";
 import type { JobControl } from "./worker/ari-push.js";
@@ -604,6 +605,63 @@ describe("a linked calendar", () => {
     expect((await entries(id))[0]!.summary).toBe("Reserved - Ana P");
     expect(await forgetOldCalendarEntries(deps())).toBeGreaterThan(0);
     expect(await entries(id)).toMatchObject([{ summary: "", outcome: "adds" }]);
+  });
+});
+
+describe("the look before it is saved", () => {
+  it("shows what linking does, because it is the same thing, and leaves nothing behind", async () => {
+    const b = await byHand("2026-10-20", "2026-10-23");
+    await channel("2026-11-02", "2026-11-05");
+    show([
+      ["2026-10-10", "2026-10-12"],
+      ["2026-10-20", "2026-10-23"],
+      ["2026-11-04", "2026-11-07"],
+      ["2026-12-01", "2026-12-03", "Not available"],
+    ]);
+    const seen = await look(address());
+    const { propertyId, roomTypeId } = home;
+    const linked = async (tx: Tx) => {
+      const id = await openCalendarLink(deps(), tx, ORG, {
+        ...seen,
+        propertyId,
+        roomTypeId,
+        name: "",
+        takeClosed: true,
+      });
+      const known = await new DrizzleCalendarLinkRepository(tx, ORG, crypto).entries(id);
+      const doubles = await loadDoubleBookings(tx, clock.now().toString());
+      return {
+        entries: known.map(({ from, kind, outcome, stayId }) => ({ from, kind, outcome, stayId })),
+        full: await rawRows(
+          tx,
+          sql`select date::text, open_channels from availability_day where room_type_id = ${roomTypeId} order by 1`,
+        ),
+        doubles: doubles
+          .filter((d) => d.stays.some((s) => s.roomTypeId === roomTypeId))
+          .map((d) => d.nights),
+      };
+    };
+    const everything = () =>
+      query(sql`select (select count(*)::int from calendar_link) as links,
+        (select count(*)::int from calendar_link_entry) as entries,
+        (select count(*)::int from unit_block) as blocks,
+        (select count(*)::int from alert) as alerts,
+        (select count(*)::int from outbox_event) as events,
+        (select sum(version)::int from availability_day) as told`);
+
+    const before = await everything();
+    const beforehand = await ana((tx) => onlyLooking(tx, linked));
+    expect(await everything()).toEqual(before);
+    expect(beforehand.entries).toMatchObject([
+      { kind: "stay", outcome: "adds" },
+      { kind: "stay", outcome: "same", stayId: b },
+      { kind: "stay", outcome: "clash" },
+      { kind: "closed", outcome: "adds" },
+    ]);
+    expect(beforehand.doubles).toEqual([["2026-11-04"]]);
+
+    expect(await ana(linked)).toEqual(beforehand);
+    expect(await everything()).not.toEqual(before);
   });
 });
 
