@@ -32,12 +32,12 @@ const said = (over: Over, locale: Locale = "en") =>
   });
 
 describe("what happens next with an amount", () => {
-  it("names the card or the email and its day", () => {
+  it("names the card or the guest, and the day", () => {
     expect(said({ next: { chargeOn: "2027-03-20" } })).toEqual({
       ours: false,
       text: "Visa ending in 4242 is charged on Sat 20 Mar",
     });
-    expect(said({ next: { askOn: TODAY } }).text).toBe("Ana gets an email today");
+    expect(said({ next: { askOn: TODAY } }).text).toBe("Ana is asked for it today");
   });
 
   it("says what comes first, and last that the guest hears about it", () => {
@@ -63,24 +63,18 @@ describe("what happens next with an amount", () => {
   it("says that nobody will be asked while there is still time", () => {
     expect(said({ quiet: "off" })).toEqual({
       ours: false,
-      text: "nobody is asked automatically: emails about payments are switched off",
+      text: "nobody is asked automatically: messages about payments are switched off",
     });
   });
 
   it.each(["en", "fr", "ar"] as const)("has every reason and every step in %s", (locale) => {
-    const reasons: Array<NonNullable<GuestOwing["why"]>> = [
-      "asked",
-      "channel",
-      "no_way",
-      "no_address",
-      "off",
-      "not_asked",
-      "long_ago",
-      "door",
-      "left",
-      "cancelled",
-    ];
-    for (const why of reasons) {
+    const reasons: Record<NonNullable<GuestOwing["why"]>, true> = {
+      ...{ asked: true, undelivered: true, long_ago: true },
+      ...{ airbnb: true, virtual_card: true, unclear: true, no_way: true, no_address: true },
+      ...{ off: true, stopped: true, not_asked: true },
+      ...{ door: true, left: true, cancelled: true },
+    };
+    for (const why of Object.keys(reasons) as Array<keyof typeof reasons>) {
       const text = ourTurn(sayIn(locale), why, 3);
       expect(text).not.toContain("whoseTurn");
       expect(text).not.toMatch(/[{}]/);

@@ -3,6 +3,7 @@ import { Id, type Announced, type CardFace, type Instalment } from "@pms/core";
 import { dayThere, todayThere } from "../moments.js";
 import * as s from "../schema/index.js";
 import { ACTING_USER, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
+import { whomToAskSql, type WhomToAsk } from "./asking.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { askNews } from "./outbox.js";
 
@@ -178,10 +179,11 @@ export class DrizzlePaymentScheduleRepository {
     await askNews(this.tx, this.orgId);
   }
 
-  async asked(id: string, at: string): Promise<void> {
+  /** `messageId`: the message that asked, where it went into a conversation and not by mail. */
+  async asked(id: string, at: string, messageId: string | null = null): Promise<void> {
     await this.tx
       .update(s.paymentSchedule)
-      .set({ asks: sql`${s.paymentSchedule.asks} + 1`, askedAt: at })
+      .set({ asks: sql`${s.paymentSchedule.asks} + 1`, askedAt: at, askedIn: messageId })
       .where(eq(s.paymentSchedule.id, id));
   }
 
@@ -277,7 +279,7 @@ export async function paymentByLink(tx: Tx, tokenHash: string): Promise<PaymentL
 }
 
 /** An open amount with everything that decides what happens to it next (`nextSteps`). */
-export interface OpenAmount extends ScheduledPayment {
+export interface OpenAmount extends ScheduledPayment, WhomToAsk {
   propertyId: string;
   /** The day, and the hour of it, where the place is. */
   today: string;
@@ -285,14 +287,10 @@ export interface OpenAmount extends ScheduledPayment {
   bookedOn: string;
   /** Nobody comes any more, so nobody is asked. */
   cancelled: boolean;
-  otaName: string | null;
   triedOn: string | null;
   askedOn: string | null;
   /** They left a card with us. */
   cardThere: boolean;
-  /** Whoever booked may be written to about it, and there is an address to write to. */
-  agreed: boolean;
-  address: boolean;
   /** Since when somebody has been paying it, while nobody has heard the end of that. */
   begunAt: string | null;
 }
@@ -314,13 +312,12 @@ export function openAmounts(tx: Tx, nowIso: string, which: WhichAmounts): Promis
     tx,
     sql`select ${COLUMNS}, b.property_id as "propertyId", ${today}::text as today,
         extract(hour from ${nowIso}::timestamptz at time zone p.timezone)::int as hour, ${dayThere(BOOKED_AT)}::text as "bookedOn",
-        b.status = 'cancelled' as cancelled, b.ota_name as "otaName",
+        b.status = 'cancelled' as cancelled,
         ${dayThere(sql`ps.tried_at`)}::text as "triedOn", ${dayThere(sql`ps.asked_at`)}::text as "askedOn",
         exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.type = 'saved_card' and pi.provider_token_ref is not null) as "cardThere",
-        coalesce(bt.ask_guest, false) as agreed, coalesce(g.email_enc is not null, false) as address,
+        ${whomToAskSql({ byHand: sql`ps.kind = 'request'`, price: sql`ps.kind = 'rule'`, askedIn: sql`ps.asked_in` })},
         (select ${isoAt(sql`max(a.created_at)`)} from payment_attempt a where a.schedule_id = ps.id and a.state = 'open') as "begunAt"
       from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
-        left join booking_terms bt on bt.booking_id = b.id left join guest g on g.id = b.guest_id
       where ps.state = 'scheduled' and ${where} order by ps.due_on, ps.created_at, ps.id`,
   );
 }

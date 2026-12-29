@@ -611,16 +611,16 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
       await followPayments(deps, tx, ORG, id);
     });
     expect(await open(id)).toEqual([["Balance", "2026-09-26", 10_000]]);
-    const request = await run((tx) =>
-      requestPayment(deps, tx, ORG, {
-        bookingId: id,
-        currency: "EUR",
-        amountMinor: 3_000,
-        dueOn: "2026-03-05",
-        note: "The late checkout we agreed",
-        requestedBy: null,
-      }),
-    );
+    const ask = async (amountMinor: number, note: string | null) => {
+      const r = await run((tx) =>
+        requestPayment(deps, tx, ORG, {
+          ...{ bookingId: id, currency: "EUR", amountMinor, dueOn: "2026-03-05" },
+          ...{ note, requestedBy: null },
+        }),
+      );
+      return typeof r === "string" ? r : r.id;
+    };
+    const request = await ask(3_000, "The late checkout we agreed");
     expect(await open(id)).toEqual([
       ["Payment request", "2026-03-05", 3_000],
       ["Balance", "2026-09-26", 7_000],
@@ -634,29 +634,22 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
     await run((tx) => cancelPayment(deps, tx, ORG, p!));
     expect(await open(id)).toEqual([["Balance", "2026-09-26", 10_000]]);
     // a request can also go straight on the card the guest left
-    const other = await run((tx) =>
-      requestPayment(deps, tx, ORG, {
-        bookingId: id,
-        currency: "EUR",
-        amountMinor: 1_000,
-        dueOn: "2026-03-05",
-        note: null,
-        requestedBy: null,
-      }),
-    );
+    const other = await ask(1_000, null);
     expect(await chargeKeptCard(deps, ORG, other, run)).toEqual({ state: "paid" });
     expect(await open(id)).toEqual([["Balance", "2026-09-26", 9_000]]);
   });
 
   it("money written down by hand is for what was asked for, or for what was to come first", async () => {
     const id = await book("2026-12-27", "2026-12-29");
-    const ask = (amountMinor: number, dueOn: string) =>
-      run((tx) =>
+    const ask = async (amountMinor: number, dueOn: string) => {
+      const r = await run((tx) =>
         requestPayment(deps, tx, ORG, {
           ...{ bookingId: id, currency: "EUR", amountMinor, dueOn },
           ...{ note: null, requestedBy: null },
         }),
       );
+      return typeof r === "string" ? r : r.id;
+    };
     const cash = (amountMinor: number) =>
       run(async (tx) => {
         const billing = new DrizzleBillingRepository(tx, ORG);

@@ -2258,6 +2258,7 @@
       "title": "Conversation",
       "openInInbox": "Ouvrir dans la messagerie",
       "you": "Vous",
+      "automatic": "Message automatique",
       "empty": "Aucun message avec ce voyageur pour l’instant.",
       "replyTo": "Répondre à {name} via {channel}…",
       "reply": "Réponse",
@@ -2669,8 +2670,6 @@
       "nothing": "Rien n’est encore payé, et rien n’est demandé.",
       "giveBack": "Rembourser",
       "giveBackOf": "Rembourser tout ou partie de {amount}",
-      "emailLink": "Écrire au client",
-      "emailAgain": "Renvoyer par e-mail",
       "chargeCard": "Débiter la carte",
       "copyLink": "Copier le lien",
       "drop": "Retirer",
@@ -2679,6 +2678,8 @@
       "notAsked": "pas encore demandé",
       "record": "Enregistrer un paiement",
       "ask": "Demander un paiement",
+      "write": "Écrire au client",
+      "writeAgain": "Écrire de nouveau",
       "charge": "Modifier la note",
       "failed": "Cela n’a pas marché. Réessayez.",
       "copied": "Lien copié",
@@ -2692,20 +2693,26 @@
       "wasDue": "à payer depuis le {date}",
       "due": "à payer le {date}",
       "askWhenDue": "Écrire à {name} quand un paiement est dû",
-      "askWhenDueHint": "Le jour même, avec la façon de payer. Trois e-mails au plus, et un avant qu’une carte soit débitée.",
+      "askWhenDueHint": "{where}, le jour même, avec la façon de payer. Trois fois au plus, et une fois avant qu’une carte soit débitée.",
+      "where": {
+        "mail": "Par e-mail",
+        "conversation": "Dans votre conversation sur {channel}"
+      },
+      "notAgreed": "Votre plan de paiement ne s’appliquait pas encore à cette réservation. Si vous activez, il s’y applique dès aujourd’hui.",
       "askTitle": "Demander un paiement à {name}",
       "chargeTitle": "Modifier la note",
       "backTitle": "Rembourser",
       "cardTitle": "Débiter {amount} sur {card} ?",
       "linkTitle": "Le lien de paiement",
-      "cardHint": "{name} a laissé cette carte pour les paiements de ce séjour et recevra un reçu par e-mail.",
-      "linkSent": "{name} l’a reçu par e-mail. Vous pouvez aussi le coller dans un message.",
+      "cardHint": "{name} a laissé cette carte pour les paiements de ce séjour et recevra un reçu.",
+      "linkSent": "Envoyé à {name}. Vous pouvez aussi le coller dans un message.",
       "linkHint": "Collez-le dans un message au client. Il s’ouvre sans se connecter.",
       "refusedTo": {
         "no_email": "Ce client n’a pas d’adresse e-mail. Envoyez plutôt le lien dans un message.",
         "closed": "Ce montant est déjà payé ou n’est plus demandé.",
         "not_sent": "L’e-mail n’a pas pu partir. Envoyez plutôt le lien dans un message.",
-        "no_way": "Aucun prestataire de paiement n’est connecté, et vous n’avez pas écrit comment vous payer autrement. Faites-le d’abord, dans Plans de paiement."
+        "no_way": "Aucun prestataire de paiement n’est connecté, et vous n’avez pas écrit comment vous payer autrement. Faites-le d’abord, dans Plans de paiement.",
+        "airbnb": "On ne peut demander de l’argent aux clients Airbnb que sur Airbnb."
       },
       "close": "Fermer",
       "working": "Un instant…",
@@ -2718,10 +2725,10 @@
       "cameOn": "Reçu le",
       "cardByHand": "Carte, sur votre terminal",
       "askSave": "Demander",
+      "writeNow": "Écrire à {name} maintenant",
       "payBy": "À payer au plus tard le",
       "whatFor": "Pour quoi",
       "whatForHint": "{name} le lira, par exemple « Départ tardif »",
-      "emailNow": "Écrire à {name} par e-mail maintenant",
       "noEmailYet": "Pas d’adresse e-mail pour {name}. Vous aurez un lien à envoyer dans un message.",
       "chargeSave": "Ajouter à la note",
       "takeOffSave": "Déduire de la note",
@@ -2836,11 +2843,11 @@
           "charge": "{card} sera débitée le {date}",
           "chargeToday": "{card} est débitée aujourd’hui"
         },
-        "mail": "{name} recevra un e-mail le {date}",
-        "mailToday": "{name} reçoit un e-mail aujourd’hui",
-        "mailAgain": "demandée le {date}, et une fois encore la veille de l’arrivée",
         "nobody": "aucune demande automatique",
-        "nobodyUntil": "{name} peut la déposer à partir du {date}, aucune demande automatique"
+        "ask": "elle sera demandée à {name} le {date}",
+        "askToday": "elle est demandée à {name} aujourd’hui",
+        "askAgain": "demandée le {date}, et une fois encore la veille de l’arrivée",
+        "from": "{name} peut la déposer à partir du {date}"
       },
       "how": {
         "hold": "Elle est seulement bloquée sur la carte, rien n’est débité.",
@@ -2856,8 +2863,8 @@
         "charge": "Débiter {amount} sur {card} ?"
       },
       "cardHint": {
-        "hold": "Rien n’est débité. {name} en est informé par e-mail.",
-        "charge": "La somme revient sur la carte après le séjour. {name} en est informé par e-mail."
+        "hold": "Rien n’est débité. {name} en est prévenu par un message.",
+        "charge": "La somme revient sur la carte après le séjour. {name} en est prévenu par un message."
       },
       "cardDone": "La caution est déposée",
       "byHand": "Je l’ai déjà",
@@ -2907,7 +2914,7 @@
           "hand": "Vous rendez {amount}."
         },
         "more": "Les dégâts coûtent {amount} de plus que la caution. Cette somme est sur la note, sans demande automatique.",
-        "told": "{name} reçoit un e-mail avec ce que vous avez écrit."
+        "told": "{name} reçoit un message avec ce que vous avez écrit."
       },
       "settleOpen": "En garder une partie",
       "keepSome": "Garder {amount}",
@@ -3871,6 +3878,7 @@
     "title": "Boîte de réception",
     "templates": "Réponses enregistrées",
     "automation": "Messages automatiques",
+    "automatic": "Message automatique",
     "kpi": "Temps de réponse",
     "reviews": "Avis",
     "allProperties": "Toutes les propriétés",
@@ -5578,7 +5586,7 @@
     },
     "settings": {
       "reminders": "Écrire aux voyageurs tout seul",
-      "remindersHint": "Qui a réservé chez vous reçoit un message disant comment payer quand un paiement est dû, un autre trois jours plus tard et un dernier au bout d’une semaine. Trois jours avant qu’une carte soit débitée, il en est prévenu. Ensuite, c’est à vous, et Finances le dit. Jamais la nuit, et jamais aux voyageurs d’un canal.",
+      "remindersHint": "Les voyageurs reçoivent un message disant comment payer quand un paiement est dû, un autre trois jours plus tard et un dernier au bout d’une semaine. Trois jours avant qu’une carte soit débitée, ils en sont prévenus. Ensuite, c’est à vous, et Finances le dit. Jamais la nuit. Ceux de Booking.com et d’Expedia le lisent dans votre conversation là-bas, tous les autres dans un e-mail. Rien n’est jamais demandé aux voyageurs d’Airbnb.",
       "howToPay": "Autres façons de vous payer",
       "howToPayHint": "Vos propres mots, par exemple un RIB. Les voyageurs les lisent là où ils paieraient, tels que vous les écrivez.",
       "howToPayPlaceholder": "Virement sur l’IBAN …, avec la référence de votre réservation.",
@@ -5599,6 +5607,11 @@
       "keepsNot": "{name} ne peut pas garder de carte : les paiements suivants sont demandés par un lien.",
       "manage": "Réglages des cartes",
       "test": "Le prestataire de test",
+      "links": "Booking.com masque les liens tant que vous ne les autorisez pas",
+      "linksBody": "Vos voyageurs y reçoivent un lien de paiement. Dans l’extranet, sous Établissement, ouvrez les paramètres de sécurité des messages. Ajoutez cette adresse aux liens approuvés, et ne bloquez pas tous les liens.",
+      "linksAddress": "Adresse à autoriser",
+      "copy": "Copier",
+      "copied": "Copié",
       "cancelledBodyHand": "Plus rien n’est demandé. Ce qu’il a payé au-delà des frais d’annulation, c’est à vous de le rendre.",
       "deposit": "Une caution",
       "depositHolds": "Bloquée sur la carte pour les courts séjours, débitée pour les plus longs. Après le séjour, elle est rendue toute seule, sauf si vous en gardez une partie pour des dégâts.",
@@ -5673,6 +5686,8 @@
       "deposit": "Caution",
       "depositOn": "Demander une caution",
       "depositHint": "En plus du prix, et jamais comptée comme un revenu. Si quelque chose est cassé, vous gardez ce que cela coûte, et le voyageur lit pourquoi.",
+      "depositListing": "Écrivez-la aussi dans votre annonce sur {channels} : on ne peut y demander aux voyageurs que ce qu’ils ont lu avant de réserver.",
+      "depositCollected": "Là où un canal encaisse lui-même le prix, la caution n’est demandée que si vous choisissez ce canal par son nom.",
       "depositAmount": "Montant",
       "opens": "À partir de",
       "opensAfter": "jours avant l’arrivée",
@@ -6077,7 +6092,7 @@
       "next": {
         "chargeToday": "sa carte est essayée aujourd’hui",
         "charge": "sa carte sera réessayée le {day}",
-        "askToday": "reçoit un e-mail aujourd’hui",
+        "askToday": "la demande part aujourd’hui",
         "ask": "prochaine relance le {day}",
         "wait": "un paiement est en route"
       }
@@ -6146,8 +6161,8 @@
       "on": "nouvel essai sur {card} le {day}"
     },
     "ask": {
-      "today": "{name} reçoit un e-mail aujourd’hui",
-      "on": "{name} recevra un e-mail le {day}"
+      "today": "demande à {name} aujourd’hui",
+      "on": "demande à {name} le {day}"
     },
     "remind": {
       "today": "relance à {name} aujourd’hui",
@@ -6159,11 +6174,15 @@
     },
     "why": {
       "asked": "demandé {n, plural, one {une fois} other {# fois}}, sans résultat",
-      "channel": "les clients d’un canal ne reçoivent pas d’e-mail d’ici",
+      "airbnb": "on ne peut demander de l’argent aux clients Airbnb que sur Airbnb",
+      "virtual_card": "le canal a envoyé une carte virtuelle qui règle ce montant",
       "no_way": "vous n’avez pas indiqué comment vous payer",
       "no_address": "pas d’adresse e-mail",
-      "off": "les e-mails de paiement sont désactivés",
-      "not_asked": "vous avez choisi de ne pas écrire à ce client",
+      "off": "les messages de paiement sont désactivés",
+      "stopped": "les messages automatiques sont arrêtés pour ce logement",
+      "unclear": "le canal ne dit pas qui encaisse le prix",
+      "not_asked": "les messages de paiement sont désactivés pour ce client",
+      "undelivered": "notre message n’est pas arrivé",
       "long_ago": "en attente depuis plus de six semaines",
       "door": "à payer sur place",
       "left": "départ sans paiement",
@@ -8990,7 +9009,6 @@
       "too_short": "Le séjour est trop court",
       "not_early": "Le logement n'était pas prêt en avance",
       "asked_only": "Seulement pour ceux qui écrivent",
-      "no_messages": "Leur canal ne transmet pas de messages",
       "before_on": "Le moment est passé avant l'activation",
       "too_late": "Le moment est passé",
       "not_free": "La nuit voisine est prise",

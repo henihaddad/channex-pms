@@ -155,6 +155,10 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+  /* a field whose text finds its own direction: while it is empty, its hint reads like the page */
+  [dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown {
+    direction: rtl;
+  }
   @media (prefers-reduced-motion: reduce) {
     * {
       transition-duration: 0.01ms !important;

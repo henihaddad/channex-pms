@@ -7,6 +7,7 @@ import { longDay, plainDay, stayDates } from "./fill.js";
 import { GUEST_TEMPLATES } from "./guest-letters.js";
 import { GUEST_WORDS } from "./guest-words.js";
 import { LINK_WORDS, linkChat } from "./link-words.js";
+import { letterAsMessage } from "./message.js";
 import { GUEST_LANGUAGES, ACCOUNT_LANGUAGES, LINK_LANGUAGES } from "./types.js";
 import { MAIL_TEMPLATES, writeMail } from "./write.js";
 
@@ -665,6 +666,46 @@ describe("writeMail", () => {
       { numRuns: 300 },
     );
   });
+});
+
+describe("a letter as a message in a channel's conversation", () => {
+  const asked = GUEST_TEMPLATES.filter((t) => /^(payment|deposit)_/.test(t));
+
+  it("keeps the words and drops what only a mail needs", () => {
+    expect(
+      letterAsMessage("payment_due", "en", {
+        ...PARAMS.payment_due,
+        howToPay: "By transfer to PT50 0002 0123 1234 5678 9015 4.",
+      }),
+    ).toBe(
+      [
+        "Hi Clara,",
+        "€676.80 to pay by 5 April 2027. This is for your stay at Alfama Loft, 12–21 April.",
+        "As agreed on the phone.",
+        "How to pay:\nBy transfer to PT50 0002 0123 1234 5678 9015 4.",
+        "Pay €676.80:\nhttps://app.example.com/pay/tok\nYou pay by card on a secure page. It takes a minute and needs no account.",
+        "Kind regards,\nSaudade Stays",
+      ].join("\n\n"),
+    );
+    // a title that ends by itself gets no second stop
+    expect(letterAsMessage("deposit_held", "en", PARAMS.deposit_held!)).not.toMatch(/[.!?]\./);
+  });
+
+  it.each(asked.flatMap((t) => GUEST_LANGUAGES.map((l) => [t, l] as const)))(
+    "%s in %s names no mail and no button, and its address stands alone",
+    (template, locale) => {
+      const text = letterAsMessage(template, locale, PARAMS[template]!);
+      expect(text).not.toMatch(/undefined|NaN|Invalid Date|\{\w+\}|[\u2068\u2069]/);
+      expect(text).not.toContain(PARAMS[template]!.reference);
+      expect(text).toContain("Saudade Stays");
+      expect(text).not.toMatch(
+        /e-?mail|courriel|correo|button|bouton|botón|botão|pulsante|schaltfläche|knop|بريد|زر/i,
+      );
+      for (const line of text.split("\n").filter((x) => x.includes("https://")))
+        expect(line).toMatch(/^https:\/\/\S+$/);
+      expect(text.length).toBeLessThan(1500);
+    },
+  );
 });
 
 describe("colours and dates", () => {

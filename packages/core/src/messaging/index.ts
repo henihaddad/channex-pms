@@ -62,5 +62,11 @@ export { messageProblems, tidyTexts, type MessageDraft, type MessageProblem } fr
 export { givenName } from "./names.js";
 export { parseInquiry, type InquiryCard } from "./inquiry.js";
 export { outcomeOf, requestDeadline, requestOutcome, type RequestOutcome } from "./requests.js";
-export { channelCapabilities, providerCode, WRITABLE_CHANNELS } from "./capabilities.js";
+export {
+  channelCapabilities,
+  moneyTalk,
+  providerCode,
+  writtenByMail,
+  type MoneyTalk,
+} from "./capabilities.js";
 export { pictureTypeOf, saysPicture, type PictureType } from "./files.js";

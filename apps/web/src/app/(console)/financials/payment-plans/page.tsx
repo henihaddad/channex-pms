@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { hasAmounts, READY_PLANS } from "@pms/core";
 import Link from "@/components/link";
+import { CopyField } from "@/components/copy-field";
 import { Dotted } from "@/components/dotted";
 import { amounts } from "@/components/finance";
 import { Alert, Card, ConfirmSubmit, LinkButton, PageHeader, Stat } from "@/components/ui";
@@ -297,6 +298,20 @@ async function Itself({ view: v }: { view: PlansPage }) {
             <dd className="m-0 mt-0.5 text-[13px] text-muted">{body}</dd>
           </div>
         ))}
+        {online && v.connected.includes("booking_com") ? (
+          <div className="py-3" data-testid="approve-links">
+            <dt className="text-sm font-semibold">{t("itself.links")}</dt>
+            <dd className="m-0 mt-0.5 flex flex-col gap-3 text-[13px] text-muted">
+              {t("itself.linksBody")}
+              <CopyField
+                label={t("itself.linksAddress")}
+                value={v.host}
+                copy={t("itself.copy")}
+                copied={t("itself.copied")}
+              />
+            </dd>
+          </div>
+        ) : null}
         {online ? (
           <div className="pt-3">
             <dt className="text-sm font-semibold">{t("itself.cards")}</dt>

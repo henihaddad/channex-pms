@@ -73,7 +73,7 @@ export const startConversation = op({
   name: "start_conversation",
   title: "Open a conversation with a guest",
   description:
-    "Get the conversation of a reservation, opening it when the guest has not written yet. Nothing is sent: pass the conversationId to send_message, which goes out through the channel the guest booked on, or by email for a direct booking.",
+    "Get the conversation of a reservation, opening it when the guest has not written yet. Nothing is sent: pass the conversationId to send_message, which goes out through the channel the guest booked on, or by email when they booked directly or their channel has no messages.",
   permission: "message:send",
   scope: "property",
   write: true,

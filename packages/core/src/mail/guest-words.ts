@@ -137,17 +137,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "from the card you left with us",
       named: "from your card, {card},",
       button: "Pay another way",
-      how: "Would you rather pay now, or with another card? The button takes you there.",
+      how: "Would you rather pay now, or with another card? You can do that on that page.",
     },
     reminder: {
       subject: "Reminder: {amount} to pay for your stay at {place}",
       title: "Your payment of {amount} is still open",
-      lead: "We have not received the payment for your stay at {place}, {dates}. If you have just paid, please ignore this email.",
+      lead: "We have not received the payment for your stay at {place}, {dates}. If you have just paid, please ignore this message.",
     },
     declined: {
       subject: "Your card was refused: {amount} for {place}",
       title: "Your card was refused",
-      lead: "We tried to take {amount} for your stay at {place}, {dates}, and your bank refused it. Please pay with the button below, with the same card or another one.",
+      lead: "We tried to take {amount} for your stay at {place}, {dates}, and your bank refused it. Please pay with the link below, with the same card or another one.",
     },
     abandoned: {
       subject: "Your dates at {place}",
@@ -280,17 +280,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "sur la carte que vous nous avez laissée",
       named: "sur votre carte {card}",
       button: "Payer autrement",
-      how: "Vous préférez payer dès maintenant, ou avec une autre carte ? Le bouton vous y mène.",
+      how: "Vous préférez payer dès maintenant, ou avec une autre carte ? C'est possible sur cette page.",
     },
     reminder: {
       subject: "Rappel : {amount} à payer pour votre séjour à {place}",
       title: "Votre paiement de {amount} est toujours attendu",
-      lead: "Nous n'avons pas encore reçu le paiement de votre séjour à {place}, {dates}. Si vous venez de payer, ne tenez pas compte de cet e-mail.",
+      lead: "Nous n'avons pas encore reçu le paiement de votre séjour à {place}, {dates}. Si vous venez de payer, ne tenez pas compte de ce message.",
     },
     declined: {
       subject: "Votre carte a été refusée : {amount} pour {place}",
       title: "Votre carte a été refusée",
-      lead: "Nous avons essayé de prélever {amount} pour votre séjour à {place}, {dates}, et votre banque a refusé. Payez avec le bouton ci-dessous, avec la même carte ou une autre.",
+      lead: "Nous avons essayé de prélever {amount} pour votre séjour à {place}, {dates}, et votre banque a refusé. Payez avec le lien ci-dessous, avec la même carte ou une autre.",
     },
     abandoned: {
       subject: "Vos dates à {place}",
@@ -424,17 +424,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "en la tarjeta que nos dejó",
       named: "en su tarjeta {card}",
       button: "Pagar de otra forma",
-      how: "¿Prefiere pagar ahora, o con otra tarjeta? Use el botón.",
+      how: "¿Prefiere pagar ahora, o con otra tarjeta? Puede hacerlo en esa página.",
     },
     reminder: {
       subject: "Recordatorio: {amount} por pagar de su estancia en {place}",
       title: "Su pago de {amount} sigue pendiente",
-      lead: "Todavía no hemos recibido el pago de su estancia en {place}, {dates}. Si acaba de pagar, no tenga en cuenta este correo.",
+      lead: "Todavía no hemos recibido el pago de su estancia en {place}, {dates}. Si acaba de pagar, no tenga en cuenta este mensaje.",
     },
     declined: {
       subject: "Su tarjeta fue rechazada: {amount} por {place}",
       title: "Su tarjeta fue rechazada",
-      lead: "Intentamos cobrar {amount} por su estancia en {place}, {dates}, y su banco lo rechazó. Pague con el botón de abajo, con la misma tarjeta o con otra.",
+      lead: "Intentamos cobrar {amount} por su estancia en {place}, {dates}, y su banco lo rechazó. Pague con el enlace de abajo, con la misma tarjeta o con otra.",
     },
     abandoned: {
       subject: "Sus fechas en {place}",
@@ -567,17 +567,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "no cartão que nos deixou",
       named: "no seu cartão {card}",
       button: "Pagar de outra forma",
-      how: "Prefere pagar já, ou com outro cartão? Use o botão.",
+      how: "Prefere pagar já, ou com outro cartão? Pode fazê-lo nessa página.",
     },
     reminder: {
       subject: "Lembrete: {amount} a pagar pela sua estadia em {place}",
       title: "O seu pagamento de {amount} continua por fazer",
-      lead: "Ainda não recebemos o pagamento da sua estadia em {place}, {dates}. Se acabou de pagar, ignore este e-mail.",
+      lead: "Ainda não recebemos o pagamento da sua estadia em {place}, {dates}. Se acabou de pagar, ignore esta mensagem.",
     },
     declined: {
       subject: "O seu cartão foi recusado: {amount} por {place}",
       title: "O seu cartão foi recusado",
-      lead: "Tentámos cobrar {amount} pela sua estadia em {place}, {dates}, e o seu banco recusou. Pague com o botão abaixo, com o mesmo cartão ou com outro.",
+      lead: "Tentámos cobrar {amount} pela sua estadia em {place}, {dates}, e o seu banco recusou. Pague com o link abaixo, com o mesmo cartão ou com outro.",
     },
     abandoned: {
       subject: "As suas datas em {place}",
@@ -710,17 +710,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "sulla carta che ci avete lasciato",
       named: "sulla vostra carta {card}",
       button: "Pagate in un altro modo",
-      how: "Preferite pagare subito, o con un'altra carta? Usate il pulsante.",
+      how: "Preferite pagare subito, o con un'altra carta? Potete farlo su quella pagina.",
     },
     reminder: {
       subject: "Promemoria: {amount} da pagare per il vostro soggiorno presso {place}",
       title: "Il vostro pagamento di {amount} è ancora in sospeso",
-      lead: "Non abbiamo ancora ricevuto il pagamento del vostro soggiorno presso {place}, {dates}. Se avete appena pagato, ignorate questa e-mail.",
+      lead: "Non abbiamo ancora ricevuto il pagamento del vostro soggiorno presso {place}, {dates}. Se avete appena pagato, ignorate questo messaggio.",
     },
     declined: {
       subject: "La vostra carta è stata rifiutata: {amount} per {place}",
       title: "La vostra carta è stata rifiutata",
-      lead: "Abbiamo provato ad addebitare {amount} per il vostro soggiorno presso {place}, {dates}, e la vostra banca ha rifiutato. Pagate con il pulsante qui sotto, con la stessa carta o con un'altra.",
+      lead: "Abbiamo provato ad addebitare {amount} per il vostro soggiorno presso {place}, {dates}, e la vostra banca ha rifiutato. Pagate con il link qui sotto, con la stessa carta o con un'altra.",
     },
     abandoned: {
       subject: "Le vostre date presso {place}",
@@ -854,17 +854,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "von der bei uns hinterlegten Karte",
       named: "von Ihrer Karte {card}",
       button: "Anders bezahlen",
-      how: "Möchten Sie lieber jetzt oder mit einer anderen Karte bezahlen? Das geht über die Schaltfläche.",
+      how: "Möchten Sie lieber jetzt oder mit einer anderen Karte bezahlen? Das geht auf dieser Seite.",
     },
     reminder: {
       subject: "Erinnerung: {amount} für Ihren Aufenthalt, {place}",
       title: "Ihre Zahlung von {amount} ist noch offen",
-      lead: "Die Zahlung für Ihren Aufenthalt in der Unterkunft {place}, {dates}, ist noch nicht bei uns eingegangen. Falls Sie gerade bezahlt haben, ignorieren Sie diese E-Mail bitte.",
+      lead: "Die Zahlung für Ihren Aufenthalt in der Unterkunft {place}, {dates}, ist noch nicht bei uns eingegangen. Falls Sie gerade bezahlt haben, ignorieren Sie diese Nachricht bitte.",
     },
     declined: {
       subject: "Ihre Karte wurde abgelehnt: {amount} für {place}",
       title: "Ihre Karte wurde abgelehnt",
-      lead: "Wir wollten {amount} für Ihren Aufenthalt in der Unterkunft {place}, {dates}, abbuchen, und Ihre Bank hat abgelehnt. Bitte bezahlen Sie über die Schaltfläche unten, mit derselben oder einer anderen Karte.",
+      lead: "Wir wollten {amount} für Ihren Aufenthalt in der Unterkunft {place}, {dates}, abbuchen, und Ihre Bank hat abgelehnt. Bitte bezahlen Sie über den Link unten, mit derselben oder einer anderen Karte.",
     },
     abandoned: {
       subject: "Ihre Reisedaten: {place}",
@@ -998,17 +998,17 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "van de kaart die u bij ons hebt achtergelaten",
       named: "van uw kaart {card}",
       button: "Anders betalen",
-      how: "Betaalt u liever nu, of met een andere kaart? Dat kan met de knop.",
+      how: "Betaalt u liever nu, of met een andere kaart? Dat kan op die pagina.",
     },
     reminder: {
       subject: "Herinnering: {amount} te betalen voor uw verblijf in {place}",
       title: "Uw betaling van {amount} staat nog open",
-      lead: "We hebben de betaling voor uw verblijf in {place}, {dates}, nog niet ontvangen. Hebt u net betaald, dan kunt u deze e-mail negeren.",
+      lead: "We hebben de betaling voor uw verblijf in {place}, {dates}, nog niet ontvangen. Hebt u net betaald, dan kunt u dit bericht negeren.",
     },
     declined: {
       subject: "Uw kaart is geweigerd: {amount} voor {place}",
       title: "Uw kaart is geweigerd",
-      lead: "We wilden {amount} afschrijven voor uw verblijf in {place}, {dates}, en uw bank heeft dat geweigerd. Betaal met de knop hieronder, met dezelfde kaart of een andere.",
+      lead: "We wilden {amount} afschrijven voor uw verblijf in {place}, {dates}, en uw bank heeft dat geweigerd. Betaal met de link hieronder, met dezelfde kaart of een andere.",
     },
     abandoned: {
       subject: "Uw data in {place}",
@@ -1147,7 +1147,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       card: "من البطاقة التي تركتموها لدينا",
       named: "من بطاقتكم {card}",
       button: "ادفعوا بطريقة أخرى",
-      how: "تفضلون الدفع الآن أو ببطاقة أخرى؟ استخدموا الزر.",
+      how: "تفضلون الدفع الآن أو ببطاقة أخرى؟ يمكنكم ذلك على تلك الصفحة.",
     },
     reminder: {
       subject: "تذكير: {amount} للدفع عن إقامتكم في {place}",
@@ -1157,7 +1157,7 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
     declined: {
       subject: "رُفضت بطاقتكم: {amount} عن {place}",
       title: "رُفضت بطاقتكم",
-      lead: "حاولنا خصم {amount} عن إقامتكم في {place}، {dates}، ورفض مصرفكم العملية. ادفعوا من الزر أدناه، بالبطاقة نفسها أو بغيرها.",
+      lead: "حاولنا خصم {amount} عن إقامتكم في {place}، {dates}، ورفض مصرفكم العملية. ادفعوا عبر الرابط أدناه، بالبطاقة نفسها أو بغيرها.",
     },
     abandoned: {
       subject: "تواريخكم في {place}",

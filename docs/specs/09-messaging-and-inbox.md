@@ -104,7 +104,8 @@ internal note to a guest.** Therefore:
 - **MSG-3** Notes and guest replies are separate, visually distinct composers —
   different background colour, different label, different button text.
 - **MSG-4** The guest composer always names the recipient and channel on the send
-  button: "Send to Ana via Booking.com", "Send to Henrik by email" for a guest who booked direct.
+  button: "Send to Ana via Booking.com", "Send to Henrik by email" for a guest who booked direct or on
+  a channel that passes on no messages.
 - **MSG-5** Switching composer mode clears nothing and carries nothing over: each composer keeps
   its own words, so text written for a colleague cannot become text for a guest by a switch.
 - **MSG-6** Internal notes are never transmitted to any provider, enforced at the
@@ -349,9 +350,8 @@ before or after the stay is still free (an offer of one more night).
   switches it on is asked, by name, about the guests who are past the moment already: leave them, or
   write to them too. The two answers weigh the same, because neither can be taken back.
 - **AUTO-11 Every message that did not go out says why**, in words, on the page and in the guest's
-  view: what is missing, a question that is open, the place that sends nothing, a channel without
-  messages, too late, a stay too short. A guest of a channel that takes no messages is never promised
-  one.
+  view: what is missing, a question that is open, the place that sends nothing, no address, too late, a
+  stay too short.
 - **AUTO-12 Fourteen messages are there ready-made**, in the eight languages of the letters (MSG-21).
   Six of them see every guest through: thanks, the way, the code, "is everything all right?", the
   departure, the goodbye. They are added switched off, promise nothing the system cannot keep (a
@@ -366,8 +366,10 @@ Guests who booked direct get an email when they booked, when their dates changed
 cancelled or were cancelled, when a payment arrived, is due or was refused, when their card will be
 charged in three days, when they can leave their
 damage deposit, have left it, and get it back or not all of it, when they left the checkout half done
-(opt-in), and when the host writes to them. Owners get their statement, the team
-its invitations, sign-in links, reports and billing notices.
+(opt-in), and when the host writes to them. A guest who booked on a channel and pays the host reads the
+ones about money too: in their conversation on Booking.com or Expedia, with the same words, or by email
+where the channel passes on no messages ([10 PAY-12](./10-booking-engine.md#104d-collecting)). Owners get
+their statement, the team its invitations, sign-in links, reports and billing notices.
 
 - **MSG-20 A letter is the host's.** It carries the host's name, colour, photo of the place, phone
   number and signature, and never the product's. Answers go to the host's address. Without an
@@ -508,7 +510,10 @@ What the code does, where it refines the text above:
   within five minutes is taken again.
 - **Kill switch** lives in `property.settings.automation_kill_switch`.
 - **Capabilities** per channel are a static table in `core/messaging/capabilities.ts`: Booking.com
-  has attachments, close and "no reply needed"; Airbnb attachments only; Expedia close only.
+  has attachments, close and "no reply needed"; Airbnb attachments only; Expedia close only. Channex
+  passes messages on for these three and no other channel, so guests of Vrbo, Agoda and the rest are
+  written to by mail, like whoever booked here (`writtenByMail`): automatic messages, answers from the
+  inbox and everything about money.
   On Channex these are three different calls: `POST /message_threads/{id}/close` (no payload),
   `POST /message_threads/{id}/no_reply_needed` (Booking.com only; the thread stays open and the
   message stops counting against the response time), and for attachments `POST /attachments`

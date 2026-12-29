@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { WRITABLE_CHANNELS } from "@pms/core";
+import { OTA_CHANNELS } from "@pms/core";
 import { Card, Checkbox, Field, Input, Segmented, Select } from "@/components/ui";
 import { channelLabel } from "@/lib/format";
 import { offered, type MessageForm } from "./draft-form";
@@ -120,7 +120,7 @@ export function WhoCard({
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-semibold">{te("channels")}</legend>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {WRITABLE_CHANNELS.map((c) => (
+              {[...OTA_CHANNELS, "direct"].map((c) => (
                 <Checkbox
                   key={c}
                   checked={form.channels.includes(c)}

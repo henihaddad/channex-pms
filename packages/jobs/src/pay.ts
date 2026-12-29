@@ -28,7 +28,7 @@ import {
 } from "./attempts.js";
 import type { TxRunner } from "./channels.js";
 import { guestContact } from "./guest-contact.js";
-import { sendQuietly, type GuestMail } from "./guest-mail.js";
+import { sendQuietly, type MoneyLetter } from "./guest-mail.js";
 
 /**
  * What a booking is asked for after it was made, paid by its guest on a page of their own or taken
@@ -70,7 +70,7 @@ export interface ToPay {
     tx: Tx,
     a: PaymentAttempt,
     intent: PaymentIntent,
-  ): Promise<{ paymentId: string | null; letter: GuestMail | null }>;
+  ): Promise<{ paymentId: string | null; letter: MoneyLetter | null }>;
   /** The card they left was refused. */
   refused(tx: Tx, why: string): Promise<void>;
 }
@@ -289,7 +289,7 @@ async function settle(
   w: ToPay,
   attemptId: string,
   intent: PaymentIntent,
-): Promise<(NotPaid | { state: "paid" } | { state: "closed" }) & { letter: GuestMail | null }> {
+): Promise<(NotPaid | { state: "paid" } | { state: "closed" }) & { letter: MoneyLetter | null }> {
   const attempts = attemptsOf(tx, orgId);
   // what is paid first, then the try: in this order everywhere
   const p = await w.read(tx, { lock: true });
@@ -380,22 +380,33 @@ export async function takeFromCard(
 
 // ---- asking for it (PAY-7) -----------------------------------------------------------------------------------
 
-/** `no_way`: no card can be charged here, and the host has not written how else to pay them. */
-export type AskOutcome = "asked" | "no_email" | "closed" | "not_sent" | "no_way";
+/**
+ * `no_way`: no card can be charged here, and the host has not written how else to pay them.
+ * `airbnb`: its guests can't be asked for money at all.
+ */
+export type AskOutcome = "asked" | "no_email" | "airbnb" | "closed" | "not_sent" | "no_way";
 
 /**
  * Write to a guest about something they are asked for: with the link to a page that takes a card, or
- * in the host's own words where none can be charged. It counts as asked once the mail is out.
+ * in the host's own words where none can be charged. A mail counts as asked once it is out, a message
+ * in a conversation with the transaction it is written in; one that then fails there is looked for
+ * (`undelivered`).
  */
 export async function askGuest(
   deps: PaymentsDeps,
   run: TxRunner,
-  letter: (tx: Tx) => Promise<GuestMail | Exclude<AskOutcome, "asked" | "not_sent">>,
-  asked: (tx: Tx, at: string) => Promise<void>,
+  letter: (tx: Tx) => Promise<MoneyLetter | Exclude<AskOutcome, "asked" | "not_sent">>,
+  asked: (tx: Tx, at: string, messageId: string | null) => Promise<void>,
 ): Promise<AskOutcome> {
-  const r = await run(letter);
+  const now = (): string => deps.clock.now().toString();
+  const r = await run(async (tx) => {
+    const l = await letter(tx);
+    if (typeof l !== "string" && "messageId" in l) await asked(tx, now(), l.messageId);
+    return l;
+  });
   if (typeof r === "string") return r;
+  if ("messageId" in r) return "asked";
   if (!(await sendQuietly(deps, r))) return "not_sent";
-  await run((tx) => asked(tx, deps.clock.now().toString()));
+  await run((tx) => asked(tx, now(), null));
   return "asked";
 }

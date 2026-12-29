@@ -5,6 +5,7 @@ import {
   type Clock,
   type Crypto,
   type DomainEvent,
+  type RevisionDiff,
 } from "@pms/core";
 import {
   asSystem,
@@ -23,6 +24,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { planAccess } from "./access.js";
+import { agreeWithPlan } from "./agreement.js";
 import { watchBarredGuests } from "./barred-guests.js";
 import { followMoney } from "./booking-money.js";
 import { eachOrg, oneByOne, orgsWithPlaces } from "./each-org.js";
@@ -144,13 +146,14 @@ const NOTHING_FOLLOWED: Followed = { created: 0, cancelled: 0, changed: 0, codes
  * Everything that goes with a stay after it changed or was moved (RES-4, OPS-1, OPS-3, INV-14):
  * the cleans of every place it has to do with, everybody told who has to hear of it and of cleans
  * that moved (spec 09 §9.11), the money, and the codes of its doors. Asked twice, the second time
- * finds nothing to do. `propertyIds` are places the booking no longer says itself.
+ * finds nothing to do. `propertyIds` are places the booking no longer says itself; `isNew`: it came
+ * in with this.
  */
 export async function followStay(
   deps: Pick<OpsDeps, "clock" | "crypto">,
   tx: Tx,
   orgId: string,
-  i: { bookingId: string | null; propertyIds: readonly string[] },
+  i: { bookingId: string | null; propertyIds: readonly string[]; isNew?: boolean },
 ): Promise<Followed> {
   const places = [
     ...new Set([...i.propertyIds, ...(i.bookingId ? await placesOfStay(tx, i.bookingId) : [])]),
@@ -163,6 +166,7 @@ export async function followStay(
   await askNews(tx, orgId);
   const done = { ...cleans, changed: cleans.changed.length, codes: 0 };
   if (i.bookingId === null || places[0] === undefined) return done;
+  if (i.isNew) await agreeWithPlan(deps, tx, orgId, i.bookingId);
   // PAY-6: the money, for a booking a channel changed: what a no-show it cancelled still owes, and
   // the amounts still to be paid here
   await followMoney(deps, tx, orgId, i.bookingId);
@@ -179,6 +183,7 @@ export async function replanOperations(deps: OpsDeps, event: DomainEvent): Promi
     propertyId: string;
     bookingId?: string;
     movedFrom?: { propertyId: string };
+    diff?: Pick<RevisionDiff, "first">;
   };
   return asSystem(deps.db, event.orgId, async (tx) => {
     if (
@@ -193,6 +198,7 @@ export async function replanOperations(deps: OpsDeps, event: DomainEvent): Promi
     const done = await followStay(deps, tx, event.orgId, {
       bookingId: payload.bookingId ?? (await bookingIdFromEvent(tx, event)),
       propertyIds: [propertyId, ...(movedFrom ? [movedFrom.propertyId] : [])],
+      isNew: payload.diff?.first === true,
     });
     deps.log.info({ orgId: event.orgId, propertyId, ...done }, "ops.replan.done");
     return done;

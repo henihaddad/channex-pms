@@ -1,6 +1,5 @@
 import {
   answersAGuest,
-  channelCapabilities,
   CODE_FIELDS,
   credentialWindow,
   dueMoment,
@@ -279,9 +278,7 @@ export async function tryMessage(
       : read;
     const planned = plannedFor(rule, stay);
     const then = planned >= from && planned <= nowMs;
-    const moment = channelCapabilities(stay.provider).messaging
-      ? momentOf(rule, stay)
-      : ("no_messages" as const);
+    const moment = momentOf(rule, stay);
     if (typeof moment === "string") {
       if (then) without.set(moment, (without.get(moment) ?? 0) + 1);
       continue;
@@ -419,11 +416,9 @@ export async function momentPassed(
     ready: rules.some((r) => r.trigger === "place_ready") ? 1 : null,
   });
   const due = stays.flatMap((stay) =>
-    channelCapabilities(stay.provider).messaging
-      ? rules
-          .filter((r) => ruleApplies(r, stay) && dueMoment(r, stay, nowMs) !== null)
-          .map((rule) => ({ rule, stay, key: runKey(rule, stay) }))
-      : [],
+    rules
+      .filter((r) => ruleApplies(r, stay) && dueMoment(r, stay, nowMs) !== null)
+      .map((rule) => ({ rule, stay, key: runKey(rule, stay) })),
   );
   const gone = await repo.runs(due.map((d) => d.key));
   const open = due.filter((d) => !gone.has(d.key));
@@ -439,7 +434,7 @@ export async function momentPassed(
 
 export type AskedNow =
   | { done: true; messageId: string; threadId: string }
-  | { done: false; why: "gone" | "sent" | "no_messages" }
+  | { done: false; why: "gone" | "sent" }
   | { done: false; why: "missing"; fields: string[] };
 
 /**
@@ -458,7 +453,6 @@ export async function sendAutomaticNow(
   if (!rule || !stay) return { done: false, why: "gone" };
   const nowMs = deps.clock.now().epochMilliseconds;
   const { threadId } = await repo.talk(stay, nowMs);
-  if (!channelCapabilities(stay.provider).messaging) return { done: false, why: "no_messages" };
   const words = wordsFor(rule, await readerOf(deps, tx, orgId, stay));
   if (words.missing.length > 0) return { done: false, why: "missing", fields: words.missing };
   const run = { ...runOf(dueNow(rule, stay), nowMs), threadId };

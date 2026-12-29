@@ -2258,6 +2258,7 @@
       "title": "Conversation",
       "openInInbox": "Open in inbox",
       "you": "You",
+      "automatic": "Automatic message",
       "empty": "No messages with this guest yet.",
       "replyTo": "Reply to {name} via {channel}…",
       "reply": "Reply",
@@ -2669,8 +2670,6 @@
       "nothing": "Nothing paid yet, and nothing is asked for.",
       "giveBack": "Give back",
       "giveBackOf": "Give back a part or all of {amount}",
-      "emailLink": "Email the guest",
-      "emailAgain": "Email it again",
       "chargeCard": "Charge the card",
       "copyLink": "Copy the link",
       "drop": "Remove",
@@ -2679,6 +2678,8 @@
       "notAsked": "nobody has been asked for this yet",
       "record": "Record a payment",
       "ask": "Ask for a payment",
+      "write": "Write to the guest",
+      "writeAgain": "Write again",
       "charge": "Change the bill",
       "failed": "That did not work. Try again.",
       "copied": "Link copied",
@@ -2691,21 +2692,27 @@
       "askedOn": "{n, plural, one {asked on {date}} =2 {asked twice, last on {date}} other {asked # times, last on {date}}}",
       "wasDue": "was due {date}",
       "due": "due {date}",
-      "askWhenDue": "Email {name} when a payment is due",
-      "askWhenDueHint": "On the day, with how to pay. Three emails at most, and one before a card is charged.",
+      "askWhenDue": "Write to {name} when a payment is due",
+      "askWhenDueHint": "{where}, on the day, with how to pay. Three times at most, and once before a card is charged.",
+      "where": {
+        "mail": "By email",
+        "conversation": "In your conversation on {channel}"
+      },
+      "notAgreed": "Your payment plan did not apply to this booking yet. Switched on, it applies from today.",
       "askTitle": "Ask {name} for a payment",
       "chargeTitle": "Change the bill",
       "backTitle": "Give money back",
       "cardTitle": "Charge {amount} to {card}?",
       "linkTitle": "The payment link",
-      "cardHint": "{name} left this card for the payments of this stay, and gets a receipt by email.",
-      "linkSent": "{name} has it by email. You can also paste it in a message.",
+      "cardHint": "{name} left this card for the payments of this stay, and gets a receipt.",
+      "linkSent": "Sent to {name}. You can also paste it in a message.",
       "linkHint": "Paste it in a message to the guest. It opens without signing in.",
       "refusedTo": {
         "no_email": "There is no email address for this guest. Send the link in a message instead.",
         "closed": "This amount is paid already, or no longer asked for.",
         "not_sent": "The email could not be sent. Send the link in a message instead.",
-        "no_way": "No card processor is connected, and you have not written how else to pay you. Do that first, under Payment plans."
+        "no_way": "No card processor is connected, and you have not written how else to pay you. Do that first, under Payment plans.",
+        "airbnb": "Airbnb guests can only be asked for money on Airbnb itself."
       },
       "close": "Close",
       "working": "One moment…",
@@ -2718,10 +2725,10 @@
       "cameOn": "Received on",
       "cardByHand": "Card, on your own terminal",
       "askSave": "Ask for it",
+      "writeNow": "Write to {name} now",
       "payBy": "To pay by",
       "whatFor": "What for",
       "whatForHint": "{name} reads this, for example “Late check-out”",
-      "emailNow": "Email {name} now",
       "noEmailYet": "There is no email address for {name}. You get a link to send in a message.",
       "chargeSave": "Add to the bill",
       "takeOffSave": "Take off the bill",
@@ -2836,11 +2843,11 @@
           "charge": "{card} is charged on {date}",
           "chargeToday": "{card} is charged today"
         },
-        "mail": "{name} gets an email on {date}",
-        "mailToday": "{name} gets an email today",
-        "mailAgain": "asked on {date}, and once more the day before they arrive",
         "nobody": "nobody is asked automatically",
-        "nobodyUntil": "{name} can leave it from {date}, nobody is asked automatically"
+        "ask": "{name} is asked for it on {date}",
+        "askToday": "{name} is asked for it today",
+        "askAgain": "asked on {date}, and once more the day before they arrive",
+        "from": "{name} can leave it from {date}"
       },
       "how": {
         "hold": "It is only blocked on the card, nothing is taken.",
@@ -2856,8 +2863,8 @@
         "charge": "Charge {amount} to {card}?"
       },
       "cardHint": {
-        "hold": "Nothing is taken. {name} is told by email.",
-        "charge": "It goes back to the card after the stay. {name} is told by email."
+        "hold": "Nothing is taken. {name} gets a message about it.",
+        "charge": "It goes back to the card after the stay. {name} gets a message about it."
       },
       "cardDone": "The deposit is there",
       "byHand": "I have it already",
@@ -2907,7 +2914,7 @@
           "hand": "You hand back {amount}."
         },
         "more": "The damage costs {amount} more than the deposit. That stands on the bill, and nobody is asked for it automatically.",
-        "told": "{name} gets an email with what you wrote."
+        "told": "{name} gets a message with what you wrote."
       },
       "settleOpen": "Keep some of it",
       "keepSome": "Keep {amount}",
@@ -3871,6 +3878,7 @@
     "title": "Inbox",
     "templates": "Saved replies",
     "automation": "Automatic messages",
+    "automatic": "Automatic message",
     "kpi": "Reply times",
     "reviews": "Reviews",
     "allProperties": "All properties",
@@ -5578,7 +5586,7 @@
     },
     "settings": {
       "reminders": "Write to guests by itself",
-      "remindersHint": "Whoever booked with you gets a message on how to pay when a payment falls due, another three days later and a last one after a week. Three days before a card is charged they hear about it. After that it is your turn, and Financials says so. Never at night, and never to the guests of a channel.",
+      "remindersHint": "Guests get a message on how to pay when a payment falls due, another three days later and a last one after a week. Three days before a card is charged they hear about it. After that it is your turn, and Financials says so. Never at night. Guests of Booking.com and Expedia read it in your conversation there, everybody else in an email. Airbnb guests are never asked.",
       "howToPay": "Other ways to pay you",
       "howToPayHint": "Your own words, for example bank details. Guests read them where they would pay, exactly as you write them.",
       "howToPayPlaceholder": "Bank transfer to IBAN …, with your booking reference.",
@@ -5599,6 +5607,11 @@
       "keepsNot": "{name} cannot keep a card: later payments are asked for with a link.",
       "manage": "Card settings",
       "test": "The test card processor",
+      "links": "Booking.com hides links until you allow them",
+      "linksBody": "Your guests there are asked with a link to pay. In the extranet open Property, then Messaging preferences, then Security settings. Add this address to your approved links, and leave “Block all links” off.",
+      "linksAddress": "Address to approve",
+      "copy": "Copy",
+      "copied": "Copied",
       "cancelledBodyHand": "Nothing more is asked for. What they paid above the cancellation fee is yours to give back.",
       "deposit": "A damage deposit",
       "depositHolds": "Blocked on the card for short stays, charged for longer ones. After the stay it goes back by itself, unless you keep some for damage.",
@@ -5673,6 +5686,8 @@
       "deposit": "Damage deposit",
       "depositOn": "Ask for a deposit",
       "depositHint": "On top of the price, and never counted as income. When something is broken you keep what it costs, and the guest reads why.",
+      "depositListing": "Write it into your listing on {channels} too: guests there can only be asked for what they read before they booked.",
+      "depositCollected": "Where a channel takes the price itself, its guests are only asked for the deposit if you choose that channel by name.",
       "depositAmount": "Amount",
       "opens": "From",
       "opensAfter": "days before arrival",
@@ -6077,7 +6092,7 @@
       "next": {
         "chargeToday": "their card is tried today",
         "charge": "their card is tried again on {day}",
-        "askToday": "they get an email today",
+        "askToday": "they are asked today",
         "ask": "they are asked again on {day}",
         "wait": "a payment is on its way"
       }
@@ -6146,8 +6161,8 @@
       "on": "{card} is tried again on {day}"
     },
     "ask": {
-      "today": "{name} gets an email today",
-      "on": "{name} gets an email on {day}"
+      "today": "{name} is asked for it today",
+      "on": "{name} is asked for it on {day}"
     },
     "remind": {
       "today": "{name} is asked again today",
@@ -6159,11 +6174,15 @@
     },
     "why": {
       "asked": "asked {n, plural, one {once} =2 {twice} other {# times}}, and nothing came",
-      "channel": "guests of a channel get no emails from here",
+      "airbnb": "Airbnb guests can only be asked for money on Airbnb itself",
+      "virtual_card": "the channel sent a virtual card that pays for this",
       "no_way": "you have not set up how guests can pay",
       "no_address": "there is no email address",
-      "off": "emails about payments are switched off",
-      "not_asked": "you chose not to email this guest",
+      "off": "messages about payments are switched off",
+      "stopped": "automatic messages are stopped at this property",
+      "unclear": "the channel does not say who collects the price",
+      "not_asked": "messages about payments are off for this guest",
+      "undelivered": "our message did not reach them",
       "long_ago": "open for more than six weeks",
       "door": "to be paid at the property",
       "left": "left without paying it",
@@ -8990,7 +9009,6 @@
       "too_short": "Their stay is too short for it",
       "not_early": "The place was not ready early",
       "asked_only": "Only for people who write",
-      "no_messages": "Their channel passes on no messages",
       "before_on": "The moment came before you switched it on",
       "too_late": "The moment has passed",
       "not_free": "The night next to their stay is taken",

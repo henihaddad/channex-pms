@@ -54,6 +54,7 @@ export {
 export { DrizzleAuditWriter } from "./audit.js";
 export { accountExport, EXPORTED, NOT_EXPORTED } from "./account-export.js";
 export {
+  askDelivery,
   askNews,
   enqueueCoalesced,
   enqueueOutbox,

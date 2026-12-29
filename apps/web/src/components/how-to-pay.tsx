@@ -13,7 +13,7 @@ export function HowToPay({ words, besides = false }: { words: string; besides?: 
         {t(besides ? "otherWays" : "howToPay")}
       </h3>
       <p
-        className="rounded-xl bg-default px-3.5 py-3 text-sm leading-relaxed whitespace-pre-line text-foreground"
+        className="rounded-xl bg-default px-3.5 py-3 text-sm leading-relaxed whitespace-pre-line text-foreground wrap-anywhere"
         dir="auto"
       >
         <LinkedText>{words}</LinkedText>

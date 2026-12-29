@@ -171,7 +171,7 @@ function GuestCard({ g, canSend }: { g: WaitingGuest; canSend: boolean }) {
       {g.said === "" ? null : (
         <blockquote
           dir="auto"
-          className="max-h-32 overflow-y-auto rounded-2xl rounded-ss-md bg-default px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line"
+          className="max-h-32 overflow-y-auto rounded-2xl rounded-ss-md bg-default px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line wrap-anywhere"
         >
           {g.said}
         </blockquote>

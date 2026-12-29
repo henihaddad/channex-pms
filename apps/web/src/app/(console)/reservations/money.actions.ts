@@ -144,12 +144,13 @@ export const askPaymentAction = withPermission.outside<
   async (ctx, fd) => {
     const a = await typedAmount(ctx, fd);
     if (typeof a === "string") return a;
-    return newRequest(ctx, { ...a, dueOn: text(fd, "date"), note: text(fd, "note") });
+    const made = await newRequest(ctx, { ...a, dueOn: text(fd, "date"), note: text(fd, "note") });
+    return made === "airbnb" ? (await words(ctx.locale))("refusedTo.airbnb") : made;
   },
   async (made, after, fd) => {
     if (typeof made === "string") return { ok: false, error: made };
     const asked =
-      fd.get("email") === "on"
+      fd.get("write") === "on"
         ? await askForPayment(await engineDeps(), after.orgId, made.id, after.write)
         : null;
     refresh(fd);
@@ -157,8 +158,8 @@ export const askPaymentAction = withPermission.outside<
   },
 );
 
-/** Mail the guest the link to an amount that is already planned, today instead of on its day. */
-export const emailPaymentAction = withPermission.outside<[FormData], string, MoneyDone>(
+/** Ask the guest for an amount that is already planned, today instead of on its day. */
+export const askNowAction = withPermission.outside<[FormData], string, MoneyDone>(
   "folio:update",
   aboutBooking,
   async (ctx, fd) =>

@@ -8,13 +8,14 @@ import { parsePrice } from "@/components/calendar-price";
 import { SeeToIt } from "@/components/money-back";
 import { dateThere, day, dayMonth, moment, oneStop } from "@/lib/format";
 import { whyNotBack } from "@/lib/refund-words";
+import { ourTurn } from "@/lib/turn-words";
 import type { BookingMoney, Stuck } from "@/server/booking-money";
 import {
   askDepositAction,
+  askDepositNowAction,
   depositByHandAction,
   depositFromCardAction,
   depositLinkAction,
-  emailDepositAction,
   moveReturnAction,
   settleDepositAction,
   waiveDepositAction,
@@ -22,6 +23,7 @@ import {
 import {
   Actions,
   AmountField,
+  canWrite,
   HandedOver,
   Line,
   LinkBox,
@@ -38,7 +40,6 @@ export interface DepositProps {
   propertyId: string;
   /** How the guest is called. */
   guest: string;
-  hasEmail: boolean;
   stay: { arrival: string; departure: string };
   money: Pick<
     BookingMoney,
@@ -52,6 +53,7 @@ export interface DepositProps {
     | "underWay"
     | "online"
     | "asks"
+    | "reach"
     | "can"
   >;
 }
@@ -94,19 +96,19 @@ export function Deposit(p: DepositProps) {
             <Standing d={shown} {...p} amount={amount} stuck={stuck} />
             {asked && m.can.bill ? (
               <Actions>
-                {asked.open && m.asks && p.hasEmail && !busy ? (
+                {asked.open && m.asks && canWrite(m.reach) && !busy ? (
                   <Button
                     {...small}
                     variant="secondary"
-                    data-testid="deposit-email"
+                    data-testid="write-deposit"
                     onClick={() =>
                       hands.press(
-                        () => emailDepositAction(form(id)),
+                        () => askDepositNowAction(form(id)),
                         tp("sentTo", { name: p.guest }),
                       )
                     }
                   >
-                    {asked.asks > 0 ? tp("emailAgain") : tp("emailLink")}
+                    {asked.asks > 0 ? tp("writeAgain") : tp("write")}
                   </Button>
                 ) : null}
                 {/* so far ahead a bank would not keep it blocked: then the card waits for its day */}
@@ -291,6 +293,7 @@ function Standing({
 function Next({ d, guest, money: m }: Pick<DepositProps, "guest" | "money"> & { d: Shown }) {
   const t = useTranslations("reservations.deposit");
   const tp = useTranslations("reservations.pay");
+  const say = useTranslations("whoseTurn");
   const locale = useLocale();
   const since = m.underWay[d.id];
   const facts = {
@@ -306,10 +309,19 @@ function Next({ d, guest, money: m }: Pick<DepositProps, "guest" | "money"> & { 
   const next = () => {
     if (since) return tp("underWay", { when: moment(since, locale, m.timezone) });
     if (d.next === "card") return t(`next.card.${d.how}${today}`, facts);
-    if (d.asks > 0)
-      return d.next === "mail" ? t("next.mailAgain", askedOn()) : tp("askedOn", askedOn());
-    if (d.next === "mail") return t(`next.mail${today}`, facts);
-    return t(d.open ? "next.nobody" : "next.nobodyUntil", facts);
+    if (d.next === "ask")
+      return d.asks > 0 ? t("next.askAgain", askedOn()) : t(`next.ask${today}`, facts);
+    const soFar = d.asks > 0 ? tp("askedOn", askedOn()) : d.open ? null : t("next.from", facts);
+    // a message that never got through asks nobody again: somebody here has to
+    const stops =
+      d.quiet === "undelivered"
+        ? ourTurn(say, d.quiet, d.asks)
+        : d.quiet
+          ? say("nobody", { why: say(`why.${d.quiet}`) })
+          : d.asks > 0
+            ? null
+            : t("next.nobody");
+    return [soFar, stops].filter(Boolean).join(" · ");
   };
   return (
     <>
@@ -486,7 +498,7 @@ function SettleForm({ d, ...p }: FormProps & { d: Shown }) {
     ...(damageMinor > d.amountMinor
       ? [t("effect.more", { amount: p.amount(damageMinor - d.amountMinor) })]
       : []),
-    ...(kept > 0 && p.hasEmail ? [t("effect.told", { name: p.guest })] : []),
+    ...(kept > 0 && canWrite(p.money.reach) ? [t("effect.told", { name: p.guest })] : []),
   ];
   const submit = () => {
     if (what === "wait") return t("waitSave");

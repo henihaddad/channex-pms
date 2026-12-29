@@ -20,8 +20,7 @@ import { sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { NOTHING_TO_TELL, WAY_IN } from "./access.js";
-import { BOOKED_AT } from "./booked-at.js";
-import { letters } from "./channel-name.js";
+import { BOOKED_AT, cameAlong, utc } from "./booked-at.js";
 import { AUTO_ANSWER_MINUTES } from "./messaging.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { UNANSWERED } from "./unanswered.js";
@@ -129,18 +128,14 @@ interface SealedName {
 const texts = (list: readonly string[]): SQL =>
   sql`(select array_agg(k) from jsonb_array_elements_text(${JSON.stringify(list)}::jsonb) k)::text[]`;
 
-/** Channex writes its times in UTC and without a zone. */
-const utc = (column: SQL): SQL => sql`(nullif(${column}, '')::timestamp at time zone 'UTC')`;
-const STOPPED = sql`coalesce((p.settings ->> 'automation_kill_switch')::boolean, false)`;
+/** At place `p` nothing is written to guests by itself. */
+export const STOPPED = sql`coalesce((p.settings ->> 'automation_kill_switch')::boolean, false)`;
 
 /** The guest of booking `b` has not been forgotten: nothing is written to somebody nobody knows any more. */
 const KNOWN = sql`not exists (select 1 from guest f where f.id = b.guest_id and f.erased_at is not null)`;
 
 /** The reason of a message a person did not want to go out. */
 export const BY_HAND = "by_hand";
-
-/** Four of one channel within ten minutes did not book that minute: the channel was just connected. */
-const AT_ONCE = 4;
 
 /** The automatic messages of an organization, the stays they are for and what became of them. */
 export class DrizzleJourneyRepository {
@@ -329,13 +324,7 @@ export class DrizzleJourneyRepository {
             ${WAY_IN} as way, codes.id as "codeId", ${isoAt(sql`codes.valid_from`)} as "codeFrom", ${isoAt(sql`codes.at`)} as "codeAt",
             (select ${isoAt(sql`w.since`)} from way_in w where w.property_id = b.property_id and w.unit_id is null) as "metSince",
             ${isoAt(sql`clean.at`)} as "readyAt", ${STOPPED} as stopped,
-            coalesce(b.ota_name <> '' and (
-              exists (select 1 from channel_connection c where c.property_id = b.property_id and c.earlier_state = 'asked'
-                and ${letters(sql`c.adapter_code`)} = ${letters(sql`b.ota_name`)}
-                and booked.at between c.earlier_at - interval '1 minute' and c.earlier_at + interval '2 hours')
-              or (select count(*) from booking x where x.property_id = b.property_id and x.ota_name = b.ota_name and x.arrival_date >= booked.at::date - 1
-                and ${utc(sql`x.last_revision_inserted_at`)} between booked.at - interval '5 minutes' and booked.at + interval '5 minutes') >= ${AT_ONCE}
-            ), false) as imported
+            ${cameAlong(sql`booked.at`)} as imported
           from booking b
           join property p on p.id = b.property_id
           left join lateral (select check_in_time, check_out_time from policy where property_id = p.id order by id limit 1) po on true

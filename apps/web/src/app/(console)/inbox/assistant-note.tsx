@@ -124,7 +124,7 @@ export function AssistantNote({
       {made.original ? (
         <p className="ps-5.5">
           <span className="text-muted">{t("youWrote")}</span>{" "}
-          <span dir="auto" className="whitespace-pre-wrap" data-testid="ai-original">
+          <span dir="auto" className="whitespace-pre-wrap wrap-anywhere" data-testid="ai-original">
             {made.original}
           </span>
         </p>
@@ -192,7 +192,7 @@ export function Meaning({ text, onAsk }: { text: string | null; onAsk: (() => vo
         <span className="font-semibold text-foreground">
           {t("meaning", { language: languageName(locale, locale) })}
         </span>{" "}
-        <span dir="auto" className="whitespace-pre-wrap">
+        <span dir="auto" className="whitespace-pre-wrap wrap-anywhere">
           {text.replace(/\n{2,}/g, "\n")}
         </span>
       </p>

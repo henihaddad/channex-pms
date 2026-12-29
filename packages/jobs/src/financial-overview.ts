@@ -1,8 +1,10 @@
 import {
+  byText,
   dominantCurrency,
   Money,
   monthsEnding,
   plansInUse,
+  providerCode,
   revenueByMonth,
   shiftDate,
   sumByCurrency,
@@ -297,6 +299,8 @@ export interface PaymentPlansView {
   /** Guests are written to by themselves when something falls due. */
   reminders: boolean;
   howToPay: string | null;
+  /** The channels that are connected here, at one listing at least, by their codes. */
+  connected: string[];
 }
 
 /** The middle of what was booked in this currency lately, or a week in summer for a new account. */
@@ -346,6 +350,10 @@ export async function paymentPlansView(
   const plans = await repo.list();
   const used = plansInUse(plans, properties);
   const { payments } = deps;
+  const connections = await rawRows<{ code: string }>(
+    tx,
+    sql`select distinct adapter_code as code from channel_connection where archived_at is null`,
+  );
   return {
     plans: plans.map((p) => ({ ...p, used: used.get(p.id) ?? 0 })),
     properties,
@@ -360,5 +368,6 @@ export async function paymentPlansView(
     },
     reminders: await repo.reminders(),
     howToPay: await repo.howToPay(),
+    connected: [...new Set(connections.map((c) => providerCode(c.code)))].sort(byText),
   };
 }

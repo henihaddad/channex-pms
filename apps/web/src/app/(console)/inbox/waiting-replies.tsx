@@ -55,7 +55,7 @@ export function WaitingReplies({
       data-testid="waiting-reply"
       data-state={w.state}
     >
-      <p dir="auto" className="whitespace-pre-wrap">
+      <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
         {w.body}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">

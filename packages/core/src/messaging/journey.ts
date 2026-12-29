@@ -1,5 +1,4 @@
 import { firstAfter, localTime, type Hours } from "../shared/zone-time.js";
-import { channelCapabilities } from "./capabilities.js";
 import {
   isNotYet,
   momentOf,
@@ -72,14 +71,7 @@ export interface StepInput {
 export type Holding = "stopped" | "question" | "missing" | "one_a_day";
 /** It will not go out. */
 export type Refusing =
-  | NotForThem
-  | "no_messages"
-  | "before_on"
-  | "too_late"
-  | "not_free"
-  | "had_problem"
-  | "enough"
-  | "nothing_to_pay";
+  NotForThem | "before_on" | "too_late" | "not_free" | "had_problem" | "enough" | "nothing_to_pay";
 
 export type Step =
   | { do: "wait"; atMs: number }
@@ -133,8 +125,6 @@ export const nothingToPay = (missing: readonly string[]): boolean =>
 
 export function messageStep(i: StepInput): Step {
   const { rule, stay, nowMs, talk } = i;
-  // their channel hands us bookings but no conversations
-  if (!channelCapabilities(stay.provider).messaging) return never("no_messages");
   const moment = momentOf(rule, stay);
   if (typeof moment === "string")
     return isNotYet(moment) ? { do: "expect", why: moment } : never(moment);

@@ -2,14 +2,15 @@ import {
   bookingBalance,
   cardName,
   moneyMoves,
+  moneyTalk,
   owedMinor,
   refundRefusal,
-  rulesOf,
   soldHere,
   stayCharges,
   unplannedMinor,
   type BalanceState,
   type MoneyMove,
+  type MoneyTalk,
   type PaymentMethod,
   type PaymentRule,
   type RefundRefusal,
@@ -27,6 +28,8 @@ import {
 } from "@pms/db";
 import {
   askingAt,
+  asksWhenDue,
+  askWhenDue as decideWhenDue,
   cancelFeeNow,
   depositView,
   followPayments,
@@ -35,13 +38,14 @@ import {
   noShowCost,
   outlook,
   paymentLink,
-  planOfStay,
   requestPayment,
+  rulesOfStay,
   type CancelCost,
   type DepositView,
   type NoShowCost,
   type Outlook,
   type ToGiveBack,
+  type WhenDue,
 } from "@pms/jobs";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -78,10 +82,15 @@ export interface BookingMoney {
   underWay: Record<string, string>;
   /** A payment processor is connected, so a card can be charged. */
   online: boolean;
-  /** A guest can be written to with a way to pay: a link, or the host's own words (spec 10 §10.4c). */
+  /**
+   * This guest can be asked for money: there is a way to pay, a link or the host's own words (spec 10
+   * §10.4c), and their channel lets a host ask.
+   */
   asks: boolean;
-  /** Whether this guest hears when an amount falls due; null where that never happens by itself. */
-  askGuest: boolean | null;
+  /** Where they read it; or why nowhere: there is no address yet, or their channel allows it to nobody. */
+  reach: MoneyTalk | "no_address" | "airbnb";
+  /** Whether they hear when an amount falls due; null where that never happens by itself. */
+  whenDue: WhenDue | null;
   /** The payments the booking is held to, which its instalments come from. */
   rules: PaymentRule[];
   /** The damage deposit, which is no part of what the stay costs. */
@@ -155,6 +164,7 @@ export async function bookingMoney(
   const card = await schedule.savedCard(d.id);
   const begun = await new DrizzlePaymentAttemptRepository(ctx.tx, ctx.orgId).underWay(d.id);
   const open = live ? await outlook(c, ctx.tx, ctx.orgId, { bookingIds: [d.id] }) : [];
+  const talk = moneyTalk(d.otaName);
   const charges =
     sold && live
       ? stayCharges({
@@ -197,9 +207,10 @@ export async function bookingMoney(
     card: card && { name: card.masked ? cardName(card.brand, card.masked) : null },
     underWay: Object.fromEntries(begun.map((a) => [a.id, a.since])),
     online: asking.by === "link",
-    asks: asking.by !== null,
-    askGuest: asking.byItself && direct && sold && live ? sold.askGuest : null,
-    rules: sold?.rules ?? rulesOf(await planOfStay(ctx.tx, ctx.orgId, stay)),
+    asks: asking.by !== null && talk !== null,
+    reach: talk === null ? "airbnb" : talk === "mail" && !d.guest?.hasEmail ? "no_address" : talk,
+    whenDue: asking.byItself ? await asksWhenDue(ctx.tx, ctx.orgId, stay, sold) : null,
+    rules: [...(await rulesOfStay(ctx.tx, ctx.orgId, stay, sold))],
     deposit,
     mayAskDeposit: mayAsk,
     stuck: await stuckMoney(ctx, d.id),
@@ -311,14 +322,14 @@ export async function recordPayment(ctx: ActorCtx, p: NewPayment): Promise<void>
 export async function newRequest(
   ctx: ActorCtx,
   r: { bookingId: string; currency: string; amountMinor: number; dueOn: string; note: string },
-): Promise<{ id: string; url: string }> {
+): Promise<{ id: string; url: string } | "airbnb"> {
   const c = await container();
-  const id = await requestPayment(c, ctx.tx, ctx.orgId, {
+  const made = await requestPayment(c, ctx.tx, ctx.orgId, {
     ...r,
     note: r.note || null,
     requestedBy: ctx.userId,
   });
-  return { id, url: await linkTo(ctx, r.bookingId, id) };
+  return made === "airbnb" ? made : { ...made, url: await linkTo(ctx, r.bookingId, made.id) };
 }
 
 /** The payment page of one amount of this booking. */
@@ -341,9 +352,6 @@ export async function plannedOf(ctx: ActorCtx, bookingId: string, id: string) {
   return p;
 }
 
-/** Whether the guest is mailed a link on the day each amount is due. */
-export async function askWhenDue(ctx: ActorCtx, bookingId: string, ask: boolean): Promise<void> {
-  const repo = new DrizzleTermsRepository(ctx.tx, ctx.orgId);
-  const terms = await repo.get(bookingId, true);
-  if (terms) await repo.save(bookingId, { ...terms, askGuest: ask });
-}
+/** Whether the guest is written to on the day each amount is due. */
+export const askWhenDue = async (ctx: ActorCtx, bookingId: string, ask: boolean): Promise<void> =>
+  decideWhenDue(await container(), ctx.tx, ctx.orgId, bookingId, ask);

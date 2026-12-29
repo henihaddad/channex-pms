@@ -759,7 +759,7 @@ export const sendMessage = op({
   name: "send_message",
   title: "Send a message to the guest",
   description:
-    "Send a reply to the guest in a conversation. It goes out through the channel the guest wrote on (Airbnb, Booking.com…) or by email for direct bookings, as the host. Sent immediately unless sendAt says when: write it as the final message, in the guest's language. If it promises an hour or a repair, also call agree_hours or report_problem.",
+    "Send a reply to the guest in a conversation. It goes out through the channel the guest booked on (Airbnb, Booking.com, Expedia), or by email when they booked directly or their channel has no messages, as the host. Sent immediately unless sendAt says when: write it as the final message, in the guest's language. If it promises an hour or a repair, also call agree_hours or report_problem.",
   permission: "message:send",
   ...threadWrite,
   write: true,

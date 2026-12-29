@@ -675,7 +675,9 @@ after them (`property_manager`, `front_desk`) settles it.
   has nothing to do: that card is used once, as late as lets a block last and on the day they arrive at
   the latest, and the sentence above the booking button had said so with the day. Everybody else gets
   the link on the first day, and once more the day before they arrive; so does a guest whose bank
-  refuses the card. Cards are blocked and letters sent by day (10 §10.4d).
+  refuses the card. Guests of Booking.com and Expedia get it in their conversation there, all others in
+  a letter ([10 PAY-12](./10-booking-engine.md#104d-collecting)). Cards are blocked and guests written
+  to by day (10 §10.4d).
 - **DEP-4 Said before they book.** The deposit stands beside the price on the page of the place, at the
   checkout, in the confirmation and in the form of the team, never inside the sum, with what happens to
   it. Afterwards it is on the guest's page, where they leave it and see what became of it.

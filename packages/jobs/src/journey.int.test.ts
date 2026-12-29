@@ -279,7 +279,8 @@ beforeAll(async () => {
   ratePlanId = created.value.ratePlans[0]!.id;
   await db((tx) =>
     tx.execute(
-      sql`update property set state = 'live', channex_property_id = ${propertyId} where id = ${propertyId}`,
+      // it was here long before any of the guests of these tests booked it
+      sql`update property set state = 'live', channex_property_id = ${propertyId}, created_at = '2026-01-01T00:00:00Z' where id = ${propertyId}`,
     ),
   );
 }, 60_000);
@@ -629,6 +630,20 @@ describe("what nobody should get", () => {
     clock.set("2026-10-09T10:00:00Z");
     expect((await run()).sent).toBe(1);
     expect(await told(all[0]!.id)).toEqual(["On your way?"]);
+  });
+
+  it("thanks for a booking that is older than its place here", async () => {
+    const since = (iso: string) =>
+      db((tx) => tx.execute(sql`update property set created_at = ${iso} where id = ${propertyId}`));
+    clock.set("2026-10-08T12:00:00Z");
+    await message("booking_confirmed", "Thank you!");
+    await since("2026-10-08T12:30:00Z");
+    const old = await book("2026-11-02", "2026-11-04");
+    clock.set("2026-10-08T13:00:00Z");
+    const fresh = await book("2026-11-05", "2026-11-07");
+    expect(await run()).toEqual({ sent: 1, held: 0, skipped: 0 });
+    expect([await told(old.id), await told(fresh.id)]).toEqual([[], ["Thank you!"]]);
+    await since("2026-01-01T00:00:00Z");
   });
 
   it("how was your stay, after a stay that went wrong or never happened", async () => {

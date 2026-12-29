@@ -1,5 +1,6 @@
-import { soldHere, type PaymentProvider } from "@pms/core";
-import { DrizzlePaymentPlanRepository, DrizzleTermsRepository, type Tx } from "@pms/db";
+import { moneyTalk, soldHere, type Clock, type PaymentProvider } from "@pms/core";
+import { DrizzlePaymentPlanRepository, type Tx, type WhomToAsk } from "@pms/db";
+import { minutesSince } from "./attempts.js";
 
 /** Can a guest pay online at all here? Without a processor nobody is sent to a page that declines them. */
 export const takesPayments = (payments: PaymentProvider): boolean =>
@@ -42,36 +43,42 @@ export async function wordsInstead(
 
 /** Why a guest is not written to about money by itself, for whoever wonders why nothing happens. */
 export type Quiet =
-  /** A channel's guest: its rules come first. */
-  | "channel"
+  /** Airbnb lets nobody ask its guests for money. */
+  | "airbnb"
+  /** Their channel sent a card of its own for the price: that is charged, and nobody is asked. */
+  | "virtual_card"
   /** No card can be charged here, and the host has not written how else to pay them. */
   | "no_way"
   | "no_address"
-  /** The letters are switched off for everybody, or for this guest. */
+  /** The letters are switched off for everybody. */
   | "off"
+  /** At this place nothing goes out by itself. */
+  | "stopped"
+  /** Their channel does not say who takes the price, and nobody here has said it since. */
+  | "unclear"
+  /** They are switched off for this guest. */
   | "not_asked";
 
-export function whyQuiet(
-  g: { otaName: string | null; agreed: boolean; address: boolean },
-  asking: Asking,
-): Quiet | null {
-  if (!soldHere(g.otaName)) return "channel";
+export function whyQuiet(g: WhomToAsk, asking: Asking): Quiet | null {
+  const talk = moneyTalk(g.otaName);
+  if (talk === null) return "airbnb";
+  if (g.virtualCard) return "virtual_card";
   if (asking.by === null) return "no_way";
-  if (!g.address) return "no_address";
+  if (talk === "mail" && !g.address) return "no_address";
   if (!asking.byItself) return "off";
-  return g.agreed ? null : "not_asked";
+  if (g.stopped) return "stopped";
+  if (g.agreed) return null;
+  return g.unclear ? "unclear" : "not_asked";
 }
 
-/** Whether a job may write to this guest; whether there is an address shows when it does. */
-export async function mayWrite(
-  tx: Tx,
-  orgId: string,
-  bookingId: string,
-  asking: Asking,
-): Promise<boolean> {
-  const terms = new DrizzleTermsRepository(tx, orgId);
-  const stay = await terms.stay(bookingId);
-  if (!stay) return false;
-  const agreed = (await terms.get(bookingId))?.askGuest ?? false;
-  return whyQuiet({ otaName: stay.otaName, agreed, address: true }, asking) === null;
-}
+/** The first quarter of an hour after a channel's booking came in belongs to the channel. */
+const SETTLES_MINUTES = 15;
+
+/**
+ * A channel's guest has just booked: the channel's own confirmation comes first. And a channel that was
+ * connected a moment ago hands over many bookings at once, which only shows after the first few.
+ */
+export const justCame = (
+  deps: { clock: Clock },
+  g: Pick<WhomToAsk, "otaName" | "cameAt">,
+): boolean => !soldHere(g.otaName) && minutesSince(g.cameAt, deps.clock) < SETTLES_MINUTES;

@@ -119,7 +119,7 @@ export function MessageTranslation({
   if (done)
     return (
       <div className="mt-2 border-t border-border pt-2" data-testid="translation">
-        <p dir="auto" className="whitespace-pre-wrap">
+        <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
           {done.text}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">

@@ -575,7 +575,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   bookingId={d.id}
                   propertyId={d.propertyId}
                   guest={firstName}
-                  hasEmail={d.guest?.hasEmail ?? false}
+                  channel={ch.label}
                   ahead={live && d.departureDate >= money.today}
                   parts={Object.fromEntries(
                     money.rules.map((r) => [
@@ -606,7 +606,6 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   bookingId={d.id}
                   propertyId={d.propertyId}
                   guest={firstName}
-                  hasEmail={d.guest?.hasEmail ?? false}
                   stay={{ arrival: d.arrivalDate, departure: d.departureDate }}
                   money={money}
                 />
@@ -661,7 +660,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                             : "self-end bg-accent text-accent-foreground",
                         )}
                       >
-                        {m.body.trim() ? <p className="whitespace-pre-wrap">{m.body}</p> : null}
+                        {m.body.trim() ? (
+                          <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+                            {m.body}
+                          </p>
+                        ) : null}
                         <SentFiles
                           files={m.files}
                           from={m.direction === "inbound" ? firstName : null}
@@ -674,7 +677,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                         >
                           {m.direction === "inbound"
                             ? lead?.name || lead?.surname || t("guest")
-                            : (m.author ?? t("conversation.you"))}{" "}
+                            : (m.author ??
+                              t(m.automatic ? "conversation.automatic" : "conversation.you"))}{" "}
                           · {when(m.sentAt)}
                         </p>
                       </li>

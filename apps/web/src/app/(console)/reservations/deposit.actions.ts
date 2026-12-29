@@ -92,8 +92,8 @@ export const depositLinkAction = withPermission<[FormData], { url: string }>(
   async (ctx, fd) => ({ url: await linkToDeposit(ctx, (await depositOf(ctx, fd)).id) }),
 );
 
-/** Mail the guest the page where they leave it, now. */
-export const emailDepositAction = withPermission.outside<
+/** Write to the guest now, with the page where they leave it. */
+export const askDepositNowAction = withPermission.outside<
   [FormData],
   { id: string; again: boolean },
   MoneyDone

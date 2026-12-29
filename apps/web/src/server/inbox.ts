@@ -1,5 +1,6 @@
 import { channelCapabilities, Id } from "@pms/core";
 import {
+  askDelivery,
   DrizzleMessagingRepository,
   enqueueOutbox,
   rawRows,
@@ -44,17 +45,9 @@ export async function assertThreadInProperty(
   return t;
 }
 
-/** The console queues; the worker (or the test drain) delivers. Never a provider call inside the transaction (ADR-0007). */
-export async function queueDelivery(ctx: ActorCtx, messageId: string): Promise<void> {
-  await enqueueOutbox(ctx.tx, {
-    type: "message.deliver",
-    orgId: ctx.orgId as Id,
-    aggregate: { kind: "message", id: messageId as Id },
-    payload: { messageId },
-    occurredAt: new Date().toISOString(),
-    dedupeKey: `message.deliver:${messageId}`,
-  });
-}
+/** The console queues; the worker (or the test drain) delivers. */
+export const queueDelivery = (ctx: ActorCtx, messageId: string): Promise<void> =>
+  askDelivery(ctx.tx, ctx.orgId, messageId, new Date().toISOString());
 
 export async function queueThreadClose(
   ctx: ActorCtx,

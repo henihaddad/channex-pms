@@ -12,6 +12,7 @@ import {
   requestOutcome,
   ThrottleError,
   TransientError,
+  writtenByMail,
   type Clock,
   type ConnectivityProvider,
   type Crypto,
@@ -399,7 +400,7 @@ async function messagesToSend(deps: MessagingDeps, orgId: string): Promise<Queue
     );
   const waiting = await read();
   const unsure = new Set(
-    waiting.filter((m) => m.attempts > 0 && m.provider !== "direct").map((m) => m.propertyId),
+    waiting.filter((m) => m.attempts > 0 && !writtenByMail(m.provider)).map((m) => m.propertyId),
   );
   for (const propertyId of unsure) {
     try {
@@ -454,8 +455,8 @@ export async function deliverOutbound(
     let error: string | undefined;
     let retryable = false;
     try {
-      if (m.provider === "direct") {
-        if (!deps.mailer) throw new Error("no mail transport for direct threads");
+      if (writtenByMail(m.provider)) {
+        if (!deps.mailer) throw new Error("no mail transport");
         const letter =
           m.bookingId === null
             ? null
@@ -556,7 +557,7 @@ export async function closeThreadRemote(
   reason: "resolved" | "no_reply_needed",
 ): Promise<boolean> {
   const t = await asSystem(deps.db, orgId, (tx) => repoFor(deps, tx, orgId).thread(threadId));
-  if (!t || t.provider === "direct" || t.providerThreadId.startsWith("booking:")) return false;
+  if (!t || writtenByMail(t.provider) || t.providerThreadId.startsWith("booking:")) return false;
   if (!channelCapabilities(t.provider).closeThread) return false;
   await deps.provider.closeThread({ id: t.providerThreadId }, reason, {
     dedupeKey: `thread.close:${threadId}:${reason}`,

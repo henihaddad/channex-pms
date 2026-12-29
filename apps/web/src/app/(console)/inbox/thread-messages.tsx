@@ -118,7 +118,13 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
           : m.assist?.automatic
             ? tr("automatic", { about })
             : m.authorType === "automation"
-              ? `${t("automation")} · ${m.automationRuleName ?? ""}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`
+              ? [
+                  t("automatic"),
+                  m.automationRuleName &&
+                    `${m.automationRuleName}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               : m.authorType === "guest"
                 ? firstOf(detail.guestName) || who("one.kind")
                 : (m.authorName ?? t("row.you"));
@@ -139,7 +145,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
             {...(m === lastInbound ? { "data-last-inbound": true } : {})}
           >
             {m.body.trim() ? (
-              <p dir="auto" className="whitespace-pre-wrap">
+              <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
                 {m.body}
               </p>
             ) : null}
@@ -162,7 +168,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
                     language: languageName(m.assist?.translatedFrom ?? locale, locale),
                   })}
                 </summary>
-                <p dir="auto" className="mt-1 whitespace-pre-wrap">
+                <p dir="auto" className="mt-1 whitespace-pre-wrap wrap-anywhere">
                   {m.original}
                 </p>
               </details>

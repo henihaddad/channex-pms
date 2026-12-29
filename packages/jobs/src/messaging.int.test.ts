@@ -451,19 +451,23 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect(detail!.booking).toMatchObject({ arrivalDate: "2026-10-05", previousStays: 0 });
   });
 
-  it("a direct thread goes out over mail, not the provider", async () => {
+  // docs: api-v.1-documentation/messages-collection
+  it.each([
+    ["who booked here", "Website", "2026-10-20"],
+    ["whose channel has no messages", "Vrbo", "2026-10-24"],
+  ])("a guest %s is written to by mail, not through the provider", async (_, otaName, night) => {
     fake.emitBooking({
       propertyId,
       roomTypeId,
       ratePlanId,
-      arrivalDate: "2026-10-20",
-      departureDate: "2026-10-21",
-      days: { "2026-10-20": 9000 },
-      otaName: "Website",
+      arrivalDate: night,
+      departureDate: `${night.slice(0, 8)}${String(Number(night.slice(8)) + 1)}`,
+      days: { [night]: 9000 },
+      otaName,
     });
     await ingest();
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking where arrival_date = '2026-10-20'`),
+      rawRows<{ id: string }>(tx, sql`select id from booking where arrival_date = ${night}`),
     );
     const tid = await repo((r) => r.ensureThreadForBooking(b!.id));
     expect(await repo((r) => r.ensureThreadForBooking(b!.id))).toBe(tid);
@@ -471,7 +475,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       r.queueGuestMessage(tid, {
         authorType: "staff",
         authorId: STAFF,
-        body: "See you soon",
+        body: `See you soon, ${otaName}`,
         sentAt: clock.now().toString(),
       }),
     );
@@ -482,7 +486,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       retried: 0,
     });
     expect(fake.ledger.messagesSent).toHaveLength(before);
-    expect(mails.at(-1)).toMatchObject({ body: "See you soon" });
+    expect(mails.at(-1)).toMatchObject({ body: `See you soon, ${otaName}` });
   });
 
   it("CXMSG-1: a 403 on the thread list names the missing Messages app once, and the gap closes on the next good sync", async () => {

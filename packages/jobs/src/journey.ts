@@ -14,6 +14,7 @@ import {
   ruleApplies,
   runKey,
   writeReason,
+  writtenByMail,
   writtenFor,
   type AutomationRule,
   type Crypto,
@@ -286,7 +287,7 @@ async function freeNights(
 /** Who reads the messages of a stay, with everything a text can say to them. */
 export interface Reader {
   ctx: TemplateContext;
-  /** A guest of our own is written to by mail, and this one gave no address. */
+  /** Written to by mail, and there is no address. */
   unreachable: boolean;
 }
 
@@ -302,7 +303,7 @@ export async function readerOf(
   const ctx = await messaging.templateContext(stay.bookingId, look);
   if (!ctx) throw new Error("no message without its booking");
   const unreachable =
-    stay.provider === "direct" &&
+    writtenByMail(stay.provider) &&
     !(await guestContact({ crypto: deps.crypto }, tx, orgId, stay.bookingId))?.email;
   return { ctx, unreachable };
 }

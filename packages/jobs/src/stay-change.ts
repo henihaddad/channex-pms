@@ -13,12 +13,13 @@ import {
   DrizzleBillingRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
+  whomToAsk,
   type Tx,
 } from "@pms/db";
 import { placePrices } from "./booking-engine.js";
 import { planBasis } from "./booking-money.js";
 import { guestContact } from "./guest-contact.js";
-import { askingAt } from "./asking.js";
+import { askingAt, whyQuiet } from "./asking.js";
 
 interface DatesChange {
   bookingId: string;
@@ -121,11 +122,12 @@ export async function stayChangeBasis(
     asking.by === "link" &&
     (await new DrizzlePaymentScheduleRepository(tx, orgId).savedCard(change.bookingId)) !== null;
   const canTell = Boolean((await guestContact(deps, tx, orgId, change.bookingId))?.email);
+  const whom = await whomToAsk(tx, { bookingId: change.bookingId });
   return {
     price,
     payment: { ...payment, arrival: change.from },
     freshMinor: fresh,
-    asks: card ? "card" : asking.byItself && terms?.askGuest && canTell ? "mail" : null,
+    asks: card ? "card" : whom && whyQuiet(whom, asking) === null ? "mail" : null,
     canTell,
   };
 }

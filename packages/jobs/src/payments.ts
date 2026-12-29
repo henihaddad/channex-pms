@@ -2,6 +2,7 @@ import {
   amountText,
   cardName,
   LONG_AGO_DAYS,
+  moneyTalk,
   TOLD_DAYS_BEFORE,
   type Announced,
   type DepositPlan,
@@ -11,6 +12,7 @@ import {
   DrizzleBillingRepository,
   DrizzleDepositRepository,
   DrizzlePaymentScheduleRepository,
+  DrizzleTermsRepository,
   orgsWithOpenAmounts,
   withoutTenant,
   type ScheduledPayment,
@@ -21,7 +23,7 @@ import { followPayments, stayCost } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import { daysOfDeposit } from "./deposit-days.js";
 import { eachOrg, oneByOne } from "./each-org.js";
-import { guestLetterFor } from "./guest-mail.js";
+import { moneyLetterFor } from "./guest-mail.js";
 import { outlook, stepNow, type Outlook } from "./owing.js";
 import {
   askGuest,
@@ -41,8 +43,9 @@ import {
 /**
  * Money that is due after the booking was made (spec 10 §10.4b): an instalment the payment
  * rules worked out, or an amount somebody asked for. A card the guest left is charged on the
- * day; without one the guest gets a page of their own to pay on, by mail or by a link the host
- * copies. Whatever is taken lands on the folio, and what is still open follows it.
+ * day; without one the guest gets a page of their own to pay on, by mail, in their conversation on
+ * the channel or by a link the host copies. Whatever is taken lands on the folio, and what is still
+ * open follows it.
  */
 
 // ---- the guest's payment page (PAY-7) ---------------------------------------------------------------
@@ -146,13 +149,13 @@ export function amountToPay(deps: PaymentsDeps, orgId: string, id: string): ToPa
       if (intent.savedCard)
         await schedule.keepCard(p.bookingId, await deps.crypto.seal(intent.savedCard), intent.card);
       await followPayments(deps, tx, orgId, p.bookingId);
-      const letter = await guestLetterFor(deps, tx, orgId, p.bookingId);
-      if (!letter) return { paymentId, letter: null };
+      const letter = await moneyLetterFor(deps, tx, orgId, p.bookingId, "always");
+      if (typeof letter === "string") return { paymentId, letter: null };
       const next = (await schedule.list(p.bookingId)).find((x) => x.state === "scheduled");
       const price = (minor: number): string => amountText(minor, p.currency, letter.who.locale);
       return {
         paymentId,
-        letter: letter.mail("payment_received", {
+        letter: await letter.write("payment_received", {
           amount: price(a.amountMinor),
           ...(next ? { nextAmount: price(next.amountMinor), nextDate: next.dueOn } : {}),
         }),
@@ -191,19 +194,24 @@ export interface PaymentRequest {
   requestedBy: string | null;
 }
 
-/** An amount a person asks a guest for; what the rules still expect is asked for less it. */
+/**
+ * An amount a person asks a guest for; what the rules still expect is asked for less it. A guest of
+ * Airbnb can't be asked for money outside Airbnb, whoever wants to ask: it would cost the listing.
+ */
 export async function requestPayment(
   deps: Pick<PaymentsDeps, "clock">,
   tx: Tx,
   orgId: string,
   r: PaymentRequest,
-): Promise<string> {
+): Promise<{ id: string } | "airbnb"> {
+  const stay = await new DrizzleTermsRepository(tx, orgId).stay(r.bookingId);
+  if (stay && moneyTalk(stay.otaName) === null) return "airbnb";
   const id = await new DrizzlePaymentScheduleRepository(tx, orgId).request({
     ...r,
     name: "Payment request",
   });
   await followPayments(deps, tx, orgId, r.bookingId);
-  return id;
+  return { id };
 }
 
 /** Drop an amount that is still open. The rules may ask for it again, where one expects it. */
@@ -233,16 +241,18 @@ export const askForPayment = (
       if (!p || p.state !== "scheduled") return "closed";
       const { by, words } = await askingAt(deps, tx, orgId);
       if (by === null) return "no_way";
-      const letter = await guestLetterFor(deps, tx, orgId, p.bookingId, "when needed");
-      if (!letter) return "no_email";
-      return letter.mail(template, {
+      const letter = await moneyLetterFor(deps, tx, orgId, p.bookingId);
+      if (typeof letter === "string") return letter;
+      const today = deps.clock.today(letter.stay.timezone).toString();
+      return letter.write(template, {
         amount: amountText(p.amountMinor, p.currency, letter.who.locale),
-        dueOn: p.dueOn,
+        // nobody can pay by a day that has gone by
+        dueOn: p.dueOn < today ? today : p.dueOn,
         ...(p.note ? { note: p.note } : {}),
         ...(by === "link" ? { url: await paymentLink(deps, tx, orgId, id) } : { howToPay: words! }),
       });
     },
-    (tx, at) => new DrizzlePaymentScheduleRepository(tx, orgId).asked(id, at),
+    (tx, at, messageId) => new DrizzlePaymentScheduleRepository(tx, orgId).asked(id, at, messageId),
   );
 
 // ---- payments.collect ----------------------------------------------------------------------------------
@@ -274,10 +284,10 @@ async function tellOfCharge(
       const p = await schedule.get(id);
       const card = p && (await schedule.savedCard(p.bookingId));
       if (p?.state !== "scheduled" || !card) return "closed";
-      const letter = await guestLetterFor(deps, tx, orgId, p.bookingId, "when needed");
-      if (!letter) return "no_email";
+      const letter = await moneyLetterFor(deps, tx, orgId, p.bookingId);
+      if (typeof letter === "string") return letter;
       charge = { dueOn: p.dueOn, amountMinor: p.amountMinor };
-      return letter.mail("payment_soon", {
+      return letter.write("payment_soon", {
         amount: amountText(p.amountMinor, p.currency, letter.who.locale),
         dueOn: p.dueOn,
         ...(card.masked ? { card: cardName(card.brand, card.masked) } : {}),

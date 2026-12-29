@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { channelKey } from "../pricing/defaults.js";
-import { providerCode } from "./capabilities.js";
+import { moneyTalk, providerCode } from "./capabilities.js";
 import { assertSendable, hasLeft, toOutbound, NoteNeverSentError } from "./guard.js";
 import {
   answeredWithin,
@@ -411,5 +411,17 @@ describe("providerCode", () => {
       }),
       { numRuns: 500 },
     );
+  });
+});
+
+describe("where a guest is written to about money (PAY-12)", () => {
+  it("in the channel's own conversation, by mail where there is none, and never on Airbnb", () => {
+    for (const otaName of [null, "direct", "staff", "phone", "walk_in", "Offline", "Website"])
+      expect(moneyTalk(otaName), String(otaName)).toBe("mail");
+    for (const otaName of ["Booking.com", "BookingCom", "Expedia", "Hotels.com"])
+      expect(moneyTalk(otaName), otaName).toBe("conversation");
+    for (const otaName of ["Vrbo", "HomeAway", "Agoda", "Hopper Homes"])
+      expect(moneyTalk(otaName), otaName).toBe("mail");
+    for (const otaName of ["Airbnb", "AirBNB"]) expect(moneyTalk(otaName)).toBeNull();
   });
 });

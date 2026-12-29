@@ -48,7 +48,7 @@ test("a phone booking: a link, cash, a deposit, something given back, and the re
   await page.getByTestId("ask-payment").click();
   await dialog(page).getByTestId("money-amount").fill("100");
   await dialog(page).locator('input[name="note"]').fill("First part");
-  await dialog(page).getByTestId("ask-email").uncheck();
+  await dialog(page).getByTestId("ask-write").uncheck();
   await dialog(page).getByTestId("money-submit").click();
   const url = await dialog(page).getByTestId("payment-url").inputValue();
   expect(url).toMatch(/\/pay\//);

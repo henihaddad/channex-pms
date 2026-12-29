@@ -16,6 +16,7 @@ import { priceInput } from "@/components/calendar-price";
 import { HANDED_OVER } from "@/lib/deposit-words";
 import { exactMoney } from "@/lib/format";
 import { usePasswordAgain, type PasswordNeeded } from "@/components/password-again";
+import type { BookingMoney } from "@/server/booking-money";
 import type { MoneyDone } from "../money.actions";
 
 /**
@@ -32,6 +33,12 @@ export interface MoneyHands {
   withPassword: <R extends PasswordNeeded>(send: () => Promise<R>) => Promise<R>;
   onClose: () => void;
 }
+
+/** Somebody here can write to this guest about money, by mail or in their conversation. */
+export const canWrite = (
+  reach: BookingMoney["reach"],
+): reach is Exclude<typeof reach, "no_address" | "airbnb"> =>
+  reach === "mail" || reach === "conversation";
 
 /** One for the whole card: its password question, its messages, and what is sent with every form. */
 export function useMoneyHands(at: { bookingId: string; propertyId: string; currency: string }) {

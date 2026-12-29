@@ -1,3 +1,4 @@
+import { writtenByMail } from "@pms/core";
 import { Fragment } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ClientMessages } from "@/components/client-messages";
@@ -381,8 +382,9 @@ async function OpenThread({
             guestFirstName={called(firstOf(detail.guestName))}
             providerLabel={providerLabel(detail.provider)}
             provider={detail.provider}
+            byMail={writtenByMail(detail.provider)}
             templates={open.templates}
-            canSend={open.capabilities.messaging && detail.state !== "closed"}
+            canSend={detail.state !== "closed"}
             desk={open.desk}
             timeZone={open.timeZone}
             sendOptions={sendPresets(now, open.timeZone).map((o) => ({

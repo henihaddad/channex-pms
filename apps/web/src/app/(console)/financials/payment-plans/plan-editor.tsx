@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { longestHold, MAX_PARTS, PAYING_CHANNELS } from "@pms/core";
+import { channelKey, longestHold, MAX_PARTS, PAYING_CHANNELS } from "@pms/core";
 import type { PaymentPlansView } from "@pms/jobs";
 import { Amount, ListingPicker, PartBox } from "@/components/editor-parts";
 import {
@@ -54,7 +54,7 @@ const MAX_NAME = 120;
 
 export type EditorView = Pick<
   PaymentPlansView,
-  "properties" | "currency" | "processor" | "usual"
+  "properties" | "currency" | "processor" | "usual" | "connected"
 > & {
   today: string;
   /** The card processor's name as people know it. */
@@ -266,6 +266,15 @@ export function PlanEditor({
                 <p className="text-xs text-muted" data-testid="deposit-how">
                   {[t(`editor.depositBy.${depositBy}`), depositHow].filter(Boolean).join(" ")}
                 </p>
+                <DepositOnChannels
+                  every={draft.allChannels}
+                  channels={view.connected.filter(
+                    (c) =>
+                      c !== "direct" &&
+                      c !== "airbnb" &&
+                      (draft.allChannels || draft.picked.some((x) => x === channelKey(c))),
+                  )}
+                />
               </>
             ) : null}
           </PartBox>
@@ -392,6 +401,23 @@ export function PlanEditor({
         asks={view.asks}
       />
     </form>
+  );
+}
+
+/** What a deposit takes on the channels that are connected here: they have rules of their own. */
+function DepositOnChannels({ every, channels }: { every: boolean; channels: readonly string[] }) {
+  const t = useTranslations("paymentPlans.editor");
+  const locale = useLocale();
+  if (channels.length === 0) return null;
+  const names = listed(
+    channels.map((c) => channelLabel(c)),
+    locale,
+  );
+  return (
+    <p className="text-xs text-muted" data-testid="deposit-channels">
+      {t("depositListing", { channels: names })}
+      {every ? ` ${t("depositCollected")}` : ""}
+    </p>
   );
 }
 

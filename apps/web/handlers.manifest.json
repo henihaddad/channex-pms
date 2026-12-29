@@ -1990,6 +1990,14 @@
   },
   {
     "file": "src/app/(console)/reservations/deposit.actions.ts",
+    "export": "askDepositNowAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "folio:update",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/deposit.actions.ts",
     "export": "depositByHandAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -2009,14 +2017,6 @@
     "export": "depositLinkAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "folio:update",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/reservations/deposit.actions.ts",
-    "export": "emailDepositAction",
-    "kind": "action",
-    "wrapper": "withPermission.outside",
     "permission": "folio:update",
     "scope": "property"
   },
@@ -2202,6 +2202,14 @@
   },
   {
     "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "askNowAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "folio:update",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
     "export": "askPaymentAction",
     "kind": "action",
     "wrapper": "withPermission.outside",
@@ -2229,14 +2237,6 @@
     "export": "dropPaymentAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "folio:update",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/reservations/money.actions.ts",
-    "export": "emailPaymentAction",
-    "kind": "action",
-    "wrapper": "withPermission.outside",
     "permission": "folio:update",
     "scope": "property"
   },

@@ -250,12 +250,14 @@ describe("every mail the product sends has a letter", () => {
       }),
     );
     const named = sources.flatMap((f) =>
-      [...readFileSync(f, "utf8").matchAll(/\b(?:template: |mail\()"([a-z_]+)"/g)].map(
-        (m) => m[1]!,
-      ),
+      [
+        ...readFileSync(f, "utf8").matchAll(/\b(?:template: |mail\(|letter\.write\()"([a-z_]+)"/g),
+      ].map((m) => m[1]!),
     );
-    // the search finds something, in both ways the code names one
-    expect(named).toEqual(expect.arrayContaining(["magic_link", "payment_received"]));
+    // the search finds something, in every way the code names one
+    expect(named).toEqual(
+      expect.arrayContaining(["magic_link", "booking_cancelled", "payment_received"]),
+    );
     expect([...new Set(named)].filter((t) => !MAIL_TEMPLATES.includes(t))).toEqual([]);
   });
 });

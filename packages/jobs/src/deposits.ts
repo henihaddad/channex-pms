@@ -9,7 +9,6 @@ import {
   NOBODY_KNOWS,
   refundRefusal,
   settleDeposit,
-  soldHere,
   takeDeposit,
   timeToLook,
   worthAnotherTry,
@@ -27,13 +26,15 @@ import {
   DrizzleDepositRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
+  whomToAsk,
   withoutTenant,
   type AwaitedDeposit,
   type Deposit,
   type StayMoney,
   type Tx,
+  type WhomToAsk,
 } from "@pms/db";
-import { askingAt, mayWrite } from "./asking.js";
+import { askingAt, justCame, whyQuiet, type Asking, type Quiet } from "./asking.js";
 import { minutesSince } from "./attempts.js";
 import { followPayments } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
@@ -46,8 +47,7 @@ import {
   type DepositNow,
 } from "./deposit-days.js";
 import { eachOfOrgs } from "./each-org.js";
-import { guestContact } from "./guest-contact.js";
-import { guestLetterFor, sendQuietly, type GuestMail } from "./guest-mail.js";
+import { moneyLetterFor, sendQuietly, type MoneyLetter } from "./guest-mail.js";
 import {
   backKey,
   mayStep,
@@ -101,8 +101,10 @@ export interface DepositView extends Omit<Deposit, "how"> {
   how: DepositHow;
   opensOn: string;
   open: boolean;
-  /** The card they left is blocked, or they are written to. Null: nothing happens by itself. */
-  next: "card" | "mail" | null;
+  /** The card they left is blocked, or they are asked for it. Null: nothing happens by itself. */
+  next: "card" | "ask" | null;
+  /** Why they are not written to, where that is what is missing. */
+  quiet: Quiet | "undelivered" | null;
   /** How it would be taken from the card they left if somebody did it now. */
   fromCard: "hold" | "charge";
   /** Why the card they had left was refused. */
@@ -138,10 +140,8 @@ export async function depositView(
   const plan = daysOfDeposit(deps, d, card);
   const today = todayAt(deps, d);
   const waits = asked && on && today <= d.arrivalDate;
-  const writes = async () =>
-    d.asks < 2 &&
-    (await mayWrite(tx, orgId, d.bookingId, await askingAt(deps, tx, orgId))) &&
-    Boolean((await guestContact(deps, tx, orgId, d.bookingId))?.email);
+  const whom = waits && !card ? await whomToAsk(tx, { depositId: d.id }) : null;
+  const quiet = whom && whyNoLetter(whom, await askingAt(deps, tx, orgId));
   return {
     mayAsk: on && (d.state === "waived" || ENDED.has(d.state)),
     kept,
@@ -150,7 +150,8 @@ export async function depositView(
       how: d.how ?? plan.how,
       opensOn: plan.opensOn,
       open: plan.open,
-      next: !waits ? null : card ? "card" : (await writes()) ? "mail" : null,
+      next: waits && card ? "card" : whom && quiet === null && d.asks < 2 ? "ask" : null,
+      quiet,
       fromCard: takeDeposit({
         on: today,
         returnOn: d.returnOn,
@@ -161,6 +162,10 @@ export async function depositView(
     },
   };
 }
+
+/** Why nobody writes to a guest about their deposit by itself; null while somebody does. */
+const whyNoLetter = (g: WhomToAsk, asking: Asking): Quiet | "undelivered" | null =>
+  whyQuiet(g, asking) ?? (g.undelivered ? "undelivered" : null);
 
 /** Ask this guest for a deposit, or change what was asked for as long as they have not left it. */
 export async function askDeposit(
@@ -266,7 +271,7 @@ export const askForDeposit = (
       const { by, words } = await askingAt(deps, tx, orgId);
       if (by === null) return "no_way";
       const { how } = daysOfDeposit(deps, d, false);
-      const mail = await depositLetter(deps, tx, orgId, by === "link" ? { ...d, how } : d, {
+      return depositLetter(deps, tx, orgId, by === "link" ? { ...d, how } : d, {
         template: "deposit_due",
         more: {
           // their bank said no to the card they had left
@@ -276,9 +281,8 @@ export const askForDeposit = (
             : { howToPay: words! }),
         },
       });
-      return mail ?? "no_email";
     },
-    (tx, at) => depositsOf(tx, orgId).asked(id, at),
+    (tx, at, messageId) => depositsOf(tx, orgId).asked(id, at, messageId),
   );
 
 /** The address of the page where a deposit is left: the same one each time it is asked for. */
@@ -303,7 +307,7 @@ export async function depositPage(
   return d && at && { ...at.place, ...depositNow(deps, d) };
 }
 
-/** What every letter about a deposit says of it; null when there is no address to write to. */
+/** What every letter about a deposit says of it. A word: this guest can't be written to about it. */
 async function depositLetter(
   deps: PaymentsDeps,
   tx: Tx,
@@ -313,13 +317,12 @@ async function depositLetter(
     template: "deposit_due" | "deposit_held" | "deposit_settled";
     more?: Record<string, string>;
   },
-): Promise<GuestMail | null> {
-  const letter = await guestLetterFor(deps, tx, orgId, d.bookingId, "when needed");
-  // the rules of a channel come first: its guest is written to about what they did here themselves
-  if (!letter || (d.how === "hand" && !soldHere(letter.stay.otaName))) return null;
+): Promise<MoneyLetter | "airbnb" | "no_email"> {
+  const letter = await moneyLetterFor(deps, tx, orgId, d.bookingId);
+  if (typeof letter === "string") return letter;
   const price = (minor: number): string => amountText(minor, d.currency, letter.who.locale);
   const backMinor = d.amountMinor - d.keptMinor;
-  return letter.mail(what.template, {
+  return letter.write(what.template, {
     amount: price(d.amountMinor),
     how: d.how ?? "hand",
     returnOn: d.returnOn,
@@ -333,6 +336,10 @@ async function depositLetter(
     ...what.more,
   });
 }
+
+/** Nobody waits for the letters that only tell a guest something: one that can't be written is none. */
+const ifWritten = (l: MoneyLetter | string): MoneyLetter | null =>
+  typeof l === "string" ? null : l;
 
 // ---- leaving it -----------------------------------------------------------------------------------------------
 
@@ -386,7 +393,7 @@ export function depositToLeave(deps: PaymentsDeps, orgId: string, id: string): T
           { ...d, ...left },
           { template: "deposit_held" },
         );
-        return { paymentId: null, letter };
+        return { paymentId: null, letter: ifWritten(letter) };
       }
       // nobody waits for it any more, or it is there already: it goes back, and nobody has to think of it
       const back = { ...left, state: "settling" as const, settledAt: at };
@@ -573,7 +580,7 @@ async function end(
   orgId: string,
   id: string,
   answer: Answer,
-): Promise<{ outcome: DepositOutcome; mail: GuestMail | null }> {
+): Promise<{ outcome: DepositOutcome; mail: MoneyLetter | null }> {
   const repo = depositsOf(tx, orgId);
   const d = (await repo.get(id, true))!;
   // the sweep, or a second press of the button, was quicker
@@ -642,7 +649,7 @@ async function end(
     outcome: outcomeOf(now),
     mail: silent
       ? null
-      : await depositLetter(deps, tx, orgId, now, { template: "deposit_settled" }),
+      : ifWritten(await depositLetter(deps, tx, orgId, now, { template: "deposit_settled" })),
   };
 }
 
@@ -675,6 +682,7 @@ export async function collectDeposits(deps: PaymentsDeps): Promise<DepositRun> {
 async function collectOne(deps: PaymentsDeps, d: AwaitedDeposit): Promise<keyof DepositRun | null> {
   const { orgId, id } = d;
   const run: TxRunner = (fn) => asSystem(deps.db, orgId, fn);
+  if (justCame(deps, d)) return null;
   if (!d.comes) {
     await run((tx) =>
       depositsOf(tx, orgId).follow(d.bookingId, false, deps.clock.now().toString()),
@@ -683,16 +691,13 @@ async function collectOne(deps: PaymentsDeps, d: AwaitedDeposit): Promise<keyof 
   }
   const card = d.card && deps.payments.chargeSaved !== undefined;
   const plan = daysOfDeposit(deps, d, card);
-  const turn = depositTurn({ ...d, plan, arrival: d.arrivalDate, card });
+  const write = whyNoLetter(d, await run((tx) => askingAt(deps, tx, orgId))) === null;
+  const turn = depositTurn({ ...d, plan, arrival: d.arrivalDate, card, write });
   if (turn === "card") {
     const r = await depositFromCard(deps, orgId, id, run);
     return r.state === "paid" ? "held" : r.state === "declined" ? "refused" : null;
   }
   if (turn === null) return null;
-  const may = await run(async (tx) =>
-    mayWrite(tx, orgId, d.bookingId, await askingAt(deps, tx, orgId)),
-  );
-  if (!may) return null;
   return (await askForDeposit(deps, orgId, id, run, turn === "remind")) === "asked"
     ? "asked"
     : null;

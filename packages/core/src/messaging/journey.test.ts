@@ -361,10 +361,10 @@ describe("what happens to a message now", () => {
     expect(only({}, { status: "cancelled" })).toBe(false);
     expect(ruleApplies(rule("booking_cancelled"), s)).toBe(false);
     expect(ruleApplies(rule("booking_cancelled"), { ...s, status: "cancelled" })).toBe(true);
-    // a channel that hands over bookings and no conversations
+    // a channel that hands over bookings and no conversations: its guests are written to by mail
     expect(
       step(rule("before_arrival"), stay({ provider: "agoda" }), "2026-10-07T10:00:00Z"),
-    ).toEqual({ do: "never", why: "no_messages" });
+    ).toEqual({ do: "send" });
   });
 
   it("offers a choice of days and hours that its moment understands", () => {

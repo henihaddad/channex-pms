@@ -92,6 +92,11 @@ export class DrizzleTermsRepository {
       });
   }
 
+  /** Nothing was agreed with this guest after all. */
+  async remove(bookingId: string): Promise<void> {
+    await this.tx.delete(s.bookingTerms).where(eq(s.bookingTerms.bookingId, bookingId));
+  }
+
   /**
    * The rooms nobody came to whose guest pays the property, with the fee they were told about.
    * When nobody of the party came, whatever the channel put on top of the nights goes with them.

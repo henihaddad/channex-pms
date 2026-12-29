@@ -6,12 +6,14 @@ import {
   noShowLines,
   owedMinor,
   rulesOf,
+  soldHere,
   stayCharges,
   type BookedExtra,
   type Clock,
   type Extra,
   type FollowPlanInput,
   type PaymentPlan,
+  type PaymentRule,
   type StayTerms,
 } from "@pms/core";
 import {
@@ -66,6 +68,40 @@ export const planOfStay = (
     channel: channelKey(stay.otaName),
     currency: stay.currency,
   });
+
+/**
+ * The payments a stay is held to: those agreed when it was booked. One without terms of its own was
+ * made before they were written down, and follows the plan in force as it always has. A guest of a
+ * channel nothing was agreed with, and nothing was ever planned for, pays at the place.
+ */
+export async function rulesOfStay(
+  tx: Tx,
+  orgId: string,
+  stay: Pick<StayMoney, "bookingId" | "soldAt" | "otaName" | "currency">,
+  terms: StayTerms | null,
+): Promise<readonly PaymentRule[]> {
+  if (terms) return terms.rules;
+  const planned = async () =>
+    (await new DrizzlePaymentScheduleRepository(tx, orgId).list(stay.bookingId)).some(
+      (p) => p.kind === "rule",
+    );
+  return soldHere(stay.otaName) || (await planned())
+    ? rulesOf(await planOfStay(tx, orgId, stay))
+    : [];
+}
+
+/** Terms that hold a booking to nothing yet: the price of a channel's booking is the channel's. */
+export const NOTHING_AGREED: StayTerms = {
+  pets: 0,
+  fees: [],
+  waived: [],
+  extras: [],
+  taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
+  discount: null,
+  rules: [],
+  cancellation: null,
+  askGuest: false,
+};
 
 /**
  * Put the stay's own charges on its folio and take off what no longer applies (BE-14): what its
@@ -125,9 +161,8 @@ export const stayCost = (stay: StayMoney): number =>
   });
 
 /**
- * What a live booking's instalments are worked out from (`followPlan`). A direct booking keeps
- * the payments it was sold with; a channel's booking that is paid here follows the plan in force.
- * A quote for other dates asks the same of another total and another arrival. Damage is in no plan:
+ * What a live booking's instalments are worked out from (`followPlan`): the payments it was sold
+ * with (`rulesOfStay`). A quote for other dates asks the same of another total and another arrival. Damage is in no plan:
  * it is taken from the deposit, or settled between the host and the guest, never off a card by itself.
  */
 export async function planBasis(
@@ -140,7 +175,7 @@ export async function planBasis(
   const rows = await new DrizzlePaymentScheduleRepository(tx, orgId).list(stay.bookingId);
   const open = rows.filter((p) => p.state === "scheduled");
   return {
-    rules: terms?.rules ?? rulesOf(await planOfStay(tx, orgId, stay)),
+    rules: await rulesOfStay(tx, orgId, stay, terms),
     totalMinor: stayCost(stay) - stay.damageMinor,
     currency: stay.currency,
     arrival: stay.arrivalDate,
@@ -235,15 +270,9 @@ export async function addExtra(
   const own = await repo.get(bookingId, true);
   const stay = own ? null : await repo.stay(bookingId);
   const terms: StayTerms = own ?? {
-    pets: 0,
-    fees: [],
-    waived: [],
-    extras: [],
-    taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
-    discount: null,
-    rules: rulesOf(stay && (await planOfStay(tx, orgId, stay))),
-    cancellation: null,
-    askGuest: true,
+    ...NOTHING_AGREED,
+    rules: stay ? [...(await rulesOfStay(tx, orgId, stay, null))] : [],
+    askGuest: soldHere(stay?.otaName),
   };
   // the same press twice is one extra
   if (terms.extras.some((e) => e.key === key)) return;

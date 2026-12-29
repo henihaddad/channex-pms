@@ -6,8 +6,9 @@ import { hydrated, idOfAlfama, lisbonDay, main, samplePlaces, signUp } from "./s
  * host takes a ready-made payment plan and sees it on an example stay; a guest reads every day and
  * amount before they pay the first, the reservation says the same, and a plan that changes later
  * changes nothing for them. A damage deposit is read before booking, blocked on its day, and what is
- * kept of it says why. Money that moves on its own day needs a clock: `booking-money.int.test.ts`
- * and `deposits.int.test.ts` have one.
+ * kept of it says why. Who booked on a channel and pays here is asked in their conversation there.
+ * Money that moves on its own day needs a clock: `booking-money.int.test.ts`,
+ * `channel-money.int.test.ts` and `deposits.int.test.ts` have one.
  */
 test.use({ actionTimeout: 30_000 });
 
@@ -121,7 +122,7 @@ test("a payment plan: seen on an example, agreed to by the guest, kept when it c
   await page.getByTestId("ask-payment").click();
   const dialog = page.getByTestId("money-dialog");
   await dialog.getByTestId("money-amount").fill("50");
-  await dialog.getByTestId("ask-email").uncheck();
+  await dialog.getByTestId("ask-write").uncheck();
   await dialog.getByTestId("money-submit").click();
   await guest.goto(new URL(await dialog.getByTestId("payment-url").inputValue()).pathname);
   await expect(guest.getByTestId("how-to-pay")).toContainText("Other ways to pay");
@@ -132,7 +133,7 @@ test("a payment plan: seen on an example, agreed to by the guest, kept when it c
   await hydrated(page.getByTestId("ask-when-due"));
   await page.getByTestId("ask-when-due").click();
   const due = moves(page, "planned").filter({ hasText: "€50.00" }).getByTestId("next-step");
-  await expect(due).toHaveText("Your turn: you chose not to email this guest");
+  await expect(due).toHaveText("Your turn: messages about payments are off for this guest");
   await expect(due).toHaveAttribute("data-turn", "yours");
   await page.goto("/financials");
   const waiting = page.getByTestId("money-waiting");
@@ -140,7 +141,7 @@ test("a payment plan: seen on an example, agreed to by the guest, kept when it c
   await expect(waiting.getByTestId("balance-due").getByRole("listitem")).toHaveCount(1);
   await expect(waiting.getByTestId("balance-due")).toContainText("Ana Silva");
   await expect(waiting.getByTestId("balance-due")).toContainText("due today");
-  await expect(waiting.getByTestId("balance-due")).toContainText("you chose not to email");
+  await expect(waiting.getByTestId("balance-due")).toContainText("are off for this guest");
   await expect(waiting.getByTestId("money-calm")).toContainText("statements to send");
 
   // once it is written down as paid, nothing waits, and the page says what it looked at
@@ -216,7 +217,7 @@ test("nobody pays twice: an answer that got lost, a check by the bank, a page th
   await page.getByTestId("ask-payment").click();
   const dialog = page.getByTestId("money-dialog");
   await dialog.getByTestId("money-amount").fill("50");
-  await dialog.getByTestId("ask-email").uncheck();
+  await dialog.getByTestId("ask-write").uncheck();
   await dialog.getByTestId("money-submit").click();
   const link = new URL(await dialog.getByTestId("payment-url").inputValue()).pathname;
   await ana.goto(link);
@@ -403,4 +404,74 @@ test("a damage deposit: read before booking, blocked by itself, and what is kept
   await page.reload();
   await expect(deposit).toHaveAttribute("data-state", "held");
   await expect(deposit).toContainText("Charged to the card");
+});
+
+test("a guest who booked on Booking.com and pays here: asked in their conversation there", async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  const slug = `there-${Date.now().toString(36)}`;
+  const orgId = await signUp(page, "Mia", slug);
+  test.skip(!(await samplePlaces(request, orgId)), "test hooks disabled");
+  const alfama = await idOfAlfama(page);
+  /** Two nights for €200 on a channel, taken in the way every booking is. */
+  const booked = async (guest: string, from: number, more: Record<string, string> = {}) => {
+    const nights = { [lisbonDay(from)]: 10_000, [lisbonDay(from + 1)]: 10_000 };
+    const r = await request.post("/api/v1/test/booking", {
+      data: { orgId, propertyId: alfama, guest, nights, ...more },
+    });
+    await request.post("/api/v1/test/drain", { data: { orgId } });
+    const { bookingId } = (await r.json()) as { bookingId: string };
+    await page.goto(`/reservations/${bookingId}`);
+    await expect(page.getByTestId("reservation-detail")).toBeVisible();
+  };
+
+  // one plan for whoever pays here, wherever they book
+  await page.goto("/financials/payment-plans");
+  await page.getByTestId("ready-part_now").click();
+  await hydrated(page.getByTestId("part-share-value").first());
+  await page.getByTestId("save-plan").click();
+  await expect(page.getByTestId("plan-notice")).toBeVisible();
+
+  // it holds for a guest of Booking.com too, and the reservation says where they read it
+  await booked("Ana Silva", 60);
+  const payments = page.getByTestId("payments");
+  await expect(moves(page, "planned")).toHaveCount(2);
+  const first = moves(page, "planned").filter({ hasText: "€60.00" });
+  await expect(first.getByTestId("next-step")).toHaveText("Ana is asked for it today");
+  await expect(payments).toContainText("In your conversation on Booking.com, on the day");
+  await hydrated(first.getByTestId("write-guest"));
+  await first.getByTestId("write-guest").click();
+  await expect(payments).toContainText("Sent to Ana");
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+
+  // they follow the link in that message, pay, and are thanked in the same place
+  await page.reload();
+  const talk = page.getByTestId("conversation");
+  await expect(talk).toContainText("Automatic message");
+  const [link] = /https?:\/\/\S+\/pay\/\S+/.exec(await talk.innerText()) ?? [""];
+  const guest = await somebody(browser);
+  await guest.goto(new URL(link).pathname);
+  await expect(guest.getByTestId("payment-page")).toContainText("€60.00");
+  await guest.getByLabel("Card", { exact: true }).fill("tok_visa");
+  await guest.getByTestId("pay").click();
+  await expect(guest.getByTestId("payment-page")).toHaveAttribute("data-state", "paid");
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+  await page.reload();
+  await expect(moves(page, "received")).toContainText("€60.00");
+  await expect(moves(page, "planned")).toHaveCount(1);
+  await expect(talk.getByRole("listitem")).toHaveCount(2);
+
+  // Airbnb lets nobody do that: no button, and the reason where an amount stands open
+  await booked("Ben Costa", 70, { channel: "AirBNB", collect: "ota" });
+  await expect(page.getByTestId("ask-payment")).toHaveCount(0);
+  await hydrated(page.getByTestId("add-charge"));
+  await page.getByTestId("add-charge").click();
+  const dialog = page.getByTestId("money-dialog");
+  await dialog.locator('[name="description"]').fill("Late check-out");
+  await dialog.getByTestId("money-amount").fill("30");
+  await dialog.getByTestId("money-submit").click();
+  await expect(moves(page, "unplanned")).toContainText("only be asked for money on Airbnb itself");
 });

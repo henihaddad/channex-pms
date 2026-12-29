@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Guests who booked on Booking.com, Expedia or another channel and pay you are asked like your own**
+  (spec 10 PAY-4 and PAY-12, spec 08 DEP-3; personas: the owner-operator, `finance`, the guest who pays
+  the host).
+  - Your payment plan holds for them from the moment they book: the amounts, the days, the damage
+    deposit. They are asked, reminded and thanked in the conversation they have with you on that channel,
+    in their language and with a link to pay; on channels that pass on no messages by email.
+  - The reservation says where they read it, and a switch decides for one guest. Nothing goes out by
+    itself where the channel took the money or does not say who does, or to guests who came along with a
+    newly connected channel. Guests of Airbnb can be asked for nothing, by nobody.
+  - Payment plans tell you which address to approve at Booking.com, so that it lets your links through,
+    and to write the deposit into your listing on every channel. A message that does not get through is
+    your turn, with the reason.
+    Migration 0072.
 - **Whose turn it is with money** (spec 10 §10.4d PAY-8 and PAY-11, spec 11 §11.5b FIN-1 and FIN-8;
   personas: `finance`, the owner-operator, the `front_desk`, the guest who still pays).
   - Every amount a guest still owes says what happens next and on which day: their card is charged, it is
@@ -431,6 +444,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Guests of Vrbo, Agoda and every other channel that passes on no messages are written to by email:
+  automatic messages, your answers from the inbox and everything about money. Without an address the
+  message waits for one (personas: `guest_relations`, the guest; spec 09 §9.5a and §9.10).
 - A refused card is tried six times in about two weeks, on days further and further apart, and not again
   when the bank's reason says that it will never work. Guests are asked to pay three times instead of
   twice: on the day, three days later and four days after that (personas: `finance`, the guest;
@@ -612,6 +628,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Automatic messages about a new booking go to whoever has just booked, not to guests who were there
+  before their place was, or who came along with a channel (personas: the guest, the owner-operator;
+  spec 09 AUTO-10).
+- Nobody is asked to pay by a day that has gone by (persona: the guest; spec 10 PAY-7).
+- A long link in a message stays inside its bubble, and in Arabic an empty field shows its example from
+  right to left (personas: everybody who answers guests; spec 09 §9.2).
 - Money you write down by hand settles what the guest was asked for: exactly the amount you asked for
   settles that request, and anything else goes to what was to come first (personas: the `front_desk`,
   `finance`; spec 10 PAY-6).

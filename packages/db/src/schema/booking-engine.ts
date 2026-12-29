@@ -259,6 +259,8 @@ export const paymentSchedule = pgTable(
     /** When the guest was last asked, and how many times. */
     askedAt: ts("asked_at"),
     asks: integer("asks").notNull().default(0),
+    /** The message that asked last, where it went into a channel's conversation. */
+    askedIn: uuid("asked_in"),
     /** The day and the amount they were told their card would be charged on and with. */
     toldFor: date("told_for", { mode: "string" }),
     toldMinor: integer("told_minor"),
@@ -327,6 +329,7 @@ export const deposit = pgTable(
     linkTokenEnc: text("link_token_enc"),
     askedAt: ts("asked_at"),
     asks: integer("asks").notNull().default(0),
+    askedIn: uuid("asked_in"),
     /** Whoever asked for it; none when it came with the payment plan of the booking. */
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),

@@ -365,6 +365,7 @@ export {
 } from "./deposits.js";
 export { canHold, daysOfDeposit, depositNow, type DepositNow } from "./deposit-days.js";
 export { askingAt, takesPayments, wordsInstead, type Asking, type Quiet } from "./asking.js";
+export { asksWhenDue, askWhenDue, type WhenDue } from "./agreement.js";
 export {
   guestsOwing,
   outlook,
@@ -431,6 +432,7 @@ export {
   moneyByHand,
   planBasis,
   planOfStay,
+  rulesOfStay,
   stayCost,
   todaysTerms,
   writeCharges,

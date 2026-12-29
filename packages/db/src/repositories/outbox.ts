@@ -51,6 +51,26 @@ export async function enqueueCoalesced(
 }
 
 /**
+ * A message to a guest that stands as queued goes out once this is committed; never a call to the
+ * channel inside the transaction (ADR-0007).
+ */
+export async function askDelivery(
+  tx: Tx,
+  orgId: string,
+  messageId: string,
+  at: string,
+): Promise<void> {
+  await enqueueOutbox(tx, {
+    type: "message.deliver",
+    orgId: orgId as Id,
+    aggregate: { kind: "message", id: messageId as Id },
+    payload: { messageId },
+    occurredAt: at,
+    dedupeKey: `message.deliver:${messageId}`,
+  });
+}
+
+/**
  * Something was written here that somebody may have to hear of (spec 09 §9.11): once the
  * transaction is committed, the worker looks. One event for a transaction, however much it wrote.
  */

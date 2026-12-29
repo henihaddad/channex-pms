@@ -26,10 +26,10 @@ import type { BookingMoney, Stuck } from "@/server/booking-money";
 import {
   addChargeAction,
   askPaymentAction,
+  askNowAction,
   askWhenDueAction,
   chargeCardAction,
   dropPaymentAction,
-  emailPaymentAction,
   giveBackAction,
   paymentLinkAction,
   recordPaymentAction,
@@ -37,6 +37,7 @@ import {
 import {
   Actions,
   AmountField,
+  canWrite,
   HandedOver,
   Line,
   LinkBox,
@@ -57,7 +58,8 @@ export interface PaymentsProps {
   propertyId: string;
   /** How the guest is called. */
   guest: string;
-  hasEmail: boolean;
+  /** Where they booked, as people call it. */
+  channel: string;
   /** The stay is still ahead or going on, so what is open can be paid at the property. */
   ahead: boolean;
   /** The payments of its plan in words, by their id: "the rest 30 days before arrival". */
@@ -80,7 +82,8 @@ export interface PaymentsProps {
     | "underWay"
     | "online"
     | "asks"
-    | "askGuest"
+    | "reach"
+    | "whenDue"
     | "bills"
     | "can"
   >;
@@ -101,6 +104,7 @@ type Open =
 
 export function Payments(p: PaymentsProps) {
   const t = useTranslations("reservations");
+  const say = useTranslations("whoseTurn");
   const [open, setOpen] = useState<Open>(null);
   const { money: m } = p;
   const hands = useMoneyHands({ ...p, currency: m.currency });
@@ -182,20 +186,20 @@ export function Payments(p: PaymentsProps) {
               ) : null}
               {x.kind === "planned" && m.can.bill ? (
                 <Actions>
-                  {m.asks && p.hasEmail ? (
+                  {m.asks && canWrite(m.reach) ? (
                     <Button
                       size="sm"
                       variant="secondary"
                       disabled={pending}
-                      data-testid="email-link"
+                      data-testid="write-guest"
                       onClick={() =>
                         hands.press(
-                          () => emailPaymentAction(form({ id: x.id })),
+                          () => askNowAction(form({ id: x.id })),
                           t("pay.sentTo", { name: p.guest }),
                         )
                       }
                     >
-                      {x.asks > 0 ? t("pay.emailAgain") : t("pay.emailLink")}
+                      {x.asks > 0 ? t("pay.writeAgain") : t("pay.write")}
                     </Button>
                   ) : null}
                   {m.online && m.card && m.can.take ? (
@@ -256,7 +260,7 @@ export function Payments(p: PaymentsProps) {
               <Row
                 dot="open"
                 title={p.ahead ? t("pay.atProperty") : t("pay.stillOpen")}
-                sub={t("pay.notAsked")}
+                sub={m.reach === "airbnb" ? say("why.airbnb") : t("pay.notAsked")}
                 amount={amount(m.unplannedMinor)}
               />
             </li>
@@ -264,8 +268,14 @@ export function Payments(p: PaymentsProps) {
         </ul>
       )}
 
-      {m.askGuest !== null && p.hasEmail && m.can.bill ? (
-        <AskWhenDue ask={m.askGuest} name={p.guest} form={form} onFail={failed} />
+      {m.whenDue && canWrite(m.reach) && m.can.bill ? (
+        <AskWhenDue
+          {...m.whenDue}
+          where={t(`pay.where.${m.reach}`, { channel: p.channel })}
+          name={p.guest}
+          form={form}
+          onFail={failed}
+        />
       ) : null}
 
       <div className="flex flex-wrap gap-2">
@@ -507,14 +517,18 @@ function Next({
   );
 }
 
-/** Whether the guest is mailed on the day an amount is due: saved as it is pressed. */
+/** Whether the guest is written to on the day an amount is due: saved as it is pressed. */
 function AskWhenDue({
-  ask,
+  on: ask,
+  agreed,
+  where,
   name,
   form,
   onFail,
 }: {
-  ask: boolean;
+  on: boolean;
+  agreed: boolean;
+  where: string;
   name: string;
   form: (extra: Record<string, string>) => FormData;
   onFail: () => void;
@@ -532,7 +546,9 @@ function AskWhenDue({
           await askWhenDueAction(form({ ask: next ? "on" : "off" })).catch(onFail);
         })
       }
-      description={t("askWhenDueHint")}
+      description={[t("askWhenDueHint", { where }), agreed ? null : t("notAgreed")]
+        .filter(Boolean)
+        .join(" ")}
     >
       {t("askWhenDue", { name })}
     </Switch>
@@ -682,9 +698,14 @@ function AskForm(p: DialogProps) {
         />
       </div>
       <Line name="note" label={t("whatFor")} hint={t("whatForHint", { name: p.guest })} />
-      {p.hasEmail ? (
-        <Checkbox name="email" defaultChecked testId="ask-email">
-          {t("emailNow", { name: p.guest })}
+      {canWrite(p.money.reach) ? (
+        <Checkbox
+          name="write"
+          defaultChecked
+          testId="ask-write"
+          description={t(`where.${p.money.reach}`, { channel: p.channel })}
+        >
+          {t("writeNow", { name: p.guest })}
         </Checkbox>
       ) : (
         <Description>{t("noEmailYet", { name: p.guest })}</Description>

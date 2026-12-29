@@ -1,4 +1,5 @@
 import type { PaymentPlansView } from "@pms/jobs";
+import { container } from "@/server/container";
 import { guard } from "@/server/guard";
 import { plansView } from "@/server/payment-plans";
 import { portfolioToday } from "@/server/portfolio-day";
@@ -11,6 +12,8 @@ export interface PlansPage extends PaymentPlansView {
   today: string;
   /** Whether whoever looks may change them: reading them takes less. */
   mayEdit: boolean;
+  /** Where the links guests are sent lead to, which a channel may have to approve. */
+  host: string;
 }
 
 /** The plans, what they did and what cards can do here (spec 10 §10.4c). */
@@ -21,6 +24,7 @@ export const loadPlans = withPermission<[], PlansPage>(
     ...(await plansView(ctx)),
     today: await portfolioToday(ctx),
     mayEdit: ctx.can("payment:capture"),
+    host: new URL((await container()).config.NEXT_PUBLIC_APP_URL).host,
   }),
 );
 
@@ -28,19 +32,20 @@ export const loadPlans = withPermission<[], PlansPage>(
 export async function editorView(): Promise<
   Pick<PlansPage, "plans" | "mayEdit"> & { view: EditorView }
 > {
-  const { plans, mayEdit, properties, currency, processor, usual, today, reminders, howToPay } =
-    await guard(() => loadPlans());
+  const { plans, mayEdit, reminders, howToPay, ...v } = await guard(() => loadPlans());
+  const { processor } = v;
   const online = processor.kind !== "unconfigured";
   const way = online ? "link" : howToPay ? "words" : null;
   return {
     plans,
     mayEdit,
     view: {
-      properties,
-      currency,
+      properties: v.properties,
+      currency: v.currency,
+      connected: v.connected,
       processor,
-      usual,
-      today,
+      usual: v.usual,
+      today: v.today,
       processorName: await processorName(processor.kind),
       asks: reminders ? way : null,
       wordsMissing: way === null,

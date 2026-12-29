@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   ASKED_AGAIN_DAYS,
   Id,
@@ -12,6 +12,7 @@ import * as s from "../schema/index.js";
 import { dayThere, todayThere } from "../moments.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
 import { nobodyCameSql } from "./absent.js";
+import { ABOUT_DEPOSIT, whomToAskSql, type WhomToAsk } from "./asking.js";
 import type { OwedToGuest } from "./refunds.js";
 
 /** The damage deposit of a booking (spec 08 §8.9b), and what its stay says about it. */
@@ -135,11 +136,26 @@ export class DrizzleDepositRepository {
     await this.tx.update(s.deposit).set(patch).where(eq(s.deposit.id, id));
   }
 
-  async asked(id: string, at: string): Promise<void> {
+  /** `messageId`: the message that asked, where it went into a conversation and not by mail. */
+  async asked(id: string, at: string, messageId: string | null = null): Promise<void> {
     await this.tx
       .update(s.deposit)
-      .set({ asks: sql`${s.deposit.asks} + 1`, askedAt: at })
+      .set({ asks: sql`${s.deposit.asks} + 1`, askedAt: at, askedIn: messageId })
       .where(eq(s.deposit.id, id));
+  }
+
+  /** One that came with a payment plan which does not hold for this stay, before anybody heard of it. */
+  async takeBack(bookingId: string): Promise<void> {
+    await this.tx
+      .delete(s.deposit)
+      .where(
+        and(
+          eq(s.deposit.bookingId, bookingId),
+          eq(s.deposit.state, "asked"),
+          eq(s.deposit.asks, 0),
+          isNull(s.deposit.createdBy),
+        ),
+      );
   }
 
   /**
@@ -193,15 +209,13 @@ export class DrizzleDepositRepository {
 // ---- the queues of the jobs, across tenants ------------------------------------------------------------
 
 /** A deposit that is waited for, and what decides whose turn it is (`depositTurn`). */
-export interface AwaitedDeposit extends Deposit {
+export interface AwaitedDeposit extends Deposit, WhomToAsk {
   orgId: string;
   today: string;
   /** The hour of the day at the place. */
   hour: number;
   /** The guest left a card when they agreed to this deposit, and it was not tried for it yet. */
   card: boolean;
-  /** There is an address to write to. */
-  write: boolean;
   askedOn: string | null;
   justBooked: boolean;
 }
@@ -219,9 +233,9 @@ export function awaitedDeposits(tx: Tx, nowIso: string): Promise<AwaitedDeposit[
         (d.created_by is null
           and exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.type = 'saved_card' and pi.provider_token_ref is not null)
           and not exists (select 1 from payment_attempt a where a.deposit_id = d.id and a.source <> 'guest' and a.state <> 'open')) as card,
-        coalesce(g.email_enc is not null, false) as write,
+        ${whomToAskSql(ABOUT_DEPOSIT)},
         ${dayThere(sql`d.asked_at`)}::text as "askedOn", (d.created_by is null and d.created_at > ${now} - interval '1 day') as "justBooked"
-      ${FROM} left join guest g on g.id = b.guest_id
+      ${FROM}
       where d.state = 'asked' and b.arrival_date - d.opens_days_before <= ${todayThere(nowIso)} and b.arrival_date >= ${todayThere(nowIso)}
         and not exists (select 1 from payment_attempt a where a.deposit_id = d.id and a.state = 'open' and a.created_at > ${now} - interval '1 hour')
       order by b.arrival_date, d.id`,

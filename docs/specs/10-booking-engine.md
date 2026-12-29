@@ -230,10 +230,10 @@ payment plan (§10.4c).
   they had asked for (PAY-7) settles that one. A request it covers in part asks for the rest.
 - **PAY-7 A page to pay on.** Every open amount has an address of its own (`/pay/<token>`, the same
   each time it is asked for): what for, how much, what is still to come, and the card form or the
-  hosted checkout. The token is stored hashed and sealed. It is mailed when an amount falls due,
-  copied by the host, or opened from the guest page. The host can ask for an amount by hand at any
-  time, with a note; what the rules still expect is asked for less it. An amount that is no longer
-  owed says so on its page instead of taking money.
+  hosted checkout. The token is stored hashed and sealed. The guest gets it when an amount falls due
+  (PAY-12), the host can copy it, and the guest page opens it. The host can ask for an amount by hand
+  at any time, with a note; what the rules still expect is asked for less it. An amount that is no
+  longer owed says so on its page instead of taking money.
 - **PAY-8 A card kept for the rest.** When something is due later, or the property only wants a card
   as a guarantee, the checkout says so and keeps the guest's card at the processor (a Stripe
   customer; only the reference is stored, sealed). It is charged on the day. Three days before, the
@@ -301,10 +301,19 @@ for the money, and what is still to come is worked out again whenever the stay c
   keeps it as a guarantee, and says so. When the kept card will be used for a damage deposit, the
   sentence says that too: the day, the amount, and whether it is blocked or taken.
 - **PAY-4 Channels.** Bookings from Booking.com, Vrbo, Expedia and the others follow a plan where the
-  guest pays the host (Channex `payment_collect = property`): the days and amounts stand on the
-  reservation and under Financials, and nobody writes to the guest by itself. Where the channel
-  collects, or does not say, nobody is asked for money they may have paid already. **Airbnb guests are
-  never asked for money**: no plan can be made for Airbnb.
+  guest pays the host (Channex `payment_collect = property`). What the plan says on the day their
+  booking comes in is written down as their terms (PAY-2), and they are asked where their channel lets a
+  host write to them (PAY-12).
+  - *The channel takes the price itself*, or sends a virtual card for it: nobody is asked for money they
+    have paid already. Only a plan that names the channel asks these guests, and only for its damage
+    deposit.
+  - *The channel does not say who takes the price*: the days and amounts stand on the reservation, and
+    nobody is written to until somebody here switches it on.
+  - *The booking came along* with a place or a channel that was connected afterwards: nothing is agreed
+    with this guest, whom nobody told about a plan. The reservation says so, and the switch agrees it
+    from that day.
+  - **Airbnb guests are never asked for money**: no plan can be made for Airbnb, and nobody can ask for
+    an amount or a deposit by hand either.
 - **PAY-5 It works without a card processor.** The plan says who owes what and when, and the host's own
   words on how to pay (bank details, say) stand where the card field would be: at the checkout, on the
   confirmation, on the guest's page, on the page a payment link opens and in the letters about a
@@ -316,9 +325,12 @@ for the money, and what is still to come is worked out again whenever the stay c
 The page (Financials › Payment plans; `/financials/payment-rules` and `/booking-engine/payments`
 redirect there) shows what was paid online, is late, is held as deposits and went back in 30 days, the plans in the
 order they apply with a switch each, whether guests are written to by themselves, the words on how to
-pay, and what happens by itself. Ready-made plans start the first one. The editor has four boxes (what
-and when, the damage deposit, for which bookings, the name) and an example stay: the days as a timeline,
-the deposit among them, and the sentences the guest will read, both from the code that runs.
+pay, and what happens by itself. Whoever has Booking.com connected reads there how to let our address
+through, because it keeps back links it does not know (PAY-12). Ready-made plans start the first one. The
+editor has four boxes (what and when, the damage deposit, for which bookings, the name) and an example
+stay: the days as a timeline, the deposit among them, and the sentences the guest will read, both from
+the code that runs. A deposit has to be written into the listing on every connected channel too, and
+the editor names them: Expedia and Vrbo let a host ask only for what a guest could read before booking.
 
 `packages/core/src/booking-engine/payment-plans.ts` and `payment-rules.ts` hold the rules, covered by
 property tests: what is due adds up to the price, whatever the stay, the plan and the day of booking.
@@ -329,13 +341,13 @@ property tests: what is due adds up to the price, whatever the stay, the plan an
 
 The `payments.collect` job runs every quarter of an hour. It asks for damage deposits
 ([08 DEP-3](./08-operations-and-turnover.md#89b-damage-deposits)), charges kept cards on their day (PAY-8),
-and writes to whoever booked here with a link to pay or, where no card can be charged, with the host's
+and writes to guests (PAY-12) with a link to pay or, where no card can be charged, with the host's
 words (PAY-5): on the day, three days later and four days after that, three times at most. All of it
 happens between nine and eight in the evening where the stay is, so that nobody hears from their bank
 at night, and never while the guest is paying. What was tried or sent by hand before the day does not
-count. A channel's guest is never written to by it. "Write to guests by itself" switches the messages
-off for the account, the ones about a card included; cards are charged all the same, and the host can
-still ask with a button or copy the link.
+count. "Write to guests by itself" switches the messages off for the account, the ones about a card
+included; cards are charged all the same, and the host can still ask with a button or copy the link. A
+switch on the reservation does the same for one guest.
 
 - **PAY-11 Whose turn it is.** One function says what happens next with an open amount (`nextSteps` in
   core): the day the card is charged or tried again, the day the guest is asked or hears of the charge,
@@ -343,10 +355,25 @@ still ask with a button or copy the link.
   money. The job does what it says; the reservation, the Financials page
   ([11 FIN-8](./11-dashboards-and-analytics.md#115b-the-financials-page)) and Today say it in the same
   words, so that none of them promises what another does not do. "Your turn" always comes with its
-  reason: the guest was asked three times and nothing came; they came through a channel; the host has
-  not said how to pay them; there is no address; the messages are off, for the account or for this
-  guest; it is open for more than six weeks, when nobody expects a letter any more; it is paid at the
-  door; they left without paying; or it is what a cancelled stay cost.
+  reason: the guest was asked three times and nothing came; they booked on Airbnb; the channel sent a
+  virtual card that pays for it, or does not say who takes the price; the host has not said how to pay
+  them; there is no address; the messages are off, for the account, at this place or for this guest; our
+  message did not reach them; it is open for more than six weeks, when nobody expects a letter any more;
+  it is paid at the door; they left without paying; or it is what a cancelled stay cost.
+- **PAY-12 Asked where they are.** Whoever booked on Booking.com or Expedia reads everything about
+  their payments in the conversation they have with the host there; whoever booked here, or on a channel
+  that passes on no messages (Vrbo, Agoda and the others), in a letter. The reservation says which of
+  the two, beside the switch and beside every button that writes.
+  - *A message is the letter without its frame*: the same sentences, in the guest's language, signed
+    with the host's name. It carries a link only where there is something to do, because Booking.com
+    keeps back addresses it does not know. It stands in the inbox as an automatic message and does not
+    count as an answer to what the guest asked.
+  - *Nothing goes out by itself* in the first quarter of an hour after a channel's booking, which
+    belongs to the channel's own confirmation; where it is not clear that the guest has to pay (PAY-4);
+    and at a place that sends nothing by itself ([09 AUTO-6](./09-messaging-and-inbox.md#95-automatic-messages)).
+    What somebody here sends with a button goes out all the same.
+  - *A message that does not get through* does not count: the amount says that it is our turn, until it
+    is sent again from the inbox.
 
 - **PAY-10 Nobody pays twice, and no payment gets lost.** Before the processor is asked, the try is
   written down (`payment_attempt`): what it is for, how much, who began it. At most one is open for a

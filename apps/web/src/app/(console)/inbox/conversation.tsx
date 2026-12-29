@@ -64,6 +64,8 @@ interface Props {
   providerLabel: string;
   templates: MessageTemplate[];
   provider: string;
+  /** What is sent here goes out as an email. */
+  byMail: boolean;
   canSend: boolean;
   desk: ReplyDesk;
   timeZone: string;
@@ -622,7 +624,7 @@ export function Conversation(p: Props) {
                 {t(leaving ? "scheduleVia" : "sendToVia", {
                   name: p.guestFirstName,
                   channel: p.providerLabel,
-                  mail: p.provider === "direct" ? "yes" : "no",
+                  mail: p.byMail ? "yes" : "no",
                 })}
               </SubmitButton>
             </div>

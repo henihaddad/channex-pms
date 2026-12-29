@@ -1,4 +1,4 @@
-import { OTA_CHANNELS, OWN_CHANNELS, USUAL_COMMISSION } from "@pms/core";
+import { DIRECT_SOURCES, OTA_CHANNELS, OWN_CHANNELS, USUAL_COMMISSION } from "@pms/core";
 import { sql, type SQL } from "drizzle-orm";
 
 /** The letters of a channel's name: "BookingCom" and "Booking.com" are one channel. */
@@ -16,6 +16,9 @@ const quoted = (word: string): SQL => {
   if (!/^[a-z0-9_-]*$/.test(word)) throw new Error(`not a plain word: ${word}`);
   return sql.raw(`'${word}'`);
 };
+
+/** Core's `soldHere` for the database: a booking `b` this system sold itself. */
+export const SOLD_HERE = sql`coalesce(b.ota_name, '') in (${sql.join(DIRECT_SOURCES.map(quoted), sql`, `)})`;
 
 /**
  * The channel a booking came from, as the figures keep it: core's `providerCode` for the database, so

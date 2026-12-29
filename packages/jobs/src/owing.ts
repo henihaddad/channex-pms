@@ -22,7 +22,7 @@ import {
   type Tx,
   type WhichAmounts,
 } from "@pms/db";
-import { askingAt, whyQuiet, type Quiet } from "./asking.js";
+import { askingAt, justCame, whyQuiet, type Quiet } from "./asking.js";
 import { minutesSince } from "./attempts.js";
 
 /**
@@ -35,9 +35,10 @@ type OutlookDeps = { payments: PaymentProvider; clock: Clock };
 
 /**
  * Why nothing that happens by itself is likely to bring money that is due: the guest is not written
- * to, was asked as often as anybody is, or it has been open for so long that a person decides.
+ * to, the message that asked them never got through, they were asked as often as anybody is, or it
+ * has been open for so long that a person decides.
  */
-export type OurTurn = Quiet | "asked" | "long_ago";
+export type OurTurn = Quiet | "undelivered" | "asked" | "long_ago";
 
 /** An open amount, and what happens to it next. */
 export interface Outlook extends OpenAmount {
@@ -64,19 +65,15 @@ export async function outlook(
         ...a,
         // what somebody asks for by hand was never agreed to be taken from the card
         card: a.cardThere && a.kind === "rule" && deps.payments.chargeSaved !== undefined,
-        write: quiet === null,
+        write: quiet === null && !a.undelivered,
         tries: a.attempts,
         refusal: a.lastError,
       },
       a.today,
     );
     const long = a.dueOn < shiftDate(a.today, -LONG_AGO_DAYS);
-    return {
-      ...a,
-      quiet,
-      next,
-      ours: next.yours ? (long ? "long_ago" : (quiet ?? "asked")) : null,
-    };
+    const why = quiet ?? (a.undelivered ? "undelivered" : "asked");
+    return { ...a, quiet, next, ours: next.yours ? (long ? "long_ago" : why) : null };
   });
 }
 
@@ -88,7 +85,7 @@ export function stepNow(
   deps: Pick<OutlookDeps, "clock">,
   a: Outlook,
 ): "charge" | "ask" | "tell" | null {
-  if (!decentHour(a.hour)) return null;
+  if (!decentHour(a.hour) || justCame(deps, a)) return null;
   if (a.begunAt && minutesSince(a.begunAt, deps.clock) < STILL_AT_IT_MINUTES) return null;
   if (a.next.chargeOn === a.today) return "charge";
   if (a.next.askOn === a.today) return "ask";

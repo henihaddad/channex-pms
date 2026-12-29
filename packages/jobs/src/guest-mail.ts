@@ -1,12 +1,15 @@
 import {
   amountText,
   icsFor,
+  letterAsMessage,
   letterheadParams,
+  moneyTalk,
   shiftDate,
   TOLD_DAYS_BEFORE,
   type Clock,
   type Crypto,
   type DomainEvent,
+  type GuestTemplate,
   type Id,
   type LetterPayment,
   type Mailer,
@@ -14,9 +17,11 @@ import {
   withoutEnding,
 } from "@pms/core";
 import {
+  askDelivery,
   asSystem,
   DrizzleBookingEngineRepository,
   DrizzleDepositRepository,
+  DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
@@ -39,12 +44,19 @@ import { guestContact, type GuestContact } from "./guest-contact.js";
  */
 export type GuestMail = Parameters<Mailer["send"]>[0];
 
+/**
+ * A letter about money (spec 10 §10.4d): a mail that is sent once what it says is committed, or a
+ * message that stands in the guest's conversation already and goes out with it.
+ */
+export type MoneyLetter = GuestMail | { messageId: string };
+
 /** Mail that follows from something already done: a failure is logged, and undoes nothing. */
 export async function sendQuietly(
   deps: { mailer: Mailer; log: Pick<Logger, "error"> },
-  mail: GuestMail | null,
+  mail: MoneyLetter | null,
 ): Promise<boolean> {
   if (!mail) return false;
+  if ("messageId" in mail) return true;
   try {
     await deps.mailer.send(mail);
     return true;
@@ -117,16 +129,65 @@ export async function guestLetterFor(
       to,
       template,
       locale: who.locale,
-      params: {
-        ...letterheadParams(who.letterhead),
-        name: who.name,
-        reference: who.reference,
-        arrival: stay.arrivalDate,
-        departure: stay.departureDate,
-        ...(portalUrl ? { portalUrl } : {}),
-        ...params,
-      },
+      params: { ...aboutStay(who, stay), ...(portalUrl ? { portalUrl } : {}), ...params },
     }),
+  };
+}
+
+/** What every letter says of the host and the stay. */
+const aboutStay = (who: GuestContact, stay: StayMoney): Record<string, string> => ({
+  ...letterheadParams(who.letterhead),
+  name: who.name,
+  reference: who.reference,
+  arrival: stay.arrivalDate,
+  departure: stay.departureDate,
+});
+
+export interface MoneyWriter extends Pick<GuestLetter, "who" | "stay"> {
+  write: (template: GuestTemplate, params: Record<string, string>) => Promise<MoneyLetter>;
+}
+
+/**
+ * Whoever a booking is asked for money, thanked for it or told what became of it, where they are
+ * written to (`moneyTalk`): by mail, or in their conversation on the channel. The message is written
+ * in this transaction and counts for no answer of ours: whoever waits for one still does. A word
+ * instead: they can't be written to at all.
+ */
+export async function moneyLetterFor(
+  deps: GuestMailDeps,
+  tx: Tx,
+  orgId: string,
+  bookingId: string,
+  page: "always" | "when needed" = "when needed",
+): Promise<MoneyWriter | "airbnb" | "no_email"> {
+  const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
+  const talk = moneyTalk(stay?.otaName ?? null);
+  if (talk === null) return "airbnb";
+  if (talk === "mail") {
+    const letter = await guestLetterFor(deps, tx, orgId, bookingId, page);
+    if (!letter) return "no_email";
+    return { ...letter, write: (t, params) => Promise.resolve(letter.mail(t, params)) };
+  }
+  const who = stay && (await guestContact(deps, tx, orgId, bookingId));
+  if (!who) return "no_email";
+  return {
+    who,
+    stay,
+    write: async (template, params) => {
+      const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
+      const sentAt = deps.clock.now().toString();
+      const messageId = await messaging.queueGuestMessage(
+        await messaging.ensureThreadForBooking(bookingId),
+        {
+          authorType: "automation",
+          authorId: null,
+          sentAt,
+          body: letterAsMessage(template, who.locale, { ...aboutStay(who, stay), ...params }),
+        },
+      );
+      await askDelivery(tx, orgId, messageId, sentAt);
+      return { messageId };
+    },
   };
 }
 

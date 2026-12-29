@@ -31,6 +31,8 @@ let handle: DbHandle;
 const ORG = Id.next();
 const LISBON = Id.next();
 const YORK = Id.next();
+/** Nothing goes out from here by itself. */
+const SLEEPY = Id.next();
 const TODAY = "2026-07-10";
 const clock = new FakeClock(`${TODAY}T10:00:00Z`);
 const crypto: Crypto = {
@@ -54,6 +56,8 @@ interface Amount {
   refused?: [on: number, times: number, reason?: string];
   /** Days from today on which the guest was last asked, and how often. */
   asked?: [on: number, times: number];
+  /** The message that asked them last never got through. */
+  lost?: true;
 }
 interface Stay {
   name: string;
@@ -65,8 +69,10 @@ interface Stay {
   place?: string;
   /** Sold by this channel; otherwise here. */
   channel?: string;
-  collects?: "ota" | "property";
+  collects?: "ota" | "property" | null;
   cancelledOn?: number;
+  /** The channel sent a card of its own for the price. */
+  virtualCard?: true;
   /** A channel's booking carries no terms. */
   terms?: boolean;
   /** They were told that they would be written to. */
@@ -100,7 +106,7 @@ async function stay(o: Stay): Promise<string> {
       sql`insert into booking (id, org_id, property_id, guest_id, channex_booking_id, ota_name, ota_reservation_code, status, payment_collect,
             arrival_date, departure_date, currency, total_amount_minor, created_at, updated_at, last_revision_inserted_at)
           values (${id}, ${ORG}, ${place}, ${guest}, ${id}, ${o.channel ?? "direct"}, ${o.name.toUpperCase()}, ${o.cancelledOn === undefined ? "new" : "cancelled"},
-            ${o.collects ?? "property"}, ${day(o.from)}, ${day(o.from + (o.nights ?? 2))}, 'EUR', ${o.costs ?? 40_000}, ${made},
+            ${o.collects === undefined ? "property" : o.collects}, ${day(o.from)}, ${day(o.from + (o.nights ?? 2))}, 'EUR', ${o.costs ?? 40_000}, ${made},
             ${o.cancelledOn === undefined ? made : at(o.cancelledOn)}, ${o.cancelledOn === undefined ? made.slice(0, 19) : at(o.cancelledOn).slice(0, 19)})`,
     );
     if (o.terms ?? !o.channel)
@@ -108,13 +114,13 @@ async function stay(o: Stay): Promise<string> {
         sql`insert into booking_terms (booking_id, org_id, taxes, ask_guest)
             values (${id}, ${ORG}, '{"vatBps":0,"cityTaxPerPersonNightMinor":0,"cityTaxMaxNights":0}', ${o.agreed ?? true})`,
       );
-    if (o.card)
+    if (o.card || o.virtualCard)
       await tx.insert(schema.paymentInstrument).values({
         id: Id.next(),
         orgId: ORG,
         bookingId: id,
-        type: "saved_card",
-        providerTokenRef: "s:kept",
+        type: o.virtualCard ? "virtual_card" : "saved_card",
+        providerTokenRef: o.virtualCard ? null : "s:kept",
         cardType: "visa",
         maskedNumber: "**** 4242",
       });
@@ -131,8 +137,22 @@ async function stay(o: Stay): Promise<string> {
           sql`insert into folio_line (id, org_id, folio_id, kind, description, date, amount_minor) values (${Id.next()}, ${ORG}, ${folio}, 'extra', 'Cancellation fee', ${day(o.cancelledOn!)}, ${o.fee})`,
         );
     }
+    const lost = async (): Promise<string> => {
+      const threadId = Id.next();
+      const messageId = Id.next();
+      await tx.insert(schema.messageThread).values({
+        ...{ id: threadId, orgId: ORG, propertyId: place, bookingId: id, provider: "booking_com" },
+        ...{ providerThreadId: `booking:${id}`, kind: "booking", state: "open" },
+      });
+      await tx.insert(schema.message).values({
+        ...{ id: messageId, orgId: ORG, threadId, kind: "guest_message", direction: "outbound" },
+        ...{ authorType: "automation", bodyEnc: "s:Pay", deliveryState: "failed", sentAt: at(-1) },
+      });
+      return messageId;
+    };
     for (const a of o.amounts ?? [])
       await tx.insert(schema.paymentSchedule).values({
+        askedIn: a.lost ? await lost() : null,
         id: Id.next(),
         orgId: ORG,
         bookingId: id,
@@ -182,7 +202,13 @@ beforeAll(async () => {
     tx.execute(
       sql`insert into property (id, org_id, title, kind, currency, timezone, state) values
           (${LISBON}, ${ORG}, 'Alfama Loft', 'single_unit', 'EUR', 'Europe/Lisbon', 'live'),
-          (${YORK}, ${ORG}, 'Brooklyn Walk-up', 'single_unit', 'EUR', 'America/New_York', 'live')`,
+          (${YORK}, ${ORG}, 'Brooklyn Walk-up', 'single_unit', 'EUR', 'America/New_York', 'live'),
+          (${SLEEPY}, ${ORG}, 'Quiet Corner', 'single_unit', 'EUR', 'Europe/Lisbon', 'live')`,
+    ),
+  );
+  await run((tx) =>
+    tx.execute(
+      sql`update property set settings = '{"automation_kill_switch": true}' where id = ${SLEEPY}`,
     ),
   );
 });
@@ -241,14 +267,47 @@ describe("guests who should have paid by now", () => {
       Quiet: "200 yours not_asked false",
       Silent: "200 yours not_asked true",
       Nowhere: "200 yours no_address true",
-      Channel: "200 yours channel true",
+      Channel: "200 yours not_asked true",
       Old: "200 yours long_ago true",
     });
     // where no card can be charged and nothing says how else to pay, nobody can be asked
     expect(await says(new UnconfiguredPaymentProvider())).toMatchObject({
       Card: "200 yours no_way false",
       Mail: "200 yours no_way false",
-      Channel: "200 yours channel true",
+      Channel: "200 yours no_way true",
+    });
+  });
+
+  it("asks a channel's guest who pays the host like everybody else, and says why where it does not", async () => {
+    const due = (a: Partial<Amount> = {}) => ({
+      ...{ from: 14, paid: 20_000, terms: true, email: false },
+      amounts: [{ due: 0, minor: 20_000, ...a }],
+    });
+    // in the channel's conversation nobody needs an address; where there is none they do
+    await stay({ ...due(), name: "Booking", channel: "BookingCom" });
+    await stay({ ...due(), name: "Vrbo", channel: "Vrbo", email: true });
+    await stay({ ...due(), name: "Agoda", channel: "Agoda" });
+    // the channel's own card pays the price, and not what somebody here asks for besides
+    await stay({ ...due(), name: "Card", channel: "Expedia", virtualCard: true });
+    await stay({ ...due({ byHand: true }), name: "Late", channel: "Expedia", virtualCard: true });
+    // nobody says who takes the price, until somebody here does
+    const unclear = { channel: "BookingCom", collects: null };
+    await stay({ ...due(), ...unclear, name: "Unclear", agreed: false });
+    await stay({ ...due(), ...unclear, name: "Said" });
+    await stay({ ...due({ byHand: true }), ...unclear, name: "Extra", terms: false });
+    await stay({ ...due(), name: "Sleepy", place: SLEEPY, email: true });
+    await stay({ ...due({ asked: [-1, 1], lost: true }), name: "Lost", channel: "BookingCom" });
+    expect(await says()).toEqual({
+      Booking: `200 ask ${TODAY} false`,
+      Vrbo: `200 ask ${TODAY} false`,
+      Agoda: "200 yours no_address false",
+      Card: "200 yours virtual_card false",
+      Late: `200 ask ${TODAY} false`,
+      Unclear: "200 yours unclear false",
+      Said: `200 ask ${TODAY} false`,
+      Extra: `200 ask ${TODAY} false`,
+      Sleepy: "200 yours stopped false",
+      Lost: "200 yours undelivered false",
     });
   });
 

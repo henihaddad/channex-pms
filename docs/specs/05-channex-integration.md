@@ -575,7 +575,8 @@ regardless of our data model.
 Channex unifies **Booking.com, Expedia and Airbnb** guest chat (with the noted
 exception that Expedia EPS/EAN bookings have no Messages API support). The
 **Messages application must be installed on the property** in Channex before any
-of it works.
+of it works. Guests of every other channel are written to by email
+([09 §9.5a](./09-messaging-and-inbox.md#95a-letters-the-emails-that-go-out)).
 
 - **CXMSG-1** The onboarding wizard checks for the Messages app and, if missing,
   tells the user exactly what to enable — a silent empty inbox is a support ticket.

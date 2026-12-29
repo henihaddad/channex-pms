@@ -1371,8 +1371,8 @@ export function createClient(opts: ClientOptions) {
         ),
       get: (id: string) => call<Conversation>("GET", `/api/v1/conversations/${id}`),
       /**
-       * Sent to the guest through the channel they wrote on, or by email for a direct booking; with
-       * `sendAt` at that moment, unless the guest writes first (`holdIfGuestWrites: false` sends anyway).
+       * Sent to the guest through the channel they booked on, or by email when they booked directly or
+       * their channel has no messages; with `sendAt` at that moment, unless the guest writes first (`holdIfGuestWrites: false` sends anyway).
        */
       send: (
         id: string,

@@ -234,6 +234,8 @@ export interface BookingConversation {
     id: string;
     direction: "inbound" | "outbound";
     author: string | null;
+    /** Nobody of the team wrote it: it went out by itself. */
+    automatic: boolean;
     body: string;
     files: SentFile[];
     sentAt: string;
@@ -263,6 +265,7 @@ export const loadBookingConversation = withPermission<[string], BookingConversat
           id: m.id,
           direction: m.direction === "inbound" ? "inbound" : "outbound",
           author: m.authorName,
+          automatic: m.authorType === "automation",
           body: m.body,
           files: sentFiles(m.attachments),
           sentAt: m.sentAt,

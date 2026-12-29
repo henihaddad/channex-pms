@@ -1,5 +1,4 @@
 import {
-  channelCapabilities,
   GUEST_LANGUAGES,
   messageProblems,
   MOMENTS,
@@ -291,7 +290,7 @@ export async function automaticPage(ctx: ActorCtx, whose: Whose): Promise<Automa
   const held = await repo.log({ limit: 200, state: "held" });
   const count = new Map<string, number>();
   for (const h of held) count.set(h.ruleId, (count.get(h.ruleId) ?? 0) + 1);
-  const guests = await writable(ctx, repo);
+  const guests = await repo.guests(await portfolioToday(ctx));
   const used = new Set(kept.map((m) => m.madeFrom));
   const language = await writingLanguage();
   return {
@@ -354,13 +353,6 @@ export async function reviewAsk(ctx: ActorCtx): Promise<ReviewAsk> {
   };
 }
 
-/** Guests whose channel hands on messages. */
-async function writable(ctx: ActorCtx, repo: DrizzleJourneyRepository): Promise<JourneyGuest[]> {
-  return (await repo.guests(await portfolioToday(ctx))).filter(
-    (g) => channelCapabilities(g.provider).messaging,
-  );
-}
-
 /** What the editor opens: a message to change, a copy of one, a ready-made one or an empty page. */
 export type EditorStart = { id: string } | { copyOf: string } | { kind: string | null };
 /** The names given to new messages, in the language of whoever makes them. */
@@ -376,7 +368,7 @@ export async function editorPage(
 ): Promise<MessageEditorPage> {
   const may = await rightsOf(ctx);
   const repo = await journeys(ctx);
-  const guests = await writable(ctx, repo);
+  const guests = await repo.guests(await portfolioToday(ctx));
   const start = await startOf(repo, from, names);
   return {
     ...start,
