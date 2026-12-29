@@ -1,0 +1,1956 @@
+== en
+What's the wifi password?
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Hi Ana, could you send me the wifi password please?
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Hi Ana can you send me the wifi password
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Wifi?
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Wifi code please
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Is there wifi in the apartment?
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+We can't find the wifi password
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Hello! We haven't received the wifi details yet.
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+The wifi password doesn't work
+    left   problem (problem)
+The wifi is very slow
+    left   problem (problem)
+Is the wifi fast enough for video calls?
+    left   unsure (fast, enough, video, calls)
+wifi not working
+    left   problem (problem)
+There is no wifi
+    left   problem (problem)
+What time is check-in?
+    sent   Check-in is from 15:00.
+What time can we check in?
+    sent   Check-in is from 15:00.
+Hi, when can we arrive tomorrow?
+    sent   Check-in is from 15:00.
+When can we pick up the keys?
+    sent   Check-in is from 15:00. ¶ Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+What's the earliest we can check in?
+    sent   Check-in is from 15:00.
+Can we check in early?
+    left   decision (early_checkin)
+Is early check-in possible?
+    left   decision (early_checkin)
+Would it be possible to check in before 3pm?
+    left   decision (early_checkin)
+Can we check in at 8pm?
+    sent   That works: you can check in from 15:00.
+Can we arrive at 8?
+    left   decision (arrival_time)
+Our flight lands at 21:40
+    sent   That works: you can check in from 15:00.
+We will arrive around 10 pm.
+    sent   That works: you can check in from 15:00.
+We'll be there at midnight, is that ok?
+    left   decision (arrival_time)
+Our flight lands at 9:15 in the morning
+    left   decision (arrival_time)
+What time is check-out?
+    sent   Check-out is until 11:00.
+When do we have to leave?
+    sent   Check-out is until 11:00.
+Hi, what's the checkout time on Sunday?
+    sent   Check-out is until 11:00.
+Can we check out late?
+    left   decision (late_checkout)
+Is a late checkout possible?
+    left   decision (late_checkout)
+Could we stay until 2pm on the last day?
+    left   decision (late_checkout)
+Can we leave at 13:00?
+    left   decision (late_checkout)
+Is it possible to check out a bit later tomorrow, maybe 13:00?
+    left   decision (late_checkout)
+What time is it possible to check in?
+    sent   Check-in is from 15:00.
+Is it possible to check in at 22:00?
+    sent   That works: you can check in from 15:00.
+We are checking in at 22:00, is that ok?
+    sent   That works: you can check in from 15:00.
+We need to check out at 6am, is that ok?
+    sent   That works: you can leave any time until 11:00.
+I wanted to check if there is parking
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Just to check, is there a lift?
+    sent   Yes, we have a lift.
+How do we get in?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+How do we get into the apartment?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+What is the door code?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+What's the code for the front door?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Where do we find the keys?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+We haven't received the check-in instructions yet
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Could you send us the check in instructions?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+The code doesn't work
+    left   problem (problem)
+We can't open the door
+    left   problem (problem)
+We are locked out!
+    left   problem (problem)
+We are in front of the building and can't get in
+    left   problem (problem)
+We can't find the apartment
+    left   problem (problem)
+The key is stuck in the lock
+    left   problem (problem)
+What's the exact address?
+    sent   The address is: Rua Garrett 12, 1200-203 Lisboa
+Where is the apartment?
+    sent   The address is: Rua Garrett 12, 1200-203 Lisboa
+Can you send me the google maps location please
+    sent   The address is: Rua Garrett 12, 1200-203 Lisboa
+Is there parking?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Where can we park?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+We are coming by car, where can we park, is it free?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Is parking free?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+How much does the parking cost?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Is there parking for a caravan?
+    left   unsure (caravan)
+Can we park two cars?
+    left   unsure (cars)
+Is there another parking nearby?
+    left   unsure (another)
+Is there parking near the flat?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Do you have parking close to the apartment?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Is the car park close to the flat?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Is there a supermarket near the flat?
+    left   not_written (supermarket)
+Is the beach near the flat?
+    sent   The beach is 25 minutes away by train from Cais do Sodré.
+Is there a bus stop close by?
+    left   not_written (bus)
+What time is check-in, and is there parking?
+    sent   Check-in is from 15:00. ¶ There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+What time is check-in, and is there parking for a caravan?
+    left   unsure (caravan)
+What time can we check in, and what time does the pool open?
+    left   not_written (pool)
+Someone parked in our space
+    left   unsure (Someone, parked, space)
+Is there a washing machine?
+    sent   The washing machine is in the bathroom, detergent is under the sink.
+How does the washing machine work?
+    left   not_written (amenities, how)
+The washing machine is broken
+    left   problem (problem)
+Do you have a hairdryer and an iron?
+    sent   Yes, we have a hairdryer and an iron.
+Is there a coffee machine in the kitchen?
+    sent   The coffee machine takes the capsules in the blue tin.
+Are towels and sheets provided?
+    sent   Yes, we have towels and bed linen.
+Do we need to bring towels?
+    left   not_written (towels)
+Can we have more towels?
+    left   yours (service)
+Is there a pool?
+    sent   Yes, we have a pool.
+Is the pool heated in April?
+    left   not_written (pool)
+Is the pool open?
+    left   not_written (pool)
+Do you have a cot for our baby?
+    left   decision (children)
+Could you put a cot in the bedroom?
+    left   decision (children) · yours (service)
+Is there a lift?
+    sent   Yes, we have a lift.
+Does the apartment have air conditioning?
+    sent   Yes, we have air conditioning.
+How do I turn on the air conditioning?
+    left   not_written (air_conditioning)
+How does the heating work?
+    sent   The heating is the white remote by the sofa: press the sun, then the arrow. Hot water takes a minute to arrive.
+I don't know how the heating works
+    sent   The heating is the white remote by the sofa: press the sun, then the arrow. Hot water takes a minute to arrive.
+How do we turn on the hot water?
+    sent   The heating is the white remote by the sofa: press the sun, then the arrow. Hot water takes a minute to arrive.
+There is no hot water
+    left   problem (problem)
+We don't have hot water
+    left   problem (problem)
+The heating isn't working
+    left   problem (problem)
+It's freezing in here
+    left   problem (problem)
+The shower is cold
+    left   problem (problem)
+Can we bring our dog?
+    sent   Pets are welcome when you tell us first.
+Are pets allowed?
+    sent   Pets are welcome when you tell us first.
+We are bringing our dog
+    left   unsure (dog)
+We are bringing our dog, is that ok?
+    sent   Pets are welcome when you tell us first.
+Great location and great wifi
+    closed
+The pool was amazing!
+    closed
+A pool would be great
+    left   not_written (pool)
+When does the pool close?
+    left   not_written (pool)
+Do you accept two dogs?
+    left   unsure (two)
+Can we smoke on the balcony?
+    left   unsure (balcony)
+Is smoking allowed?
+    sent   No parties, no smoking inside, and quiet after 22:00.
+There is smoke coming from the oven!
+    left   problem (problem)
+Can we have a small party?
+    sent   No parties, no smoking inside, and quiet after 22:00.
+What are the house rules?
+    sent   No parties, no smoking inside, and quiet after 22:00. Pets are welcome when you tell us first.
+Can you recommend a restaurant?
+    sent   For dinner, the small tavern on the corner is our favourite.
+Any good restaurants nearby?
+    sent   For dinner, the small tavern on the corner is our favourite.
+Where is the nearest supermarket?
+    left   not_written (supermarket)
+How far is the beach?
+    sent   The beach is 25 minutes away by train from Cais do Sodré.
+How do we get to the apartment from the airport?
+    left   not_written (airport)
+Can you pick us up from the airport?
+    left   yours (service)
+Could you book a taxi for us?
+    left   yours (service)
+What do you recommend to do in the area?
+    sent   For dinner, the small tavern on the corner is our favourite. The beach is 25 minutes away by train from Cais do Sodré.
+Where do we leave the keys when we leave?
+    sent   Leave the towels in the bath, close the windows and pull the door shut. No key to return. Rubbish goes in the green bins across the street.
+What do we need to do before we leave?
+    sent   Leave the towels in the bath, close the windows and pull the door shut. No key to return. Rubbish goes in the green bins across the street.
+Where do we put the rubbish?
+    sent   Rubbish goes in the green bins across the street.
+Is there an emergency number we can call?
+    sent   Phone: +351 210 000 000 / For anything urgent in the house, call us at any hour.
+This is an emergency
+    left   problem (problem)
+I smell gas in the kitchen
+    left   problem (problem)
+Water is pouring through the ceiling
+    left   problem (problem)
+My wife needs a doctor
+    left   problem (problem)
+Is my booking confirmed?
+    sent   Yes, we have your booking: 13 July to 17 July.
+Can you confirm our reservation please?
+    sent   Yes, we have your booking: 13 July to 17 July.
+Can we cancel our booking?
+    left   yours (cancel)
+We may have to cancel because of a family emergency
+    left   yours (cancel)
+We have a family emergency at home
+    left   unsure (emergency)
+There is a fire and it is a family emergency!
+    left   problem (problem)
+We would like a refund
+    left   yours (refund)
+Can we change the dates?
+    left   yours (change_dates)
+Can we stay one more night?
+    left   decision (extra_night)
+Can we leave our luggage after check-out?
+    left   unsure (after)
+Where can we store our bags?
+    sent   Bags can wait in the hall cupboard from noon.
+Can my sister stay with us?
+    left   unsure (sister)
+We will be one more person
+    left   decision (extra_guest)
+I think I left my jacket in the bedroom
+    left   yours (lost_item)
+Is it available for next weekend?
+    left   yours (availability)
+Is there a discount for a week?
+    left   yours (discount)
+How much is it?
+    left   yours (price)
+Can I get an invoice?
+    left   yours (invoice)
+Do we pay the tourist tax in cash?
+    left   unsure (pay, tourist, tax, cash)
+Can you call me?
+    left   yours (service)
+What is your phone number?
+    left   yours (service)
+Will someone be there to meet us?
+    left   unsure (someone, meet)
+The flat is dirty
+    left   problem (problem) · upset
+The neighbours are very loud
+    left   problem (problem)
+This is not what we expected
+    left   upset · unsure (not, expected)
+We are disappointed
+    left   upset · unsure (disappointed)
+Thanks!
+    closed
+Perfect, thank you so much!
+    closed
+Ok great, see you tomorrow
+    closed
+Thank you Ana!
+    closed
+Thanks for nothing
+    left   unsure (nothing)
+No problem at all, thanks
+    closed
+We had a wonderful time, thank you for everything!
+    closed
+Hello! We are a family from Berlin and we are looking forward to our stay.
+    closed
+Hi there,
+thank you for the information.
+Best regards,
+Thomas
+    closed
+What time is check-in?
+Best regards
+Thomas Müller
+    sent   Check-in is from 15:00.
+What time is check-in?
+
+Love, Anna and Tom
+    sent   Check-in is from 15:00.
+Where can we park?
+The Miller family
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Where can we park?
+Anna & Tom
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Where can we park?
+Stinks
+    left   problem (problem)
+Where can we park?
+TOTAL DISASTER
+    left   unsure (TOTAL, DISASTER)
+Where can we park?
+Revolting apartment
+    left   unsure (Revolting)
+Hello revolting flat
+    left   unsure
+We just left, the keys are in the box. Thank you!
+    closed
+We have checked out. We left the keys on the table.
+    closed
+We left our keys at home
+    left   yours (lost_item)
+What is the wifi password and what time is check-out?
+    sent   Check-out is until 11:00. ¶ Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+What's the wifi password? Also the shower is leaking.
+    left   problem (problem)
+Is the oven electric or gas?
+    left   not_written (oven)
+Is it safe to walk at night?
+    left   unsure
+Is the area quiet?
+    left   unsure (area)
+What floor is the apartment on?
+    left   unsure (floor)
+How many bedrooms are there?
+    left   unsure (bedrooms)
+Can we have breakfast included?
+    left   not_written (breakfast)
+Do you speak French?
+    left   unsure (speak, French)
+Can you buy milk for us?
+    left   unsure (milk)
+Which bus goes to the beach?
+    left   not_written (bus)
+👍
+    closed
+😡
+    left   upset
+We can not turn on the oven
+    left   problem (problem)
+The door code you sent is wrong
+    left   problem (problem)
+Is there a fire pit in the garden?
+    left   not_written (garden)
+Is there a fireplace?
+    left   not_written (fireplace)
+Nobody answers the phone
+    left   unsure (Nobody, answers, phone)
+Please don't send the cleaner tomorrow
+    left   yours (service)
+We do not need parking
+    left   unsure (not)
+Is there really no parking?
+    left   unsure (no)
+When does the bus leave?
+    left   not_written (bus)
+Hi Maria, we just booked your lovely flat for next week. Is it possible to get the exact address so we can plan our trip from the airport?
+    left   not_written (airport)
+Good evening, quick question: is the wifi included and is there somewhere to park the car?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays. ¶ Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Hey! Super excited for our trip. Could you let me know how we get the keys on Friday?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Hi, my husband is arriving a few hours before me, can he check in alone?
+    left   unsure (few, hours, before, alone)
+Hello, does the kitchen have a microwave and a dishwasher?
+    left   not_written (dishwasher, microwave)
+We are landing at 18:35 so we should be at the apartment around 20:00
+    sent   That works: you can check in from 15:00.
+Just checking what time we need to be out on Sunday
+    sent   Check-out is until 11:00.
+Do you provide shampoo and shower gel?
+    left   not_written (shampoo, soap)
+Is there a supermarket within walking distance?
+    left   not_written (supermarket)
+What's the best way to get from the airport to the flat?
+    left   not_written (airport)
+Can you tell me what the wifi network is called?
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+is there a tv with netflix
+    left   not_written (netflix)
+Hi! How do I use the washing machine? It seems to be locked
+    left   not_written (amenities, how) · unsure (seems, locked)
+Our toddler is allergic to nuts, just so you know
+    left   unsure (toddler, allergic, nuts)
+Do we get a key each?
+    left   unsure (each)
+Is the apartment suitable for elderly people?
+    left   unsure (suitable, elderly)
+Is the bed a double bed or two singles?
+    left   unsure (bed, double, two, singles)
+What size is the bed?
+    left   unsure (size, bed)
+Can we receive a package at the address before we arrive?
+    left   unsure (package, before)
+Can our friends visit us in the evening?
+    left   not_written (visitors)
+How many towels are there?
+    left   not_written (towels)
+Is there an elevator or do we need to carry our things up the stairs?
+    left   unsure (stairs)
+Is the terrace private?
+    left   not_written (balcony)
+Where exactly is the lockbox and what is the code?
+    left   unsure (lockbox)
+Are we allowed to use the barbecue at night?
+    left   not_written (barbecue)
+Could we use the garage for our motorbikes?
+    left   not_written (garage)
+Does the oven have a grill?
+    left   not_written (oven, barbecue)
+The remote for the AC has no batteries
+    left   unsure (remote, AC, no, batteries)
+The neighbours have been arguing all night
+    left   unsure (neighbours, arguing)
+Our car got towed
+    left   unsure (car, towed)
+I just wanted to say the pictures don't do it justice, what a place!
+    left   unsure (pictures, don, t, justice)
+We'd like to extend until Monday if the flat is free
+    left   decision (extra_night)
+Do I have to pay anything when we arrive?
+    left   yours (price)
+Is it a problem if we arrive late?
+    left   unsure (late)
+Can I check in without my ID?
+    left   unsure (without, ID)
+Is the door code the same as the wifi password?
+    left   unsure (same)
+Is there a safe in the apartment and what is the code?
+    left   not_written (safe)
+What's the code for the gate of the parking?
+    left   unsure (gate)
+Hi, what's the password? Not the wifi one, the tv one
+    left   unsure (Not, tv)
+Ok
+    closed
+Yes please
+    left   unsure
+No thanks
+    left   unsure (No)
+Yes
+    closed
+?
+    left   unsure
+Great, and the parking?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+And the address?
+    sent   The address is: Rua Garrett 12, 1200-203 Lisboa
+Thanks, and where can we park?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Do not send me any more messages
+    left   unsure (not, more, messages)
+Stop
+    left   unsure
+Are you a robot?
+    left   unsure (robot)
+Is this an automatic reply?
+    left   unsure (automatic)
+Can we meet you when we arrive?
+    left   yours (service)
+I need the address for my visa application
+    left   unsure (visa, application)
+Does the shower have hot water?
+    left   unsure (shower)
+Is the water safe to drink?
+    left   unsure (water, drink)
+Can you turn on the heating before we arrive?
+    left   yours (service)
+Is breakfast at 8 possible?
+    left   not_written (breakfast)
+We found the keys, thanks!
+    left   unsure (keys)
+We found the keys but the door is hard to open
+    left   unsure (keys, door, hard)
+The parking you told us about is full
+    left   unsure (parking, told, full)
+We parked in front of the garage, is that ok?
+    left   not_written (garage)
+I can't connect to the wifi
+    left   problem (problem)
+How do I connect to the wifi?
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Do you have a second set of keys?
+    left   unsure (second, set)
+Can we have the wifi password before we arrive? We need to work.
+    left   unsure (before)
+Is there a lock on the bedroom door?
+    left   unsure (bedroom)
+Is the washing machine shared?
+    left   unsure (shared)
+Does the hairdryer work with a US plug?
+    left   not_written (hairdryer)
+Do you have an iron? Ours broke.
+    left   problem (problem)
+Is breakfast included?
+    left   not_written (breakfast)
+What time is breakfast?
+    left   not_written (breakfast)
+How much is parking per week?
+    left   unsure (per)
+Can I leave my car there after check-out?
+    left   unsure (after)
+Is it ok to leave the car until 6pm?
+    left   unsure (until, 6pm)
+Where is the hairdryer?
+    left   not_written (hairdryer)
+How does the oven work?
+    left   not_written (oven)
+The oven
+    left   not_written (oven)
+Is the pool heated?
+    left   not_written (pool)
+Is the pool open in December?
+    left   not_written (pool)
+Are the towels included?
+    sent   Yes, we have towels.
+Is there a supermarket nearby?
+    left   not_written (supermarket)
+When is the supermarket open?
+    left   not_written (supermarket)
+Is the beach close?
+    sent   The beach is 25 minutes away by train from Cais do Sodré.
+How do we get from the airport to the flat?
+    left   not_written (airport)
+Do you arrange airport pickup?
+    left   not_written (airport)
+Can we check in at 2pm?
+    left   decision (arrival_time)
+Can we check in at 16:00 instead of 15:00?
+    left   unsure (instead)
+We'll be two more people
+    left   decision (extra_guest)
+We are 4 instead of 2
+    left   unsure (4, instead, 2)
+Is there AC in the bedrooms?
+    left   unsure (bedrooms)
+Is the AC working?
+    left   not_written (air_conditioning)
+Is the heating included in the price?
+    left   not_written (heating, price)
+Is the lift working?
+    left   not_written (lift)
+We have a wheelchair user with us, is there a lift?
+    left   unsure (wheelchair, user)
+My mother can't climb stairs, is there an elevator?
+    left   unsure (t, climb, stairs)
+Is there a crib?
+    left   decision (children)
+Can you put a crib in the room?
+    left   decision (children) · yours (service)
+Is the apartment on the ground floor?
+    left   unsure (ground, floor)
+Are there many stairs?
+    left   unsure (stairs)
+Is the area safe at night?
+    left   unsure (area)
+Is the street noisy?
+    left   unsure (street, noisy)
+Can we use the garden?
+    left   not_written (garden)
+Is there a hot tub? How warm is it?
+    left   not_written (hot_tub) · unsure
+What's the wifi password? The one in the guide doesn't work
+    left   problem (problem)
+The wifi password is wrong
+    left   problem (problem)
+wifi password doesnt work
+    left   problem (problem)
+Where are you?
+    left   unsure
+We lost the key
+    left   yours (lost_item)
+We forgot a jacket in the wardrobe
+    left   yours (lost_item)
+Thanks! One more thing: where do we put the bins?
+    sent   Rubbish goes in the green bins across the street.
+ok
+    closed
+OK thanks
+    closed
+Thank you, that worked!
+    closed
+It worked, thanks
+    closed
+It still doesn't work
+    left   problem (problem)
+Great place, but the shower is leaking
+    left   problem (problem)
+Everything perfect, only the TV remote is missing
+    left   not_written (tv)
+Hi
+    closed
+Hello?
+    left   unsure
+Hello, are you there?
+    left   unsure
+Is there a doctor nearby?
+    left   unsure (doctor)
+I feel sick, is there a pharmacy?
+    left   not_written (pharmacy)
+Is there a hospital nearby?
+    left   unsure (hospital)
+Someone broke into the apartment
+    left   problem (problem)
+I smell gas
+    left   problem (problem)
+The neighbours are having a party
+    left   unsure (neighbours, party)
+Can we have a party for 20 people?
+    sent   No parties, no smoking inside, and quiet after 22:00.
+Is it possible to pay in cash?
+    left   unsure (pay, cash)
+I need an invoice with my company details
+    left   yours (invoice)
+Can you confirm the address for my visa?
+    left   unsure (visa)
+Is my deposit refunded?
+    left   yours (refund)
+When do I get my deposit back?
+    left   unsure (deposit, back)
+We would like to cancel
+    left   yours (cancel)
+What is your cancellation policy?
+    left   yours (cancel)
+Can we get a discount?
+    left   yours (discount)
+Is the city tax included?
+    left   unsure (tax)
+Do we pay the tourist tax on arrival?
+    left   yours (price)
+What's the total price?
+    left   unsure (total, price)
+Are you available in July?
+    left   yours (availability)
+Is the flat free next weekend?
+    left   yours (availability)
+We loved it, can we come back in May?
+    left   unsure (back)
+Can we book directly with you next time?
+    left   unsure (book, directly, next)
+Send me your whatsapp please
+    left   yours (service)
+Do you have a coffee machine? What kind of capsules?
+    left   unsure
+Is there coffee?
+    sent   The coffee machine takes the capsules in the blue tin.
+Is there salt and oil in the kitchen?
+    left   unsure (salt, oil)
+Is there a kettle and a toaster?
+    left   not_written (kettle)
+Is there a vacuum cleaner?
+    left   yours (service)
+Do you have an umbrella we could borrow?
+    left   unsure (umbrella, borrow)
+Can we smoke inside?
+    sent   No parties, no smoking inside, and quiet after 22:00.
+Is it okay to smoke outside?
+    left   unsure (outside)
+Quiet hours?
+    sent   No parties, no smoking inside, and quiet after 22:00.
+Until what time can we make noise?
+    left   unsure (make, noise)
+Can our friends visit us?
+    left   not_written (visitors)
+Can two friends stay over one night?
+    left   unsure (over)
+Do we get a refund if we leave early?
+    left   yours (refund)
+We leave tomorrow at 5am, what do we do with the keys?
+    sent   That works: you can leave any time until 11:00. ¶ Leave the towels in the bath, close the windows and pull the door shut. No key to return. Rubbish goes in the green bins across the street.
+We're leaving now, thank you for everything!
+    closed
+We've left, keys are on the table. Thank you!
+    closed
+We have checked out, left the keys in the lockbox
+    closed
+Where is the lockbox?
+    left   unsure (lockbox)
+The lockbox won't open
+    left   problem (problem)
+What's the lockbox code?
+    left   unsure (lockbox)
+What's the code? It says invalid
+    left   unsure (says, invalid)
+Is there a code for the gate?
+    left   unsure (gate)
+How does the gate open?
+    left   unsure (gate)
+Is there an intercom?
+    left   unsure (intercom)
+Which floor is it?
+    left   unsure (floor)
+Which door is it?
+    sent   Your code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Is there a second bathroom?
+    left   unsure (second)
+How many beds are there?
+    left   unsure (beds)
+Is there a sofa bed?
+    left   unsure (sofa, bed)
+Can you make up the sofa bed?
+    left   unsure (make, sofa, bed)
+Is the bed a double or two singles?
+    left   unsure (bed, double, two, singles)
+Do you have a parking space for two cars?
+    left   unsure (cars)
+Is the garage height ok for a van?
+    left   not_written (garage)
+Is there a charger for our Tesla?
+    left   not_written (car_charging)
+How do I turn on the TV?
+    left   not_written (tv)
+Does the TV have Netflix?
+    left   not_written (netflix)
+The TV doesn't have Netflix
+    left   unsure (TV, doesn, t, Netflix)
+Is there a workspace?
+    sent   Yes, we have a place to work.
+Is there a desk and good wifi?
+    sent   Network: CasaAtlantico / Password: bemvindos / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops. ¶ Yes, we have a place to work.
+Is the kitchen fully equipped?
+    left   not_written (kitchen)
+Is there a dishwasher in the kitchen?
+    left   not_written (dishwasher)
+Do you have beach towels?
+    left   not_written (beach_towels)
+Are beach towels provided?
+    left   not_written (beach_towels)
+== fr
+Est-il possible de faire un check-in anticipé ?
+    left   decision (early_checkin)
+Quel est le mot de passe du wifi ?
+    sent   Réseau: CasaAtlantico / Mot de passe: bemvindos
+Bonjour, pouvez-vous m'envoyer le code wifi svp ?
+    sent   Réseau: CasaAtlantico / Mot de passe: bemvindos
+Bonsoir, y a-t-il le wifi ?
+    sent   Réseau: CasaAtlantico / Mot de passe: bemvindos
+Le wifi ne marche pas
+    left   problem (problem)
+Nous n'avons pas de wifi
+    left   problem (problem)
+Je ne trouve pas le mot de passe wifi
+    sent   Réseau: CasaAtlantico / Mot de passe: bemvindos
+À quelle heure pouvons-nous arriver ?
+    sent   L'arrivée se fait à partir de 15:00.
+Quelle est l'heure d'arrivée ?
+    sent   L'arrivée se fait à partir de 15:00.
+Pouvons-nous arriver plus tôt ?
+    left   decision (early_checkin)
+Est-il possible d'arriver avant 15h ?
+    left   decision (early_checkin)
+Nous arriverons vers 22h
+    sent   C'est parfait : vous pouvez arriver à partir de 15:00.
+Notre vol atterrit à 21h30
+    sent   C'est parfait : vous pouvez arriver à partir de 15:00.
+À quelle heure devons-nous partir ?
+    sent   Le départ se fait avant 11:00.
+Peut-on partir plus tard ?
+    left   decision (late_checkout)
+Comment récupérer les clés ?
+    sent   Votre code : 4821
+Quel est le code de la porte ?
+    sent   Votre code : 4821
+Comment se passe l'arrivée ?
+    sent   Votre code : 4821
+Le code ne fonctionne pas
+    left   problem (problem)
+Nous n'arrivons pas à ouvrir la porte
+    left   problem (problem)
+Quelle est l'adresse exacte ?
+    sent   L'adresse est : Rua Garrett 12, 1200-203 Lisboa
+Où se trouve l'appartement ?
+    sent   L'adresse est : Rua Garrett 12, 1200-203 Lisboa
+Où peut-on se garer ?
+    sent   Le parking à deux rues coûte 14 € par jour.
+Y a-t-il un parking ? Est-il gratuit ?
+    sent   Le parking à deux rues coûte 14 € par jour.
+Y a-t-il une machine à laver ?
+    sent   Oui, nous avons un lave-linge.
+Est-ce que les serviettes sont fournies ?
+    sent   Oui, nous avons des serviettes.
+Avez-vous un lit bébé ?
+    left   decision (children)
+Pouvez-vous installer un lit bébé ?
+    left   decision (children) · yours (service)
+Comment fonctionne le chauffage ?
+    left   not_written (heating)
+Il n'y a plus d'eau chaude
+    left   problem (problem)
+Le chauffage est en panne
+    left   problem (problem)
+Il y a une fuite sous l'évier
+    left   problem (problem)
+Les animaux sont-ils acceptés ?
+    left   not_written (pets)
+Peut-on venir avec notre chien ?
+    left   not_written (pets)
+Peut-on fumer sur le balcon ?
+    left   not_written (smoking)
+Avez-vous un restaurant à nous conseiller ?
+    left   not_written (restaurants)
+Où est la plage ?
+    left   not_written (beach)
+Y a-t-il un petit déjeuner ?
+    left   not_written (breakfast)
+Où laisser les clés en partant ?
+    left   not_written (departure)
+Où jeter les poubelles ?
+    left   not_written (bins)
+Nous souhaitons annuler
+    left   yours (cancel)
+Nous devons annuler à cause d'une urgence familiale
+    left   yours (cancel)
+Pouvons-nous avoir une facture ?
+    left   yours (invoice)
+Peut-on laisser nos valises après le départ ?
+    left   not_written (luggage)
+Merci beaucoup !
+    closed
+Merci d'avance, bonne journée
+    closed
+Pas de problème, merci
+    closed
+Parfait, à demain !
+    closed
+L'appartement est sale
+    left   problem (problem)
+Nous sommes très déçus
+    left   upset · unsure (déçus)
+J'ai oublié ma veste
+    left   yours (lost_item)
+Ça sent le gaz
+    left   problem (problem)
+Nous venons de partir, les clés sont dans la boîte. Merci !
+    closed
+Bonjour, nous sommes une famille de Lyon et nous avons hâte de venir.
+    closed
+Est-ce que le quartier est calme ?
+    left   unsure (quartier, calme)
+Y a-t-il un autre parking ?
+    left   unsure (autre)
+Combien coûte une nuit ?
+    left   yours (price)
+Bonjour, nous arrivons vendredi, pouvez-vous nous donner l'adresse et le code d'entrée ?
+    sent   L'adresse est : Rua Garrett 12, 1200-203 Lisboa ¶ Votre code : 4821
+Bonsoir, petite question : y a-t-il un sèche-cheveux et un fer à repasser ?
+    sent   Oui, nous avons un sèche-cheveux et un fer à repasser.
+Est-ce que l'appartement est équipé d'une cafetière ?
+    left   not_written (coffee)
+Peut-on faire une petite fête pour les 30 ans de ma femme ?
+    left   not_written (parties)
+Le voisin fait du bruit
+    left   unsure (voisin, bruit)
+Mon mari a perdu ses lunettes, les avez-vous vues ?
+    left   yours (lost_item)
+Est-ce qu'il y a des volets dans la chambre ?
+    left   unsure (volets)
+Comment marche la machine à laver ?
+    left   not_written (washing_machine)
+Où est la poubelle ?
+    left   not_written (bins)
+On arrive à 14h, c'est possible ?
+    left   decision (arrival_time)
+On arrive à 20h, c'est possible ?
+    sent   C'est parfait : vous pouvez arriver à partir de 15:00.
+Nous serons quatre finalement
+    left   unsure (serons, quatre, finalement)
+Le digicode ne répond pas
+    left   unsure (digicode, ne, répond, pas)
+Y a-t-il des couverts pour 6 ?
+    left   not_written (cookware)
+Merci pour votre accueil, tout était parfait !
+    closed
+Bonjour, je souhaite réserver votre logement du 3 au 7 mai
+    left   unsure
+Vous parlez arabe ?
+    left   unsure (parlez, arabe)
+La clim fait un bruit bizarre
+    left   unsure (clim, bruit, bizarre)
+Peut-on avoir le code du wifi et l'heure du départ svp
+    sent   Le départ se fait avant 11:00. ¶ Réseau: CasaAtlantico / Mot de passe: bemvindos
+Bonjour, le wifi est-il assez rapide pour le télétravail ?
+    left   not_written (workspace)
+Bonjour, est-ce qu'on peut arriver à 13h ?
+    left   decision (arrival_time)
+Est-il possible d'arriver plus tôt ?
+    left   decision (early_checkin)
+Nous serons là vers minuit, est-ce un problème ?
+    left   decision (arrival_time)
+Peut-on partir à midi ?
+    left   decision (late_checkout)
+Nous partirons à 6h du matin, que fait-on des clés ?
+    left   not_written (departure)
+Où laisse-t-on les clés en partant ?
+    left   not_written (departure)
+Peut-on laisser nos bagages après le départ ?
+    left   not_written (luggage)
+Le code ne marche pas, nous sommes devant la porte
+    left   problem (problem)
+On n'arrive pas à ouvrir la porte
+    left   problem (problem)
+Il n'y a pas d'eau chaude
+    left   problem (problem)
+Comment allume-t-on le chauffage ?
+    left   not_written (heating)
+Y a-t-il la climatisation dans les chambres ?
+    left   unsure (chambres)
+La clim est-elle comprise ?
+    left   not_written (air_conditioning)
+Avez-vous un fer à repasser et une planche ?
+    sent   Oui, nous avons un fer à repasser.
+Où est le sèche-cheveux ?
+    left   not_written (hairdryer)
+Comment fonctionne le lave-linge ?
+    left   not_written (washing_machine)
+Est-ce que nous pouvons venir avec notre chien ?
+    left   not_written (pets)
+Acceptez-vous deux chiens ?
+    left   not_written (pets)
+On peut faire une petite fête ?
+    left   not_written (parties)
+Quel restaurant nous conseillez-vous ?
+    left   not_written (restaurants)
+À quelle distance est la plage ?
+    left   not_written (beach)
+Y a-t-il un supermarché à proximité ?
+    left   not_written (supermarket)
+Quel bus va à la plage ?
+    left   not_written (beach, bus)
+Comment venir depuis l'aéroport ?
+    left   not_written (airport)
+Pouvez-vous nous réserver un taxi ?
+    left   yours (service)
+Est-ce que la piscine est chauffée ?
+    left   not_written (pool)
+Il y a une piscine ?
+    sent   Oui, nous avons une piscine.
+Notre réservation est-elle bien confirmée ?
+    sent   Oui, nous avons bien votre réservation : du 13 juillet au 17 juillet.
+Peut-on rester une nuit de plus ?
+    left   decision (extra_night)
+Nous serons finalement trois personnes
+    left   decision (extra_guest)
+Je voudrais une facture au nom de ma société
+    left   yours (invoice)
+Faut-il payer la taxe de séjour en espèces ?
+    left   unsure (payer, taxe, espèces)
+Y a-t-il un numéro d'urgence ?
+    left   not_written (emergency_number)
+C'est une urgence, il y a de l'eau partout !
+    left   problem (problem)
+Merci, et pour le parking ?
+    sent   Le parking à deux rues coûte 14 € par jour.
+Merci beaucoup, à vendredi !
+    closed
+Bien reçu, merci
+    closed
+Super, ça marche !
+    closed
+L'appartement est-il adapté à une personne âgée ?
+    left   unsure (adapté, âgée)
+Faut-il apporter des draps ?
+    left   not_written (sheets)
+Le ménage est-il compris ?
+    left   unsure (ménage)
+À quel étage se trouve l'appartement ?
+    left   unsure (étage)
+Y a-t-il un ascenseur ? Ma mère marche difficilement
+    left   unsure (mère, difficilement)
+On vient de partir, merci pour tout, l'appartement était top
+    closed
+== es
+¿Cuál es la contraseña del wifi?
+    sent   Red: CasaAtlantico / Contraseña: bemvindos
+Hola, ¿me puedes pasar la clave del wifi?
+    sent   Red: CasaAtlantico / Contraseña: bemvindos
+¿Hay wifi?
+    sent   Red: CasaAtlantico / Contraseña: bemvindos
+El wifi no funciona
+    left   problem (problem) · other_language
+¿A qué hora es la entrada?
+    sent   La entrada es a partir de las 15:00.
+¿A qué hora podemos entrar?
+    sent   La entrada es a partir de las 15:00.
+¿Podemos entrar antes?
+    left   decision (early_checkin)
+Llegamos sobre las 22:00
+    sent   Perfecto: puede entrar a partir de las 15:00.
+¿A qué hora es la salida?
+    sent   La salida es hasta las 11:00.
+¿Podemos salir más tarde?
+    left   decision (late_checkout)
+¿Cómo recogemos las llaves?
+    left   other_language
+¿Cuál es el código de la puerta?
+    sent   Su código: 4821
+No podemos abrir la puerta
+    left   problem (problem)
+El código no funciona
+    left   problem (problem)
+¿Cuál es la dirección exacta?
+    sent   La dirección es: Rua Garrett 12, 1200-203 Lisboa
+¿Dónde está el apartamento?
+    sent   La dirección es: Rua Garrett 12, 1200-203 Lisboa
+¿Dónde podemos aparcar?
+    left   other_language
+¿Hay aparcamiento? ¿Es gratis?
+    left   other_language
+¿Hay lavadora?
+    sent   Sí, tenemos lavadora.
+¿Tenéis secador de pelo?
+    sent   Sí, tenemos secador de pelo.
+¿Hay que llevar toallas?
+    left   not_written (towels)
+¿Cómo funciona la calefacción?
+    left   other_language
+No hay agua caliente
+    left   problem (problem) · other_language
+¿Se admiten mascotas?
+    left   other_language
+¿Podemos llevar a nuestro perro?
+    left   other_language
+¿Nos recomiendas algún restaurante?
+    left   other_language
+¿Dónde dejamos las llaves?
+    left   other_language
+¿Dónde se tira la basura?
+    left   unsure (tira) · other_language
+¿Podemos dejar las maletas?
+    left   other_language
+Queremos cancelar la reserva
+    left   yours (cancel)
+Tenemos que cancelar por una emergencia familiar
+    left   yours (cancel)
+¿Me puede hacer una factura?
+    left   yours (invoice)
+¡Muchas gracias!
+    closed
+Perfecto, gracias. Nos vemos mañana
+    closed
+El piso está sucio
+    left   problem (problem)
+Hay una fuga de agua en el baño
+    left   problem (problem)
+¿Cuánto cuesta?
+    left   yours (price)
+Hola, somos una pareja de Madrid.
+    closed
+¿Dónde podemos aparcar?
+Un saludo,
+María José
+    left   other_language
+Apartamento de mierda
+    left   unsure (mierda)
+¿Es una zona tranquila?
+    left   unsure (zona, tranquila)
+Hola buenas, somos 4 adultos, ¿hay sitio para aparcar cerca?
+    left   other_language
+¿Se puede fumar en la terraza?
+    left   unsure (terraza) · other_language
+¿Tiene ascensor el edificio?
+    sent   Sí, tenemos ascensor.
+Buenas tardes, ¿a qué hora tenemos que dejar el piso el domingo?
+    sent   La salida es hasta las 11:00.
+¿La playa está lejos?
+    left   other_language
+Se ha roto un vaso
+    left   problem (problem)
+¿El sofá es cama?
+    left   unsure (sofá, cama)
+Hola, ¿podría decirme cómo llegar desde el aeropuerto?
+    left   not_written (airport)
+Todo perfecto, muchas gracias por todo
+    closed
+¿Hay que pagar algo al llegar?
+    left   unsure (pagar)
+¿Puede venir mi madre con nosotros?
+    left   yours (service)
+¿El wifi es rápido para trabajar?
+    left   unsure (rápido, trabajar)
+¿Podemos llegar a las 13:00?
+    left   decision (arrival_time)
+¿Es posible entrar antes?
+    left   decision (early_checkin)
+Llegaremos a medianoche, ¿hay problema?
+    left   decision (arrival_time)
+¿Podemos salir a las 13:00?
+    left   decision (late_checkout)
+Nos vamos a las 6 de la mañana, ¿qué hacemos con las llaves?
+    left   other_language
+¿Dónde dejamos las llaves al salir?
+    left   other_language
+¿Podemos dejar las maletas después de la salida?
+    left   unsure (después) · other_language
+El código no funciona, estamos delante de la puerta
+    left   problem (problem)
+¿Cómo se enciende la calefacción?
+    left   other_language
+¿Hay aire acondicionado en las habitaciones?
+    left   unsure (habitaciones)
+¿Hay plancha?
+    sent   Sí, tenemos plancha.
+¿Dónde está el secador?
+    left   not_written (hairdryer)
+¿Cómo funciona la lavadora?
+    left   not_written (amenities, how) · other_language
+¿Se puede fumar en el balcón?
+    left   unsure (balcón) · other_language
+¿Podemos hacer una fiesta?
+    left   other_language
+¿Nos recomienda un restaurante?
+    left   other_language
+¿A qué distancia está la playa?
+    left   other_language
+¿Hay un supermercado cerca?
+    left   not_written (supermarket)
+¿Cómo llegamos desde el aeropuerto?
+    left   not_written (airport)
+¿Nos puede reservar un taxi?
+    left   yours (service)
+¿Hay piscina?
+    sent   Sí, tenemos piscina.
+¿Está climatizada la piscina?
+    left   not_written (pool)
+¿Nuestra reserva está confirmada?
+    sent   Sí, tenemos su reserva: del 13 de julio al 17 de julio.
+¿Podemos quedarnos una noche más?
+    left   decision (extra_night)
+Al final seremos tres personas
+    left   decision (extra_guest)
+Necesito una factura a nombre de mi empresa
+    left   yours (invoice)
+¿Hay que pagar la tasa turística en efectivo?
+    left   unsure (pagar, tasa, turística, efectivo)
+¿Hay un número de emergencias?
+    sent   Teléfono: +351 210 000 000
+¡Es una emergencia, sale agua del techo!
+    left   problem (problem)
+Gracias, ¿y el aparcamiento?
+    left   other_language
+¿Se puede aparcar en la calle?
+    left   other_language
+¿El aparcamiento es gratuito?
+    left   other_language
+Vale, gracias, hasta el viernes
+    closed
+Recibido, muchas gracias
+    closed
+Ya funciona, gracias
+    closed
+¿Dónde tiramos la basura?
+    left   other_language
+¿En qué piso está?
+    left   unsure
+¿Tienen cuna para el bebé?
+    left   decision (children)
+¿Está incluida la limpieza?
+    left   unsure (limpieza)
+Acabamos de salir, las llaves están en la mesa. ¡Gracias por todo!
+    closed
+¿Tenemos que llevar sábanas?
+    left   not_written (sheets)
+¿Me puede dar la dirección para el GPS?
+    sent   La dirección es: Rua Garrett 12, 1200-203 Lisboa
+== pt
+Qual é a senha do wifi?
+    sent   Rede: CasaAtlantico / Palavra-passe: bemvindos
+Olá, pode enviar-me a password do wifi?
+    sent   Rede: CasaAtlantico / Palavra-passe: bemvindos
+O wifi não funciona
+    left   problem (problem) · other_language
+A que horas é o check-in?
+    sent   A entrada é a partir das 15:00.
+A partir de que horas podemos entrar?
+    sent   A entrada é a partir das 15:00.
+Podemos entrar mais cedo?
+    left   decision (early_checkin)
+Chegamos por volta das 22h
+    sent   Está ótimo: pode entrar a partir das 15:00.
+A que horas é o check-out?
+    sent   A saída é até às 11:00.
+Podemos sair mais tarde?
+    left   decision (late_checkout)
+Como levantamos as chaves?
+    left   other_language
+Qual é o código da porta?
+    sent   O seu código: 4821
+Não conseguimos abrir a porta
+    left   problem (problem)
+Qual é a morada?
+    sent   A morada é: Rua Garrett 12, 1200-203 Lisboa
+Onde fica o apartamento?
+    sent   A morada é: Rua Garrett 12, 1200-203 Lisboa
+Onde podemos estacionar?
+    left   other_language
+Há estacionamento? É gratuito?
+    left   other_language
+Tem máquina de lavar roupa?
+    sent   Sim, temos máquina de lavar roupa.
+Tem máquina de lavar loiça?
+    left   not_written (dishwasher)
+Como funciona o aquecimento?
+    left   other_language
+Não há água quente
+    left   problem (problem) · other_language
+Aceitam animais?
+    left   other_language
+Pode recomendar um restaurante?
+    left   other_language
+Onde deixamos as chaves?
+    left   other_language
+Podemos deixar as malas?
+    left   other_language
+Queremos cancelar
+    left   yours (cancel)
+Temos de cancelar por causa de uma emergência familiar
+    left   yours (cancel)
+Muito obrigada!
+    closed
+Tudo bem, obrigado. Até amanhã!
+    closed
+O apartamento está sujo
+    left   problem (problem)
+Saímos agora, as chaves estão na mesa
+    closed
+Boa tarde, há alguma padaria perto do apartamento?
+    left   not_written (bakery)
+O apartamento tem ar condicionado?
+    sent   Sim, temos ar condicionado.
+Posso levar o meu cão?
+    left   other_language
+A chave não entra na fechadura
+    left   unsure (chave, não, entra, fechadura)
+Obrigado pela resposta rápida
+    closed
+Precisamos de mais almofadas
+    left   yours (service)
+Como se liga o esquentador?
+    left   unsure (liga, esquentador)
+Podem guardar as nossas malas até às 16h?
+    left   unsure (até, 16h) · other_language
+Podemos chegar às 13h?
+    left   decision (arrival_time)
+É possível entrar mais cedo?
+    left   decision (early_checkin)
+Chegamos à meia-noite, há problema?
+    left   decision (arrival_time)
+Podemos sair às 13h?
+    left   decision (late_checkout)
+Saímos às 6 da manhã, o que fazemos com as chaves?
+    left   other_language
+Onde deixamos as chaves ao sair?
+    left   other_language
+Podemos deixar as malas depois do check-out?
+    left   unsure (depois) · other_language
+O código não funciona, estamos à porta
+    left   problem (problem)
+Como se liga o aquecimento?
+    left   other_language
+Há ar condicionado nos quartos?
+    left   unsure (quartos)
+Tem ferro de engomar?
+    sent   Sim, temos ferro de engomar.
+Onde está o secador de cabelo?
+    left   not_written (hairdryer)
+Como funciona a máquina de lavar?
+    left   not_written (amenities, how) · other_language
+Podemos levar o nosso cão?
+    left   other_language
+Pode-se fumar na varanda?
+    left   unsure (varanda) · other_language
+Recomenda algum restaurante?
+    left   other_language
+A que distância fica a praia?
+    left   other_language
+Há algum supermercado perto?
+    left   not_written (supermarket)
+Como chegamos do aeroporto?
+    left   not_written (airport)
+Pode reservar-nos um táxi?
+    left   yours (service)
+Tem piscina?
+    sent   Sim, temos piscina.
+A piscina é aquecida?
+    left   not_written (pool)
+A nossa reserva está confirmada?
+    sent   Sim, temos a sua reserva: de 13 de julho a 17 de julho.
+Podemos ficar mais uma noite?
+    left   decision (extra_night)
+Afinal seremos três pessoas
+    left   decision (extra_guest)
+Preciso de uma fatura em nome da empresa
+    left   yours (invoice)
+Há um número de emergência?
+    sent   Telefone: +351 210 000 000
+É uma emergência, está a cair água do teto!
+    left   problem (problem)
+Obrigado, e o estacionamento?
+    left   other_language
+Onde deitamos o lixo?
+    left   other_language
+Em que andar fica?
+    left   unsure (andar)
+Tem berço para o bebé?
+    left   decision (children)
+Temos de levar toalhas?
+    left   not_written (towels)
+Recebido, obrigado!
+    closed
+Já funciona, obrigado
+    closed
+Acabámos de sair, obrigado por tudo!
+    closed
+Tem elevador?
+    sent   Sim, temos elevador.
+Qual é o horário do check-in?
+    sent   A entrada é a partir das 15:00.
+== it
+Buongiorno, qual è la password del Wi-Fi?
+    sent   Rete: CasaAtlantico / Password: bemvindos
+C'è il Wi-Fi?
+    sent   Rete: CasaAtlantico / Password: bemvindos
+A che ora possiamo fare il check-in?
+    sent   Il check-in è a partire dalle 15:00.
+Arriviamo verso le 21, va bene?
+    sent   Va benissimo: potete entrare dalle 15:00.
+A che ora dobbiamo lasciare l'appartamento?
+    sent   Il check-out è entro le 11:00.
+Come entriamo nell'appartamento?
+    left   other_language
+Dove troviamo le chiavi?
+    left   other_language
+Qual è il codice della porta?
+    sent   Il vostro codice: 4821
+Qual è l'indirizzo esatto?
+    sent   L'indirizzo è: Rua Garrett 12, 1200-203 Lisboa
+Dove possiamo parcheggiare?
+    left   other_language
+C'è un parcheggio? È gratuito?
+    left   other_language
+C'è una lavatrice?
+    sent   Sì, abbiamo una lavatrice.
+Avete un asciugacapelli e un ferro da stiro?
+    sent   Sì, abbiamo un asciugacapelli e un ferro da stiro.
+Come funziona il riscaldamento?
+    left   other_language
+Possiamo portare il nostro cane?
+    left   other_language
+Sono ammessi animali?
+    left   other_language
+Ci consigliate un ristorante?
+    left   other_language
+Quanto dista la spiaggia?
+    left   other_language
+Possiamo lasciare le valigie dopo il check-out?
+    left   unsure (dopo) · other_language
+La nostra prenotazione è confermata?
+    sent   Sì, abbiamo la vostra prenotazione: arrivo 13 luglio, partenza 17 luglio.
+Grazie mille, a presto!
+    closed
+Siamo arrivati, tutto perfetto, grazie!
+    closed
+Non riusciamo ad aprire la porta
+    left   problem (problem)
+L'acqua calda non funziona
+    left   problem (problem) · other_language
+Possiamo arrivare prima, verso le 11?
+    left   decision (early_checkin)
+È possibile avere più asciugamani?
+    left   yours (service)
+Potete accendere il riscaldamento prima del nostro arrivo?
+    left   yours (service)
+Il parcheggio è custodito?
+    left   unsure (custodito) · other_language
+C'è posto per un camper?
+    left   unsure (camper)
+Possiamo fumare sul balcone?
+    left   unsure (balcone) · other_language
+Vorremmo restare una notte in più, quanto costa?
+    left   decision (extra_night)
+Il nostro volo atterra alle 21:40
+    sent   Va benissimo: potete entrare dalle 15:00.
+Dove lasciamo le chiavi quando partiamo?
+    left   other_language
+C'è una culla per il bambino?
+    left   decision (children)
+Il wifi non funziona
+    left   problem (problem) · other_language
+Possiamo arrivare alle 13?
+    left   decision (arrival_time)
+È possibile entrare prima?
+    left   decision (early_checkin)
+Arriviamo a mezzanotte, è un problema?
+    left   decision (arrival_time)
+Possiamo uscire alle 13?
+    left   decision (late_checkout)
+Partiamo alle 6 di mattina, cosa facciamo con le chiavi?
+    left   other_language
+Possiamo lasciare i bagagli dopo il check-out?
+    left   unsure (dopo) · other_language
+Il codice non funziona, siamo davanti alla porta
+    left   problem (problem)
+Non c'è acqua calda
+    left   problem (problem) · other_language
+C'è l'aria condizionata nelle camere?
+    left   unsure (camere)
+Dov'è l'asciugacapelli?
+    left   not_written (hairdryer)
+Come funziona la lavatrice?
+    left   not_written (amenities, how) · other_language
+Si può fumare sul balcone?
+    left   unsure (balcone) · other_language
+Possiamo fare una festa?
+    left   other_language
+C'è un supermercato vicino?
+    left   not_written (supermarket)
+Come arriviamo dall'aeroporto?
+    left   not_written (airport)
+Può prenotarci un taxi?
+    left   yours (service)
+C'è la piscina?
+    sent   Sì, abbiamo una piscina.
+La piscina è riscaldata?
+    left   not_written (pool)
+Possiamo restare una notte in più?
+    left   decision (extra_night)
+Alla fine saremo in tre
+    left   decision (extra_guest)
+Vorrei una fattura intestata alla mia azienda
+    left   yours (invoice)
+C'è un numero di emergenza?
+    sent   Telefono: +351 210 000 000
+È un'emergenza, esce acqua dal soffitto!
+    left   problem (problem)
+Grazie, e il parcheggio?
+    left   other_language
+Dove buttiamo la spazzatura?
+    left   other_language
+A che piso si trova?
+    left   unsure (piso)
+A che piano si trova?
+    left   unsure (piano)
+Dobbiamo portare gli asciugamani?
+    left   not_written (towels)
+Ricevuto, grazie!
+    closed
+Ora funziona, grazie
+    closed
+Siamo appena partiti, grazie di tutto!
+    closed
+C'è l'ascensore?
+    sent   Sì, abbiamo un ascensore.
+Avete il ferro da stiro?
+    sent   Sì, abbiamo un ferro da stiro.
+Il parcheggio è gratuito?
+    left   other_language
+La tassa di soggiorno si paga in contanti?
+    left   unsure (tassa, paga, contanti)
+Mi può mandare la posizione?
+    sent   L'indirizzo è: Rua Garrett 12, 1200-203 Lisboa
+Ci sono gli asciugamani?
+    sent   Sì, abbiamo gli asciugamani.
+== de
+Guten Tag, wie lautet das WLAN-Passwort?
+    sent   Netzwerk: CasaAtlantico / Passwort: bemvindos
+Gibt es WLAN?
+    sent   Netzwerk: CasaAtlantico / Passwort: bemvindos
+Ab wann können wir einchecken?
+    sent   Der Check-in ist ab 15:00 Uhr möglich.
+Wir kommen gegen 21 Uhr an, ist das in Ordnung?
+    sent   Das passt gut: Sie können ab 15:00 Uhr einchecken.
+Bis wann müssen wir auschecken?
+    sent   Der Check-out ist bis 11:00 Uhr.
+Wie kommen wir in die Wohnung?
+    left   other_language
+Wo finden wir die Schlüssel?
+    left   other_language
+Wie ist der Code für die Haustür?
+    sent   Ihr Code: 4821
+Wie lautet die genaue Adresse?
+    sent   Die Adresse lautet: Rua Garrett 12, 1200-203 Lisboa
+Wo können wir parken?
+    left   other_language
+Gibt es einen Parkplatz? Ist er kostenlos?
+    left   other_language
+Gibt es eine Waschmaschine?
+    sent   Ja, wir haben eine Waschmaschine.
+Haben Sie einen Föhn und ein Bügeleisen?
+    sent   Ja, wir haben einen Föhn und ein Bügeleisen.
+Wie funktioniert die Heizung?
+    left   other_language
+Dürfen wir unseren Hund mitbringen?
+    left   other_language
+Sind Haustiere erlaubt?
+    left   other_language
+Können Sie ein Restaurant empfehlen?
+    left   other_language
+Wie weit ist es zum Strand?
+    left   other_language
+Können wir unser Gepäck nach dem Auschecken lassen?
+    left   unsure (nach) · other_language
+Ist unsere Buchung bestätigt?
+    sent   Ja, Ihre Buchung ist bei uns eingetragen: 13. Juli bis 17. Juli.
+Vielen Dank, bis bald!
+    closed
+Wir sind gut angekommen, alles super!
+    closed
+Wir bekommen die Tür nicht auf
+    left   problem (problem)
+Es gibt kein warmes Wasser
+    left   problem (problem) · other_language
+Können wir schon um 11 Uhr einchecken?
+    left   decision (early_checkin)
+Können wir mehr Handtücher bekommen?
+    left   yours (service)
+Können Sie die Heizung vor unserer Ankunft einschalten?
+    left   yours (service)
+Ist der Parkplatz bewacht?
+    left   unsure (bewacht) · other_language
+Gibt es einen Platz für ein Wohnmobil?
+    left   unsure (Platz, Wohnmobil)
+Dürfen wir auf dem Balkon rauchen?
+    left   unsure (Balkon) · other_language
+Wir möchten eine Nacht länger bleiben, was kostet das?
+    left   decision (extra_night)
+Unser Flug landet um 21:40
+    sent   Das passt gut: Sie können ab 15:00 Uhr einchecken.
+Wo sollen wir den Schlüssel hinterlegen, wenn wir abreisen?
+    left   other_language
+Gibt es ein Babybett?
+    left   decision (children)
+Familie Müller
+    left   unsure (Müller)
+Das WLAN geht nicht
+    left   problem (problem) · other_language
+Ist das WLAN schnell genug für Videokonferenzen?
+    left   unsure (schnell, genug, Videokonferenzen)
+Können wir schon um 13 Uhr kommen?
+    left   decision (arrival_time)
+Ist ein früherer Check-in möglich?
+    left   decision (early_checkin)
+Wir kommen erst um Mitternacht, ist das ein Problem?
+    left   decision (arrival_time)
+Können wir bis 13 Uhr bleiben?
+    left   decision (late_checkout)
+Wir reisen um 6 Uhr morgens ab, was machen wir mit den Schlüsseln?
+    left   other_language
+Wo lassen wir die Schlüssel, wenn wir gehen?
+    left   other_language
+Können wir unser Gepäck nach dem Check-out dalassen?
+    left   unsure (nach) · other_language
+Der Code funktioniert nicht, wir stehen vor der Tür
+    left   problem (problem)
+Wir können die Tür nicht öffnen
+    left   problem (problem)
+Gibt es eine Klimaanlage im Schlafzimmer?
+    left   unsure (Schlafzimmer)
+Haben Sie ein Bügeleisen?
+    sent   Ja, wir haben ein Bügeleisen.
+Wo ist der Föhn?
+    left   not_written (hairdryer)
+Wie funktioniert die Waschmaschine?
+    left   not_written (amenities, how) · other_language
+Darf man auf dem Balkon rauchen?
+    left   unsure (Balkon) · other_language
+Dürfen wir eine kleine Party machen?
+    left   other_language
+Gibt es einen Supermarkt in der Nähe?
+    left   not_written (supermarket)
+Wie kommen wir vom Flughafen zur Wohnung?
+    left   not_written (airport)
+Können Sie uns ein Taxi bestellen?
+    left   yours (service)
+Gibt es einen Pool?
+    sent   Ja, wir haben einen Pool.
+Ist der Pool beheizt?
+    left   not_written (pool)
+Können wir eine Nacht länger bleiben?
+    left   decision (extra_night)
+Wir sind jetzt doch zu dritt
+    left   decision (extra_guest)
+Ich brauche eine Rechnung auf meine Firma
+    left   yours (invoice)
+Müssen wir die Kurtaxe bar bezahlen?
+    left   not_written (bars)
+Gibt es eine Notfallnummer?
+    sent   Telefon: +351 210 000 000
+Das ist ein Notfall, Wasser kommt von der Decke!
+    left   problem (problem)
+Danke, und wie ist es mit dem Parken?
+    left   other_language
+Ist der Parkplatz kostenlos?
+    left   other_language
+Wohin mit dem Müll?
+    left   other_language
+In welchem Stock ist die Wohnung?
+    left   unsure (Stock)
+Müssen wir Handtücher mitbringen?
+    left   not_written (towels)
+Alles klar, danke!
+    closed
+Jetzt geht es, danke
+    closed
+Wir sind gerade abgereist, vielen Dank für alles!
+    closed
+Gibt es einen Aufzug?
+    sent   Ja, wir haben einen Aufzug.
+Ist die Endreinigung inklusive?
+    left   unsure (Endreinigung)
+Sind Handtücher vorhanden?
+    sent   Ja, wir haben Handtücher.
+Könnten Sie mir bitte die Adresse schicken?
+    sent   Die Adresse lautet: Rua Garrett 12, 1200-203 Lisboa
+Gibt es eine Kaffeemaschine?
+    left   other_language
+Haben Sie ein Kinderbett?
+    left   decision (children)
+== nl
+Goedendag, wat is het wifi-wachtwoord?
+    sent   Netwerk: CasaAtlantico / Wachtwoord: bemvindos
+Is er wifi?
+    sent   Netwerk: CasaAtlantico / Wachtwoord: bemvindos
+Vanaf hoe laat kunnen we inchecken?
+    sent   Inchecken kan vanaf 15:00 uur.
+We komen rond 21:00 aan, is dat goed?
+    sent   Dat is prima: u kunt inchecken vanaf 15:00 uur.
+Hoe laat moeten we uitchecken?
+    sent   Uitchecken kan tot 11:00 uur.
+Hoe komen we binnen?
+    left   other_language
+Waar vinden we de sleutels?
+    left   other_language
+Wat is de code van de voordeur?
+    sent   Uw code: 4821
+Wat is het exacte adres?
+    sent   Het adres is: Rua Garrett 12, 1200-203 Lisboa
+Waar kunnen we parkeren?
+    left   other_language
+Is er parkeergelegenheid? Is het gratis?
+    left   other_language
+Is er een wasmachine?
+    sent   Ja, we hebben een wasmachine.
+Heeft u een föhn en een strijkijzer?
+    sent   Ja, we hebben een föhn en een strijkijzer.
+Hoe werkt de verwarming?
+    left   other_language
+Mogen we onze hond meenemen?
+    left   other_language
+Zijn huisdieren toegestaan?
+    left   other_language
+Kunt u een restaurant aanbevelen?
+    left   other_language
+Hoe ver is het strand?
+    left   other_language
+Kunnen we onze bagage na het uitchecken laten staan?
+    left   unsure (na) · other_language
+Is onze boeking bevestigd?
+    sent   Ja, we hebben uw boeking: 13 juli tot 17 juli.
+Hartelijk dank, tot snel!
+    closed
+We zijn goed aangekomen, alles is prima!
+    closed
+We krijgen de deur niet open
+    left   problem (problem)
+Er is geen warm water
+    left   problem (problem) · other_language
+Kunnen we al om 11 uur inchecken?
+    left   decision (arrival_time)
+Kunnen we meer handdoeken krijgen?
+    left   yours (service)
+Kunt u de verwarming voor onze aankomst aanzetten?
+    left   yours (service)
+Is de parkeerplaats bewaakt?
+    left   unsure (bewaakt) · other_language
+Is er plek voor een camper?
+    left   unsure (camper)
+Mogen we op het balkon roken?
+    left   unsure (balkon) · other_language
+We willen graag een nacht langer blijven, wat kost dat?
+    left   decision (extra_night)
+Onze vlucht landt om 21:40
+    sent   Dat is prima: u kunt inchecken vanaf 15:00 uur.
+Waar laten we de sleutels als we vertrekken?
+    left   other_language
+Is er een babybedje?
+    left   decision (children)
+De wifi werkt niet
+    left   problem (problem) · other_language
+Kunnen we om 13:00 al komen?
+    left   decision (arrival_time)
+Is eerder inchecken mogelijk?
+    left   decision (early_checkin)
+We komen pas rond middernacht aan, is dat een probleem?
+    left   decision (arrival_time)
+Kunnen we tot 13:00 blijven?
+    left   decision (late_checkout)
+We vertrekken om 6 uur 's ochtends, wat doen we met de sleutels?
+    left   other_language
+Waar laten we de sleutels achter als we weggaan?
+    left   other_language
+Mogen we onze koffers na het uitchecken laten staan?
+    left   unsure (na) · other_language
+De code werkt niet, we staan voor de deur
+    left   problem (problem)
+Is er airco in de slaapkamer?
+    left   unsure (slaapkamer)
+Heeft u een strijkijzer?
+    sent   Ja, we hebben een strijkijzer.
+Waar is de föhn?
+    left   not_written (hairdryer)
+Hoe werkt de wasmachine?
+    left   not_written (amenities, how) · other_language
+Mag je op het balkon roken?
+    left   unsure (balkon) · other_language
+Mogen we een feestje geven?
+    left   other_language
+Is er een supermarkt in de buurt?
+    left   not_written (supermarket)
+Hoe komen we van het vliegveld naar het appartement?
+    left   not_written (airport)
+Kunt u een taxi voor ons bestellen?
+    left   yours (service)
+Is er een zwembad?
+    sent   Ja, we hebben een zwembad.
+Is het zwembad verwarmd?
+    left   not_written (pool)
+Kunnen we een nacht langer blijven?
+    left   decision (extra_night)
+We zijn toch met drie personen
+    left   decision (extra_guest)
+Ik heb een factuur nodig op naam van mijn bedrijf
+    left   yours (invoice)
+Is er een noodnummer?
+    sent   Telefoon: +351 210 000 000
+Dit is een noodgeval, er komt water uit het plafond!
+    left   problem (problem)
+Bedankt, en het parkeren?
+    left   other_language
+Is parkeren gratis?
+    left   other_language
+Waar kunnen we het vuilnis kwijt?
+    left   other_language
+Op welke verdieping is het appartement?
+    left   unsure (verdieping)
+Moeten we handdoeken meenemen?
+    left   not_written (towels)
+Helemaal goed, bedankt!
+    closed
+Het werkt nu, dank je
+    closed
+We zijn net vertrokken, bedankt voor alles!
+    closed
+Is er een lift?
+    sent   Ja, we hebben een lift.
+Zijn er handdoeken aanwezig?
+    sent   Ja, we hebben handdoeken.
+Kunt u mij het adres sturen?
+    sent   Het adres is: Rua Garrett 12, 1200-203 Lisboa
+Is er een koffiezetapparaat?
+    left   other_language
+Heeft u een kinderbed?
+    left   decision (children)
+== ar
+ما هي كلمة السر للواي فاي؟
+    left   unsure (السر)
+كلمة سر الواي فاي؟
+شكرا
+محمد
+    sent   الشبكة: CasaAtlantico / كلمة المرور: bemvindos
+مرحبا، هل يوجد واي فاي؟
+    sent   الشبكة: CasaAtlantico / كلمة المرور: bemvindos
+الواي فاي لا يعمل
+    left   problem (problem) · other_language
+متى يمكننا تسجيل الدخول؟
+    sent   تسجيل الدخول ابتداءً من الساعة 15:00.
+هل يمكننا الوصول مبكرا؟
+    left   decision (early_checkin)
+متى وقت المغادرة؟
+    sent   تسجيل الخروج حتى الساعة 11:00.
+كيف ندخل الشقة؟
+    left   other_language
+ما هو رمز الباب؟
+    sent   رمزكم: 4821
+لا نستطيع فتح الباب
+    left   problem (problem)
+ما هو عنوان الشقة؟
+    sent   العنوان هو: Rua Garrett 12, 1200-203 Lisboa
+هل يوجد موقف سيارات؟
+    left   unsure (سيارات) · other_language
+هل يوجد غسالة؟
+    sent   نعم، لدينا غسالة.
+هل يوجد مسبح؟
+    sent   نعم، لدينا مسبح.
+لا يوجد ماء ساخن
+    left   problem (problem) · other_language
+نريد الغاء الحجز
+    left   yours (cancel)
+نريد الغاء الحجز بسبب ظرف عائلي طارئ
+    left   yours (cancel)
+شكرا جزيلا
+    closed
+هل تنصحون بمطعم قريب؟
+    left   other_language
+أين يمكننا إيقاف السيارة؟
+    left   other_language
+أين نترك المفتاح؟
+    left   other_language
+في أي ساعة تسجيل الوصول؟
+    sent   تسجيل الدخول ابتداءً من الساعة 15:00.
+أهلًا، هل يوجد مجفف شعر؟
+    sent   نعم، لدينا مجفف شعر.
+هل يمكنكم إرسال العنوان؟
+    sent   العنوان هو: Rua Garrett 12, 1200-203 Lisboa
+شكرًا جزيلًا على كل شيء، إقامة رائعة
+    closed
+المكيّف لا يعمل
+    left   problem (problem) · other_language
+هل يمكن الخروج المتأخر؟
+    left   unsure (المتأخر) · other_language
+هل يمكننا المغادرة في وقت لاحق؟
+    left   unsure (لاحق) · other_language
+السلام عليكم، ما هو العنوان بالضبط وكيف نستلم المفتاح؟
+    left   other_language
+هل المكيف يعمل؟
+    left   not_written (air_conditioning)
+هل يمكننا احضار كلبنا؟
+    left   other_language
+هل يوجد مطبخ وغسالة؟
+    sent   نعم، لدينا غسالة ومطبخ.
+شكرا لكم على كل شيء
+    closed
+هل يمكننا الوصول الساعة 13:00؟
+    left   decision (arrival_time)
+هل يمكن تسجيل الدخول مبكرا؟
+    left   decision (early_checkin)
+سنصل عند منتصف الليل، هل هناك مشكلة؟
+    left   decision (arrival_time)
+هل يمكننا المغادرة الساعة 13:00؟
+    left   decision (late_checkout)
+أين نترك المفاتيح عند المغادرة؟
+    left   other_language
+هل يمكننا ترك الحقائب بعد المغادرة؟
+    left   unsure (بعد) · other_language
+الرمز لا يعمل ونحن أمام الباب
+    left   problem (problem)
+كيف نشغل التدفئة؟
+    left   other_language
+هل يوجد مكيف؟
+    sent   نعم، لدينا تكييف.
+هل لديكم مكواة؟
+    sent   نعم، لدينا مكواة.
+أين مجفف الشعر؟
+    left   not_written (hairdryer)
+كيف تعمل الغسالة؟
+    left   not_written (amenities, how) · other_language
+هل يمكننا إحضار كلبنا؟
+    left   other_language
+هل التدخين مسموح؟
+    left   other_language
+هل تنصحوننا بمطعم؟
+    left   other_language
+كم تبعد الشقة عن الشاطئ؟
+    left   other_language
+هل يوجد سوبرماركت قريب؟
+    left   not_written (supermarket)
+كيف نصل من المطار؟
+    left   not_written (airport)
+هل يمكنكم حجز تاكسي لنا؟
+    left   yours (service)
+هل حجزنا مؤكد؟
+    sent   نعم، حجزكم مسجل لدينا: من 13 يوليو إلى 17 يوليو.
+هل يمكننا البقاء ليلة إضافية؟
+    left   decision (extra_night)
+سنكون ثلاثة أشخاص
+    left   decision (extra_guest)
+أحتاج فاتورة باسم الشركة
+    left   yours (invoice)
+هل يوجد رقم للطوارئ؟
+    sent   الهاتف: +351 210 000 000
+هذه حالة طارئة، الماء ينزل من السقف!
+    left   problem (problem)
+شكرا، وماذا عن موقف السيارة؟
+    left   other_language
+هل الموقف مجاني؟
+    left   other_language
+أين نرمي القمامة؟
+    left   other_language
+في أي طابق الشقة؟
+    left   unsure (طابق)
+هل يوجد مصعد؟
+    sent   نعم، لدينا مصعد.
+هل المناشف متوفرة؟
+    sent   نعم، لدينا مناشف.
+تمام، شكرا لكم
+    closed
+يعمل الآن، شكرا
+    closed
+غادرنا للتو، شكرا على كل شيء!
+    left   unsure (للتو)
+هل لديكم سرير أطفال؟
+    left   decision (children)
+ما هي كلمة مرور الواي فاي من فضلكم؟
+    sent   الشبكة: CasaAtlantico / كلمة المرور: bemvindos
+سنصل حوالي الساعة 22:00
+    sent   هذا مناسب: يمكنكم الدخول ابتداءً من الساعة 15:00.
