@@ -299,6 +299,10 @@ export interface TopicChoice extends TopicWays {
 }
 export interface NoticeChoices extends NoticeDevices {
   topics: TopicChoice[];
+  /** Also of what a place answers by itself in time; null where none of theirs does. */
+  everyMessage: boolean | null;
+  /** No guest's name and nobody's words on their screens. */
+  discreet: boolean;
   quiet: QuietHours;
   /** The clock their quiet hours are on. */
   zone: string;
@@ -310,33 +314,44 @@ export interface NoticeChoices extends NoticeDevices {
 export async function noticeChoices(ctx: ActorCtx): Promise<NoticeChoices> {
   const { reader } = await desk(ctx);
   const me = await reader();
-  const places = await rawRows<{ id: string }>(
+  const places = await rawRows<{ id: string; alone: boolean }>(
     ctx.tx,
-    sql`select id from property where archived_at is null`,
+    sql`select id, coalesce((settings -> 'auto_answer' ->> 'on')::boolean, false) as alone from property where archived_at is null`,
   );
   const words = NOTICE_WORDS[linkLanguage(ctx.locale)].topics;
   const { settings } = me;
+  const alone = places.some((p) => p.alone && me.can(rightFor("message_new")!, p.id));
   return {
     ...(await noticeDevices(ctx)),
     topics: topicsFor(
       me,
       places.map((p) => p.id),
     ).map((topic) => ({ topic, name: words[topic], ...settings.topics[topic] })),
+    everyMessage: alone || settings.everyMessage ? settings.everyMessage : null,
+    discreet: settings.discreet,
     quiet: settings.quiet,
     zone: settings.zone ?? me.zone,
     email: me.email,
   };
 }
 
-/** What they changed; the topics they were not asked about stay as they are. */
+/** What they changed; what they were not asked about stays as it is. */
 export async function saveChoices(
   ctx: ActorCtx,
-  i: { topics: Partial<NoticeSettings["topics"]>; quiet: QuietHours; zone?: string | undefined },
+  i: {
+    topics: Partial<NoticeSettings["topics"]>;
+    everyMessage?: boolean | undefined;
+    discreet?: boolean | undefined;
+    quiet: QuietHours;
+    zone?: string | undefined;
+  },
 ): Promise<void> {
   const { repo, reader } = await desk(ctx);
   const { settings } = await reader();
   await repo.saveSettings(ctx.userId, {
     topics: { ...settings.topics, ...i.topics },
+    everyMessage: i.everyMessage ?? settings.everyMessage,
+    discreet: i.discreet ?? settings.discreet,
     quiet: i.quiet,
     zone: isTimeZone(i.zone) ? i.zone : settings.zone,
   });

@@ -7513,7 +7513,7 @@
     "settings": {
       "title": "Réponses aux questions des clients",
       "lead": "Chaque question reçoit une réponse rédigée d’après le calendrier, la réservation et votre guide. Vous la relisez et l’envoyez, sauf si vous laissez un logement répondre seul.",
-      "limits": "Seul, un logement ne répond qu’à ce que son guide ou les réponses ci-dessus couvrent entièrement, au plus six fois par jour et par client, et jamais pendant qu’un collègue écrit. Les problèmes, prix, changements, remboursements et clients mécontents vous attendent toujours.",
+      "limits": "Seul, un logement ne répond qu’à ce que son guide ou les réponses ci-dessus couvrent entièrement, au plus six fois par jour et par client, et jamais pendant qu’un collègue écrit. Les problèmes, prix, changements, remboursements et clients mécontents vous attendent toujours. Les téléphones restent silencieux pour une réponse qui part dans la demi-heure, et sonnent pour tout ce qu’il vous laisse.",
       "noneGiven": "Aucune réponse permanente",
       "given": "{ask} : {answer, select, yes {oui} other {non}}",
       "youSend": "Vous envoyez",
@@ -8778,6 +8778,9 @@
     "pushOf": "{topic} : sur vos appareils",
     "mailOf": "{topic} : par e-mail",
     "mailNote": "Les e-mails partent à <to></to>, et seulement pour ce que vous n'avez pas regardé au bout de dix minutes.",
+    "everyMessage": "Aussi les messages auxquels un logement répond seul",
+    "names": "Noms et messages à l'écran",
+    "namesLead": "Désactivez-le si d'autres peuvent voir votre écran : une notification dit alors ce qui s'est passé et où, sans le nom du client ni ce qui a été écrit. Les e-mails ne changent pas.",
     "quiet": "Heures calmes",
     "quietLead": "Vos appareils restent silencieux. Ce qui est arrivé entre-temps vous attend le matin.",
     "from": "De",

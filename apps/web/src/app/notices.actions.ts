@@ -21,6 +21,8 @@ const choices = z.object({
     z.enum(NOTICE_TOPICS),
     z.object({ push: z.boolean(), mail: z.boolean() }),
   ),
+  everyMessage: z.boolean().optional(),
+  discreet: z.boolean().optional(),
   quiet: z.object({ on: z.boolean(), from: hour, to: hour }),
   zone: z.string().max(64).optional(),
 });

@@ -7513,7 +7513,7 @@
     "settings": {
       "title": "Answers to guests’ questions",
       "lead": "Every question gets a written answer from the calendar, the booking and your guide. You check it and send it, unless you let a property answer by itself.",
-      "limits": "By itself, a property answers only what its guide or the answers above fully cover, at most six times a day per guest, and never while a colleague is writing. Problems, prices, changes, refunds and unhappy guests always wait for you.",
+      "limits": "By itself, a property answers only what its guide or the answers above fully cover, at most six times a day per guest, and never while a colleague is writing. Problems, prices, changes, refunds and unhappy guests always wait for you. Phones stay silent for an answer that goes out within half an hour, and ring for everything it leaves to you.",
       "noneGiven": "No standing answers yet",
       "given": "{ask}: {answer, select, yes {yes} other {no}}",
       "youSend": "You send",
@@ -8778,6 +8778,9 @@
     "pushOf": "{topic}: on your devices",
     "mailOf": "{topic}: by email",
     "mailNote": "Emails go to <to></to>, and only with what you have not looked at within ten minutes.",
+    "everyMessage": "Also messages a property answers by itself",
+    "names": "Names and messages on the screen",
+    "namesLead": "Turn this off when others can see your screen: a notification then says what happened and where, without a guest's name or what was written. Emails stay as they are.",
     "quiet": "Quiet hours",
     "quietLead": "Your devices stay silent. What came in meanwhile is there in the morning.",
     "from": "From",

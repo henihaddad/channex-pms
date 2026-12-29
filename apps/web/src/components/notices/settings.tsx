@@ -4,7 +4,7 @@ import { byText } from "@pms/core";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { saveNoticeChoicesAction } from "@/app/notices.actions";
-import { Button, Card, cn, Select, Switch, useToast } from "@/components/ui";
+import { Button, Card, Checkbox, cn, Select, Switch, useToast } from "@/components/ui";
 import { ask } from "@/lib/ask";
 import { elapsed } from "@/lib/format";
 import type { NoticeChoices, NoticeDevice, TopicChoice } from "@/server/notices";
@@ -12,6 +12,8 @@ import { useNotices } from "./center";
 import { hindered, useTest } from "./device-card";
 import { browserZone } from "./this-device";
 import { TOPIC_ICONS } from "./topic-icon";
+
+type Chosen = Pick<NoticeChoices, "topics" | "everyMessage" | "discreet" | "quiet">;
 
 const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
 
@@ -21,17 +23,21 @@ const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")
  */
 export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; nowIso: string }) {
   const t = useTranslations("noticeSettings");
-  const [topics, setTopics] = useState(choices.topics);
-  const [quiet, setQuiet] = useState(choices.quiet);
+  const [now, set] = useState<Chosen>({
+    topics: choices.topics,
+    everyMessage: choices.everyMessage,
+    discreet: choices.discreet,
+    quiet: choices.quiet,
+  });
+  const { topics, everyMessage, discreet, quiet } = now;
   const [zone, setZone] = useState(choices.zone);
   const [toast, show] = useToast();
   const [, start] = useTransition();
-  const saved = useRef({ topics: choices.topics, quiet: choices.quiet });
+  const saved = useRef(now);
 
-  const save = (next: { topics?: TopicChoice[]; quiet?: typeof quiet }) => {
-    const all = { topics: next.topics ?? topics, quiet: next.quiet ?? quiet };
-    setTopics(all.topics);
-    setQuiet(all.quiet);
+  const save = (change: Partial<Chosen>) => {
+    const all = { ...now, ...change };
+    set(all);
     // the hours are on the clock of whoever chooses them, here and now
     const here = browserZone();
     start(async () => {
@@ -40,14 +46,15 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
           topics: Object.fromEntries(
             all.topics.map((x) => [x.topic, { push: x.push, mail: x.mail }]),
           ),
+          ...(all.everyMessage === null ? {} : { everyMessage: all.everyMessage }),
+          discreet: all.discreet,
           quiet: all.quiet,
           zone: here,
         });
         saved.current = all;
         setZone(here);
       } catch {
-        setTopics(saved.current.topics);
-        setQuiet(saved.current.quiet);
+        set(saved.current);
         show({ text: t("notSaved"), error: true });
       }
     });
@@ -98,6 +105,16 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">{names.get(x.topic)}</p>
                   <p className="text-[13px] text-muted">{t(`topics.${x.topic}`)}</p>
+                  {x.topic === "messages" && everyMessage !== null && (x.push || x.mail) ? (
+                    <Checkbox
+                      className="mt-1.5"
+                      checked={everyMessage}
+                      onChange={(on) => save({ everyMessage: on })}
+                      testId="every-message"
+                    >
+                      {t("everyMessage")}
+                    </Checkbox>
+                  ) : null}
                 </div>
               </div>
               {ways.map((way) => (
@@ -122,6 +139,18 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
           </p>
         )}
       </Card>
+      {ownOnly ? null : (
+        <Card data-testid="notice-names">
+          <Switch
+            checked={!discreet}
+            onChange={(on) => save({ discreet: !on })}
+            testId="names-shown"
+            description={t("namesLead")}
+          >
+            <span className="text-base font-bold">{t("names")}</span>
+          </Switch>
+        </Card>
+      )}
       <Card data-testid="notice-quiet">
         <Switch
           checked={quiet.on}
