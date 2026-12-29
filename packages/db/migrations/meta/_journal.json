@@ -519,6 +519,13 @@
       "when": 1798542372650,
       "tag": "0073_opportunities",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798545463756,
+      "tag": "0074_auto_answers",
+      "breakpoints": true
     }
   ]
 }
