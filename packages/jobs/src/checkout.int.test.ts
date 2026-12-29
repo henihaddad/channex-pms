@@ -542,7 +542,7 @@ describe("an amount that is due later", () => {
     const { booking, due } = await booked("2026-06-04", "tok_visa");
     clock.set("2026-05-21T10:00:00Z");
     cards.loseAnswers = 2;
-    const none = { charged: 0, failed: 0, asked: 0, cancelled: 0 };
+    const none = { charged: 0, failed: 0, asked: 0, told: 0, cancelled: 0 };
     expect(await collectDuePayments(at(cards))).toEqual(none);
     expect(await collectDuePayments(at(cards))).toEqual(none);
     expect(await chargeKeptCard(at(cards), ORG, due.id, run)).toEqual({ state: "paid" });
@@ -558,7 +558,9 @@ describe("an amount that is due later", () => {
     expect(mails).toEqual([]);
     clock.advance({ minutes: 2 });
     expect(await sweep(cards)).toEqual({ paid: 0, failed: 1, dropped: 0 });
-    expect(mails.map((m) => m.template)).toEqual(["payment_declined"]);
     expect(await openAmount(booking)).toMatchObject({ attempts: 1, lastError: "card_declined" });
+    // the collecting job writes to them, a quarter of an hour later at most
+    expect(await collectDuePayments(at(cards))).toMatchObject({ charged: 0, failed: 0, asked: 1 });
+    expect(mails.map((m) => m.template)).toEqual(["payment_declined"]);
   });
 });

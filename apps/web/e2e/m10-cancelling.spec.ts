@@ -114,6 +114,16 @@ test("a guest cancels on the terms they accepted, and a channel's guest is sent 
   await expect(ana.getByTestId("guest-stay")).toContainText("cancelled");
   await expect(ana.locator("#cancel")).toHaveCount(0);
 
+  // for the second it costs something that nobody asks for by itself: the host reads it on Today
+  await rui.locator("#cancel summary").click();
+  await hydrated(rui.getByTestId("cancel-booking"));
+  await rui.getByTestId("cancel-booking").click();
+  await expect(rui.getByTestId("guest-stay")).toContainText("cancelled");
+  await page.goto("/");
+  const owing = page.locator('[data-testid="need"][data-need="owing"]');
+  await expect(owing).toContainText("Rui Costa should have paid €", { timeout: 60_000 });
+  await expect(owing).toContainText("the cancellation is not paid yet");
+
   // a guest who came through a channel is told where to cancel, by the channel's name
   const booked = await request.post("/api/v1/test/booking", {
     data: {

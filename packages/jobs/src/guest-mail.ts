@@ -2,6 +2,8 @@ import {
   amountText,
   icsFor,
   letterheadParams,
+  shiftDate,
+  TOLD_DAYS_BEFORE,
   type Clock,
   type Crypto,
   type DomainEvent,
@@ -191,9 +193,9 @@ export async function confirmationMail(
 }
 
 /**
- * A confirmation that says how to pay has asked for whatever is due by now (spec 10 §10.4c). The
- * letter on the day of the payment would say the same again a quarter of an hour later, so this one
- * counts as the first.
+ * A confirmation that says how to pay has asked for whatever is due by now (spec 10 §10.4c), and one
+ * that names the days a card is charged has announced the charges of the next days. The letters of
+ * those days would say the same again a quarter of an hour later, so this one counts as the first.
  */
 export async function countAsAsked(
   deps: { clock: Clock },
@@ -202,14 +204,18 @@ export async function countAsAsked(
   bookingId: string,
   mail: GuestMail,
 ): Promise<void> {
-  if (!mail.params.howToPay) return;
+  const { howToPay, cardKept } = mail.params;
+  if (!howToPay && !cardKept) return;
   const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
   if (!stay) return;
   const today = (await listingToday(tx, stay.propertyId, deps.clock)).toString();
+  const soon = shiftDate(today, TOLD_DAYS_BEFORE);
   const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
-  for (const p of await schedule.list(bookingId))
-    if (p.state === "scheduled" && p.asks === 0 && p.dueOn <= today)
+  for (const p of (await schedule.list(bookingId)).filter((x) => x.state === "scheduled")) {
+    if (howToPay && p.asks === 0 && p.dueOn <= today)
       await schedule.asked(p.id, deps.clock.now().toString());
+    if (cardKept && p.dueOn > today && p.dueOn <= soon) await schedule.told(p.id, p);
+  }
 }
 
 /** What a guest is told when their booking is off: what is kept, and what goes back to them. */

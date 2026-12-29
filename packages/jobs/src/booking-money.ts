@@ -181,6 +181,31 @@ export async function followPayments(
   await schedule.follow(bookingId, stay.currency, followPlan(basis));
 }
 
+/**
+ * Money that came in outside the processor, once it is written down (PAY-6). Exactly the amount
+ * somebody here asked for settles that; otherwise it is for what was to come first, by its day. A
+ * request it covers is paid, one it covers in part asks for the rest, and the plan follows.
+ */
+export async function moneyByHand(
+  deps: { clock: Clock },
+  tx: Tx,
+  orgId: string,
+  m: { bookingId: string; paymentId: string; amountMinor: number },
+): Promise<void> {
+  const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
+  const open = (await schedule.list(m.bookingId)).filter((p) => p.state === "scheduled");
+  const meant = open.find((p) => p.kind === "request" && p.amountMinor === m.amountMinor);
+  let left = m.amountMinor;
+  for (const p of meant ? [meant] : open) {
+    const part = Math.min(left, p.amountMinor);
+    left -= part;
+    if (p.kind !== "request" || part <= 0) continue;
+    if (part === p.amountMinor) await schedule.paid(p.id, m.paymentId, part);
+    else await schedule.lower(p.id, p.amountMinor - part);
+  }
+  await followPayments(deps, tx, orgId, m.bookingId);
+}
+
 /** Both, after anything that changes what a booking costs. */
 export async function followMoney(
   deps: { clock: Clock },

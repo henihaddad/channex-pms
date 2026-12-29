@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import type { ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
+import type { GuestOwing } from "@pms/jobs";
 import { ClientMessages } from "@/components/client-messages";
 import { Activity } from "@/components/today/activity";
 import { NeedsYou, type LinkNeed } from "@/components/today/needs-you";
@@ -321,6 +322,7 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
     });
   if (d.requests) needs.push(await requestNeed(d.requests, locale));
   if (d.doors) needs.push(...(await doorNeeds(d.doors, d.today, locale)));
+  if (d.owing.first) needs.push(await owingNeed(d.owing, d.owing.first, locale));
   if (payouts.first)
     needs.push({
       key: "payout",
@@ -384,6 +386,37 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
   for (const a of d.alerts.filter((x) => x.type !== UNREAD && x.type !== LATE))
     needs.push({ ...alertNeed(a), alert: true });
   return needs;
+}
+
+/** Guests who should have paid, and nothing that happens by itself will bring it (spec 10 §10.4d). */
+async function owingNeed(
+  { count: n, all }: TodayView["owing"],
+  first: GuestOwing,
+  locale: string,
+): Promise<LinkNeed> {
+  const [t, say] = await Promise.all([
+    getTranslations("dashboard.t.need"),
+    getTranslations("whoseTurn"),
+  ]);
+  const { reference, guest, amountMinor, currency, propertyTitle, bookingId } = first;
+  if (n > 1)
+    return {
+      key: "owing",
+      title: t("owingMore", { n }),
+      sub: t("owingMoreSub"),
+      href: all,
+      cta: t("cta.owingMore"),
+    };
+  return {
+    key: "owing",
+    title: t("owing", {
+      guest: guest ?? reference,
+      amount: exactMoney(amountMinor, currency, locale),
+    }),
+    sub: `${propertyTitle} · ${say(`why.${first.why ?? "asked"}`, { n: first.asks })}`,
+    href: `/reservations/${bookingId}`,
+    cta: t("cta.owing"),
+  };
 }
 
 /** So many guests are named: more of them are a hotel's, and the number says more than the names. */

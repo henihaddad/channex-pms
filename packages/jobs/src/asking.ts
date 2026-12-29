@@ -40,9 +40,38 @@ export async function wordsInstead(
     : new DrizzlePaymentPlanRepository(tx, orgId).howToPay();
 }
 
-/** Whether the job may write to this guest: never to a channel's, whose rules come first. */
-export async function mayWrite(tx: Tx, orgId: string, bookingId: string, asking: Asking) {
+/** Why a guest is not written to about money by itself, for whoever wonders why nothing happens. */
+export type Quiet =
+  /** A channel's guest: its rules come first. */
+  | "channel"
+  /** No card can be charged here, and the host has not written how else to pay them. */
+  | "no_way"
+  | "no_address"
+  /** The letters are switched off for everybody, or for this guest. */
+  | "off"
+  | "not_asked";
+
+export function whyQuiet(
+  g: { otaName: string | null; agreed: boolean; address: boolean },
+  asking: Asking,
+): Quiet | null {
+  if (!soldHere(g.otaName)) return "channel";
+  if (asking.by === null) return "no_way";
+  if (!g.address) return "no_address";
+  if (!asking.byItself) return "off";
+  return g.agreed ? null : "not_asked";
+}
+
+/** Whether a job may write to this guest; whether there is an address shows when it does. */
+export async function mayWrite(
+  tx: Tx,
+  orgId: string,
+  bookingId: string,
+  asking: Asking,
+): Promise<boolean> {
   const terms = new DrizzleTermsRepository(tx, orgId);
-  const stay = asking.byItself ? await terms.stay(bookingId) : null;
-  return Boolean(stay && soldHere(stay.otaName) && (await terms.get(bookingId))?.askGuest);
+  const stay = await terms.stay(bookingId);
+  if (!stay) return false;
+  const agreed = (await terms.get(bookingId))?.askGuest ?? false;
+  return whyQuiet({ otaName: stay.otaName, agreed, address: true }, asking) === null;
 }

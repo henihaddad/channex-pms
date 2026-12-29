@@ -37,6 +37,7 @@ const LETTERS = [
   ["changed", "booking_confirmation"],
   ["cancelled", "booking_cancelled"],
   ["received", "payment_received"],
+  ["soon", "payment_soon"],
   ["due", "payment_due"],
   ["reminder", "payment_reminder"],
   ["declined", "payment_declined"],

@@ -348,7 +348,8 @@ Personas: the `property_manager` whose name they carry; the guest, the owner and
 read them.
 
 Guests who booked direct get an email when they booked, when their dates changed, when they
-cancelled or were cancelled, when a payment arrived, is due or was refused, when they can leave their
+cancelled or were cancelled, when a payment arrived, is due or was refused, when their card will be
+charged in three days, when they can leave their
 damage deposit, have left it, and get it back or not all of it, when they left the checkout half done
 (opt-in), and when the host writes to them. Owners get their statement, the team
 its invitations, sign-in links, reports and billing notices.

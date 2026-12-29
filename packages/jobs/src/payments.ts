@@ -1,20 +1,28 @@
-import { amountText, type DepositPlan } from "@pms/core";
+import {
+  amountText,
+  cardName,
+  LONG_AGO_DAYS,
+  TOLD_DAYS_BEFORE,
+  type Announced,
+  type DepositPlan,
+} from "@pms/core";
 import {
   asSystem,
   DrizzleBillingRepository,
   DrizzleDepositRepository,
   DrizzlePaymentScheduleRepository,
-  duePayments,
+  orgsWithOpenAmounts,
   withoutTenant,
-  type KeptCard,
   type ScheduledPayment,
   type Tx,
 } from "@pms/db";
-import { askingAt, mayWrite, takesPayments, type Asking } from "./asking.js";
+import { askingAt } from "./asking.js";
 import { followPayments, stayCost } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import { daysOfDeposit } from "./deposit-days.js";
+import { eachOrg, oneByOne } from "./each-org.js";
 import { guestLetterFor } from "./guest-mail.js";
+import { outlook, stepNow, type Outlook } from "./owing.js";
 import {
   askGuest,
   payOnPage,
@@ -99,8 +107,8 @@ export async function paymentPage(
 
 /**
  * One amount of a stay: what it is today, and what becomes of the money. It goes on the folio, on
- * the amount itself, and off what is asked next; a card we charged ourselves and that was refused
- * is tried again tomorrow.
+ * the amount itself, and off what is asked next. What the bank said to a card we charged ourselves
+ * decides whether and when it is tried again.
  */
 export function amountToPay(deps: PaymentsDeps, orgId: string, id: string): ToPay {
   const scheduleIn = (tx: Tx) => new DrizzlePaymentScheduleRepository(tx, orgId);
@@ -243,94 +251,103 @@ export interface CollectRun {
   /** Kept cards charged, and refused. */
   charged: number;
   failed: number;
-  /** Guests sent the link to their page. */
+  /** Guests written to: with a way to pay, or to say that their card will be charged. */
   asked: number;
+  told: number;
+  /** Amounts that turned out to be owed no longer. */
   cancelled: number;
 }
 
-/**
- * payments.collect: every quarter of an hour, take or ask for the amounts whose day has come at
- * their property. A refused card is tried again the next day, three times in all, and the guest
- * is told at the first refusal. A guest is asked twice, three days apart and between nine and
- * eight in the evening where the stay is; after that the amount waits for the host as overdue.
- * Where no card can be charged they get the host's own words on how to pay (§10.4c).
- */
-export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun> {
-  const now = deps.clock.now().toString();
-  const out: CollectRun = { charged: 0, failed: 0, asked: 0, cancelled: 0 };
-  const asking = new Map<string, Asking>();
-  const online = takesPayments(deps.payments);
-  for (const item of await withoutTenant(deps.db, (tx) => duePayments(tx, now, online))) {
-    try {
-      const { orgId } = item;
-      const here =
-        asking.get(orgId) ?? (await asSystem(deps.db, orgId, (tx) => askingAt(deps, tx, orgId)));
-      asking.set(orgId, here);
-      const r = await collectOne(deps, item, here);
-      if (r) out[r]++;
-    } catch (e) {
-      out.failed++;
-      deps.log.error(
-        { scheduleId: item.id, err: e instanceof Error ? e.message : String(e) },
-        "payments.collect.error",
-      );
-    }
-  }
-  if (out.charged + out.failed + out.asked + out.cancelled > 0)
-    deps.log.info(out, "payments.collect.done");
-  return out;
-}
-
-/** The first time a card we charged is refused, its guest hears so and gets the link to pay. */
-export async function tellOfRefusal(
+/** The guest hears that the card they left is charged in a few days, and how to pay another way. */
+async function tellOfCharge(
   deps: PaymentsDeps,
   orgId: string,
   id: string,
   run: TxRunner,
-): Promise<void> {
-  const tell = await run(async (tx) => {
-    const p = await new DrizzlePaymentScheduleRepository(tx, orgId).get(id);
-    return (
-      p?.state === "scheduled" &&
-      p.attempts === 1 &&
-      (await mayWrite(tx, orgId, p.bookingId, await askingAt(deps, tx, orgId)))
+): Promise<boolean> {
+  let charge: Announced | null = null;
+  const outcome = await askGuest(
+    deps,
+    run,
+    async (tx) => {
+      const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
+      const p = await schedule.get(id);
+      const card = p && (await schedule.savedCard(p.bookingId));
+      if (p?.state !== "scheduled" || !card) return "closed";
+      const letter = await guestLetterFor(deps, tx, orgId, p.bookingId, "when needed");
+      if (!letter) return "no_email";
+      charge = { dueOn: p.dueOn, amountMinor: p.amountMinor };
+      return letter.mail("payment_soon", {
+        amount: amountText(p.amountMinor, p.currency, letter.who.locale),
+        dueOn: p.dueOn,
+        ...(card.masked ? { card: cardName(card.brand, card.masked) } : {}),
+        url: await paymentLink(deps, tx, orgId, id),
+      });
+    },
+    (tx) => new DrizzlePaymentScheduleRepository(tx, orgId).told(id, charge!),
+  );
+  return outcome === "asked";
+}
+
+/** The days the job looks at: a charge is announced before its day, and nothing old is dug up. */
+const LOOKS_AT = { ago: LONG_AGO_DAYS, ahead: TOLD_DAYS_BEFORE };
+
+/**
+ * payments.collect: every quarter of an hour, take or ask for the amounts whose day has come where
+ * the stay is, and say which cards will be charged in a few days (spec 10 §10.4d). What is done, and
+ * when, is `nextSteps`: the pages of the host read the same.
+ */
+export async function collectDuePayments(deps: PaymentsDeps): Promise<CollectRun> {
+  const now = deps.clock.now().toString();
+  const out: CollectRun = { charged: 0, failed: 0, asked: 0, told: 0, cancelled: 0 };
+  const orgs = await withoutTenant(deps.db, (tx) => orgsWithOpenAmounts(tx, now, LOOKS_AT));
+  await eachOrg(deps.log, "payments.collect", orgs, async (orgId) => {
+    const open = await asSystem(deps.db, orgId, (tx) => outlook(deps, tx, orgId, LOOKS_AT));
+    await oneByOne(
+      open.filter((a) => a.cancelled || stepNow(deps, a) !== null),
+      async (a) => {
+        for (const what of await collectOne(deps, orgId, a)) out[what]++;
+      },
+      (a, err) => {
+        out.failed++;
+        deps.log.error({ orgId, scheduleId: a.id, err }, "payments.collect.error");
+      },
     );
   });
-  if (tell) await askForPayment(deps, orgId, id, run, "payment_declined");
+  if (Object.values(out).some((n) => n > 0)) deps.log.info(out, "payments.collect.done");
+  return out;
 }
+
+/** The letter that asks for an amount: what its guest does not know yet comes first. */
+const letterFor = (a: Outlook) => {
+  if (a.triedOn !== null && (a.askedOn === null || a.triedOn > a.askedOn))
+    return "payment_declined";
+  return a.asks === 0 ? "payment_due" : "payment_reminder";
+};
 
 async function collectOne(
   deps: PaymentsDeps,
-  item: ScheduledPayment & { orgId: string },
-  asking: Asking,
-): Promise<keyof CollectRun | null> {
-  const { orgId } = item;
+  orgId: string,
+  { id, bookingId }: Pick<Outlook, "id" | "bookingId">,
+): Promise<Array<keyof CollectRun>> {
   const run: TxRunner = (fn) => asSystem(deps.db, orgId, fn);
-  const now = await run(async (tx) => {
-    // the stay may have moved since the plan was written: ask for what is owed today
-    await followPayments(deps, tx, orgId, item.bookingId);
-    const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
-    const p = await schedule.get(item.id);
-    if (p?.state !== "scheduled") return null;
-    const card: KeptCard | null = await schedule.savedCard(item.bookingId);
-    return { p, card, write: await mayWrite(tx, orgId, item.bookingId, asking) };
-  });
-  if (!now) return "cancelled";
-  if (now.card && now.p.kind === "rule" && deps.payments.chargeSaved && now.p.attempts < 3) {
-    const r = await chargeKeptCard(deps, orgId, item.id, run);
-    if (r.state === "paid") return "charged";
+  const look = () => run(async (tx) => (await outlook(deps, tx, orgId, { id }))[0]);
+  // the stay may have moved since the plan was written: what counts is what is owed today
+  await run((tx) => followPayments(deps, tx, orgId, bookingId));
+  let now = await look();
+  if (!now) return ["cancelled"];
+  const done: Array<keyof CollectRun> = [];
+  if (stepNow(deps, now) === "charge") {
+    const r = await chargeKeptCard(deps, orgId, id, run);
+    if (r.state === "paid") return ["charged"];
     // no answer: the sweep finds out, and until it has nobody is asked for this money
-    if (r.state !== "declined") return null;
-    await tellOfRefusal(deps, orgId, item.id, run);
-    return "failed";
+    if (r.state !== "declined") return [];
+    done.push("failed");
+    now = (await look())!;
   }
-  if (!now.write) return null;
-  const outcome = await askForPayment(
-    deps,
-    orgId,
-    item.id,
-    run,
-    now.p.asks === 0 ? "payment_due" : "payment_reminder",
-  );
-  return outcome === "asked" ? "asked" : null;
+  const step = stepNow(deps, now);
+  if (step === "ask" && (await askForPayment(deps, orgId, id, run, letterFor(now))) === "asked")
+    done.push("asked");
+  if (step === "tell" && (await tellOfCharge(deps, orgId, id, run))) done.push("told");
+  return done;
 }

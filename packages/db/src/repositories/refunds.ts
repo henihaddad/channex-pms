@@ -12,7 +12,7 @@ import {
 import * as s from "../schema/index.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
 import { depositAskedAgain } from "./deposits.js";
-import { OWED } from "./money.js";
+import { IN_CREDIT, OWED } from "./money.js";
 import { attemptAskedAgain } from "./payment-attempts.js";
 
 /** A payment of a booking that can still go back to the guest, or a part of it. */
@@ -108,9 +108,7 @@ export const guestsInCredit = (tx: Tx, orgId: string): Promise<OwedToGuest[]> =>
     tx,
     sql`select b.id as "bookingId", pr.id as "propertyId", pr.title as "propertyTitle", (-${OWED})::int as "amountMinor", b.currency
         from booking b join property pr on pr.id = b.property_id
-        where b.org_id = ${orgId} and b.payment_collect is distinct from 'ota' and ${OWED} < 0
-          and exists (select 1 from payment x join folio f on f.id = x.folio_id where f.booking_id = b.id and x.amount_minor > 0)
-        order by b.arrival_date, b.id`,
+        where b.org_id = ${orgId} and ${IN_CREDIT} order by b.arrival_date, b.id`,
   );
 
 // ---- the queues of the jobs, across tenants ------------------------------------------------------------

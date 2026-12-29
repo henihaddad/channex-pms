@@ -34,7 +34,7 @@ export interface PlannedEntry {
   note: string | null;
   dueOn: string;
   amountMinor: number;
-  state: "scheduled" | "paid" | "failed" | "cancelled";
+  state: "scheduled" | "paid" | "cancelled";
   /** The payment that settled it. */
   paymentId: string | null;
   attempts: number;
@@ -150,7 +150,7 @@ export function moneyMoves(
       },
     ];
   });
-  const open = planned.filter((p) => p.state === "scheduled" || p.state === "failed");
+  const open = planned.filter((p) => p.state === "scheduled");
   return [
     ...past.sort((a, b) => time(a).localeCompare(time(b))),
     ...open

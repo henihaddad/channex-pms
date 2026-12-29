@@ -6,6 +6,7 @@ import {
   FakePayoutProvider,
   Id,
   ingestProperty,
+  UnconfiguredPaymentProvider,
   type AgreementTerms,
   type Crypto,
   type DomainEvent,
@@ -21,6 +22,7 @@ import {
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
+  OWED,
   rawRows,
   schema,
   sql,
@@ -43,6 +45,7 @@ import type { JobControl } from "./worker/ari-push.js";
 import { runSystemJob, type WorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 import { moneyQueue } from "./financials.js";
 import { financialOverview, guestPaymentStats } from "./financial-overview.js";
+import { guestsOwing } from "./owing.js";
 import { textPdf } from "./statement-pdf.js";
 
 /**
@@ -547,10 +550,16 @@ describe("closing April for one owner", () => {
 
 /** What the guest of one booking pays below: the stay and what was added to it. */
 let paidByGuest = 0;
+const owedByGuests = () =>
+  asSystem(handle.db, ORG, (tx) =>
+    guestsOwing({ crypto, clock, payments: new UnconfiguredPaymentProvider() }, tx, ORG, {
+      limit: 100,
+    }),
+  );
 
 /** Spec 11 §11.6: the money queue reads the same rows these tests just created. */
 describe("what money needs from a person today", () => {
-  const queue = () => asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock }, tx, ORG));
+  const queue = () => asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto }, tx, ORG));
 
   it("lists every statement by the state it is actually in, with the statement's own net", async () => {
     const q = await queue();
@@ -622,16 +631,16 @@ describe("what money needs from a person today", () => {
             values (${Id.next()}, ${ORG}, ${folioId}, 'extra', 'Late checkout', '2026-05-02', 4500)`,
       ),
     );
-    const owing = async () => (await queue()).unpaidFolios.find((f) => f.bookingId === b!.id);
+    const owing = async () => (await owedByGuests()).rows.find((r) => r.bookingId === b!.id);
     const collects = (who: "ota" | "property") =>
       asSystem(handle.db, ORG, (tx) =>
         rawRows(tx, sql`update booking set payment_collect = ${who} where id = ${b!.id}`),
       );
     paidByGuest = b!.total + 4500;
-    expect(await owing()).toMatchObject({ balanceMinor: paidByGuest, currency: b!.currency });
+    expect(await owing()).toMatchObject({ amountMinor: paidByGuest, currency: b!.currency });
     // what a channel collects for the nights is not the guest's to pay here
     await collects("ota");
-    expect(await owing()).toMatchObject({ balanceMinor: 4500 });
+    expect(await owing()).toMatchObject({ amountMinor: 4500 });
     await collects("property");
 
     // paying it clears the row; a refund row is negative, so counting it would put it back
@@ -644,28 +653,6 @@ describe("what money needs from a person today", () => {
     );
     expect(await owing()).toBeUndefined();
   });
-
-  it("lists an instalment due today and ignores one due later", async () => {
-    const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking limit 1`),
-    );
-    const add = (dueOn: string, amount: number) =>
-      asSystem(handle.db, ORG, (tx) =>
-        rawRows(
-          tx,
-          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, due_on, amount_minor, currency, state)
-              values (${Id.next()}, ${ORG}, ${b!.id}, null, 'Balance', ${dueOn}, ${amount}, 'EUR', 'scheduled')`,
-        ),
-      );
-    const today = clock.today("UTC").toString();
-    await add(today, 1200);
-    await add("2099-01-01", 9900);
-    const due = (await queue()).instalmentsDue;
-    expect(due.map((d) => d.amountMinor)).toContain(1200);
-    expect(due.map((d) => d.amountMinor)).not.toContain(9900);
-    expect(due.every((d) => d.dueOn <= today)).toBe(true);
-    expect(due.find((d) => d.amountMinor === 1200)?.currency).toBe("EUR");
-  });
 });
 
 /** Spec 11 §11.5b: the overview reads the same rows, keeps currencies apart and loses no money. */
@@ -673,12 +660,8 @@ describe("the financials overview", () => {
   const overview = () =>
     asSystem(handle.db, ORG, (tx) => financialOverview({ crypto, clock }, tx, ORG));
 
-  it("owes what the money queue owes and owes the owners what their statements say", async () => {
+  it("owes the owners what their statements say", async () => {
     const o = await overview();
-    const q = await asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock }, tx, ORG));
-    expect(o.balanceDueCount).toBe(q.unpaidFolios.length);
-    const owed = q.unpaidFolios.reduce((a, f) => a + f.balanceMinor, 0);
-    expect(o.balanceDue.reduce((a, c) => a + c.minor, 0)).toBe(owed);
     const open = [
       ...(await repo((r) => r.statements({ state: "draft" }))),
       ...(await repo((r) => r.statements({ state: "approved" }))),
@@ -736,17 +719,31 @@ describe("the financials overview", () => {
     expect(paid.onlineCount).toBe(before.onlineCount + 1);
     expect(eur(paid.refunds)).toBe(eur(before.refunds) + 1000);
     expect(eur(paid.held)).toBe(eur(before.held) + 700);
-    // an amount whose day has gone by, of a stay that owes nothing else
-    await asSystem(handle.db, ORG, (tx) =>
-      rawRows(
+    // €8 is open of a stay that has begun; what its plan asked for is more than that
+    const [left] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ minor: number }>(
         tx,
-        sql`insert into payment_schedule (id, org_id, booking_id, name, due_on, amount_minor, currency)
-            values (${Id.next()}, ${ORG}, ${b!.id}, 'Balance', (${now}::timestamptz - interval '2 days')::date, 800, 'EUR')`,
+        sql`select ${OWED}::int as minor from booking b where id = ${b!.id}`,
       ),
     );
+    await asSystem(handle.db, ORG, async (tx) => {
+      await rawRows(
+        tx,
+        sql`insert into folio_line (id, org_id, folio_id, kind, description, date, amount_minor)
+            values (${Id.next()}, ${ORG}, ${b!.folio}, 'extra', 'Breakfast', '2026-05-02', ${800 - left!.minor})`,
+      );
+      await rawRows(
+        tx,
+        sql`insert into payment_schedule (id, org_id, booking_id, name, due_on, amount_minor, currency)
+            values (${Id.next()}, ${ORG}, ${b!.id}, 'Balance', (${now}::timestamptz - interval '2 days')::date, 5000, 'EUR')`,
+      );
+    });
     const late = await stats();
-    expect(eur(late.late)).toBe(eur(paid.late) + 800);
-    expect(late.lateCount).toBe(paid.lateCount + 1);
+    expect(eur(late.late)).toBe(eur(paid.late) - Math.max(0, left!.minor) + 800);
+    // the tile and the list say the same
+    const list = await owedByGuests();
+    expect(late.late).toEqual(list.amounts);
+    expect(late.lateCount).toBe(list.total);
   });
 });
 

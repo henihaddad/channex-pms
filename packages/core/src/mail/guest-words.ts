@@ -41,6 +41,8 @@ export interface GuestWords {
   received: Said;
   /** `ways`: over the host's own words, where nobody can pay by card. */
   due: Said & { button: string; how: string; ways: string };
+  /** The card they left is charged in a few days: `named` where we know which one it is. */
+  soon: Said & { card: string; named: string; button: string; how: string };
   reminder: Said;
   declined: Said;
   abandoned: Said & { button: string; why: string };
@@ -127,6 +129,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Pay {amount}",
       how: "You pay by card on a secure page. It takes a minute and needs no account.",
       ways: "How to pay",
+    },
+    soon: {
+      subject: "Your card is charged on {date}: {amount} for {place}",
+      title: "Your card is charged on {date}",
+      lead: "On {date} we take {amount} {from} for your stay at {place}, {dates}. You do not need to do anything.",
+      card: "from the card you left with us",
+      named: "from your card, {card},",
+      button: "Pay another way",
+      how: "Would you rather pay now, or with another card? The button takes you there.",
     },
     reminder: {
       subject: "Reminder: {amount} to pay for your stay at {place}",
@@ -261,6 +272,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Payer {amount}",
       how: "Vous payez par carte sur une page sécurisée. Cela prend une minute, sans créer de compte.",
       ways: "Comment payer",
+    },
+    soon: {
+      subject: "Prélèvement sur votre carte le {date} : {amount} pour {place}",
+      title: "Votre carte sera débitée le {date}",
+      lead: "Le {date}, nous prélèverons {amount} {from} pour votre séjour à {place}, {dates}. Vous n'avez rien à faire.",
+      card: "sur la carte que vous nous avez laissée",
+      named: "sur votre carte {card}",
+      button: "Payer autrement",
+      how: "Vous préférez payer dès maintenant, ou avec une autre carte ? Le bouton vous y mène.",
     },
     reminder: {
       subject: "Rappel : {amount} à payer pour votre séjour à {place}",
@@ -397,6 +417,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       how: "Se paga con tarjeta en una página segura. Lleva un minuto y no hace falta una cuenta.",
       ways: "Cómo pagar",
     },
+    soon: {
+      subject: "Cargo en su tarjeta el {date}: {amount} por {place}",
+      title: "Cobraremos en su tarjeta el {date}",
+      lead: "El {date} cobraremos {amount} {from} por su estancia en {place}, {dates}. No tiene que hacer nada.",
+      card: "en la tarjeta que nos dejó",
+      named: "en su tarjeta {card}",
+      button: "Pagar de otra forma",
+      how: "¿Prefiere pagar ahora, o con otra tarjeta? Use el botón.",
+    },
     reminder: {
       subject: "Recordatorio: {amount} por pagar de su estancia en {place}",
       title: "Su pago de {amount} sigue pendiente",
@@ -531,6 +560,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       how: "Paga com cartão numa página segura. Demora um minuto e não precisa de conta.",
       ways: "Como pagar",
     },
+    soon: {
+      subject: "Cobrança no seu cartão a {date}: {amount} por {place}",
+      title: "Cobramos no seu cartão a {date}",
+      lead: "A {date} cobramos {amount} {from} pela sua estadia em {place}, {dates}. Não precisa de fazer nada.",
+      card: "no cartão que nos deixou",
+      named: "no seu cartão {card}",
+      button: "Pagar de outra forma",
+      how: "Prefere pagar já, ou com outro cartão? Use o botão.",
+    },
     reminder: {
       subject: "Lembrete: {amount} a pagar pela sua estadia em {place}",
       title: "O seu pagamento de {amount} continua por fazer",
@@ -664,6 +702,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "Pagate {amount}",
       how: "Si paga con carta su una pagina sicura. Basta un minuto e non serve un account.",
       ways: "Come pagare",
+    },
+    soon: {
+      subject: "Addebito sulla vostra carta il {date}: {amount} per {place}",
+      title: "Addebiteremo la vostra carta il {date}",
+      lead: "Il {date} addebiteremo {amount} {from} per il vostro soggiorno presso {place}, {dates}. Non dovete fare nulla.",
+      card: "sulla carta che ci avete lasciato",
+      named: "sulla vostra carta {card}",
+      button: "Pagate in un altro modo",
+      how: "Preferite pagare subito, o con un'altra carta? Usate il pulsante.",
     },
     reminder: {
       subject: "Promemoria: {amount} da pagare per il vostro soggiorno presso {place}",
@@ -800,6 +847,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       how: "Sie zahlen mit Karte auf einer sicheren Seite. Das dauert eine Minute und braucht kein Konto.",
       ways: "So bezahlen Sie",
     },
+    soon: {
+      subject: "Abbuchung von Ihrer Karte am {date}: {amount} für {place}",
+      title: "Abbuchung von Ihrer Karte am {date}",
+      lead: "Am {date} buchen wir {amount} {from} ab, für Ihren Aufenthalt in der Unterkunft {place}, {dates}. Sie müssen nichts tun.",
+      card: "von der bei uns hinterlegten Karte",
+      named: "von Ihrer Karte {card}",
+      button: "Anders bezahlen",
+      how: "Möchten Sie lieber jetzt oder mit einer anderen Karte bezahlen? Das geht über die Schaltfläche.",
+    },
     reminder: {
       subject: "Erinnerung: {amount} für Ihren Aufenthalt, {place}",
       title: "Ihre Zahlung von {amount} ist noch offen",
@@ -934,6 +990,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "{amount} betalen",
       how: "U betaalt met kaart op een beveiligde pagina. Het duurt een minuut en u hebt geen account nodig.",
       ways: "Zo betaalt u",
+    },
+    soon: {
+      subject: "Afschrijving van uw kaart op {date}: {amount} voor {place}",
+      title: "Afschrijving van uw kaart op {date}",
+      lead: "Op {date} schrijven we {amount} af {from} voor uw verblijf in {place}, {dates}. U hoeft niets te doen.",
+      card: "van de kaart die u bij ons hebt achtergelaten",
+      named: "van uw kaart {card}",
+      button: "Anders betalen",
+      how: "Betaalt u liever nu, of met een andere kaart? Dat kan met de knop.",
     },
     reminder: {
       subject: "Herinnering: {amount} te betalen voor uw verblijf in {place}",
@@ -1074,6 +1139,15 @@ export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
       button: "ادفعوا {amount}",
       how: "الدفع بالبطاقة على صفحة آمنة. يستغرق دقيقة ولا يحتاج إلى حساب.",
       ways: "طريقة الدفع",
+    },
+    soon: {
+      subject: "سنخصم من بطاقتكم في {date}: {amount} عن {place}",
+      title: "سنخصم من بطاقتكم في {date}",
+      lead: "في {date} نخصم {amount} {from} عن إقامتكم في {place}، {dates}. لا يلزمكم فعل أي شيء.",
+      card: "من البطاقة التي تركتموها لدينا",
+      named: "من بطاقتكم {card}",
+      button: "ادفعوا بطريقة أخرى",
+      how: "تفضلون الدفع الآن أو ببطاقة أخرى؟ استخدموا الزر.",
     },
     reminder: {
       subject: "تذكير: {amount} للدفع عن إقامتكم في {place}",

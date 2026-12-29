@@ -288,15 +288,18 @@ describe("money, reviews and channels", () => {
     expect(paymentNews([{ ...paid, minor: -100, bookedMs: 0 }])).toEqual([]);
   });
   it("tells the first refusal and the last one", () => {
-    const card = (tries: number, final: boolean, link = false) =>
-      refusedCardNews([{ ...paid, tries, final, link, deposit: false }]).map((n) => n.facts.why);
-    expect(card(1, false)).toEqual(["again"]);
-    expect(card(1, false, true)).toEqual(["link"]);
-    expect(card(2, false)).toEqual([]);
-    expect(card(3, true)).toEqual(["last"]);
+    const card = (tries: number, refusal: string, link = false) =>
+      refusedCardNews([{ ...paid, tries, refusal, link, deposit: false }]).map((n) => n.facts.why);
+    expect(card(1, "insufficient_funds")).toEqual(["again"]);
+    expect(card(1, "insufficient_funds", true)).toEqual(["link"]);
+    expect(card(2, "insufficient_funds")).toEqual([]);
+    expect(card(6, "insufficient_funds")).toEqual(["last"]);
+    // nobody says "tomorrow" of a card that has expired
+    expect(card(1, "expired_card")).toEqual(["last"]);
+    expect(card(1, "expired_card", true)).toEqual(["link"]);
     // a deposit is tried once, and it is not a payment that is missing
     const deposit = refusedCardNews([
-      { ...paid, tries: 1, final: true, link: false, deposit: true },
+      { ...paid, tries: 1, refusal: "insufficient_funds", link: false, deposit: true },
     ]);
     expect(deposit.map((n) => n.facts.why)).toEqual(["deposit"]);
   });

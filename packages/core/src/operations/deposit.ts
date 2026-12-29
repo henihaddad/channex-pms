@@ -1,3 +1,4 @@
+import { decentHour } from "../booking-engine/collecting.js";
 import { LocalDate } from "../shared/local-date.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
 
@@ -143,8 +144,8 @@ export type DepositTurn = "card" | "ask" | "remind";
 /**
  * Whose turn it is: the card the guest left is tried once; without one, or once their bank has
  * refused, they get the link on the first day they can use it and once more the day before they
- * arrive. Letters go out between nine and eight in the evening where the place is, and at once to
- * whoever has only just booked. Null when there is nothing to do now.
+ * arrive. Nobody hears from us, or from their bank, at night (`decentHour`), except whoever has
+ * only just booked. Null when there is nothing to do now.
  */
 export function depositTurn(i: {
   plan: Pick<DepositPlan, "open">;
@@ -163,8 +164,9 @@ export function depositTurn(i: {
   justBooked: boolean;
 }): DepositTurn | null {
   if (!i.plan.open || i.arrival < i.today) return null;
+  if (!i.justBooked && !decentHour(i.hour)) return null;
   if (i.card) return "card";
-  if (!i.write || !(i.justBooked || (i.hour >= 9 && i.hour < 20))) return null;
+  if (!i.write) return null;
   if (i.asks === 0) return "ask";
   const eve = LocalDate.parse(i.arrival).minusDays(1).toString();
   return i.asks === 1 && i.today >= eve && i.askedOn !== i.today ? "remind" : null;

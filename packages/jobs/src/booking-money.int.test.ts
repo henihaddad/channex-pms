@@ -59,7 +59,7 @@ import {
   saveHoldGuest,
   type EngineDeps,
 } from "./booking-engine.js";
-import { addExtra, followMoney, followPayments, stayCost } from "./booking-money.js";
+import { addExtra, followMoney, followPayments, moneyByHand, stayCost } from "./booking-money.js";
 import { confirmBooking, expireHolds } from "./checkout.js";
 import {
   askForPayment,
@@ -442,6 +442,14 @@ describe("a direct booking's own charges (BE-12, BE-13, BE-14)", () => {
   });
 });
 
+/** The collecting job at this moment: what it did, and the letters it sent. */
+async function collectAt(iso: string) {
+  clock.set(iso);
+  mails.length = 0;
+  const did = await collectDuePayments(deps);
+  return { did, letters: mails.map((m) => m.template) };
+}
+
 describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
   beforeEach(alone);
 
@@ -450,8 +458,7 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
     // 2 × €100 and €8 of tax: €62.40 now, the rest on 6 July
     expect(await paid(id)).toBe(6_240);
     expect(await open(id)).toEqual([["Balance", "2026-07-06", 14_560]]);
-    clock.set("2026-07-05T10:00:00Z");
-    expect(await collectDuePayments(deps)).toMatchObject({ charged: 0, asked: 0 });
+    expect((await collectAt("2026-07-05T10:00:00Z")).did).toMatchObject({ charged: 0, asked: 0 });
     clock.set("2026-07-06T10:00:00Z");
     mails.length = 0;
     expect(await collectDuePayments(deps)).toMatchObject({ charged: 1, failed: 0 });
@@ -461,6 +468,80 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
     expect(mails.map((m) => [m.template, m.params.amount])).toEqual([
       ["payment_received", "€145.60"],
     ]);
+  });
+
+  it("tells the guest three days before their card is charged, and once more when that changes", async () => {
+    const id = await book("2026-06-20", "2026-06-22");
+    expect((await collectAt("2026-06-02T10:00:00Z")).letters).toEqual([]);
+    // five in the morning in Lisbon: a letter can wait
+    expect((await collectAt("2026-06-03T04:00:00Z")).letters).toEqual([]);
+    expect(await collectAt("2026-06-03T10:00:00Z")).toMatchObject({
+      did: { told: 1, charged: 0, asked: 0 },
+      letters: ["payment_soon"],
+    });
+    expect(mails[0]!.params).toMatchObject({ amount: "€145.60", dueOn: "2026-06-06" });
+    expect(mails[0]!.params.url).toMatch(/^https:\/\/pms\.example\/pay\/[0-9a-f]+$/);
+    expect((await collectAt("2026-06-04T10:00:00Z")).letters).toEqual([]);
+
+    // a night more, so the card is charged for more than they were told
+    await move(id, "2026-06-20", "2026-06-23");
+    expect((await collectAt("2026-06-05T10:00:00Z")).letters).toEqual(["payment_soon"]);
+    const [, , due] = (await open(id))[0]!;
+    expect(due).toBeGreaterThan(14_560);
+    expect(mails[0]!.params.amount).toBe(`€${(due / 100).toFixed(2)}`);
+    expect((await collectAt("2026-06-06T10:00:00Z")).letters).toEqual(["payment_received"]);
+    expect(await open(id)).toEqual([]);
+  });
+
+  it("says nothing about a charge the guest read of when they booked", async () => {
+    // booked two days before the rest is due: the confirmation has just said so
+    clock.set("2026-06-09T10:00:00Z");
+    const id = await book("2026-06-25", "2026-06-27");
+    expect(await open(id)).toEqual([["Balance", "2026-06-11", 14_560]]);
+    expect((await collectAt("2026-06-10T10:00:00Z")).letters).toEqual([]);
+    expect((await collectAt("2026-06-11T10:00:00Z")).letters).toEqual(["payment_received"]);
+  });
+
+  it("tries a refused card six times in two weeks, writes three times, and then it is the host's turn", async () => {
+    const id = await book("2026-08-08", "2026-08-10", { token: "tok_later" });
+    const log: Array<[string, number, string[]]> = [];
+    for (let d = LocalDate.parse("2026-07-25"); d.isBefore(LocalDate.parse("2026-08-20"));) {
+      const day = d.toString();
+      const { did, letters } = await collectAt(`${day}T10:00:00Z`);
+      if (did.failed + letters.length > 0) log.push([day, did.failed, letters]);
+      d = d.plusDays(1);
+    }
+    expect(log).toEqual([
+      ["2026-07-25", 1, ["payment_declined"]],
+      ["2026-07-26", 1, []],
+      ["2026-07-28", 1, ["payment_declined"]],
+      ["2026-07-31", 1, []],
+      // the letter says that the card was refused again, which they do not know yet
+      ["2026-08-01", 0, ["payment_declined"]],
+      ["2026-08-04", 1, []],
+      ["2026-08-09", 1, []],
+    ]);
+    expect((await schedule(id)).find((p) => p.state === "scheduled")).toMatchObject({
+      attempts: 6,
+      asks: 3,
+    });
+  });
+
+  it("does not write while the guest is paying, and once more when they gave up", async () => {
+    const id = await book("2026-09-10", "2026-09-12");
+    await run((tx) => new DrizzlePaymentScheduleRepository(tx, ORG).forgetCard(id));
+    const [p] = (await schedule(id)).filter((x) => x.state === "scheduled");
+    clock.set("2026-08-27T09:50:00Z");
+    const begun = await payScheduled(
+      deps,
+      ORG,
+      p!.id,
+      { paymentMethodToken: "tok_3ds", keepCard: false, returnUrl: "" },
+      run,
+    );
+    expect(begun.state).toBe("requires_action");
+    expect((await collectAt("2026-08-27T10:00:00Z")).letters).toEqual([]);
+    expect((await collectAt("2026-08-27T11:00:00Z")).letters).toEqual(["payment_due"]);
   });
 
   it("tells the guest when the bank refuses the card, and takes the payment on their page", async () => {
@@ -566,21 +647,59 @@ describe("payments after booking (PAY-6, PAY-7, PAY-8)", () => {
     expect(await open(id)).toEqual([["Balance", "2026-09-26", 9_000]]);
   });
 
-  it("writes to a guest twice, in the day, and not at all when they were not to be asked", async () => {
+  it("money written down by hand is for what was asked for, or for what was to come first", async () => {
+    const id = await book("2026-12-27", "2026-12-29");
+    const ask = (amountMinor: number, dueOn: string) =>
+      run((tx) =>
+        requestPayment(deps, tx, ORG, {
+          ...{ bookingId: id, currency: "EUR", amountMinor, dueOn },
+          ...{ note: null, requestedBy: null },
+        }),
+      );
+    const cash = (amountMinor: number) =>
+      run(async (tx) => {
+        const billing = new DrizzleBillingRepository(tx, ORG);
+        const paymentId = await billing.addPayment(await billing.ensureFolio(id), {
+          method: "cash",
+          amountMinor,
+        });
+        await moneyByHand(deps, tx, ORG, { bookingId: id, paymentId, amountMinor });
+        return paymentId;
+      });
+    await ask(3_000, "2026-03-05");
+    const second = await ask(2_000, "2026-03-20");
+    const balance = async () => (await open(id)).at(-1)!;
+    const [, , rest] = await balance();
+
+    // to the cent what they were asked for second: that one is paid, and the first still open
+    const paymentId = await cash(2_000);
+    expect((await schedule(id)).find((p) => p.id === second)).toMatchObject({
+      state: "paid",
+      paymentId,
+    });
+    expect((await open(id)).slice(0, -1)).toEqual([["Payment request", "2026-03-05", 3_000]]);
+    expect((await balance())[2]).toBe(rest);
+
+    // a part of the first, and then more than is left of it: what is over is for the balance
+    await cash(1_000);
+    expect((await open(id)).slice(0, -1)).toEqual([["Payment request", "2026-03-05", 2_000]]);
+    expect((await balance())[2]).toBe(rest);
+    await cash(2_500);
+    expect(await open(id)).toEqual([["Balance", "2026-12-13", rest - 500]]);
+  });
+
+  it("writes to a guest three times, by day, and not at all when they were not to be asked", async () => {
     const id = await book("2026-11-20", "2026-11-22");
     // no card kept: they paid another way
     await run((tx) => new DrizzlePaymentScheduleRepository(tx, ORG).forgetCard(id));
-    const runs = async (iso: string): Promise<string[]> => {
-      clock.set(iso);
-      mails.length = 0;
-      await collectDuePayments(deps);
-      return mails.map((m) => m.template);
-    };
+    const runs = (iso: string) => collectAt(iso).then((r) => r.letters);
     expect(await runs("2026-11-06T05:00:00Z")).toEqual([]);
     expect(await runs("2026-11-06T10:00:00Z")).toEqual(["payment_due"]);
     expect(await runs("2026-11-07T10:00:00Z")).toEqual([]);
     expect(await runs("2026-11-09T11:00:00Z")).toEqual(["payment_reminder"]);
-    expect(await runs("2026-11-13T10:00:00Z")).toEqual([]);
+    expect(await runs("2026-11-12T10:00:00Z")).toEqual([]);
+    expect(await runs("2026-11-13T10:00:00Z")).toEqual(["payment_reminder"]);
+    expect(await runs("2026-11-25T10:00:00Z")).toEqual([]);
 
     clock.set("2026-03-02T10:00:00Z");
     const quiet = await book("2026-12-20", "2026-12-22");
@@ -639,12 +758,13 @@ describe("where no card can be charged (PAY-5)", () => {
     // the confirmation asked for what is due today: nobody writes again a quarter of an hour later
     expect(await runs("2026-03-02T10:15:00Z")).toEqual([]);
     expect(await runs("2026-03-05T11:00:00Z")).toEqual([["payment_reminder", WORDS, undefined]]);
-    expect(await runs("2026-03-09T11:00:00Z")).toEqual([]);
+    expect(await runs("2026-03-09T11:00:00Z")).toEqual([["payment_reminder", WORDS, undefined]]);
+    expect(await runs("2026-03-20T11:00:00Z")).toEqual([]);
     expect(await runs("2026-04-20T10:00:00Z")).toEqual([["payment_due", WORDS, undefined]]);
     // the host can ask at any time, and nothing was ever taken from a card
     expect(await askForPayment(deps, ORG, later!.id, run)).toBe("asked");
     expect((await schedule(id)).map((p) => [p.asks, p.attempts])).toEqual([
-      [2, 0],
+      [3, 0],
       [2, 0],
     ]);
   });

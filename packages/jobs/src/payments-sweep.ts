@@ -7,7 +7,7 @@ import { neverBooked, seeToPayment, sendMoneyBack, settleCheckout } from "./chec
 import { eachOfOrgs } from "./each-org.js";
 import { depositToLeave } from "./deposits.js";
 import { settleTry, type ToPay } from "./pay.js";
-import { amountToPay, tellOfRefusal } from "./payments.js";
+import { amountToPay } from "./payments.js";
 
 export interface SweepRun {
   /** Payments that had gone through while nobody was there to hear it. */
@@ -60,8 +60,6 @@ async function lookInto(deps: EngineDeps, a: PaymentAttempt): Promise<keyof Swee
   if (now?.status === "failed" && now.nextAction === undefined) {
     if (a.holdId) await settleCheckout(deps, orgId, a, now, run);
     else await settleTry(deps, orgId, whatItPays(deps, a), a.id, now, run);
-    // a card we charged ourselves: its guest hears of a refusal as if it had come at once
-    if (a.scheduleId && a.source === "auto") await tellOfRefusal(deps, orgId, a.scheduleId, run);
     return "failed";
   }
   if (!over || (await letGo(deps, a)) === null) return null;

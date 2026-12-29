@@ -98,6 +98,10 @@ test("a payment plan: seen on an example, agreed to by the guest, kept when it c
   await expect(moves(page, "received")).toContainText(euros(first));
   await expect(moves(page, "planned")).toContainText(euros(total - first));
   await expect(moves(page, "planned")).toContainText("30 days before arrival");
+  // and what happens next, on which day, without anybody here doing anything
+  const next = moves(page, "planned").getByTestId("next-step");
+  await expect(next).toHaveAttribute("data-turn", "itself");
+  await expect(next).toContainText(/4242 is charged on .* · Ana hears about it on /);
   await expect(moves(page, "unplanned")).toHaveCount(0);
   const stay = page.url();
 
@@ -122,6 +126,33 @@ test("a payment plan: seen on an example, agreed to by the guest, kept when it c
   await guest.goto(new URL(await dialog.getByTestId("payment-url").inputValue()).pathname);
   await expect(guest.getByTestId("how-to-pay")).toContainText("Other ways to pay");
   await expect(guest.getByTestId("how-to-pay")).toContainText(words);
+
+  // nobody is to write to this guest: what is due today is then for the host to see to, and why
+  await page.goto(stay);
+  await hydrated(page.getByTestId("ask-when-due"));
+  await page.getByTestId("ask-when-due").click();
+  const due = moves(page, "planned").filter({ hasText: "€50.00" }).getByTestId("next-step");
+  await expect(due).toHaveText("Your turn: you chose not to email this guest");
+  await expect(due).toHaveAttribute("data-turn", "yours");
+  await page.goto("/financials");
+  const waiting = page.getByTestId("money-waiting");
+  await expect(waiting).toContainText("Waiting on you");
+  await expect(waiting.getByTestId("balance-due").getByRole("listitem")).toHaveCount(1);
+  await expect(waiting.getByTestId("balance-due")).toContainText("Ana Silva");
+  await expect(waiting.getByTestId("balance-due")).toContainText("due today");
+  await expect(waiting.getByTestId("balance-due")).toContainText("you chose not to email");
+  await expect(waiting.getByTestId("money-calm")).toContainText("statements to send");
+
+  // once it is written down as paid, nothing waits, and the page says what it looked at
+  await waiting.getByTestId("balance-due").getByRole("link").click();
+  await hydrated(page.getByTestId("record-payment"));
+  await page.getByTestId("record-payment").click();
+  await dialog.getByTestId("money-amount").fill("50");
+  await dialog.getByTestId("money-submit").click();
+  await expect(moves(page, "planned")).toHaveCount(1);
+  await page.goto("/financials");
+  await expect(waiting).toContainText("Nothing needs you here today");
+  await expect(waiting.getByTestId("money-calm")).toContainText("guests who are late");
 });
 
 test("nobody pays twice: an answer that got lost, a check by the bank, a page that was closed", async ({

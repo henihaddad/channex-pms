@@ -232,6 +232,11 @@ export function awaitedDeposits(tx: Tx, nowIso: string): Promise<AwaitedDeposit[
 const IN_HAND = (today: SQL) =>
   sql`(d.state = 'held' and d.how = 'hand' and (not ${COMES} or ${RETURN_ON} <= ${today}))`;
 
+/** Of booking `b`, a deposit somebody here has to hand back, or that would not go back to the card. */
+export const DEPOSIT_TO_GIVE_BACK = (today: string) =>
+  sql`exists (select 1 from deposit d where d.booking_id = b.id
+    and ((d.state = 'settling' and d.last_error is not null) or ${IN_HAND(sql`${today}::date`)}))`;
+
 /** Deposits somebody here has to hand back, the longest waiting first. */
 export const depositsToHandBack = (tx: Tx, orgId: string, nowIso: string): Promise<OwedToGuest[]> =>
   rawRows<OwedToGuest>(

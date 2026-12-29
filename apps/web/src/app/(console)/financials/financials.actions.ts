@@ -2,9 +2,11 @@
 
 import {
   financialOverview,
+  guestsOwing,
   moneyQueue,
   transactions,
   type FinancialOverview,
+  type GuestsOwing,
   type MoneyQueue,
   type TransactionRow,
 } from "@pms/jobs";
@@ -14,6 +16,13 @@ import { container } from "@/server/container";
 
 export type { FinancialOverview, MoneyQueue, TransactionRow };
 
+/** Guests who should have paid by now, whose turn it is, and what happens next. */
+export const loadGuestsOwing = withPermission<[], GuestsOwing>(
+  "statement:read",
+  { scope: "organization", audit: false },
+  async (ctx) => guestsOwing(await container(), ctx.tx, ctx.orgId),
+);
+
 /** Money guests have to come from here, whatever it is for. */
 export const loadGiveBack = withPermission<[], GiveBackRow[]>(
   "statement:read",
@@ -21,7 +30,7 @@ export const loadGiveBack = withPermission<[], GiveBackRow[]>(
   giveBackList,
 );
 
-/** Spec 11 §11.6: what money needs from a person today, composed in `@pms/jobs`. */
+/** What owners' money needs from a person today (spec 11 §11.5b), composed in `@pms/jobs`. */
 export const loadFinancials = withPermission<[], MoneyQueue>(
   "statement:read",
   { scope: "organization", audit: false },

@@ -221,7 +221,9 @@ payment plan (§10.4c).
   cash taken at the desk, a refund, a no-show. They are the rules read on what the stay costs now,
   less what was received or asked for in the meantime. A cheaper stay asks for less, a dearer one for
   more, and a guest who paid cash is not charged the same money again a week later. What a settled
-  instalment lacks on the new price is asked for with the next one, not as eight euros today.
+  instalment lacks on the new price is asked for with the next one, not as eight euros today. Money
+  that somebody writes down by hand is for what was to come first, by its day; exactly the amount
+  they had asked for (PAY-7) settles that one. A request it covers in part asks for the rest.
 - **PAY-7 A page to pay on.** Every open amount has an address of its own (`/pay/<token>`, the same
   each time it is asked for): what for, how much, what is still to come, and the card form or the
   hosted checkout. The token is stored hashed and sealed. It is mailed when an amount falls due,
@@ -230,9 +232,14 @@ payment plan (§10.4c).
   owed says so on its page instead of taking money.
 - **PAY-8 A card kept for the rest.** When something is due later, or the property only wants a card
   as a guarantee, the checkout says so and keeps the guest's card at the processor (a Stripe
-  customer; only the reference is stored, sealed). It is charged on the day. A refused card is tried
-  on three days, and the guest is told at the first refusal with the link to pay another way. Where
-  the processor cannot keep cards (Whop) the guest gets the link.
+  customer; only the reference is stored, sealed). It is charged on the day. Three days before, the
+  guest reads which card, how much and when, with a way to pay differently; once more when the day or
+  the amount has changed since; and not at all when they booked in those days and have just read it.
+  A refused card is tried again one, two, three, four and five days after the refusal before, six
+  tries in about two weeks, unless the reason says that it will never work: it has expired, its
+  details are wrong, the bank wants to hear it from the guest. The guest is told at the first
+  refusal, with the link to pay another way. Where the processor cannot keep cards (Whop) the guest
+  gets the link.
 - **PAY-9 Money back.** A refund is an entry of its own beside the payment it returns, never a change
   to it, so a part can go back today and the rest next week. Money that came by card goes back to
   that card through the processor; money that came another way is given back by hand and written down.
@@ -319,10 +326,23 @@ property tests: what is due adds up to the price, whatever the stay, the plan an
 The `payments.collect` job runs every quarter of an hour. It asks for damage deposits
 ([08 DEP-3](./08-operations-and-turnover.md#89b-damage-deposits)), charges kept cards on their day (PAY-8),
 and writes to whoever booked here with a link to pay or, where no card can be charged, with the host's
-words (PAY-5): twice at most, three days apart and between nine and eight in the evening where the stay
-is. After that the amount waits for the host as late. A channel's guest is never written to by it.
-"Write to guests by itself" switches the messages off for the account, the one after a refused card
-included; cards are charged all the same, and the host can still ask with a button or copy the link.
+words (PAY-5): on the day, three days later and four days after that, three times at most. All of it
+happens between nine and eight in the evening where the stay is, so that nobody hears from their bank
+at night, and never while the guest is paying. What was tried or sent by hand before the day does not
+count. A channel's guest is never written to by it. "Write to guests by itself" switches the messages
+off for the account, the ones about a card included; cards are charged all the same, and the host can
+still ask with a button or copy the link.
+
+- **PAY-11 Whose turn it is.** One function says what happens next with an open amount (`nextSteps` in
+  core): the day the card is charged or tried again, the day the guest is asked or hears of the charge,
+  or that it is the host's turn, because nothing that still happens by itself is likely to bring the
+  money. The job does what it says; the reservation, the Financials page
+  ([11 FIN-8](./11-dashboards-and-analytics.md#115b-the-financials-page)) and Today say it in the same
+  words, so that none of them promises what another does not do. "Your turn" always comes with its
+  reason: the guest was asked three times and nothing came; they came through a channel; the host has
+  not said how to pay them; there is no address; the messages are off, for the account or for this
+  guest; it is open for more than six weeks, when nobody expects a letter any more; it is paid at the
+  door; they left without paying; or it is what a cancelled stay cost.
 
 - **PAY-10 Nobody pays twice, and no payment gets lost.** Before the processor is asked, the try is
   written down (`payment_attempt`): what it is for, how much, who began it. At most one is open for a

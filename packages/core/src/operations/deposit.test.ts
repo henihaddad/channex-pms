@@ -126,8 +126,11 @@ describe("whose turn it is with a deposit nobody has left yet (spec 08 §8.9b)",
     justBooked: false,
   };
 
-  it("tries the card they left, at any hour, before anybody is written to", () => {
-    expect(depositTurn({ ...now, card: true, hour: 3 })).toBe("card");
+  it("tries the card they left before anybody is written to, and not at night", () => {
+    expect(depositTurn({ ...now, card: true })).toBe("card");
+    expect(depositTurn({ ...now, card: true, hour: 3 })).toBeNull();
+    // whoever books at night is awake
+    expect(depositTurn({ ...now, card: true, hour: 3, justBooked: true })).toBe("card");
     expect(depositTurn({ ...now, card: true, plan: { open: false } })).toBeNull();
   });
 

@@ -590,6 +590,14 @@
   },
   {
     "file": "src/app/(console)/financials/financials.actions.ts",
+    "export": "loadGuestsOwing",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/financials.actions.ts",
     "export": "loadTransactions",
     "kind": "action",
     "wrapper": "withPermission",

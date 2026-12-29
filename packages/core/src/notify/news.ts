@@ -1,3 +1,4 @@
+import { triedAgain } from "../booking-engine/collecting.js";
 import { channelKey } from "../pricing/defaults.js";
 import type { CleanTime, Notice, NoticeFacts, NoticeKind, NoticeTopic } from "./types.js";
 import { NOTICE_KINDS, NOTICE_TOPICS, topicOf } from "./types.js";
@@ -345,8 +346,8 @@ export interface MoneyWritten {
 }
 export interface RefusedCard extends MoneyWritten {
   tries: number;
-  /** It is not tried again: the guest has to act, or somebody has to ask. */
-  final: boolean;
+  /** What the bank said, in the processor's code. */
+  refusal: string;
   /** The guest was sent a link to pay on. */
   link: boolean;
   /** It was for the damage deposit, which is tried once: the guest gets the link by itself. */
@@ -381,6 +382,8 @@ export const paymentNews = (rows: ReadonlyArray<MoneyWritten & { bookedMs: numbe
 /** The first refusal and the last: what happens in between is being taken care of. */
 export const refusedCardNews = (rows: readonly RefusedCard[]): News[] =>
   rows
+    // once it is not tried again the guest has to act, or somebody has to ask
+    .map((r) => ({ ...r, final: r.deposit || !triedAgain(r.tries, r.refusal) }))
     .filter((r) => r.tries === 1 || r.final)
     .map((r) => ({
       kind: "card_refused",

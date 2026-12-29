@@ -423,7 +423,10 @@ describe("the card the guest left when they booked", () => {
     );
     on("2026-05-03");
     expect(await collectDeposits(deps)).toEqual({ held: 0, refused: 0, asked: 0 });
+    // by day, where the place is: their bank may want a word with them
     on("2026-05-05", "06:00");
+    expect(await collectDeposits(deps)).toEqual({ held: 0, refused: 0, asked: 0 });
+    on("2026-05-05", "08:00");
     expect(await collectDeposits(deps)).toEqual({ held: 1, refused: 0, asked: 0 });
     // four days on a card whose owner is not there
     expect(await read(deposit.id)).toMatchObject({ state: "held", holdsUntil: "2026-05-09" });

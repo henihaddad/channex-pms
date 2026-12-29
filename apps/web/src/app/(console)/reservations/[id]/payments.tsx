@@ -21,6 +21,7 @@ import {
 import { HANDED_OVER } from "@/lib/deposit-words";
 import { dateThere, day, dayMonth, moment } from "@/lib/format";
 import { whyNotBack } from "@/lib/refund-words";
+import { nextWords } from "@/lib/turn-words";
 import type { BookingMoney, Stuck } from "@/server/booking-money";
 import {
   addChargeAction,
@@ -72,6 +73,7 @@ export interface PaymentsProps {
     | "costMinor"
     | "balance"
     | "moves"
+    | "next"
     | "stuck"
     | "unplannedMinor"
     | "card"
@@ -401,7 +403,6 @@ function GivenBack({
 function Move({
   move: x,
   guest,
-  hasEmail,
   parts,
   money: m,
   amount,
@@ -443,25 +444,15 @@ function Move({
       />
     );
   }
-  const today = x.dueOn === m.today;
-  const since = m.underWay[x.id];
-  const card = m.card?.name ?? t("pay.cardOnFile");
-  const next = since
-    ? t("pay.underWay", { when: moment(since, locale, m.timezone) })
-    : x.refused
-      ? t("pay.refused", { reason: t(`pay.refusal.${x.refused}`) })
-      : x.asks > 0
-        ? t("pay.askedOn", {
-            n: x.asks,
-            date: x.askedAt ? on(x.askedAt) : dayMonth(x.dueOn, locale),
-          })
-        : x.overdue
-          ? null
-          : m.online && m.card && !x.reason.request
-            ? t(today ? "pay.willChargeToday" : "pay.willCharge", { card })
-            : m.askGuest && hasEmail
-              ? t(today ? "pay.willAskToday" : "pay.willAsk", { name: guest })
-              : t("pay.nobodyAsks");
+  const done = list(
+    x.refused ? t("pay.refused", { reason: t(`pay.refusal.${x.refused}`) }) : null,
+    x.asks > 0
+      ? t("pay.askedOn", {
+          n: x.asks,
+          date: x.askedAt ? on(x.askedAt) : dayMonth(x.dueOn, locale),
+        })
+      : null,
+  );
   return (
     <Row
       dot={x.overdue || x.refused ? "late" : "open"}
@@ -471,15 +462,48 @@ function Move({
           <span className={cn(x.overdue && "font-semibold text-danger")}>
             {x.overdue
               ? t("pay.wasDue", { date: day(x.dueOn, locale) })
-              : today
+              : x.dueOn === m.today
                 ? t("pay.dueToday")
                 : t("pay.due", { date: day(x.dueOn, locale) })}
           </span>
-          {next ? ` · ${next}` : ""}
+          {done ? ` · ${done}` : ""}
+          <Next move={x} guest={guest} money={m} />
         </>
       }
       amount={amount(x.amountMinor)}
     />
+  );
+}
+
+/** What happens next with an amount that is still to come, or that it is our turn, and why. */
+function Next({
+  move: x,
+  guest,
+  money: m,
+}: Pick<PaymentsProps, "guest" | "money"> & { move: Planned }) {
+  const t = useTranslations("reservations.pay");
+  const say = useTranslations("whoseTurn");
+  const locale = useLocale();
+  const since = m.underWay[x.id];
+  const step = m.next[x.id];
+  if (since)
+    return (
+      <span className="block">{t("underWay", { when: moment(since, locale, m.timezone) })}</span>
+    );
+  if (!step) return null;
+  const { ours, text } = nextWords(
+    say,
+    { ...x, ...step },
+    { name: guest, card: m.card?.name ?? t("cardOnFile"), today: m.today, locale },
+  );
+  return (
+    <span
+      className={cn("block", ours && "font-semibold text-warning")}
+      data-testid="next-step"
+      data-turn={ours ? "yours" : "itself"}
+    >
+      {text}
+    </span>
   );
 }
 

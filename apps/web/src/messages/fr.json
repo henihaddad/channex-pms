@@ -371,6 +371,9 @@
         "statement": "Relevé de {period} pour {owner} prêt",
         "statementMore": "{n} relevés propriétaires à vérifier",
         "statementSub": "Part du propriétaire {amount}",
+        "owing": "{guest} aurait dû payer {amount}",
+        "owingMore": "{n} voyageurs auraient déjà dû payer",
+        "owingMoreSub": "Plus rien ne se fait tout seul : écrivez-leur ou appelez-les, ou notez ce qui a été payé",
         "failedSync": "{n, plural, one {# nuit refusée} other {# nuits refusées}} par un canal",
         "unacked": "{n, plural, one {# changement de réservation} other {# changements de réservation}} non confirmé(s) au canal",
         "unackedSub": "Depuis plus de 15 minutes",
@@ -393,7 +396,9 @@
           "requests": "Répondre",
           "codes": "Régler",
           "doors": "Le dire",
-          "oldCodes": "Le retirer"
+          "oldCodes": "Le retirer",
+          "owing": "Voir ce qui reste dû",
+          "owingMore": "Voir qui"
         },
         "requests": "{n, plural, one {# voyageur Airbnb attend} other {# voyageurs Airbnb attendent}} votre réponse",
         "requestsFirst": "La première expire dans {time}",
@@ -2711,13 +2716,10 @@
       "partBack": "dont {amount} remboursés",
       "refused": "carte refusée : {reason}",
       "askedOn": "{n, plural, one {demandé le {date}} other {demandé # fois, la dernière le {date}}}",
-      "willCharge": "{card} sera débitée ce jour-là",
-      "willAsk": "{name} recevra un e-mail ce jour-là",
-      "nobodyAsks": "aucune demande automatique",
       "wasDue": "à payer depuis le {date}",
       "due": "à payer le {date}",
       "askWhenDue": "Écrire à {name} quand un paiement est dû",
-      "askWhenDueHint": "Le jour même, avec la façon de payer. Deux e-mails au plus.",
+      "askWhenDueHint": "Le jour même, avec la façon de payer. Trois e-mails au plus, et un avant qu’une carte soit débitée.",
       "askTitle": "Demander un paiement à {name}",
       "chargeTitle": "Modifier la note",
       "backTitle": "Rembourser",
@@ -2785,8 +2787,6 @@
       "splitHint": "Cochez ce que quelqu’un d’autre paie. Cela aura sa propre note et sa propre facture.",
       "bills": "Note jour par jour et factures",
       "dueToday": "dû aujourd’hui",
-      "willChargeToday": "{card} est débitée aujourd’hui",
-      "willAskToday": "{name} reçoit un e-mail aujourd’hui",
       "nextIs": "Prochaine échéance : {amount}",
       "allOfIt": "Tout ce qui reste : {amount}",
       "chargeWaiting": "Le prestataire de paiement n’a pas encore répondu. Ne débitez pas la carte une seconde fois : cette page affichera le paiement dès que nous le saurons.",
@@ -5083,7 +5083,7 @@
     },
     "settings": {
       "reminders": "Écrire aux voyageurs tout seul",
-      "remindersHint": "Qui a réservé chez vous reçoit un message disant comment payer quand un paiement est dû, puis un autre trois jours plus tard. Ensuite, il figure en retard dans Finances. Jamais la nuit, et jamais aux voyageurs d’un canal.",
+      "remindersHint": "Qui a réservé chez vous reçoit un message disant comment payer quand un paiement est dû, un autre trois jours plus tard et un dernier au bout d’une semaine. Trois jours avant qu’une carte soit débitée, il en est prévenu. Ensuite, c’est à vous, et Finances le dit. Jamais la nuit, et jamais aux voyageurs d’un canal.",
       "howToPay": "Autres façons de vous payer",
       "howToPayHint": "Vos propres mots, par exemple un RIB. Les voyageurs les lisent là où ils paieraient, tels que vous les écrivez.",
       "howToPayPlaceholder": "Virement sur l’IBAN …, avec la référence de votre réservation.",
@@ -5093,8 +5093,8 @@
     "itself": {
       "title": "Ce qui se fait tout seul",
       "refused": "Une carte est refusée",
-      "refusedBody": "Le voyageur l’apprend aussitôt, avec un lien pour payer autrement. La carte est réessayée les deux jours suivants.",
-      "refusedQuiet": "La carte est réessayée les deux jours suivants. Ensuite, le paiement figure en retard dans Finances.",
+      "refusedBody": "Le voyageur l’apprend aussitôt, avec un lien pour payer autrement. La carte est essayée jusqu’à six fois en deux semaines, sauf si la banque dit qu’elle ne marchera jamais.",
+      "refusedQuiet": "La carte est essayée jusqu’à six fois en deux semaines, sauf si la banque dit qu’elle ne marchera jamais. Ensuite, c’est à vous, et Finances le dit.",
       "changed": "Un séjour change",
       "changedBody": "Ce qui reste à payer change avec le prix. Ce qui a été payé reste acquis.",
       "cancelled": "Un voyageur annule",
@@ -5518,11 +5518,6 @@
   },
   "financials": {
     "title": "Finances",
-    "lead": "Ce que l'argent attend de vous aujourd'hui. Les folios appartiennent à un séjour et les relevés à un propriétaire ; voici la page qui interroge les deux.",
-    "toApprove": "Relevés à approuver",
-    "toSend": "Relevés à envoyer",
-    "toPay": "Propriétaires à payer",
-    "owedByGuests": "Dû par les voyageurs",
     "statementsToApprove": "Relevés en attente d'approbation",
     "statementsToApproveHint": "Un brouillon n'atteint aucun propriétaire avant d'avoir été lu.",
     "statementsToSend": "Approuvés, pas encore envoyés",
@@ -5531,32 +5526,13 @@
     "payoutsToRecordHint": "Un relevé que le propriétaire a vu, sans rien d'enregistré en face.",
     "expensesToApprove": "Dépenses en attente d'approbation",
     "expensesToApproveHint": "Une dépense n'atteint un relevé qu'une fois approuvée.",
-    "instalmentsDue": "Échéances dues",
-    "instalmentsDueHint": "Ce que vos plans de paiement, ou une demande de votre part, attendaient jusqu’à aujourd’hui.",
-    "unpaidFolios": "Séjours encore débiteurs",
-    "unpaidFoliosHint": "Clients arrivés, ou ayant annulé avec des frais, et ce qui reste dû sur leur note.",
-    "nothingWaiting": "Rien en attente.",
-    "owner": "Propriétaire",
-    "period": "Période",
-    "net": "Net dû",
     "amount": "Montant",
-    "balance": "Solde",
-    "state": "État",
-    "property": "Logement",
-    "what": "Objet",
-    "reference": "Référence",
-    "due": "Échéance",
-    "attempts": "Essais",
-    "review": "Relire",
-    "open": "Ouvrir",
-    "actions": "Actions",
     "payoutState": {
       "pending": "À initier",
       "awaiting_approval": "En attente d'un second regard",
       "failed": "Échoué",
       "unrecorded": "Rien d'enregistré"
     },
-    "across": "{n} séjours",
     "revenueMtd": "Revenus du mois à ce jour",
     "revenueMtdHint": "Revenu hébergement des nuits passées",
     "vsSameDays": "{change} vs mêmes jours de {month}",
@@ -5576,12 +5552,7 @@
     "transactionsLead": "Chaque paiement, remboursement, dépense et versement propriétaire, du plus récent au plus ancien.",
     "expense": "Dépense",
     "seeAll": "Tout voir",
-    "balanceDueTitle": "Soldes dus",
-    "nobodyOwes": "Personne ne doit rien.",
-    "arrives": "arrive le {day}",
-    "inHouse": "sur place",
-    "departed": "parti le {day}",
-    "andMore": "et {n} de plus",
+    "seeAllN": "Voir les {n}",
     "touristTax": "Taxe de séjour · {month}",
     "touristTaxHint": "{n, plural, one {facturée sur # séjour} other {facturée sur # séjours}} ce mois-ci",
     "touristTaxNone": "Aucune taxe de séjour facturée ce mois-ci.",
@@ -5593,6 +5564,29 @@
     "channelCommission": "Commission {channel}",
     "feesHint": "La commission est celle déclarée par le canal, ou son taux à défaut.",
     "waiting": "En attente de vous",
+    "calm": "Rien n’attend votre intervention aujourd’hui.",
+    "noneWaiting": "Vérifié, rien en attente : {what}.",
+    "none": {
+      "owing": "voyageurs en retard",
+      "giveBack": "argent à rendre",
+      "statementsToApprove": "relevés à approuver",
+      "statementsToSend": "relevés à envoyer",
+      "payoutsToRecord": "versements aux propriétaires",
+      "expensesToApprove": "dépenses à approuver"
+    },
+    "owing": {
+      "title": "Devrait déjà être payé",
+      "hint": "Ce que les voyageurs doivent aujourd’hui, et la suite. « À vous » veut dire que plus rien ne se fait tout seul.",
+      "since": "dû depuis le {day}",
+      "today": "dû aujourd’hui",
+      "next": {
+        "chargeToday": "sa carte est essayée aujourd’hui",
+        "charge": "sa carte sera réessayée le {day}",
+        "askToday": "reçoit un e-mail aujourd’hui",
+        "ask": "prochaine relance le {day}",
+        "wait": "un paiement est en route"
+      }
+    },
     "giveBack": {
       "title": "Argent à rendre",
       "hint": "Un trop-perçu, une caution que vous avez reçue vous-même, ou un montant qui n’est pas arrivé sur une carte.",
@@ -5643,6 +5637,42 @@
       "refunding": "Remboursement en cours",
       "notBack": "Non abouti",
       "received": "Reçu"
+    }
+  },
+  "whoseTurn": {
+    "yours": "À vous : {why}",
+    "nobody": "aucune demande automatique : {why}",
+    "charge": {
+      "today": "{card} est débitée aujourd’hui",
+      "on": "{card} sera débitée le {day}"
+    },
+    "again": {
+      "today": "nouvel essai sur {card} aujourd’hui",
+      "on": "nouvel essai sur {card} le {day}"
+    },
+    "ask": {
+      "today": "{name} reçoit un e-mail aujourd’hui",
+      "on": "{name} recevra un e-mail le {day}"
+    },
+    "remind": {
+      "today": "relance à {name} aujourd’hui",
+      "on": "relance à {name} le {day}"
+    },
+    "tell": {
+      "today": "{name} en reçoit l’annonce aujourd’hui",
+      "on": "{name} en reçoit l’annonce le {day}"
+    },
+    "why": {
+      "asked": "demandé {n, plural, one {une fois} other {# fois}}, sans résultat",
+      "channel": "les clients d’un canal ne reçoivent pas d’e-mail d’ici",
+      "no_way": "vous n’avez pas indiqué comment vous payer",
+      "no_address": "pas d’adresse e-mail",
+      "off": "les e-mails de paiement sont désactivés",
+      "not_asked": "vous avez choisi de ne pas écrire à ce client",
+      "long_ago": "en attente depuis plus de six semaines",
+      "door": "à payer sur place",
+      "left": "départ sans paiement",
+      "cancelled": "l’annulation n’est pas encore payée"
     }
   },
   "syncHealth": {
@@ -7505,13 +7535,17 @@
         "name": "Paiement reçu",
         "when": "Part pour chaque paiement qui suit la réservation."
       },
+      "soon": {
+        "name": "Prélèvement à venir",
+        "when": "Part trois jours avant que la carte enregistrée pour la réservation soit débitée, avec le montant et de quoi payer autrement."
+      },
       "due": {
         "name": "Paiement attendu",
         "when": "Part le jour où un montant est dû et qu’aucune carte n’est enregistrée, et quand vous demandez un paiement. Le bouton ouvre une page de paiement."
       },
       "reminder": {
         "name": "Rappel de paiement",
-        "when": "Part une seule fois, trois jours après le premier, si rien n’a été payé."
+        "when": "Part trois jours après le premier si rien n’a été payé, et une dernière fois quatre jours plus tard."
       },
       "declined": {
         "name": "Carte refusée",

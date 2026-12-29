@@ -103,6 +103,12 @@ export function exampleLetter(
     booking_cancelled: { fee: price(5_000), back: price(14_200) },
     booking_abandoned: { url: `${o.appUrl}/book` },
     payment_received: { amount: price(19_200), nextAmount: price(44_800), nextDate: day(10) },
+    payment_soon: {
+      amount: price(44_800),
+      dueOn: day(10),
+      card: "Visa •••• 4242",
+      url: `${o.appUrl}/pay`,
+    },
     payment_due: { amount: price(44_800), dueOn: day(10), url: `${o.appUrl}/pay` },
     payment_reminder: { amount: price(44_800), dueOn: day(-3), url: `${o.appUrl}/pay` },
     payment_declined: { amount: price(44_800), dueOn: day(0), url: `${o.appUrl}/pay` },

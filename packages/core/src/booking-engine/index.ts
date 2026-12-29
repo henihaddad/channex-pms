@@ -25,6 +25,17 @@ export {
 } from "./other-dates.js";
 export { cardName } from "./card-name.js";
 export {
+  decentHour,
+  LETTERS,
+  LONG_AGO_DAYS,
+  nextSteps,
+  TOLD_DAYS_BEFORE,
+  triedAgain,
+  type Announced,
+  type NextSteps,
+  type ToCollect,
+} from "./collecting.js";
+export {
   ANSWER_MINUTES,
   giveUpMinutes,
   NEVER_ARRIVED,

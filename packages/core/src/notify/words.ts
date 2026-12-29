@@ -125,7 +125,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       title: "Card refused: {amount}",
       link: "The guest has a link to pay with another card.",
       again: "We try again tomorrow.",
-      last: "That was the third try. Ask for another card.",
+      last: "We do not try it again. Ask for another card.",
       deposit: "The damage deposit is still open: they can leave it with another card.",
     },
     paymentReturned: {
@@ -293,7 +293,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       title: "Carte refusée : {amount}",
       link: "Le client a un lien pour payer avec une autre carte.",
       again: "Nous réessayons demain.",
-      last: "C'était le troisième essai. Demandez une autre carte.",
+      last: "Nous ne réessaierons plus. Demandez une autre carte.",
       deposit: "La caution reste à verser : le client peut la laisser avec une autre carte.",
     },
     paymentReturned: {
@@ -471,7 +471,7 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       title: "رُفضت بطاقة: {amount}",
       link: "لدى الضيف رابط للدفع ببطاقة أخرى.",
       again: "سنحاول مجددًا غدًا.",
-      last: "كانت هذه المحاولة الثالثة. اطلب بطاقة أخرى.",
+      last: "لن نحاول بها مجددًا. اطلب بطاقة أخرى.",
       deposit: "ما زال مبلغ التأمين مطلوبًا: يمكن للضيف تركه ببطاقة أخرى.",
     },
     paymentReturned: {

@@ -103,7 +103,10 @@ ten minutes in the morning; `front_desk` and `ops_coordinator` see the part thei
   cleans without anybody (who should take each, OPS-9), stays without a room (the free rooms,
   CAL-12), empty nights this week (a lower price, below), nights a channel refused, repairs
   nobody has, bookings without a rate, and what waits elsewhere (failed payouts, statements to
-  approve, disputes, cards that expire). Rooms that two guests have on the same nights stand first of
+  approve, disputes, cards that expire). A guest who should have paid is a line once it is the host's
+  turn ([10 PAY-11](./10-booking-engine.md#104d-collecting)) and a day has gone by, or the guest has:
+  one by name, with the reason, several as a number; not when they pay at the door, and not when nobody
+  keeps track of that money here. Rooms that two guests have on the same nights stand first of
   all, with who booked last and the free place that suits them best
   ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)). Then an Airbnb request, because it
   runs out ([09 §9.12](./09-messaging-and-inbox.md#912-airbnb-requests)). Above the others too are, on the day they
@@ -354,11 +357,13 @@ From the Guesty Lite walk ([research](../research/2026-09-competitors.md)), wher
 Financials is a section of its own; we have more to put in it than they do, and it was
 scattered.
 
-- **FIN-1 An action queue, not a dashboard.** Six lists, each one thing waiting on a
-  person: statements to approve, statements approved but not sent, owners owed money,
-  expenses to approve, instalments due today or earlier, and stays whose folio still owes.
-  Every row links to the page that clears it; nothing is actioned from here, so there is
-  one place each decision is made (what did not reach a card is the exception, FIN-7).
+- **FIN-1 Only what waits.** Right under the tiles, "Waiting on you" says what money needs from a
+  person today: guests who should have paid by now (FIN-8) and money to give back (FIN-7) on one side;
+  statements to approve, statements approved but not sent, owners owed money and expenses to approve on
+  the other. A list with nothing in it is not shown: one sentence names the ones that were looked at,
+  so that a quiet page does not look like a broken one. A list shows its first five and leads to the
+  rest. Every row links to the page that clears it; nothing is actioned from here, so there is one
+  place each decision is made (what did not reach a card is the exception, FIN-7).
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
   page reads — a statement's net is its own `netDue`, and what guests owe is what the reservation
   list calls "Balance due" ([08 §8.1](./08-operations-and-turnover.md#81-reservation-list)): the
@@ -374,23 +379,30 @@ scattered.
 - **FIN-5 How money is doing, first (design canvas, November 2026).** The page opens with
   five tiles for the current month — room revenue for nights stayed (against the same days
   of the previous month), payments received, balance due from guests, expenses and what
-  owners are owed — then revenue by month for seven months stacked by channel (Airbnb,
-  Booking.com, direct, the rest), the latest transactions (payments, refunds, expenses and
-  owner payouts, signed: money in positive), and on the right who owes what, the month's
-  tourist tax as charged on folios and the commission each channel took. The six lists of
-  FIN-1 follow under "Waiting on you". Revenue comes from `fact_room_night`, the same
+  owners are owed — then what waits on somebody (FIN-1). Revenue by month follows, for seven months
+  and stacked by channel (Airbnb, Booking.com, direct, the rest), and the latest transactions
+  (payments, refunds, expenses and owner payouts, signed: money in positive), with the month's
+  tourist tax as charged on folios and the commission each channel took on the right. Revenue comes
+  from `fact_room_night`, the same
   rows as Reports; every sum is per currency (FIN-3). Composed in `@pms/jobs`
   (`financialOverview`), bucketed in core (`revenueByMonth`, `sumByCurrency`).
 - **FIN-6 Tabs.** Overview, Transactions (every movement, newest first), Payment plans
   ([10 §10.4c](./10-booking-engine.md#104c-payment-plans); the old addresses redirect), Payouts and
   Expenses. Card processing fees are not recorded yet, so the fees card lists channel
   commission only; a tax report per municipality is not built.
-- **FIN-7 Money to give back.** Whatever a guest has to come from the host, in one list right under the
-  tiles, each amount once: what did not reach a card, a damage deposit that was taken by hand and whose
+- **FIN-7 Money to give back.** Whatever a guest has to come from the host, in one list,
+  each amount once: what did not reach a card, a damage deposit that was taken by hand and whose
   day has come, and what was paid more than the stay costs. What a channel collected is not in it. A row
   names the guest, the place and the reason. What did not reach a card can be settled right there with
   the two buttons of PAY-9, because it may belong to somebody whose booking never came about and who has
-  no reservation page. The list is not shown while it is empty (`moneyToGiveBack` in `@pms/jobs`).
+  no reservation page (`moneyToGiveBack` in `@pms/jobs`).
+- **FIN-8 Guests who should have paid by now.** What the list "Balance due" holds, with what happens
+  next in each row, in the words of the reservation ([10 PAY-11](./10-booking-engine.md#104d-collecting)):
+  the day their card is tried again or they are asked again, or "Your turn" and why. What the bank said
+  to the card stands before it. Those whose turn is the host's come first, then whoever has owed it the
+  longest; a stay for whose money nobody ever wrote anything down here, a channel's guest who pays at
+  the desk, comes last. The tile "Balance due from guests" is the sum of the list (`guestsOwing` in
+  `@pms/jobs`).
 
 Acceptance: a manager opens one page on the first of the month and knows every statement,
 expense and payout that needs them, and every guest who still owes.

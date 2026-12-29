@@ -29,7 +29,7 @@ The list opens with who is here and who comes next, the soonest arrival first; s
 follow, the latest first. The views of what changed or was cancelled start with the latest change.
 **Balance due** means owed today: a guest owes the whole stay from the day they arrive, or a fee
 after a cancellation. A stay still ahead is not due, and what a channel collects never is. The
-finance page counts the same way (one SQL definition, `owesBy` in `packages/db`).
+Financials page counts the same way (one SQL definition, `owedNow` in `packages/db`).
 
 The list leads with four filters and their counts: **Arriving this week**, **In house**,
 **Balance due** and **Cancelled**; the other shipped views, the date and channel filters,
@@ -586,7 +586,7 @@ after them (`property_manager`, `front_desk`) settles it.
   has nothing to do: that card is used once, as late as lets a block last and on the day they arrive at
   the latest, and the sentence above the booking button had said so with the day. Everybody else gets
   the link on the first day, and once more the day before they arrive; so does a guest whose bank
-  refuses the card.
+  refuses the card. Cards are blocked and letters sent by day (10 §10.4d).
 - **DEP-4 Said before they book.** The deposit stands beside the price on the page of the place, at the
   checkout, in the confirmation and in the form of the team, never inside the sum, with what happens to
   it. Afterwards it is on the guest's page, where they leave it and see what became of it.

@@ -21,8 +21,7 @@ import {
   DrizzlePaymentPlanRepository,
   DrizzlePropertyRepository,
   onDaysThere,
-  OWED,
-  owesBy,
+  owedNow,
   portfolioToday,
   rawRows,
   sql,
@@ -35,8 +34,8 @@ import { canHold } from "./deposit-days.js";
  * The Financials overview (spec 11 §11.5b, design board "Financials"): how money is doing
  * this month, where it came from, and the money moving in and out. Every figure is read
  * from the table that owns it: revenue from the room-night facts the KPIs use, money
- * received from folio payments, balances from folios, expenses and owner payables from the
- * owner ledger. Sums are kept per currency and never added across currencies (rule 4).
+ * received from folio payments, expenses and owner payables from the owner ledger; what guests
+ * still owe is `guestsOwing`. Sums are kept per currency and never added across currencies (rule 4).
  */
 
 export interface TransactionRow {
@@ -57,17 +56,6 @@ export interface TransactionRow {
   state: string;
 }
 
-export interface BalanceDueRow {
-  bookingId: string;
-  reference: string;
-  guest: string | null;
-  propertyTitle: string;
-  arrival: string;
-  departure: string;
-  balanceMinor: number;
-  currency: string;
-}
-
 export interface FinancialOverview {
   today: string;
   month: string;
@@ -78,15 +66,12 @@ export interface FinancialOverview {
   receivedMtd: CurrencyAmount[];
   receivedCount: number;
   instalmentsScheduled: number;
-  balanceDue: CurrencyAmount[];
-  balanceDueCount: number;
   expensesMtd: CurrencyAmount[];
   expensesCount: number;
   ownerPayable: CurrencyAmount[];
   draftStatements: number;
   revenueByMonth: MonthRevenue[];
   transactions: TransactionRow[];
-  balanceDueRows: BalanceDueRow[];
   touristTax: { amounts: CurrencyAmount[]; stays: number };
   fees: Array<{ channel: string; currency: string; commissionMinor: number }>;
 }
@@ -176,30 +161,6 @@ export async function financialOverview(
     tx,
     sql`select count(*)::int as n from payment_schedule where state = 'scheduled'`,
   );
-  const due = await rawRows<{
-    bookingId: string;
-    reference: string;
-    nameEnc: string | null;
-    surnameEnc: string | null;
-    propertyTitle: string;
-    arrival: string;
-    departure: string;
-    currency: string;
-    balanceMinor: number;
-  }>(
-    tx,
-    // the same arithmetic as the reservation list and the money queue
-    sql`select b.id as "bookingId",
-               coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-               g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
-               b.arrival_date::text as arrival, b.departure_date::text as departure, b.currency,
-               ${OWED}::int as "balanceMinor"
-        from booking b
-          join property pr on pr.id = b.property_id
-          left join guest g on g.id = b.guest_id
-        where ${owesBy(today)}
-        order by b.arrival_date desc, "balanceMinor" desc`,
-  );
   const expenses = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
     sql`select currency, sum(amount_minor)::int as minor, count(*)::int as n from owner_expense
@@ -229,7 +190,6 @@ export async function financialOverview(
     monthly.map((r) => ({ currency: r.currency, minor: r.revenueMinor })),
     org?.currency ?? "EUR",
   );
-  const open = (v: string | null) => (v ? deps.crypto.open(v) : Promise.resolve(""));
   return {
     today,
     month: today.slice(0, 7),
@@ -241,8 +201,6 @@ export async function financialOverview(
     receivedMtd: sumByCurrency(received),
     receivedCount: received.reduce((a, r) => a + r.n, 0),
     instalmentsScheduled: scheduled?.n ?? 0,
-    balanceDue: sumByCurrency(due.map((d) => ({ currency: d.currency, minor: d.balanceMinor }))),
-    balanceDueCount: due.length,
     expensesMtd: sumByCurrency(expenses),
     expensesCount: expenses.reduce((a, r) => a + r.n, 0),
     ownerPayable: sumByCurrency(
@@ -254,22 +212,6 @@ export async function financialOverview(
     draftStatements: drafts.length,
     revenueByMonth: revenueByMonth(monthly, months, currency),
     transactions: await transactions(tx, 8),
-    balanceDueRows: await Promise.all(
-      due.slice(0, 5).map(async (d) => {
-        const name = await open(d.nameEnc);
-        const surname = await open(d.surnameEnc);
-        return {
-          bookingId: d.bookingId,
-          reference: d.reference,
-          guest: name ? `${name} ${surname}`.trim() : null,
-          propertyTitle: d.propertyTitle,
-          arrival: d.arrival,
-          departure: d.departure,
-          balanceMinor: d.balanceMinor,
-          currency: d.currency,
-        };
-      }),
-    ),
     touristTax: {
       amounts: sumByCurrency(tax),
       stays: tax.reduce((a, r) => a + r.stays, 0),
@@ -310,15 +252,10 @@ export async function guestPaymentStats(
         where p.state = 'captured' and p.amount_minor > 0 and p.provider_ref is not null
           and p.received_at >= ${since} group by 1`,
   );
-  // what the reservation list calls owed, or an amount that was asked for and has not come
   const late = await rawRows<Sum>(
     tx,
-    sql`select currency, sum(minor)::float8 as minor, count(*)::int as n from (
-          select b.currency, greatest(case when ${owesBy(today)} then ${OWED} else 0 end, coalesce((
-            select sum(ps.amount_minor) from payment_schedule ps
-              where ps.booking_id = b.id and ps.state = 'scheduled' and ps.due_on < ${today}::date), 0)) as minor
-          from booking b) x
-        where minor > 0 group by 1`,
+    sql`select currency, sum(minor)::float8 as minor, count(*)::int as n
+        from (select b.currency, ${owedNow(today)} as minor from booking b) x where minor > 0 group by 1`,
   );
   const held = await new DrizzleDepositRepository(tx, orgId).inHand();
   const refunds = await rawRows<Sum>(

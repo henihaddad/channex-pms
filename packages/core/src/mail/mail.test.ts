@@ -45,6 +45,13 @@ const PARAMS: Record<string, Record<string, string>> = {
     nextAmount: "€676.80",
     nextDate: "2027-04-05",
   },
+  payment_soon: {
+    ...booking,
+    amount: "€676.80",
+    dueOn: "2027-04-05",
+    card: "Visa •••• 4242",
+    url: "https://app.example.com/pay/tok",
+  },
   payment_due: {
     ...booking,
     amount: "€676.80",
@@ -356,6 +363,27 @@ describe("writeMail", () => {
     expect(m.subject).toBe("Ihre neuen Reisedaten: Alfama Loft, 12.–21. April");
     expect(m.text).toContain("Diese E-Mail ersetzt die vorherige.");
     expect(m.text).toContain("Abbuchung von Ihrer Karte am 5. April 2027: €376.80");
+  });
+
+  it("a guest hears which card is charged, when and with what, and how else to pay", () => {
+    const say = (locale: string, params: Record<string, string> = {}) =>
+      writeMail(
+        { template: "payment_soon", locale, params: { ...PARAMS.payment_soon!, ...params } },
+        house,
+      );
+    const m = say("en");
+    expect(m.subject).toBe("Your card is charged on 5 April 2027: €676.80 for Alfama Loft");
+    expect(m.text).toContain(
+      "On 5 April 2027 we take €676.80 from your card, Visa •••• 4242, for your stay at Alfama Loft, 12–21 April. You do not need to do anything.",
+    );
+    expect(m.text).toContain("Pay another way:\nhttps://app.example.com/pay/tok");
+    // the bank did not say which card it is
+    expect(say("en", { card: "" }).text).toContain(
+      "we take €676.80 from the card you left with us for your stay",
+    );
+    expect(say("de").text).toContain(
+      "Am 5. April 2027 buchen wir €676.80 von Ihrer Karte Visa •••• 4242 ab, für Ihren Aufenthalt",
+    );
   });
 
   it("the host's own colour, name and address for answers", () => {

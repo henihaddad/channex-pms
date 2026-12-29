@@ -84,7 +84,7 @@ export default async function PaymentPlansPage({
             </span>
           }
           hint={t("stat.lateHint", { n: s.lateCount })}
-          {...(s.lateCount > 0 ? { href: "/financials" } : {})}
+          {...(s.lateCount > 0 ? { href: "/financials#waiting" } : {})}
         />
         <Stat
           label={t("stat.held")}

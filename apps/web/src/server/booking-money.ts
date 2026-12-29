@@ -30,14 +30,17 @@ import {
   cancelFeeNow,
   depositView,
   followPayments,
+  moneyByHand,
   moneyToGiveBack,
   noShowCost,
+  outlook,
   paymentLink,
   planOfStay,
   requestPayment,
   type CancelCost,
   type DepositView,
   type NoShowCost,
+  type Outlook,
   type ToGiveBack,
 } from "@pms/jobs";
 import { container } from "./container";
@@ -65,6 +68,8 @@ export interface BookingMoney {
   costMinor: number;
   balance: BalanceState;
   moves: MoneyMove[];
+  /** What happens by itself with each amount that is still to come, or why it is our turn. */
+  next: Record<string, Pick<Outlook, "next" | "ours" | "quiet">>;
   /** Owed, and in no plan. */
   unplannedMinor: number;
   /** The guest left a card for what is still to come, and what they know it by. */
@@ -149,6 +154,7 @@ export async function bookingMoney(
   const asking = await askingAt(c, ctx.tx, ctx.orgId);
   const card = await schedule.savedCard(d.id);
   const begun = await new DrizzlePaymentAttemptRepository(ctx.tx, ctx.orgId).underWay(d.id);
+  const open = live ? await outlook(c, ctx.tx, ctx.orgId, { bookingIds: [d.id] }) : [];
   const charges =
     sold && live
       ? stayCharges({
@@ -184,6 +190,9 @@ export async function bookingMoney(
     costMinor,
     balance: bookingBalance({ ...owed, paidMinor: stay.receivedMinor }),
     moves,
+    next: Object.fromEntries(
+      open.map(({ id, next, ours, quiet }) => [id, { next, ours, quiet }] as const),
+    ),
     unplannedMinor: unplannedMinor(costMinor - stay.receivedMinor, moves),
     card: card && { name: card.masked ? cardName(card.brand, card.masked) : null },
     underWay: Object.fromEntries(begun.map((a) => [a.id, a.since])),
@@ -285,7 +294,7 @@ export interface NewPayment {
 /** Money that came in outside the processor: cash, a transfer, a card terminal. */
 export async function recordPayment(ctx: ActorCtx, p: NewPayment): Promise<void> {
   const c = await container();
-  await new DrizzleBillingRepository(ctx.tx, ctx.orgId).addPayment(
+  const paymentId = await new DrizzleBillingRepository(ctx.tx, ctx.orgId).addPayment(
     await billOf(ctx, p.bookingId, p.billId),
     {
       method: p.method,
@@ -295,7 +304,7 @@ export async function recordPayment(ctx: ActorCtx, p: NewPayment): Promise<void>
     },
     ctx.userId,
   );
-  await followPayments(c, ctx.tx, ctx.orgId, p.bookingId);
+  await moneyByHand(c, ctx.tx, ctx.orgId, { ...p, paymentId });
 }
 
 /** An amount this guest is asked for, and the address of the page they pay it on (PAY-7). */

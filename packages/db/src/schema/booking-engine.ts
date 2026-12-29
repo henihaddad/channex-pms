@@ -246,9 +246,11 @@ export const paymentSchedule = pgTable(
     dueOn: date("due_on", { mode: "string" }).notNull(),
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
-    state: text("state").notNull().default("scheduled"), // scheduled|paid|failed|cancelled
+    state: text("state").notNull().default("scheduled"), // scheduled|paid|cancelled
+    /** How often the card they left was refused, why, and when it was tried last. */
     attempts: integer("attempts").notNull().default(0),
     lastError: text("last_error"),
+    triedAt: ts("tried_at"),
     paymentId: uuid("payment_id"),
     linkTokenHash: text("link_token_hash").unique(),
     linkTokenEnc: text("link_token_enc"),
@@ -257,6 +259,9 @@ export const paymentSchedule = pgTable(
     /** When the guest was last asked, and how many times. */
     askedAt: ts("asked_at"),
     asks: integer("asks").notNull().default(0),
+    /** The day and the amount they were told their card would be charged on and with. */
+    toldFor: date("told_for", { mode: "string" }),
+    toldMinor: integer("told_minor"),
     createdAt: ts("created_at").notNull().default(now()),
     settledAt: ts("settled_at"),
   },
@@ -264,7 +269,7 @@ export const paymentSchedule = pgTable(
     index("payment_schedule_due_idx").on(t.state, t.dueOn),
     index("payment_schedule_booking_idx").on(t.bookingId),
     index("payment_schedule_refused_idx")
-      .on(t.orgId, t.askedAt)
+      .on(t.orgId, t.triedAt)
       .where(sql`attempts > 0`),
     // one open instalment per rule and day; the paid ones stay as they are when the plan moves on
     uniqueIndex("payment_schedule_open_rule_idx")

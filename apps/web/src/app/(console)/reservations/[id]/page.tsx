@@ -345,6 +345,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         "reservations.wishes",
         "reservations.noteCard",
         "reservations.guestCard",
+        "whoseTurn",
         "doors",
         "perPlace",
       ]}

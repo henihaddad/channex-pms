@@ -1,11 +1,13 @@
 import { and, eq, sql } from "drizzle-orm";
-import { Id, type CardFace, type Instalment } from "@pms/core";
+import { Id, type Announced, type CardFace, type Instalment } from "@pms/core";
+import { dayThere, todayThere } from "../moments.js";
 import * as s from "../schema/index.js";
-import { ACTING_USER, rawRows, type Tx } from "../tenant.js";
+import { ACTING_USER, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
+import { BOOKED_AT } from "./booked-at.js";
 import { askNews } from "./outbox.js";
 
 export type ScheduleKind = "rule" | "request";
-export type ScheduleState = "scheduled" | "paid" | "failed" | "cancelled";
+export type ScheduleState = "scheduled" | "paid" | "cancelled";
 
 /** One amount a booking is asked for (spec 10 §10.4b). */
 export interface ScheduledPayment {
@@ -19,12 +21,16 @@ export interface ScheduledPayment {
   amountMinor: number;
   currency: string;
   state: ScheduleState;
+  /** How often the card they left was refused, why, and when it was tried last. */
   attempts: number;
   lastError: string | null;
+  triedAt: string | null;
   paymentId: string | null;
-  /** When the guest was last asked, or their card last tried, and how often they were asked. */
+  /** When the guest was last asked for it, and how often. */
   askedAt: string | null;
   asks: number;
+  /** The charge they were told about before it is made. */
+  told: Announced | null;
   settledAt: string | null;
 }
 
@@ -38,7 +44,8 @@ export interface KeptCard {
 
 const COLUMNS = sql`ps.id, ps.booking_id as "bookingId", ps.kind, ps.rule_id as "ruleId", ps.name, ps.note, ps.due_on::text as "dueOn",
   ps.amount_minor as "amountMinor", ps.currency, ps.state, ps.attempts, ps.last_error as "lastError", ps.payment_id as "paymentId",
-  ps.asked_at::text as "askedAt", ps.asks, ps.settled_at::text as "settledAt"`;
+  ps.tried_at::text as "triedAt", ps.asked_at::text as "askedAt", ps.asks, ps.settled_at::text as "settledAt",
+  case when ps.told_for is not null then json_build_object('dueOn', ps.told_for::text, 'amountMinor', ps.told_minor) end as told`;
 
 /** The instalments and payment requests of a booking, kept in step with what it costs (spec 10 §10.4b). */
 export class DrizzlePaymentScheduleRepository {
@@ -149,16 +156,23 @@ export class DrizzlePaymentScheduleRepository {
       .where(eq(s.paymentSchedule.id, id));
   }
 
-  /** A card that was refused, or a charge that could not be made: tried again tomorrow until `final`. */
-  async refused(id: string, reason: string, at: string, final = false): Promise<void> {
+  /** A part of it came another way: this is what is still asked for. */
+  async lower(id: string, amountMinor: number): Promise<void> {
+    await this.tx
+      .update(s.paymentSchedule)
+      .set({ amountMinor })
+      .where(eq(s.paymentSchedule.id, id));
+  }
+
+  /** The card they left was refused, or could not be charged. */
+  async refused(id: string, reason: string, at: string): Promise<void> {
     await this.tx
       .update(s.paymentSchedule)
       .set({
         attempts: sql`${s.paymentSchedule.attempts} + 1`,
         lastError: reason,
         triedBy: ACTING_USER,
-        askedAt: at,
-        ...(final ? { state: "failed" } : {}),
+        triedAt: at,
       })
       .where(eq(s.paymentSchedule.id, id));
     await askNews(this.tx, this.orgId);
@@ -168,6 +182,14 @@ export class DrizzlePaymentScheduleRepository {
     await this.tx
       .update(s.paymentSchedule)
       .set({ asks: sql`${s.paymentSchedule.asks} + 1`, askedAt: at })
+      .where(eq(s.paymentSchedule.id, id));
+  }
+
+  /** The guest knows of this charge, and when it is made. */
+  async told(id: string, charge: Announced): Promise<void> {
+    await this.tx
+      .update(s.paymentSchedule)
+      .set({ toldFor: charge.dueOn, toldMinor: charge.amountMinor })
       .where(eq(s.paymentSchedule.id, id));
   }
 
@@ -254,41 +276,66 @@ export async function paymentByLink(tx: Tx, tokenHash: string): Promise<PaymentL
   return r ?? null;
 }
 
-/**
- * Amounts whose day has come at their property and that something can be done about, across
- * tenants: the collection job's queue. There is a card to charge, or a guest who agreed to be
- * written to, has not been asked twice, and can be told how to pay (spec 10 §10.4c). Each is looked
- * at once a day, so a refused card waits a night and nobody is chased. An amount that somebody
- * began to pay within the hour is left to them. What nothing can be done about stays out: it would
- * stand in the way of everybody behind it.
- */
-export async function duePayments(
+/** An open amount with everything that decides what happens to it next (`nextSteps`). */
+export interface OpenAmount extends ScheduledPayment {
+  propertyId: string;
+  /** The day, and the hour of it, where the place is. */
+  today: string;
+  hour: number;
+  bookedOn: string;
+  /** Nobody comes any more, so nobody is asked. */
+  cancelled: boolean;
+  otaName: string | null;
+  triedOn: string | null;
+  askedOn: string | null;
+  /** They left a card with us. */
+  cardThere: boolean;
+  /** Whoever booked may be written to about it, and there is an address to write to. */
+  agreed: boolean;
+  address: boolean;
+  /** Since when somebody has been paying it, while nobody has heard the end of that. */
+  begunAt: string | null;
+}
+
+/** Those of some bookings, one of them, or all whose day is between so many days ago and ahead. */
+export type WhichAmounts =
+  { bookingIds: readonly string[] } | { id: string } | { ago: number; ahead: number };
+
+/** Amounts nobody has paid yet, the earliest first. */
+export function openAmounts(tx: Tx, nowIso: string, which: WhichAmounts): Promise<OpenAmount[]> {
+  const today = todayThere(nowIso);
+  const where =
+    "bookingIds" in which
+      ? sql`ps.booking_id = any(${uuids(which.bookingIds)})`
+      : "id" in which
+        ? sql`ps.id = ${which.id}`
+        : sql`ps.due_on between ${today} - ${which.ago}::int and ${today} + ${which.ahead}::int`;
+  return rawRows<OpenAmount>(
+    tx,
+    sql`select ${COLUMNS}, b.property_id as "propertyId", ${today}::text as today,
+        extract(hour from ${nowIso}::timestamptz at time zone p.timezone)::int as hour, ${dayThere(BOOKED_AT)}::text as "bookedOn",
+        b.status = 'cancelled' as cancelled, b.ota_name as "otaName",
+        ${dayThere(sql`ps.tried_at`)}::text as "triedOn", ${dayThere(sql`ps.asked_at`)}::text as "askedOn",
+        exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.type = 'saved_card' and pi.provider_token_ref is not null) as "cardThere",
+        coalesce(bt.ask_guest, false) as agreed, coalesce(g.email_enc is not null, false) as address,
+        (select ${isoAt(sql`max(a.created_at)`)} from payment_attempt a where a.schedule_id = ps.id and a.state = 'open') as "begunAt"
+      from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
+        left join booking_terms bt on bt.booking_id = b.id left join guest g on g.id = b.guest_id
+      where ps.state = 'scheduled' and ${where} order by ps.due_on, ps.created_at, ps.id`,
+  );
+}
+
+/** Organizations with an open amount in those days, across tenants: where the collecting job looks. */
+export async function orgsWithOpenAmounts(
   tx: Tx,
   nowIso: string,
-  /** Whether a card can be charged here at all. */
-  online: boolean,
-  limit = 200,
-): Promise<Array<ScheduledPayment & { orgId: string }>> {
-  return rawRows<ScheduledPayment & { orgId: string }>(
+  { ago, ahead }: { ago: number; ahead: number },
+): Promise<string[]> {
+  const today = todayThere(nowIso);
+  const rows = await rawRows<{ orgId: string }>(
     tx,
-    sql`select ${COLUMNS}, ps.org_id as "orgId" from payment_schedule ps
-      join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
-      join organization o on o.id = ps.org_id
-      left join booking_terms bt on bt.booking_id = b.id left join guest g on g.id = b.guest_id
-      where ps.state = 'scheduled'
-        and not exists (select 1 from payment_attempt a where a.schedule_id = ps.id and a.state = 'open'
-              and a.created_at > ${nowIso}::timestamptz - interval '1 hour')
-        and ps.due_on <= (${nowIso}::timestamptz at time zone p.timezone)::date
-        and ps.due_on > (${nowIso}::timestamptz at time zone p.timezone)::date - 45
-        and (ps.asked_at is null or ps.asked_at < ${nowIso}::timestamptz - interval '20 hours')
-        and (b.status = 'cancelled'
-          or (${online} and ps.attempts < 3 and ps.kind = 'rule' and exists (select 1 from payment_instrument pi
-                where pi.booking_id = b.id and pi.type = 'saved_card' and pi.provider_token_ref is not null))
-          or (bt.ask_guest and g.email_enc is not null and ps.asks < 2
-              and o.settings->>'payment_reminders' is distinct from 'off'
-              and (${online} or coalesce(o.settings->>'how_to_pay', '') <> '')
-              and (ps.asks = 0 or ps.asked_at < ${nowIso}::timestamptz - interval '3 days')
-              and extract(hour from ${nowIso}::timestamptz at time zone p.timezone) between 9 and 19))
-      order by ps.due_on limit ${limit}`,
+    sql`select distinct ps.org_id as "orgId" from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
+      where ps.state = 'scheduled' and ps.due_on between ${today} - ${ago}::int and ${today} + ${ahead}::int order by 1`,
   );
+  return rows.map((r) => r.orgId);
 }

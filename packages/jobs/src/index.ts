@@ -363,7 +363,15 @@ export {
   type DepositView,
 } from "./deposits.js";
 export { canHold, daysOfDeposit, depositNow, type DepositNow } from "./deposit-days.js";
-export { askingAt, takesPayments, wordsInstead, type Asking } from "./asking.js";
+export { askingAt, takesPayments, wordsInstead, type Asking, type Quiet } from "./asking.js";
+export {
+  guestsOwing,
+  outlook,
+  type GuestOwing,
+  type GuestsOwing,
+  type OurTurn,
+  type Outlook,
+} from "./owing.js";
 export {
   askConfirmation,
   confirmationMail,
@@ -419,6 +427,7 @@ export {
   bookedExtras,
   followMoney,
   followPayments,
+  moneyByHand,
   planBasis,
   planOfStay,
   stayCost,
@@ -433,7 +442,6 @@ export {
   guestPaymentStats,
   paymentPlansView,
   transactions,
-  type BalanceDueRow,
   type FinancialOverview,
   type GuestPaymentStats,
   type PaymentPlansView,

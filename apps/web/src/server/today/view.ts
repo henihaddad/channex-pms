@@ -9,7 +9,7 @@ import {
   type TodayNumbers,
   type WaitingElsewhere,
 } from "@pms/db";
-import { markBrokenPending, queueAriPush } from "@pms/jobs";
+import { guestsOwing, markBrokenPending, queueAriPush, type GuestOwing } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
 import { dashboardRole, type DashboardRole } from "../analytics";
 import { container } from "../container";
@@ -199,6 +199,8 @@ export interface TodayView {
   /** Codes no door knows yet, or knows for nothing, and guests nobody has told how to get in. */
   doors: DoorsNeed | null;
   elsewhere: WaitingElsewhere;
+  /** Guests whose payment only somebody here can still bring in (spec 10 §10.4d), the first by name. */
+  owing: { count: number; first: GuestOwing | null; all: string };
   alerts: AlertRow[];
   stays: TodayStays | null;
   activity: TodayActivity[];
@@ -207,6 +209,14 @@ export interface TodayView {
     "clean" | "rooms" | "prices" | "answer" | "resend" | "repair" | "map" | "checkIn",
     boolean
   >;
+}
+
+async function owingNeed(ctx: ActorCtx): Promise<Omit<TodayView["owing"], "all">> {
+  const { total, rows } = await guestsOwing(await container(), ctx.tx, ctx.orgId, {
+    limit: 1,
+    pressing: true,
+  });
+  return { count: total, first: rows[0] ?? null };
 }
 
 /** Everything on the page, read once and in one transaction. */
@@ -254,6 +264,10 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
       disputes: may("statement:read") ? elsewhere.disputes : 0,
       unacked: may("channel:read") ? elsewhere.unacked : 0,
       expiringCards: may("folio:read") ? elsewhere.expiringCards : 0,
+    },
+    owing: {
+      ...(may("folio:read") ? await owingNeed(ctx) : { count: 0, first: null }),
+      all: may("statement:read") ? "/financials#waiting" : "/reservations?view=balance_due",
     },
     alerts: (await new DrizzleAnalyticsRepository(ctx.tx, ctx.orgId).alerts("open", 40)).filter(
       (a) => !SETTLED_HERE.has(a.type),

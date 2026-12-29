@@ -371,6 +371,9 @@
         "statement": "{period} statement for {owner} ready",
         "statementMore": "{n} owner statements ready to review",
         "statementSub": "Owner share {amount}",
+        "owing": "{guest} should have paid {amount}",
+        "owingMore": "{n} guests should have paid by now",
+        "owingMoreSub": "Nothing more happens by itself: write to them or call, or record what was paid",
         "failedSync": "{n, plural, one {# night} other {# nights}} a channel did not accept",
         "unacked": "{n, plural, one {# reservation change} other {# reservation changes}} not confirmed to the channel",
         "unackedSub": "Older than 15 minutes",
@@ -393,7 +396,9 @@
           "requests": "Answer",
           "codes": "Set it",
           "doors": "Say it",
-          "oldCodes": "Take it off"
+          "oldCodes": "Take it off",
+          "owing": "See what is open",
+          "owingMore": "See who"
         },
         "requests": "{n, plural, one {# Airbnb guest waits} other {# Airbnb guests wait}} for your answer",
         "requestsFirst": "The first ends in {time}",
@@ -2711,13 +2716,10 @@
       "partBack": "{amount} of it went back",
       "refused": "the card was refused: {reason}",
       "askedOn": "{n, plural, one {asked on {date}} =2 {asked twice, last on {date}} other {asked # times, last on {date}}}",
-      "willCharge": "{card} is charged that day",
-      "willAsk": "{name} gets an email that day",
-      "nobodyAsks": "nobody is asked automatically",
       "wasDue": "was due {date}",
       "due": "due {date}",
       "askWhenDue": "Email {name} when a payment is due",
-      "askWhenDueHint": "On the day, with how to pay. Two emails at most.",
+      "askWhenDueHint": "On the day, with how to pay. Three emails at most, and one before a card is charged.",
       "askTitle": "Ask {name} for a payment",
       "chargeTitle": "Change the bill",
       "backTitle": "Give money back",
@@ -2785,8 +2787,6 @@
       "splitHint": "Tick what somebody else pays. It gets a bill and an invoice of its own.",
       "bills": "Bill by day, and invoices",
       "dueToday": "due today",
-      "willChargeToday": "{card} is charged today",
-      "willAskToday": "{name} gets an email today",
       "nextIs": "What is due next: {amount}",
       "allOfIt": "Everything that is left: {amount}",
       "chargeWaiting": "The card company has not answered yet. Do not charge the card again: this page shows the payment as soon as we know.",
@@ -5083,7 +5083,7 @@
     },
     "settings": {
       "reminders": "Write to guests by itself",
-      "remindersHint": "Whoever booked with you gets a message on how to pay when a payment falls due, and again three days later. After that it stands as late under Financials. Never at night, and never to the guests of a channel.",
+      "remindersHint": "Whoever booked with you gets a message on how to pay when a payment falls due, another three days later and a last one after a week. Three days before a card is charged they hear about it. After that it is your turn, and Financials says so. Never at night, and never to the guests of a channel.",
       "howToPay": "Other ways to pay you",
       "howToPayHint": "Your own words, for example bank details. Guests read them where they would pay, exactly as you write them.",
       "howToPayPlaceholder": "Bank transfer to IBAN …, with your booking reference.",
@@ -5093,8 +5093,8 @@
     "itself": {
       "title": "What happens by itself",
       "refused": "A card is refused",
-      "refusedBody": "The guest hears it at once, with a link to pay another way. The card is tried again on the next two days.",
-      "refusedQuiet": "The card is tried again on the next two days. After that it stands as late under Financials.",
+      "refusedBody": "The guest hears it at once, with a link to pay another way. The card is tried up to six times in two weeks, unless the bank says that it will never work.",
+      "refusedQuiet": "The card is tried up to six times in two weeks, unless the bank says that it will never work. After that it is your turn, and Financials says so.",
       "changed": "A stay changes",
       "changedBody": "What is still to come changes with the price. What was paid stays paid.",
       "cancelled": "A guest cancels",
@@ -5518,11 +5518,6 @@
   },
   "financials": {
     "title": "Financials",
-    "lead": "What money needs from you today. Folios belong to a stay and statements belong to an owner; this is the one page that asks across both.",
-    "toApprove": "Statements to approve",
-    "toSend": "Statements to send",
-    "toPay": "Owners to pay",
-    "owedByGuests": "Owed by guests",
     "statementsToApprove": "Statements waiting for approval",
     "statementsToApproveHint": "A draft reaches no owner until someone has read it.",
     "statementsToSend": "Approved, not yet sent",
@@ -5531,32 +5526,13 @@
     "payoutsToRecordHint": "A statement an owner has seen, with nothing recorded against it.",
     "expensesToApprove": "Expenses waiting for approval",
     "expensesToApproveHint": "An expense reaches a statement only once it is approved.",
-    "instalmentsDue": "Instalments due",
-    "instalmentsDueHint": "What your payment plans, or a request of yours, wanted by today.",
-    "unpaidFolios": "Stays that still owe",
-    "unpaidFoliosHint": "Guests who have arrived, or cancelled with a fee, and what is still open on their bill.",
-    "nothingWaiting": "Nothing waiting.",
-    "owner": "Owner",
-    "period": "Period",
-    "net": "Net due",
     "amount": "Amount",
-    "balance": "Balance",
-    "state": "State",
-    "property": "Property",
-    "what": "What",
-    "reference": "Reference",
-    "due": "Due",
-    "attempts": "Tries",
-    "review": "Review",
-    "open": "Open",
-    "actions": "Actions",
     "payoutState": {
       "pending": "To initiate",
       "awaiting_approval": "Awaiting a second pair of eyes",
       "failed": "Failed",
       "unrecorded": "Nothing recorded"
     },
-    "across": "{n} stays",
     "revenueMtd": "Revenue this month so far",
     "revenueMtdHint": "Room revenue for nights stayed",
     "vsSameDays": "{change} vs {month} same days",
@@ -5576,12 +5552,7 @@
     "transactionsLead": "Every payment, refund, expense and owner payout, newest first.",
     "expense": "Expense",
     "seeAll": "See all",
-    "balanceDueTitle": "Balance due",
-    "nobodyOwes": "Nobody owes anything.",
-    "arrives": "arrives {day}",
-    "inHouse": "in house",
-    "departed": "left {day}",
-    "andMore": "and {n} more",
+    "seeAllN": "See all {n}",
     "touristTax": "Tourist tax · {month}",
     "touristTaxHint": "{n, plural, one {charged on # stay} other {charged on # stays}} this month",
     "touristTaxNone": "No tourist tax charged this month.",
@@ -5593,6 +5564,29 @@
     "channelCommission": "{channel} commission",
     "feesHint": "Commission is what the channel reported, or the channel's rate where it did not.",
     "waiting": "Waiting on you",
+    "calm": "Nothing needs you here today.",
+    "noneWaiting": "Checked, with nothing waiting: {what}.",
+    "none": {
+      "owing": "guests who are late",
+      "giveBack": "money to give back",
+      "statementsToApprove": "statements to approve",
+      "statementsToSend": "statements to send",
+      "payoutsToRecord": "payouts to owners",
+      "expensesToApprove": "expenses to approve"
+    },
+    "owing": {
+      "title": "Should have been paid by now",
+      "hint": "What guests owe today, and what happens next. “Your turn” means that nothing more happens by itself.",
+      "since": "due since {day}",
+      "today": "due today",
+      "next": {
+        "chargeToday": "their card is tried today",
+        "charge": "their card is tried again on {day}",
+        "askToday": "they get an email today",
+        "ask": "they are asked again on {day}",
+        "wait": "a payment is on its way"
+      }
+    },
     "giveBack": {
       "title": "Money to give back",
       "hint": "Paid too much, a deposit you took yourself, or money that did not reach a card.",
@@ -5643,6 +5637,42 @@
       "refunding": "On its way back",
       "notBack": "Did not go back",
       "received": "Received"
+    }
+  },
+  "whoseTurn": {
+    "yours": "Your turn: {why}",
+    "nobody": "nobody is asked automatically: {why}",
+    "charge": {
+      "today": "{card} is charged today",
+      "on": "{card} is charged on {day}"
+    },
+    "again": {
+      "today": "{card} is tried again today",
+      "on": "{card} is tried again on {day}"
+    },
+    "ask": {
+      "today": "{name} gets an email today",
+      "on": "{name} gets an email on {day}"
+    },
+    "remind": {
+      "today": "{name} is asked again today",
+      "on": "{name} is asked again on {day}"
+    },
+    "tell": {
+      "today": "{name} hears about it today",
+      "on": "{name} hears about it on {day}"
+    },
+    "why": {
+      "asked": "asked {n, plural, one {once} =2 {twice} other {# times}}, and nothing came",
+      "channel": "guests of a channel get no emails from here",
+      "no_way": "you have not set up how guests can pay",
+      "no_address": "there is no email address",
+      "off": "emails about payments are switched off",
+      "not_asked": "you chose not to email this guest",
+      "long_ago": "open for more than six weeks",
+      "door": "to be paid at the property",
+      "left": "left without paying it",
+      "cancelled": "the cancellation is not paid yet"
     }
   },
   "syncHealth": {
@@ -7505,13 +7535,17 @@
         "name": "Payment received",
         "when": "Goes out for every payment after the booking itself."
       },
+      "soon": {
+        "name": "Card charged soon",
+        "when": "Goes out three days before the card kept for the booking is charged, with the amount and a way to pay differently."
+      },
       "due": {
         "name": "Payment due",
         "when": "Goes out on the day an amount falls due when no card is kept for it, and when you ask for a payment. The button opens a page to pay on."
       },
       "reminder": {
         "name": "Payment reminder",
-        "when": "Goes out once, three days after the first, when nothing was paid."
+        "when": "Goes out three days after the first when nothing was paid, and once more four days later."
       },
       "declined": {
         "name": "Card declined",

@@ -18,7 +18,8 @@ import { isoAt, rawRows, type Tx } from "../tenant.js";
 import { WAY_IN } from "./access.js";
 import { BOOKED_AT } from "./booked-at.js";
 import { WHY_BLOCKED } from "./calendar-links.js";
-import { OTHER_CHARGES, OWED, owesBy, PAID, ROOM_CHARGES } from "./money.js";
+import { DEPOSIT_TO_GIVE_BACK } from "./deposits.js";
+import { IN_CREDIT, OTHER_CHARGES, OWED, owedNow, PAID, ROOM_CHARGES } from "./money.js";
 import { HOUSE_TIMES } from "./operations.js";
 import {
   ARRIVAL_HOUR,
@@ -202,14 +203,15 @@ export class DrizzleReservationRepository {
       where.push(
         sql`b.updated_at >= ${shift(today, -8)}::date and ${dayThere(CANCELLED_AT)} >= ${shift(today, -7)}::date`,
       );
-    // a virtual card about to lapse, a payment that is due and did not come, or a guest who left owing
+    // a virtual card about to lapse, a payment whose day has gone by, a guest who left owing, or one who has money to come
     if (view.view === "payment_action_needed")
       where.push(
         sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and ${CARD_RUNS_OUT})
-          or exists (select 1 from payment_schedule ps where ps.booking_id = b.id and b.status <> 'cancelled' and (ps.state = 'failed' or (ps.state = 'scheduled' and ps.due_on < ${today})))
-          or (b.status <> 'cancelled' and b.departure_date < ${today} and ${OWED} > 0))`,
+          or exists (select 1 from payment_schedule ps where ps.booking_id = b.id and ps.state = 'scheduled' and ps.due_on < ${today})
+          or ((b.departure_date < ${today} or b.status = 'cancelled') and ${OWED} > 0)
+          or ${IN_CREDIT} or ${DEPOSIT_TO_GIVE_BACK(today)})`,
       );
-    if (view.view === "balance_due") where.push(owesBy(today));
+    if (view.view === "balance_due") where.push(sql`${owedNow(today)} > 0`);
     if (view.q)
       where.push(
         sql`(b.ota_reservation_code ilike ${"%" + view.q + "%"} or g.dedupe_hash = ${this.crypto.sha256Hex(view.q.toLowerCase())} or exists (select 1 from booking_room br where br.booking_id = b.id and br.guest_names::text ilike ${"%" + view.q + "%"}))`,

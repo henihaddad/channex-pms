@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Whose turn it is with money** (spec 10 §10.4d PAY-8 and PAY-11, spec 11 §11.5b FIN-1 and FIN-8;
+  personas: `finance`, the owner-operator, the `front_desk`, the guest who still pays).
+  - Every amount a guest still owes says what happens next and on which day: their card is charged, it is
+    tried again, they get an email. Or it says "Your turn", and why: asked three times and nothing came,
+    no address, you chose not to write to them, they left without paying.
+  - The Financials page opens with what waits on you: guests who should have paid by now, money to give
+    back, statements, payouts and expenses. What is empty is named in one sentence instead of standing
+    there as an empty table. A guest whose payment only you can still bring in is a line on Today.
+  - Guests hear three days before that the card they left will be charged, how much and when, with a way
+    to pay differently, and once more when the day or the amount changes.
+    Migration 0068.
 - **Money back goes from the right payment, and what does not arrive is seen to** (spec 08 §8.9 BILL-4
   and BILL-5, spec 10 PAY-9, spec 11 FIN-7; personas: `finance`, the `front_desk`, the owner-operator,
   the guest who has money to come).
@@ -365,6 +376,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A refused card is tried six times in about two weeks, on days further and further apart, and not again
+  when the bank's reason says that it will never work. Guests are asked to pay three times instead of
+  twice: on the day, three days later and four days after that (personas: `finance`, the guest;
+  spec 10 PAY-8, §10.4d).
+- Cards are charged, and damage deposits blocked, between nine and eight in the evening where the stay
+  is, like the emails about them (persona: the guest; spec 10 §10.4d, 08 DEP-3).
 - **A number in a report is the number everywhere** (spec 11 §11.1, spec 17; personas: the
   `portfolio_manager`, `finance`, the property owner). The pages, the files, the letters and the owner
   statements count the same way:
@@ -527,6 +544,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Money you write down by hand settles what the guest was asked for: exactly the amount you asked for
+  settles that request, and anything else goes to what was to come first (personas: the `front_desk`,
+  `finance`; spec 10 PAY-6).
 - With Whop, a second refund of a part of the same payment is written down like the first (persona:
   `finance`; spec 10 PAY-9).
 - "Tourist tax" on the Financials page opens the report it comes from (persona: `finance`; spec 11 FIN-5).

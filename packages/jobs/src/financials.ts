@@ -1,30 +1,19 @@
-import type { Clock, Crypto } from "@pms/core";
-import {
-  DrizzleOwnerRepository,
-  inTurn,
-  OWED,
-  owesBy,
-  portfolioToday,
-  rawRows,
-  sql,
-  todayThere,
-  type PayoutRow,
-  type Tx,
-} from "@pms/db";
+import type { Crypto } from "@pms/core";
+import { DrizzleOwnerRepository, inTurn, type PayoutRow, type Tx } from "@pms/db";
 
 /**
- * Everything about money that is waiting on a person (spec 11 §11.5b).
+ * Everything about owners' money that is waiting on a person (spec 11 §11.5b); what guests still
+ * pay is `guestsOwing`, and what they have to come `moneyToGiveBack`.
  *
- * Composed from the repositories the owner and reservation pages already read, so a
- * figure here can never disagree with the page it links to. Nothing is computed twice:
- * the statement net is the statement's own `netDue`, and what a guest owes is what the
- * reservation list calls "Balance due" (`owesBy`): the whole stay from the day of arrival,
- * less what was paid.
+ * Composed from the repositories the owner pages already read, so a figure here can never disagree
+ * with the page it links to. Nothing is computed twice: the statement net is the statement's own
+ * `netDue`.
  */
 
 interface StatementSummary {
   id: string;
   owner: string;
+  property: string;
   period: string;
   netMinor: number;
   currency: string;
@@ -50,47 +39,31 @@ export interface MoneyQueue {
     amountMinor: number;
     currency: string;
   }>;
-  /** What a payment plan, or somebody here, wanted paid by today. */
-  instalmentsDue: Array<{
-    id: string;
-    bookingId: string;
-    reference: string;
-    dueOn: string;
-    amountMinor: number;
-    currency: string;
-    attempts: number;
-  }>;
-  /** Stays whose folio still owes, most owed first. */
-  unpaidFolios: Array<{
-    bookingId: string;
-    reference: string;
-    currency: string;
-    balanceMinor: number;
-  }>;
 }
 
 const netDue = (s: { totals: Record<string, number> }): number => Number(s.totals.netDue ?? 0);
 const summarise = (s: {
   id: string;
   ownerName: string;
+  propertyTitle: string;
   periodFrom: string;
   totals: Record<string, number>;
   currency: string;
 }): StatementSummary => ({
   id: s.id,
   owner: s.ownerName,
+  property: s.propertyTitle,
   period: s.periodFrom.slice(0, 7),
   netMinor: netDue(s),
   currency: s.currency,
 });
 
 export async function moneyQueue(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: { crypto: Crypto },
   tx: Tx,
   orgId: string,
 ): Promise<MoneyQueue> {
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
-  const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
   const [drafts, approved, sent, expenses] = await inTurn([
     () => owners.statements({ state: "draft" }),
     () => owners.statements({ state: "approved" }),
@@ -140,24 +113,5 @@ export async function moneyQueue(
       amountMinor: e.amountMinor,
       currency: e.currency,
     })),
-    instalmentsDue: await rawRows(
-      tx,
-      // the instalment's own currency, not the booking's: a rule states the amount it takes
-      sql`select ps.id, ps.booking_id as "bookingId", coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 ps.due_on::text as "dueOn", ps.amount_minor as "amountMinor",
-                 ps.currency, ps.attempts
-          from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
-          where ps.state = 'scheduled' and ps.due_on <= ${todayThere(deps.clock.now().toString())}
-          order by ps.due_on limit 25`,
-    ),
-    // a stay in May is not owed in March, one under way is, whole
-    unpaidFolios: await rawRows(
-      tx,
-      sql`select b.id as "bookingId",
-                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 b.currency, ${OWED}::int as "balanceMinor"
-          from booking b where ${owesBy(today)}
-          order by "balanceMinor" desc limit 25`,
-    ),
   };
 }

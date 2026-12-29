@@ -16,6 +16,7 @@ export const GUEST_TEMPLATES = [
   "booking_cancelled",
   "booking_abandoned",
   "payment_received",
+  "payment_soon",
   "payment_due",
   "payment_reminder",
   "payment_declined",
@@ -204,6 +205,19 @@ export function guestLetter(template: GuestTemplate, locale: string, p: Params):
               ]
             : []),
         ],
+        footer: notes(true),
+      });
+    case "payment_soon":
+      return letter({
+        subject: say(w.soon.subject),
+        title: say(w.soon.title),
+        lead: [
+          say(w.soon.lead, {
+            from: p.card ? fill(w.soon.named, { card: p.card }) : w.soon.card,
+          }),
+        ],
+        facts: reference,
+        ...(p.url ? { button: { label: w.soon.button, url: p.url }, after: [w.soon.how] } : {}),
         footer: notes(true),
       });
     case "payment_due":
