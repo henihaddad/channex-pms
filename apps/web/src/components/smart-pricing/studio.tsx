@@ -35,6 +35,7 @@ import {
   Switch,
   useToast,
 } from "@/components/ui";
+import { wholeUnits } from "@/lib/amounts";
 import { colon, day, dayMonth, money, signed } from "@/lib/format";
 import { PriceChart } from "./price-chart";
 import type { PreviewNight, PricingDetail } from "./types";
@@ -379,8 +380,8 @@ export function PricingStudio({ detail }: { detail: PricingDetail }) {
               <p className="flex flex-wrap items-baseline gap-x-3">
                 <span className="font-display text-3xl font-bold tracking-tight tabular-nums">
                   {t("replayRange", {
-                    low: about(replay.carefulMinor, amount, locale),
-                    high: about(replay.hopefulMinor, amount, locale),
+                    low: about(replay.carefulMinor, cur, locale),
+                    high: about(replay.hopefulMinor, cur, locale),
                   })}
                 </span>
                 <span className="text-sm text-muted">
@@ -630,9 +631,9 @@ const withCurrent = (usual: number[], current: number | null): number[] =>
   current === null || usual.includes(current) ? usual : [...usual, current].sort((a, b) => a - b);
 
 /** An estimate, so in whole units: "+€1,240", "−€635". */
-const about = (minor: number, amount: (v: number) => string, locale: string): string => {
-  const whole = Math.round(minor / 100) * 100;
-  return signed(whole, amount(Math.abs(whole)), locale);
+const about = (minor: number, currency: string, locale: string): string => {
+  const whole = wholeUnits(minor, currency);
+  return signed(whole, money(Math.abs(whole), currency, locale), locale);
 };
 
 function PriceField({

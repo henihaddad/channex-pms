@@ -95,19 +95,19 @@ export async function financialOverview(
   }>(
     tx,
     sql`select to_char(date, 'YYYY-MM') as month, channel, currency,
-               sum(room_revenue_minor)::int as "revenueMinor"
+               sum(room_revenue_minor)::bigint as "revenueMinor"
         from fact_room_night
         where status <> 'cancelled' and date >= ${`${months[0]!}-01`} and date < ${to}
         group by 1, 2, 3`,
   );
   const prevRows = await rawRows<{ currency: string; minor: number }>(
     tx,
-    sql`select currency, sum(room_revenue_minor)::int as minor from fact_room_night
+    sql`select currency, sum(room_revenue_minor)::bigint as minor from fact_room_night
         where status <> 'cancelled' and date >= ${prevFrom} and date < ${prevTo} group by 1`,
   );
   const received = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
-    sql`select f.currency, sum(p.amount_minor)::int as minor, count(*)::int as n
+    sql`select f.currency, sum(p.amount_minor)::bigint as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id join property pr on pr.id = f.property_id
         where p.state = 'captured' and p.amount_minor > 0
           and ${onDaysThere(sql`p.received_at`, from, to, sql`pr.timezone`)}
@@ -119,7 +119,7 @@ export async function financialOverview(
   );
   const expenses = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
-    sql`select currency, sum(amount_minor)::int as minor, count(*)::int as n from owner_expense
+    sql`select currency, sum(amount_minor)::bigint as minor, count(*)::int as n from owner_expense
         where state <> 'rejected' and date >= ${from} and date < ${to} group by 1`,
   );
   const moves = new DrizzleTransactionRepository(tx, orgId, deps.crypto);
@@ -130,13 +130,13 @@ export async function financialOverview(
   ]);
   const tax = await rawRows<{ currency: string; minor: number; stays: number }>(
     tx,
-    sql`select f.currency, sum(l.amount_minor)::int as minor, count(distinct f.id)::int as stays
+    sql`select f.currency, sum(l.amount_minor)::bigint as minor, count(distinct f.id)::int as stays
         from folio_line l join folio f on f.id = l.folio_id
         where l.kind = 'tourist_tax' and l.date >= ${from} and l.date < ${to} group by 1`,
   );
   const fees = await rawRows<{ channel: string; currency: string; commissionMinor: number }>(
     tx,
-    sql`select channel, currency, sum(commission_minor)::int as "commissionMinor"
+    sql`select channel, currency, sum(commission_minor)::bigint as "commissionMinor"
         from fact_room_night
         where status <> 'cancelled' and date >= ${from} and date < ${to} and commission_minor <> 0
         group by 1, 2 order by 3 desc`,
@@ -204,20 +204,20 @@ export async function guestPaymentStats(
   const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
   const online = await rawRows<Sum>(
     tx,
-    sql`select f.currency, sum(p.amount_minor)::float8 as minor, count(*)::int as n
+    sql`select f.currency, sum(p.amount_minor)::bigint as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
         where p.state = 'captured' and p.amount_minor > 0 and p.provider_ref is not null
           and p.received_at >= ${since} group by 1`,
   );
   const late = await rawRows<Sum>(
     tx,
-    sql`select currency, sum(minor)::float8 as minor, count(*)::int as n
+    sql`select currency, sum(minor)::bigint as minor, count(*)::int as n
         from (select b.currency, ${owedNow(today)} as minor from booking b) x where minor > 0 group by 1`,
   );
   const held = await new DrizzleDepositRepository(tx, orgId).inHand();
   const refunds = await rawRows<Sum>(
     tx,
-    sql`select f.currency, sum(-p.amount_minor)::float8 as minor, count(*)::int as n
+    sql`select f.currency, sum(-p.amount_minor)::bigint as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
         where p.amount_minor < 0 and p.state in ('refunding', 'refunded') and p.received_at >= ${since} group by 1`,
   );

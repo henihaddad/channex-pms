@@ -1,15 +1,15 @@
 import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import {
   bookingTerms,
-  channelCharges,
   owedMinor,
+  priceMakeup,
   shortName,
   stayTotalMinor,
   type BookingRevisionPayload,
   type BookingTerms,
-  type ChannelCharges,
   type ChannelReportKind,
   type Crypto,
+  type PriceMakeup,
   type RevisionDiff,
   type WayInState,
 } from "@pms/core";
@@ -392,6 +392,7 @@ export class DrizzleReservationRepository {
           ${ARRIVAL_HOUR} as "arrivalHour", ${SEALED_WISHES} as wishes from booking b where b.id = ${id}`,
     );
     const said = revisions[0]?.normalised;
+    const roomRevenueMinor = rooms.reduce((a, r) => a + Number(r.amountMinor), 0);
     return {
       id: b.id,
       propertyId: b.propertyId,
@@ -454,8 +455,11 @@ export class DrizzleReservationRepository {
         vccEffectiveTo: i.vccEffectiveTo ?? null,
       })),
       financials: {
-        roomRevenueMinor: rooms.reduce((a, r) => a + Number(r.amountMinor), 0),
-        ...channelCharges(said),
+        roomRevenueMinor,
+        makeup: priceMakeup(
+          { totalMinor: Number(b.totalAmountMinor), nightsMinor: roomRevenueMinor },
+          said,
+        ),
         otaCommissionMinor: b.otaCommissionMinor ?? 0,
       },
       unacknowledged:
@@ -918,8 +922,10 @@ export interface ReservationDetail {
     vccBalanceMinor: number | null;
     vccEffectiveTo: string | null;
   }>;
-  financials: ChannelCharges & {
+  financials: {
     roomRevenueMinor: number;
+    /** What the channel's total holds beside the nights, by name. */
+    makeup: PriceMakeup;
     otaCommissionMinor: number;
   };
   unacknowledged: boolean;

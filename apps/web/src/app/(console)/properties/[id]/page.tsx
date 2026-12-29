@@ -22,6 +22,7 @@ import {
   Th,
   Tr,
 } from "@/components/ui";
+import { CheckedForm } from "@/components/checked-form";
 import { guard } from "@/server/guard";
 import { cancelTerms } from "@/lib/cancel-terms";
 import { channelLabel, dateThere, day, elapsed, listed, money, percent } from "@/lib/format";
@@ -870,7 +871,7 @@ function RoomsAndPlans({
       <details id="add-plan" className="mt-4 rounded-xl border border-border p-4">
         <summary className="cursor-pointer text-sm font-medium">{t("derivedTitle")}</summary>
         <p className="mt-1 text-xs text-muted">{t("derivedHint")}</p>
-        <form
+        <CheckedForm
           action={addDerivedPlanAction}
           className="mt-3 grid items-end gap-2 sm:grid-cols-5"
           data-testid="derived-form"
@@ -895,15 +896,14 @@ function RoomsAndPlans({
           <div className="flex gap-2">
             <Input
               name="value"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={10}
+              inputMode="decimal"
+              required
+              defaultValue="10"
               aria-label={t("value")}
             />
             <SubmitButton pendingLabel={t("adding")}>{t("add")}</SubmitButton>
           </div>
-        </form>
+        </CheckedForm>
       </details>
     </Card>
   );

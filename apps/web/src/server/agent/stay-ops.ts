@@ -6,6 +6,7 @@ import { HttpProblem } from "../errors";
 import { moveRooms, type RoomRefusal } from "../rooms";
 import { changeStay, quoteStayChange, type StayQuote } from "../stays";
 import { byProperty, day, id, op } from "./op";
+import { given } from "@/api/given";
 
 /**
  * Moving a stay for the host's assistant (spec 04 §4.7a, spec 08 §8.4): another room, other
@@ -137,10 +138,7 @@ export const changeReservationDates = op({
     arrivalDate: day.describe("New first night, YYYY-MM-DD"),
     departureDate: day.describe("New check-out day, YYYY-MM-DD"),
     room: z.string().min(1).max(60).optional().describe("A room by name; omit to keep the room"),
-    totalMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
+    totalMinor: given(z.number().int().min(0))
       .optional()
       .describe(
         "Everything the guest pays, fees and taxes included, in minor units; omit for the quoted price",

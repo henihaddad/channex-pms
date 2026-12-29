@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { bpsToPercent, decimalToMinor, minorToDecimal, percentToBps } from "./amounts";
+import {
+  bpsToPercent,
+  decimalToMinor,
+  minorToDecimal,
+  oneUnit,
+  percentToBps,
+  wholeUnits,
+} from "./amounts";
 
 describe("amounts", () => {
   it("reads money as hosts type it, in the currency's own exponent", () => {
@@ -38,6 +45,13 @@ describe("amounts", () => {
         (minor, currency) => decimalToMinor(minorToDecimal(minor, currency), currency) === minor,
       ),
     );
+  });
+  it("rounds an estimate to whole units of its currency", () => {
+    expect(wholeUnits(12_345, "EUR")).toBe(12_300);
+    expect(wholeUnits(-12_350, "EUR")).toBe(-12_300);
+    expect(wholeUnits(12_345, "TND")).toBe(12_000);
+    expect(wholeUnits(12_345, "JPY")).toBe(12_345);
+    expect([oneUnit("eur"), oneUnit("KWD"), oneUnit("XOF")]).toEqual([100, 1000, 1]);
   });
   it("reads percentages as basis points", () => {
     expect(percentToBps("20")).toBe(2000);

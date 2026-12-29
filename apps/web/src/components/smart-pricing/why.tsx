@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import type { PriceStep } from "@pms/core";
+import { oneUnit, wholeUnits } from "@/lib/amounts";
 import { money } from "@/lib/format";
 import { cn } from "@/components/ui";
 import { reason, stepPercent, type Say } from "./reasons";
@@ -31,9 +32,11 @@ export function WhySteps({
   const locale = useLocale();
   const amount = (v: number) => money(v, currency, locale);
   // cents on the way there are noise; rounding is worth a line only when it moved a whole unit
-  const whole = (v: number) => amount(Math.round(v / 100) * 100);
+  const whole = (v: number) => amount(wholeUnits(v, currency));
   const shown = steps.filter(
-    (s) => s.factor !== "rounding" || (!compact && Math.abs(s.toMinor - s.fromMinor) >= 100),
+    (s) =>
+      s.factor !== "rounding" ||
+      (!compact && Math.abs(s.toMinor - s.fromMinor) >= oneUnit(currency)),
   );
   return (
     <ol className={cn("text-sm", compact ? "space-y-1 text-xs" : "divide-y divide-border")}>

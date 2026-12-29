@@ -184,8 +184,21 @@ a Postgres pool. Therefore:
 - **An amount somebody types is read in one place** (`parseAmount` in
   `packages/core/src/shared/typed-amount.ts`, `decimalToMinor` for a form), in the currency it is meant
   in: "1.234" is a thousand euros and one dinar and a bit. A decimal comma, thousands set apart, the
-  currency's name or sign and Arabic digits are read; what cannot be read is refused and never taken
-  for an empty field.
+  currency's name or sign and Arabic digits are read; what cannot be read is refused in the words of
+  whoever typed it (`server/fields.ts`, `components/checked-form.tsx`) and never taken for an empty
+  field, which would remove a limit.
+- **An amount is never multiplied by 100.** How many decimals a currency has is known in one place
+  (`Money`): a channel's decimal number goes through `Money.fromUnits`, a figure somebody typed through
+  `parseAmount`, an estimate is rounded by `wholeUnits`.
+- **An empty value is not a zero.** An API body, an address or a form carries a number or its figures
+  (`api/given.ts`); `null` and "" are refused or take the default. `z.coerce` reads them as 0 and would
+  sell a night for nothing.
+- **A file is read by `readCsv`** (`packages/core/src/shared/csv.ts`), which separates the cells with
+  whatever separates the first row. Splitting at every comma and semicolon turns "210,50;2" into three
+  cells.
+- **A bigint is a number**, whichever database is behind it (`packages/db/src/client.ts`), and an exact
+  `BigInt` where a number could not hold it. The driver's own way is text, and two amounts of text
+  add up to a longer text. Sums of money are cast to `bigint`, never to `int`.
 - **Every exported action/handler is permission-wrapped** — build-time enforced.
 - **Every PR:** tests for new behaviour, migration reviewed, spec updated if
   behaviour changed, CHANGELOG entry.

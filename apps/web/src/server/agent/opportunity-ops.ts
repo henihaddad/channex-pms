@@ -8,6 +8,7 @@ import {
   type OpportunityKind,
 } from "@pms/core";
 import { loadAllSharing } from "@pms/db";
+import { given } from "@/api/given";
 import { connectAt, lookAt } from "@/lib/opportunity-words";
 import { undoOperation } from "../ari";
 import { container } from "../container";
@@ -62,7 +63,7 @@ export const listOpportunities = op({
   schema: z.object({
     propertyId: id.optional().describe("Only this property"),
     kind: z.enum(OPPORTUNITY_KINDS).optional().describe("Only this kind"),
-    limit: z.coerce.number().int().min(1).max(100).default(20),
+    limit: given(z.number().int().min(1).max(100)).default(20),
   }),
   rest: { method: "GET", path: "/api/v1/opportunities" },
   run: async (ctx, i) => {

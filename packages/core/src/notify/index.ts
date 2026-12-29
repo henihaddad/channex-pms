@@ -1,7 +1,6 @@
 export {
   DEFAULT_NOTICE_SETTINGS,
   isNoticeKind,
-  isTimeZone,
   NOTICE_KINDS,
   NOTICE_TOPICS,
   parseNoticeSettings,

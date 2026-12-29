@@ -282,7 +282,8 @@ test("API keys, the public API and the MCP server, permission-checked and audite
     `/api/v1/test/last-mail?template=payment_due&to=rui-${stamp}@example.com`,
   );
   expect(await letter.text()).toContain(payLink);
-  expect((await page.context().request.get(payLink)).status()).toBe(200);
+  // the link carries the address this installation says it has, which is not always the one tested
+  expect((await page.context().request.get(new URL(payLink).pathname)).status()).toBe(200);
   const twice = await callTool(request, full, "ask_guest_to_pay", whom);
   expect([twice.isError, twice.text.includes("already asked")]).toEqual([true, true]);
   // whoever booked for them did not say that they may be reminded by itself

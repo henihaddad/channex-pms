@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import { isPermission } from "@pms/authz";
 import { apiKeyPermissions, API_KEY_ACCESS_LEVELS } from "@pms/core";
 import { PERMISSIONS } from "@pms/authz";
-import { OPS } from "./ops";
+import { z } from "zod";
+import { createReservation, OPS, setPrices } from "./ops";
 import { opPaths } from "../../api/openapi";
+import { propertyInputSchema } from "../../api/schemas";
 import { HttpProblem } from "../errors";
 import { toolError } from "./mcp";
 
@@ -187,5 +189,56 @@ describe("agent operations", () => {
     expect(text).toContain("ari:update_rate");
     expect(text).toContain("Read only");
     expect(text).toContain("Prices & availability");
+  });
+});
+
+describe("an amount nobody gave (spec 14 §14.8)", () => {
+  const nights = {
+    propertyId: "01890a5d-ac96-774b-bcce-b302099a8057",
+    firstNight: "2027-01-01",
+    lastNight: "2027-01-02",
+  };
+  const price = (priceMinor: unknown) => setPrices.schema.safeParse({ ...nights, priceMinor });
+
+  it("is refused, never read as nothing", () => {
+    for (const nobody of [null, "", "  ", false, [], undefined, "a lot"])
+      expect(price(nobody).success, JSON.stringify(nobody)).toBe(false);
+    expect(price(12_000).data?.priceMinor).toBe(12_000);
+    expect(price("12000").data?.priceMinor).toBe(12_000);
+    expect(price(0).data?.priceMinor).toBe(0);
+
+    // one that may be left out may not be nothing either
+    const refused = (stay: unknown) =>
+      createReservation.schema.safeParse(stay).error?.issues.map((i) => i.path[0]);
+    expect(refused({ totalMinor: null })).toContain("totalMinor");
+    expect(refused({ totalMinor: 25_000 })).not.toContain("totalMinor");
+    expect(refused({})).not.toContain("totalMinor");
+
+    const property = (baseRateMinor: unknown) =>
+      propertyInputSchema.safeParse({
+        title: "Dar Zarrouk",
+        kind: "single_unit",
+        currency: "tnd",
+        timezone: "Africa/Tunis",
+        ratePlans: [{ title: "Standard", baseRateMinor }],
+      });
+    expect(property(null).success).toBe(false);
+    expect(property(180_500).data?.ratePlans?.[0]).toMatchObject({
+      baseRateMinor: 180_500,
+      minStay: 1,
+    });
+  });
+
+  it("is still described to an assistant as a whole number", () => {
+    const { properties, required } = z.toJSONSchema(setPrices.schema, { io: "input" });
+    expect(properties?.priceMinor).toMatchObject({ type: "integer", minimum: 0 });
+    expect((properties?.priceMinor as { description: string }).description).toContain(
+      "minor units",
+    );
+    expect(required).toContain("priceMinor");
+    const stay = z.toJSONSchema(createReservation.schema, { io: "input" });
+    expect(stay.properties?.totalMinor).toMatchObject({ type: "integer" });
+    expect(stay.required).not.toContain("totalMinor");
+    expect(stay.required).not.toContain("children");
   });
 });

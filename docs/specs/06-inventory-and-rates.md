@@ -32,7 +32,8 @@ shows a live preview: "Non-refundable = Flexible − 10%, so 20 Mar is €135". 
 belonging to a derived plan are read-only in the calendar with a link to the
 parent, and changing the parent re-derives and re-pushes children in the same job.
 Depth is capped at 3 (INV-6) because deeper chains become unexplainable to the
-people who have to use them.
+people who have to use them. An amount taken off is one in the property's currency, and a modifier
+that would make a night free is refused.
 
 ### Occupancy pricing
 
@@ -407,32 +408,54 @@ goes through the same guard rails, dry run, undo and push path as a bulk edit.
   price (and optionally a minimum stay) per night per listing. A vendor's HTTP client is a
   plugin; the CSV reader needs no vendor at all and is what most properties actually use,
   since every engine exports one and §6.7 already promised it. Column names are matched by
-  alias, money is read as minor units (rule 4) in both European and Anglo notation, and
-  every unusable line is reported with its number instead of being skipped quietly.
+  alias (a rate plan's name serves as the listing), commas, semicolons and tabs separate them, and
+  every unusable line is reported with its number and what is wrong with it: no date, no price, not a
+  date, not a price, not a number of nights, or a night that was there already. Money is read in
+  **the property's currency** by the one reader of typed amounts (`parseAmount`,
+  [14 §14.8](./14-tech-stack.md#148-engineering-standards)): "1.200,00" and "1,200.00" are the same
+  price, 12000 is twelve thousand yen, and 120.500 is a hundred and twenty dinars and a half.
 - **RI-2 The engine's listings are mapped, never guessed.** A listing reference the
   property has no rate plan for is reported as unmapped, and a dry run is where the manager
-  discovers and fixes it.
+  discovers and fixes it. Only what cannot be mistaken is matched without asking: the match a person
+  made before, the only plan with that id, name or room ("Double room / Standard"), or the only plan
+  there is for a file about one listing. Matching changes nothing else of the settings.
 - **RI-3 Guard rails are absolute (YR-2).** Floor, ceiling and largest allowed move are
   per property. A recommendation outside them is refused **with its reason**, never clamped
   into something plausible; applying it anyway is an explicit override, recorded as a
-  warning on the operation.
+  warning on the operation. A price the night has already is not a change, whatever the limits say.
 - **RI-4 Hand edits win (YR-5).** A night a person priced is left alone for the configured
   hold (default 48 h). Every `rate_day.source` that is not one of ours counts as a hand
   edit, so a new automated writer must be added to `AUTOMATED_RATE_SOURCES` or it will
-  fight itself.
+  fight itself. A person who uploads a file may say that it replaces them, and sees first how many
+  nights that is about.
 - **RI-5 Shadow mode is the default (YR-4).** A scheduled pull records what it would change
   and raises one `rate_import_pending` alert linking to the page; a human applies it. Only
   an explicit "apply without review" writes straight through.
 - **RI-6 Nothing is unrecoverable.** An applied import is one reversible operation: the
   plan's inverse restores every night exactly, and the import is pushed to channels by the
   ordinary ARI queue, marked `source = rate_import` so the calendar says where the price
-  came from.
+  came from. An undo gives back who had written the night too: taking an import back is not a price
+  somebody set by hand, so the corrected file finds the nights as they were.
 
 **The page** leads with where prices come from and when (source, last import and how many
 nights it changed, nights set by hand that imports leave alone, the next nightly pull at
-02:40 UTC, shown in the property's time zone), then the price limits (minimum / maximum) per rate plan with today's price and its source, the future nights
-priced outside the rails, the CSV import, and the connector (engine, listing ID, schedule,
-default floor and ceiling in the property currency, largest move, hold, apply without review).
+02:40 UTC, shown in the property's time zone), then the price limits (minimum / maximum) per rate
+plan, named by its room where there are several, with today's price and its source, the future nights
+priced outside the rails, the file, and the import settings (engine, floor and ceiling in the property
+currency, largest move, hold; listing ID, schedule and apply without review only for an engine that is
+asked every night). An engine this installation has no connection for is said to be so.
+
+**The file** is chosen or pasted, and nothing is written that was not shown first: the columns that
+were read, the lines that were not and why, each night's price now and next, the prices outside the
+limits with the limit they break, the nights that keep a price set by hand, and the nights beyond the
+calendar. Touching the file or an answer starts again. What was written can be undone there.
+
+It is read as its spreadsheet wrote it. Cells are separated by whatever separates the first row
+(comma, semicolon or tab; `sep=;` on top is understood), so in a file with semicolons "210,50" is one
+price. The columns may be named in English, French, Spanish, Portuguese, Italian, German, Dutch or
+Arabic. A night is written 2026-10-26, 26.10.2026, or 26/10/2026 and 10/26/2026 once one night of the
+file goes past the twelfth and so shows which number is the day; when none does, each line is named
+with the two days it could mean.
 
 Acceptance: a PriceLabs CSV moves 90 nights in one dry run and one apply; a price below the
 floor is named and refused rather than sold; last night's hand-typed New Year price is still
@@ -542,7 +565,8 @@ should cost and why), migration 0032.
 
 - CSV/XLSX import of rates and restrictions with column mapping, validation report,
   and dry run before commit. Realistically, most properties arrive with a
-  spreadsheet. **Shipped for rates in §6.5b**; restrictions beyond minimum stay, and XLSX,
+  spreadsheet. **Shipped for rates in §6.5b** (what a file may hold: RI-1); restrictions beyond
+  minimum stay, and XLSX,
   are still to come.
 - Export of any calendar view, plus an iCal feed per property for owners. The calendars of sites that
   have no connection are read and answered: §6.7a.

@@ -117,11 +117,3 @@ export async function orgBrand(
   );
   return { id: orgId, name: r?.name ?? "", colour: r?.colour ?? null };
 }
-
-export function money(minor: number, currency: string, locale = "en"): string {
-  try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency }).format(minor / 100);
-  } catch {
-    return `${(minor / 100).toFixed(2)} ${currency}`;
-  }
-}

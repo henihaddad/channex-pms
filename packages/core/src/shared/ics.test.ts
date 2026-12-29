@@ -22,7 +22,9 @@ describe("a calendar file", () => {
           const file = icsFile(lines);
           for (const line of file.split("\r\n"))
             expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
-          expect(file).not.toContain("\ufffd");
+          // half a character would read as this one; a text may hold it, no other may come
+          const halves = (s: string) => s.split("\ufffd").length;
+          expect(halves(file)).toBe(halves(lines.join("")));
           expect(file.replace(/\r\n /g, "")).toBe(lines.map((l) => `${l}\r\n`).join("") || "\r\n");
         },
       ),

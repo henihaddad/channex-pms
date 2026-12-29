@@ -6,7 +6,7 @@ export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
 export { addressLine, type PostalAddress } from "./shared/address.js";
 export { placeName } from "./shared/place-name.js";
 export { amountText, withSign } from "./shared/amount-text.js";
-export { csvText, type CsvCell } from "./shared/csv.js";
+export { csvText, readCsv, type CsvCell, type CsvRow } from "./shared/csv.js";
 export { xlsx, XLSX_TYPE, type Workbook, type WorkbookCell } from "./shared/xlsx.js";
 export { firstOfMonth, frenchSpacing, plainDate, plainRange } from "./shared/typography.js";
 export { withoutEnding } from "./shared/trim.js";
@@ -18,7 +18,14 @@ export { qrPath } from "./shared/qr.js";
 export { readLanguages, type Reads } from "./shared/reads.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
-export { firstAfter, isWithin, localTime, localToInstant, type Hours } from "./shared/zone-time.js";
+export {
+  firstAfter,
+  isTimeZone,
+  isWithin,
+  localTime,
+  localToInstant,
+  type Hours,
+} from "./shared/zone-time.js";
 export { zoneOfCountry } from "./shared/zone-of-country.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";
 export { bookingReference, Id } from "./shared/id.js";

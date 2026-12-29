@@ -433,8 +433,7 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
     // the city tax comes on top of the price: the channel collects it and pays it itself
     expect(d.financials).toMatchObject({
       roomRevenueMinor: 40000,
-      withheldMinor: 0,
-      channelPaysMinor: 600,
+      makeup: { kept: [], paidThere: [{ name: "City tax", amountMinor: 600 }], services: [] },
     });
     expect(d.unacknowledged).toBe(true);
     await run((tx) =>

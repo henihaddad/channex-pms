@@ -417,7 +417,7 @@ export class DrizzleNoticeRepository {
     return rawRows(
       this.tx,
       sql`select a.id, b.id as "bookingId", b.property_id as "propertyId", b.arrival_date::text as "from", b.departure_date::text as "to",
-          (a.params->>'minor')::int as minor, a.params->>'currency' as currency, ${ms(sql`a.created_at`)} as "atMs",
+          (a.params->>'minor')::bigint as minor, a.params->>'currency' as currency, ${ms(sql`a.created_at`)} as "atMs",
           split_part(a.key, ':', 1) as "of", a.params->>'why' = 'silent' as silent
         from alert a join booking b on b.id = (a.params->>'booking')::uuid
         where a.org_id = ${this.orgId} and a.type = 'refund_refused' and a.state = 'open' and a.key not like 'payment:%' order by a.created_at`,

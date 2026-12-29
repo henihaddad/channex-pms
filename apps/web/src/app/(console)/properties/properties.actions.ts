@@ -12,7 +12,9 @@ import {
   normaliseAmenities,
   occupancyBps,
   propertyAttention,
+  readCsv,
   sectionWritten,
+  startingPrice,
   repeatedName,
   type ContentCompleteness,
   type GuideSection,
@@ -209,41 +211,37 @@ export const importCsvAction = withPermission<[ImportState, FormData], ImportSta
     auditInput: (_p, fd) => ({ bytes: String(fd.get("csv") ?? "").length }),
   },
   async (ctx, _prev, fd) => {
-    const csv = String(fd.get("csv") ?? "").trim();
+    const [head, ...lines] = readCsv(String(fd.get("csv") ?? ""));
     const templateId = String(fd.get("templateId") ?? "");
     const [org] = await rawRows<{ default_currency: string }>(
       ctx.tx,
       sql`select default_currency from organization where id = ${ctx.orgId}`,
     );
-    const lines = csv.split(/\r?\n/).filter((l) => l.trim());
-    const header = (lines.shift() ?? "").split(",").map((h) => h.trim().toLowerCase());
-    if (!header.includes("title")) return { error: (await errorsT(ctx))("errors.csvHeader") };
+    const t = await errorsT(ctx);
+    const header = (head?.cells ?? []).map((h) => h.trim().toLowerCase().replaceAll(" ", "_"));
+    if (!header.includes("title")) return { error: t("errors.csvHeader") };
     const template = templateId
       ? await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).getTemplate(templateId)
       : null;
     const errors: string[] = [];
     let created = 0;
-    for (const [i, line] of lines.entries()) {
-      const cells = line.split(",").map((c) => c.trim());
-      const row = Object.fromEntries(header.map((h, j) => [h, cells[j] ?? ""]));
-      const parsed = fromCsvRow(row, {
+    for (const { line, cells } of lines) {
+      const parsed = fromCsvRow(Object.fromEntries(header.map((h, j) => [h, cells[j] ?? ""])), {
         currency: org?.default_currency ?? "EUR",
         timezone: String(fd.get("timezone") || "UTC"),
+        template: template?.payload,
       });
       if (!parsed.ok) {
-        errors.push(
-          (await errorsT(ctx))("errors.csvRow", { row: i + 2, message: parsed.error.message }),
-        );
+        const { code, details } = parsed.error;
+        const why = t(`errors.csv.${code.replace("import.", "")}`, { text: String(details?.text) });
+        errors.push(t("errors.csvRow", { row: line, message: why }));
         continue;
       }
-      const input = template
-        ? fromTemplate(template, { ...parsed.value, ratePlans: parsed.value.ratePlans })
-        : parsed.value;
-      await newProperty(ctx, input);
+      await newProperty(ctx, parsed.value);
       created++;
     }
     revalidatePath("/properties");
-    const message = (await errorsT(ctx))("csv.done", { created, skipped: errors.length });
+    const message = t("csv.done", { created, skipped: errors.length });
     return { created, errors, message };
   },
 );
@@ -307,9 +305,11 @@ export const clonePropertyAction = withPermission<[FormData], { createdId: strin
       ratePlans: base.map((r) => ({
         title: r.title,
         roomTypeTitle: src.roomTypes.find((t) => t.id === r.roomTypeId)?.title ?? "",
-        baseRateMinor: 10000,
+        baseRateMinor: startingPrice(src.property.currency),
       })),
     });
+    for (const [i, from] of base.entries())
+      await repo.copyNights(from.id, created.ratePlans[i]!.id);
     revalidatePath("/properties");
     return { createdId: created.property.id };
   },

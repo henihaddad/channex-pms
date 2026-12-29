@@ -919,6 +919,8 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     });
     const parentCells = await this.rateCells(input.parentRatePlanId);
     const cells = deriveCells(parentCells, input.id, input.option);
+    if (cells.some((c, i) => c.values.rate === 0 && parentCells[i]?.values.rate))
+      throw new DomainError("rate_plan.free", "That takes off all there is to pay for some nights");
     await this.seedRateCells(input.propertyId as Id, cells);
     return cells.length;
   }
@@ -985,6 +987,41 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   }
 
   /**
+   * The way back from a change, with who had priced each night, where that was one of ours and not a
+   * person: a night that is put back is what it was, not one priced by hand (YR-5). Asked for while
+   * the nights are still as they were.
+   */
+  async withWriters(back: readonly RateCell[]): Promise<RateCell[]> {
+    if (back.length === 0) return [];
+    const nights = JSON.stringify(back.map((c) => ({ p: c.ratePlanId, d: c.date })));
+    const ours = sql.join(
+      AUTOMATED_RATE_SOURCES.map((x) => sql`${x}`),
+      sql`, `,
+    );
+    const rows = await rawRows<{ plan: string; date: string; source: string }>(
+      this.tx,
+      sql`select r.rate_plan_id as plan, r.date::text as date, r.source from rate_day r
+          join jsonb_to_recordset(${nights}::jsonb) as x(p uuid, d date) on r.rate_plan_id = x.p and r.date = x.d
+          where r.source in (${ours})`,
+    );
+    const by = new Map(rows.map((r) => [`${r.plan}|${r.date}`, r.source]));
+    return back.map((c) => {
+      const source = by.get(`${c.ratePlanId}|${c.date}`);
+      return source ? { ...c, source } : c;
+    });
+  }
+
+  /**
+   * A copied listing begins with the prices, minimum stays and arrival days of the one it was copied
+   * from, night by night. Closed nights stay behind: they were about somebody's stay over there.
+   */
+  async copyNights(fromPlanId: string, toPlanId: string): Promise<void> {
+    await this.tx
+      .execute(sql`update rate_day t set values = s.values || '{"stopSell": false}'::jsonb
+        from rate_day s where s.rate_plan_id = ${fromPlanId} and t.rate_plan_id = ${toPlanId} and t.date = s.date`);
+  }
+
+  /**
    * Write rate cells and re-derive every descendant for the same dates in the same transaction, so a
    * parent edit never leaves a child stale (spec 06 §6.1). Every change of a price or a stay rule goes
    * through here, and here it is written down what changed, and who changed it (CAL-8). With
@@ -1046,12 +1083,13 @@ export class DrizzlePropertyRepository implements PropertyRepository {
       ratePlanId: string;
       roomTypeId: string;
       timezone: string;
+      currency: string;
       lastDate: string;
     }>
   > {
     return rawRows(
       this.tx,
-      sql`select rp.property_id as "propertyId", rp.id as "ratePlanId", rp.room_type_id as "roomTypeId", p.timezone,
+      sql`select rp.property_id as "propertyId", rp.id as "ratePlanId", rp.room_type_id as "roomTypeId", p.timezone, rp.currency,
         coalesce((select max(date)::text from rate_day rd where rd.rate_plan_id = rp.id), '1970-01-01') as "lastDate"
         from rate_plan rp join property p on p.id = rp.property_id
         where rp.archived_at is null and p.archived_at is null and p.state in ('syncing','live')`,

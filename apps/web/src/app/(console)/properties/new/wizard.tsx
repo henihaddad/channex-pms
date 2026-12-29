@@ -2,12 +2,15 @@
 
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
+import { parseAmount, startingPrice } from "@pms/core";
+import { minorToDecimal } from "@/lib/amounts";
 import { createPropertyAction, saveTemplateAction } from "../properties.actions";
 import {
   Alert,
   Button,
   Card,
   Field,
+  FieldError,
   Input,
   KeptForm,
   Label,
@@ -16,7 +19,14 @@ import {
 } from "@/components/ui";
 
 type Kind = "single_unit" | "multi_unit" | "hotel";
-type Room = { title: string; units: number; sleeps: number; price: string; minStay: number };
+/** `price` as typed; null until somebody types one, and then it is the currency's price to begin with. */
+type Room = {
+  title: string;
+  units: number;
+  sleeps: number;
+  price: string | null;
+  minStay: number;
+};
 
 export interface WizardLabels {
   basics: string;
@@ -40,6 +50,7 @@ export interface WizardLabels {
   sleeps: string;
   baseRate: string;
   baseRateHint: string;
+  notAPrice: string;
   minStay: string;
   addRoomType: string;
   remove: string;
@@ -156,9 +167,6 @@ const TIMEZONES = [
   "Africa/Johannesburg",
 ];
 
-/** A price typed in the property's currency ("110", "110.50", "110,50") as integer minor units. */
-const toMinor = (price: string) => Math.round((Number(price.replace(",", ".")) || 0) * 100);
-
 /**
  * "Add a property" (spec 03 §3.2, design "Add a property"): the basics, then the first room
  * or unit with its base rate. The property type carries MODEL-1's choice — one rental, several
@@ -180,12 +188,14 @@ export function PropertyWizard({
   const [kind, setKind] = useState<Kind>("single_unit");
   const [currency, setCurrency] = useState(defaults.currency);
   const [rooms, setRooms] = useState<Room[]>([
-    { title: "Entire apartment", units: 1, sleeps: 2, price: "100", minStay: 1 },
+    { title: "Entire apartment", units: 1, sleeps: 2, price: null, minStay: 1 },
   ]);
   const [state, action, pending] = useActionState(createPropertyAction, {});
   if (state.createdId) router.push(`/properties/${state.createdId}`);
   const single = kind === "single_unit";
   const shown = single ? rooms.slice(0, 1) : rooms;
+  const priceOf = (r: Room) => r.price ?? minorToDecimal(startingPrice(currency), currency);
+  const unread = (r: Room) => parseAmount(priceOf(r), currency) === null;
   const rtJson = JSON.stringify(
     single
       ? []
@@ -200,7 +210,7 @@ export function PropertyWizard({
     shown.map((r) => ({
       title: "Standard",
       minStay: r.minStay,
-      baseRateMinor: toMinor(r.price),
+      baseRateMinor: parseAmount(priceOf(r), currency),
       roomTypeTitle: single ? undefined : r.title,
     })),
   );
@@ -266,6 +276,7 @@ export function PropertyWizard({
                     <Label htmlFor={`room-${String(i)}`}>{L.roomName}</Label>
                     <Input
                       id={`room-${String(i)}`}
+                      required
                       value={r.title}
                       onChange={(e) => edit(i, { title: e.target.value })}
                     />
@@ -276,7 +287,8 @@ export function PropertyWizard({
                       id={`units-${String(i)}`}
                       type="number"
                       min={1}
-                      value={r.units}
+                      required
+                      value={r.units || ""}
                       onChange={(e) => edit(i, { units: Number(e.target.value) })}
                     />
                   </div>
@@ -290,7 +302,8 @@ export function PropertyWizard({
                   type="number"
                   min={1}
                   max={50}
-                  value={r.sleeps}
+                  required
+                  value={r.sleeps || ""}
                   onChange={(e) => edit(i, { sleeps: Number(e.target.value) })}
                 />
               </div>
@@ -301,7 +314,11 @@ export function PropertyWizard({
                     id={`price-${String(i)}`}
                     type="text"
                     inputMode="decimal"
-                    value={r.price}
+                    required
+                    value={priceOf(r)}
+                    ref={(el) => el?.setCustomValidity(unread(r) ? L.notAPrice : "")}
+                    aria-invalid={unread(r) || undefined}
+                    aria-describedby={unread(r) ? `price-${String(i)}-err` : undefined}
                     data-testid={`price-${String(i)}`}
                     onChange={(e) => edit(i, { price: e.target.value })}
                     className="pe-12"
@@ -310,6 +327,9 @@ export function PropertyWizard({
                     {sym}
                   </span>
                 </div>
+                {unread(r) ? (
+                  <FieldError id={`price-${String(i)}-err`}>{L.notAPrice}</FieldError>
+                ) : null}
                 {i === 0 ? <p className="text-xs text-muted">{L.baseRateHint}</p> : null}
               </div>
               <div className="flex flex-col gap-1.5">
@@ -318,7 +338,8 @@ export function PropertyWizard({
                   id={`minstay-${String(i)}`}
                   type="number"
                   min={1}
-                  value={r.minStay}
+                  required
+                  value={r.minStay || ""}
                   onChange={(e) => edit(i, { minStay: Number(e.target.value) })}
                 />
               </div>
@@ -349,7 +370,7 @@ export function PropertyWizard({
                       title: `Room type ${String(rooms.length + 1)}`,
                       units: 1,
                       sleeps: 2,
-                      price: rooms[0]?.price ?? "100",
+                      price: rooms[0]?.price ?? null,
                       minStay: rooms[0]?.minStay ?? 1,
                     },
                   ])

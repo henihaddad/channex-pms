@@ -1,14 +1,11 @@
 import {
   Id,
   planBulkUpdate,
-  planRateImport,
   stated,
   takeBackCells,
   type BulkInput,
   type OpportunityKind,
-  type PricingGuardRails,
   type RateCell,
-  type RateImportRow,
   type RestrictionValues,
 } from "@pms/core";
 import { queueAriPush } from "@pms/jobs";
@@ -29,6 +26,60 @@ import { listingToday } from "./portfolio-day";
 export interface EditResult {
   outcomes: CellEditOutcome[];
   undoId: string | null;
+}
+
+/** Nights to write, and what puts them back. */
+interface Writing {
+  changes: readonly RateCell[];
+  /** What the nights were, field by field, before anything is written. */
+  inverse: readonly RateCell[];
+  source: string;
+  /** What the operation is kept as. */
+  input: unknown;
+  keepsPrice?: boolean;
+}
+
+/**
+ * Write nights with their way back and queue the push (BULK-2). A night that is put back later
+ * belongs again to whatever had priced it. The id is what undoes it.
+ */
+export async function writeReversibly(
+  ctx: ActorCtx,
+  propertyId: string,
+  { changes, inverse, source, input, keepsPrice = false }: Writing,
+): Promise<string> {
+  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+  const back = await repo.withWriters(inverse);
+  await repo.applyRateCells(propertyId, changes, source, ctx.userId, { keepsPrice });
+  const id = Id.next();
+  await repo.insertBulkOperation({
+    id,
+    propertyId,
+    input,
+    cellCount: changes.length,
+    inverse: back,
+    createdBy: ctx.userId,
+  });
+  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), source);
+  return id;
+}
+
+/**
+ * What the nights of these rate plans say now, keyed `plan|date`. Whoever is about to write them holds
+ * them with it, so a new price is worked out from one that nobody changes in between.
+ */
+export async function nightsNow(
+  ctx: ActorCtx,
+  propertyId: string,
+  asked: { ratePlanIds: readonly string[]; from: string; to: string },
+  hold: boolean,
+): Promise<Map<string, RestrictionValues>> {
+  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+  const nights: RateCell[] = [];
+  for (const id of new Set(asked.ratePlanIds))
+    nights.push(...(await repo.rateCells(id, asked.from, asked.to)));
+  if (hold) return repo.holdNights(propertyId, nights);
+  return new Map(nights.map((c) => [`${c.ratePlanId}|${c.date}`, c.values]));
 }
 
 /** What a press on Opportunities did to a listing (spec 11 OPP-2), as its operation keeps it. */
@@ -69,23 +120,13 @@ export async function applyCellEdits(
       Object.keys(e.values) as (keyof RestrictionValues)[],
     ),
   }));
-  await repo.applyRateCells(
-    propertyId,
-    edits.map((e) => ({ ratePlanId: e.ratePlanId, date: e.date, values: e.values })),
-    source,
-    ctx.userId,
-    { keepsPrice: about !== undefined },
-  );
-  const undoId = Id.next();
-  await repo.insertBulkOperation({
-    id: undoId,
-    propertyId,
-    input: { kind: "cell_edit", ...about, edits },
-    cellCount: edits.length,
+  const undoId = await writeReversibly(ctx, propertyId, {
+    changes: edits.map((e) => ({ ratePlanId: e.ratePlanId, date: e.date, values: e.values })),
     inverse,
-    createdBy: ctx.userId,
+    source,
+    input: { kind: "cell_edit", ...about, edits },
+    keepsPrice: about !== undefined,
   });
-  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), source);
   return { outcomes, undoId };
 }
 
@@ -143,11 +184,8 @@ export async function runBulk(
     ...asked,
     horizonEnd: asked.horizonEnd ?? (await horizonEnd(ctx, propertyId)) ?? today,
   };
-  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const current = new Map<string, RestrictionValues>();
-  for (const id of input.ratePlanIds)
-    for (const c of await repo.rateCells(id, input.dateFrom, input.dateTo))
-      current.set(`${id}|${c.date}`, c.values);
+  const { ratePlanIds, dateFrom: from, dateTo: to } = input;
+  const current = await nightsNow(ctx, propertyId, { ratePlanIds, from, to }, !dryRun);
   const plan = planBulkUpdate(input, current, await medianRate(ctx.tx, propertyId, today));
   const summary = {
     cellCount: plan.cellCount,
@@ -157,84 +195,13 @@ export async function runBulk(
   };
   if (dryRun || (plan.blocked.length > 0 && !input.override))
     return { ...summary, applied: false, id: null };
-  await repo.applyRateCells(propertyId, plan.changes, "bulk", ctx.userId);
-  const id = Id.next();
-  await repo.insertBulkOperation({
-    id,
-    propertyId,
-    input,
-    cellCount: plan.cellCount,
-    inverse: plan.inverse,
-    createdBy: ctx.userId,
-  });
-  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "bulk");
-  return { ...summary, applied: true, id };
-}
-
-/**
- * A rate import (spec 06 §6.5b): dry run or apply, through the same ARI path, undo record
- * and push queue as a bulk edit. Local state stays authoritative (rule 6) — the import is
- * a proposal, and the guard rails refuse rather than clamp.
- */
-export async function runRateImport(
-  ctx: ActorCtx,
-  propertyId: string,
-  args: {
-    rows: readonly RateImportRow[];
-    /** The engine's listing reference → one of this property's rate plans. */
-    mapping: ReadonlyMap<string, string>;
-    guardRails?: PricingGuardRails;
-    holdHours?: number;
-    override?: boolean;
-    nowIso: string;
-  },
-  dryRun: boolean,
-) {
-  const ratePlanIds = [...new Set(args.mapping.values())];
-  await assertPlansInProperty(ctx, propertyId, ratePlanIds);
-  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const dates = args.rows.map((r) => r.date).sort();
-  const today = await listingToday(ctx, propertyId);
-  const from = dates[0] ?? today;
-  const to = dates.at(-1) ?? from;
-  const current = new Map<string, RestrictionValues>();
-  for (const id of ratePlanIds)
-    for (const c of await repo.rateCells(id, from, to)) current.set(`${id}|${c.date}`, c.values);
-  const plan = planRateImport(
-    {
-      ...args,
-      today,
-      horizonEnd: (await horizonEnd(ctx, propertyId)) ?? today,
-      manualEditedAt: await repo.manualEditedAt(ratePlanIds, from, to),
-    },
-    current,
-  );
-  const summary = {
-    cellCount: plan.cellCount,
-    samples: plan.samples.slice(0, 5),
-    warnings: plan.warnings,
-    refused: plan.refused,
-    unmapped: plan.unmapped,
-    held: plan.held,
-    outsideHorizon: plan.outsideHorizon,
-  };
-  if (dryRun || plan.cellCount === 0) return { ...summary, applied: false, id: null };
-  await repo.applyRateCells(propertyId, plan.changes, "rate_import", ctx.userId);
-  const id = Id.next();
-  await repo.insertBulkOperation({
-    id,
-    propertyId,
-    input: { kind: "rate_import", rows: plan.cellCount, guardRails: args.guardRails ?? {} },
-    cellCount: plan.cellCount,
-    inverse: plan.inverse,
-    createdBy: ctx.userId,
-  });
-  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "rate_import");
+  const { changes, inverse } = plan;
+  const id = await writeReversibly(ctx, propertyId, { changes, inverse, source: "bulk", input });
   return { ...summary, applied: true, id };
 }
 
 /** The furthest night the horizon job has seeded for this property. */
-async function horizonEnd(ctx: ActorCtx, propertyId: string): Promise<string | null> {
+export async function horizonEnd(ctx: ActorCtx, propertyId: string): Promise<string | null> {
   const [r] = await rawRows<{ horizon_end: string | null }>(
     ctx.tx,
     sql`select max(date)::text as horizon_end from availability_day where property_id = ${propertyId}`,
@@ -274,29 +241,19 @@ export async function undoOperation(
   // prices a person accepted from smart pricing go back to being suggestions; undoing what
   // autopilot did on its own is the person's word on those nights, like a price set by hand
   const accepted = isAcceptedPricing(op.input);
-  await repo.applyRateCells(
-    op.propertyId,
-    cells,
-    accepted ? "smart_pricing_undo" : "undo",
-    ctx.userId,
-    { keepsPrice: found !== null },
-  );
+  const redoId = await writeReversibly(ctx, op.propertyId, {
+    changes: cells,
+    inverse: before,
+    source: accepted ? "smart_pricing_undo" : "undo",
+    input: { kind: "undo", of: operationId },
+    keepsPrice: found !== null,
+  });
   if (accepted)
     await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).reopen(
       accepted.ratePlanId,
       cells.map((c) => c.date),
     );
   await repo.markBulkUndone(operationId);
-  const redoId = Id.next();
-  await repo.insertBulkOperation({
-    id: redoId,
-    propertyId: op.propertyId,
-    input: { kind: "undo", of: operationId },
-    cellCount: cells.length,
-    inverse: before,
-    createdBy: ctx.userId,
-  });
-  await queueAriPush(ctx.tx, ctx.orgId, op.propertyId, Date.now(), "undo");
   return { cellCount: cells.length, kept, redoId };
 }
 

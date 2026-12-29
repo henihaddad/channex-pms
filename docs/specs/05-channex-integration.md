@@ -485,6 +485,12 @@ flowchart TD
   - An Airbnb booking carries what Airbnb pays out, so what it withheld is gone from the
     amounts already, whatever the line's `is_inclusive` says.
   - A line of type `fee` among the taxes (an extra guest, the cleaning) is an extra and ours.
+
+  `priceMakeup` beside it splits the total of a booking, by the names the channel gives: the nights,
+  every service, every tax the total adds, and a remainder nothing explains, which always add up to
+  the total. Whether the total holds the taxes on top is said nowhere, so the total itself tells: when
+  it has no room for them, the guest pays them here. A virtual card's balance has the number of
+  decimals its own `virtual_card_decimal_places` names, and one nobody can read keeps no booking out.
 - **BK-9 A change from the channel leaves alone what people decided.** Each room of a revision is
   matched to the room we already have (the same room type and dates first, then the same room type,
   then what is left in order), and that row is kept: with its assigned unit, its lock, its check-in,

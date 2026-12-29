@@ -1,7 +1,14 @@
 import type { ReservationDetail } from "@pms/db";
 import { ConfirmSubmit, cn } from "@/components/ui";
 import { exactMoney } from "@/lib/format";
-import { chargeLabel, discountLabel, vatNote, type PriceWords } from "@/lib/stay-price";
+import {
+  channelLine,
+  chargeLabel,
+  discountLabel,
+  namedAmounts,
+  vatNote,
+  type PriceWords,
+} from "@/lib/stay-price";
 import type { BookingMoney } from "@/server/booking-money";
 import { removeChargeAction } from "../money.actions";
 
@@ -10,7 +17,8 @@ type T = (key: string, values?: Record<string, string | number>) => string;
 /**
  * What the stay costs, line by line (spec 08 §8.2): the nights, the discount that was given, every
  * fee, extra and tax by name, and the total the guest pays. A channel's booking keeps the
- * channel's own figures down to what it pays out, and lists apart what is charged here.
+ * channel's own figures and names down to what it pays out, says when they do not add up, and
+ * lists apart what is charged here.
  */
 export function Bill({
   detail: d,
@@ -102,6 +110,9 @@ export function Bill({
       </div>
     );
   }
+  const { services, taxes, otherMinor, kept, within, beside, paidThere } = f.makeup;
+  const keptMinor = kept.reduce((a, x) => a + x.amountMinor, 0);
+  const list = (lines: typeof kept) => namedAmounts(lines, d.currency, locale);
   const collected = d.paymentCollect === "ota";
   // nobody came and the policy lets part of it go: the channel's figures are of another stay
   const absent = d.rooms.length > 0 && d.rooms.every((r) => r.stayState === "no_show");
@@ -113,10 +124,27 @@ export function Bill({
       {asBooked || collected ? (
         <dl className="flex flex-col text-sm" data-testid="money">
           <BillRow label={t("nights", { n: nights })} amount={cur(f.roomRevenueMinor)} />
-          {f.extrasMinor > 0 ? <BillRow label={t("extras")} amount={cur(f.extrasMinor)} /> : null}
-          {f.taxOnTopMinor > 0 ? (
-            <BillRow label={t("taxes")} amount={cur(f.taxOnTopMinor)} />
-          ) : null}
+          {services.map((x) => (
+            <BillRow
+              key={`service ${x.name}`}
+              label={channelLine(x.name) || t("extras")}
+              amount={cur(x.amountMinor)}
+            />
+          ))}
+          {taxes.map((x) => (
+            <BillRow
+              key={`tax ${x.name}`}
+              label={channelLine(x.name) || t("taxes")}
+              amount={cur(x.amountMinor)}
+            />
+          ))}
+          {otherMinor === 0 ? null : (
+            <BillRow
+              label={t("money.unexplained", { channel })}
+              amount={cur(otherMinor)}
+              testId="unexplained"
+            />
+          )}
           {f.otaCommissionMinor > 0 ? (
             <BillRow
               muted
@@ -124,25 +152,22 @@ export function Bill({
               amount={cur(-f.otaCommissionMinor)}
             />
           ) : null}
-          {f.withheldMinor > 0 ? (
-            <BillRow muted label={t("withheldTaxes", { channel })} amount={cur(-f.withheldMinor)} />
+          {keptMinor > 0 ? (
+            <BillRow muted label={t("withheldTaxes", { channel })} amount={cur(-keptMinor)} />
           ) : null}
           <BillRow
             strong
             label={collected ? t("expectedPayout") : t("money.youKeep")}
-            amount={cur(d.totalAmountMinor - f.withheldMinor - f.otaCommissionMinor)}
+            amount={cur(d.totalAmountMinor - keptMinor - f.otaCommissionMinor)}
           />
         </dl>
       ) : null}
-      {asBooked && (f.taxInPriceMinor > 0 || f.channelPaysMinor > 0) ? (
-        <div className="flex flex-col gap-1 text-xs text-muted">
-          {f.taxInPriceMinor > 0 ? (
-            <p>{t("money.taxInPrice", { amount: cur(f.taxInPriceMinor) })}</p>
-          ) : null}
-          {f.channelPaysMinor > 0 ? (
-            <p data-testid="channel-pays-tax">
-              {t("money.channelPays", { channel, amount: cur(f.channelPaysMinor) })}
-            </p>
+      {asBooked && within.length + beside.length + paidThere.length > 0 ? (
+        <div className="flex flex-col gap-1 text-xs text-muted" data-testid="price-notes">
+          {within.length > 0 ? <p>{t("money.within", { list: list(within) })}</p> : null}
+          {beside.length > 0 ? <p>{t("money.beside", { channel, list: list(beside) })}</p> : null}
+          {paidThere.length > 0 ? (
+            <p>{t("money.paidThere", { channel, list: list(paidThere) })}</p>
           ) : null}
         </div>
       ) : null}

@@ -22,6 +22,7 @@ import { container } from "../container";
 import { HttpProblem } from "../errors";
 import type { ActorCtx } from "../with-permission";
 import { byProperty, id, op } from "./op";
+import { given } from "@/api/given";
 
 /**
  * Guests' money for the host's assistant (spec 04 §4.7a, spec 10 §10.4d): who should have paid by
@@ -109,7 +110,7 @@ export const listMoneyDue = op({
   audit: false,
   schema: z.object({
     propertyId: id.optional().describe("Only this property"),
-    limit: z.coerce.number().int().min(1).max(100).default(25),
+    limit: given(z.number().int().min(1).max(100)).default(25),
   }),
   rest: { method: "GET", path: "/api/v1/money-due" },
   run: async (ctx, i) => {

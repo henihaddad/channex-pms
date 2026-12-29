@@ -215,4 +215,106 @@ describe("createProperty", () => {
     expect(row.ok && row.value.ratePlans?.[0]?.baseRateMinor).toBe(15050);
     expect(fromCsvRow({ title: "" }, { currency: "EUR", timezone: "UTC" }).ok).toBe(false);
   });
+
+  it("reads a row's price in the row's own currency, and says when it can't be one", () => {
+    const row = (more: Record<string, string>) =>
+      fromCsvRow({ title: "Dar Sidi", ...more }, { currency: "EUR", timezone: "Africa/Tunis" });
+    const price = (base_rate: string, currency: string) => {
+      const r = row({ base_rate, currency });
+      return r.ok ? r.value.ratePlans?.[0]?.baseRateMinor : r.error.code;
+    };
+    expect(price("180,500", "tnd")).toBe(180_500);
+    expect(price("18000", "JPY")).toBe(18_000);
+    // nothing filled in: a price to begin with, a hundred of most currencies
+    expect(price("", "TND")).toBe(100_000);
+    expect(price("", "JPY")).toBe(10_000);
+    expect(price("cheap", "EUR")).toBe("import.base_rate");
+  });
+
+  it("takes what a row leaves empty from the template: its kind, its rooms and each room's rate", () => {
+    const template = {
+      kind: "hotel" as const,
+      currency: "TND",
+      timezone: "Africa/Tunis",
+      roomTypes: [
+        { title: "Double", countOfRooms: 4, occAdults: 2, occChildren: 1 },
+        { title: "Suite", countOfRooms: 1, occAdults: 4, occChildren: 0 },
+      ],
+      ratePlans: [
+        { title: "Standard", roomTypeTitle: "Double", baseRateMinor: 180_500, minStay: 2 },
+        { title: "Standard", roomTypeTitle: "Suite", baseRateMinor: 420_000 },
+      ],
+    };
+    const row = (more: Record<string, string>) => {
+      const r = fromCsvRow(
+        { title: "Dar Sidi", ...more },
+        { currency: "EUR", timezone: "Europe/Lisbon", template },
+      );
+      if (!r.ok) return r.error.code;
+      const { kind, currency, timezone, roomTypes = [], ratePlans = [] } = r.value;
+      return {
+        is: [kind, currency, timezone],
+        rooms: roomTypes.map((x) => x.title),
+        rates: ratePlans.map((x) => [x.roomTypeTitle, x.baseRateMinor, x.minStay]),
+      };
+    };
+    expect(row({})).toEqual({
+      is: ["hotel", "TND", "Europe/Lisbon"],
+      rooms: ["Double", "Suite"],
+      rates: [
+        ["Double", 180_500, 2],
+        ["Suite", 420_000, 1],
+      ],
+    });
+    // what the file says counts for every room; a price of the template is none in another currency
+    expect(row({ base_rate: "95", min_stay: "3", timezone: "Africa/Tunis" })).toMatchObject({
+      is: ["hotel", "TND", "Africa/Tunis"],
+      rates: [
+        ["Double", 95_000, 3],
+        ["Suite", 95_000, 3],
+      ],
+    });
+    expect(row({ currency: "eur" })).toMatchObject({
+      rates: [
+        ["Double", 10_000, 2],
+        ["Suite", 10_000, 1],
+      ],
+    });
+    // an apartment has neither
+    expect(row({ kind: "single_unit" })).toMatchObject({
+      is: ["single_unit", "TND", "Europe/Lisbon"],
+      rooms: [],
+      rates: [[undefined, 100_000, 1]],
+    });
+  });
+
+  it("names the column of a row that can't be read, and what stands there", () => {
+    const no = (more: Record<string, string>) => {
+      const r = fromCsvRow(
+        { title: "Dar Sidi", ...more },
+        { currency: "EUR", timezone: "Africa/Tunis" },
+      );
+      return r.ok ? "read" : [r.error.code, r.error.details?.text];
+    };
+    expect(no({ title: " " })).toEqual(["import.title", ""]);
+    expect(no({ kind: "castle" })).toEqual(["import.kind", "castle"]);
+    expect(no({ kind: "hotel" })).toEqual(["import.rooms", "hotel"]);
+    expect(no({ currency: "euros" })).toEqual(["import.currency", "EUROS"]);
+    expect(no({ timezone: "Lisbon" })).toEqual(["import.timezone", "Lisbon"]);
+    expect(no({ base_rate: "cheap" })).toEqual(["import.base_rate", "cheap"]);
+    expect(no({ min_stay: "a week" })).toEqual(["import.min_stay", "a week"]);
+  });
+
+  it("takes whole nights for a minimum stay, a year of them at most", () => {
+    const nights = (min_stay: string) => {
+      const r = fromCsvRow(
+        { title: "Dar Sidi", min_stay },
+        { currency: "EUR", timezone: "Africa/Tunis" },
+      );
+      return r.ok ? r.value.ratePlans?.[0]?.minStay : r.error.code;
+    };
+    expect([nights(""), nights("3")]).toEqual([1, 3]);
+    for (const typed of ["-2", "0", "2.5", "a week", "9999"])
+      expect(nights(typed), typed).toBe("import.min_stay");
+  });
 });

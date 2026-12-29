@@ -24,6 +24,7 @@ import {
   type ThreadRow,
 } from "@pms/db";
 import { firstResponseKpi, renderTemplate, type FirstResponseKpi } from "@pms/jobs";
+import { given } from "@/api/given";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem, notFound } from "@/server/errors";
@@ -693,9 +694,9 @@ export const respondReviewAction = withPermission<[FormData], void>(
 );
 
 const guestReviewSchema = z.object({
-  cleanliness: z.coerce.number().int().min(1).max(5),
-  respect_house_rules: z.coerce.number().int().min(1).max(5),
-  communication: z.coerce.number().int().min(1).max(5),
+  cleanliness: given(z.number().int().min(1).max(5)),
+  respect_house_rules: given(z.number().int().min(1).max(5)),
+  communication: given(z.number().int().min(1).max(5)),
   publicReview: z.string().trim().min(1).max(2000),
   privateReview: z.string().trim().max(2000),
   isRecommended: z.boolean(),

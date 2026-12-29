@@ -39,6 +39,7 @@ import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
 import { priceInput } from "@/components/calendar-price";
 import { MarkupChip, markupList } from "@/components/fees/markup";
+import { CheckedForm } from "@/components/checked-form";
 import type { FeePlace } from "@/components/fees/types";
 import { discountList, feeList, taxList } from "@/components/fees/words";
 import type { RulePlace } from "@/components/rules/types";
@@ -309,9 +310,8 @@ export default async function PricingSettingsPage({
             </a>
           ))}
         </nav>
-        <form action={savePricingDefaultsAction} className="flex min-w-0 flex-col gap-5">
+        <CheckedForm action={savePricingDefaultsAction} className="flex min-w-0 flex-col gap-5">
           <input type="hidden" name="propertyId" value={plan.propertyId} />
-          <input type="hidden" name="currency" value={cur} />
           <div className="flex flex-wrap items-center gap-3">
             <NavSelect
               label={t("ratePlan")}
@@ -695,7 +695,7 @@ export default async function PricingSettingsPage({
             </LinkButton>
             <span className="text-xs text-muted">{t("saveNote")}</span>
           </div>
-        </form>
+        </CheckedForm>
       </div>
     </div>
   );

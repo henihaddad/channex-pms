@@ -37,3 +37,12 @@ export function bpsToPercent(bps: number | null | undefined): string {
     .replace(/0+$/, "");
   return frac ? `${String(whole)}.${frac}` : String(whole);
 }
+
+/** One whole euro, dinar or yen, in minor units. */
+export const oneUnit = (currency: string): number => 10 ** Money.exponent(currency.toUpperCase());
+
+/** An average or an estimate, in whole units of its currency: with cents it would look exact. */
+export const wholeUnits = (minor: number, currency: string): number => {
+  const unit = oneUnit(currency);
+  return Math.round(minor / unit) * unit;
+};

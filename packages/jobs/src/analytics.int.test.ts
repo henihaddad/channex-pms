@@ -10,7 +10,7 @@ import {
   LocalDate,
   REPORT_KEYS,
   shiftDate,
-  splitCsvLine,
+  readCsv,
   type Cell,
   type ColumnKey,
   type Crypto,
@@ -332,11 +332,7 @@ describe("KPI engine over the rollups", () => {
         property: null,
         madeOn: "2026-07-03",
       });
-      const [names, ...printed] = String(file.content)
-        .replace(/^\uFEFF/, "")
-        .trim()
-        .split(/\r?\n/)
-        .map((line) => splitCsvLine(line));
+      const [names, ...printed] = readCsv(String(file.content)).map((r) => r.cells);
       expect(printed).toHaveLength(table.rows.length);
       // the export prints the same basis-point occupancy, for every property
       for (const [i, row] of table.rows.entries()) {

@@ -15,6 +15,7 @@ import {
   type ColumnKey,
   type ReportRow,
 } from "@pms/core";
+import { given } from "@/api/given";
 import { chosenDays, reportHref } from "@/lib/report-address";
 import { container } from "../container";
 import { badRequest } from "../errors";
@@ -81,7 +82,7 @@ const asked = z.object({
     .regex(/^[a-z0-9_]+\.(asc|desc)$/, "a column and .asc or .desc")
     .optional()
     .describe("For example revenue.desc"),
-  limit: z.coerce.number().int().min(1).max(1000).default(100),
+  limit: given(z.number().int().min(1).max(1000)).default(100),
 });
 
 /** A page falls back to what it usually shows; a program has to hear that it asked for nothing. */

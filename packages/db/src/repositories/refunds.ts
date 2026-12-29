@@ -37,7 +37,7 @@ export interface CardRefund {
 }
 
 /** `b` is the booking, `p` what went back, `o` the payment it came from. */
-const COLUMNS = sql`p.id, b.id as "bookingId", o.provider_ref as "intentRef", (-p.amount_minor)::int as "amountMinor", p.state,
+const COLUMNS = sql`p.id, b.id as "bookingId", o.provider_ref as "intentRef", (-p.amount_minor)::bigint as "amountMinor", p.state,
   ${isoAt(sql`p.asked_at`)} as "askedAt", p.last_error as "lastError", ${OWED} <= p.amount_minor as owed`;
 const FROM = sql`from payment p join payment o on o.id = p.refund_of join folio fo on fo.id = p.folio_id join booking b on b.id = fo.booking_id`;
 
@@ -61,7 +61,7 @@ export class DrizzleRefundRepository {
       this.tx,
       sql`select p.id, p.folio_id as "folioId", p.method, p.provider_ref is not null as "byCard", ${isoAt(sql`p.received_at`)} as "receivedAt",
             exists (select 1 from deposit d where d.payment_id = p.id) as "forDamage",
-            (p.amount_minor + coalesce((select sum(x.amount_minor) from payment x where x.refund_of = p.id and x.state <> 'failed'), 0))::int as "leftMinor"
+            (p.amount_minor + coalesce((select sum(x.amount_minor) from payment x where x.refund_of = p.id and x.state <> 'failed'), 0))::bigint as "leftMinor"
           from payment p join folio fo on fo.id = p.folio_id
           where fo.booking_id = ${bookingId} and p.state = 'captured' and p.amount_minor > 0
             and ${paymentId ? sql`p.id = ${paymentId}` : sql`p.method <> 'ota_collected'`}`,
@@ -106,7 +106,7 @@ export interface OwedToGuest {
 export const guestsInCredit = (tx: Tx, orgId: string): Promise<OwedToGuest[]> =>
   rawRows<OwedToGuest>(
     tx,
-    sql`select b.id as "bookingId", pr.id as "propertyId", pr.title as "propertyTitle", (-${OWED})::int as "amountMinor", b.currency
+    sql`select b.id as "bookingId", pr.id as "propertyId", pr.title as "propertyTitle", (-${OWED})::bigint as "amountMinor", b.currency
         from booking b join property pr on pr.id = b.property_id
         where b.org_id = ${orgId} and ${IN_CREDIT} order by b.arrival_date, b.id`,
   );
@@ -187,7 +187,7 @@ export async function moneyStuck(
   const rows = await rawRows<MoneyStuck & { owed: boolean }>(
     tx,
     sql`select 'refund' as what, p.id, b.id as "bookingId", pr.id as "propertyId", pr.title as "propertyTitle",
-          (-p.amount_minor)::int as "amountMinor", b.currency, coalesce(p.last_error, '') as why, ${askedAgain(now)} as again,
+          (-p.amount_minor)::bigint as "amountMinor", b.currency, coalesce(p.last_error, '') as why, ${askedAgain(now)} as again,
           ${OWED} <= p.amount_minor as owed, p.asked_at as at
         ${FROM} join property pr on pr.id = b.property_id
         where p.org_id = ${orgId} and p.state = 'failed' ${of(sql`b.id`)}

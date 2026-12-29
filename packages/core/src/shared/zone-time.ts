@@ -98,3 +98,14 @@ export function firstAfter(ms: number, h: Hours, zone: string): number {
   // the night the clocks change, the hour they end at may come twice or not at all
   return Math.max(ms, isWithin(end, h, zone) ? end + 60 * MINUTE : end);
 }
+
+/** A time zone this runtime knows. */
+export function isTimeZone(zone: unknown): zone is string {
+  if (typeof zone !== "string" || zone === "") return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}

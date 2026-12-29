@@ -20,7 +20,11 @@ export default defineConfig({
         url: "http://localhost:3100/api/health",
         reuseExistingServer: true,
         timeout: 120_000,
-        env: { NEXT_TELEMETRY_DISABLED: "1", PMS_TEST_HOOKS: "1" },
+        env: {
+          NEXT_TELEMETRY_DISABLED: "1",
+          PMS_TEST_HOOKS: "1",
+          NEXT_PUBLIC_APP_URL: "http://localhost:3100",
+        },
       },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
 });

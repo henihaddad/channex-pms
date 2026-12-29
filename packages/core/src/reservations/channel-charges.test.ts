@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import type { BookingTaxLine } from "../connectivity/port.js";
-import { channelCharges } from "./channel-charges.js";
+import type { BookingServiceLine, BookingTaxLine } from "../connectivity/port.js";
+import { channelCharges, priceMakeup } from "./channel-charges.js";
 
 const none = {
   extrasMinor: 0,
@@ -77,6 +77,106 @@ describe("what a channel reports beside the price of the nights", () => {
         );
         expect(c.extrasMinor).toBe(0);
       }),
+    );
+  });
+});
+
+describe("how a channel's total is put together", () => {
+  const service = (name: string, amount: number, isInclusive = false): BookingServiceLine => ({
+    name,
+    amount,
+    isInclusive,
+  });
+  const makeup = (
+    totalMinor: number,
+    nightsMinor: number,
+    reported: { services?: BookingServiceLine[]; taxes?: BookingTaxLine[] } = {},
+  ) => priceMakeup({ totalMinor, nightsMinor }, reported);
+
+  it("adds what was booked with the nights (the documented 200 + 20 breakfast)", () => {
+    const m = makeup(22000, 20000, { services: [service("Breakfast", 2000)] });
+    expect(m.services).toEqual([{ name: "Breakfast", amountMinor: 2000 }]);
+    expect(m.otherMinor).toBe(0);
+  });
+
+  it("does not add a tax that is in the price (the documented 153.00 with 7.29 of VAT inside)", () => {
+    expect(
+      makeup(15300, 15300, { taxes: [tax("VAT (5%)", 729, { isInclusive: true, type: "tax" })] }),
+    ).toMatchObject({
+      taxes: [],
+      within: [{ name: "VAT (5%)", amountMinor: 729 }],
+      otherMinor: 0,
+    });
+  });
+
+  it("tells a tax the guest still owes here from one the total holds", () => {
+    const taxes = [tax("City tax", 400, { type: "city_tax" })];
+    expect(makeup(10000, 10000, { taxes })).toMatchObject({
+      taxes: [],
+      beside: [{ name: "City tax", amountMinor: 400 }],
+    });
+    expect(makeup(10400, 10000, { taxes })).toMatchObject({
+      taxes: [{ name: "City tax", amountMinor: 400 }],
+      beside: [],
+      otherMinor: 0,
+    });
+  });
+
+  it("puts a tax the channel keeps and one it pays itself apart", () => {
+    const m = makeup(20000, 20000, {
+      taxes: [
+        tax("Sales tax", 900, { isInclusive: true, withheldByOta: true }),
+        tax("City tax", 2304, { withheldByOta: true }),
+      ],
+    });
+    expect(m.kept).toEqual([{ name: "Sales tax", amountMinor: 900 }]);
+    expect(m.paidThere).toEqual([{ name: "City tax", amountMinor: 2304 }]);
+  });
+
+  it("says what the price holds without asking for it, and adds lines of one name up", () => {
+    const m = makeup(35000, 20000, {
+      services: [service("Breakfast", 0), service("Sauna", 1500, true), service("Bed", 5000)],
+      taxes: [
+        tax("Cleaning fee", 5000, { type: "fee" }),
+        tax("Cleaning fee", 5000, { type: "fee" }),
+        tax("Linen", 800, { type: "fee", isInclusive: true }),
+      ],
+    });
+    expect(m.services).toEqual([
+      { name: "Bed", amountMinor: 5000 },
+      { name: "Cleaning fee", amountMinor: 10000 },
+    ]);
+    expect(m.within).toEqual([
+      { name: "Breakfast", amountMinor: 0 },
+      { name: "Sauna", amountMinor: 1500 },
+      { name: "Linen", amountMinor: 800 },
+    ]);
+    expect(m.otherMinor).toBe(0);
+  });
+
+  it("always explains the whole total, and names every line once", () => {
+    const amount = fc.integer({ min: 0, max: 50_000 });
+    const sum = (xs: Array<{ amountMinor: number }>) => xs.reduce((a, x) => a + x.amountMinor, 0);
+    fc.assert(
+      fc.property(
+        amount,
+        amount,
+        fc.array(fc.tuple(amount, fc.boolean()), { maxLength: 4 }),
+        fc.array(fc.tuple(amount, fc.boolean(), fc.boolean()), { maxLength: 4 }),
+        (totalMinor, nightsMinor, services, taxes) => {
+          const m = makeup(totalMinor, nightsMinor, {
+            services: services.map(([a, inside], i) => service(`s${String(i)}`, a, inside)),
+            taxes: taxes.map(([a, isInclusive, withheldByOta], i) =>
+              tax(`t${String(i)}`, a, { isInclusive, withheldByOta }),
+            ),
+          });
+          expect(nightsMinor + sum(m.services) + sum(m.taxes) + m.otherMinor).toBe(totalMinor);
+          const names = [m.services, m.taxes, m.within, m.beside, m.kept, m.paidThere]
+            .flat()
+            .map((x) => x.name);
+          expect(new Set(names).size).toBe(names.length);
+        },
+      ),
     );
   });
 });

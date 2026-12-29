@@ -11,7 +11,7 @@ import {
   ACCOUNT_LANGUAGES,
   REPORT_KEYS,
   reportWords,
-  splitCsvLine,
+  readCsv,
   TransientError,
   writeMail,
   type Cadence,
@@ -221,12 +221,7 @@ const GUESTS = [
   { name: "Joan", surname: "Miller" },
 ];
 /** The rows of a file of separated values, the names of the columns first. */
-const rowsOf = (csv: string): string[][] =>
-  csv
-    .replace(/^\uFEFF/, "")
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => splitCsvLine(line));
+const rowsOf = (csv: string): string[][] => readCsv(csv).map((r) => r.cells);
 /** A price above what fits in 32 bits, in dinars of three decimals. */
 const PALACE = 2_500_000_000;
 

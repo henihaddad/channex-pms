@@ -14,6 +14,7 @@ import {
   type MessageFile,
 } from "@pms/db";
 import { priceStaffStay, type StaffPrice } from "@pms/jobs";
+import { given } from "@/api/given";
 import { onSale, type AvailCell, type Kept } from "@/components/calendar-shared";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
@@ -56,7 +57,7 @@ import { WORK_OPS } from "./work-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
-const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
+const limit = (max: number, dflt: number) => given(z.number().int().min(1).max(max)).default(dflt);
 const MAX_CALENDAR_NIGHTS = 62;
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
@@ -262,12 +263,9 @@ export const setPrices = op({
   subject: byProperty,
   schema: z.object({
     ...nightsInput,
-    priceMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .max(100_000_000)
-      .describe("Price per night in minor units (cents): 12000 = 120.00"),
+    priceMinor: given(z.number().int().min(0).max(100_000_000)).describe(
+      "Price per night in minor units (cents): 12000 = 120.00",
+    ),
   }),
   rest: { method: "PUT", path: "/api/v1/ari/prices" },
   run: (ctx, i) => editNights(ctx, i, { rate: i.priceMinor }),
@@ -303,7 +301,7 @@ export const setMinStay = op({
   subject: byProperty,
   schema: z.object({
     ...nightsInput,
-    minStay: z.coerce.number().int().min(1).max(365).describe("Minimum nights, 1 to 365"),
+    minStay: given(z.number().int().min(1).max(365)).describe("Minimum nights, 1 to 365"),
   }),
   rest: { method: "PUT", path: "/api/v1/ari/min-stay" },
   run: (ctx, i) => editNights(ctx, i, { minStay: i.minStay }),
@@ -336,7 +334,7 @@ export const listReservations = op({
     status: z.enum(["new", "modified", "cancelled", "active"]).optional(),
     q: z.string().max(100).optional().describe("Guest name or booking code"),
     limit: limit(100, 25),
-    offset: z.coerce.number().int().min(0).default(0),
+    offset: given(z.number().int().min(0)).default(0),
   }),
   rest: { method: "GET", path: "/api/v1/reservations" },
   run: async (ctx, i) => {
@@ -451,13 +449,10 @@ const directStay = {
   ratePlanId: id,
   arrivalDate: day.describe("First night (check-in day), YYYY-MM-DD"),
   departureDate: day.describe("Check-out day, YYYY-MM-DD"),
-  adults: z.coerce.number().int().min(1).max(50),
-  children: z.coerce.number().int().min(0).max(50).default(0),
-  pets: z.coerce.number().int().min(0).max(20).default(0),
-  totalMinor: z.coerce
-    .number()
-    .int()
-    .min(0)
+  adults: given(z.number().int().min(1).max(50)),
+  children: given(z.number().int().min(0).max(50)).default(0),
+  pets: given(z.number().int().min(0).max(20)).default(0),
+  totalMinor: given(z.number().int().min(0))
     .optional()
     .describe(
       "Everything the guest pays in minor units, fees and taxes inside, when the host agreed a figure. Leave it out to follow the price list.",
@@ -847,11 +842,7 @@ export const listReviews = op({
   schema: z.object({
     filter: z.enum(["all", "needs_reply"]).default("all"),
     propertyId: id.optional(),
-    maxRating: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .max(10)
+    maxRating: given(z.number().int().min(0).max(10))
       .optional()
       .describe("Only ratings up to this"),
     limit: limit(100, 20),

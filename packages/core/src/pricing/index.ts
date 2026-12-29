@@ -1,6 +1,7 @@
 export type * from "./types.js";
 export { AUTOMATED_RATE_SOURCES } from "./types.js";
-export { parseMinor, parseRateImportCsv, splitCsvLine, type CsvParseResult } from "./csv.js";
+export { parseRateImportCsv, type CsvParseResult, type UnreadLine } from "./csv.js";
+export { matchListings, type NamedPlan } from "./match.js";
 export { importRates, planRateImport, railBreach } from "./service.js";
 export { FakeRateImportProvider } from "./fake.js";
 export {

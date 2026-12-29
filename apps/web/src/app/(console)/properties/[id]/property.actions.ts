@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
   averageDailyRateMinor,
@@ -34,7 +35,10 @@ import {
 import { markAllPending, queueAriPush, recountNights, reopenProvisioningForPlans } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
-import { HttpProblem } from "@/server/errors";
+import { HttpProblem, Refusal } from "@/server/errors";
+import { fieldsOf } from "@/server/fields";
+import { propertyCurrency } from "@/server/property-currency";
+import type { FormAnswer } from "@/components/checked-form";
 
 const byProperty = {
   scope: "property" as const,
@@ -169,50 +173,57 @@ export const updateDetailsAction = withPermission<[FormData], void>(
 );
 
 const derivedSchema = z.object({
-  propertyId: z.string(),
-  parentRatePlanId: z.string(),
-  title: z.string().min(1),
+  propertyId: z.uuid(),
+  parentRatePlanId: z.uuid(),
+  title: z.string().trim().min(1).max(200),
   kind: z.enum(["percent", "amount"]),
   direction: z.enum(["increase", "decrease"]),
-  value: z.coerce.number().min(0),
 });
 
 /** Derived rate plan (spec 06 §6.1, INV-6): seeded from the parent for the whole horizon, then follows every parent edit. */
-export const addDerivedPlanAction = withPermission<[FormData], void>(
+export const addDerivedPlanAction = withPermission<[FormAnswer, FormData], FormAnswer>(
   "rate_plan:create",
   {
     scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
-    subject: (fd) => ({ kind: "rate_plan", id: String(fd.get("title")) }),
+    resolveScope: (_, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    subject: (_, fd) => ({ kind: "rate_plan", id: String(fd.get("title")) }),
+    auditInput: (_, fd) => fd,
+    refused: (error) => ({ error }),
   },
-  async (ctx, fd) => {
+  async (ctx, _before, fd) => {
     const p = derivedSchema.safeParse(Object.fromEntries(fd.entries()));
     if (!p.success)
       throw new HttpProblem(422, "invalid", p.error.issues.map((i) => i.message).join("; "));
-    try {
-      await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).addDerivedRatePlan({
-        id: Id.next(),
-        propertyId: p.data.propertyId,
-        parentRatePlanId: p.data.parentRatePlanId,
-        title: p.data.title,
-        // typed as a percentage or an amount in the property's currency; stored in basis points or minor units
-        option: {
-          kind: p.data.kind,
-          direction: p.data.direction,
-          value: Math.round(p.data.value * 100),
-        },
+    const { propertyId, parentRatePlanId, title, kind, direction } = p.data;
+    const typed = await fieldsOf(ctx, fd);
+    const value =
+      kind === "percent"
+        ? typed.percentIn("value")
+        : typed.amountIn("value", await propertyCurrency(ctx, propertyId));
+    const option = { kind, direction, value };
+    await new DrizzlePropertyRepository(ctx.tx, ctx.orgId)
+      .addDerivedRatePlan({ id: Id.next(), propertyId, parentRatePlanId, title, option })
+      .catch(async (e: unknown) => {
+        const why = planTrouble(e);
+        if (!why) throw e;
+        const t = await getTranslations({ locale: ctx.locale, namespace: "properties.errors" });
+        throw new Refusal(422, "rate_plan", t(why, { name: title }));
       });
-    } catch (e) {
-      if (e instanceof RangeError) throw new HttpProblem(422, "derivation", e.message);
-      if (e instanceof DomainError) throw new HttpProblem(422, e.code, e.message);
-      throw e;
-    }
     // a plan added after setup finished needs its provider counterpart: reopen setup for it
-    await reopenProvisioningForPlans(ctx.tx, ctx.orgId, p.data.propertyId);
-    await queueAriPush(ctx.tx, ctx.orgId, p.data.propertyId, Date.now(), "rate_plan.derived");
-    revalidatePath(`/properties/${p.data.propertyId}`);
+    await reopenProvisioningForPlans(ctx.tx, ctx.orgId, propertyId);
+    await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "rate_plan.derived");
+    revalidatePath(`/properties/${propertyId}`);
+    return { saved: true };
   },
 );
+
+/** Why a plan can't follow another one, as a key of the words for it. */
+function planTrouble(e: unknown): "samePlan" | "freeNights" | "planTooDeep" | null {
+  if (e instanceof RangeError) return "planTooDeep";
+  if (!(e instanceof DomainError)) return null;
+  if (e.code === "rate_plan.same_name") return "samePlan";
+  return e.code === "rate_plan.free" ? "freeNights" : null;
+}
 
 export const updateRoomTypeCountAction = withPermission<[FormData], void>(
   "room_type:update",

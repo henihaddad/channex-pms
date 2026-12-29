@@ -1,7 +1,11 @@
 import type { Crypto } from "../identity/ports.js";
 import type { Clock } from "../shared/clock.js";
+import { latinDigits } from "../shared/digits.js";
 import { Id } from "../shared/id.js";
+import { Money } from "../shared/money.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
+import { parseAmount } from "../shared/typed-amount.js";
+import { isTimeZone } from "../shared/zone-time.js";
 import { DEFAULT_HORIZON_DAYS, seedHorizon } from "../inventory/horizon.js";
 import type { PropertyRepository } from "./ports.js";
 import type {
@@ -92,6 +96,8 @@ export async function createProperty(
 ): Promise<Result<CreatedProperty>> {
   if (!/^[A-Z]{3}$/.test(input.currency))
     return err(new DomainError("property.currency", "Currency must be an ISO 4217 code"));
+  if (!isTimeZone(input.timezone))
+    return err(new DomainError("property.timezone", "The time zone must be one of the IANA list"));
   if (input.kind !== "single_unit" && (!input.roomTypes || input.roomTypes.length === 0)) {
     return err(
       new DomainError(
@@ -177,7 +183,7 @@ export async function createProperty(
   const today = deps.clock.today(input.timezone);
   const planSpecs = input.ratePlans?.length
     ? input.ratePlans
-    : [{ title: "Standard", baseRateMinor: 10000 }];
+    : [{ title: "Standard", baseRateMinor: startingPrice(input.currency) }];
   for (const spec of planSpecs) {
     const rt = spec.roomTypeTitle
       ? roomTypes.find((r) => r.title === spec.roomTypeTitle)
@@ -235,27 +241,78 @@ export function cloneInput(source: PropertyInput, title: string): PropertyInput 
   return { ...source, title };
 }
 
-/** Bulk CSV import row → input; unknown columns are ignored, required ones validated. */
+/**
+ * The price of a night where nobody has given one yet, in minor units: 100 of the currency, or
+ * 10,000 of a currency without decimals. A hundred yen would be sixty cents.
+ */
+export const startingPrice = (currency: string): number =>
+  Money.fromUnits(Money.exponent(currency) === 0 ? 10_000 : 100, currency).minor;
+
+/** What a row leaves empty comes from the template, and what that does not say from the company. */
+export interface CsvDefaults {
+  currency: string;
+  timezone: string;
+  template?: PropertyTemplate["payload"] | undefined;
+}
+
+type Rate = NonNullable<PropertyInput["ratePlans"]>[number];
+
+/**
+ * One row of a file of listings. One that can't be read is refused by the name of its column
+ * (`import.<column>`, or `import.rooms`), with what stands there.
+ */
 export function fromCsvRow(
   row: Record<string, string>,
-  defaults: { currency: string; timezone: string },
+  defaults: CsvDefaults,
 ): Result<PropertyInput> {
-  const title = row.title?.trim();
-  if (!title) return err(new DomainError("import.title", "title is required"));
-  const kind = (row.kind?.trim() || "single_unit") as PropertyInput["kind"];
-  if (!["single_unit", "multi_unit", "hotel"].includes(kind))
-    return err(new DomainError("import.kind", `unknown kind ${kind}`));
-  const rate = row.base_rate ? Math.round(Number(row.base_rate) * 100) : 10000;
-  if (!Number.isFinite(rate) || rate < 0)
-    return err(new DomainError("import.base_rate", `invalid base_rate ${row.base_rate ?? ""}`));
+  const said = (column: string) => row[column]?.trim() ?? "";
+  const no = (column: string, text = said(column)) =>
+    err(new DomainError(`import.${column}`, `invalid ${column} "${text}"`, { text }));
+
+  const title = said("title");
+  if (!title) return no("title");
+  const kind = said("kind") || defaults.template?.kind || "single_unit";
+  if (kind !== "single_unit" && kind !== "multi_unit" && kind !== "hotel") return no("kind");
+  // a template of another shape has neither the rooms nor the rates of this one
+  const shape =
+    (defaults.template?.kind === "single_unit") === (kind === "single_unit")
+      ? defaults.template
+      : undefined;
+  if (kind !== "single_unit" && !shape?.roomTypes?.length) return no("rooms", kind);
+
+  const currency = (
+    said("currency") ||
+    defaults.template?.currency ||
+    defaults.currency
+  ).toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) return no("currency", currency);
+  const timezone = said("timezone") || defaults.timezone;
+  if (!isTimeZone(timezone)) return no("timezone", timezone);
+
+  const price = said("base_rate") ? parseAmount(said("base_rate"), currency) : undefined;
+  if (price === null) return no("base_rate");
+  const nights = said("min_stay") ? Number(latinDigits(said("min_stay"))) : undefined;
+  if (nights !== undefined && !(Number.isInteger(nights) && nights >= 1 && nights <= 365))
+    return no("min_stay");
+
+  const rates: Array<Partial<Rate> & { title: string }> = shape?.ratePlans?.length
+    ? shape.ratePlans
+    : [{ title: "Standard" }];
   return ok({
+    ...shape,
     title,
     kind,
-    currency: (row.currency?.trim() || defaults.currency).toUpperCase(),
-    timezone: row.timezone?.trim() || defaults.timezone,
-    address: { city: row.city ?? "", country: row.country ?? "" },
-    ratePlans: [
-      { title: "Standard", baseRateMinor: rate, minStay: Number(row.min_stay ?? 1) || 1 },
-    ],
+    currency,
+    timezone,
+    address: { city: said("city"), country: said("country") },
+    ratePlans: rates.map((r) => ({
+      ...r,
+      // the template's price is one in its own currency
+      baseRateMinor:
+        price ??
+        (shape?.currency === currency ? r.baseRateMinor : undefined) ??
+        startingPrice(currency),
+      minStay: nights ?? r.minStay ?? 1,
+    })),
   });
 }

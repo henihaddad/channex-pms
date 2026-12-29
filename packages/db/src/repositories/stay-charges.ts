@@ -54,7 +54,7 @@ export class DrizzleStayChargesRepository {
               p.settings #>> '{content,photos,0}') as "photoUrl",
             p.settings->'pricing' as pricing, e.taxes, coalesce(e.enabled, false) as bookable,
             coalesce((select max(rt.max_occupancy) from room_type rt where rt.property_id = p.id and rt.archived_at is null), 2)::int as "maxGuests",
-            (select (percentile_disc(0.5) within group (order by (d.values->>'rate')::bigint))::int from rate_day d
+            (select (percentile_disc(0.5) within group (order by (d.values->>'rate')::bigint))::bigint from rate_day d
               where d.date between ${today}::date and ${today}::date + 89 and d.values ? 'rate'
                 and d.rate_plan_id = (select rp.id from rate_plan rp where rp.property_id = p.id and rp.archived_at is null
                   and rp.parent_rate_plan_id is null order by rp.created_at, rp.id limit 1)) as "nightMinor"

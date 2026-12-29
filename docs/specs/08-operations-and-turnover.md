@@ -91,7 +91,9 @@ the policy time and, until they are here, the hour the guests are expected, whic
 **Check-out**, **Room**, **Getting in**: the covered code with "Code not on the door
 yet", "Code ready" or "Code sent" under it, or "Met at the door"; "Details" opens every door) and
 what the guests asked for, with **Tell the cleaners** beside it (OPS-19);
-**Money** (nights × price, extras, taxes, commission, expected payout,
+**Money** (nights × price, each extra and tax by the name the channel gives it, what the channel's
+figures leave unexplained, commission, expected payout, and in words which taxes the price holds,
+which it adds and which the guest paid to the channel (05 BK-8);
 what was collected and charged here, a "Dates changed" callout after a date revision, and the
 folio operations behind **Record payment**); **Conversation** (the last messages of the
 booking's thread, read under `message:read` without marking it read, a reply box and "Open in

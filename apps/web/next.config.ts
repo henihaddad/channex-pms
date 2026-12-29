@@ -10,7 +10,12 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "@node-rs/argon2", "pino"],
   // `next dev` writes no files for coding agents: CLAUDE.md at the root is ours
-  experimental: { authInterrupts: true, agentUpgrade: false },
+  experimental: {
+    authInterrupts: true,
+    agentUpgrade: false,
+    // a file with a year of prices for a hundred listings (spec 06 §6.7); the limit is 1 MB otherwise
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   agentRules: false,
   // spec 04 §4.7b: OAuth discovery documents live at well-known paths; the handlers live under /oauth
   rewrites: async () => [

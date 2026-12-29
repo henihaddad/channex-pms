@@ -2,20 +2,21 @@ import { z } from "zod";
 
 /** Request schemas shared by handlers and the OpenAPI document. Handlers stay thin; this file is not a handler module. */
 import { ADAPTERS } from "./adapters";
+import { given } from "./given";
 
 export { ADAPTERS };
 
 const roomTypeSchema = z.object({
   title: z.string().min(1),
-  countOfRooms: z.coerce.number().int().min(1),
-  occAdults: z.coerce.number().int().min(1),
-  occChildren: z.coerce.number().int().min(0).default(0),
+  countOfRooms: given(z.number().int().min(1)),
+  occAdults: given(z.number().int().min(1)),
+  occChildren: given(z.number().int().min(0)).default(0),
 });
 const ratePlanSchema = z.object({
   title: z.string().min(1),
   roomTypeTitle: z.string().optional(),
-  baseRateMinor: z.coerce.number().int().min(0),
-  minStay: z.coerce.number().int().min(1).default(1),
+  baseRateMinor: given(z.number().int().min(0)),
+  minStay: given(z.number().int().min(1)).default(1),
 });
 export const propertyInputSchema = z.object({
   title: z.string().min(1).max(200),

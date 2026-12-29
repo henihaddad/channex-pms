@@ -36,6 +36,19 @@ describe("parseAmount", () => {
       expect(parseAmount(t, "EUR"), t).toBe(12050);
     for (const t of ["12€50", "1 x 20", "€-5"]) expect(parseAmount(t, "EUR"), t).toBeNull();
   });
+  it("leaves the marks of a currency's sign to the sign", () => {
+    expect(parseAmount("Fr.50", "CHF")).toBe(5000);
+    expect(parseAmount("Rs.500", "INR")).toBe(50000);
+    expect(parseAmount("12,50 kr.", "SEK")).toBe(1250);
+    expect(parseAmount("د.ت.\u200f ١٢٫٥٠٠", "TND")).toBe(12500);
+    expect(parseAmount("120 د.ت.", "TND")).toBe(120000);
+    expect(parseAmount("120,-", "EUR")).toBe(12000);
+    for (const t of [".50", "€.50", "EUR ,50"]) expect(parseAmount(t, "EUR"), t).toBe(50);
+  });
+  it("does not take a letter for the digit it looks like, nor what is owed for what is had", () => {
+    for (const t of ["8o", "8O EUR", "l20", "€ I5", "120-", "−5", "- 5"])
+      expect(parseAmount(t, "EUR"), t).toBeNull();
+  });
   it("is done at once with a text of any length", () => {
     const started = performance.now();
     expect(parseAmount("+".repeat(200_000) + "1" + "+".repeat(200_000) + "1", "EUR")).toBeNull();

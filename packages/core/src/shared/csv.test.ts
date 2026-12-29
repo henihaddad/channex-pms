@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { csvText } from "./csv.js";
+import { csvText, readCsv } from "./csv.js";
 
 /** One line as a spreadsheet reads it (RFC 4180): what stands between quotes is one cell. */
 function read(line: string): string[] {
@@ -22,6 +22,63 @@ const body = (text: string): string => {
   return text.slice(1);
 };
 const line = (text: string): string => body(text).slice(0, -2);
+
+describe("a file from a spreadsheet", () => {
+  const cells = (text: string) => readCsv(text).map((r) => r.cells);
+
+  it("separates with whatever its first row separates with, and nothing else", () => {
+    expect(cells("a,b,c\n1;2,3,4")).toEqual([
+      ["a", "b", "c"],
+      ["1;2", "3", "4"],
+    ]);
+    expect(cells("date;price\n2026-10-04;210,50")).toEqual([
+      ["date", "price"],
+      ["2026-10-04", "210,50"],
+    ]);
+    expect(cells("a\tb, c\n1\t2,3")).toEqual([
+      ["a", "b, c"],
+      ["1", "2,3"],
+    ]);
+    // one column: a comma in it is part of the name
+    expect(cells("title\nLoft, Alfama")).toEqual([["title"], ["Loft, Alfama"]]);
+    // what is quoted does not count
+    expect(cells('"a;b;c",d\n1,2')).toEqual([
+      ["a;b;c", "d"],
+      ["1", "2"],
+    ]);
+  });
+
+  it("keeps quotes, separators and line breaks inside a cell, and counts lines as an editor does", () => {
+    expect(cells('a,"1,200.00",c')).toEqual([["a", "1,200.00", "c"]]);
+    expect(cells('x,"say ""hi""",z')).toEqual([["x", 'say "hi"', "z"]]);
+    expect(cells('size,n\n5" pipe,2')[1]).toEqual(['5" pipe', "2"]);
+    expect(readCsv('\uFEFFsep=;\r\na;b\r\n\r\n"two\nlines";2\r\n ; \r\nend;3')).toEqual([
+      { line: 2, cells: ["a", "b"] },
+      { line: 4, cells: ["two\nlines", "2"] },
+      { line: 7, cells: ["end", "3"] },
+    ]);
+    expect(readCsv("")).toEqual([]);
+    expect(readCsv(" \n\n")).toEqual([]);
+  });
+
+  it("gives back every row that was written, whichever separator wrote it", () => {
+    const cell = fc
+      .string({ unit: fc.constantFrom("a", " ", ",", ";", '"', "\n", "é", "7", "\t") })
+      .map((c) => c.trim());
+    fc.assert(
+      fc.property(
+        fc.constantFrom(",", ";", "\t"),
+        fc.array(fc.tuple(cell, cell, cell), { maxLength: 6 }),
+        (mark, table) => {
+          const quote = (c: string) => `"${c.replaceAll('"', '""')}"`;
+          const rows = [["one", "two", "three"], ...table];
+          const text = rows.map((r) => r.map(quote).join(mark)).join("\r\n");
+          expect(cells(text)).toEqual(rows.filter((r) => r.some((c) => c !== "")));
+        },
+      ),
+    );
+  });
+});
 
 describe("rows for a spreadsheet", () => {
   it("writes nothing for what is not there, and quotes only where it must", () => {

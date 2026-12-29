@@ -10,6 +10,7 @@ import {
 } from "@/app/(console)/calendar/pricing/pricing.actions";
 import { ListingThumb } from "@/components/listing-thumb";
 import { Button, Card, Chip, Input, Stat, useToast } from "@/components/ui";
+import { wholeUnits } from "@/lib/amounts";
 import { money, percent, signed } from "@/lib/format";
 import type { PlaceView } from "./types";
 import { undoPrices } from "./undo";
@@ -244,7 +245,7 @@ function PlaceList({
                   <span className="block text-xs text-muted">{t("col.month")}</span>
                   {x && x.nowMinor !== null ? (
                     <span className="tabular-nums">
-                      {amount(whole(x.nowMinor))}{" "}
+                      {amount(wholeUnits(x.nowMinor, cur))}{" "}
                       {shift !== null && Math.abs(shift) >= 0.005 ? (
                         <>
                           <span
@@ -253,7 +254,9 @@ function PlaceList({
                           >
                             →
                           </span>{" "}
-                          <span className="font-semibold">{amount(whole(x.suggestedMinor!))}</span>{" "}
+                          <span className="font-semibold">
+                            {amount(wholeUnits(x.suggestedMinor!, cur))}
+                          </span>{" "}
                           <bdi
                             dir="ltr"
                             className={
@@ -316,9 +319,6 @@ function PlaceList({
     </ul>
   );
 }
-
-/** An average is not a price: show it in whole units of the currency. */
-const whole = (minor: number): number => Math.round(minor / 100) * 100;
 
 /** What the months ahead look like, as a drawing: an illustration, so it carries no numbers. */
 const Sketch = () => (

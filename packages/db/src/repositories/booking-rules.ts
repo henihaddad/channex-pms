@@ -135,7 +135,7 @@ export class DrizzleBookingRulesRepository {
   async prices(propertyId: string, from: string, to: string): Promise<Map<string, number>> {
     const rows = await rawRows<{ roomTypeId: string; date: string; rate: number }>(
       this.tx,
-      sql`select rp.room_type_id as "roomTypeId", rd.date::text as date, min((rd.values->>'rate')::bigint)::int as rate
+      sql`select rp.room_type_id as "roomTypeId", rd.date::text as date, min((rd.values->>'rate')::bigint) as rate
           from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id
           where rd.property_id = ${propertyId} and rp.parent_rate_plan_id is null and rp.archived_at is null
             and rd.date between ${from} and ${to} and rd.values ? 'rate' and not coalesce((rd.values->>'stopSell')::boolean, false)

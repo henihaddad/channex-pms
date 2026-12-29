@@ -44,7 +44,7 @@ export const owingNow = (
     tx,
     sql`select b.id as "bookingId", p.id as "propertyId", p.title as "propertyTitle",
           coalesce(b.ota_reservation_code, b.channex_booking_id) as reference, b.ota_name as "otaName", b.arrival_date::text as arrival, b.departure_date::text as departure,
-          case when b.status = 'cancelled' then ${dayThere(CANCELLED_AT)}::text end as "cancelledOn", o.minor::int as "amountMinor", b.currency,
+          case when b.status = 'cancelled' then ${dayThere(CANCELLED_AT)}::text end as "cancelledOn", o.minor::bigint as "amountMinor", b.currency,
           (exists (select 1 from booking_terms t where t.booking_id = b.id and (t.rules <> '[]'::jsonb or t.extras <> '[]'::jsonb or ${SOLD_HERE}))
             or exists (select 1 from payment_schedule ps where ps.booking_id = b.id)
             or exists (select 1 from payment x join folio f on f.id = x.folio_id where f.booking_id = b.id)) as followed

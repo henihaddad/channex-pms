@@ -3,10 +3,11 @@ import {
   standardLine,
   type ChargedExtra,
   type ChargedFee,
+  type NamedAmount,
   type Quote,
   type StayDiscount,
 } from "@pms/core";
-import { day, exactMoney, money, share } from "./format";
+import { day, exactMoney, listed, money, share } from "./format";
 
 /**
  * How the price of a direct stay reads, line by line, wherever it is shown: the booking site,
@@ -178,3 +179,24 @@ export function chargeLabel(
       })
     : `${t(word)} × ${String(count)}`;
 }
+
+/** The name a channel gave a service or a tax, some in the writing of machines: "CLEANING_FEE". */
+export const channelLine = (name: string): string =>
+  name.replace(/[A-Z]+(?:_[A-Z]+)+/g, (code) => {
+    const words = code.replaceAll("_", " ").toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  });
+
+/** "City tax €4 and VAT (5%) €7.29"; what is part of the price without one of its own, by name only. */
+export const namedAmounts = (
+  lines: readonly NamedAmount[],
+  currency: string,
+  locale: string,
+): string =>
+  listed(
+    lines.map((x) => {
+      const name = channelLine(x.name);
+      return x.amountMinor === 0 ? name : `${name} ${exactMoney(x.amountMinor, currency, locale)}`;
+    }),
+    locale,
+  );

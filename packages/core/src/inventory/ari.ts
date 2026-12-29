@@ -99,6 +99,11 @@ export interface RateCell {
   /** ISO date, property-local. */
   date: string;
   values: RestrictionValues;
+  /**
+   * Whose price this is, where that is not whoever writes it: a night that is put back belongs again
+   * to what had priced it (one of `AUTOMATED_RATE_SOURCES`), and does not count as priced by hand.
+   */
+  source?: string;
 }
 
 export interface AvailabilityCell {

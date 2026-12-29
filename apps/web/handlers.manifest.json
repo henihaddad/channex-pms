@@ -1574,7 +1574,7 @@
   },
   {
     "file": "src/app/(console)/properties/[id]/pricing/pricing.actions.ts",
-    "export": "saveRateImportAction",
+    "export": "matchListingsAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "yield_rule:update",
@@ -1582,10 +1582,10 @@
   },
   {
     "file": "src/app/(console)/properties/[id]/pricing/pricing.actions.ts",
-    "export": "undoImportAction",
+    "export": "saveRateImportAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "ari:bulk_execute",
+    "permission": "yield_rule:update",
     "scope": "property"
   },
   {

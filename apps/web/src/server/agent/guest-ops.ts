@@ -7,6 +7,7 @@ import {
   saveArrivalHour,
   type GuestListRow,
 } from "@pms/db";
+import { given } from "@/api/given";
 import { channelLabel } from "@/lib/format";
 import { assertInProperty } from "../booking-scope";
 import { container } from "../container";
@@ -146,8 +147,8 @@ export const findGuests = op({
       .enum(GUEST_ORDERS)
       .default("latest")
       .describe("latest: who booked last; stays, nights: who has the most"),
-    limit: z.coerce.number().int().min(1).max(100).default(25),
-    offset: z.coerce.number().int().min(0).default(0),
+    limit: given(z.number().int().min(1).max(100)).default(25),
+    offset: given(z.number().int().min(0)).default(0),
   }),
   rest: { method: "GET", path: "/api/v1/guests" },
   run: async (ctx, { q, show, sort, limit, offset }) => {

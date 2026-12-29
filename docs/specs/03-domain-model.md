@@ -139,6 +139,17 @@ Templates, the CSV import and adopting an existing Channex property stay on the 
 tab under "Other ways to add properties"; the CSV import lives at `/properties/import/csv`,
 and `/properties/import` is the Airbnb import.
 
+A price nobody can read is said at its field and creates nothing. Where none is given, a new rate plan
+starts at a round one of its currency (`startingPrice`: 100, or 10,000 of a currency without decimals),
+never at nothing. A copied listing starts with the prices and minimum stays of the one it was copied
+from, without its closed nights.
+
+A file of listings may separate its columns with commas, semicolons or tabs; its prices are in each
+row's own currency. What a row leaves empty comes from the chosen template: its kind, its rooms and
+the price of each room's rate plans, as long as the row is in the template's currency. What the row
+does say counts for every room. A row that cannot be read is left out by its line and its reason, and
+the others are imported.
+
 ## 3.3 Inventory, rates and content
 
 ```mermaid

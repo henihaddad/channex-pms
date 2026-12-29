@@ -115,7 +115,8 @@ export class DrizzleAriStore implements AriCellStore {
   /**
    * Many nights in one statement per thousand: a year of prices is one round trip, not 365.
    * Two edits of the same night in one call are merged first, the later one winning. With
-   * `keepsPrice` they are about stay rules only, and whoever set the price stays its author.
+   * `keepsPrice` they are about stay rules only, and whoever set the price stays its author; a cell
+   * that names its `source` belongs to that one again.
    */
   async setRates(
     propertyId: string,
@@ -134,8 +135,8 @@ export class DrizzleAriStore implements AriCellStore {
     for (const part of chunks([...merged.values()]))
       await this.tx.execute(sql`
         insert into rate_day (org_id, property_id, rate_plan_id, date, values, sync_state, source, version, updated_by, updated_at)
-        select ${orgId}, ${propertyId}, x."ratePlanId", x.date, x.values, 'pending', ${source}, 1, ${updatedBy ?? null}, now()
-        from jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x("ratePlanId" uuid, date date, values jsonb)
+        select ${orgId}, ${propertyId}, x."ratePlanId", x.date, x.values, 'pending', coalesce(x.source, ${source}), 1, ${updatedBy ?? null}, now()
+        from jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x("ratePlanId" uuid, date date, values jsonb, source text)
         on conflict (rate_plan_id, date) do update set
           values = rate_day.values || excluded.values, sync_state = 'pending', source = ${opts.keepsPrice ? PRICE_BY : sql`excluded.source`}, attempts = 0,
           version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);

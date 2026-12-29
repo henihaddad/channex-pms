@@ -227,13 +227,14 @@ async function applyPlan(
   inverse: readonly RateCell[],
 ): Promise<void> {
   const repo = new DrizzlePropertyRepository(tx, orgId);
+  const back = await repo.withWriters(inverse);
   await repo.applyRateCells(propertyId, changes, "rate_import");
   await repo.insertBulkOperation({
     id: Id.next(),
     propertyId,
     input: { kind: "rate_import", rows: changes.length },
     cellCount: changes.length,
-    inverse: [...inverse],
+    inverse: back,
     // no createdBy: a scheduled pull has no user, and the audit trail says "rate_import"
   });
   await queueAriPush(tx, orgId, propertyId, Date.now(), "rate_import");

@@ -229,6 +229,31 @@ describe("auto-apply writes through the ARI path", () => {
   });
 });
 
+describe("an import that is taken back", () => {
+  it("leaves the night to what had priced it: the corrected one finds it as it was", async () => {
+    await settings({ enabled: true, autoApply: true, guardRails: {}, holdHours: 48 });
+    const of = (priceMinor: number) => {
+      const rows = [{ date: "2026-09-20", listingRef: "L1", priceMinor }];
+      return runScheduledRateImports(deps({ pricelabs: new FakeRateImportProvider(rows) }));
+    };
+    const before = await rate("2026-09-20");
+    expect((await of(1_300))[0]).toMatchObject({ applied: true, cellCount: 1 });
+    await run(async (tx) => {
+      const repo = new DrizzlePropertyRepository(tx, ORG);
+      const [op] = await repo.listBulkOperations(propertyId, 1);
+      const { inverse } = (await repo.getBulkOperation(op!.id))!;
+      expect(inverse).toEqual([
+        { ratePlanId, date: "2026-09-20", values: { rate: before }, source: "seed" },
+      ]);
+      await repo.applyRateCells(propertyId, inverse, "undo");
+    });
+    expect(await rate("2026-09-20")).toBe(before);
+    // nobody priced this night by hand: taking an import back is not a price of its own (YR-5)
+    expect((await of(13_000))[0]).toMatchObject({ applied: true, cellCount: 1, held: 0 });
+    expect(await rate("2026-09-20")).toBe(13_000);
+  });
+});
+
 describe("the history of a night (CAL-8)", () => {
   const history = () =>
     run((tx) => new DrizzlePriceHistoryRepository(tx, ORG).ofNight(ratePlanId, "2026-09-10", 10));

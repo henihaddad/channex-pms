@@ -8,6 +8,7 @@ import {
   type RepairRow,
   type TaskRow,
 } from "@pms/db";
+import { given } from "@/api/given";
 import { placeName } from "@/lib/place";
 import type { ActorCtx } from "../with-permission";
 import { cleanPage } from "../clean-page";
@@ -491,7 +492,7 @@ export const openRepair = op({
   },
 });
 
-const minor = z.coerce.number().int().min(0).max(1_000_000_000);
+const minor = given(z.number().int().min(0).max(1_000_000_000));
 
 export const updateRepair = op({
   name: "update_repair",

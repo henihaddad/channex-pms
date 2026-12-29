@@ -46,6 +46,7 @@ import {
   type StaffPrice,
   type StaffStay,
 } from "@pms/jobs";
+import { given } from "@/api/given";
 import type { SentFile } from "@/components/sent-files";
 import { exactMoney } from "@/lib/format";
 import {
@@ -523,9 +524,9 @@ const staffSchema = z.object({
   ratePlanId: z.string(),
   arrivalDate: z.string(),
   departureDate: z.string(),
-  adults: z.coerce.number().int().min(1).max(50),
-  children: z.coerce.number().int().min(0).max(50).default(0),
-  pets: z.coerce.number().int().min(0).max(20).default(0),
+  adults: given(z.number().int().min(1).max(50)),
+  children: given(z.number().int().min(0).max(50)).default(0),
+  pets: given(z.number().int().min(0).max(20)).default(0),
   /** One box on the form; split server-side (core `splitFullName`). */
   fullName: z.string().optional(),
   name: z.string().optional(),

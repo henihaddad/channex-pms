@@ -498,6 +498,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Prices from a file** (spec 06 §6.5b, RI-1 to RI-6; personas: the `revenue_manager`, the
+  owner-operator).
+  - Choose the file or paste it. Before anything is written you see which columns were read, which lines
+    were not and why, and what every night costs now and next. Prices outside your limits and nights you
+    priced yourself are named and left alone, unless you say otherwise.
+  - Files from a spreadsheet are read the way it wrote them: commas, semicolons or tabs between the
+    columns, 210,50 or 210.50, column names in eight languages, and days written 26/10/2026 as soon as the
+    file itself shows which number is the day.
+  - The rate plans of a guesthouse are told apart by their rooms, a match is remembered, and what was
+    written can be undone there.
+  - The settings show only what the chosen source needs, and say so when this installation has no
+    connection for an engine.
+- A list of properties as a file is read by the same reader, takes what a row leaves empty from the chosen
+  template, and names a row it cannot read by its line and its column (persona: the owner-operator;
+  spec 03 §3.2).
 - An amount is read the same in every field: with a decimal comma or a point, thousands set apart, the
   currency's sign or name, and Arabic digits. "1.234" is one thousand two hundred and thirty-four euros,
   and one dinar and 234 millimes (personas: everybody who types an amount; spec 14 §14.8).
@@ -685,6 +700,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Amounts are right in every currency, also in those without decimals or with three (personas: `finance`,
+  the owner-operator, the property owner; spec 14 §14.8): in price files, new properties, plans that
+  follow another, the price limits, the price a channel sends, the balance of a virtual card and
+  everything an assistant or the API is told.
+- A price or a limit nobody can read is said at its field, in your language, with what you typed still
+  there (personas: the owner-operator, the `revenue_manager`; spec 14 §14.8). It is never taken for an
+  empty field. Over the API and for assistants `null` and "" are no zero: they are refused, or mean the
+  same as leaving the field out.
+- The bill of a reservation names every service and tax the channel sent by its name, says which taxes
+  the price holds and which the guest pays on top or has paid to the channel, and says so when the
+  channel's figures do not add up (personas: `finance`, the `front_desk`; spec 05 BK-8).
+- Taking a price import back is not counted as pricing by hand, so the corrected file is written at once
+  (persona: the `revenue_manager`; spec 06 RI-6).
+- Matching a listing of a price file changes nothing else of the import settings (persona: the
+  `revenue_manager`; spec 06 RI-2).
+- A plan that follows another never makes a night free, and a copied listing starts with the prices of the
+  one it was copied from (personas: the owner-operator, the `revenue_manager`; spec 06 §6.1, 03 §3.2).
 - What a guest wrote is read more exactly (spec 09 MSG-7 and MSG-8; personas: `guest_relations`, the
   guest). "Viele Grüße" at the end of a letter no longer keeps it waiting; "Yes, please" to
   something we asked, a single "Stop" or an unhappy smiley no longer close it, and an angry one

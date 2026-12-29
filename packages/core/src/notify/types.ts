@@ -1,3 +1,5 @@
+import { isTimeZone } from "../shared/zone-time.js";
+
 /**
  * What people are told of while they are not looking (spec 09 §9.11): a guest, a channel, a
  * cleaner or an owner did something, and somebody can act on it. What a person or a colleague
@@ -208,17 +210,6 @@ export const DEFAULT_NOTICE_SETTINGS: NoticeSettings = {
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** A time zone this runtime knows. */
-export function isTimeZone(zone: unknown): zone is string {
-  if (typeof zone !== "string" || zone === "") return false;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The settings as stored, with the usual ones wherever nothing was chosen: a topic added later is

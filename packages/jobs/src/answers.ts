@@ -265,7 +265,7 @@ async function extraNight(
   if (rooms.length !== 1 || !room) return answer(null);
   const days = await rawRows<{ date: string; amountMinor: number }>(
     tx,
-    sql`select date::text as date, amount_minor::int as "amountMinor" from booking_room_day
+    sql`select date::text as date, amount_minor as "amountMinor" from booking_room_day
         where booking_room_id = ${room.id} and status = 'confirmed' order by date`,
   );
   return answer(

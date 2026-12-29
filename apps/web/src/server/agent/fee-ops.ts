@@ -14,6 +14,7 @@ import {
   type Markups,
   type StayFee,
 } from "@pms/core";
+import { given } from "@/api/given";
 import type { ChannelAdds, ChargesChange, FeePlace } from "@/components/fees/types";
 import type { ActorCtx } from "../with-permission";
 import { HttpProblem, notFound } from "../errors";
@@ -26,9 +27,9 @@ import { byProperty, id, op } from "./op";
  * checks as the console's own page.
  */
 
-const nights = z.coerce.number().int().min(1).max(365).nullable().optional();
-const percent = (max: number) => z.coerce.number().min(0).max(max).nullable().optional();
-const minor = z.coerce.number().int().min(0).max(100_000_000);
+const nights = given(z.number().int().min(1).max(365)).nullable().optional();
+const percent = (max: number) => given(z.number().min(0).max(max)).nullable().optional();
+const minor = given(z.number().int().min(0).max(100_000_000));
 
 const asPercent = (bps: number | null) => (bps === null ? null : bps / 100);
 /** Left out keeps what is stored; null or 0 takes it away; "7.5" is read as typed, never as a float. */
@@ -140,11 +141,7 @@ const feeInput = z.object({
     .describe(
       "cleaning: stay or guest; linen: guest or stay; pet: stay or night, for each pet; extra_guest: night or stay, for each guest above includedGuests; other: any. The first is the default",
     ),
-  includedGuests: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(50)
+  includedGuests: given(z.number().int().min(1).max(50))
     .optional()
     .describe("Only for extra_guest: how many guests the nightly price covers, 2 by default"),
   minNights: nights.describe("Only stays of at least this many nights pay it"),
@@ -203,19 +200,11 @@ export const setFees = op({
         weeklyPercent: percent(MAX_DISCOUNT_BPS / 100).describe("7 nights or more"),
         monthlyPercent: percent(MAX_DISCOUNT_BPS / 100).describe("28 nights or more"),
         earlyBirdPercent: percent(MAX_DISCOUNT_BPS / 100),
-        earlyBirdDays: z.coerce
-          .number()
-          .int()
-          .min(1)
-          .max(730)
+        earlyBirdDays: given(z.number().int().min(1).max(730))
           .optional()
           .describe("Booked this many days ahead or more"),
         lastMinutePercent: percent(MAX_DISCOUNT_BPS / 100),
-        lastMinuteDays: z.coerce
-          .number()
-          .int()
-          .min(0)
-          .max(365)
+        lastMinuteDays: given(z.number().int().min(0).max(365))
           .optional()
           .describe("Booked this many days ahead or less"),
       })

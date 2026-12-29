@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BOOKING_RULE_LIMITS as MAX, type BookingRules } from "@pms/core";
+import { given } from "@/api/given";
 import type { RulePlace } from "@/components/rules/types";
 import { rulePlaces, saveRules, tryRules } from "../booking-rules";
 import { HttpProblem, notFound } from "../errors";
@@ -11,7 +12,7 @@ import { byProperty, id, op } from "./op";
  * asked first and saved once the host has heard what it closes.
  */
 
-const upTo = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+const upTo = (min: number, max: number) => given(z.number().int().min(min).max(max));
 
 const read = (p: RulePlace) => ({
   propertyId: p.propertyId,

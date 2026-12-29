@@ -25,7 +25,13 @@ export {
   type MissingSummary,
 } from "./ingest.js";
 export { MemoryBookingRepository } from "./memory-repo.js";
-export { channelCharges, type ChannelCharges } from "./channel-charges.js";
+export {
+  channelCharges,
+  priceMakeup,
+  type ChannelCharges,
+  type NamedAmount,
+  type PriceMakeup,
+} from "./channel-charges.js";
 export {
   bookingBalance,
   nobodyCame,

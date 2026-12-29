@@ -15,6 +15,7 @@ import { nightDetails } from "../night";
 import { putPricesBack } from "../price-history";
 import { applyTips, savePricing } from "../smart-pricing";
 import { byProperty, day, id, op } from "./op";
+import { given } from "@/api/given";
 
 /**
  * Prices for the host's assistant (spec 04 §4.7a, spec 06 §6.5c): what waits for a yes and why, one
@@ -22,7 +23,7 @@ import { byProperty, day, id, op } from "./op";
  * undo as the console's own buttons.
  */
 
-const minor = z.coerce.number().int().min(1).max(100_000_000);
+const minor = given(z.number().int().min(1).max(100_000_000));
 
 /** "weekday: 10000 → 11200, Friday": a reason as the model reads it, with the money it moved. */
 const reasons = (steps: readonly PriceStep[]) =>
@@ -69,7 +70,7 @@ export const getPriceSuggestions = op({
     propertyId: id.optional().describe("One property; omit for all"),
     firstNight: day.optional().describe("Default: today"),
     lastNight: day.optional(),
-    limit: z.coerce.number().int().min(1).max(200).default(60),
+    limit: given(z.number().int().min(1).max(200)).default(60),
   }),
   rest: { method: "GET", path: "/api/v1/pricing/suggestions" },
   run: async (ctx, i) => {
@@ -182,10 +183,7 @@ export const putPricesBackOp = op({
     propertyId: id,
     changeId: id.describe("From explain_price"),
     night: day.optional().describe("Only this night of the change"),
-    version: z.coerce
-      .number()
-      .int()
-      .min(0)
+    version: given(z.number().int().min(0))
       .optional()
       .describe("With night: the version explain_price gave, to refuse if it has changed since"),
     confirm: z.boolean().default(false).describe("false: only say what changes. true: do it"),

@@ -5,6 +5,7 @@ export {
   fromTemplate,
   cloneInput,
   fromCsvRow,
+  startingPrice,
   plainName,
   repeatedName,
   webhookCredentials,

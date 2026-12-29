@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { Id, Money, parseMinor, parseSignedPercentBps, validateSeason } from "@pms/core";
+import { Id, parseSignedPercentBps, validateSeason } from "@pms/core";
 import {
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
@@ -11,7 +11,10 @@ import {
   type GridLink,
 } from "@pms/db";
 import type { OnTheBooks } from "@/components/calendar-shared";
+import type { FormAnswer } from "@/components/checked-form";
 import { savePricingRules } from "@/server/fees";
+import { fieldsOf } from "@/server/fields";
+import { propertyCurrency } from "@/server/property-currency";
 import { repriceProperty } from "@/server/smart-pricing";
 import { withPermission } from "@/server/with-permission";
 
@@ -68,18 +71,19 @@ const propertyScope = {
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
 };
 
-/** A price field in the form's currency, with that currency's exponent (yen have none). */
-const minorOrNull = (fd: FormData, k: string): number | null =>
-  parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
-
 /**
  * "Pricing & availability" (spec 06 §6.6): how suggested prices are rounded, and where an outside
  * pricing engine is connected, whether it may apply its prices and within what limits.
  */
-export const savePricingDefaultsAction = withPermission<[FormData], void>(
+export const savePricingDefaultsAction = withPermission<[FormAnswer, FormData], FormAnswer>(
   "yield_rule:update",
-  propertyScope,
-  async (ctx, fd) => {
+  {
+    scope: "property",
+    resolveScope: (_, fd) => propertyScope.resolveScope(fd),
+    auditInput: (_, fd) => fd,
+    refused: (error) => ({ error }),
+  },
+  async (ctx, _before, fd) => {
     const propertyId = String(fd.get("propertyId"));
     await savePricingRules(ctx, propertyId, { rounding: fd.get("rounding") });
     // the form asks about an outside engine only where one is connected
@@ -87,18 +91,17 @@ export const savePricingDefaultsAction = withPermission<[FormData], void>(
       const imports = new DrizzleRateImportRepository(ctx.tx, ctx.orgId);
       const stored = await imports.get(propertyId);
       const mode = String(fd.get("tips"));
+      const typed = await fieldsOf(ctx, fd);
+      const limits = typed.limits(await propertyCurrency(ctx, propertyId));
       await imports.save(propertyId, {
         ...stored,
         enabled: mode !== "off",
         autoApply: mode === "auto",
-        guardRails: {
-          ...stored.guardRails,
-          floorMinor: minorOrNull(fd, "floor"),
-          ceilingMinor: minorOrNull(fd, "ceiling"),
-        },
+        guardRails: { ...stored.guardRails, ...limits },
       });
     }
     revalidatePath("/calendar/settings");
+    return { saved: true };
   },
 );
 
