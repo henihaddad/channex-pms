@@ -11,6 +11,10 @@ export {
 } from "./answers.js";
 export type * from "./turn.js";
 export { askedFor, ANSWER_OUTCOMES, verdictOn } from "./turn.js";
+export type * from "./play-again.js";
+export { NIGHT_HOURS, playAgain } from "./play-again.js";
+export type * from "./gaps.js";
+export { gapKey, gapsIn } from "./gaps.js";
 export type * from "./alone.js";
 export {
   ANSWER_WITHIN_MS,
