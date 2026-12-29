@@ -51,12 +51,11 @@ function phrasesOf(line: string): string[] {
 /** One line per language. */
 export const list = (...lines: string[]): readonly string[] => lines;
 
-/** Every way to ask with everything asked for: "what time" with "check in" finds "what time can we check in". */
-export const asks = (questions: string, things: string): string =>
-  questions
-    .split("|")
-    .flatMap((q) => things.split("|").map((t) => `${q} * ${t}`))
-    .join("|");
+/**
+ * Every way to ask with everything asked for: "what time" with "check in" finds "what time can we
+ * check in". One phrase with two brackets, so the words between are walked once and not per pair.
+ */
+export const asks = (questions: string, things: string): string => `(${questions}) * (${things})`;
 
 function sourceOf(phrase: string, spelt: (word: string) => string): string {
   let out = "";
