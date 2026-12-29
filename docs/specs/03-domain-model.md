@@ -327,17 +327,19 @@ erDiagram
   MESSAGE_THREAD }o--o| BOOKING : about
   MESSAGE_THREAD }o--o| GUEST : with
   MESSAGE_THREAD ||--o{ THREAD_ASSIGNMENT : assigned
+  MESSAGE_THREAD ||--o{ AUTO_ANSWER : "answered by itself, or why not"
   ORGANIZATION ||--o{ MESSAGE_TEMPLATE : owns
   ORGANIZATION ||--o{ AUTOMATION_RULE : owns
 ```
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| `MessageThread` | `channex_thread_id`, `provider` (`booking_com`\|`airbnb`\|`expedia`\|`direct`), `booking_id?`, `guest_id?`, `state` (`open`\|`closed`\|`no_reply_needed`), `unread_count`, `last_message_at`, `first_response_due_at`, `kind` (`booking`\|`inquiry`) | Airbnb inquiries arrive as threads with **no booking** — the model must allow it. |
+| `MessageThread` | `channex_thread_id`, `provider` (`booking_com`\|`airbnb`\|`expedia`\|`direct`), `booking_id?`, `guest_id?`, `state` (`open`\|`closed`\|`no_reply_needed`), `unread_count`, `last_message_at`, `first_response_due_at`, `kind` (`booking`\|`inquiry`), `by_hand` | Airbnb inquiries arrive as threads with **no booking** — the model must allow it. `by_hand`: only people answer in it ([09 ANS-7](./09-messaging-and-inbox.md#92b-answers-that-go-out-by-themselves)). |
 | `Message` | `thread_id`, `direction`, `author_type` (`guest`\|`staff`\|`system`\|`automation`), `author_id?`, `body`, `sent_at`, `provider_message_id`, `delivery_state`, `template_id?` | `delivery_state`: `queued`\|`sent`\|`failed`. OTA sends do fail. |
 | `MessageTemplate` | `name`, `locale`, `channel_scope`, `body`, `category` | A saved reply: all rows with one name are the same reply in several languages. **Org-scoped**, not property-scoped: 200 listings cannot each own a copy. Fields resolve per property/unit/booking. |
 | `AutomationRule` | `name`, `trigger`, `offset_days`, `at_local_time`, `texts` (`{language: text}`), `main_locale`, `conditions` (channels, places, length of stay, free night), `quiet_hours`, `enabled`, `since`, `version` | An automatic message: it owns its words. Org-scoped; it can be for some places only ([09 §9.5](./09-messaging-and-inbox.md)). |
 | `AutomationRun` | `rule_id`, `booking_id?`, `thread_id?`, `dedupe_key`, `state` (`sent`\|`held`\|`skipped`), `reason`, `message_id?` | What became of one message of one guest; one per guest and occasion (AUTO-4). |
+| `AutoAnswer` | `thread_id`, `message_id`, `state` (`waiting`\|`sent`\|`left`\|`closed`\|`passed`\|`stopped`), `reasons`, `asks`, `due_at?`, `sent_message_id?`, `wrong_at?`, `settled_by?` | One time a guest waited, where the property answers by itself: what became of it, and why ([09 §9.2b](./09-messaging-and-inbox.md#92b-answers-that-go-out-by-themselves)). |
 | `Attachment` | `message_id`, `filename`, `content_type`, `provider_ref`, `scan_state` | The file stays with the provider and is read through `provider_ref` when somebody looks ([09 MSG-30](./09-messaging-and-inbox.md#92-conversation-view)). |
 
 ## 3.8 Owner management

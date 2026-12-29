@@ -17,6 +17,24 @@ All notable changes to this project are documented here. The format follows
   - `get_reservation` says what came in, what is still to come and when, and how the damage deposit
     stands. Taking, writing down and giving back money stays with people. In the SDK:
     `client.moneyDue` and `client.reservations.askToPay`.
+- **Automatic answers you can see before they go** (spec 09 §9.2b, ANS-1 to ANS-9; personas:
+  `guest_relations`, the `property_manager`, the guest).
+  - Over the reply box stands when the answer in it goes out by itself, with one press that holds it back.
+    Where a person has to answer, it says why: "It is written nowhere: iron." The list of conversations
+    names the hour.
+  - Under an answer that went out by itself: "That was wrong". From then on people answer in that
+    conversation, until somebody allows it again. The same switch is among its tools.
+  - "Is there an iron?" is answered with your sentence about the iron, not with the whole page of the
+    guide; "Is there a hairdryer?" with what the listing says it has, before anybody has written a guide;
+    "Is our booking confirmed?" and "Whom do we call in an emergency?" have answers of their own. Guests
+    who cannot read the language of your guide get the Wi-Fi, its password and the door code.
+  - A message is read twice, once for what it asks and once for whether something in it was not
+    understood. "Is there parking for a caravan?" waits for a person now. How that works out is held
+    against more than 950 letters in eight languages.
+  - Up to six answers a day for a guest instead of two. An answer that did not help is not given again.
+  - Switched on, it begins with what guests write from then on.
+  - A card names what your guide says nothing about, and links to the part where it belongs.
+    Migration 0074.
 - **Transactions you can search, add up and hand to the accountant** (spec 11 §11.5b FIN-9; personas:
   `finance`, the owner-operator).
   - Every payment, refund, expense and owner payout reads like a bank statement: by day, who first, then
@@ -667,6 +685,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- What a guest wrote is read more exactly (spec 09 MSG-7 and MSG-8; personas: `guest_relations`, the
+  guest). "Viele Grüße" at the end of a letter no longer keeps it waiting; "Yes, please" to
+  something we asked, a single "Stop" or an unhappy smiley no longer close it, and an angry one
+  counts like angry words. "Is it free?" after a question about the parking asks what it costs. "We
+  can't open the door" is a problem and no question about a door, and a fire, gas or water from the
+  ceiling comes before everything else. An answer to "we come before three" no longer agrees to
+  three.
+- One conversation that cannot be read holds up no other automatic answer of the organization (spec 09
+  ANS-4; persona: `guest_relations`).
 - Automatic messages about a new booking go to whoever has just booked, not to guests who were there
   before their place was, or who came along with a channel (personas: the guest, the owner-operator;
   spec 09 AUTO-10).

@@ -117,18 +117,22 @@ Persona: `guest_relations`, and the host who answers from a phone (spec 02). Rea
 finding the fact and writing it down again is the work; the product has all three already.
 
 - **MSG-7** Every guest message is **read on arrival**, by rules, with no model and nothing
-  leaving the deployment: what is asked (every section of the guide, plus the hours of arrival and
-  departure, an earlier or later one, the address, bags, breakfast, one
+  leaving the deployment, sentence by sentence: what is asked (every section of the guide, plus the
+  hours of arrival and departure, an earlier or later one, the address, bags, breakfast, one
   more night, one more guest, children, pets, other dates, availability, the price, a discount, a
-  refund, an invoice, a cancellation, a lost item), what is wrong (locked out, power, water, hot
-  water, heating, internet, pests, cleanliness, noise, something broken), the hour they named, the
-  mood, the urgency (`now` keeps someone outside or in the dark, `today` spoils the stay) and the language.
+  refund, an invoice, a cancellation, a lost item, whether the booking stands, whom to call in an
+  emergency), the thing they name, one of 68 from towels to the bus, and what they want to know of it
+  (the price, the hour, how far, how it works), what is wrong (locked out, a fire or gas or water from
+  the ceiling, power, water, hot water, heating, internet, pests, cleanliness, noise, something
+  broken), the hour they named, the mood, the urgency (`now` keeps someone outside or in the dark,
+  `today` spoils the stay) and the language. "Is it free?" belongs to what was asked before it.
   Eight languages: English, French, Spanish, Portuguese, Italian, German, Dutch and Arabic. Only
   the reading is stored in the clear, never the guest's words.
-- **MSG-8** A message made only of manners ("Thanks, see you Friday!") does not wait for a reply. One
-  with a photo or a file does, also without a word: somebody has to look at it.
-  The conversation says so and one press puts it back in the queue; the reverse, "No answer
-  needed", is one press too.
+- **MSG-8** A message made only of manners ("Thanks, see you Friday!") does not wait for a reply.
+  The conversation says so and one press puts it back in the queue; the reverse, "No answer needed",
+  is one press too. A message with a photo or a file waits, also without a word: somebody has to look
+  at it. So does a "Thank you" with an unhappy face beside it, and an angry face counts like angry
+  words.
 - **MSG-9** Under the guest's last message, one line per thing they asked with **the fact that
   decides it** and the possible answers as buttons: whether the room is free the night before
   (an early arrival), who comes in that day (a late check-out), whether the next night is free
@@ -139,6 +143,11 @@ finding the fact and writing it down again is the work; the product has all thre
   The recommended answers are already written in the reply box as one message, in the guest's
   language, with a greeting; pressing another answer rewrites that paragraph only. Once a person
   has typed, their words are never replaced: a chosen answer is added below them.
+  Asked about one thing, **the answer is about that thing**: "is there an iron?" gets the sentences of
+  the guide that speak of the iron and not the whole page, and where it has none, "Yes, we have an
+  iron" when the listing says so. The Wi-Fi asked for weeks ahead is told when it comes. A guest who
+  cannot read the language of the guide still gets what needs none: the name of the network and its
+  password, the number to call, the code of the door.
 - **MSG-29 "How do we get in?"** and "what is the code?" are answered from the way in
   ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)), not from the guide's arrival
   section alone, in the words guests use for it ("how do we get into the flat?", "will somebody meet
@@ -155,7 +164,8 @@ finding the fact and writing it down again is the work; the product has all thre
   as a no-show gets no written answer about the place at all, and none by itself: the card says why
   and links to the reservation, where a no-show who came after all is taken back.
 - **MSG-10** What the product does not know it does not invent. A question the guide does not
-  answer links to the guide, because writing it once stops the question coming back; money,
+  answer names what is missing ("Your guide says nothing about: towels") and links to the part of the
+  guide where it belongs, because writing it once stops the question coming back; money,
   discounts, other dates and cancellations are the manager's, with "I will get back to you" as the
   only written answer. A stay sold on a channel is changed there: the answer says where.
 - **MSG-11** A **promise becomes a fact**. "Yes, 13:00 is fine" sent from a card sets the agreed
@@ -170,14 +180,71 @@ finding the fact and writing it down again is the work; the product has all thre
   title, category and urgency filled in. The conversation shows the job; when it is closed, it
   offers to tell the guest it is fixed.
 - **MSG-13** **Automatic answers**, per property, off by default. When nobody has replied within
-  the chosen minutes (five to start), a message is answered only if every question in it
-  is covered in full by the published guide, the house hours or a standing answer. Never when the
-  guest is upset, something is broken or urgent, a photo or a file came along, money or dates are
-  involved, a section is still
-  held back (GUIDE-2), a colleague is writing, the same question was answered automatically
-  before, or two automatic answers went out that day. It is labelled in the thread with what it
-  answered from, tells the guest in one line that it was sent automatically, and stops with the
-  kill switch (AUTO-6). One property's settings can be copied to all.
+  the chosen minutes (five to start), a message goes out answered if every question in it is covered in
+  full by the published guide, the listing, the hours or a standing answer, and nothing else speaks
+  against it. §9.2b says what does, and how each answer can be seen, held back and found again. It is
+  labelled in the thread with what it answered from, tells the guest in one line that it was sent
+  automatically, and stops with the kill switch (AUTO-6). One property's settings can be copied to all.
+
+## 9.2b Answers that go out by themselves
+
+Personas: `guest_relations`, who is asleep when somebody asks for the Wi-Fi at two in the morning;
+the `property_manager`, who has to be able to see what was said in the house's name, and why the rest
+was left to them; the guest, who waits for a sentence that stands in the guide.
+
+There is no score and no "80 % sure". Either nothing speaks against an answer and it goes, or the
+reasons are named where the conversation is read. Nobody has to trust it blindly: every answer can be
+seen before it goes and found again afterwards.
+
+- **ANS-1 A line for every time a guest waited.** Where a property is switched on, every message of a
+  guest is looked at within a minute, and what becomes of it is written down: the answer goes out at a
+  known time, it is left to a person and why, or nobody waited for anything ("Thanks, see you
+  Friday!"). Three messages in a row are one time they waited, and one line. It begins with what guests
+  write once the switch is on: what came before, and what is older than twelve hours, is for people.
+- **ANS-2 The message is read twice.** Once for what it asks, and once the other way round, for
+  whether anything stands in it that nobody understood: every word has to be known, or to stand in the
+  reply. "Is there parking for a caravan?" asks for the parking, and the caravan is why the answer about
+  the parking is not one. That costs a person a look now and then that was not needed, and never
+  costs a guest a wrong answer nobody saw.
+- **ANS-3 What a person answers, and why.** One reason is enough. The heaviest stands first:
+
+  | What the conversation says | When |
+  |---|---|
+  | Something is wrong, or somebody stands outside; the guest is not happy; they sent a photo or a file | Whatever else they ask |
+  | The booking is cancelled, or nobody came; their stay is over; their door code is not set yet | Nothing in the guide is for them, or it would send them to a closed door |
+  | This needs your yes or no; only you can say | An earlier check-in, one more night, money, other dates, a wish |
+  | It is written nowhere, and what; it is too early to tell them | Neither guide nor listing says it, or only part of what was asked; a part of the guide that is still held back (GUIDE-2) |
+  | Not sure what this means, with the words | ANS-2 |
+  | They ask many things at once | More than three |
+  | There are no ready sentences in their language; your guide is not written in their language | Only what needs no language goes out (MSG-9) |
+  | People answer in this conversation; you answer this yourself | ANS-7, ANS-8 |
+  | They asked this before, and the automatic answer did not help; they have had many today | The same question within two days; six answers in a day |
+  | Nothing goes out by itself at this hour | The hours of ANS-8 begin more than twelve hours after they wrote |
+
+- **ANS-4 A person comes first, and nobody gets two answers.** When its time has come, everything is
+  looked at once more with the facts of that minute. It waits while a colleague has typed something in
+  the last quarter of an hour. Whoever answers before it is in the record as the one who did; a reply
+  that waits for its hour or was held back counts as an answer. What was left to a person stays theirs
+  for that message, also when the guide says it by now. The kill switch stops what waits for good. A
+  conversation that cannot be read holds up no other one.
+- **ANS-5 Seen before it goes.** Over the reply box stands "Goes out by itself at 14:05, as it stands
+  here", and the list of conversations names the hour. "Don't send it" holds it back until the guest
+  has their answer, whatever they write meanwhile, and says who did; "Let it go out" takes that back.
+  Sending it at once is the send button; whoever types, or chooses another answer, comes before the
+  machine. Where it is left to a person, the same line says why. Somebody without the right to see door
+  codes reads when an answer goes, not what is covered for them.
+- **ANS-6 What it says becomes a fact** like an answer a person sends: the hour a guest names is noted
+  as the hour they are expected (MSG-11), and a code that was told is a code they know.
+- **ANS-7 "That was wrong"** stands under every answer that went out by itself. From then on people
+  answer in this conversation, until somebody allows it again, and the record keeps who said so. The
+  same switch is among the tools of every conversation.
+- **ANS-8 What the host chooses**, per property: after how many minutes, at which hours, and which of
+  ten kinds of question people answer there: the Wi-Fi, the way in, the hours, the address, parking,
+  the place and what is in it, the rules, leaving, what is nearby, the booking.
+  *Not built yet:* a form for the hours and the kinds; the settings are read already.
+- **ANS-9 The record holds no words of a guest** in the clear: kinds, things, reasons, hours. The words
+  nobody was sure of are sealed. A line goes with its guest, and after 400 days
+  ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)).
 
 ## 9.3 Composing
 
@@ -556,8 +623,10 @@ What the code does, where it refines the text above:
 - **Reading a message (MSG-7).** `packages/core/src/triage`: `detectLanguage` (common words,
   letters and scripts of each language, contractions and elisions split), the phrase tables per
   language with accents, Arabic diacritics and the hamza folded (lists and message alike, by
-  `normaliseQuestion`), `triage(messages)` over everything the guest
-  wrote since our last answer. Stored on the thread as `triage` (kinds, hour, mood, urgency,
+  `bareText`), `readSentences`, which reads each sentence for itself and joins the ones that belong
+  together, the names of the things (`things.ts`, each with the part of the guide where it would be
+  written), what is wanted of them (`wants.ts`), `triage(messages)` over everything the guest
+  wrote since our last answer, and `doubts`, the second reading (ANS-2). Stored on the thread as `triage` (kinds, hour, mood, urgency,
   language, version) at ingestion; a message that does not say its language ("ok, 14:00") keeps
   the one before. When the word lists change, `TRIAGE_VERSION` goes up and the worker reads the
   waiting conversations again.
@@ -565,10 +634,21 @@ What the code does, where it refines the text above:
   pure; `answersFor` in `packages/jobs/src/answers.ts` gathers the facts (calendar, booking, guide,
   house hours, standing answers) and writes the phrases in the guest's language from
   `reply-phrases.ts`. A language we do not write falls back to English, and the card says which one
-  the guest wrote in. A property the guide says nothing for gets no invented sentence.
-- **Automatic answers (MSG-13)** and waiting replies run in `runInbox`, once a minute in the
-  worker; `mayAnswerAlone` is the whole decision and one doubt is enough. Settings are in
-  `property.settings.auto_answer` and `property.settings.house_answers`.
+  the guest wrote in. A property the guide says nothing for gets no invented sentence. The sentences
+  about one thing are found by `quoteAbout`, what a listing says is there by `listed`;
+  `writeAnswers` puts all of it together without a database.
+- **More than 950 letters.** `packages/jobs/src/letters.fixtures.ts` holds letters as guests write them, in eight
+  languages, and `letters.reviewed.txt` what each of them gets: the answer, or why a person gives it.
+  Whoever changes a word list or a rule runs `npx vitest run src/written-answers.test.ts -u` there and
+  reads the difference before it is committed.
+- **Automatic answers (§9.2b)** and waiting replies run in `runInbox`, once a minute in the worker,
+  each conversation in a transaction of its own that holds its row. `whyNotAlone` names what in the
+  message speaks against an answer, `verdictOn` adds the property and the conversation and the time;
+  the record is `auto_answer`, a row for each time a guest waited. Settings are in
+  `property.settings.auto_answer` (`on`, `minutes`, `hours`, `keep`, and `since`, when it was switched
+  on) and `property.settings.house_answers`; `message_thread.by_hand` is ANS-7. The console works out
+  what the worker will do with the same functions (`autoAnswerNow`), so nobody waits a minute to see
+  it; how it is worded stands in `apps/web/src/lib/auto-answers.ts`.
 - **Waiting and held replies** are `message` rows with `delivery_state` `scheduled` or `held` and
   `scheduled_for`; an inbound message turns the ones with `hold_if_reply` into `held` in the same
   transaction. The delivery query selects `queued` only.

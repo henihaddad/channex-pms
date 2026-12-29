@@ -73,7 +73,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   | Why somebody is not wanted back | `guest.barred_why_enc` | Encrypted; read by whoever works with bookings, and part of the guest's own copy. |
   | What the channel sent about a booking | `booking_revision.raw_sealed` | Encrypted, without the card. What we read in it (`normalised`) holds rooms, nights and money and no guest. |
   | What a guest asks for, where they live, their company | `booking.wishes_enc`, `booking.address_enc`, `pre_checkin.preferences_enc` | Encrypted. A card number typed among the words is masked before that (`maskCardNumbers`), in messages too. |
-  | Messages, drafts and translations, who wrote them, who asks to stay, who wrote a review | `message`, `message_draft`, `message_thread`, `booking_request`, `review` | Encrypted. |
+  | Messages, drafts and translations, who wrote them, who asks to stay, who wrote a review, what in a message nobody was sure of | `message`, `message_draft`, `message_thread`, `booking_request`, `review`, `auto_answer.unsure_enc` | Encrypted. |
   | What another site's calendar says about a stay, which can be a name | `calendar_link_entry.summary_enc` | Encrypted, deleted 90 days after the stay. |
   | What somebody typed who began to book | `booking_hold.guest_enc` | Encrypted, emptied 30 days after the hold ended, or once money they have to come is settled. |
   | Notices from the channel | `inbound_webhook` | Only which record they are about ([05 HOOK-1](./05-channex-integration.md#552-handling-contract)). |
@@ -111,6 +111,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Booking + revisions (financial core) | 7 years | Usually a legal minimum for tax. |
 | Guest PII on bookings, notes about them, the words of their reviews | 25 months after the last departure or the last message, whichever is later | 13, 25, 37, 61 or 121 months, or as long as nobody erases them, in Settings › Organization › Guest data. Counted for the person, so a regular guest stays. Not while a deposit of theirs is held or money of theirs has to go back. A guest who is not wanted back is kept until somebody says otherwise. |
 | Message bodies + attachments | With the guest; of somebody who asked and never booked, the same time after the last message | When a message was written, by which side and how fast it was answered stays for the numbers. |
+| What became of each question, where a property answers by itself ([09 ANS-9](./09-messaging-and-inbox.md#92b-answers-that-go-out-by-themselves)) | With the guest, 400 days at the most | Kinds, reasons and hours; the words nobody was sure of are sealed. |
 | What linked calendars say about a stay | 90 days after the stay | It can be a guest's name; the nights themselves stay. |
 | Notifications to the team | 60 days | Hold ids, dates and amounts; names and words are read when shown. |
 | Photos taken at a clean ([08 OPS-8](./08-operations-and-turnover.md#87-the-phone-page-of-cleaners-and-technicians)) | 90 days | The time in which somebody could still complain. |
