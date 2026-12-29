@@ -94,6 +94,9 @@ Requirements:
   the coming year, how late and how far ahead it can be booked, and nothing made up. A night without
   a price, and every night when prices are left out, stays closed until somebody sets one. A property
   that is here already keeps its own calendar; the page says that its open nights will open on Airbnb.
+  Where its prices or minimum stays are ticked, only the nights that are other on Airbnb are written, as
+  an edit of the calendar like any other: with its undo, in the history of those nights
+  ([06 CAL-8](./06-inventory-and-rates.md)), and with the rates that follow.
 - **CH-6** Activation triggers a full ARI push for the configured horizon, with
   visible progress and an ETA.
 - **CH-11** *The reservations a channel already has.* Nobody sends the stays that were booked there

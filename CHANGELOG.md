@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A night says who changed its price, and one press puts the old one back** (spec 06 CAL-8; personas:
+  the `revenue_manager`, the owner-operator who wonders why a price moved). "What changed" stands in the
+  panel of a night, behind the key H, in the right-click menu and at the end of the sheet on a phone.
+  - Every change of the price, of a stay rule and of open or blocked, for thirteen months: what it was and
+    what it became, who or what did it (a person, an API key, smart pricing, an import, the rate it
+    follows), when, and how many other nights went with it.
+  - Put it back for that night, or for the whole change: nights that somebody has decided about since stay
+    as they are, and you are told how many. It reaches every channel like any other change, and ⌘Z undoes
+    it.
+  - Whatever writes a price writes this down, so nothing is missing from the list. What the undo records
+    knew from before is in it too.
+  - For the API and AI assistants: `explain_price` lists the changes, and the new tool `put_prices_back`
+    takes one back, or says first what that would do. Migration 0064.
+
 - **Sites that only share a calendar close nights too** (spec 06 §6.7a, LINK-1 to LINK-10; personas: the
   owner-operator who also sells on a site Channex does not cover, or keeps a family calendar in Google,
   and the `reservations_agent`). Channels › Linked calendars: paste the address of a site's calendar and
@@ -312,6 +326,8 @@ All notable changes to this project are documented here. The format follows
   them are; the worker looks every hour. Arrivals, departures and guests in the house hold what is to
   come. One whose author left, or may no longer read it, waits on the Reports page for somebody who may
   start it again (spec 11 REP-6).
+- `GET /api/v1/ari/history` is gone. It put a history together from the undo records and missed what an
+  import or a followed rate had changed; `GET /api/v1/pricing/explain` has the whole one (spec 06 CAL-8).
 - **Alerts say what is really unusual** (spec 11 ALRT-3, ALRT-4; persona: the `portfolio_manager`).
   - "The next 7 nights" are seven, and only nights that a guest could still book count: not the owner's
     own stay, not a repair, not the floors of a villa that was sold as a whole. A place with one room is
@@ -472,6 +488,12 @@ All notable changes to this project are documented here. The format follows
   wrong details, the bank could not confirm that it was them, or nobody answered. While their bank
   asks, they can go back and take another card. A checkout opened again after paying leads to the
   booking. The reservation names the card that will be charged (spec 10 §10.4). Persona: the guest.
+- Two people who change the same night at the same moment come one after the other, and the second is
+  told. Until now both could read the night before either had written it, and the later one wrote over
+  the other without a word (spec 06 CAL-5). Persona: the `revenue_manager`.
+- Prices and minimum stays taken over from an Airbnb listing onto a place that is here already can be
+  undone, stand in the history of their nights, and the rates that follow move with them. Nights that
+  say the same on both sides are no longer written (spec 07 CH-5). Persona: the `property_manager`.
 - The confirmation of a booking names every payment still to come with its day, and not only the next
   one. The button "Show the guest's card" stands where a channel sent a card: behind a card that the
   payment provider keeps there is nothing to show. Personas: the guest, the `reservations_agent`.

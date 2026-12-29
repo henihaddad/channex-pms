@@ -1,6 +1,6 @@
 # 06 — Inventory, Rates & the Calendar
 
-**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). The same rooms under several names (§6.2a) and double bookings with a way out (§6.2b) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists), yield rules (§6.5) and promotions (§6.6), which M6/M7 pick up. The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
+**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). The same rooms under several names (§6.2a) and double bookings with a way out (§6.2b) shipped in December 2026, and the price history (CAL-8) with them. Not yet built: presence avatars (CAL-6), yield rules (§6.5) and promotions (§6.6), which M6/M7 pick up. The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
 
 **Primary personas:** `revenue_manager`, `property_manager`, `portfolio_manager`.
 
@@ -135,16 +135,35 @@ grouped by `PropertyGroup`, filterable, and virtualised.
 - **CAL-4** Undo/redo is server-backed (an inverse operation, not a UI trick), so
   it survives a page reload and works on bulk operations.
 - **CAL-5** Conflict handling: a cell edited by someone else since load prompts
-  with both values (`expected_version` mismatch). Never a silent last-write-wins.
+  with both values (`expected_version` mismatch). Never a silent last-write-wins: whoever writes a
+  night holds it, and the same night of the rates that follow, until it is written, so of two people
+  at the same moment the second one sees what the first has made of it.
 - **CAL-6** Live presence: avatars show who else is viewing/editing the property
   calendar, and their selection is faintly visible.
 - **CAL-7** Performance targets: first paint < 1 s for 30 days × 40 rows;
   scroll and edit at 60 fps; virtualised rows and columns; the 90-day, 200-listing
   portfolio view must not exceed a 2 s load.
-- **CAL-8** Every night remembers its prices. The card of a night lists what it cost, when it
-  changed, who or what changed it (a person by name, smart pricing, an imported price, the
-  assistant's key, an undo) and from which screen, newest first, read from the bulk operations
-  that carry every ARI write and their undo records. `GET /api/v1/ari/night` returns the same.
+- **CAL-8** Every night remembers its prices (personas: the `revenue_manager`, and the owner-operator
+  who wonders why a price moved). "What changed" in the night's panel lists every change of its price,
+  of a stay rule and of open or blocked, newest first: what it was and what it became, who or what did
+  it (a person or an API key by name, smart pricing, an import, the rate it follows), when, on the
+  clock of the listing, and how many other nights the same change moved. The key `H` and the
+  right-click menu lead there, a phone has it at the end of the sheet, and whoever works with it finds
+  it open the next time.
+  - It has a record of its own, `rate_change`, written where every price is written
+    (`applyRateCells`), so nothing that changes a price can forget it: one row for each rate plan of
+    one write, with the nights that really moved. A rule nobody set and a rule that says nothing are
+    the same. What the undo records knew from before was taken over (migration 0064).
+  - A change can be **put back**, for this night or as a whole. One night goes back whatever has been
+    done to it since; of the whole change only the nights that still say what it made of them, and the
+    answer says how many stay. It is an ordinary edit: sent to every channel, written down, undone with
+    ⌘Z, and a price by hand, which smart pricing leaves alone. Where somebody else has changed the
+    night since it was read, nothing is written (CAL-5).
+  - It is not offered for nights that are over, nor on a rate that follows another, which names the
+    one where the price is put back. Whoever may change prices but not stay rules puts back prices.
+  - Changes are kept for thirteen months ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)).
+  - `GET /api/v1/ari/night` returns the same; scripts and assistants have `explain_price` and
+    `put_prices_back` ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)).
 - **CAL-9** Mobile: a phone opens one listing's month, not the strip: a tile per night with
   its price ("€80"), booked nights dark, the selection teal. Tap a night and tap or swipe to
   another to select the nights between; a bottom sheet sets price, Open/Block, minimum stay

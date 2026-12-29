@@ -326,7 +326,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/ari/booking-rules?propertyId` (how late and how far ahead guests may book, nights between stays, rooms for direct guests, the first and last night on offer) | `yield_rule:read` | `get_booking_rules` |
   | `PUT /api/v1/ari/booking-rules` (says what the rules would close and open unless `confirm`) | `yield_rule:update` | `set_booking_rules` |
   | `GET /api/v1/pricing/suggestions?propertyId&firstNight&lastNight` | `yield_rule:read` | `get_price_suggestions` |
-  | `GET /api/v1/pricing/explain?propertyId&ratePlanId&date` | `ari:read` | `explain_price` |
+  | `GET /api/v1/pricing/explain?propertyId&ratePlanId&date` (every change of the night in thirteen months, with who or what made it, and what smart pricing thinks of its price; [06 CAL-8](./06-inventory-and-rates.md)) | `ari:read` | `explain_price` |
+  | `POST /api/v1/pricing/put-back` (one of those changes, for a `night` or as a whole; says what would go back unless `confirm`) | `ari:update_rate` | `put_prices_back` |
   | `POST /api/v1/pricing/apply` | `ari:update_rate` | `apply_price_suggestions` |
   | `PUT /api/v1/pricing/settings` (mode, strategy, limits) | `yield_rule:update` | `set_smart_pricing` |
   | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same; per channel what it adds, what it keeps and the markup that covers it) | `yield_rule:read` | `get_fees` |
