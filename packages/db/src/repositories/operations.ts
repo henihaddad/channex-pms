@@ -20,7 +20,7 @@ import {
 import * as s from "../schema/index.js";
 import type { NoteReaders } from "../schema/operations.js";
 import { dayThere, todayThere } from "../moments.js";
-import { ACTING_USER, ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
+import { ACTING_USER, ASKED_BY, chunks, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { cleanPhotos, type CleanPhoto } from "./clean-photos.js";
 import { DrizzleCleaningRepository, LETS_CLEAN, WHOLE_MINUTES } from "./cleaning.js";
 import { loadSharing } from "./inventory.js";
@@ -395,43 +395,50 @@ export class DrizzleOperationsRepository {
         .where(eq(s.turnoverTask.id, task.id));
       changed.push({ id: task.id, assigneeId: task.assigneeId, change });
     }
-    let created = 0;
     const regular = r.create.length > 0 ? await cleaning.regularOf(propertyId) : null;
-    for (const t of r.create)
-      created += await this.insertTask(propertyId, t, isClean(t) ? regular : null);
+    const created = await this.insertTasks(propertyId, r.create, regular);
     if (r.cancel.length + changed.length + (regular ? created : 0) > 0)
       await askNews(this.tx, this.orgId);
     return { created, cancelled: r.cancel.length, changed };
   }
 
   /**
-   * One clean from the plan, with whoever cleans there regularly (CLN-2); none where somebody has
-   * added the same by hand.
+   * The cleans from the plan, each with whoever cleans there regularly (CLN-2); none where somebody
+   * has added the same by hand. A place that has just come with a year of bookings has a hundred.
    */
-  private async insertTask(
+  private async insertTasks(
     propertyId: string,
-    t: PlannedTask,
+    tasks: readonly PlannedTask[],
     regular: { id: string; crewId: string | null } | null,
   ): Promise<number> {
-    const rows = await this.tx
-      .insert(s.turnoverTask)
-      .values({
-        id: Id.next(),
-        orgId: this.orgId,
-        propertyId,
-        unitId: t.unitId,
-        date: t.date,
-        type: t.type,
-        windowFrom: t.windowFrom,
-        windowTo: t.windowTo,
-        isSameDay: t.isSameDay,
-        departingBookingId: t.departingBookingId,
-        arrivingBookingId: t.arrivingBookingId,
-        ...(regular ? { state: "assigned", assigneeId: regular.id, crewId: regular.crewId } : {}),
-      })
-      .onConflictDoNothing()
-      .returning({ id: s.turnoverTask.id });
-    return rows.length;
+    const theirs = regular && {
+      ...{ state: "assigned", assigneeId: regular.id, crewId: regular.crewId },
+    };
+    let created = 0;
+    for (const some of chunks(tasks)) {
+      const rows = await this.tx
+        .insert(s.turnoverTask)
+        .values(
+          some.map((t) => ({
+            id: Id.next(),
+            orgId: this.orgId,
+            propertyId,
+            unitId: t.unitId,
+            date: t.date,
+            type: t.type,
+            windowFrom: t.windowFrom,
+            windowTo: t.windowTo,
+            isSameDay: t.isSameDay,
+            departingBookingId: t.departingBookingId,
+            arrivingBookingId: t.arrivingBookingId,
+            ...(isClean(t) ? theirs : {}),
+          })),
+        )
+        .onConflictDoNothing()
+        .returning({ id: s.turnoverTask.id });
+      created += rows.length;
+    }
+    return created;
   }
 
   // ---- by hand (OPS-12) -----------------------------------------------------------------

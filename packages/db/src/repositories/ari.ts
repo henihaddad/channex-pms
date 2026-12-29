@@ -14,7 +14,7 @@ import {
   type RestrictionValues,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, uuids, type Tx } from "../tenant.js";
+import { chunks, rawRows, uuids, type Tx } from "../tenant.js";
 import { DrizzlePriceHistoryRepository } from "./price-history.js";
 
 /**
@@ -28,12 +28,6 @@ type AvailRef = Extract<CellRef, { kind: "availability" }>;
 type RateOutcome = Extract<CellOutcome, { kind: "rate" }>;
 type AvailOutcome = Extract<CellOutcome, { kind: "availability" }>;
 
-const CHUNK = 1000;
-function chunks<T>(list: T[]): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += CHUNK) out.push(list.slice(i, i + CHUNK));
-  return out;
-}
 /** Postgres array literals for unnest(), built from bound values so every driver accepts them. */
 const list = (v: Array<string | number>) =>
   sql`array[${sql.join(

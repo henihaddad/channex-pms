@@ -1,17 +1,23 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   asKeptToday,
+  byText,
+  diffProjection,
+  guestKeys,
   Id,
   ofNobody,
   withGuest,
   withoutCard,
   withoutGuest,
+  type Booker,
   type BookingProjection,
   type BookingRepository,
   type BookingRevisionPayload,
   type Crypto,
   type DomainEvent,
   ProjectionConflict,
+  projectRevision,
+  recognise,
   type RevisionDiff,
   type StoredRevision,
   type StoredRevisionRef,
@@ -19,14 +25,63 @@ import {
 } from "@pms/core";
 import { listingDayOf } from "../portfolio-day.js";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
-import { conversationsFollow, wasForgotten, writeGuest } from "./guest-writing.js";
+import { chunks, rawRows, type Tx } from "../tenant.js";
+import {
+  conversationsFollow,
+  openGuests,
+  sealedGuest,
+  wasForgotten,
+  writeGuest,
+  type OpenGuest,
+} from "./guest-writing.js";
 import { noteHereSince } from "./moves.js";
 import { enqueueOutbox } from "./outbox.js";
 import { ARRIVAL_HOUR, HOUR_ON_OLD_FORM, type GuestHome } from "./told.js";
 
 /** The transaction that last wrote the row: enough to see that somebody else did since. */
 const ROW_VERSION = sql<string>`${s.booking}.xmin::text`;
+
+type Room = BookingProjection["rooms"][number];
+
+/** What a channel said about a booking, and when it reached us. */
+export interface Word {
+  revision: BookingRevisionPayload;
+  at: string;
+}
+
+/** Where a booking that came with many others is kept here. */
+export interface TakenIn {
+  bookingId: string;
+  guestId: string;
+  /** As the channel lists its rooms. */
+  roomIds: string[];
+}
+
+/** What a revision says of a room. */
+const roomRow = (room: Room) => ({
+  roomTypeId: room.roomTypeId,
+  ratePlanId: room.ratePlanId,
+  checkinDate: room.checkinDate,
+  checkoutDate: room.checkoutDate,
+  occupancy: room.occupancy,
+  guestNames: room.guests,
+  amountMinor: Object.values(room.days).reduce((a, b) => a + b, 0),
+});
+
+/** A card as the channel masks it (BK-7). */
+function cardRow(card: NonNullable<BookingRevisionPayload["guarantee"]>) {
+  const vcc = card.virtualCard;
+  return {
+    // a card without a number is still a card on file; the empty string is not a masked number
+    maskedNumber: card.maskedNumber || null,
+    type: card.isVirtual || vcc ? "virtual_card" : "card",
+    cardType: card.cardType || null,
+    expiry: card.expiry || null,
+    vccBalanceMinor: vcc?.balanceMinor ?? null,
+    vccEffectiveFrom: vcc?.effectiveDate ?? null,
+    vccEffectiveTo: vcc?.expirationDate ?? null,
+  };
+}
 
 /**
  * Booking persistence for ingestion (spec 04 §4.4): one transaction writes the
@@ -178,36 +233,14 @@ export class DrizzleBookingRepository implements BookingRepository {
       const p = guest.forgotten
         ? { ...input.projection, rooms: input.projection.rooms.map((r) => ({ ...r, guests: [] })) }
         : input.projection;
-      const values = {
-        propertyId: p.propertyId,
-        status: p.status,
-        arrivalDate: p.arrivalDate,
-        departureDate: p.departureDate,
-        currency: p.currency,
-        totalAmountMinor: p.totalAmountMinor,
-        otaCommissionMinor: p.otaCommissionMinor,
-        paymentCollect: p.paymentCollect,
-        paymentType: p.paymentType,
-        guestId: guest.id,
-        arrivalHour: p.arrivalHour ?? null,
-        // what a revision leaves out is not taken back: it stays as it was
-        ...(await this.toldSealed(rev, rev.customer)),
-        mappingState: p.mappingState,
-        lastRevisionId: rev.revisionId,
-        lastRevisionInsertedAt: p.lastInsertedAt,
-        lastSystemId: p.lastSystemId,
-      };
+      const values = await this.bookingRow(rev, p, guest.id);
       // only what we read may be written over: a booking read as new must still be new
       const written =
         p.version === undefined
           ? await this.tx
               .insert(s.booking)
               .values({
-                id: bookingId,
-                orgId: this.orgId,
-                channexBookingId: p.channexBookingId,
-                otaReservationCode: p.otaReservationCode,
-                otaName: p.otaName,
+                ...this.itself(bookingId, p),
                 // one that reached us late was made on its own day, not on this one
                 ...(input.bookedAt ? { createdAt: input.bookedAt } : {}),
                 ...values,
@@ -230,9 +263,164 @@ export class DrizzleBookingRepository implements BookingRepository {
       await this.writeRooms(bookingId, p);
       if (rev.guarantee) await this.saveCard(bookingId, rev.guarantee);
     }
-    const revisionId = Id.next();
-    await this.tx.insert(s.bookingRevision).values({
-      id: revisionId,
+    const row = await this.revisionRow(bookingId, rev, input.diff, input.now);
+    await this.tx
+      .insert(s.bookingRevision)
+      .values({ ...row, appliedAt: input.projection ? input.now : null });
+    for (const e of input.events) await enqueueOutbox(this.tx, e);
+    return { revisionId: row.id };
+  }
+
+  /**
+   * Bookings nobody here has heard of, all of them in a few statements: each with every word there
+   * was on it, from the first to the last and each of them whole, as if they had come and been
+   * acknowledged when they say. No event goes out: whoever calls this counts the nights and plans
+   * the cleans. For a company that is made with its history (spec 12 §12.3b), where a round trip
+   * for each row takes half a minute. Answers where each is kept, by the channel's own id.
+   */
+  async takeInNew(all: ReadonlyArray<readonly [Word, ...Word[]]>): Promise<Map<string, TakenIn>> {
+    const kept = new Map<string, TakenIn>();
+    const inOrder = [...all].sort((a, b) => byText(a[0].at, b[0].at));
+    const guests: Array<typeof s.guest.$inferInsert> = [];
+    const bookings: Array<typeof s.booking.$inferInsert> = [];
+    const revisions: Array<typeof s.bookingRevision.$inferInsert> = [];
+    const rooms: Array<typeof s.bookingRoom.$inferInsert> = [];
+    const nights: Array<typeof s.bookingRoomDay.$inferInsert> = [];
+    const cards: Array<typeof s.paymentInstrument.$inferInsert> = [];
+    const met = await this.metBefore(inOrder.map(([first]) => first.revision));
+    for (const words of inOrder) {
+      const bookingId = Id.next();
+      const [first] = words;
+      const last = words.at(-1) ?? first;
+      const guest = await met(first.revision, first.at);
+      guests.push(guest);
+      let before: BookingProjection | null = null;
+      for (const { revision, at } of words) {
+        const after = projectRevision(revision, bookingId, before);
+        const diff = diffProjection(before, after);
+        const row = await this.revisionRow(bookingId, revision, diff, at);
+        revisions.push({ ...row, appliedAt: at, ackedAt: at });
+        before = after;
+      }
+      const p = before!;
+      bookings.push({
+        ...this.itself(bookingId, p),
+        ...(await this.bookingRow(last.revision, p, guest.id)),
+        createdAt: first.at,
+        updatedAt: last.at,
+        ackedAt: last.at,
+      });
+      const roomIds: string[] = [];
+      for (const room of p.rooms) {
+        const id = Id.next();
+        roomIds.push(id);
+        rooms.push({ id, orgId: this.orgId, bookingId, ...roomRow(room) });
+        nights.push(...this.nightRows(id, room, p));
+      }
+      kept.set(p.channexBookingId, { bookingId, guestId: guest.id, roomIds });
+      const card = last.revision.guarantee;
+      if (card) cards.push({ id: Id.next(), orgId: this.orgId, bookingId, ...cardRow(card) });
+    }
+    for (const some of chunks(guests)) await this.tx.insert(s.guest).values(some);
+    for (const some of chunks(bookings)) await this.tx.insert(s.booking).values(some);
+    for (const some of chunks(revisions)) await this.tx.insert(s.bookingRevision).values(some);
+    for (const some of chunks(rooms)) await this.tx.insert(s.bookingRoom).values(some);
+    for (const some of chunks(nights, 4_000)) await this.tx.insert(s.bookingRoomDay).values(some);
+    for (const some of chunks(cards)) await this.tx.insert(s.paymentInstrument).values(some);
+    return kept;
+  }
+
+  /** The guest row of each of many new bookings: whoever was here before, or among them, is known (GST-1). */
+  private async metBefore(revisions: readonly BookingRevisionPayload[]) {
+    const desk = { tx: this.tx, orgId: this.orgId, crypto: this.crypto };
+    const known = new Map<string, OpenGuest[]>();
+    const keysOf = (who: Booker): string[] => {
+      const { email, phone } = guestKeys(this.crypto, this.orgId, who);
+      return [email, phone].filter((key) => key !== null);
+    };
+    const meet = (guest: OpenGuest): void => {
+      for (const key of keysOf(guest)) known.set(key, [...(known.get(key) ?? []), guest]);
+    };
+    const asked = JSON.stringify([...new Set(revisions.flatMap((r) => keysOf(r.customer)))]);
+    const before = await openGuests(
+      desk,
+      sql`g.erased_at is null and g.id in (
+        with asked as (select jsonb_array_elements_text(${asked}::jsonb) as key)
+        select e.id from guest e join asked on asked.key = e.email_key union all select p.id from guest p join asked on asked.key = p.phone_key)`,
+    );
+    for (const guest of before) meet(guest);
+    return async ({ customer: who, propertyId, otaName }: BookingRevisionPayload, at: string) => {
+      const back = recognise(
+        who,
+        keysOf(who).flatMap((key) => known.get(key) ?? []),
+      );
+      const id = Id.next();
+      const row = {
+        id,
+        orgId: this.orgId,
+        propertyId,
+        ...(await sealedGuest(desk, who, otaName)),
+        country: who.country ?? back?.country ?? null,
+        language: who.language ?? back?.language ?? null,
+        sameAs: back?.person ?? null,
+        createdAt: at,
+      };
+      const { country, language, emailLent, phoneLent } = row;
+      const { name, surname, email = null, phone = null } = who;
+      const person = back?.person ?? id;
+      const said = { name, surname, email, phone, country, language, emailLent, phoneLent };
+      meet({ id, person, ...said, erased: false, createdAt: at });
+      return row;
+    };
+  }
+
+  /** What never changes about a booking. */
+  private itself(bookingId: string, p: BookingProjection) {
+    return {
+      id: bookingId,
+      orgId: this.orgId,
+      channexBookingId: p.channexBookingId,
+      otaReservationCode: p.otaReservationCode,
+      otaName: p.otaName,
+    };
+  }
+
+  /** What its latest revision says of a booking. */
+  private async bookingRow(
+    rev: BookingRevisionPayload,
+    p: BookingProjection,
+    guestId: string | null,
+  ) {
+    return {
+      propertyId: p.propertyId,
+      status: p.status,
+      arrivalDate: p.arrivalDate,
+      departureDate: p.departureDate,
+      currency: p.currency,
+      totalAmountMinor: p.totalAmountMinor,
+      otaCommissionMinor: p.otaCommissionMinor,
+      paymentCollect: p.paymentCollect,
+      paymentType: p.paymentType,
+      guestId,
+      arrivalHour: p.arrivalHour ?? null,
+      // what a revision leaves out is not taken back: it stays as it was
+      ...(await this.toldSealed(rev, rev.customer)),
+      mappingState: p.mappingState,
+      lastRevisionId: rev.revisionId,
+      lastRevisionInsertedAt: p.lastInsertedAt,
+      lastSystemId: p.lastSystemId,
+    };
+  }
+
+  /** The word itself, that never changes and names nobody. */
+  private async revisionRow(
+    bookingId: string,
+    rev: BookingRevisionPayload,
+    diff: RevisionDiff | null,
+    receivedAt: string,
+  ) {
+    return {
+      id: Id.next(),
       orgId: this.orgId,
       bookingId,
       channexRevisionId: rev.revisionId,
@@ -240,13 +428,23 @@ export class DrizzleBookingRepository implements BookingRepository {
       revisionType: rev.status,
       rawSealed: await this.sealed(withoutCard(rev.raw)),
       normalised: withoutGuest(rev),
-      diffFromPrevious: input.diff,
+      diffFromPrevious: diff,
       insertedAt: rev.insertedAt,
-      receivedAt: input.now,
-      appliedAt: input.projection ? input.now : null,
-    });
-    for (const e of input.events) await enqueueOutbox(this.tx, e);
-    return { revisionId };
+      receivedAt,
+    };
+  }
+
+  /** The nights of a room, slept where the booking is now. */
+  private nightRows(bookingRoomId: string, room: Room, p: BookingProjection) {
+    return Object.entries(room.days).map(([date, amountMinor]) => ({
+      orgId: this.orgId,
+      bookingRoomId,
+      propertyId: p.propertyId,
+      roomTypeId: room.roomTypeId,
+      date,
+      amountMinor,
+      status: p.status === "cancelled" ? "cancelled" : "confirmed",
+    }));
   }
 
   /** The guest row of a booking after this word on it. A word that came too late changes no guest. */
@@ -377,17 +575,7 @@ export class DrizzleBookingRepository implements BookingRepository {
     bookingId: string,
     card: NonNullable<BookingRevisionPayload["guarantee"]>,
   ): Promise<void> {
-    const vcc = card.virtualCard;
-    // a card without a number is still a card on file; the empty string is not a masked number
-    const maskedNumber = card.maskedNumber || null;
-    const values = {
-      type: card.isVirtual || vcc ? "virtual_card" : "card",
-      cardType: card.cardType || null,
-      expiry: card.expiry || null,
-      vccBalanceMinor: vcc?.balanceMinor ?? null,
-      vccEffectiveFrom: vcc?.effectiveDate ?? null,
-      vccEffectiveTo: vcc?.expirationDate ?? null,
-    };
+    const { maskedNumber, ...values } = cardRow(card);
     const known = await this.tx
       .update(s.paymentInstrument)
       .set(values)
@@ -436,15 +624,7 @@ export class DrizzleBookingRepository implements BookingRepository {
     await this.tx.execute(sql`delete from booking_room where booking_id = ${bookingId} ${gone}`);
     for (const room of p.rooms) {
       const roomId = room.id ?? Id.next();
-      const values = {
-        roomTypeId: room.roomTypeId,
-        ratePlanId: room.ratePlanId,
-        checkinDate: room.checkinDate,
-        checkoutDate: room.checkoutDate,
-        occupancy: room.occupancy,
-        guestNames: room.guests,
-        amountMinor: Object.values(room.days).reduce((a, b) => a + b, 0),
-      };
+      const values = roomRow(room);
       if (room.id) {
         const elsewhere =
           room.channelRoomTypeId !== undefined && room.channelRoomTypeId !== room.roomTypeId;
@@ -463,20 +643,11 @@ export class DrizzleBookingRepository implements BookingRepository {
         await this.tx
           .insert(s.bookingRoom)
           .values({ id: roomId, orgId: this.orgId, bookingId, ...values });
-      const days = Object.entries(room.days);
-      if (days.length > 0)
-        await this.tx.insert(s.bookingRoomDay).values(
-          days.map(([date, amount]) => ({
-            orgId: this.orgId,
-            bookingRoomId: roomId,
-            propertyId: p.propertyId,
-            roomTypeId: room.roomTypeId,
-            ...slept.get(`${roomId} ${date}`),
-            date,
-            amountMinor: amount,
-            status: p.status === "cancelled" ? "cancelled" : "confirmed",
-          })),
-        );
+      const nights = this.nightRows(roomId, room, p);
+      if (nights.length > 0)
+        await this.tx
+          .insert(s.bookingRoomDay)
+          .values(nights.map((n) => ({ ...n, ...slept.get(`${roomId} ${n.date}`) })));
     }
     if (slept.size > 0) await noteHereSince(this.tx, bookingId);
   }

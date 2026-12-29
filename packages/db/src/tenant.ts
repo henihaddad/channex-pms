@@ -110,6 +110,13 @@ export async function inTurn<T extends readonly (() => Promise<unknown>)[]>(
   return out as { -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> };
 }
 
+/** Many rows a thousand at a time: one statement takes 65,535 values at most. */
+export function chunks<T>(rows: readonly T[], size = 1_000): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+  return out;
+}
+
 /** Ids as one array for `= any(...)`; none at all is an empty array, not a broken statement. */
 export const uuids = (ids: readonly string[]): SQL =>
   ids.length === 0

@@ -85,7 +85,7 @@ export {
   type LinkToJudge,
   type LinkToRead,
 } from "./calendar-links.js";
-export { DrizzleBookingRepository } from "./bookings.js";
+export { DrizzleBookingRepository, type TakenIn, type Word } from "./bookings.js";
 export {
   ARRIVAL_HOUR,
   saveArrivalHour,

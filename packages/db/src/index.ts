@@ -20,6 +20,7 @@ export {
   type Actor,
   type TenantContext,
   type Tx,
+  chunks,
   inTurn,
   isoAt,
   uuids,
