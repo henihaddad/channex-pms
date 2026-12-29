@@ -15,6 +15,7 @@ export {
   TASK_TYPES,
 } from "./turnover.js";
 export { CLEAN_PHOTOS, isJpeg, photoTaken } from "./clean-photos.js";
+export { cleansCalendar, type CleanInCalendar } from "./cleans-calendar.js";
 export { dueEscalations, haversineKm, travelMinutes, type EscalationLevel } from "./routing.js";
 export { credentialWindow, maskCredential } from "./access.js";
 export {

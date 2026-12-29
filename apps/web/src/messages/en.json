@@ -3808,6 +3808,17 @@
       "allYes": "{n, plural, one {Yes to # new clean} other {Yes to all # new cleans}}",
       "allAccepted": "{n, plural, one {You said yes to # clean.} other {You said yes to # cleans.}}"
     },
+    "calendar": {
+      "title": "In your phone’s calendar",
+      "lead": "Add it once: new cleans appear there by themselves, and what changes follows. Some calendars look only once a day, so this page always knows first.",
+      "open": "Add to my calendar",
+      "copy": "Copy the address",
+      "copied": "Copied",
+      "google": "For Google Calendar, copy the address and add it on a computer, under “Other calendars”, “From URL”.",
+      "name": "Cleans for {org}",
+      "answer": "Please say yes or no here:",
+      "more": "Everything about it is here:"
+    },
     "cannot": {
       "open": "I can’t do it",
       "why": "Why? You can leave this empty.",

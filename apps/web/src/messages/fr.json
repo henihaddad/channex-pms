@@ -3808,6 +3808,17 @@
       "allYes": "{n, plural, one {Oui à # nouveau ménage} other {Oui aux # nouveaux ménages}}",
       "allAccepted": "{n, plural, one {Vous avez accepté # ménage.} other {Vous avez accepté # ménages.}}"
     },
+    "calendar": {
+      "title": "Dans l’agenda de votre téléphone",
+      "lead": "À ajouter une seule fois : les nouveaux ménages y apparaissent d’eux-mêmes, et les changements suivent. Certains agendas ne regardent qu’une fois par jour : cette page le sait toujours en premier.",
+      "open": "Ajouter à mon agenda",
+      "copy": "Copier l’adresse",
+      "copied": "Copié",
+      "google": "Pour Google Agenda, copiez l’adresse et ajoutez-la sur un ordinateur, sous « Autres agendas », « À partir de l’URL ».",
+      "name": "Ménages pour {org}",
+      "answer": "Répondez oui ou non ici :",
+      "more": "Tous les détails sont ici :"
+    },
     "cannot": {
       "open": "Je ne peux pas",
       "why": "Pourquoi ? Vous pouvez laisser vide.",

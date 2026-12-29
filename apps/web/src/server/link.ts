@@ -4,6 +4,7 @@ import { personOfLink, withoutTenant } from "@pms/db";
 import { LINK_HEADER } from "@/lib/link";
 import { container } from "./container";
 import { COOKIES } from "./cookies";
+import { notFound } from "./errors";
 
 /** Whoever a request is from when it came through a link of somebody's own (spec 02 RBAC-13). */
 export interface CurrentLink {
@@ -35,6 +36,15 @@ export async function currentLink(): Promise<CurrentLink | null> {
   if (key === null) return null;
   let link = asked.get(h);
   if (!link) asked.set(h, (link = opened(key)));
+  return link;
+}
+/**
+ * For what only a link opens. One that opens nothing is not there: whatever asked without a person
+ * in front of it, such as a calendar, would take "sign in" for a password it has to ask for.
+ */
+export async function theLink(): Promise<CurrentLink> {
+  const link = await currentLink();
+  if (!link) throw notFound();
   return link;
 }
 /** After something on it has changed: the rest of this request reads it again. */

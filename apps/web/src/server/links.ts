@@ -184,18 +184,18 @@ export interface LinkToSend {
   code: { size: number; path: string };
 }
 
+/** The whole address of the page behind a link, for whatever opens it outside of this browser. */
+export const pageBehind = async (key: string): Promise<string> =>
+  withoutEnding((await container()).config.NEXT_PUBLIC_APP_URL, "/") + personalPage(key);
+
 const letterOf = async (ctx: ActorCtx, m: OnALink, key: string) => {
-  const { config } = await container();
   const [org] = await rawRows<{ name: string }>(
     ctx.tx,
     sql`select name from organization where id = ${ctx.orgId}`,
   );
   return {
     ...{ name: m.name, locale: linkLanguage(m.link.language), orgName: org?.name ?? "" },
-    ...{
-      work: WORK[m.roleKey],
-      url: withoutEnding(config.NEXT_PUBLIC_APP_URL, "/") + personalPage(key),
-    },
+    ...{ work: WORK[m.roleKey], url: await pageBehind(key) },
   };
 };
 

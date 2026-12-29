@@ -3,37 +3,13 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, cn, TextareaField } from "@/components/ui";
-import { comesAt, day } from "@/lib/format";
+import { cleanWords } from "@/lib/clean-words";
+import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import { isWaiting, taskPath, type Coming } from "./kept";
 import { FOCUS, TAP } from "./phone";
 
-/** What a clean is, from when to when, and who sleeps there next, in the words of the page. */
-export function useCleanWords() {
-  const t = useTranslations("cleaner");
-  const locale = useLocale();
-  return {
-    kind: ({ type }: Pick<Coming, "type">): string =>
-      t.has(`type.${type}`) ? t(`type.${type}`) : type,
-    /** Nobody comes that day: there is an hour to begin at and none to be done by. */
-    hours: (c: Pick<Coming, "windowFrom" | "windowTo">): string =>
-      c.windowTo === "23:59" ? t("from", { time: c.windowFrom }) : `${c.windowFrom}–${c.windowTo}`,
-    /** From when they may come, and about when they said they will. */
-    next: (c: Pick<Coming, "date" | "nextArrival" | "arrivalTime" | "expectedAt">): string => {
-      const from = c.arrivalTime ?? "";
-      const time = c.expectedAt;
-      if (!c.nextArrival) return t("nextNobody");
-      if (c.nextArrival === c.date)
-        return time
-          ? t("nextExpected", { ...comesAt(time), from })
-          : t("nextArrives", { time: from });
-      const on = day(c.nextArrival, locale);
-      return time
-        ? t("nextExpectedOn", { day: on, ...comesAt(time) })
-        : t("nextArrivesOn", { day: on, time: from });
-    },
-  };
-}
+export const useCleanWords = () => cleanWords(useTranslations("cleaner"), useLocale());
 
 /** What the office wrote about this clean, and what the guests before and after it asked for. */
 export function Notes({ clean }: { clean: Pick<Coming, "notes" | "told"> }) {

@@ -368,6 +368,17 @@
       "allYes": "{n, plural, one {Sim a # limpeza nova} other {Sim às # limpezas novas}}",
       "allAccepted": "{n, plural, one {Aceitou # limpeza.} other {Aceitou # limpezas.}}"
     },
+    "calendar": {
+      "title": "No calendário do seu telemóvel",
+      "lead": "Adicione-o uma só vez: as limpezas novas aparecem lá sozinhas, e as mudanças também. Alguns calendários só verificam uma vez por dia, por isso esta página sabe sempre primeiro.",
+      "open": "Adicionar ao meu calendário",
+      "copy": "Copiar o endereço",
+      "copied": "Copiado",
+      "google": "Para o Google Calendar, copie o endereço e adicione-o num computador, em “Outros calendários”, “A partir do URL”.",
+      "name": "Limpezas para {org}",
+      "answer": "Responda sim ou não aqui:",
+      "more": "Todos os detalhes estão aqui:"
+    },
     "cannot": {
       "open": "Não posso fazer",
       "why": "Porquê? Pode deixar em branco.",

@@ -71,6 +71,7 @@ const OWN_ROWS = new Map([
   ["src/app/api/v1/cleaner/tasks/[id]/code/route.ts#POST", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/photos/route.ts#POST", THEIRS],
   ["src/app/api/v1/cleaner/tasks/[id]/photos/[photo]/route.ts#DELETE", THEIRS],
+  ["src/app/cleaner/[key]/calendar.ics/route.ts#GET", THEIRS],
   ["src/app/api/v1/cleaner/photos/[id]/route.ts#GET", PHOTOS],
   ["src/app/cleaner/[key]/photos/[id]/route.ts#GET", PHOTOS],
   ["src/app/api/v1/cleaner/repairs/photos/[id]/route.ts#GET", THEIRS],

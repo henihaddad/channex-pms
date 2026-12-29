@@ -4197,6 +4197,15 @@
     "ownRows": true
   },
   {
+    "file": "src/app/cleaner/[key]/calendar.ics/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
     "file": "src/app/cleaner/[key]/n/[id]/route.ts",
     "export": "GET",
     "kind": "route",
