@@ -610,6 +610,8 @@ All notable changes to this project are documented here. The format follows
   BE-18).
 - The rules of a property are one set, its house times and what cancelling costs. A second policy
   could be added on its page and had no effect (persona: the property manager; spec 03).
+- Two guests who have a surname in common, and neither an address nor a number, are two people in the
+  guest list and on a new booking (persona: the `reservations_agent`; spec 03 §3.5).
 - A server of your own takes payments in the background jobs through the processor whose key it has,
   Whop first, as its pages do. With no key nothing is collected, and nothing is reported as paid
   (persona: the owner-operator with a server of their own; ADR-0014).

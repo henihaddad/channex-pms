@@ -155,7 +155,7 @@ export class DrizzleBookingRepository implements BookingRepository {
     }
     if (input.projection) {
       const p = input.projection;
-      const guestId = await this.upsertGuest(rev);
+      const guestId = await this.upsertGuest(rev, bookingId);
       const values = {
         propertyId: p.propertyId,
         status: p.status,
@@ -386,11 +386,15 @@ export class DrizzleBookingRepository implements BookingRepository {
     }));
   }
 
-  /** Guests are deduplicated per org by an email+phone hash; PII columns are sealed (spec 03 §3.5). */
-  private async upsertGuest(rev: BookingRevisionPayload): Promise<string> {
+  /**
+   * Somebody who booked before is known by their address or their number; PII columns are sealed
+   * (spec 03 §3.5). With neither, a guest is whoever made this booking: a surname is not a person.
+   */
+  private async upsertGuest(rev: BookingRevisionPayload, bookingId: string): Promise<string> {
     const c = rev.customer;
+    const reached = `${(c.email ?? "").trim().toLowerCase()}|${(c.phone ?? "").replace(/\D/g, "")}`;
     const dedupeHash = this.crypto.sha256Hex(
-      `${(c.email ?? "").toLowerCase()}|${(c.phone ?? "").replace(/\D/g, "")}|${c.surname.toLowerCase()}`,
+      reached === "|" ? `booking|${bookingId}` : `${reached}|${c.surname.toLowerCase()}`,
     );
     const [existing] = await this.tx
       .select({ id: s.guest.id, language: s.guest.language, country: s.guest.country })

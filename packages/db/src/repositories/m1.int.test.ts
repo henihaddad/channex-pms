@@ -283,6 +283,54 @@ describe("DrizzleBookingRepository", () => {
     });
   });
 
+  it("two guests with one surname and no address are two people; one address is one person", async () => {
+    const [room] = rev({}).rooms;
+    /** A stay from the channel, in a month of its own; answers with who booked it. */
+    const booked = async (n: number, over: Partial<BookingRevisionPayload>): Promise<string> => {
+      const night = `2027-0${n}-10`;
+      const channexId = `cx-guest-${n}`;
+      const one = rev({
+        ...{ bookingId: channexId, systemId: `600${n}`, otaReservationCode: `G${n}` },
+        ...{ arrivalDate: night, departureDate: `2027-0${n}-11`, amount: 10_000 },
+        rooms: [
+          {
+            ...room!,
+            ...{ checkinDate: night, checkoutDate: `2027-0${n}-11`, days: { [night]: 10_000 } },
+          },
+        ],
+        ...over,
+      });
+      const provider = {
+        listBookingRevisions: async () => ({ revisions: [one] }),
+        ackBookingRevisions: async () => {},
+      } as unknown as ConnectivityProvider;
+      return withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
+        const repo = new DrizzleBookingRepository(tx, ORG, crypto);
+        const clock = new FakeClock("2026-09-01T10:05:00Z");
+        await ingestProperty({ provider, repo, clock, orgId: ORG }, PROP, {
+          ...{ dedupeKey: `g${one.systemId}`, requestId: "r" },
+        });
+        const [b] = await rawRows<{ guest_id: string }>(
+          tx,
+          sql`select guest_id from booking where channex_booking_id = ${channexId}`,
+        );
+        return b!.guest_id;
+      });
+    };
+    const rui = { customer: { name: "Rui", surname: "Costa" } };
+    const first = await booked(1, rui);
+    expect(await booked(2, { customer: { name: "Marta", surname: "Costa" } })).not.toBe(first);
+    // the next change of the same booking is the same guest
+    expect(await booked(1, { ...rui, systemId: "6009", insertedAt: "2026-09-03T10:00:00Z" })).toBe(
+      first,
+    );
+    const eva = { customer: { name: "Eva", surname: "Costa", email: "Eva@example.com " } };
+    const once = await booked(3, eva);
+    expect(once).not.toBe(first);
+    eva.customer.email = "eva@example.com";
+    expect(await booked(4, eva)).toBe(once);
+  });
+
   it("INV-7: a PAN-shaped masked number is rejected by the database", async () => {
     await expect(
       withTenant(handle.db, { orgId: ORG, actor }, (tx) =>
