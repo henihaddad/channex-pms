@@ -13,7 +13,8 @@ import {
   type RestrictionValues,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { rawRows, uuids, type Tx } from "../tenant.js";
+import { DrizzlePriceHistoryRepository } from "./price-history.js";
 
 /**
  * Cells a push picks up. `in_flight` is included: the per-property lease keeps two pushes
@@ -126,6 +127,25 @@ export class DrizzleAriStore implements AriCellStore {
   }
 
   /**
+   * What these nights say now, keyed `plan|date`, and held until the transaction ends: whoever writes
+   * them next waits, so what is written down as changed is what has changed (CAL-8).
+   */
+  async lockRates(
+    ratePlanIds: readonly string[],
+    nights: readonly string[],
+  ): Promise<Map<string, RestrictionValues>> {
+    if (ratePlanIds.length === 0 || nights.length === 0) return new Map();
+    const rows = await rawRows<{ plan: string; date: string; values: RestrictionValues }>(
+      this.tx,
+      sql`select rate_plan_id as plan, date::text, values from rate_day
+          where rate_plan_id = any(${uuids(ratePlanIds)})
+            and date in (select value::date from jsonb_array_elements_text(${JSON.stringify(nights)}::jsonb))
+          order by rate_plan_id, date for update`,
+    );
+    return new Map(rows.map((r) => [`${r.plan}|${r.date}`, r.values]));
+  }
+
+  /**
    * The nights of a listing as they were where it came from (spec 05 §5.3a). `same` ones are not
    * sent: the channel manager has them already. What somebody typed here meanwhile stays.
    */
@@ -150,19 +170,22 @@ export class DrizzleAriStore implements AriCellStore {
     nights: ReadonlyArray<{ roomTypeId: string | null; date: string }>,
   ): Promise<number> {
     if (nights.length === 0) return 0;
-    const [r] = await rawRows<{ n: number }>(
+    const opened = await rawRows<{ orgId: string; ratePlanId: string; date: string }>(
       this.tx,
-      sql`with opened as (
-            update rate_day rd set values = rd.values || '{"stopSell": false}'::jsonb, source = 'taken_over',
-              sync_state = 'pending', attempts = 0, version = rd.version + 1, updated_at = now(), last_error = null
-            from rate_plan rp, availability_day ad, jsonb_to_recordset(${JSON.stringify(nights)}::jsonb) as n("roomTypeId" uuid, date date)
-            where rd.property_id = ${propertyId} and rd.source = 'taken_over_shut' and rd.date = n.date
-              and rp.id = rd.rate_plan_id and rp.room_type_id = n."roomTypeId"
-              and ad.room_type_id = n."roomTypeId" and ad.date = n.date and ad.available = 0
-            returning 1)
-          select count(*)::int as n from opened`,
+      sql`update rate_day rd set values = rd.values || '{"stopSell": false}'::jsonb, source = 'taken_over',
+            sync_state = 'pending', attempts = 0, version = rd.version + 1, updated_at = now(), last_error = null
+          from rate_plan rp, availability_day ad, jsonb_to_recordset(${JSON.stringify(nights)}::jsonb) as n("roomTypeId" uuid, date date)
+          where rd.property_id = ${propertyId} and rd.source = 'taken_over_shut' and rd.date = n.date
+            and rp.id = rd.rate_plan_id and rp.room_type_id = n."roomTypeId"
+            and ad.room_type_id = n."roomTypeId" and ad.date = n.date and ad.available = 0
+          returning rd.org_id as "orgId", rd.rate_plan_id as "ratePlanId", rd.date::text as date`,
     );
-    return r?.n ?? 0;
+    if (opened.length > 0)
+      await new DrizzlePriceHistoryRepository(this.tx, opened[0]!.orgId).record(
+        { propertyId, source: "taken_over", changedBy: null },
+        opened.map((o) => ({ ...o, change: { stopSell: [true, false] } })),
+      );
+    return opened.length;
   }
 
   /**

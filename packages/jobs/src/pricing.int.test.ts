@@ -9,6 +9,7 @@ import {
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
+  DrizzlePriceHistoryRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
   rawRows,
@@ -20,9 +21,10 @@ import {
   type RateImportSettings,
   type Tx,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import { extendHorizons } from "./horizon.js";
 import { runScheduledRateImports } from "./pricing.js";
+import { forgetWhatIsOver } from "./retention.js";
 
 /**
  * The scheduled rate import (spec 06 §6.5b) end to end: a pull reaches the engine, the
@@ -224,5 +226,32 @@ describe("auto-apply writes through the ARI path", () => {
     );
     expect(later[0]).toMatchObject({ applied: true, cellCount: 1, held: 0 });
     expect(await rate("2026-09-10")).toBe(12000);
+  });
+});
+
+describe("the history of a night (CAL-8)", () => {
+  const history = () =>
+    run((tx) => new DrizzlePriceHistoryRepository(tx, ORG).ofNight(ratePlanId, "2026-09-10", 10));
+
+  it("tells the pulls that moved its price from the prices typed in between", async () => {
+    expect((await history()).map((c) => [c.source, c.by, c.change.rate])).toEqual([
+      ["rate_import", null, [15000, 12000]],
+      ["manual", null, [12000, 15000]],
+      ["rate_import", null, [10000, 12000]],
+    ]);
+  });
+
+  it("is kept for thirteen months", async () => {
+    const aged = (source: string, at: string) =>
+      run((tx) =>
+        rawRows(tx, sql`update rate_change set changed_at = ${at} where source = ${source}`),
+      );
+    const purge = () =>
+      forgetWhatIsOver({ db: handle.db, clock, crypto: createCrypto(DEV_MASTER_KEY), log });
+    await aged("rate_import", "2025-08-15"); // it is the 1st of September 2026
+    expect(await purge()).toMatchObject({ prices: 0 });
+    await aged("manual", "2025-07-15");
+    expect(await purge()).toMatchObject({ prices: 1 });
+    expect((await history()).map((c) => c.source)).toEqual(["rate_import", "rate_import"]);
   });
 });

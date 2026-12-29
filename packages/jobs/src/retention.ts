@@ -14,6 +14,7 @@ import type { Logger } from "@pms/runtime";
 import { forgetOldCalendarEntries } from "./calendar-links.js";
 import { forgetOldNotices } from "./notices.js";
 import { purgeCardMetadata } from "./operations.js";
+import { forgetOldPrices } from "./price-history.js";
 
 export interface RetentionDeps {
   db: Db;
@@ -27,6 +28,7 @@ const KINDS = {
   cards: async (d: RetentionDeps) => (await purgeCardMetadata(d)).purged,
   notices: (d: RetentionDeps) => forgetOldNotices(d),
   calendars: (d: RetentionDeps) => forgetOldCalendarEntries(d),
+  prices: (d: RetentionDeps) => forgetOldPrices(d),
   /** What the channel manager told us is kept for finding out what went wrong. */
   webhooks: (d: RetentionDeps) =>
     inParts(d, (limit) => {

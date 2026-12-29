@@ -6,6 +6,7 @@ import {
   deriveCells,
   descendants,
   derivationChain,
+  cellChange,
   parsePolicy,
   type CancellationPolicy,
   type DerivedOption,
@@ -23,6 +24,7 @@ import {
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAriStore } from "./ari.js";
+import { DrizzlePriceHistoryRepository } from "./price-history.js";
 
 /** Another property was linked to the same provider property between asking and writing (PROV-3). */
 export class RemotePropertyTaken extends Error {
@@ -960,8 +962,9 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   }
 
   /**
-   * Write rate cells and re-derive every descendant for the same dates in the
-   * same transaction, so a parent edit never leaves a child stale (spec 06 §6.1).
+   * Write rate cells and re-derive every descendant for the same dates in the same transaction, so a
+   * parent edit never leaves a child stale (spec 06 §6.1). Every change of a price or a stay rule goes
+   * through here, and here it is written down what changed, and who changed it (CAL-8).
    */
   async applyRateCells(
     propertyId: string,
@@ -971,28 +974,48 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   ): Promise<{ written: number; derived: number }> {
     const store = new DrizzleAriStore(this.tx);
     const graph = await this.planGraph(propertyId);
-    let derived = 0;
-    await store.setRates(propertyId, this.orgId, cells, source, updatedBy);
-    const byPlan = new Map<string, RateCell[]>();
-    for (const c of cells) byPlan.set(c.ratePlanId, [...(byPlan.get(c.ratePlanId) ?? []), c]);
-    for (const [planId, planCells] of byPlan) {
-      const dates = planCells.map((c) => c.date);
-      const touched = new Set(dates);
-      const min = dates.reduce((a, b) => (a < b ? a : b));
-      const max = dates.reduce((a, b) => (a > b ? a : b));
-      for (const childId of descendants(planId, graph)) {
-        const child = graph.get(childId)!;
-        const parentCells = (await this.rateCells(child.parentRatePlanId!, min, max)).filter((c) =>
-          touched.has(c.date),
-        );
-        const childCells = child.derivedOption
-          ? deriveCells(parentCells, childId, child.derivedOption)
-          : [];
-        await store.setRates(propertyId, this.orgId, childCells, "derived", updatedBy);
-        derived += childCells.length;
+    const nightsOf = new Map<string, Set<string>>();
+    for (const c of cells)
+      nightsOf.set(c.ratePlanId, (nightsOf.get(c.ratePlanId) ?? new Set()).add(c.date));
+    const plans = [...nightsOf.keys()];
+    const followers = new Map(plans.map((id) => [id, descendants(id, graph)]));
+    const before = await store.lockRates(
+      [...new Set([...plans, ...[...followers.values()].flat()])],
+      [...new Set(cells.map((c) => c.date))],
+    );
+    const after = new Map(before);
+    const put = (c: RateCell): string => {
+      const key = `${c.ratePlanId}|${c.date}`;
+      after.set(key, { ...after.get(key), ...c.values });
+      return key;
+    };
+    const typed = new Set(cells.map(put));
+    // parents first: whoever follows a follower follows what that one has just become
+    const followed = new Map<string, RateCell>();
+    for (const [planId, childIds] of followers)
+      for (const childId of childIds) {
+        const { parentRatePlanId, derivedOption } = graph.get(childId)!;
+        if (!derivedOption) continue;
+        const parent = [...nightsOf.get(planId)!].flatMap((date) => {
+          const values = after.get(`${parentRatePlanId!}|${date}`);
+          return values ? [{ ratePlanId: parentRatePlanId!, date, values }] : [];
+        });
+        for (const c of deriveCells(parent, childId, derivedOption)) followed.set(put(c), c);
       }
-    }
-    return { written: cells.length, derived };
+    await store.setRates(propertyId, this.orgId, cells, source, updatedBy);
+    await store.setRates(propertyId, this.orgId, [...followed.values()], "derived", updatedBy);
+
+    const history = new DrizzlePriceHistoryRepository(this.tx, this.orgId);
+    const moved = (keys: Iterable<string>) =>
+      [...keys].flatMap((key) => {
+        const change = cellChange(before.get(key) ?? {}, after.get(key)!);
+        const [ratePlanId, date] = key.split("|") as [string, string];
+        return change ? [{ ratePlanId, date, change }] : [];
+      });
+    const by = { propertyId, changedBy: updatedBy ?? null };
+    await history.record({ ...by, source }, moved([...typed].filter((k) => !followed.has(k))));
+    await history.record({ ...by, source: "derived" }, moved(followed.keys()));
+    return { written: cells.length, derived: followed.size };
   }
 
   // ---- horizon (PROV-5, spec 06 §6.7) ----------------------------------------------

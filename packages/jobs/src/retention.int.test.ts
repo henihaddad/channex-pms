@@ -29,7 +29,7 @@ const ago = (days: number) =>
     .toString();
 const purge = () => forgetWhatIsOver({ db: b.db, clock: b.clock, crypto: b.crypto, log: b.log });
 const NOTHING = {
-  ...{ cards: 0, notices: 0, calendars: 0, webhooks: 0, events: 0, followed: 0 },
+  ...{ cards: 0, notices: 0, calendars: 0, prices: 0, webhooks: 0, events: 0, followed: 0 },
   ...{ exports: 0, holds: 0, cardholders: 0, sealed: 0 },
 };
 
