@@ -93,6 +93,7 @@ export const answerBookingRequest = op({
       .describe("For an offer: minor units, but whole units of the currency only (45000 = €450)"),
     confirm: z.boolean().default(false).describe("true: send it now"),
   }),
+  looks: (i) => !i.confirm,
   rest: { method: "POST", path: "/api/v1/requests/{id}/answer", idKey: "requestId" },
   run: async (ctx, { confirm, totalMinor, ...i }) => {
     const r = await oneRequest(ctx, i);

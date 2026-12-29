@@ -229,6 +229,7 @@ export const combineListings = op({
       .describe("Its parts, and how many units of each one whole takes"),
     dryRun: z.boolean().default(true),
   }),
+  looks: (i) => i.dryRun,
   rest: { method: "POST", path: "/api/v1/combined-listings" },
   run: async (ctx, i) => {
     const { places } = await combineForm(ctx);

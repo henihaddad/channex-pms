@@ -108,6 +108,15 @@ describe("agent operations", () => {
     }
   });
 
+  it("asked only what it would do, a write is not on record as done", () => {
+    const asks = OPS.filter((o) => "confirm" in o.schema.shape || "dryRun" in o.schema.shape);
+    expect(asks.length).toBeGreaterThan(3);
+    for (const o of asks) {
+      expect(o.looks?.({ confirm: false, dryRun: true }), o.name).toBe(true);
+      expect(o.looks?.({ confirm: true, dryRun: false }), o.name).toBe(false);
+    }
+  });
+
   it("a read-only key holds no permission a write op needs", () => {
     const ro = new Set(apiKeyPermissions("read_only", PERMISSIONS));
     for (const o of OPS.filter((x) => x.write)) expect(ro.has(o.permission), o.name).toBe(false);

@@ -90,7 +90,7 @@ export interface PermissionOptions<A extends unknown[]> {
   /** Redact these input keys from the audit `after` payload. */
   redact?: readonly string[];
   /** Reads of non-PII data are permission-checked but not written to the audit log. Default true. */
-  audit?: boolean;
+  audit?: boolean | ((...args: A) => boolean);
   /**
    * This handler reads and writes nothing but the acting person's own rows, so a right to those
    * alone (`⊙` in the role table, spec 02 §2.4) is enough. Everywhere else such a right is refused
@@ -258,7 +258,7 @@ export function withPermission<A extends unknown[], O>(
         }
         const audit = new DrizzleAuditWriter(tx, c.sha256Hex);
         const subject = opts.subject ? opts.subject(...args) : { kind: target.kind, id: target.id };
-        if (opts.audit !== false)
+        if (typeof opts.audit === "function" ? opts.audit(...args) : opts.audit !== false)
           await audit.append({
             orgId,
             actor: actor as AuditActor,

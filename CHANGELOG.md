@@ -396,6 +396,10 @@ All notable changes to this project are documented here. The format follows
 - The confirmation of a booking names every payment still to come with its day, and not only the next
   one. The button "Show the guest's card" stands where a channel sent a card: behind a card that the
   payment provider keeps there is nothing to show. Personas: the guest, the `reservations_agent`.
+- An assistant that only asked is no longer on record as having done it: asked what a change of dates,
+  an answer to an Airbnb request, new booking rules or a combined listing would do, it changed nothing,
+  and the activity log said that it had (spec 04 §4.7a). Persona: the host who runs the business
+  through Claude.
 - A crew made with the first form for crews is offered cleans again. That form came filled in with the
   middle of Lisbon, whatever the city, so a crew elsewhere without ticked towns counted as too far
   from every place, and no page showed why. Migration 0058 takes that starting point out.

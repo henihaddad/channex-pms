@@ -151,6 +151,7 @@ export const changeReservationDates = op({
       .default(false)
       .describe("With confirm: email the guest the new dates, price and payment dates"),
   }),
+  looks: (i) => !i.confirm,
   rest: { method: "POST", path: "/api/v1/reservations/{id}/dates", idKey: "reservationId" },
   run: async (ctx, i) => {
     if (i.departureDate <= i.arrivalDate)

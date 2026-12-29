@@ -35,6 +35,8 @@ export interface Op<S extends z.ZodObject = z.ZodObject, O = unknown> {
   subject?: (i: z.output<S>) => { kind: string; id: string };
   /** Reads of non-PII data are not written to the audit log. */
   audit?: boolean;
+  /** Whether a write was only asked what it would do: then nobody has done anything to put on record. */
+  looks?: (i: z.output<S>) => boolean;
   redact?: readonly string[];
   /** The REST door: method, path under the origin, and which input key the `{id}` fills. */
   rest: { method: "GET" | "POST" | "PUT"; path: string; idKey?: string; status?: number };
@@ -78,11 +80,13 @@ export const byProperty = (i: { propertyId: string }): ScopeRef => ({
 });
 
 function options<S extends z.ZodObject, O>(o: Op<S, O>) {
+  const { looks } = o;
   return {
     scope: o.scope,
     ...(o.resolveScope ? { resolveScope: o.resolveScope } : {}),
     ...(o.subject ? { subject: o.subject } : {}),
     ...(o.audit === false ? { audit: false } : {}),
+    ...(looks ? { audit: (i: z.output<S>) => !looks(i) } : {}),
     ...(o.redact ? { redact: o.redact } : {}),
   };
 }

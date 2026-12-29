@@ -73,6 +73,7 @@ export const setBookingRules = op({
       .describe("This many days before the night the channels get the kept rooms too; null: never"),
     confirm: z.boolean().default(false).describe("false: only say what changes. true: save it"),
   }),
+  looks: (i) => !i.confirm,
   rest: { method: "PUT", path: "/api/v1/ari/booking-rules" },
   run: async (ctx, i) => {
     const [had] = await rulePlaces(ctx, [i.propertyId]);

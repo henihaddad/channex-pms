@@ -422,7 +422,11 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   MCP tools carry `readOnlyHint`/`destructiveHint` annotations so the client asks the person
   before a destructive one, and the server instructions tell the model to act only on the
   host's request. A preview mode (dry run returned to the model, a person confirms in the
-  console) is the candidate for general availability.
+  console) is the candidate for general availability. Where a change is hard to see through or
+  cannot be taken back (booking rules, a stay's dates, an answer to an Airbnb request, combined
+  listings), the operation first answers with what it would do, and does it when it is called
+  again with `confirm: true` (`dryRun: false` for combined listings). A call that only asked is
+  not in the activity log: nobody has done anything.
 
 ## 4.7b MCP server for AI assistants
 
