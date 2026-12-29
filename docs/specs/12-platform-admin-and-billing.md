@@ -73,7 +73,9 @@ stateDiagram-v2
   push. A visible checklist with progress, because time-to-first-value is the whole
   adoption story. Then what takes work off the host: how guests get in
   ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)) comes before the messages
-  that tell them.
+  that tell them, and whoever cleans is added by name, with a link and without an account
+  ([08 §8.7a](./08-operations-and-turnover.md#87a-a-link-of-somebodys-own)); a crew is no step, one
+  person who cleans needs none.
 - **Suspension** — degraded, not destroyed: **ARI sync keeps running and bookings
   keep being ingested and acknowledged**, while UI access is restricted. Suspending
   sync would cause overbookings and harm guests who did nothing wrong. This is a

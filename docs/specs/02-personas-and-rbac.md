@@ -90,7 +90,8 @@ says in words what each role can do, and changes a role in place after a questio
 words. Nobody changes their own role. Property owners are invited from the owners' page together with
 their places and are not listed with the team. Whoever loses access leaves nothing behind: their open
 cleans, repairs and conversations go back to nobody, where the boards show them as open, and they
-leave their crews.
+leave their crews. Somebody who works with a link of their own (RBAC-13) stands there too, "without an
+account" where others have an address, and can be given the two roles a link opens and no other.
 
 **Persona without a role of its own: the host who runs the business through Claude.** An
 independent host or a small manager (one to twenty listings, often the `org_owner` themselves)
@@ -243,6 +244,11 @@ door stays shut. `cleaner` and `maintenance_tech` have no right to codes: their 
 to get into the places of their own open work, on the days around it (OPS-17). Saying once how
 guests get into a place is `property:update`.
 
+*Assign crews / tasks* includes the people who do it: whoever holds `turnover:assign` for the whole
+organization may add somebody who cleans or repairs with a link of their own, send the link, make a
+new one and take the person off again (RBAC-13), as far as the role is one they may give (RBAC-11).
+Inviting somebody with an account stays with *People & roles*.
+
 ## 2.5 Custom roles
 
 `org_owner` / `org_admin` may clone a system role and adjust it. Custom roles:
@@ -268,6 +274,10 @@ access).
   claims may map to grants.
 - Owners and cleaners get **passwordless magic-link login** by default — they log in
   rarely, and a forgotten password is the main reason an owner portal goes unused.
+- **A link of somebody's own.** Whoever cleans or repairs needs no address and no password at all: the
+  office writes down a name and hands out a link that opens their phone page
+  ([08 §8.7a](./08-operations-and-turnover.md#87a-a-link-of-somebodys-own)). What it opens, and what it
+  never does, is RBAC-13.
 - **Invitations.** One link for one address and one role, good for a week, in the language the
   inviter picks. Sending it again makes a new link and ends the old one; it can be taken back until
   somebody has used it, and one that ran out stays on the list for a month so that it can be sent
@@ -423,3 +433,19 @@ operators to authorise.
   behind it (`mayGive` in `packages/authz`).
 - **RBAC-12** No link opens an account that asks for more than a link: with a second factor enabled,
   every way in MUST ask for it, whatever the link was for.
+- **RBAC-13** A link of somebody's own opens that person's work and nothing else. Whoever finds it is
+  let in, so what it opens is drawn narrowly:
+  - It exists only for a person who was added by name and has no account, never for somebody who can
+    sign in, and opens the phone page of a `cleaner` or a `maintenance_tech` in the organization that
+    made it, whatever else its person is given one day. Rights are cut down where they are read, in
+    `withPermission` as in the menu, and one that asks for the password again is refused: there is
+    none behind a link.
+  - The key is 32 random letters and digits, and stands in the address (`/cleaner/<key>`). The
+    database has its SHA-256 and a sealed copy, so that the office can send the same link again.
+    Every time it is handed out is in the activity log; the number and the address of the person are
+    not. It never stands in the data of a page, in an answer of the API, or in what search engines and
+    other sites get to see.
+  - A new link MUST end the one before at once, together with the notifications of the phones that
+    came by it. Leaving the team ends the last one.
+  - An address the office typed is where mails go and nothing else: it may be somebody else's, so
+    nobody MAY sign in with it.

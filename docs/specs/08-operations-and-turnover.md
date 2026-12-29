@@ -1,6 +1,6 @@
 # 08 — Reservations, Turnover & Field Operations
 
-**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1). Revised 2026-12-28: §8.4a, how guests get in, takes the place of the door codes M3 made up for a lock that did not exist.
+**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1). Revised 2026-12-28: §8.4a, how guests get in, takes the place of the door codes M3 made up for a lock that did not exist. Revised 2026-12-29: somebody who cleans or repairs works with a link of their own (§8.7a), photos are kept (OPS-8), each clean has a page for the office (OPS-20), and a place has somebody whose cleans are theirs by themselves (CLN-2).
 
 **Primary personas:** `ops_coordinator`, `cleaner`, `maintenance_tech`,
 `reservations_agent`, `property_manager`.
@@ -329,12 +329,14 @@ As drawn on the design canvas, the board shows four days side by side from the c
 (today by default), one card per task with its status ("Needs cleaner", "Scheduled", "In
 progress", "Done"), what it is and its window, and who does it. Choosing a person on a card saves
 itself, with an undo; a clean somebody has accepted can go to somebody else but not to nobody.
-The last choice is "No clean needed", and each day has a line to add one (OPS-12).
+The last choice is "No clean needed", and each day has a line to add one (OPS-12). The place on a card
+opens the page of that clean (OPS-20), and while somebody is at it the card says how far they are
+("3 of 5 done").
 Tiles above count the week's turnovers and how many are unassigned, open issues, inspections and
 the team; under them one line offers people for every clean without anybody (OPS-9), the same line
 as on Today. "List" shows the same seven days as a table. "By cleaner" shows each person's days in
 the best order, with when to start, the minutes on the way, and "Too much for one day" where no
-order fits. Open issues, and those
+order fits; "Send" beside a day hands it to somebody with a link of their own as a message (CLN-3). Open issues, and those
 closed in the last week, sit below the board. Departures and arrivals for a day live on the
 reservation lists (Arrivals, Departures) rather than on this board.
 
@@ -384,7 +386,8 @@ reservation lists (Arrivals, Departures) rather than on this board.
   means anywhere, and no form asks where a crew sets out from. A clean can be given to anybody in a crew, anybody whose role is
   `cleaner`, and the person looking at the page: whoever is invited as a cleaner can start
   the same day. Somebody in no crew is suggested everywhere while there are no crews;
-  beside crews, where no crew works and where they have cleaned before.
+  beside crews, where no crew works and where they have cleaned before. Whoever said that they cannot
+  do a clean is not suggested for it again (CLN-5).
   Persona `ops_coordinator` ([02](./02-personas-and-rbac.md)).
 - **OPS-11** Every departure of the next 400 days has exactly one clean, whatever happened
   before it: a cancelled booking, a guest who came and went, dates that moved there and back. A
@@ -394,13 +397,13 @@ reservation lists (Arrivals, Departures) rather than on this board.
   every night, so that nothing that was missed stays missed. Finished cleans are never touched.
 - **OPS-12** What a person decides, the planner MUST NOT undo. A clean can be added by hand to any
   room and day (a clean, a deep clean, an inspection, fresh linen) with its hours, a note and
-  somebody to do it; the dialog says who is in the room that day, and proposes the hours from it. It
-  stays whatever the bookings do. "No clean needed" takes a planned clean off the board until
+  somebody to do it; the dialog says who is in the room that day, and proposes the hours from it and
+  whoever cleans there regularly. It stays whatever the bookings do. "No clean needed" takes a planned clean off the board until
   another guest leaves that room that day; it can be put back, with whoever had it. A clean that has
   begun can be neither. The host's assistant counts as a person here.
 - **OPS-13** How places are cleaned is set once for all of them and only where it differs for one:
-  how long a clean after a stay takes (a clean during a stay counts half, a deep clean twice), and
-  every how many nights a long stay gets one. The hours, the order of a day and "Too much for one
+  how long a clean after a stay takes (a clean during a stay counts half, a deep clean twice),
+  every how many nights a long stay gets one, and who cleans there regularly (CLN-2). The hours, the order of a day and "Too much for one
   day" are worked out from it, and the coming cleans follow a change at once.
 - **OPS-14** There is one checklist for each kind of clean, plus what only one place needs, which
   comes after it. A kind without its own list uses the one after a stay, so that no clean starts
@@ -423,22 +426,44 @@ reservation lists (Arrivals, Departures) rather than on this board.
     the day somebody does ("next guests Thu 31 Dec"), also in a place with one room that nobody
     numbers, and through another listing of the same rooms; for a hotel room that no arriving guest
     was given yet it says nothing.
+- **OPS-20 Every clean has a page** (`/operations/cleans/<id>`): everything there is about it in one
+  place, for whoever answers "is the loft ready?". Persona: the `ops_coordinator`.
+  - Who does it, with the same choice as on the board, and what they answered; who said that they
+    cannot, when and why. Somebody with a link who has not answered can be asked in a chat: the
+    question is written in their language, and its link opens that day on their page.
+  - The list with what is ticked and the photos of each step, the photos of the home, what is running
+    out, and what was found broken, each leading to its repair. The phone sends the ticks a moment
+    after the last one, so the page follows a clean while it goes on; the activity log is not told of
+    single ticks.
+  - The stays before and after it, and what the team wrote about them (OPS-19); a note for whoever
+    cleans; and when each thing was said. What nobody said is left out: whoever only says "finished"
+    did not say yes in the same second.
+  - "Mark finished", from the clean's day on, for somebody who rings instead of pressing, and
+    "Inspected". Twice is once. Whoever may give out cleans can put one marked "No clean needed" back
+    here, and can delete a photo for good, also of a finished clean, because somebody may be in it: they
+    are asked first, and the activity log says who did it.
+  - The place on the board, the activity log, the reservation, a repair that was found there and the
+    notices "cannot come" and "is ready" lead here.
 
 **Crews and checklists** (`/operations/crews`) is one page: everybody who cleans, with or without a
-crew; the towns of each crew, ticked and saved with an undo; how places are cleaned; and the
+crew; everybody who works with a link of their own (§8.7a); the towns of each crew, ticked and saved with an undo; how places are cleaned; and the
 checklists, each with a ready-made list to start from, written in the person's language. Lines are
 typed one after the other with Enter, moved with the mouse or the arrow keys.
 
 ## 8.7 The phone page of cleaners and technicians
 
 One page (`/cleaner`) designed for a phone in a stairwell, in the person's language, for `cleaner`
-and `maintenance_tech`: their cleans of the day and the repairs given to them.
+and `maintenance_tech`: their cleans of the day and the repairs given to them. Whoever has an account
+signs in; whoever has none opens the same page with a link of their own (§8.7a).
 
 - **My day**: an ordered route of tasks (OPS-2) with addresses, how to get in (OPS-17),
   time windows and the minutes from the place before. One tap to navigate. The day is the places'
   day, whatever the phone's clock says; a step back or forward leads to the next one. A clean says
   when the next guest really comes ("next guest arrives about 18:30 (check-in from 16:00)", "… Wed
   30 Dec, 16:00") or that nobody is booked after.
+- **What is coming**: the cleans of the next two months, a line each, so that weeks can be planned.
+  Every clean can be answered from the day it is given: yes, "I can't do it" (CLN-5), or one "Yes to
+  all" for the new ones that stood on the page when it was pressed, never for one that came since. On the day itself nobody has to say yes before they say that they are there.
 - **My repairs**: what is wrong and since when, how urgent, and whether somebody is in the room
   ("Guests are there until Thu 31 Dec, 11:00", "Empty until …"), so that nobody knocks at the wrong
   hour. "I'm on it" and "It is repaired", the latter with what was done and what it cost. Urgent
@@ -451,20 +476,24 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   coming back and the queue emptying are announced to screen readers. Where the clean puts the next
   guest's code on the door, it stands there big and counts among what is left (OPS-16). Checklist item keys are
   made from the label in any script, and fall back to the item's position when two would clash.
-- Per task: checklist (photo-required items enforced), supplies notes, "report
-  issue" (creates a `MaintenanceIssue` with photos in ≤3 taps), guest-facing
+- Per task: checklist (photo-required items enforced; the home has photos of its own), supplies
+  notes, "report issue" (creates a `MaintenanceIssue` with photos in ≤3 taps), guest-facing
   info they need (arrival time) and nothing they don't (no financials, no PII
   beyond first name).
 - State flow: `assigned` → `accepted` → `on_site` → `done` → `inspected`
-  (inspection optional per org).
+  (inspection optional per org). "Pressed by mistake? Go back" opens a finished clean again until the
+  day after it, unless somebody inspected it meanwhile: the room is dirty again, and the notice that it
+  is ready goes.
 - A bell tells them of a clean or a repair that was given, moved or taken back, on the phone too
   when they allow it; a tap opens that day. The page can be put on the Home Screen under its own
   name, and has a small page of settings: language, notifications, quiet hours, signing out.
 - **OPS-6** Fully offline-tolerant: the day's tasks and repairs are cached; every step shows at
   once, waits on the phone under the person's own name, and goes out when the signal is back, with the
   number of waiting updates in sight. Ticks survive the phone closing the page, and a photo that is
-  still being read takes back nothing that was ticked or added meanwhile. An update that is
-  refused is said so and holds up only later ones of the same task; one that meets a lapsed sign-in
+  still being read takes back nothing that was ticked or added meanwhile. Photos wait on the phone as
+  well; one that the phone threw away before there was a signal is said so, to be taken again. An
+  update that is refused stays on the page with the reason until it was read, and holds up only later
+  ones of the same task; one that meets a lapsed sign-in
   is kept and goes out after signing in again. The service worker serves this page only and keeps
   nothing of the rest of the site.
 - **OPS-7** Completing a changeover task flips unit status and can trigger the
@@ -472,9 +501,75 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   inspected, fresh linen changes nothing. A room that is out of order or out of service stays so
   after a check-out and after a clean: only whoever put it there, or the end of its repair, puts it
   back on sale.
-- **OPS-8** Photo evidence is timestamped, geotagged (opt-in), stored per task, and
-  retained per the org's dispute-window policy — it is the manager's defence in
-  damage disputes and the owner's assurance of quality.
+- **OPS-8 Photos are evidence**: the manager's defence in a dispute about damage, and the owner's
+  assurance of quality. A photo belongs to a clean and shows a step of its list, the home as it was
+  left, or a problem that was found; it says when it was taken and by whom. The phone draws each one
+  anew and small (1.5 MB at most, 40 for one clean), so that it goes out over a weak signal and
+  without the place a camera writes into a picture; no photo is asked for its position. The office
+  sees them on the page of the clean and with the repair, whoever repairs sees those of the problem.
+  Who took one by mistake deletes it until the clean is finished; after that only the office can
+  (OPS-20). They are forgotten after 90 days, those of a problem a month after its repair ([13
+  §13.4](./13-nfr-security-compliance.md#134-retention-schedule)). Owners do not see them in their
+  portal yet.
+
+## 8.7a A link of somebody's own
+
+*Personas: the `cleaner` and the `maintenance_tech`, and the owner-operator or `ops_coordinator` who
+gives out the work.*
+
+Many hosts work with one person who has a phone, no company address and no wish for another password.
+**Crews & checklists → Add somebody** asks for a name and gives them a link. They are on the team like
+everybody else, so crews, cleans, repairs and notices know one kind of person only; what is different
+is how they get in, and that the link opens the phone page and nothing else
+([02 RBAC-13](./02-personas-and-rbac.md#29-requirements)).
+
+- **CLN-1 The link is all it takes.** A name, what they do (clean or repair) and a language
+  (English, French, Spanish, Portuguese or Arabic) are enough; a telephone number and an email
+  address say where to reach them. The host sends the link by WhatsApp or SMS, from their own phone,
+  with a message that is already written in the person's language; by email; copied; or as a code
+  that the phone of somebody who stands beside them reads. A lost phone is answered with a new link,
+  which ends the old one at once, together with the notifications of the phones that used it. The
+  list says when they opened it last, what is ahead of them and how much of it waits for their yes;
+  a look by the office or by the preview of a chat does not count. Taking them off the team ends the
+  link and gives their open work back, and says how much that is.
+- **CLN-2 A place has somebody.** "Who cleans regularly" is said once for all places and again where
+  one differs, or from the person's side, with a list of places to tick. New cleans there are theirs
+  by themselves, and so are those to come that nobody has when the name is saved. When it is
+  somebody else from now on, what the one before had by itself and has not said yes to goes along;
+  what was said yes to, or given out by a person, stays, and the line that says "saved" counts both
+  and can be undone. Any clean can still go to somebody else. Nobody is asked again for one they
+  turned down, inspections and linen are not theirs, and whoever leaves the team is taken off every
+  place.
+- **CLN-3 Who hears what.** Somebody hears at once, on their phone and, where they have an address,
+  by email, of a clean that a person gave them, and when it moves or goes. What became theirs by
+  itself is told once it is within two weeks; until then it stands on their page and in their
+  calendar. In the evening before, between 17:00 and 20:00 by the clock of the place, one message
+  has everything for tomorrow: in the order of the day, each with its hours, and how many still need
+  a yes or no. It comes once for each person and day, and names only what is still theirs. Not every
+  phone shows notifications: from "By cleaner" the office sends the same day as a chat message, with
+  the link that opens it. Whoever gives out the cleans hears nothing of what became theirs by
+  itself.
+- **CLN-4 The page** is the one of §8.7, in five languages. The key stands in the address, so a phone
+  with the links of two companies never mixes them up. It opens without a signal, goes on the Home
+  Screen under the name of the company, and gets notifications without anybody signing in. How to get
+  into a place stands on it from the day before to the day after (OPS-17), and never in a message, a
+  calendar, the activity log or an answer of the API. A link that opens nothing says who can help.
+- **CLN-5 "I can't do it."** Until the day of a clean is over, whoever has it can turn it down with a
+  press, and with a reason if they like. It is nobody's again at once, whoever gives out the cleans is
+  told who cannot and why, the board and the suggestions show who said no, and the same person is not
+  suggested again. The reason may be about somebody's health: it stays out of the activity log and is
+  forgotten after 90 days.
+- **CLN-6 In the calendar of their own phone.** The page's settings hand an address to the phone's
+  calendar (`/cleaner/<key>/calendar.ics`; Google Calendar takes it on a computer). It has the cleans
+  of the last weeks and of the next two months, each with its hours, address and kind and when the next
+  guests come, and follows changes by itself; one without an answer is marked as new. How to get in,
+  what the office wrote and the names of guests are not in it, because calendars are shared easily. A
+  calendar that asks does not count as somebody opening their link, and one that asks with a key that
+  opens nothing any more is told that there is nothing there.
+
+Assistants and scripts have `list_cleans`, `get_clean`, `assign_clean` and `set_regular_cleaner`
+([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)); none of them returns a link, or
+how to get in.
 
 ## 8.8 Maintenance
 
@@ -482,7 +577,8 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   severity and photos. The product calls them repairs everywhere.
 - **The repairs page** (`/maintenance`) lists what is to be done, the most urgent first, then what
   was repaired in the last 30 days. Every line says where, who reported it, since when and who is in
-  the room; who repairs it is chosen on the line, saved at once, with undo.
+  the room, and shows the photos that came with it; who repairs it is chosen on the line, saved at
+  once, with undo.
 - From a conversation (MSG-12): the job carries the thread and the booking, the conversation shows
   its state, and closing it offers the guest a "it is fixed" in their language.
 - Triage on the coordinator's board: assign to `maintenance_tech` or vendor, block
@@ -754,6 +850,12 @@ person.
 - A same-day changeover that loses its cleaner is escalated within minutes, not
   discovered at check-in: on the phone of the people who can give it to somebody.
 - Somebody invited as a cleaner can be given a clean, and hears of it, without any other setup.
+- Somebody who has a phone and nothing else is added by name in under a minute, and reads their cleans
+  in their own language without choosing a password.
+- With a regular cleaner for every place, a week of bookings is cleaned without anybody giving out a
+  clean.
+- A cleaner who falls ill presses one button; the clean stands under "nobody yet" before the next
+  person looks, and nobody has to remember who said no.
 - A booking that is cancelled and followed by another one leaves exactly one clean on the board, on
   the day the new guest leaves.
 - "Water the plants" for one place is added in under a minute, by somebody who has never seen the

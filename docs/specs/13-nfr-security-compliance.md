@@ -113,6 +113,9 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Message bodies + attachments | With the guest; of somebody who asked and never booked, the same time after the last message | When a message was written, by which side and how fast it was answered stays for the numbers. |
 | What linked calendars say about a stay | 90 days after the stay | It can be a guest's name; the nights themselves stay. |
 | Notifications to the team | 60 days | Hold ids, dates and amounts; names and words are read when shown. |
+| Photos taken at a clean ([08 OPS-8](./08-operations-and-turnover.md#87-the-phone-page-of-cleaners-and-technicians)) | 90 days | The time in which somebody could still complain. |
+| Photos of a problem | A month after its repair, 90 days at the least | |
+| Why somebody could not do a clean | 90 days | It may be about their health; who said it, and when, stays. |
 | ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
 | Payment instrument metadata | 30 days after departure | Per Channex/OTA window. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
@@ -151,7 +154,9 @@ else, so "we erased it" is true and "nobody can rewrite it" stays true.
   default in the view layer.
 - Parameterised queries only; no string-built SQL, enforced by lint.
 - File uploads: type and size limits, malware scanning, stored off the app domain,
-  served via short-lived signed URLs, never executed.
+  served via short-lived signed URLs, never executed. Photos of a clean are kept in the database and
+  shown to whoever may see that clean or that repair and to nobody else: only JPEG is taken, the phone
+  has drawn it anew, and it is served as a picture that may run nothing.
 - Secrets in environment or a secret manager — never in the repo. Pre-commit and CI
   secret scanning. Documented rotation for every credential type.
 - Dependencies: lockfiles, automated update PRs, CVE gating in CI, an SBOM
@@ -213,9 +218,11 @@ own. What only one page shows is asked by that page, not by the frame around eve
   keeps the one somebody signed in with or chose last, because letters and notifications to the
   team come in it ([09 §9.5a](./09-messaging-and-inbox.md#95a-letters-the-emails-that-go-out), MSG-21). An
   interface language is offered only once its catalogue is complete:
-  today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23). A text
-  missing in one of them is shown in English, so nobody would notice: a test compares the three
-  (`apps/web/src/i18n/catalogues.test.ts`).
+  today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23), except for the
+  phone page of whoever cleans or repairs and the notices they get, which are complete in all five
+  ([08 §8.7a](./08-operations-and-turnover.md#87a-a-link-of-somebodys-own)). A text
+  missing in one of them is shown in English, so nobody would notice: a test compares the three, and
+  the words of the phone page in all five (`apps/web/src/i18n/catalogues.test.ts`).
   Single-key shortcuts can be switched off per device (WCAG 2.1.4). French is written with plain
   spaces in the catalogue and set with the no-break spaces French needs before `: ; ? ! »` when it
   is read, in letters and notifications too. The first of a month is "1er janvier" in French, where

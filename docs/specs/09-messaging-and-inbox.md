@@ -607,16 +607,18 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
 | Reviews | a new review | `review:respond` |
 | Money | a payment that came in, a card that was refused (for a deposit too), a payment that was sent back or has to be, a refund that did not reach the card; a failed payout | `folio:update`; `payout:execute` |
 | Channels | a connection that stopped or is about to be deleted; a linked calendar that cannot be read; prices or nights a channel refused | `channel:update_settings`; `ari:update_rate` |
-| Cleaning | a changeover of today that has nobody | `turnover:assign` |
+| Cleaning | a changeover of today that has nobody; somebody who cannot do a clean after all | `turnover:assign` |
 | Places ready | a place is clean, with the next guest's day and hour | `booking:check_in_out` |
 | Problems | what a guest, a cleaner or an owner reported; a repair that is done | `maintenance:assign` |
 | Owners | nights an owner blocked; a statement an owner questions | `block:manage`; `statement:approve` |
-| Your work | a clean or a repair given to this person, moved, or no longer theirs | the person it names |
+| Your work | a clean or a repair given to this person, moved, or no longer theirs; in the evening, their cleans of the next day | the person it names |
 
 - **NOTIFY-1** News is what somebody outside the console did and somebody inside can act on: a
   guest, a channel, a cleaner, a technician, an owner, an API key. What a person or a colleague
   types into the console is never announced to the office. Four or more new bookings at once, as
-  when a channel is connected, are one notice, and so are three or more cleans given in one go.
+  when a channel is connected, are one notice, and so are three or more cleans that are given or gone
+  in one go. A clean that became somebody's by itself is told once it is within two weeks, and not at
+  all to whoever gives out the cleans ([08 CLN-3](./08-operations-and-turnover.md#87a-a-link-of-somebodys-own)).
 - **NOTIFY-2** Who hears it follows from the rights for that place ([02 §2.4](./02-personas-and-rbac.md)),
   not from a list somebody keeps. A conversation that has a person tells that person, and
   everybody once the answer is late; a changeover that nobody has goes to the coordinators first,
@@ -631,18 +633,23 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
   page says what. Console and phone page can each be put on a Home Screen, under a name in the
   person's language, with the count on the icon. A message is sealed for that one browser: the
   push service that carries it reads neither the words nor a name. Signing out, a changed password
-  and leaving the team end it; a device switched off from another one stays off.
+  and leaving the team end it; a device switched off from another one stays off. A phone page that
+  somebody opens with a link of their own shows them too, without anybody signing in; a new link ends
+  what the old one switched on ([02 RBAC-13](./02-personas-and-rbac.md#29-requirements)).
 - **NOTIFY-5** Once, and not at once. A guest rarely says everything in one message, so a phone
   waits 45 seconds before it shows one; the same goes for whoever is at work in the app, and what
   they saw there never reaches the phone. What nobody has looked at after ten minutes becomes a
   mail (after two, for somebody without a device): one mail for everything new, the next one a
   quarter of an hour later at the earliest unless something is urgent, and none for news that is
   only good to know (a payment, a place that is ready, a finished repair). More than two at the
-  same moment show as one line, urgent ones apart.
+  same moment show as one line, urgent ones apart. Tomorrow's cleans are one message for each person,
+  between 17:00 and 20:00 by the clock of the place, and a clean that is given in those hours is named
+  in it and not told a second time.
 - **NOTIFY-6** A notice leads to the page its next step is on: the conversation, the booking, the
   day on the cleaning board. Whoever is told of something can open that page; a test asks this for
   every role, kind and case. In a mail or on a phone the address is short (`/n/<id>`), leads to the
-  right organization, and works for the person it was sent to and nobody else.
+  right organization, and works for the person it was sent to and nobody else. For somebody with a link
+  of their own it is that link, so nothing asks them to sign in.
 - **NOTIFY-7** Each person chooses per topic between device, mail and neither, and their quiet
   hours, on their own clock; only topics they could hear of are offered. In quiet hours nothing
   is sent that can wait for the morning. These cannot: a booking for today or tomorrow that is
@@ -659,8 +666,8 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
   Notices are kept for 60 days.
 - **NOTIFY-9** A notice stores ids, dates and amounts, never a guest's name or words. Those are
   read when the notice is, in the language the reader uses the app in
-  ([13 §13.8](./13-nfr-security-compliance.md#138-accessibility-i18n-and-usability)) and with their
-  rights: who may not see guests' names reads "A guest", and when a guest's data is erased, it is gone
+  ([13 §13.8](./13-nfr-security-compliance.md#138-accessibility-i18n-and-usability); Spanish and
+  Portuguese too, for whoever cleans or repairs with a link) and with their rights: who may not see guests' names reads "A guest", and when a guest's data is erased, it is gone
   from every notice as well. Nobody can read what a colleague was told (`notification:manage_own`
   exists for one's own rows only), and an operator who looks into an organization sees no bell.
 

@@ -19,6 +19,33 @@ All notable changes to this project are documented here. The format follows
   - Guests hear three days before that the card they left will be charged, how much and when, with a way
     to pay differently, and once more when the day or the amount changes.
     Migration 0068.
+- **A page for whoever cleans, opened by a link** (spec 08 §8.7a, CLN-1 to CLN-6; personas: the
+  `cleaner` and the `maintenance_tech`, the owner-operator, the `ops_coordinator`).
+  - Crews & checklists → **Add somebody**: a name, a language and a telephone number. The link goes by
+    WhatsApp or SMS from your own phone, by email, copied or as a code to scan, with a message that is
+    written already. No account and no password. A new link ends the old one at once; the list says who
+    has opened theirs.
+  - The phone page is complete in English, French, Spanish, Portuguese and Arabic, works without a
+    signal, and shows what is coming in the next two months. "I can't do it" gives a clean back at once
+    and tells you who cannot and why; one button says yes to all new ones; a clean marked finished by
+    mistake can be opened again.
+  - **Somebody cleans there regularly**: say it once for all places, or for one, and new cleans are
+    theirs without anybody giving them out.
+  - One message in the evening has everything for tomorrow, in order. From "By cleaner" you can send
+    somebody the same list in a chat.
+  - Their cleans in the calendar of their own phone, which follows changes by itself.
+  - What a link opens is the work of its person in your organization and nothing else (spec 02 RBAC-13).
+- **Photos of a clean, and a page for each one** (spec 08 OPS-8 and OPS-20; personas: the
+  `ops_coordinator`, the `cleaner`, the `maintenance_tech`).
+  - Photos a phone takes are kept and shown now: of the steps that ask for one, of the home as it was
+    left, and of what is broken, also when they were taken without a signal. Kept for 90 days, those of
+    a problem until a month after the repair.
+  - Every clean has a page: who does it and what they answered, the list as it is being ticked, the
+    photos, what was found broken, when each thing was said. "Ask" writes the question for a chat, in
+    their language.
+  - Two tools for the API and AI assistants: `get_clean` ("is the loft ready?") and
+    `set_regular_cleaner`. The SDK has `client.cleans.get` and `client.cleans.setRegular`. A clean added
+    without a cleaner goes to whoever cleans there regularly. Migration 0071.
 - **Money back goes from the right payment, and what does not arrive is seen to** (spec 08 §8.9 BILL-4
   and BILL-5, spec 10 PAY-9, spec 11 FIN-7; personas: `finance`, the `front_desk`, the owner-operator,
   the guest who has money to come).
@@ -416,6 +443,12 @@ All notable changes to this project are documented here. The format follows
   personas: the `property_manager`, the `reservations_agent`, the `revenue_manager`).
 - Where no name is on file, pages say "Guest without a name", and the API and the SDK give an empty name
   instead of a word that looks like one.
+- The first steps ask to "Add whoever cleans for you" instead of a cleaning crew: one person who cleans
+  needs none (persona: the owner-operator; spec 12 §12.3).
+- On the day of a clean nobody has to say yes before they say that they are there (persona: the
+  `cleaner`; spec 08 §8.7).
+- The coordinators hear at once when somebody cannot do a clean, and whoever said so is not suggested
+  for it again (persona: the `ops_coordinator`; spec 08 CLN-5).
 - **A number in a report is the number everywhere** (spec 11 §11.1, spec 17; personas: the
   `portfolio_manager`, `finance`, the property owner). The pages, the files, the letters and the owner
   statements count the same way:
@@ -596,6 +629,15 @@ All notable changes to this project are documented here. The format follows
 - The guest's own page and the reservation show a reply once it has left. One written for later stood there
   at once, with the hour it was meant for still to come (personas: the guest, the `reservations_agent`; spec 09
   §9.2).
+- What the office could not accept from the phone of whoever cleans stays on their page, with the
+  reason, until it was read, and what was ticked stays ticked (persona: the `cleaner`; spec 08 OPS-6).
+- An invitation names the role in the language of whoever it goes to, not of whoever sent it (persona:
+  everybody who joins a team; spec 02 §2.6).
+- The calendar of a property's nights can be read by strict calendars also when a name in it is long
+  and has accents or Arabic letters: its lines are folded by their bytes (persona: the owner-operator;
+  spec 06 §6.7a).
+- What somebody is told of is named in the language they have just chosen on the same page (persona:
+  the `cleaner`; spec 09 §9.11).
 - With Whop, a second refund of a part of the same payment is written down like the first (persona:
   `finance`; spec 10 PAY-9).
 - "Tourist tax" on the Financials page opens the report it comes from (persona: `finance`; spec 11 FIN-5).
