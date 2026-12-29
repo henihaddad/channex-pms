@@ -48,7 +48,7 @@ export interface StayHere {
 export interface JudgedEntry extends CalendarEntry {
   outcome: EntryOutcome;
   stayId: string | null;
-  /** Whether its nights stand as closed in the calendar here. */
+  /** Whether it closes nights here: what somebody here has already is not closed a second time. */
   holds: boolean;
   settled: boolean;
   aloneSince: string | null;
@@ -186,13 +186,16 @@ export function judge(e: CalendarEntry, was: StoredEntry | null, c: LinkContext)
     s.to === e.to && (s.from === e.from || (s.from < c.today && e.from <= c.today));
   /** The host typed the site's stay in here by hand. */
   const isCopy = (s: StayHere): boolean => s.typedIn && sameNights(s);
+  /** It is one guest, and the site has them on nights that none of these stays covers. */
+  const more = (those: ReadonlyArray<{ from: string; to: string }>): boolean =>
+    !nights(later(e.from, c.today), e.to).every((n) => those.some((s) => n >= s.from && n < s.to));
 
   // said about one guest, and true for as long as that guest is here: the next one is somebody else
   if (was?.settled) {
-    const theirs = c.stays.find((s) => s.id === was.stayId && overlaps(s));
-    if (theirs) return is("same", true, theirs.id, { settled: true });
+    const theirs = c.stays.filter((s) => s.id === was.stayId && overlaps(s));
+    if (theirs[0]) return is("same", more(theirs), theirs[0].id, { settled: true });
     if (was.stayId === null && c.elsewhere.some(overlaps))
-      return is("same", true, null, { settled: true });
+      return is("same", more(c.elsewhere), null, { settled: true });
   }
 
   if (e.kind === "stay") {
@@ -201,10 +204,11 @@ export function judge(e: CalendarEntry, was: StoredEntry | null, c: LinkContext)
     const own = over.filter((s) => s.channel !== null && s.channel === channel);
     // whoever else wants these nights clashes with that stay already
     const copy = over.find(isCopy) ?? own.find(sameNights);
-    if (copy) return is("same", true, copy.id);
+    if (copy) return is("same", false, copy.id);
     const other = over.find((s) => !own.includes(s));
     if (other) return is("clash", true, other.id);
-    return own[0] ? is("same", true, own[0].id) : is("adds", true);
+    // the dates changed over there, and the channel has not told us yet
+    return own[0] ? is("same", more(own), own[0].id) : is("adds", true);
   }
 
   if (e.kind === "closed" && !c.takeClosed) return is("left", false);
@@ -213,12 +217,17 @@ export function judge(e: CalendarEntry, was: StoredEntry | null, c: LinkContext)
   // what mirrored our nights says nothing about who came since; a guest somebody vouched for does
   const mirrored = was?.outcome === "same" && !was.settled;
   if (e.kind === "taken" && over.length > 0 && !mirrored) {
+    // Typed in with exactly these nights: that is how the guest of such a site gets here. The site
+    // may also have closed them because of this stay, and nobody can tell. As the guest over there
+    // the nights stay closed when the copy goes; as an echo they would open under that guest.
+    const typed = over.find(isCopy);
+    if (typed) return is("same", false, typed.id, { settled: true });
     if (was && !firstSight) {
       if (was.outcome === "clash" && over.some((s) => s.id === was.stayId))
         return is("clash", true, was.stayId);
       // it was there before our stay was made, so it cannot be a copy of it
       const newer = over.find((s) => s.madeAt > was.firstSeenAt);
-      if (newer) return isCopy(newer) ? is("same", true, newer.id) : is("clash", true, newer.id);
+      if (newer) return is("clash", true, newer.id);
     } else {
       // had the site closed these nights because of our stay, it would have closed all of them
       const from = later(e.from, c.today);
@@ -267,7 +276,7 @@ export const isGuestElsewhere = (kind: EntryKind, outcome: EntryOutcome): boolea
   outcome === "clash" || (kind === "stay" && outcome === "adds");
 
 /**
- * How the nights of an entry count against the rooms here (spec 06 §6.7a). A guest takes a room,
+ * How the nights an entry closes count against the rooms here (spec 06 §6.7a). A guest takes a room,
  * whoever else has one. Everything else takes only what is left: where the site does not say
  * whether it is a guest it may be one, so the nights to prepare the place are kept for them too;
  * closed nights are only closed.

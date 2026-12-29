@@ -91,9 +91,10 @@ describe("a guest on the other site", () => {
 
   it("is the stay the host already typed in", () => {
     const typed = stay("2027-01-05", "2027-01-09", { channel: null, typedIn: true });
+    // their nights are closed by the stay here, and not a second time
     expect(first(entry("2027-01-05", "2027-01-09"), here([typed]))).toMatchObject({
       outcome: "same",
-      holds: true,
+      holds: false,
       stayId: typed.id,
     });
     // a guest who booked on the own site is somebody else, even for the same nights
@@ -103,9 +104,16 @@ describe("a guest on the other site", () => {
 
   it("is the same booking when the channel is connected as well", () => {
     const s = stay("2027-01-05", "2027-01-08");
-    expect(first(entry("2027-01-05", "2027-01-09"), here([s], { site: "airbnb" })).outcome).toBe(
-      "same",
-    );
+    const airbnb = here([s], { site: "airbnb" });
+    expect(first(entry("2027-01-05", "2027-01-08"), airbnb)).toMatchObject({
+      outcome: "same",
+      holds: false,
+    });
+    // one night more over there, and the channel has not said so yet: that night closes here
+    expect(first(entry("2027-01-05", "2027-01-09"), airbnb)).toMatchObject({
+      outcome: "same",
+      holds: true,
+    });
     expect(first(entry("2027-01-05", "2027-01-09"), here([s], { site: "vrbo" })).outcome).toBe(
       "clash",
     );
@@ -141,7 +149,7 @@ describe("a guest on the other site", () => {
     const settled = [{ ...adds!, settled: true }];
     const holidu = { from: "2027-01-05", to: "2027-01-10" };
     expect(planCalendar(read, settled, here([], { elsewhere: [holidu] })).keep[0]).toMatchObject({
-      entry: { outcome: "same", holds: true, stayId: null, settled: true },
+      entry: { outcome: "same", holds: false, stayId: null, settled: true },
     });
     expect(planCalendar(read, settled, here()).keep[0]!.entry).toMatchObject({
       outcome: "adds",
@@ -187,6 +195,19 @@ describe("a site that does not say whether it is a guest", () => {
       ["2027-01-03", "2027-01-06"],
     ] as const)
       expect(first(taken(from, to), here([ana])).outcome).toBe("clash");
+  });
+
+  it("is the guest the host typed in, and stays closed when that copy is taken out again", () => {
+    const typed = stay("2027-01-05", "2027-01-09", { channel: null, typedIn: true });
+    const read = [taken("2027-01-05", "2027-01-09")];
+    for (const known of [[], after(planCalendar(read, [], here()), [])]) {
+      const stored = after(planCalendar(read, known, here([typed])), known);
+      expect(stored[0]).toMatchObject({ outcome: "same", stayId: typed.id, settled: true });
+      expect(planCalendar(read, stored, here()).keep[0]!.entry).toMatchObject({
+        outcome: "adds",
+        holds: true,
+      });
+    }
   });
 
   it("does not take the days that are over for a difference", () => {
@@ -377,15 +398,19 @@ describe("whatever a calendar says", () => {
     .tuple(stays, fc.boolean(), fc.constantFrom(1, 1, 3))
     .map(([s, takeClosed, rooms]) => here(s, { takeClosed, rooms }));
 
-  it("a guest over there always has their nights closed here", () => {
+  it("a night of a guest over there is never open here", () => {
     fc.assert(
       fc.property(entries, entries, context, context, (one, two, c1, c2) => {
         const stored = after(planCalendar(one, [], c1), []);
         const plan = planCalendar(two, stored, c2);
         const judged = [...plan.add, ...plan.keep.map((k) => k.entry)];
         expect(judged).toHaveLength(two.length);
-        for (const e of judged) if (e.kind === "stay") expect(e.holds).toBe(true);
-        for (const e of judged) if (e.outcome === "clash") expect(e.holds).toBe(true);
+        for (const e of judged) {
+          if (e.outcome === "clash") expect(e.holds).toBe(true);
+          if (e.kind === "stay" && !e.holds)
+            for (const n of nightsOf(e))
+              if (n >= TODAY) expect(c2.stays.some((s) => n >= s.from && n < s.to)).toBe(true);
+        }
       }),
     );
   });
