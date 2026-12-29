@@ -445,16 +445,18 @@ function toPersonalLink(row: typeof s.personalLink.$inferSelect): PersonalLink {
 export async function personOfLink(
   tx: Tx,
   tokenHash: string,
-): Promise<{ userId: Id; orgId: Id; name: string; locale: string } | null> {
+): Promise<{ userId: Id; orgId: Id; orgName: string; name: string; locale: string } | null> {
   const [found] = await tx
     .select({
       userId: s.personalLink.userId,
       orgId: s.personalLink.orgId,
+      orgName: s.organization.name,
       name: s.user.name,
       locale: s.user.locale,
     })
     .from(s.personalLink)
     .innerJoin(s.user, eq(s.user.id, s.personalLink.userId))
+    .innerJoin(s.organization, eq(s.organization.id, s.personalLink.orgId))
     .where(eq(s.personalLink.tokenHash, tokenHash))
     .limit(1);
   return found ? { ...found, userId: found.userId as Id, orgId: found.orgId as Id } : null;

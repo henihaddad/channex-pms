@@ -58,7 +58,7 @@ function useNewest() {
  */
 export function MyDayApp({ work }: { work: MyWork }) {
   const t = useTranslations("cleaner");
-  const { me, zone } = work;
+  const { me, zone, page } = work;
   const online = useOnline();
   useClosingMenus(usePathname());
   const [today, setToday] = useState(work.today);
@@ -182,8 +182,8 @@ export function MyDayApp({ work }: { work: MyWork }) {
   useEffect(() => {
     // the page and its scripts open without a signal too; nothing outside this page is kept
     if ("serviceWorker" in navigator)
-      navigator.serviceWorker.register("/sw.js", { scope: "/cleaner" }).catch(() => undefined);
-  }, []);
+      navigator.serviceWorker.register("/sw.js", { scope: page }).catch(() => undefined);
+  }, [page]);
 
   const field = useRef<HTMLInputElement>(null);
   const go = (to: string) => {
@@ -309,7 +309,7 @@ export function MyDayApp({ work }: { work: MyWork }) {
           {/* without a signal the phone keeps this page only */}
           {online ? (
             <Link
-              href="/cleaner/settings"
+              href={`${page}/settings`}
               aria-label={t("settings.title")}
               className={cn(
                 FOCUS,
@@ -356,10 +356,16 @@ export function MyDayApp({ work }: { work: MyWork }) {
       </header>
       {outbox.signedOut ? (
         <div className="rounded-card bg-warning-soft p-3 text-warning-soft-foreground" role="alert">
-          <p>{t("signedOut")}</p>
-          <a href="/login?next=/cleaner" className={cn(buttonClasses("primary", "md"), "mt-2")}>
-            {t("signIn")}
-          </a>
+          {work.byLink ? (
+            <p>{t("linkEnded")}</p>
+          ) : (
+            <>
+              <p>{t("signedOut")}</p>
+              <a href="/login?next=/cleaner" className={cn(buttonClasses("primary", "md"), "mt-2")}>
+                {t("signIn")}
+              </a>
+            </>
+          )}
         </div>
       ) : count > 0 ? (
         <p

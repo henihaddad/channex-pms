@@ -1,4 +1,5 @@
 import { ask, Unanswered } from "@/lib/ask";
+import { byLink } from "@/lib/link";
 
 /**
  * This browser as a device that shows notifications (spec 09 §9.11): what it can, and switching it
@@ -99,10 +100,20 @@ async function subscribe(): Promise<PushSubscription> {
   return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) });
 }
 
-const tell = (sub: PushSubscription, renew: boolean) =>
+/** `was`: the address it had before, which nobody listens at any more. */
+const tell = (sub: PushSubscription, o: { renew?: boolean; was?: string } = {}) =>
   ask<{ id: string }>(PATH, {
-    body: { subscription: sub.toJSON(), zone: browserZone(), renew },
+    body: { subscription: sub.toJSON(), zone: browserZone(), ...o },
   });
+
+/**
+ * A browser changes an address while no page is open, and the worker that hears of it knows of no
+ * link: how this browser came in is laid down for it (`push-sw.js`).
+ */
+async function wayIn(): Promise<void> {
+  const laid = await caches.open("pms-push");
+  await laid.put("/way-in", Response.json(byLink()));
+}
 
 export interface Me {
   user: string;
@@ -114,8 +125,9 @@ export async function turnOn(me: Me): Promise<{ state: DeviceState; id: string |
   const allowed = await Notification.requestPermission();
   if (allowed !== "granted") return { state: hindrance() ?? "off", id: null };
   const sub = await subscribe();
-  const { id } = await tell(sub, false);
+  const { id } = await tell(sub);
   keep({ ...me, endpoint: sub.endpoint, id, at: Date.now() });
+  await wayIn().catch(() => undefined);
   return { state: "on", id };
 }
 
@@ -149,8 +161,9 @@ export async function stillOn(me: Me, now = false): Promise<DeviceState> {
   if (known && !now && Date.now() - was.at < RENEW_AFTER_MS) return "on";
   try {
     sub ??= await subscribe();
-    const { id } = await tell(sub, known);
+    const { id } = await tell(sub, known ? { renew: true } : { was: was.endpoint });
     keep({ ...me, endpoint: sub.endpoint, id, at: Date.now() });
+    await wayIn().catch(() => undefined);
     return "on";
   } catch (e) {
     // off from another device: here too. Anything else is a matter of the moment

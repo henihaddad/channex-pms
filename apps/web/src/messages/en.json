@@ -3683,6 +3683,12 @@
     "noRepairs": "No repairs for you right now.",
     "signedOut": "Your sign-in has ended. What you did is safe on this phone.",
     "signIn": "Sign in to send it",
+    "linkEnded": "This link opens nothing any more. What you did is safe on this phone: ask the office for your new link, and open it here.",
+    "visiting": "This is <who></who>’s page. What you do here counts as done by them.",
+    "gone": {
+      "title": "This link opens nothing",
+      "body": "It may be an old one, or a piece of it is missing. Ask whoever sent it to you for your link as it is now."
+    },
     "issueKept": "Kept on this phone. The office gets it when the signal is back.",
     "repair": {
       "state": {
@@ -3708,7 +3714,9 @@
     "settings": {
       "title": "Settings",
       "back": "Back to my day",
-      "account": "Your account"
+      "account": "Your account",
+      "link": "Your link",
+      "linkNote": "Whoever has it sees your work, so keep it to yourself. If it gets lost, <org></org> gives you a new one, and the old one opens nothing any more."
     },
     "door": {
       "title": "How you get in",

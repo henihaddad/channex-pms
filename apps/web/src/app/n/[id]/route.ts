@@ -1,4 +1,4 @@
-import { listAt, MINE, noticeAt, openNotice } from "@/server/notices";
+import { listAt, MINE, noticeAt, openNotice, ownPage } from "@/server/notices";
 import { withPermission } from "@/server/with-permission";
 import { goes } from "../goes";
 
@@ -7,7 +7,7 @@ export const GET = withPermission.route(
   "notification:manage_own",
   {
     ...MINE,
-    otherwise: "/",
+    otherwise: ownPage,
     input: async (_req, params) => {
       const at = await noticeAt(String(params.id));
       return { ...at, list: (await listAt(at.org)).list };

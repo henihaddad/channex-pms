@@ -1,4 +1,4 @@
-import { listAt, MINE } from "@/server/notices";
+import { listAt, MINE, ownPage } from "@/server/notices";
 import { withPermission } from "@/server/with-permission";
 import { goes } from "../goes";
 
@@ -7,7 +7,7 @@ export const GET = withPermission.route(
   "notification:manage_own",
   {
     ...MINE,
-    otherwise: "/",
+    otherwise: ownPage,
     input: (req) => listAt(req.nextUrl.searchParams.get("org")),
     org: (i) => i.org,
   },

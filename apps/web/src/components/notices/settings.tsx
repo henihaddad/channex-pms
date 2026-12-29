@@ -4,7 +4,7 @@ import { byText } from "@pms/core";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { saveNoticeChoicesAction } from "@/app/notices.actions";
-import { Button, Card, Select, Switch, useToast } from "@/components/ui";
+import { Button, Card, cn, Select, Switch, useToast } from "@/components/ui";
 import { ask } from "@/lib/ask";
 import { elapsed } from "@/lib/format";
 import type { NoticeChoices, NoticeDevice, TopicChoice } from "@/server/notices";
@@ -55,6 +55,8 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
   const choose = (topic: TopicChoice["topic"], way: Partial<Pick<TopicChoice, "push" | "mail">>) =>
     save({ topics: topics.map((x) => (x.topic === topic ? { ...x, ...way } : x)) });
 
+  // nobody knows an address of theirs: there is nothing to choose about mails
+  const ways = choices.email === null ? (["push"] as const) : (["push", "mail"] as const);
   // somebody who is only told of their own work reads about that
   const ownOnly = topics.every((x) => x.topic === "my_work");
   return (
@@ -67,14 +69,24 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
         {...(ownOnly ? {} : { description: t("whatLead") })}
         data-testid="notice-topics"
       >
-        <div className="-mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-5 sm:gap-x-9">
+        <div
+          className={cn(
+            "-mt-1 grid items-center gap-x-5 sm:gap-x-9",
+            ways.length > 1
+              ? "grid-cols-[minmax(0,1fr)_auto_auto]"
+              : "grid-cols-[minmax(0,1fr)_auto]",
+          )}
+        >
           <span />
-          <span className="pb-1 text-center text-xs font-semibold text-muted">{t("push")}</span>
-          <span className="pb-1 text-center text-xs font-semibold text-muted">{t("mail")}</span>
+          {ways.map((way) => (
+            <span key={way} className="pb-1 text-center text-xs font-semibold text-muted">
+              {t(way)}
+            </span>
+          ))}
           {topics.map((x) => (
             <div
               key={x.topic}
-              className="col-span-3 grid grid-cols-subgrid items-center border-t border-border py-2.5"
+              className="col-span-full grid grid-cols-subgrid items-center border-t border-border py-2.5"
               data-topic={x.topic}
             >
               <div className="flex min-w-0 items-start gap-3">
@@ -86,7 +98,7 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
                   <p className="text-[13px] text-muted">{t(`topics.${x.topic}`)}</p>
                 </div>
               </div>
-              {(["push", "mail"] as const).map((way) => (
+              {ways.map((way) => (
                 <Switch
                   key={way}
                   className="justify-center"
@@ -102,9 +114,11 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
             </div>
           ))}
         </div>
-        <p className="text-[13px] text-muted">
-          {t.rich("mailNote", { to: () => <bdi className="font-medium">{choices.email}</bdi> })}
-        </p>
+        {choices.email === null ? null : (
+          <p className="text-[13px] text-muted">
+            {t.rich("mailNote", { to: () => <bdi className="font-medium">{choices.email}</bdi> })}
+          </p>
+        )}
       </Card>
       <Card data-testid="notice-quiet">
         <Switch
@@ -234,7 +248,10 @@ function OtherDevices({ first, nowIso }: { first: NoticeDevice[]; nowIso: string
   const notices = useNotices();
   const [devices, setDevices] = useState(first);
   const [failed, setFailed] = useState(false);
-  const others = devices.filter((d) => !(d.here && notices?.device.state !== "off"));
+  const here = notices?.device;
+  // which of them this browser is, only the browser can say when its person came by a link
+  if (here?.state === "checking" && !devices.some((d) => d.here)) return null;
+  const others = devices.filter((d) => !((d.here || d.id === here?.id()) && here?.state !== "off"));
   if (others.length === 0) return null;
   return (
     <Card title={t("others")} data-testid="other-devices">

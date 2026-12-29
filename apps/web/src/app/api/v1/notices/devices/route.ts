@@ -16,6 +16,8 @@ const schema = z.object({
   zone: z.string().max(64).optional(),
   /** Sent without a click: only for a browser that has them on already. */
   renew: z.boolean().optional(),
+  /** The address the browser had before, when it has given itself another one. */
+  was: z.string().max(2048).optional(),
 });
 
 export const POST = withPermission.route<z.infer<typeof schema>>(

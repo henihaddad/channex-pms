@@ -44,8 +44,8 @@ export const testDeviceAction = withPermission.outside<
   async (found) => {
     if (!found) return "gone";
     const { push, config, clock } = await container();
-    const { target, key, count, locale } = found;
-    const what = { ...testText(locale), path: "/n/settings", tag: "test", urgent: false };
+    const { target, key, count, locale, path } = found;
+    const what = { ...testText(locale), path, tag: "test", urgent: false };
     const at = clock.now().toString();
     const payload = pushPayload({ ...what, count, lang: locale, at }, config.NEXT_PUBLIC_APP_URL);
     return push.send(

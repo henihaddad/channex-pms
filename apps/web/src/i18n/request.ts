@@ -1,18 +1,21 @@
 import { cookies, headers } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
-import { frenchSpacing, readLanguages } from "@pms/core";
+import { frenchSpacing, LINK_LANGUAGES, readLanguages, type LinkLanguage } from "@pms/core";
+import { cameByLink, currentLink } from "../server/link";
 
 /**
  * The interface languages offered and resolved. Spanish and Portuguese (messages/es.json,
- * pt.json) cover about 6% of the console, so offering them showed English under a Spanish label
- * and a wrong `lang` attribute (WCAG 3.1.1); they come back here once complete.
+ * pt.json) cover a small part of the console, so offering them there showed English under a Spanish
+ * label and a wrong `lang` attribute (WCAG 3.1.1); they come back here once complete. The page behind
+ * a link of somebody's own is complete in them, and has all of `LINK_LANGUAGES`.
  */
-export const LOCALES = ["en", "fr", "ar"] as const;
-export type Locale = (typeof LOCALES)[number];
+export const LOCALES = ["en", "fr", "ar"] as const satisfies readonly LinkLanguage[];
 export const RTL_LOCALES: ReadonlySet<string> = new Set(["ar"]);
 
-const offered = (tag: string | undefined): tag is Locale =>
-  tag !== undefined && (LOCALES as readonly string[]).includes(tag);
+const among =
+  <L extends LinkLanguage>(languages: readonly L[]) =>
+  (tag: string | undefined): tag is L =>
+    (languages as readonly (string | undefined)[]).includes(tag);
 
 /**
  * Every language the reader asks for, the best first: the one picked here (cookie), then those of
@@ -21,13 +24,22 @@ const offered = (tag: string | undefined): tag is Locale =>
 export async function readerLanguages(): Promise<string[]> {
   const picked = (await cookies()).get("pms_locale")?.value;
   const accept = (await headers()).get("accept-language") ?? "";
-  return readLanguages([...(offered(picked) ? [picked] : []), ...accept.split(",")]);
+  return readLanguages([...(among(LOCALES)(picked) ? [picked] : []), ...accept.split(",")]);
 }
 
-/** Per-user locale, independent of any property's locale (spec 13 §13.8): cookie, then Accept-Language, then en. */
-export async function resolveLocale(): Promise<Locale> {
-  return (await readerLanguages()).find(offered) ?? "en";
+/**
+ * Per-user locale, independent of any property's locale (spec 13 §13.8): cookie, then
+ * Accept-Language, then en. Behind a link it is the language of the person it belongs to, whatever
+ * this browser was used for before.
+ */
+export async function resolveLocale(): Promise<LinkLanguage> {
+  if (!(await cameByLink())) return browserLocale();
+  const link = await currentLink();
+  return link?.locale ?? (await readerLanguages()).find(among(LINK_LANGUAGES)) ?? "en";
 }
+/** The language of whoever sits at this browser, whosever page they are looking at. */
+export const browserLocale = async (): Promise<(typeof LOCALES)[number]> =>
+  (await readerLanguages()).find(among(LOCALES)) ?? "en";
 
 type Messages = Record<string, unknown>;
 /** A locale file may lag behind English; missing keys fall back to the English string, never to the key. */
@@ -51,14 +63,14 @@ const written = (messages: Messages, say: (text: string) => string): Messages =>
   );
 
 /** The merged catalogue per locale, built once per server instance instead of on every request. */
-const merged = new Map<Locale, Messages>();
+const merged = new Map<LinkLanguage, Messages>();
 
 /**
  * The reader's language, unless a page asks for another one by name (`getTranslations({locale})`):
  * what is written to a guest is in the guest's language, whoever prints it.
  */
 export default getRequestConfig(async ({ locale: asked }) => {
-  const locale = offered(asked) ? asked : await resolveLocale();
+  const locale = among(LINK_LANGUAGES)(asked) ? asked : await resolveLocale();
   let messages = merged.get(locale);
   if (!messages) {
     const en = (await import("../messages/en.json")).default as Messages;

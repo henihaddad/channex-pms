@@ -4031,6 +4031,42 @@
     "permission": "booking:read"
   },
   {
+    "file": "src/app/cleaner/[key]/app.webmanifest/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/cleaner/[key]/n/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/cleaner/[key]/n/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
+    "file": "src/app/cleaner/[key]/n/settings/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "notification:manage_own",
+    "scope": "organization",
+    "ownRows": true
+  },
+  {
     "file": "src/app/n/[id]/route.ts",
     "export": "GET",
     "kind": "route",

@@ -23,6 +23,9 @@ const ACTIVE_MS = 2 * 60_000;
 /** Two reasons to look at the same moment are one. */
 const APART_MS = 2_000;
 
+/** Which one an address on a phone is about; it may stand below somebody's own link. */
+const noticeIn = (path: string): string | null => /\/n\/([0-9a-f-]{36})$/.exec(path)?.[1] ?? null;
+
 /** Something new arrived while this page was open. */
 export const ARRIVED_EVENT = "pms:arrived";
 
@@ -264,7 +267,7 @@ export function NoticeCenter({
 
   const known = useRef<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
-    known.current = new Map([...arrived, ...(items ?? [])].map((n) => [`/n/${n.id}`, n.path]));
+    known.current = new Map([...arrived, ...(items ?? [])].map((n) => [n.id, n.path]));
   }, [arrived, items]);
   useEffect(() => {
     const worker = navigator.serviceWorker;
@@ -276,14 +279,15 @@ export function NoticeCenter({
       else if (type === "free") answer(!typed.current);
       else if (type === "shown") {
         // on its way to this device, while somebody is working here: once is enough
-        const here = () => shown.current.has(path.replace("/n/", ""));
+        const one = noticeIn(path);
+        const here = () => one !== null && shown.current.has(one);
         if (here()) answer(true);
-        else
-          void look().then((got) => answer(here() || (path.startsWith("/n?") && got.length > 0)));
+        else void look().then((got) => answer(here() || (one === null && got.length > 0)));
       } else if (type === "go") {
-        const to = known.current.get(path);
-        if (to) {
-          read(path.replace("/n/", ""));
+        const one = noticeIn(path);
+        const to = one && known.current.get(one);
+        if (one && to) {
+          read(one);
           router.push(to);
         } else {
           // an address that leads on to a page, perhaps of another organization: no page itself

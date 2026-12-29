@@ -82,14 +82,21 @@ async function moved(e) {
         applicationServerKey: options.applicationServerKey,
       })));
   if (!subscription) return;
+  // nothing for a browser somebody signed in on, a header for one that came by a link (`this-device.ts`)
+  const laid = await caches.match("/way-in", { cacheName: "pms-push" });
+  const wayIn = laid ? await laid.json() : {};
   const post = (path, body) =>
     fetch(path, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...wayIn, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
   const tell = () =>
-    post("/api/v1/notices/devices", { subscription: subscription.toJSON(), renew: true });
+    post("/api/v1/notices/devices", {
+      subscription: subscription.toJSON(),
+      renew: true,
+      was: e.oldSubscription?.endpoint,
+    });
   if ((await tell()).status === 401 && (await post("/api/v1/auth/refresh", {})).ok) await tell();
 }
 

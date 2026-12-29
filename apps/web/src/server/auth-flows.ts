@@ -354,7 +354,7 @@ export async function acceptInviteFlow(
 /** The signed-in person's name and email, for the account row in the rail. */
 async function currentUserProfileUncached(
   userId: Id,
-): Promise<{ name: string; email: string } | null> {
+): Promise<{ name: string; email: string | null } | null> {
   const c = await container();
   const u = await withoutTenant(c.db.db, (tx) =>
     new DrizzleIdentityRepository(tx).findUserById(userId),

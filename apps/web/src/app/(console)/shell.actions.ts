@@ -3,15 +3,27 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { LINK_LANGUAGES } from "@pms/core";
 import { LOCALES } from "@/i18n/request";
 import { keepLanguage, memberships } from "@/server/auth-flows";
+import { currentLink, forgetLink } from "@/server/link";
 import { COOKIES, currentSession, setCurrentOrg } from "@/server/session";
 import { publicAction } from "@/server/public";
 
-/** The console's language, per user and browser (spec 13 §13.8), chosen from the header. */
+/**
+ * The console's language, per user and browser (spec 13 §13.8), chosen from the header. Behind a link
+ * it is the person's, on every phone they open it on, and this browser remembers nothing of it.
+ */
 export const setLocaleAction = publicAction<[FormData], void>("auth", async (fd) => {
   const locale = String(fd.get("locale") ?? "");
-  if (!(LOCALES as readonly string[]).includes(locale)) return;
+  const link = await currentLink();
+  if (!((link ? LINK_LANGUAGES : LOCALES) as readonly string[]).includes(locale)) return;
+  if (link) {
+    await keepLanguage({ id: link.userId, locale: link.locale }, locale);
+    await forgetLink();
+    revalidatePath("/", "layout");
+    return;
+  }
   const jar = await cookies();
   jar.set(COOKIES.locale, locale, {
     httpOnly: true,

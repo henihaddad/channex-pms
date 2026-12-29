@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ASKED_HEADER, askedOf } from "@/lib/asked";
+import { keyIn, LINK_HEADER } from "@/lib/link";
 
 /** A path and everything below it: `/book` covers `/book/…`, never `/booking-engine`. */
 const PUBLIC_PATHS = [
@@ -45,6 +46,9 @@ export const isPublicPath = (pathname: string): boolean =>
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  // whoever works with a link of their own: the key in the address is all it takes (spec 02 RBAC-13)
+  const key = keyIn(pathname);
+  if (key !== null) return onTo(request, { [LINK_HEADER]: key });
   if (isPublicPath(pathname)) return NextResponse.next();
   const asked = askedOf(pathname, search);
   const access = request.cookies.get("pms_at");
@@ -71,8 +75,14 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
   // a page cannot see its own address, and has to name it when it sends somebody to sign in
+  return onTo(request, { [ASKED_HEADER]: asked });
+}
+
+/** On to the page, with what only this function may tell it. */
+function onTo(request: NextRequest, told: Record<string, string>): NextResponse {
   const headers = new Headers(request.headers);
-  headers.set(ASKED_HEADER, asked);
+  for (const name of [ASKED_HEADER, LINK_HEADER]) headers.delete(name);
+  for (const [name, value] of Object.entries(told)) headers.set(name, value);
   return NextResponse.next({ request: { headers } });
 }
 

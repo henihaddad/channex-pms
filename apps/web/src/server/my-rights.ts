@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { evaluate, type Grant, type Permission } from "@pms/authz";
-import { consoleAccess, stateHere, type Id, type TenantState } from "@pms/core";
+import { consoleAccess, onTheLink, stateHere, type Id, type TenantState } from "@pms/core";
 import {
   DrizzleIdentityRepository,
   evaluated,
@@ -12,7 +12,7 @@ import {
 import { closedToOperator, openWhenSuspended } from "./closed";
 import { container } from "./container";
 import { currentImpersonation } from "./operator";
-import { currentOrgId, currentSession } from "./session";
+import { currentOrgId, currentPerson } from "./session";
 
 /** Once per request (React `cache`): the menu, the account line and the page ask the same thing. */
 const membership = cache(async (userId: Id, orgId: Id) => {
@@ -45,10 +45,10 @@ const NOTHING: MyRights = { may: () => false, mayOwn: () => false };
 
 /** In one of their organizations, which need not be the one this browser is in. */
 export const rightsIn = cache(async (orgId: Id | null): Promise<MyRights> => {
-  const session = await currentSession();
-  if (!session || !orgId) return NOTHING;
+  const person = await currentPerson();
+  if (!person || !orgId) return NOTHING;
   const [{ grants, state }, imp, c] = await Promise.all([
-    membership(session.userId, orgId),
+    membership(person.userId, orgId),
     currentImpersonation(),
     container(),
   ]);
@@ -59,7 +59,8 @@ export const rightsIn = cache(async (orgId: Id | null): Promise<MyRights> => {
     const may = (p: Permission) => open(p) && closedToOperator(p, imp.writeApproved) === null;
     return { may, mayOwn: may };
   }
-  const mine = evaluated(grants);
+  // through a link of somebody's own there is little to open, whatever else they may be (RBAC-13)
+  const mine = evaluated(person.link ? onTheLink(grants, person.link.orgId) : grants);
   const now = c.clock.now().toString();
   const whole = overTheWhole(mine, orgId, now);
   const graph = { orgId, groupProperties: new Map<string, Set<string>>() };

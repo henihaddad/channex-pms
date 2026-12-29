@@ -76,6 +76,13 @@ const OWN_ROWS = new Map([
   ["src/app/n/route.ts#GET", TOLD],
   ["src/app/n/[id]/route.ts#GET", TOLD],
   ["src/app/n/settings/route.ts#GET", TOLD],
+  ["src/app/cleaner/[key]/n/route.ts#GET", TOLD],
+  ["src/app/cleaner/[key]/n/[id]/route.ts#GET", TOLD],
+  ["src/app/cleaner/[key]/n/settings/route.ts#GET", TOLD],
+  [
+    "src/app/cleaner/[key]/app.webmanifest/route.ts#GET",
+    "the name of the company of the link it was asked with",
+  ],
 ]);
 const OWN_ROWS_FILES = new Map([
   ["src/app/(owner)/owner/portal.actions.ts", PORTAL],

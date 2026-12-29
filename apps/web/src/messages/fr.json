@@ -3683,6 +3683,12 @@
     "noRepairs": "Aucune réparation pour vous en ce moment.",
     "signedOut": "Votre connexion a expiré. Ce que vous avez fait est conservé sur ce téléphone.",
     "signIn": "Connectez-vous pour l'envoyer",
+    "linkEnded": "Ce lien n’ouvre plus rien. Ce que vous avez fait est conservé sur ce téléphone : demandez votre nouveau lien au bureau et ouvrez-le ici.",
+    "visiting": "C’est la page de <who></who>. Ce que vous faites ici compte comme fait par cette personne.",
+    "gone": {
+      "title": "Ce lien n’ouvre rien",
+      "body": "C’est peut-être un ancien lien, ou il en manque un morceau. Demandez votre lien actuel à la personne qui vous l’a envoyé."
+    },
     "issueKept": "Conservé sur ce téléphone. Le bureau le reçoit au retour du réseau.",
     "repair": {
       "state": {
@@ -3708,7 +3714,9 @@
     "settings": {
       "title": "Paramètres",
       "back": "Retour à ma journée",
-      "account": "Votre compte"
+      "account": "Votre compte",
+      "link": "Votre lien",
+      "linkNote": "Toute personne qui l’a voit votre travail : gardez-le pour vous. S’il se perd, <org></org> vous en donne un nouveau, et l’ancien n’ouvre plus rien."
     },
     "door": {
       "title": "Comment vous entrez",

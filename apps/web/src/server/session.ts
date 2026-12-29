@@ -5,14 +5,10 @@ import { withoutTenant, DrizzleIdentityRepository } from "@pms/db";
 import type { Id, Session } from "@pms/core";
 import { resolveLocale } from "../i18n/request";
 import { container } from "./container";
+import { COOKIES } from "./cookies";
+import { cameByLink, currentLink, type CurrentLink } from "./link";
 
-export const COOKIES = {
-  access: "pms_at",
-  refresh: "pms_rt",
-  org: "pms_org",
-  device: "pms_dev",
-  locale: "pms_locale",
-} as const;
+export { COOKIES };
 
 const secure = process.env.NODE_ENV === "production";
 const base = { httpOnly: true, secure, sameSite: "lax" as const, path: "/" };
@@ -23,8 +19,13 @@ export interface CurrentSession {
   grantVersion: number;
 }
 
-/** Access token from the cookie, verified. Null when absent or expired; the client refreshes via /api/v1/auth/refresh. */
+/**
+ * Access token from the cookie, verified. Null when absent or expired; the client refreshes via
+ * /api/v1/auth/refresh. Null as well for whoever comes by link: on that page they are the person the
+ * link belongs to, whoever else is signed in on this browser.
+ */
 async function currentSessionUncached(): Promise<CurrentSession | null> {
+  if (await cameByLink()) return null;
   const jar = await cookies();
   const bearer = (await headers()).get("authorization");
   const token = bearer?.startsWith("Bearer ") ? bearer.slice(7) : jar.get(COOKIES.access)?.value;
@@ -38,6 +39,25 @@ async function currentSessionUncached(): Promise<CurrentSession | null> {
 
 /** Once per request: the layout and the page share it (React `cache`). */
 export const currentSession = cache(currentSessionUncached);
+
+/** Somebody at work here: signed in, or come by a link of their own (spec 02 RBAC-13). */
+export interface CurrentPerson {
+  userId: Id;
+  /** Their sign-in; null behind a link, which has no password to ask for again. */
+  sessionId: Id | null;
+  link: CurrentLink | null;
+}
+
+/**
+ * Who asks, for the few pages and handlers that open for a link as well. Everything else asks
+ * `currentSession`, so what does not know of links is closed to them.
+ */
+export const currentPerson = cache(async (): Promise<CurrentPerson | null> => {
+  const link = await currentLink();
+  if (link) return { userId: link.userId, sessionId: null, link };
+  const session = await currentSession();
+  return session && { userId: session.userId, sessionId: session.sessionId, link: null };
+});
 
 export async function loadSessionRow(sessionId: Id): Promise<Session | null> {
   const c = await container();
@@ -98,6 +118,7 @@ export async function clearSessionCookies(): Promise<void> {
 }
 
 async function currentOrgIdUncached(): Promise<Id | null> {
+  if (await cameByLink()) return (await currentLink())?.orgId ?? null;
   const fromHeader = (await headers()).get("x-pms-org");
   if (fromHeader) return fromHeader as Id;
   const jar = await cookies();

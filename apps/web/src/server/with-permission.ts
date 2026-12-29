@@ -33,10 +33,16 @@ import {
   stepUpRequired,
   unauthorized,
 } from "./errors";
-import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
+import { clientIp, currentLocale, currentOrgId, currentPerson, requestId } from "./session";
 import { currentImpersonation } from "./operator";
 import { closedToOperator, openWhenSuspended } from "./closed";
-import { consoleAccess, passwordCountsFor, stateHere, type TenantState } from "@pms/core";
+import {
+  consoleAccess,
+  onTheLink,
+  passwordCountsFor,
+  stateHere,
+  type TenantState,
+} from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
@@ -165,14 +171,17 @@ export function withPermission<A extends unknown[], O>(
     // spec 04 §4.7a: an API key acts as its service account, in the key's organization, with
     // the key's grant; no cookie, no impersonation, no step-up (a key cannot re-enter a password)
     const key = await currentApiKey();
-    const session = key ? null : await currentSession();
-    if (!key && !session) throw unauthorized();
+    const person = key ? null : await currentPerson();
+    if (!key && !person) throw unauthorized();
     const picked = !key && opts.org ? opts.org(...args) : null;
     if (picked != null && !UUID.test(picked))
       throw new HttpProblem(400, "no_organization", "No organization selected");
     const orgId = key ? (key.orgId as Id) : ((picked as Id | null) ?? (await currentOrgId()));
     if (!orgId) throw new HttpProblem(400, "no_organization", "No organization selected");
-    const subjectId = (key ? key.serviceAccountId : session!.userId) as Id;
+    // spec 02 RBAC-13: whoever holds a link is let in, so it opens little, and in one place only
+    const link = person?.link ?? null;
+    if (link && link.orgId !== orgId) throw forbidden(permission, "a link opens one organization");
+    const subjectId = (key ? key.serviceAccountId : person!.userId) as Id;
     const c = await container();
     const [rid, locale, ip] = await Promise.all([requestId(), currentLocale(), clientIp()]);
     // spec 02 §2.7: an operator inside an approved impersonation session acts as that tenant's
@@ -219,7 +228,7 @@ export function withPermission<A extends unknown[], O>(
           !openWhenSuspended(permission)
         )
           throw new HttpProblem(403, "tenant_suspended", closedBecause(orgRow.state));
-        const grants = imp
+        const given = imp
           ? [
               {
                 id: "impersonation" as never,
@@ -236,6 +245,7 @@ export function withPermission<A extends unknown[], O>(
               },
             ]
           : await repo.listGrantsForSubject(key ? "service_account" : "user", subjectId);
+        const grants = link ? onTheLink(given, orgId) : given;
         const target = opts.ownGroup
           ? ownedGroup(grants)
           : opts.resolveScope
@@ -249,11 +259,13 @@ export function withPermission<A extends unknown[], O>(
         const decision = evaluate({ permission, target, ...holds });
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
         if (decision.rowFilter && !opts.ownRows) throw forbidden(permission, "own_rows_only");
+        const again = opts.stepUp ?? decision.stepUp;
+        if (link && again) throw forbidden(permission, "no password behind a link");
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
-        if (session && (opts.stepUp ?? decision.stepUp) && c.config.PMS_STEP_UP !== "off") {
+        if (person?.sessionId && again && c.config.PMS_STEP_UP !== "off") {
           // same transaction: a second connection would deadlock a single-connection driver (PGlite)
-          const row = await repo.findSessionById(session.sessionId);
+          const row = await repo.findSessionById(person.sessionId);
           if (passwordCountsFor(row?.stepUpAt, Date.now()) === 0) throw stepUpRequired(permission);
         }
         const audit = new DrizzleAuditWriter(tx, c.sha256Hex);
@@ -319,7 +331,7 @@ withPermission.route = function route<I>(
      * For an address people open themselves, from a mail or a phone: the page that takes them in
      * when it is not for them, instead of a problem in JSON.
      */
-    otherwise?: string;
+    otherwise?: (req: NextRequest) => string;
   },
   handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response | Later<Response>>,
 ): RouteHandler {
@@ -345,7 +357,7 @@ withPermission.route = function route<I>(
         return Response.redirect(to.toString(), 302);
       }
       if (e instanceof HttpProblem && opts.otherwise)
-        return Response.redirect(new URL(opts.otherwise, req.nextUrl.origin).toString(), 302);
+        return Response.redirect(new URL(opts.otherwise(req), req.nextUrl.origin).toString(), 302);
       return problemResponse(e);
     }
   };

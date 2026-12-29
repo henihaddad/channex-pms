@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
+import { LINK_LANGUAGES } from "@pms/core";
+import { PHONE_WORDS } from "../app/cleaner/words";
 import ar from "../messages/ar.json";
 import en from "../messages/en.json";
+import es from "../messages/es.json";
 import fr from "../messages/fr.json";
+import pt from "../messages/pt.json";
 
 /**
  * A text that is missing in French or Arabic is shown in English (`request.ts`), so nobody meets an
@@ -53,6 +57,33 @@ describe.each([
     );
     expect(other.map(([k]) => k)).toEqual([]);
   });
+});
+
+/** What somebody with a link reads (spec 08 §8.7a): these are whole, the console is not. */
+describe.each([
+  ["Spanish", es as Catalogue],
+  ["Portuguese", pt as Catalogue],
+])("the page behind a link in %s", (_, catalogue) => {
+  const theirs = (all: Map<string, string>) =>
+    new Map(
+      [...all].filter(([k]) =>
+        [...PHONE_WORDS, "system", "nav.language"].some((x) => k === x || k.startsWith(`${x}.`)),
+      ),
+    );
+  const [whole, own] = [theirs(english), theirs(new Map(texts(catalogue)))];
+
+  it("says everything in that language, and asks for the same values", () => {
+    expect([...whole.keys()].filter((k) => !own.has(k))).toEqual([]);
+    expect([...own.keys()].filter((k) => !whole.has(k))).toEqual([]);
+    const other = [...own].filter(
+      ([k, text]) => read(text).values.join() !== read(whole.get(k) ?? "").values.join(),
+    );
+    expect(other.map(([k]) => k)).toEqual([]);
+  });
+});
+
+it("has a catalogue for every language of a link", () => {
+  expect(Object.keys({ ar, en, es, fr, pt })).toEqual([...LINK_LANGUAGES].sort());
 });
 
 it("Arabic counts one, two, a few and many apart", () => {

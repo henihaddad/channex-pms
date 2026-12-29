@@ -222,10 +222,10 @@ type Answer = "taken" | "refused" | "signed_out" | "later";
 /** One update to the office. A lapsed sign-in is renewed once before anybody is asked to sign in. */
 async function deliver(i: Sent, onRefused: (why: string) => void): Promise<Answer> {
   try {
-    const res = await signedIn(() =>
+    const res = await signedIn((way) =>
       fetch(i.path, {
         method: i.method,
-        headers: { "content-type": "application/json" },
+        headers: { ...way, "content-type": "application/json" },
         body: JSON.stringify(i.body),
       }),
     );

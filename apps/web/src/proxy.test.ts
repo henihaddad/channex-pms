@@ -1,8 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
 import { LOCALES } from "./i18n/request";
-import { isPublicPath } from "./proxy";
+import { APP_LOOKS } from "./lib/app-icons";
+import { isPublicPath, proxy } from "./proxy";
 
 /** Every page under a folder of `app`, as the address a browser asks for; a `(group)` is not in it. */
 const pages = (group: string): string[] =>
@@ -60,6 +62,8 @@ describe("which pages open without a session", () => {
       // an iPhone shows notifications only for an app that opens on its own
       expect(m.display).toBe("standalone");
       expect(name.startsWith("cleaner") ? "/cleaner" : "/").toBe(m.start_url);
+      // the one behind a link is made on asking, and looks the same
+      expect(m).toMatchObject(APP_LOOKS);
       for (const { src } of m.icons) {
         expect(existsSync(file(src)), src).toBe(true);
         expect(isPublicPath(src), src).toBe(true);
@@ -71,5 +75,34 @@ describe("which pages open without a session", () => {
     for (const path of [...pages("(console)"), ...pages("(owner)"), ...pages("ops")]) {
       expect(isPublicPath(path), path).toBe(false);
     }
+  });
+});
+
+describe("a link of somebody's own (RBAC-13)", () => {
+  const KEY = "k".repeat(32);
+  /** What the page is told, by the header Next hands on; or where the browser is sent. */
+  const asked = (path: string, headers: Record<string, string> = {}) => {
+    const res = proxy(new NextRequest(`https://pms.example${path}`, { headers }));
+    return (
+      res.headers.get("location") ?? { link: res.headers.get("x-middleware-request-x-pms-link") }
+    );
+  };
+
+  it("opens with nothing but its key, on every page below it", () => {
+    for (const below of ["", "/settings", "?date=2027-01-05", `/n/${KEY}`, "/app.webmanifest"])
+      expect(asked(`/cleaner/${KEY}${below}`), below).toEqual({ link: KEY });
+    // a key that lost a piece on its way is told so, and not asked for a password nobody has
+    expect(asked("/cleaner/abc")).toEqual({ link: "abc" });
+  });
+
+  it("the phone page of an account still asks who is there", () => {
+    for (const path of ["/cleaner", "/cleaner/settings", "/cleaners"])
+      expect(asked(path), path).toBe(`https://pms.example/login?next=${encodeURIComponent(path)}`);
+  });
+
+  it("is told by the address alone: a request cannot say so itself", () => {
+    const cookie = "pms_at=x; pms_rt=y";
+    expect(asked("/cleaner", { "x-pms-link": KEY, cookie })).toEqual({ link: null });
+    expect(asked(`/cleaner/${KEY}`, { "x-pms-link": "other", cookie })).toEqual({ link: KEY });
   });
 });

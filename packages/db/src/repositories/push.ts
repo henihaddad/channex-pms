@@ -46,14 +46,18 @@ export class DrizzlePushRepository {
     sessionId: string | null;
     target: PushTarget;
     name: string;
+    /** The address this browser had before, if it says so. */
+    was?: string;
   }): Promise<string> {
     const sealed = await this.crypto.seal(JSON.stringify(d.target));
-    // a browser has one address: an older one of the same session is not listened to any more
+    // a browser has one address: an older one, of the same sign-in or of the same phone behind a
+    // link, is not listened to any more
     const hash = this.crypto.sha256Hex(d.target.endpoint);
-    if (d.sessionId !== null)
-      await this.tx.execute(
-        sql`delete from push_device where session_id = ${d.sessionId} and endpoint_hash <> ${hash}`,
-      );
+    const older =
+      d.sessionId === null
+        ? sql`user_id = ${d.userId} and session_id is null and endpoint_hash = ${this.crypto.sha256Hex(d.was ?? "")}`
+        : sql`session_id = ${d.sessionId}`;
+    await this.tx.execute(sql`delete from push_device where ${older} and endpoint_hash <> ${hash}`);
     const [r] = await rawRows<{ id: string }>(
       this.tx,
       sql`insert into push_device (id, user_id, session_id, endpoint_hash, subscription_enc, name)

@@ -1,8 +1,8 @@
 import type { Permission } from "@pms/authz";
 import {
-  accountLanguage,
   deviceName,
   isTimeZone,
+  linkLanguage,
   NOTICE_KINDS,
   NOTICE_WORDS,
   noticePath,
@@ -30,12 +30,14 @@ import {
   type ReadableNotice,
 } from "@pms/db";
 import { headers } from "next/headers";
-import { resolveLocale } from "@/i18n/request";
+import type { NextRequest } from "next/server";
+import { keyIn, through } from "@/lib/link";
 import { container } from "./container";
 import { badRequest, forbidden, notFound } from "./errors";
 import { homeOf } from "./home";
+import { currentLink } from "./link";
 import { myRights, rightsIn } from "./my-rights";
-import { currentOrgId, currentSession } from "./session";
+import { currentOrgId, currentPerson } from "./session";
 import { testHooksEnabled } from "./test-hooks";
 import type { ActorCtx } from "./with-permission";
 
@@ -74,6 +76,8 @@ async function desk(ctx: ActorCtx) {
     push: new DrizzlePushRepository(ctx.tx, c.crypto),
     nowMs,
     nowIso: new Date(nowMs).toISOString(),
+    /** What stands before every address for somebody who came by a link of their own (RBAC-13). */
+    key: (await currentLink())?.key ?? null,
     reader: async (): Promise<NoticeReader> => {
       const [me] = await repo.people([ctx.userId]);
       if (!me) throw forbidden("notification:manage_own", "no grant here");
@@ -82,16 +86,22 @@ async function desk(ctx: ActorCtx) {
   };
 }
 
+/** The page its next step is on, for whoever reads it here. */
+const pathOf = (n: ReadableNotice, reader: NoticeReader, key: string | null): string =>
+  through(
+    key,
+    noticePath(n, n.propertyId, (right) => reader.can(right, null)),
+  );
+
 const line = (
   n: ReadableNotice,
   reader: NoticeReader,
-  locale: string,
-  nowMs: number,
+  o: { locale: string; nowMs: number; key: string | null },
 ): NoticeItem => ({
   id: n.id,
   topic: topicOf(n.kind),
-  ...noticeText(n, n.names, locale, nowMs),
-  path: noticePath(n, n.propertyId, (right) => reader.can(right, null)),
+  ...noticeText(n, n.names, o.locale, o.nowMs),
+  path: pathOf(n, reader, o.key),
   at: n.createdAt,
   isNew: n.seenAt === null && n.settledAt === null,
   read: n.readAt !== null,
@@ -117,8 +127,8 @@ export async function look(
   ctx: ActorCtx,
   i: { active: boolean; at: string; openFor: number },
 ): Promise<Look> {
-  const { repo, reader, nowMs, nowIso } = await desk(ctx);
-  const locale = await resolveLocale();
+  const { repo, reader, nowMs, nowIso, key } = await desk(ctx);
+  const { locale } = ctx;
   if (i.active) {
     await repo.atWork(ctx.userId, locale);
     const thread = openThread(i.at);
@@ -134,7 +144,7 @@ export async function look(
     found.map((n) => n.id),
     nowIso,
   );
-  return { unseen, arrived: found.map((n) => line(n, me, locale, nowMs)) };
+  return { unseen, arrived: found.map((n) => line(n, me, { locale, nowMs, key })) };
 }
 
 export interface NoticePage {
@@ -142,11 +152,12 @@ export interface NoticePage {
   more: boolean;
 }
 export async function noticePage(ctx: ActorCtx, before?: string): Promise<NoticePage> {
-  const { repo, reader, nowMs } = await desk(ctx);
-  const [me, locale] = [await reader(), await resolveLocale()];
+  const { repo, reader, nowMs, key } = await desk(ctx);
+  const { locale } = ctx;
+  const me = await reader();
   const found = await repo.list(me, { limit: PAGE + 1, ...(before ? { before } : {}) });
   return {
-    items: found.slice(0, PAGE).map((n) => line(n, me, locale, nowMs)),
+    items: found.slice(0, PAGE).map((n) => line(n, me, { locale, nowMs, key })),
     more: found.length > PAGE,
   };
 }
@@ -173,21 +184,22 @@ const OFFICE_RIGHTS = [
   ...new Set((Object.keys(NOTICE_KINDS) as NoticeKind[]).map((kind) => rightFor(kind))),
 ].filter((right) => right !== null) as Permission[];
 
-/** For every page with a bell: whom it is for. Null when nobody is told anything here. */
+/**
+ * For every page with a bell: whom it is for. Null when nobody is told anything here, and for the
+ * office that looks at the page of somebody with a link: what is shown there is not told again.
+ */
 export async function bellOf(): Promise<Bell | null> {
-  const [session, orgId, rights] = await Promise.all([
-    currentSession(),
-    currentOrgId(),
-    myRights(),
-  ]);
-  if (!session || !orgId || !rights.mayOwn("notification:manage_own")) return null;
+  const [person, orgId, rights] = await Promise.all([currentPerson(), currentOrgId(), myRights()]);
+  if (!person || !orgId || !rights.mayOwn("notification:manage_own")) return null;
+  if (person.link?.visited) return null;
   const c = await container();
   const { unseen } = await asSystem(c.db.db, orgId, (tx) =>
-    new DrizzleNoticeRepository(tx, orgId, c.crypto).waiting(session.userId),
+    new DrizzleNoticeRepository(tx, orgId, c.crypto).waiting(person.userId),
   );
-  // the page only has to tell one sign-in from the next
+  // the page only has to tell one sign-in from the next, and one link from the one before
+  const wayIn = person.link?.key ?? person.sessionId ?? "";
   return {
-    me: { user: session.userId, session: c.sha256Hex(session.sessionId).slice(0, 16) },
+    me: { user: person.userId, session: c.sha256Hex(wayIn).slice(0, 16) },
     unseen,
     own: !OFFICE_RIGHTS.some((right) => rights.may(right)),
   };
@@ -199,7 +211,7 @@ export interface NoticeDevice {
   id: string;
   /** "Chrome · Windows", as the browser says it. */
   name: string;
-  /** This browser. */
+  /** This browser, by the sign-in it has. Behind a link the browser alone knows which one it is. */
   here: boolean;
   lastUsedAt: string | null;
 }
@@ -212,7 +224,7 @@ export interface NoticeDevices {
 export async function noticeDevices(ctx: ActorCtx): Promise<NoticeDevices> {
   const { push } = await desk(ctx);
   const c = await container();
-  const session = await currentSession();
+  const session = (await currentPerson())?.sessionId;
   const key = await push.key(() => c.push.newKey());
   const devices = await push.of(ctx.userId);
   return {
@@ -220,7 +232,7 @@ export async function noticeDevices(ctx: ActorCtx): Promise<NoticeDevices> {
     devices: devices.map((d) => ({
       id: d.id,
       name: d.name,
-      here: d.sessionId === session?.sessionId,
+      here: d.sessionId !== null && d.sessionId === session,
       lastUsedAt: d.lastUsedAt,
     })),
   };
@@ -232,21 +244,26 @@ export async function noticeDevices(ctx: ActorCtx): Promise<NoticeDevices> {
  */
 export async function addDevice(
   ctx: ActorCtx,
-  i: { subscription: unknown; zone?: string | undefined; renew?: boolean | undefined },
+  i: {
+    subscription: unknown;
+    zone?: string | undefined;
+    renew?: boolean | undefined;
+    was?: string | undefined;
+  },
   own: string,
 ): Promise<{ id: string }> {
-  const session = await currentSession();
-  if (!session)
-    throw forbidden("notification:manage_own", "a device belongs to a signed-in browser");
+  const person = await currentPerson();
+  if (!person || person.link?.visited)
+    throw forbidden("notification:manage_own", "a device belongs to the browser of its person");
+  const { sessionId } = person;
   const target = pushTarget(i.subscription, testHooksEnabled() ? own : undefined);
   if (!target) throw badRequest("That is not an address notifications can be sent to");
   const { push, repo, reader } = await desk(ctx);
-  if (i.renew && !(await push.of(ctx.userId)).some((d) => d.sessionId === session.sessionId))
+  const was = i.was ?? target.endpoint;
+  if (i.renew && !(await push.knows({ userId: ctx.userId, sessionId, endpoint: was })))
     throw notFound();
   const id = await push.add({
-    userId: ctx.userId,
-    sessionId: session.sessionId,
-    target,
+    ...{ userId: ctx.userId, sessionId, target, was },
     name: deviceName((await headers()).get("user-agent") ?? ""),
   });
   const { settings } = await reader();
@@ -261,7 +278,7 @@ export async function removeDevice(ctx: ActorCtx, id: string): Promise<void> {
 
 /** What the test needs to reach one of their devices; null when it is not there any more. */
 export async function deviceToTest(ctx: ActorCtx, id: string) {
-  const { push, repo } = await desk(ctx);
+  const { push, repo, key } = await desk(ctx);
   const c = await container();
   const target = (await push.targets([ctx.userId])).find((d) => d.id === id);
   if (!target) return null;
@@ -269,7 +286,8 @@ export async function deviceToTest(ctx: ActorCtx, id: string) {
     target,
     key: await push.key(() => c.push.newKey()),
     count: (await repo.waiting(ctx.userId)).unseen,
-    locale: await resolveLocale(),
+    locale: ctx.locale,
+    path: through(key, "/n/settings"),
   };
 }
 
@@ -284,7 +302,8 @@ export interface NoticeChoices extends NoticeDevices {
   quiet: QuietHours;
   /** The clock their quiet hours are on. */
   zone: string;
-  email: string;
+  /** Null when nobody knows an address of theirs: then nothing goes by email. */
+  email: string | null;
 }
 
 /** Only what somebody could be told of is offered: who cannot see payouts is not asked about them. */
@@ -295,7 +314,7 @@ export async function noticeChoices(ctx: ActorCtx): Promise<NoticeChoices> {
     ctx.tx,
     sql`select id from property where archived_at is null`,
   );
-  const words = NOTICE_WORDS[accountLanguage(await resolveLocale())].topics;
+  const words = NOTICE_WORDS[linkLanguage(ctx.locale)].topics;
   const { settings } = me;
   return {
     ...(await noticeDevices(ctx)),
@@ -332,13 +351,13 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
  * about another organization than the one this browser is in. Only their own is ever found.
  */
 export async function noticeAt(id: string): Promise<{ id: string; org: string | null }> {
-  const session = await currentSession();
-  if (!session || !UUID.test(id)) return { id, org: null };
+  const person = await currentPerson();
+  if (!person || !UUID.test(id)) return { id, org: null };
   const c = await container();
   const [n] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org: string }>(
       tx,
-      sql`select org_id as org from notification where id = ${id} and user_id = ${session.userId}`,
+      sql`select org_id as org from notification where id = ${id} and user_id = ${person.userId}`,
     ),
   );
   return { id, org: n?.org ?? null };
@@ -346,10 +365,10 @@ export async function noticeAt(id: string): Promise<{ id: string; org: string | 
 
 /** Opened from outside: read, and the page it leads to. Null when it is not there any more. */
 export async function openNotice(ctx: ActorCtx, id: string): Promise<string | null> {
-  const { repo, reader, nowIso } = await desk(ctx);
+  const { repo, reader, nowIso, key } = await desk(ctx);
   const me = await reader();
   const n = await repo.open(me, id, nowIso);
-  return n && noticePath(n, n.propertyId, (right) => me.can(right, null));
+  return n && pathOf(n, me, key);
 }
 
 export interface ListAt {
@@ -361,10 +380,14 @@ export interface ListAt {
 /** Where one's list and one's settings are, in the organization an address names. */
 export async function listAt(org: string | null): Promise<ListAt> {
   const picked = org && UUID.test(org) ? org : null;
+  const key = (await currentLink())?.key ?? null;
   const home = homeOf(await rightsIn((picked as Id | null) ?? (await currentOrgId())));
   return {
     org: picked,
-    list: `${home}?notices=1`,
-    settings: home === "/cleaner" ? "/cleaner/settings" : "/settings/notifications",
+    list: through(key, `${home}?notices=1`),
+    settings: through(key, home === "/cleaner" ? "/cleaner/settings" : "/settings/notifications"),
   };
 }
+
+/** Where an address leads that is not for whoever opened it: to their own page, whatever it is. */
+export const ownPage = (req: NextRequest): string => through(keyIn(req.nextUrl.pathname), "/");
