@@ -13,12 +13,12 @@ export async function generateMetadata() {
 /** Crews & checklists (spec 08 §8.6, §8.7). Persona: the operations coordinator. */
 export default async function CrewsPage() {
   const t = await getTranslations("operations");
-  const page = await guard(() => loadCrewsPage());
+  const { links, ...page } = await guard(() => loadCrewsPage());
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("crewsTitle")} description={t("crewsLead")} />
-      <ClientMessages namespaces={["crews", "perPlace"]}>
-        <CrewsAndChecklists page={page} />
+      <ClientMessages namespaces={["crews", "perPlace", "byLink", "members.left"]}>
+        <CrewsAndChecklists page={page} links={links} />
       </ClientMessages>
     </div>
   );

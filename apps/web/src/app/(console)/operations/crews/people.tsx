@@ -1,0 +1,148 @@
+"use client";
+
+import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import type { LinkWork } from "@pms/core";
+import { Dotted } from "@/components/dotted";
+import { Button, Card, cn } from "@/components/ui";
+import type { useChange } from "@/components/use-change";
+import { elapsed, languageName } from "@/lib/format";
+import type { LinkPerson, LinksView, LinkToSend } from "@/server/links";
+import type { CrewView } from "@/server/crews";
+import { Details, MakeNewLink, SendLink, TakeOff, useAct } from "./people-dialogs";
+import { theirLinkAction } from "./people.actions";
+
+/** What is open over the page: somebody new, somebody's details, a question, or a link to send. */
+export type Asked =
+  | { at: "add" }
+  | { at: "change" | "renew" | "remove"; who: LinkPerson }
+  | { at: "send"; link: LinkToSend; fresh: boolean };
+export type Ask = (next: Asked | null) => void;
+export type Show = ReturnType<typeof useChange>["show"];
+
+export const workOf = (p: Pick<LinkPerson, "roleKey">): LinkWork =>
+  p.roleKey === "cleaner" ? "cleans" : "repairs";
+
+/**
+ * Who works with a link of their own (spec 08 §8.7a): whether they opened it, what waits for their
+ * yes, and the link to send once more.
+ */
+export function PeopleWithALink({
+  links,
+  crews,
+  asked,
+  ask,
+  show,
+}: {
+  links: LinksView;
+  crews: readonly CrewView[];
+  asked: Asked | null;
+  ask: Ask;
+  show: Show;
+}) {
+  const t = useTranslations("byLink");
+  return (
+    <>
+      {links.people.length > 0 ? (
+        <Card
+          id="links"
+          title={t("title")}
+          description={t("lead")}
+          className="scroll-mt-24"
+          data-testid="links"
+        >
+          <ul className="divide-y divide-border">
+            {links.people.map((p) => (
+              <Person key={p.id} person={p} ask={ask} show={show} />
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+      {asked?.at === "add" ? (
+        <Details links={links} crews={crews} who={null} ask={ask} show={show} />
+      ) : null}
+      {asked?.at === "change" ? (
+        <Details links={links} crews={crews} who={asked.who} ask={ask} show={show} />
+      ) : null}
+      {asked?.at === "renew" ? <MakeNewLink who={asked.who} ask={ask} /> : null}
+      {asked?.at === "remove" ? <TakeOff who={asked.who} ask={ask} show={show} /> : null}
+      {asked?.at === "send" ? (
+        <SendLink link={asked.link} fresh={asked.fresh} ask={ask} show={show} />
+      ) : null}
+    </>
+  );
+}
+
+function Person({ person: p, ask, show }: { person: LinkPerson; ask: Ask; show: Show }) {
+  const t = useTranslations("byLink");
+  const locale = useLocale();
+  // one look at the clock for as long as the page stands
+  const [now] = useState(() => new Date());
+  const { act, busy } = useAct((error) => show({ text: error, error: true }));
+  const work = workOf(p);
+  return (
+    <li
+      data-person={p.name}
+      data-opened={p.seenAt !== null}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3.5 first:pt-0 last:pb-0"
+    >
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="truncate font-semibold text-foreground">
+          <bdi>{p.name}</bdi>
+        </p>
+        <p className="text-sm text-muted">
+          <Dotted
+            parts={[
+              t(`work.${work}`),
+              languageName(p.language, locale),
+              p.phone ? <span dir="ltr">{p.phone}</span> : null,
+              p.email ? <span dir="ltr">{p.email}</span> : null,
+            ]}
+          />
+        </p>
+        <p className="text-sm text-muted" suppressHydrationWarning>
+          <span className={cn(p.seenAt === null && "font-medium text-warning-soft-foreground")}>
+            {p.seenAt === null ? t("notSeen") : t("seen", { ago: elapsed(p.seenAt, now, locale) })}
+          </span>
+          {" · "}
+          {t(`ahead.${work}`, { count: p.ahead })}
+          {p.unanswered > 0 ? (
+            <>
+              {" · "}
+              <span className="font-medium text-foreground">
+                {t("unanswered", { count: p.unanswered })}
+              </span>
+            </>
+          ) : null}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant={p.seenAt === null ? "primary" : "secondary"}
+          size="sm"
+          disabled={busy}
+          aria-busy={busy || undefined}
+          aria-label={t("sendLabel", { name: p.name })}
+          onClick={() =>
+            act(
+              () => theirLinkAction({ userId: p.id }),
+              ({ link }) => ask({ at: "send", link, fresh: false }),
+            )
+          }
+          data-testid="link-open"
+        >
+          {t("send")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={t("changeLabel", { name: p.name })}
+          onClick={() => ask({ at: "change", who: p })}
+          data-testid="person-change"
+        >
+          {t("change")}
+        </Button>
+      </div>
+    </li>
+  );
+}

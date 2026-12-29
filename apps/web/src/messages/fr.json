@@ -492,12 +492,14 @@
       "already": "{name} a déjà ce rôle.",
       "mayNot": "Ce rôle permet plus de choses que le vôtre : une personne avec plus de droits doit l'attribuer.",
       "ownRole": "Personne ne change son propre rôle. Demandez à un autre administrateur.",
+      "linkRole": "{name} travaille avec un lien, qui n'ouvre que le ménage ou les réparations. Pour un autre rôle, envoyez une invitation à son adresse e-mail.",
       "gone": "Cette invitation a déjà été utilisée ou annulée. Rechargez la page.",
       "pick": "Choisissez un rôle pour cette personne."
     },
-    "intro": "Toutes les personnes qui peuvent se connecter, et ce qu'elles peuvent ouvrir. Le rôle suffit : personne ne voit plus que ce que demande son travail.",
+    "intro": "Toutes les personnes de l'équipe, et ce qu'elles peuvent ouvrir. Le rôle suffit : personne ne voit plus que ce que demande son travail.",
     "people": "Personnes",
     "you": "Vous",
+    "byLink": "Travaille avec un lien, sans compte",
     "language": "Langue de l'invitation",
     "send": "Envoyer l'invitation",
     "ownersHint": "Les personnes dont vous gérez les logements ont leur propre page, avec leurs réservations et leurs relevés : invitez-les sous <link>Propriétaires</link>.",
@@ -715,6 +717,10 @@
       "turnover_assign": "Ménage confié, ajouté ou retiré",
       "turnover_assign__crew": "Équipe de ménage modifiée",
       "turnover_assign__cleaning_habits": "Façon de nettoyer modifiée",
+      "turnover_assign__person_by_link": "Personne avec un lien ajoutée ou modifiée",
+      "turnover_assign__personal_link": "Lien d'une personne ouvert pour l'envoyer",
+      "turnover_assign__new_link": "Nouveau lien créé, l'ancien ne marche plus",
+      "turnover_assign__gone_by_link": "Personne retirée de l'équipe",
       "turnover_complete": "Ménage mis à jour sur place",
       "turnover_update": "Ménage mis à jour",
       "turnover_any": "Ménages consultés",
@@ -5370,7 +5376,7 @@
     "owner": "Ajouter un propriétaire",
     "template": "Enregistrer une réponse que vous donnez souvent",
     "automation": "Activer vos messages automatiques",
-    "crew": "Ajouter une équipe de ménage",
+    "crew": "Ajouter qui fait le ménage",
     "doors": "Dire comment vos voyageurs entrent"
   },
   "paymentPlans": {
@@ -8290,10 +8296,12 @@
   "crews": {
     "who": {
       "title": "Qui fait le ménage",
-      "lead": "Toutes les personnes invitées comme agent de ménage. Les équipes ne servent que si des personnes différentes travaillent dans des villes différentes.",
+      "lead": "Toutes les personnes qui font le ménage pour vous. Les équipes ne servent que si des personnes différentes travaillent dans des villes différentes.",
+      "add": "Ajouter une personne",
       "invite": "Inviter un agent de ménage",
       "nobody": "Personne ne fait encore le ménage",
-      "nobodyHint": "Invitez quelqu'un comme agent de ménage. Sur son téléphone, cette personne voit ses ménages et ce qu'il faut cocher, rien d'autre."
+      "nobodyHint": "Invitez quelqu'un comme agent de ménage. Sur son téléphone, cette personne voit ses ménages et ce qu'il faut cocher, rien d'autre.",
+      "nobodyAdd": "Ajoutez quelqu'un par son nom : cette personne reçoit un lien vers sa propre page, avec ses ménages et ce qu'il faut cocher, rien d'autre. Ni compte ni mot de passe."
     },
     "alone": {
       "title": "Sans équipe",
@@ -8404,6 +8412,90 @@
         "deep": "Four, plaques et hotte*\nIntérieur du réfrigérateur et du congélateur*\nVitres, dedans et dehors\nDerrière et sous les meubles\nMatelas retournés, housses lavées\nRideaux et coussins lavés\nCalcaire : bouilloire, robinets, douche\nFiltres de la climatisation",
         "inspection": "Tout est propre et à sa place*\nEau chaude\nWi-Fi\nChauffage ou climatisation\nLumières et appareils\nPanier d'accueil et guide sur la table\nClés ou code de la porte vérifiés"
       }
+    }
+  },
+  "byLink": {
+    "title": "Personnes avec un lien",
+    "lead": "Elles font le ménage ou les réparations sans compte ni mot de passe. Le lien ouvre leur propre page, dans leur langue : leur travail, les horaires et comment entrer.",
+    "work": {
+      "cleans": "Ménage",
+      "repairs": "Réparations"
+    },
+    "seen": "Ouvert il y a {ago}",
+    "notSeen": "Pas encore ouvert",
+    "ahead": {
+      "cleans": "{count, plural, =0 {Aucun ménage à venir} one {# ménage à venir} other {# ménages à venir}}",
+      "repairs": "{count, plural, =0 {Aucune réparation en cours} one {# réparation en cours} other {# réparations en cours}}"
+    },
+    "unanswered": "{count, plural, one {# sans réponse} other {# sans réponse}}",
+    "send": "Envoyer le lien",
+    "sendLabel": "Envoyer le lien à {name}",
+    "change": "Modifier",
+    "changeLabel": "Modifier {name}",
+    "form": {
+      "title": "Ajouter une personne",
+      "lead": "Ni compte ni mot de passe : vous envoyez un lien, et il ouvre sa propre page.",
+      "name": "Nom",
+      "does": "Ce que fait cette personne",
+      "phone": "Téléphone",
+      "phoneHint": "Avec l'indicatif du pays, pour WhatsApp.",
+      "language": "Sa langue",
+      "languageHint": "Pour sa page, le message avec le lien et ses notifications.",
+      "email": "E-mail (facultatif)",
+      "emailHint": "Si le lien et les nouvelles doivent aussi arriver par e-mail.",
+      "crew": "Équipe",
+      "noCrew": "Sans équipe",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "go": "Ajouter et obtenir le lien",
+      "nameMissing": "Indiquez un nom.",
+      "phoneWrong": "Écrivez le numéro avec l'indicatif du pays, par exemple +33 6 12 34 56 78.",
+      "emailWrong": "Saisissez une adresse e-mail, par exemple nom@exemple.com.",
+      "account": "Cette personne doit se connecter avec une adresse e-mail et un mot de passe ? <link>Invitez-la dans l'équipe</link>."
+    },
+    "share": {
+      "title": "Envoyer le lien à {name}",
+      "fresh": "{name} fait partie de l'équipe. Envoyez ce message : le lien ouvre sa page tout de suite.",
+      "lead": "Envoyez ce message : le lien ouvre la page de {name}.",
+      "more": "Autre application…",
+      "mail": "E-mail",
+      "mailing": "Envoi…",
+      "mailed": "Le lien est en route vers {email}.",
+      "copy": "Copier le lien",
+      "copied": "Copié",
+      "code": "Code à scanner",
+      "codeHint": "Pour quelqu'un à côté de vous : l'appareil photo de son téléphone ouvre la page.",
+      "codeOf": "Code qui ouvre la page de {name}",
+      "key": "Toute personne qui a ce lien peut ouvrir la page : ne l'envoyez qu'à {name}.",
+      "done": "Terminé"
+    },
+    "renew": {
+      "hint": "Téléphone perdu, ou lien arrivé chez quelqu'un d'autre ? Un nouveau lien met fin à l'ancien.",
+      "open": "Créer un nouveau lien",
+      "title": "Un nouveau lien pour {name} ?",
+      "body": "À partir de ce moment, l'ancien lien n'ouvre plus rien, sur aucun téléphone. Envoyez le nouveau à {name}.",
+      "confirm": "Créer le nouveau lien",
+      "keep": "Garder l'ancien"
+    },
+    "remove": {
+      "open": "Retirer de l'équipe",
+      "title": "Retirer {name} de l'équipe ?",
+      "body": "À partir de ce moment, le lien n'ouvre plus rien. Les ménages et les réparations confiés à {name} sont de nouveau à attribuer.",
+      "confirm": "Retirer de l'équipe",
+      "keep": "Garder dans l'équipe"
+    },
+    "said": {
+      "changed": "{name} : enregistré.",
+      "removed": "{name} ne fait plus partie de l'équipe.",
+      "open": "Voir les ménages"
+    },
+    "errors": {
+      "gone": "Cette personne ne fait plus partie de l'équipe. Rechargez la page.",
+      "mayNot": "Cela permet plus de choses que votre rôle : une personne avec plus de droits doit le faire.",
+      "noAddress": "Il n'y a pas d'adresse e-mail à laquelle envoyer le lien.",
+      "failed": "Cela n'a pas fonctionné. Rechargez la page et réessayez.",
+      "samePhone": "{name} a déjà ce numéro."
     }
   },
   "rooms": {

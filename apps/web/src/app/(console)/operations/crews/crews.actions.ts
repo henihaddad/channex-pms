@@ -15,6 +15,7 @@ import {
   type CrewsPage,
   type ListInput,
 } from "@/server/crews";
+import { linksView, type LinksView } from "@/server/links";
 import { withPermission } from "@/server/with-permission";
 
 /** Who cleans, how, and what is ticked off (spec 08 §8.6, §8.7), for the operations coordinator. */
@@ -28,10 +29,10 @@ const changed = () => {
   revalidatePath("/operations");
 };
 
-export const loadCrewsPage = withPermission<[], CrewsPage>(
+export const loadCrewsPage = withPermission<[], CrewsPage & { links: LinksView }>(
   "turnover:read",
   { ...everywhere, audit: false },
-  (ctx) => crewsPage(ctx),
+  async (ctx) => ({ ...(await crewsPage(ctx)), links: await linksView(ctx) }),
 );
 
 export const addCrewAction = withPermission<[string], { crewId: string }>(

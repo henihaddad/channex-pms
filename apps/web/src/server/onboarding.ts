@@ -28,7 +28,7 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
       owners: number;
       templates: number;
       automations: number;
-      crews: number;
+      cleaners: number;
       ways: number;
     }>(
       tx,
@@ -41,7 +41,7 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
         (select count(*)::int from owner where org_id = ${orgId} and archived_at is null) as owners,
         (select count(*)::int from message_template where org_id = ${orgId} and archived_at is null) as templates,
         (select count(*)::int from automation_rule where org_id = ${orgId} and enabled and archived_at is null) as automations,
-        (select count(*)::int from crew where org_id = ${orgId} and archived_at is null) as crews,
+        (select count(*)::int from "grant" where org_id = ${orgId} and role_key = 'cleaner' and revoked_at is null) as cleaners,
         (select count(*)::int from way_in where org_id = ${orgId}) as ways`,
     ),
   );
@@ -82,7 +82,7 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
           href: "/inbox/automation",
           minutes: 4,
         },
-        { key: "crew", done: n(steps?.crews) > 0, href: "/operations/crews", minutes: 3 },
+        { key: "crew", done: n(steps?.cleaners) > 0, href: "/operations/crews", minutes: 3 },
       ],
       done: false,
       unlocked: false,

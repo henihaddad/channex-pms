@@ -96,6 +96,7 @@ const PROBLEMS = {
   "identity.last_org_owner": "lastOwner",
   "identity.self_lockout": "selfLockout",
   "identity.own_role": "ownRole",
+  "identity.link_role": "linkRole",
 } as const;
 
 /** A refusal in the words of the page, with the status an API would answer with. */

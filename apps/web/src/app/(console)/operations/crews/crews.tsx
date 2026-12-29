@@ -20,11 +20,31 @@ import { addCrewAction, changeCrewAction, crewMemberAction } from "./crews.actio
 import type { Change } from "@/components/use-change";
 
 /** Who cleans, and where: crews are there for those who have several (OPS-5, OPS-9). */
-export function Crews({ page, change, busy }: { page: CrewsPage; change: Change; busy: boolean }) {
+export function Crews({
+  page,
+  change,
+  busy,
+  onAdd,
+}: {
+  page: CrewsPage;
+  change: Change;
+  busy: boolean;
+  /** Opens the form for somebody new; null for whoever may add nobody. */
+  onAdd: (() => void) | null;
+}) {
   const t = useTranslations("crews");
   const locale = useLocale();
   const { crews, alone, can } = page;
   const nobody = alone.length === 0 && crews.every((c) => c.people.length === 0);
+  const add = onAdd ? (
+    <Button size={nobody ? "md" : "sm"} onClick={onAdd} data-testid="add-person">
+      {t("who.add")}
+    </Button>
+  ) : can.invite ? (
+    <LinkButton href="/settings/members" size="sm">
+      {t("who.invite")}
+    </LinkButton>
+  ) : undefined;
   const join = (p: Person, c: CrewView) =>
     change(
       () => crewMemberAction({ crewId: c.id, userId: p.id, in: true }),
@@ -35,18 +55,16 @@ export function Crews({ page, change, busy }: { page: CrewsPage; change: Change;
     <Card
       title={t("who.title")}
       description={t("who.lead")}
-      actions={
-        can.invite ? (
-          <LinkButton href="/settings/members" size="sm">
-            {t("who.invite")}
-          </LinkButton>
-        ) : undefined
-      }
+      actions={nobody ? undefined : add}
       className="flex flex-col gap-4"
       data-testid="crews"
     >
       {nobody ? (
-        <EmptyState title={t("who.nobody")} description={t("who.nobodyHint")} />
+        <EmptyState
+          title={t("who.nobody")}
+          description={t(onAdd ? "who.nobodyAdd" : "who.nobodyHint")}
+          action={add}
+        />
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {crews.map((c) => (

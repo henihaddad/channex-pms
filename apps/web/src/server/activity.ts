@@ -48,6 +48,11 @@ const booking = (id: SQL, from: SQL): SQL =>
       '/reservations/' || b.id as href
     from ${from} join property p on p.id = b.property_id`;
 
+/** Somebody with a link of their own (RBAC-13); without it they are off the team, and only a name. */
+const byLink = (ids: SQL): SQL =>
+  sql`select u.id, u.name, case when l.user_id is not null then '/operations/crews#links' end as href
+    from "user" u left join personal_link l on l.user_id = u.id where u.id = any(${ids})`;
+
 /** Every kind of thing the log can name, and how to find it by its id. */
 const FIND: Record<string, (ids: SQL) => SQL> = {
   property: (ids) =>
@@ -128,6 +133,10 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
       from maintenance_issue m where m.id = any(${ids})`,
   crew: (ids) =>
     sql`select c.id, c.name, '/operations/crews' as href from crew c where c.id = any(${ids})`,
+  person_by_link: byLink,
+  personal_link: byLink,
+  new_link: byLink,
+  gone_by_link: byLink,
   owner: (ids) =>
     sql`select o.id, o.name, '/owners/' || o.id as href from owner o where o.id = any(${ids})`,
   owner_statement: (ids) =>
@@ -207,6 +216,7 @@ const NEW: Record<string, (said: Said, id: string) => string | null> = {
   payment_rule: (said) => said.name,
   api_key: (said) => said.name,
   crew: (said, id) => said.name ?? id,
+  person_by_link: (said) => said.name,
   property_template: (_, id) => id,
 };
 

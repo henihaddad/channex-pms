@@ -492,12 +492,14 @@
       "already": "{name} has this role already.",
       "mayNot": "This role can do more than yours, so somebody with more rights has to give it.",
       "ownRole": "Nobody changes their own role. Ask another admin.",
+      "linkRole": "{name} works with a link, and a link opens only cleans or repairs. For any other role, invite them with their email address.",
       "gone": "This invitation was already used or taken back. Reload the page.",
       "pick": "Choose a role for this person."
     },
-    "intro": "Everybody who can sign in, and what they can open. A role is enough: nobody sees more than their work needs.",
+    "intro": "Everybody on the team, and what they can open. A role is enough: nobody sees more than their work needs.",
     "people": "People",
     "you": "You",
+    "byLink": "Works with a link, without an account",
     "language": "Language of the invitation",
     "send": "Send the invitation",
     "ownersHint": "Somebody whose places you manage gets their own page, with their bookings and statements: invite them under <link>Owners</link>.",
@@ -715,6 +717,10 @@
       "turnover_assign": "Clean given, added or taken off",
       "turnover_assign__crew": "Crew changed",
       "turnover_assign__cleaning_habits": "How places are cleaned changed",
+      "turnover_assign__person_by_link": "Somebody with a link added or changed",
+      "turnover_assign__personal_link": "Link of somebody opened to send it",
+      "turnover_assign__new_link": "New link made, the old one ended",
+      "turnover_assign__gone_by_link": "Person taken off the team",
       "turnover_complete": "Clean updated by its cleaner",
       "turnover_update": "Clean updated",
       "turnover_any": "Cleans opened",
@@ -5370,7 +5376,7 @@
     "owner": "Add an owner",
     "template": "Save an answer you often give",
     "automation": "Switch on your automatic messages",
-    "crew": "Add a cleaning crew",
+    "crew": "Add whoever cleans for you",
     "doors": "Say how your guests get in"
   },
   "paymentPlans": {
@@ -8290,10 +8296,12 @@
   "crews": {
     "who": {
       "title": "Who cleans",
-      "lead": "Everybody you invited as a cleaner. Crews are only needed when different people work in different towns.",
+      "lead": "Everybody who cleans for you. Crews are only needed when different people work in different towns.",
+      "add": "Add somebody",
       "invite": "Invite a cleaner",
       "nobody": "Nobody cleans for you yet",
-      "nobodyHint": "Invite somebody as a cleaner. On their phone they see their own cleans and what to tick off, and nothing else."
+      "nobodyHint": "Invite somebody as a cleaner. On their phone they see their own cleans and what to tick off, and nothing else.",
+      "nobodyAdd": "Add somebody by name: they get a link to a page of their own, with their cleans and what to tick off, and nothing else. No account, no password."
     },
     "alone": {
       "title": "In no crew",
@@ -8404,6 +8412,90 @@
         "deep": "Oven, hob and extractor*\nFridge and freezer inside*\nWindows inside and out\nBehind and under the furniture\nMattresses turned, covers washed\nCurtains and cushions washed\nLimescale: kettle, taps, shower\nAir conditioning filters",
         "inspection": "Everything clean and in its place*\nHot water\nWi-Fi\nHeating or air conditioning\nLights and appliances\nWelcome basket and guide on the table\nKeys or door code work"
       }
+    }
+  },
+  "byLink": {
+    "title": "People with a link",
+    "lead": "They clean or repair without an account and a password. The link opens a page of their own, in their language: their work, the hours and how to get in.",
+    "work": {
+      "cleans": "Cleans",
+      "repairs": "Repairs"
+    },
+    "seen": "Opened {ago} ago",
+    "notSeen": "Not opened yet",
+    "ahead": {
+      "cleans": "{count, plural, =0 {No cleans ahead} one {# clean ahead} other {# cleans ahead}}",
+      "repairs": "{count, plural, =0 {No open repairs} one {# open repair} other {# open repairs}}"
+    },
+    "unanswered": "{count, plural, one {# without an answer} other {# without an answer}}",
+    "send": "Send the link",
+    "sendLabel": "Send {name} the link",
+    "change": "Change",
+    "changeLabel": "Change {name}",
+    "form": {
+      "title": "Add somebody",
+      "lead": "No account and no password: you send a link, and it opens their own page.",
+      "name": "Name",
+      "does": "What they do",
+      "phone": "Phone",
+      "phoneHint": "With the code of the country, for WhatsApp.",
+      "language": "Their language",
+      "languageHint": "For their page, the message with the link, and their notifications.",
+      "email": "Email (optional)",
+      "emailHint": "If the link and their news should come by email, too.",
+      "crew": "Crew",
+      "noCrew": "No crew",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "go": "Add and get the link",
+      "nameMissing": "Write a name.",
+      "phoneWrong": "Write the number with the code of the country, like +351 912 345 678.",
+      "emailWrong": "Enter an email address, like name@example.com.",
+      "account": "Should they sign in with an email address and a password? <link>Invite them to the team</link>."
+    },
+    "share": {
+      "title": "Send {name} the link",
+      "fresh": "{name} is on the team. Send this message: the link opens their page at once.",
+      "lead": "Send this message: the link opens the page of {name}.",
+      "more": "Another app…",
+      "mail": "Email",
+      "mailing": "Sending…",
+      "mailed": "The link is on its way to {email}.",
+      "copy": "Copy the link",
+      "copied": "Copied",
+      "code": "Code to scan",
+      "codeHint": "For somebody beside you: the camera of their phone opens the page.",
+      "codeOf": "Code that opens the page of {name}",
+      "key": "Whoever has this link can open the page, so send it to nobody but {name}.",
+      "done": "Done"
+    },
+    "renew": {
+      "hint": "A lost phone, or somebody else has the link? A new link ends the old one.",
+      "open": "Make a new link",
+      "title": "A new link for {name}?",
+      "body": "The old link opens nothing from that moment on, on any phone. Send the new one to {name}.",
+      "confirm": "Make the new link",
+      "keep": "Keep the old one"
+    },
+    "remove": {
+      "open": "Take off the team",
+      "title": "Take {name} off the team?",
+      "body": "The link opens nothing from that moment on. Cleans and repairs given to {name} go back to nobody, so you can give them to somebody else.",
+      "confirm": "Take off the team",
+      "keep": "Keep on the team"
+    },
+    "said": {
+      "changed": "{name} is saved.",
+      "removed": "{name} is off the team.",
+      "open": "Open the cleans"
+    },
+    "errors": {
+      "gone": "This person is no longer on the team. Reload the page.",
+      "mayNot": "This can do more than your own role, so somebody with more rights has to do it.",
+      "noAddress": "There is no email address to send the link to.",
+      "failed": "That did not work. Reload the page and try again.",
+      "samePhone": "{name} has this number already."
     }
   },
   "rooms": {

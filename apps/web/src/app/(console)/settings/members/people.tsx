@@ -2,8 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
-import type { LeftWork } from "@pms/db";
+import { useLocale, useTranslations } from "next-intl";
+import { useLeft } from "@/components/left-work";
+import Link from "@/components/link";
+import { worksByLink } from "@pms/core";
 import type { Team, TeamMember, TeamRole } from "@/server/team";
 import { Button, Chip, Dialog, FieldError, Select, useToast } from "@/components/ui";
 import {
@@ -16,18 +18,6 @@ import { written } from "@/lib/format";
 
 /** The question on the screen: another role for somebody, or no access at all. */
 type Asked = { who: TeamMember; role: TeamRole | null };
-
-/** What was theirs and needs somebody else now, in words; null when nothing did. */
-function useLeft(): (left: LeftWork) => string | null {
-  const t = useTranslations("members.left");
-  const format = useFormatter();
-  return (left) => {
-    const parts = (["cleans", "repairs", "conversations"] as const)
-      .filter((k) => left[k] > 0)
-      .map((k) => t(k, { count: left[k] }));
-    return parts.length > 0 ? t("now", { work: format.list(parts) }) : null;
-  };
-}
 
 /** Everybody on the team, with the role in place and what it opens (spec 02 §2.2). */
 export function People({ members, roles }: Pick<Team, "members" | "roles">) {
@@ -43,6 +33,8 @@ export function People({ members, roles }: Pick<Team, "members" | "roles">) {
     setAsked(next);
   };
   const roleName = (key: string | null) => (key ? t(`roles.${key as TeamRole}`) : "—");
+  // a link opens cleans or repairs, and nothing else (RBAC-13)
+  const rolesFor = (m: TeamMember) => (m.link ? roles.filter(worksByLink) : roles);
 
   const answer = ({ who, role }: Asked) =>
     run(async () => {
@@ -76,7 +68,7 @@ export function People({ members, roles }: Pick<Team, "members" | "roles">) {
         {members.map((m) => (
           <li
             key={m.grantId}
-            data-member={m.email}
+            data-member={m.email ?? m.name}
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_15rem_6rem]"
           >
             <div className="col-span-2 min-w-0 sm:col-span-1">
@@ -84,9 +76,17 @@ export function People({ members, roles }: Pick<Team, "members" | "roles">) {
                 <bdi className="truncate">{m.name}</bdi>
                 {m.me ? <Chip size="sm">{t("you")}</Chip> : null}
               </p>
-              <p className="truncate text-sm text-muted" dir="ltr">
-                <span className="block text-start">{m.email}</span>
-              </p>
+              {m.link ? (
+                <p className="text-sm">
+                  <Link href="/operations/crews#links" className="text-accent hover:underline">
+                    {t("byLink")}
+                  </Link>
+                </p>
+              ) : (
+                <p className="truncate text-sm text-muted" dir="ltr">
+                  <span className="block text-start">{m.email}</span>
+                </p>
+              )}
             </div>
             {m.mayChange && m.roleKey ? (
               <Select
@@ -95,7 +95,7 @@ export function People({ members, roles }: Pick<Team, "members" | "roles">) {
                 onChange={(v) => {
                   if (v !== m.roleKey) ask({ who: m, role: v as TeamRole });
                 }}
-                options={[...new Set<string>([...roles, m.roleKey])].map((r) => ({
+                options={[...new Set<string>([...rolesFor(m), m.roleKey])].map((r) => ({
                   value: r,
                   label: roleName(r),
                 }))}

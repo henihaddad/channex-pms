@@ -202,7 +202,7 @@ async function seedLogins(
   const logins = await rawRows<{ name: string; email: string }>(
     tx,
     sql`update "user" u set password_hash = ${passwordHash} from "grant" g
-        where g.org_id = ${orgId} and g.subject_id = u.id and g.role_key = 'cleaner' and u.password_hash is null returning u.name, u.email`,
+        where g.org_id = ${orgId} and g.subject_id = u.id and g.role_key = 'cleaner' and u.email is not null and u.password_hash is null returning u.name, u.email`,
   );
   const owners = new DrizzleOwnerRepository(tx, orgId, c.crypto);
   const [teresa] = await rawRows<{ id: string; name: string; groupId: string }>(
