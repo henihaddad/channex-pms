@@ -268,6 +268,13 @@ export class DrizzleIdentityRepository implements IdentityRepository {
     return row ? toPersonalLink(row) : null;
   }
 
+  async changePersonalLink(userId: Id, to: Pick<PersonalLink, "phone" | "email">): Promise<void> {
+    await this.tx
+      .update(s.personalLink)
+      .set({ phone: to.phone, email: to.email, updatedAt: sql`now()` })
+      .where(eq(s.personalLink.userId, userId));
+  }
+
   async renewPersonalLink(
     userId: Id,
     key: Pick<PersonalLink, "tokenHash" | "tokenSealed">,

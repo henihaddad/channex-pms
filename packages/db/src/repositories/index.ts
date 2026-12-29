@@ -38,7 +38,13 @@ export {
 } from "./notices.js";
 export { DrizzlePushRepository, type DeviceRow, type DeviceTarget } from "./push.js";
 export { DrizzleRepairRepository, type RepairPlace, type RepairRow } from "./repairs.js";
-export { DrizzleTeamRepository, type LeftWork, type MemberRow, type StillDoes } from "./team.js";
+export {
+  DrizzleTeamRepository,
+  type LeftWork,
+  type MemberRow,
+  type PersonsLink,
+  type StillDoes,
+} from "./team.js";
 export { DrizzleAuditWriter } from "./audit.js";
 export { accountExport, EXPORTED, NOT_EXPORTED } from "./account-export.js";
 export {

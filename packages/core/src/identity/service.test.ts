@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { FakeClock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
-import { IdentityService, onTheLink } from "./service.js";
+import { IdentityService, onTheLink, personalPage } from "./service.js";
 import type { Crypto, IdentityRepository, Mailer, PasswordHasher, TotpVerifier } from "./ports.js";
 import type {
   GrantRecord,
@@ -31,6 +31,9 @@ class MemoryRepo implements IdentityRepository {
   }
   async renewPersonalLink(userId: string, key: Partial<PersonalLink>) {
     this.personal.set(userId, { ...this.personal.get(userId)!, ...key });
+  }
+  async changePersonalLink(userId: string, to: Partial<PersonalLink>) {
+    this.personal.set(userId, { ...this.personal.get(userId)!, ...to });
   }
   async endPersonalLink(userId: string) {
     this.personal.delete(userId);
@@ -586,6 +589,37 @@ describe("IdentityService", () => {
     it("needs a name", async () => {
       const { svc, orgId, boss } = await team();
       const nobody = await svc.addByLink({ ...maria, name: "  ", orgId, addedBy: boss });
+      expect(!nobody.ok && nobody.error.code).toBe("identity.name_required");
+    });
+
+    it("goes by mail to where their mails go, in their language, and stays the same", async () => {
+      const { svc, repo, user, token } = await team();
+      const to = { name: "Maria Reis", locale: "es", phone: null, email: "Maria@Example.com " };
+      expect((await svc.changeByLink({ userId: user.id }, to)).ok).toBe(true);
+      expect(repo.users.get(user.id)).toMatchObject({
+        name: "Maria Reis",
+        locale: "es",
+        email: null,
+      });
+      const link = repo.personal.get(user.id)!;
+      expect(link).toMatchObject({ phone: null, email: "maria@example.com" });
+      const key = await svc.keyOf(link);
+      expect(key).toBe(token);
+      const letter = {
+        name: "Maria Reis",
+        locale: "es",
+        orgName: "Coastal",
+        work: "cleans" as const,
+      };
+      const url = `https://app.example.com${personalPage(key)}`;
+      expect((await svc.mailLink(link, { ...letter, url })).ok).toBe(true);
+      expect(sent.at(-1)).toEqual({
+        ...{ to: "maria@example.com", template: "personal_link", locale: "es" },
+        params: { name: "Maria Reis", org: "Coastal", work: "cleans", url },
+      });
+      const nowhere = await svc.mailLink({ email: null }, { ...letter, url });
+      expect(!nowhere.ok && nowhere.error.code).toBe("identity.no_address");
+      const nobody = await svc.changeByLink({ userId: user.id }, { ...to, name: " " });
       expect(!nobody.ok && nobody.error.code).toBe("identity.name_required");
     });
 

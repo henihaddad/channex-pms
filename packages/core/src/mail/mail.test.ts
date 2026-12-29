@@ -6,7 +6,8 @@ import { exampleLetter } from "./example.js";
 import { longDay, plainDay, stayDates } from "./fill.js";
 import { GUEST_TEMPLATES } from "./guest-letters.js";
 import { GUEST_WORDS } from "./guest-words.js";
-import { GUEST_LANGUAGES, ACCOUNT_LANGUAGES } from "./types.js";
+import { LINK_WORDS, linkChat } from "./link-words.js";
+import { GUEST_LANGUAGES, ACCOUNT_LANGUAGES, LINK_LANGUAGES } from "./types.js";
 import { MAIL_TEMPLATES, writeMail } from "./write.js";
 
 const house = { appUrl: "https://app.example.com", product: "OTAbridge" };
@@ -104,6 +105,12 @@ const PARAMS: Record<string, Record<string, string>> = {
     role: "Cleaner",
     by: "Maya Costa",
   },
+  personal_link: {
+    name: "Rosa Lima",
+    org: "Saudade Stays",
+    work: "cleans",
+    url: "https://app.example.com/cleaner/K3y",
+  },
   owner_statement: {
     brand: "Saudade Stays",
     period: "2027-04",
@@ -188,12 +195,17 @@ describe("the words of the letters", () => {
     expect(holes(ACCOUNT_WORDS[l])).toEqual(holes(ACCOUNT_WORDS.en));
   });
 
+  it.each(LINK_LANGUAGES)("a link of somebody's own, %s: the same places to fill", (l) => {
+    expect(holes(LINK_WORDS[l])).toEqual(holes(LINK_WORDS.en));
+  });
+
   it("no sentence was left in English", () => {
     const lines = (o: unknown): string[] =>
       typeof o === "string" ? [o] : Object.values(o as object).flatMap(lines);
     for (const [words, languages] of [
       [GUEST_WORDS, GUEST_LANGUAGES],
       [ACCOUNT_WORDS, ACCOUNT_LANGUAGES],
+      [LINK_WORDS, LINK_LANGUAGES],
     ] as const) {
       const english = new Set(lines(words.en).filter((s) => s.split(" ").length > 3));
       for (const l of languages)
@@ -578,6 +590,27 @@ describe("writeMail", () => {
     );
     expect(invited.text).toContain("https://app.example.com/invite/o1/t0k");
     expect(invited.html).toContain("<bdi>Saudade Stays</bdi>");
+  });
+
+  it("the way in of somebody without an account says whose it is and what it opens", () => {
+    const url = "https://app.example.com/cleaner/K3y";
+    const m = writeMail(
+      { template: "personal_link", locale: "pt-PT", params: PARAMS.personal_link! },
+      house,
+    );
+    expect(m.fromName).toBe("Saudade Stays");
+    expect(m.subject).toBe("As suas limpezas para Saudade Stays");
+    expect(m.text).toContain(`Abrir a minha página:\n${url}`);
+    expect(m.text).not.toContain("OTAbridge");
+    // the address is on a line of its own, without the marks that keep a Latin name in its direction
+    const who = { name: "Rosa", org: "Saudade Stays", url };
+    expect(linkChat("ar", "repairs", who).split("\n")).toEqual([
+      expect.stringContaining("⁨Rosa⁩"),
+      url,
+    ]);
+    expect(linkChat("fr", "cleans", who).replaceAll("\u00a0", " ")).toBe(
+      `Bonjour Rosa, voici vos ménages pour Saudade Stays : les jours, les heures et comment entrer. Pas besoin de compte ni de mot de passe.\n${url}`,
+    );
   });
 
   it("refuses a template nobody wrote", () => {

@@ -1,3 +1,4 @@
+import type { LinkWork } from "../mail/link-words.js";
 import type { Clock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
@@ -642,11 +643,43 @@ export class IdentityService {
     return ok({ user, token });
   }
 
+  /** What the office wrote down about them, corrected; the link stays the one they have. */
+  async changeByLink(
+    { userId }: Pick<PersonalLink, "userId">,
+    to: { name: string; locale: string; phone: string | null; email: string | null },
+  ): Promise<Result<void>> {
+    const name = to.name.trim();
+    if (!name) return err(new DomainError("identity.name_required", "A name is required"));
+    await this.deps.repo.updateUser(userId, { name, locale: to.locale });
+    const email = to.email && normaliseEmail(to.email);
+    await this.deps.repo.changePersonalLink(userId, { phone: to.phone, email });
+    return ok(undefined);
+  }
+
   /** Another link for the same person: the one they had opens nothing from this moment on. */
   async renewLink(link: Pick<PersonalLink, "userId">): Promise<{ token: string }> {
     const { token, ...key } = await this.newKey();
     await this.deps.repo.renewPersonalLink(link.userId, key);
     return { token };
+  }
+
+  /** The key of a link, for the office to send the same one again. */
+  keyOf(link: Pick<PersonalLink, "tokenSealed">): Promise<string> {
+    return this.deps.crypto.open(link.tokenSealed);
+  }
+
+  /** The link by mail, from whoever they work for and in their language, to where their mails go. */
+  async mailLink(
+    link: Pick<PersonalLink, "email">,
+    letter: { name: string; locale: string; orgName: string; work: LinkWork; url: string },
+  ): Promise<Result<{ email: string }>> {
+    if (!link.email)
+      return err(new DomainError("identity.no_address", "Nobody wrote down an address of theirs"));
+    await this.deps.mailer.send({
+      ...{ to: link.email, template: "personal_link", locale: letter.locale },
+      params: { name: letter.name, org: letter.orgName, work: letter.work, url: letter.url },
+    });
+    return ok({ email: link.email });
   }
 
   /** Letters and digits alone, so that no chat ends the link before it is over. */

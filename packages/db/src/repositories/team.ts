@@ -15,6 +15,8 @@ export interface MemberRow {
 
 /** How somebody without an account is reached, and whether they came (spec 02 RBAC-13). */
 export interface PersonsLink {
+  /** The language of their page and of what is sent to them. */
+  language: string;
   /** Digits with the country code. */
   phone: string | null;
   email: string | null;
@@ -48,7 +50,7 @@ export class DrizzleTeamRepository {
     return rawRows<MemberRow>(
       this.tx,
       sql`select g.id as "grantId", u.id as "userId", u.name, u.email, g.role_key as "roleKey", g.expires_at::text as "expiresAt",
-          case when l.user_id is not null then json_build_object('phone', l.phone, 'email', l.email, 'seenAt', ${isoAt(sql`l.seen_at`)}) end as link
+          case when l.user_id is not null then json_build_object('language', u.locale, 'phone', l.phone, 'email', l.email, 'seenAt', ${isoAt(sql`l.seen_at`)}) end as link
         from "grant" g join "user" u on u.id = g.subject_id
           left join personal_link l on l.org_id = g.org_id and l.user_id = u.id
         where g.org_id = ${this.orgId} and g.subject_type = 'user' and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())

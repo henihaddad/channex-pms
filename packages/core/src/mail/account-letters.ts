@@ -1,4 +1,5 @@
 import { ACCOUNT_WORDS } from "./account-words.js";
+import { LINK_WORDS, type LinkWork } from "./link-words.js";
 import { NOTICE_WORDS } from "../notify/words.js";
 import type { Cadence } from "../analytics/reports.js";
 import { accountLanguage, filler, linkLanguage, listParam, monthName, plainDay } from "./fill.js";
@@ -11,6 +12,7 @@ type Params = Readonly<Record<string, string | undefined>>;
 export const ACCOUNT_TEMPLATES = [
   "magic_link",
   "invitation",
+  "personal_link",
   "owner_statement",
   "scheduled_report",
   "billing_payment_failed",
@@ -140,6 +142,25 @@ export function accountLetter(
         ...(p.until ? { after: [say(w.invitation.valid)] } : {}),
         footer: [],
       });
+    case "personal_link": {
+      // from whoever they work for, in the language of their page
+      const theirs = linkLanguage(locale);
+      const n = LINK_WORDS[theirs].letter;
+      const work: LinkWork = p.work === "repairs" ? "repairs" : "cleans";
+      const put = (sentence: string): string =>
+        filler(theirs)(sentence, { name: p.name ?? "", org: p.org ?? "" });
+      return letter({
+        language: theirs,
+        subject: put(n.title[work]),
+        sender: p.org ?? s.product,
+        title: put(n.title[work]),
+        hello: put(n.hello),
+        lead: [put(n.lead[work])],
+        ...(p.url ? { button: { label: n.button, url: p.url } } : {}),
+        after: [n.keep],
+        footer: [],
+      });
+    }
     case "owner_statement":
       return letter({
         subject: say(w.statement.subject),

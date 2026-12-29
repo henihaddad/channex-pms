@@ -80,7 +80,10 @@ afterAll(() => handle.close());
 describe("a link of somebody's own", () => {
   it("is found by what it carries, and only its hash and a sealed copy are kept", async () => {
     const { id, token } = await add();
-    expect(await whose(token)).toEqual({ userId: id, orgId: ORG, name: "Maria", locale: "pt" });
+    expect(await whose(token)).toEqual({
+      ...{ userId: id, orgId: ORG, orgName: "links-a" },
+      ...{ name: "Maria", locale: "pt" },
+    });
     expect(await whose(token.toLowerCase())).toBeNull();
     const [row] = await inOrg(ORG, (tx) => tx.select().from(s.personalLink));
     expect(row).toMatchObject({
@@ -104,7 +107,7 @@ describe("a link of somebody's own", () => {
       );
     expect(await me()).toMatchObject({
       ...{ name: "Zoé", email: null, roleKey: "cleaner" },
-      link: { phone: "351912345678", email: "zoe@example.com", seenAt: null },
+      link: { language: "pt", phone: "351912345678", email: "zoe@example.com", seenAt: null },
     });
     const came = (at: string) => inOrg(ORG, (tx) => sawLink(tx, id, at));
     await came("2026-09-02T08:00:00.000Z");
@@ -118,6 +121,27 @@ describe("a link of somebody's own", () => {
     expect(team).toContainEqual(
       expect.objectContaining({ id, email: "zoe@example.com", phone: "351912345678" }),
     );
+  });
+
+  it("stays the same when the office corrects a name, a number or a language", async () => {
+    const { id, token } = await add({ name: "Lucia" });
+    await phone(id, "lucia-phone");
+    const to = { name: "Lucía", locale: "es", phone: null, email: "Lucia@Example.com" };
+    const done = await inOrg(ORG, (tx) => service(tx).changeByLink({ userId: id }, to));
+    expect(done.ok).toBe(true);
+    expect(await whose(token)).toMatchObject({ userId: id, name: "Lucía", locale: "es" });
+    expect(await phones(id)).toEqual(["lucia-phone"]);
+    const members = await inOrg(ORG, (tx) => new DrizzleTeamRepository(tx, ORG).members());
+    expect(members.find((m) => m.userId === id)?.link).toEqual({
+      ...{ language: "es", phone: null, email: "lucia@example.com", seenAt: null },
+    });
+    // the key itself is read from its sealed copy, by this company only
+    const key = (orgId: Id) =>
+      inOrg(orgId, async (tx) => {
+        const link = await new DrizzleIdentityRepository(tx).findPersonalLink(id);
+        return link && service(tx).keyOf(link);
+      });
+    expect([await key(ORG), await key(OTHER)]).toEqual([token, null]);
   });
 
   it("lets its phones show what comes in, until there is another link or none", async () => {

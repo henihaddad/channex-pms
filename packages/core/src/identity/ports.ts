@@ -76,6 +76,8 @@ export interface IdentityRepository {
   createPersonalLink(link: PersonalLink): Promise<void>;
   /** The link of somebody who came without an account; null for everybody else. */
   findPersonalLink(userId: Id): Promise<PersonalLink | null>;
+  /** How they are reached. The link stays the one they have. */
+  changePersonalLink(userId: Id, to: Pick<PersonalLink, "phone" | "email">): Promise<void>;
   /** Another key for the same person: whoever holds the one before, a phone included, is out. */
   renewPersonalLink(
     userId: Id,
