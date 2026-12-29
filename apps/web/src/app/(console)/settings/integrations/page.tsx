@@ -60,6 +60,7 @@ export default async function IntegrationsPage({
   const inUse: Record<string, boolean | undefined> = {
     channex: usage.channelConnections > 0,
     booking_engine: usage.bookingSites > 0,
+    ical: usage.calendarLinks > 0,
     pricing: usage.rateImports > 0,
     plugins: usage.plugins > 0,
     assistant: usage.assistants > 0,

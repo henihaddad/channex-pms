@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -14,6 +15,7 @@ import {
 import { guard } from "@/server/guard";
 import { container } from "@/server/container";
 import { day, elapsed, commas } from "@/lib/format";
+import type { CalendarsAtAGlance } from "@/server/calendar-links";
 import { acknowledgeEventAction, loadChannelsOverview, loadHealthBoard } from "./channels.actions";
 import { CHANNELS, channelOf, type ChannelKey } from "./channel-meta";
 import { IcalCopy } from "./copy-link";
@@ -29,8 +31,8 @@ const STATES = ["draft", "testing", "mapped", "active", "paused", "error", "remo
 
 /**
  * Channels (design canvas board): what is connected and whether every room is assigned, one card
- * per channel with the one action it needs, the iCal export for anything else, and which room is
- * which on each channel. Each connection keeps its own element (data-state) inside its card.
+ * per channel with the one action it needs, the calendars of sites that have no connection, and which
+ * room is which on each channel. Each connection keeps its own element (data-state) inside its card.
  */
 export default async function ChannelsPage({
   searchParams,
@@ -256,21 +258,21 @@ export default async function ChannelsPage({
             </Card>
           );
         })}
-        <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-center text-sm text-muted md:col-span-2 xl:col-span-1">
-          <span>{tb("ical")}</span>
+        <AnySite calendars={o.calendars}>
           {o.ical.length ? (
-            <IcalCopy
-              feeds={o.ical.map((f) => ({
-                propertyId: f.propertyId,
-                title: f.title,
-                url: `${appUrl}${f.path}`,
-              }))}
-              labels={{ copy: tb("icalCopy"), copied: tb("copied"), pick: tb("icalPick") }}
-            />
-          ) : (
-            <span>—</span>
-          )}
-        </div>
+            <>
+              <span>{tb("ical")}</span>
+              <IcalCopy
+                feeds={o.ical.map((f) => ({
+                  propertyId: f.propertyId,
+                  title: f.title,
+                  url: `${appUrl}${f.path}`,
+                }))}
+                labels={{ copy: tb("icalCopy"), copied: tb("copied"), pick: tb("icalPick") }}
+              />
+            </>
+          ) : null}
+        </AnySite>
       </section>
 
       <Card
@@ -322,5 +324,56 @@ export default async function ChannelsPage({
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The card for every site that has no connection: its calendar, linked both ways (spec 06 §6.7a), and
+ * under it the plain export, for somebody who only wants to look at a place in a calendar of their own.
+ */
+async function AnySite({
+  calendars: { n, trouble, mayLink },
+  children,
+}: {
+  calendars: CalendarsAtAGlance;
+  children: ReactNode;
+}) {
+  const t = await getTranslations("channels.board");
+  return (
+    <Card
+      className={cn(
+        "flex flex-col gap-2 md:col-span-2 xl:col-span-1",
+        trouble && "border-warning/60",
+      )}
+      data-testid="channel-any-site"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 text-base font-bold">
+          <span className="h-2.5 w-2.5 rounded-full border-2 border-muted" aria-hidden="true" />
+          {t("anySite")}
+        </span>
+        <Chip size="sm" color={trouble ? "warning" : n > 0 ? "success" : "default"}>
+          {t(trouble ? "statusAttention" : n > 0 ? "statusConnected" : "statusNone")}
+        </Chip>
+      </div>
+      {n > 0 ? <p className="text-sm font-medium">{t("calendarLinks", { n })}</p> : null}
+      <p className="text-sm text-muted">{t("anySiteBody")}</p>
+      {n > 0 || mayLink ? (
+        <div className="mt-1">
+          <LinkButton
+            href={n > 0 ? "/channels/calendars" : "/channels/calendars/new"}
+            size="sm"
+            data-testid="any-site"
+          >
+            {t(n > 0 ? "manage" : "linkCalendar")}
+          </LinkButton>
+        </div>
+      ) : null}
+      {children ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-3 text-xs text-muted">
+          {children}
+        </div>
+      ) : null}
+    </Card>
   );
 }

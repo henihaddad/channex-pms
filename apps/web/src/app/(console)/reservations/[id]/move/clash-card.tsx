@@ -2,7 +2,7 @@ import { localTime } from "@pms/core";
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Card, Chip, LinkButton, SubmitButton } from "@/components/ui";
-import { isOurs } from "@/lib/clash";
+import { canBeOneGuest, isOurs } from "@/lib/clash";
 import {
   channelLabel,
   dayMonth,
@@ -12,7 +12,7 @@ import {
   stay as stayDates,
 } from "@/lib/format";
 import { placeName } from "@/lib/place";
-import type { Clash } from "@/server/moves";
+import type { Clash, ClashStay } from "@/server/moves";
 import { acceptClashAction, sameGuestAction } from "./move.actions";
 
 type Say = (key: string, values?: Record<string, string | number>) => string;
@@ -51,6 +51,8 @@ export function ClashCard({
   const bookedWhen = ({ date, time }: { date: string; time: string }) =>
     `${dayMonth(date, locale)}${sameDay ? ` ${time}` : ""}`;
   const last = clash.stays.length - 1;
+  const mayBe = (s: ClashStay) =>
+    !isOurs(s) && !!here && canMove && canBeOneGuest(clash, s, here.bookingId);
   // when a guest over there booked is not known, so nobody was first
   const order = (i: number): string =>
     last === 0 || sites.length > 0
@@ -122,7 +124,7 @@ export function ClashCard({
               </span>
             </span>
             {clash.kind === "closed" ? null : !isOurs(s) ? (
-              here && canMove ? (
+              here && mayBe(s) ? (
                 <form action={sameGuestAction}>
                   <input type="hidden" name="bookingId" value={here.bookingId} />
                   <input type="hidden" name="propertyId" value={here.propertyId} />
@@ -148,7 +150,7 @@ export function ClashCard({
           </li>
         ))}
       </ul>
-      {clash.kind === "stays" && here && canMove && sites.length > 0 ? (
+      {clash.kind === "stays" && clash.stays.some(mayBe) ? (
         <p className="text-xs text-muted">{t("clash.sameHint", { name })}</p>
       ) : null}
       {clash.kind === "stays" && here && !here.solves ? (

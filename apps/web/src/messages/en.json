@@ -605,6 +605,7 @@
       "booking_create": "Reservation made",
       "booking_modify": "Reservation changed",
       "booking_modify__booking_request": "Booking request answered",
+      "booking_modify__calendar_link": "Guest of a linked calendar matched",
       "booking_read__saved_view": "List view saved",
       "booking_read_payment_instrument": "Card details shown",
       "booking_read_pii": "Guest's contact details opened",
@@ -615,11 +616,14 @@
       "channel_activate__property": "Booking site switched on or off",
       "channel_any": "Channels opened",
       "channel_create": "Channel connected",
+      "channel_create__room_type": "Calendar linked",
       "channel_deactivate": "Channel paused",
       "channel_delete": "Channel removed",
+      "channel_delete__calendar_link": "Linked calendar removed",
       "channel_update_mapping": "Rooms matched with a channel",
       "channel_update_settings": "Channel settings changed",
       "channel_update_settings__property": "Booking site settings changed",
+      "channel_update_settings__calendar_link": "Linked calendar changed",
       "channel_account_any": "Channel account connected",
       "charge_any": "Charge added to a bill",
       "checklist_any": "Checklist changed",
@@ -1648,7 +1652,11 @@
       "bookingSite": "Booking site",
       "connect": "Connect",
       "turnOn": "Turn on",
-      "ical": "iCal export for any other calendar",
+      "anySite": "Any other site",
+      "anySiteBody": "No connection for it? Link its calendar: nights booked there close here, and nights booked here close there.",
+      "linkCalendar": "Link a calendar",
+      "calendarLinks": "{n, plural, one {# linked calendar} other {# linked calendars}}",
+      "ical": "To follow a property in a calendar of your own:",
       "icalCopy": "Copy link",
       "icalPick": "Choose a property",
       "tableTitle": "Which room is which, per channel",
@@ -1795,6 +1803,231 @@
       "ask": "Ask for them",
       "again": "Ask again",
       "calendar": "Open the calendar"
+    }
+  },
+  "calendarLinks": {
+    "title": "Linked calendars",
+    "lead": "For sites without a connection. Nights booked there close here, and nights booked here close there.",
+    "add": "Link a calendar",
+    "every": "Calendars are read every {n} minutes. After every reading and every booking we check that nothing is sold twice.",
+    "otherSite": "The other site",
+    "justNow": "just now",
+    "ago": "{time} ago",
+    "none": {
+      "title": "No calendar is linked yet",
+      "body": "Link one for each listing that is also sold on a site without a connection, or for a calendar of your own. Airbnb, Booking.com, Vrbo and Expedia are better connected for real: a connection also sends your prices, and a booking closes the nights everywhere at once.",
+      "connect": "Connect a channel"
+    },
+    "columns": {
+      "listing": "Listing",
+      "from": "Their nights, here",
+      "to": "Your nights, there"
+    },
+    "standing": {
+      "fine": "Working",
+      "paused": "Paused",
+      "failing": "Can’t be read",
+      "empty": "Suddenly empty"
+    },
+    "read": "Read {ago}",
+    "neverRead": "Not read yet",
+    "stays": "{n, plural, =0 {No stays ahead} one {# stay ahead} other {# stays ahead}}",
+    "closed": "{n, plural, one {# closed range} other {# closed ranges}}",
+    "clashes": "{n, plural, one {# double booking} other {# double bookings}}",
+    "fetched": {
+      "fine": "{site} read them {ago}",
+      "late": "{site} last read them {ago}",
+      "never": "{site} hasn’t read them yet",
+      "optional": "Only if you want to see them there"
+    },
+    "finish": "Finish the link",
+    "check": "Check now",
+    "checking": "Checking…",
+    "name": "What you call it",
+    "nameHint": "On your calendar and in messages to your team.",
+    "failing": {
+      "title": "The {site} calendar can’t be read",
+      "worked": "It last worked {ago}.",
+      "body": "The nights we know of stay closed. New stays on {site} don’t close nights here until it can be read again. We keep trying.",
+      "address": "Give it a new address"
+    },
+    "empty": {
+      "title": "The {site} calendar is suddenly empty",
+      "body": "There were stays in it before. In case that is a mistake on {site}, their nights stay closed for an hour. If it is still empty then, they open by themselves.",
+      "believe": "That’s right, open the nights",
+      "believing": "Opening…"
+    },
+    "paused": {
+      "title": "Reading is paused",
+      "body": "The nights we know of stay closed, but new stays on {site} don’t close nights here. {site} can still read yours."
+    },
+    "clash": {
+      "title": "{n, plural, one {A guest on {site} has nights that aren’t free here} other {# guests on {site} have nights that aren’t free here}}",
+      "open": "See which"
+    },
+    "connected": {
+      "title": "This listing is also connected to {site}",
+      "body": "The connection already closes the nights on both sides, and faster. This link isn’t needed as well."
+    },
+    "from": {
+      "title": "From {site} to here",
+      "every": "Read every {n} minutes. Last time {ago}.",
+      "takeClosed": "Also close nights that are closed on {site} without a guest",
+      "takeClosedHint": "These are nights you closed there yourself.",
+      "sameWords": "{site} uses the same words for a guest and for nights you closed, so both close here.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "pause": "Pause reading",
+      "resume": "Read it again",
+      "changeAddress": "Change the address"
+    },
+    "leftOut": {
+      "title": "Not taken over:",
+      "ours": "{n, plural, one {# entry: one of your own stays coming back} other {# entries: your own stays coming back}}",
+      "repeating": "{n, plural, one {# entry that repeats: only its first time counts} other {# entries that repeat: only their first time counts}}",
+      "withoutNight": "{n, plural, one {# entry without a night in it} other {# entries without a night in them}}",
+      "unreadable": "{n, plural, one {# entry whose dates make no sense} other {# entries whose dates make no sense}}",
+      "tooMany": "{n, plural, one {# entry beyond the 2,000 that are read} other {# entries beyond the 2,000 that are read}}"
+    },
+    "to": {
+      "title": "From here to {site}",
+      "fine": "{site} read your calendar {ago}.",
+      "late": "{site} last read your calendar {ago}. Check that it is still linked there.",
+      "never": "{site} hasn’t read your calendar yet. Until it does, nights that are taken here can still be sold there.",
+      "optional": "Nobody books in {site}, so this half is up to you: with this address you see your taken nights there as well.",
+      "address": "Your calendar, for {site}",
+      "copy": "Copy",
+      "copied": "Copied",
+      "where": "Where to paste it",
+      "private": "Only give this address to {site}. Nights that come from {site} are left out of it, so nothing goes round in circles.",
+      "notReady": "This listing is still being set up. The address of its calendar appears here when that is done."
+    },
+    "saved": {
+      "title": "The {site} calendar is linked",
+      "body": "One more step: give {site} your calendar, so that nights booked here close there. It is under “From here to {site}”.",
+      "own": "What stands in it closes nights here from now on."
+    },
+    "guide": {
+      "other": "Another site",
+      "get": {
+        "airbnb": "Open Calendar, pick the listing and go to Availability.\nUnder “Connect calendars”, choose “Connect to another website”.\nCopy the link to the Airbnb calendar.",
+        "booking_com": "In the extranet, open Rates & Availability, then Calendar.\nPress “Sync calendars”.\nUnder “Export options”, choose booked dates only, so that every entry is a guest. Then press “Copy link”.",
+        "vrbo": "Open Calendar, then Settings and the Availability tab.\nUnder Calendar sync, press “Connect calendars”, then “Export calendar”.\nPress “Copy URL”.",
+        "google": "On a computer, open Settings. Under “Settings for my calendars”, pick the calendar.\nOpen “Integrate calendar”.\nCopy the “Secret address in iCal format”.",
+        "other": "Look there for “Export calendar”, “iCal” or “Sync calendars”.\nCopy the address. It usually ends with .ics."
+      },
+      "give": {
+        "airbnb": "Open Calendar, pick the listing and go to Availability.\nUnder “Connect calendars”, choose “Connect to another website”.\nPaste the address, give it a name and press “Add calendar”.",
+        "booking_com": "In the extranet, open Rates & Availability, then Calendar, and press “Sync calendars”.\nPress “Add calendar connection” and paste the address.\nGive it a name, then press “Next step” and “Done”.",
+        "vrbo": "Open Calendar, then Settings and the Availability tab.\nUnder Calendar sync, press “Connect calendars”.\nPaste the address as the calendar link, give it a name and press “Save”.",
+        "google": "On a computer, add another calendar and choose “From URL”.\nPaste the address.",
+        "other": "Look there for “Import calendar”, “iCal” or “Sync calendars”.\nPaste the address and save."
+      },
+      "rhythm": {
+        "airbnb": "Airbnb reads linked calendars every 3 hours. “Refresh” there does it at once.",
+        "booking_com": "Booking.com reads linked calendars every couple of hours. “Import now” there does it at once.",
+        "vrbo": "Vrbo reads linked calendars about every half hour.",
+        "google": "Every site reads linked calendars in its own time, often only every few hours.",
+        "other": "Every site reads linked calendars in its own time, often only every few hours."
+      }
+    },
+    "nights": {
+      "title": "What is in it",
+      "none": "Nothing is ahead in this calendar.",
+      "noneHint": "That’s fine if nobody has booked on {site} yet.",
+      "when": "Nights",
+      "there": "On {site}",
+      "here": "Here",
+      "count": "{n, plural, one {# night} other {# nights}}",
+      "someGuest": "a guest",
+      "guestOf": "a guest from {site}",
+      "more": "{n, plural, one {Show # more} other {Show # more}}",
+      "kind": {
+        "stay": "Stay",
+        "closed": "Closed",
+        "taken": "Taken"
+      },
+      "does": {
+        "addsStay": "Closed for this stay",
+        "adds": "Closed here too",
+        "addsRoom": "One room less is for sale",
+        "same": "Was closed here already",
+        "sameStay": "The same as a stay here",
+        "sameAs": "The same stay as {guest}’s",
+        "clash": "Taken here by {guest}",
+        "tooMany": "One guest too many, with {guest}",
+        "shut": "Closed here, but this guest is coming",
+        "left": "Changes nothing here"
+      },
+      "move": "Move {name}",
+      "sameGuest": "Same guest as {name}",
+      "notSame": "Not the same guest",
+      "openCalendar": "Open the calendar",
+      "ownBlock": "The link keeps these nights closed, so your own block can go."
+    },
+    "remove": {
+      "title": "Remove this link",
+      "body": "For when the listing isn’t sold on {site} any more, or is connected for real.",
+      "own": "For when {site} should no longer close nights here.",
+      "button": "Remove the link",
+      "ask": "Remove the link to {site}?",
+      "askBody": "The nights it closed here open again at once, unless somebody else has them. Your calendar address for {site} stops working, so take it out there too.",
+      "confirm": "Remove it",
+      "cancel": "Keep it"
+    },
+    "form": {
+      "title": "Link a calendar",
+      "moveTitle": "A new address for the {site} calendar",
+      "lead": "Paste the address of the calendar and see what it would do here. Nothing is saved until you say so.",
+      "noListings": "There is no listing yet",
+      "noListingsHint": "Add a property first, then link the calendars it has on other sites.",
+      "addListing": "Add a property",
+      "listing": "Listing",
+      "pickListing": "Choose a listing",
+      "address": "Address of the calendar",
+      "addressHint": "It starts with https:// and usually ends with .ics.",
+      "find": "Where do I find it?",
+      "look": "See what’s in it",
+      "looking": "Reading the calendar…",
+      "change": "Change the address",
+      "found": "{site}, as it is right now",
+      "for": "For {listing}",
+      "several": "This listing has {n} rooms. Every guest in this calendar takes one of them.",
+      "sums": {
+        "stays": "{n, plural, one {# stay: {rooms, select, 1 {its nights close here} other {it takes one of your rooms}}} other {# stays: {rooms, select, 1 {their nights close here} other {each takes one of your rooms}}}}",
+        "taken": "{n, plural, one {# taken range: {rooms, select, 1 {it closes here} other {one room less is for sale here}}} other {# taken ranges: {rooms, select, 1 {they close here} other {one room less is for sale here}}}}",
+        "closed": "{n, plural, one {# range closed there without a guest: {rooms, select, 1 {it closes here too} other {one room less is for sale here}}} other {# ranges closed there without a guest: {rooms, select, 1 {they close here too} other {one room less is for sale here}}}}",
+        "open": "{n, plural, one {# range closed there without a guest stays open here} other {# ranges closed there without a guest stay open here}}",
+        "same": "{n, plural, one {# entry is on your calendar already} other {# entries are on your calendar already}}",
+        "clash": "{n, plural, one {# guest wants nights that are taken here} other {# guests want nights that are taken here}}",
+        "shut": "{n, plural, one {# guest is coming on nights that are closed here} other {# guests are coming on nights that are closed here}}",
+        "gone": "{n, plural, one {# range of the old address isn’t in this one: its nights open again} other {# ranges of the old address aren’t in this one: their nights open again}}"
+      },
+      "clashHint": "Both stays count until you decide. Once the calendar is linked you find them on Today, with the places that are free on those nights.",
+      "shutHint": "Once the calendar is linked it keeps those nights closed, so your own block can go.",
+      "save": "Link this calendar",
+      "saveMove": "Use this address",
+      "saving": "Linking…",
+      "failed": "That didn’t work. Try again."
+    },
+    "problems": {
+      "empty": "Paste the address of the calendar first.",
+      "not_address": "This isn’t a web address. It starts with https:// and usually ends with .ics.",
+      "private": "This address isn’t on the public internet, so the calendar can’t be read from here.",
+      "private_address": "This address isn’t on the public internet, so the calendar can’t be read from here.",
+      "credentials": "There is a password in this address. Use the one the site gives out for sharing.",
+      "guest_page": "This is a listing’s page on {site}, not its calendar. Look for the calendar’s own address there.",
+      "not_found": "{site} has no calendar at this address. Copy it again, it may have changed.",
+      "refused": "{site} doesn’t let anybody read this address. Copy it again, it may have changed.",
+      "busy": "{site} is too busy to answer. Try again in a few minutes.",
+      "unreachable": "{site} doesn’t answer at this address.",
+      "timeout": "{site} took too long to answer.",
+      "too_big": "The file at this address is too big for a calendar.",
+      "not_calendar": "There is something at this address, but it isn’t a calendar. The right address usually ends with .ics.",
+      "cut_off": "The calendar arrived incomplete.",
+      "own_address": "This is a calendar from here. Paste the address that the other site gives you.",
+      "already_linked": "This listing already reads this calendar."
     }
   },
   "reservations": {
@@ -5149,7 +5382,7 @@
     "about": {
       "channex": "Every channel: prices and availability out, bookings, messages and reviews in. The one connection the product is built on.",
       "booking_engine": "Your own booking pages without commission, one per place, with the same prices and availability the channels get.",
-      "ical": "A calendar link with the closed nights of a place, for any site that only reads iCal.",
+      "ical": "For any site without a connection: its guests close your nights, and your nights close there.",
       "stripe_payments": "Cards for direct bookings, deposits and instalments, with refunds.",
       "stripe_connect": "Pays owners what their statement says, with a second person's approval where you ask for one.",
       "stripe_billing": "Your own subscription. Only on the hosted version: running it yourself is free.",
@@ -5165,7 +5398,7 @@
     },
     "names": {
       "booking_engine": "Booking site",
-      "ical": "iCal export",
+      "ical": "Linked calendars (iCal)",
       "stripe_payments": "Stripe (guest payments)",
       "stripe_connect": "Stripe Connect (owner payouts)",
       "stripe_billing": "Stripe Billing (your subscription)",

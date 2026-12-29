@@ -325,6 +325,94 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "checkCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "channel:update_settings",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "linkCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "channel:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadCalendarLink",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadCalendarLinks",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadLinkForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "openNightsAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "channel:update_settings",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "pauseLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "previewCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "channel:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "removeLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:delete",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "sameGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "saveLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings",
+    "scope": "property"
+  },
+  {
     "file": "src/app/(console)/channels/channels.actions.ts",
     "export": "acknowledgeEventAction",
     "kind": "action",
@@ -1719,6 +1807,14 @@
   {
     "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
     "export": "moveStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "sameGuestAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:modify",
@@ -3403,6 +3499,13 @@
   },
   {
     "file": "src/app/api/v1/test/booking/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
+    "file": "src/app/api/v1/test/calendar/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "publicRoute",

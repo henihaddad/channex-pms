@@ -70,6 +70,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     to2,
     tpay,
     tch,
+    tcal,
     tprop,
     tfin,
   ] = await Promise.all([
@@ -91,6 +92,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("owners"),
     getTranslations("paymentPlans"),
     getTranslations("channels"),
+    getTranslations("calendarLinks"),
     getTranslations("properties"),
     getTranslations("financials"),
   ]);
@@ -173,6 +175,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       firstTab: t("tabs.connections"),
       tabs: [
         { href: "/channels/rooms", label: tch("board.roomsTab") },
+        { href: "/channels/calendars", label: tcal("title") },
         { href: "/booking-engine", label: t("bookingEngine") },
         { href: "/sync-health", label: t("syncHealth") },
       ],

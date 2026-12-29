@@ -45,6 +45,7 @@ import {
 import { CHANNEX_PRODUCTION, CHANNEX_STAGING, channexChannelScreenUrl } from "@pms/connectivity";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { calendarsAtAGlance, type CalendarsAtAGlance } from "@/server/calendar-links";
 import { icalPath, icalToken } from "@/server/ical";
 import { HttpProblem, Refusal } from "@/server/errors";
 import { rightsOf } from "@/server/rights";
@@ -97,16 +98,21 @@ export interface ChannelsOverview {
   rooms: Awaited<ReturnType<DrizzleChannelRepository["roomsPerChannel"]>>;
   /** iCal export links, one per property. */
   ical: Array<{ propertyId: string; title: string; path: string }>;
+  /** Calendars of sites that have no connection (spec 06 §6.7a). */
+  calendars: CalendarsAtAGlance;
   sync: SyncSummary;
 }
 
-/** What the Channels board shows beside the connections: rooms per channel, iCal links, the sync totals. */
+/**
+ * What the Channels board shows beside the connections: rooms per channel, linked calendars, iCal
+ * links, the sync totals.
+ */
 export const loadChannelsOverview = withPermission<[], ChannelsOverview>(
   "channel:read",
   { scope: "organization", audit: false },
   async (ctx) => {
     const c = await container();
-    const [rooms, props, sync] = await inTurn([
+    const [rooms, props, sync, calendars] = await inTurn([
       () => new DrizzleChannelRepository(ctx.tx, ctx.orgId).roomsPerChannel(),
       () =>
         rawRows<{ id: string; title: string; webhook_token: string | null }>(
@@ -114,6 +120,7 @@ export const loadChannelsOverview = withPermission<[], ChannelsOverview>(
           sql`select id, title, webhook_token from property where archived_at is null order by title`,
         ),
       () => new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(new Date().toISOString()),
+      () => calendarsAtAGlance(ctx),
     ]);
     const ical = props
       .filter((p) => p.webhook_token)
@@ -122,7 +129,7 @@ export const loadChannelsOverview = withPermission<[], ChannelsOverview>(
         title: p.title,
         path: icalPath(p.id, icalToken(c.crypto, p.webhook_token!)),
       }));
-    return { rooms, ical, sync };
+    return { rooms, ical, calendars, sync };
   },
 );
 

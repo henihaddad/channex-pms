@@ -605,6 +605,7 @@
       "booking_create": "Réservation créée",
       "booking_modify": "Réservation modifiée",
       "booking_modify__booking_request": "Demande de réservation traitée",
+      "booking_modify__calendar_link": "Voyageur d’un calendrier lié identifié",
       "booking_read__saved_view": "Vue de liste enregistrée",
       "booking_read_payment_instrument": "Détails d'une carte affichés",
       "booking_read_pii": "Coordonnées d'un client consultées",
@@ -615,11 +616,14 @@
       "channel_activate__property": "Site de réservation activé ou désactivé",
       "channel_any": "Canaux consultés",
       "channel_create": "Canal connecté",
+      "channel_create__room_type": "Calendrier lié",
       "channel_deactivate": "Canal mis en pause",
       "channel_delete": "Canal supprimé",
+      "channel_delete__calendar_link": "Calendrier lié supprimé",
       "channel_update_mapping": "Logements associés à un canal",
       "channel_update_settings": "Réglages d'un canal modifiés",
       "channel_update_settings__property": "Réglages du site de réservation modifiés",
+      "channel_update_settings__calendar_link": "Calendrier lié modifié",
       "channel_account_any": "Compte de canal connecté",
       "charge_any": "Ligne ajoutée à une note",
       "checklist_any": "Liste de contrôle modifiée",
@@ -1648,7 +1652,11 @@
       "bookingSite": "Site de réservation",
       "connect": "Connecter",
       "turnOn": "Activer",
-      "ical": "Export iCal pour tout autre calendrier",
+      "anySite": "Tout autre site",
+      "anySiteBody": "Pas de connexion pour lui ? Liez son calendrier : les nuits réservées là-bas se ferment ici, et inversement.",
+      "linkCalendar": "Lier un calendrier",
+      "calendarLinks": "{n, plural, one {# calendrier lié} other {# calendriers liés}}",
+      "ical": "Pour suivre un logement dans votre propre agenda :",
       "icalCopy": "Copier le lien",
       "icalPick": "Choisir un logement",
       "tableTitle": "Quelle chambre correspond à quoi, par canal",
@@ -1795,6 +1803,231 @@
       "ask": "Les demander",
       "again": "Redemander",
       "calendar": "Ouvrir le calendrier"
+    }
+  },
+  "calendarLinks": {
+    "title": "Calendriers liés",
+    "lead": "Pour les sites sans connexion. Les nuits réservées là-bas se ferment ici, et les nuits réservées ici se ferment là-bas.",
+    "add": "Lier un calendrier",
+    "every": "Les calendriers sont lus toutes les {n} minutes. Après chaque lecture et chaque réservation, nous vérifions que rien n’est vendu deux fois.",
+    "otherSite": "L’autre site",
+    "justNow": "à l’instant",
+    "ago": "il y a {time}",
+    "none": {
+      "title": "Aucun calendrier n’est encore lié",
+      "body": "Liez-en un pour chaque logement vendu aussi sur un site sans connexion, ou pour un agenda à vous. Pour Airbnb, Booking.com, Vrbo et Expedia, une vraie connexion vaut mieux : elle envoie aussi vos prix, et une réservation ferme les nuits partout aussitôt.",
+      "connect": "Connecter un canal"
+    },
+    "columns": {
+      "listing": "Logement",
+      "from": "Leurs nuits, ici",
+      "to": "Vos nuits, là-bas"
+    },
+    "standing": {
+      "fine": "En marche",
+      "paused": "En pause",
+      "failing": "Illisible",
+      "empty": "Soudain vide"
+    },
+    "read": "Lu {ago}",
+    "neverRead": "Pas encore lu",
+    "stays": "{n, plural, =0 {Aucun séjour à venir} one {# séjour à venir} other {# séjours à venir}}",
+    "closed": "{n, plural, one {# période fermée} other {# périodes fermées}}",
+    "clashes": "{n, plural, one {# double réservation} other {# doubles réservations}}",
+    "fetched": {
+      "fine": "{site} les a lues {ago}",
+      "late": "Dernière lecture par {site} {ago}",
+      "never": "{site} ne les a pas encore lues",
+      "optional": "Seulement si vous voulez les y voir"
+    },
+    "finish": "Terminer le lien",
+    "check": "Vérifier maintenant",
+    "checking": "Vérification…",
+    "name": "Son nom chez vous",
+    "nameHint": "Sur votre calendrier et dans les messages à votre équipe.",
+    "failing": {
+      "title": "Le calendrier {site} est illisible",
+      "worked": "Dernière lecture réussie {ago}.",
+      "body": "Les nuits que nous connaissons restent fermées. Les nouveaux séjours sur {site} ne ferment pas de nuits ici tant qu’il est illisible. Nous continuons d’essayer.",
+      "address": "Donner une nouvelle adresse"
+    },
+    "empty": {
+      "title": "Le calendrier {site} est soudain vide",
+      "body": "Il contenait des séjours. Au cas où ce serait une erreur de {site}, leurs nuits restent fermées pendant une heure. S’il est toujours vide ensuite, elles s’ouvrent toutes seules.",
+      "believe": "C’est exact, ouvrir les nuits",
+      "believing": "Ouverture…"
+    },
+    "paused": {
+      "title": "La lecture est en pause",
+      "body": "Les nuits que nous connaissons restent fermées, mais les nouveaux séjours sur {site} ne ferment pas de nuits ici. {site} peut toujours lire les vôtres."
+    },
+    "clash": {
+      "title": "{n, plural, one {Un voyageur de {site} a des nuits qui ne sont pas libres ici} other {# voyageurs de {site} ont des nuits qui ne sont pas libres ici}}",
+      "open": "Voir lesquelles"
+    },
+    "connected": {
+      "title": "Ce logement est aussi connecté à {site}",
+      "body": "La connexion ferme déjà les nuits des deux côtés, et plus vite. Ce lien n’est pas nécessaire en plus."
+    },
+    "from": {
+      "title": "De {site} vers ici",
+      "every": "Lu toutes les {n} minutes. Dernière fois {ago}.",
+      "takeClosed": "Fermer aussi les nuits fermées sur {site} sans voyageur",
+      "takeClosedHint": "Ce sont les nuits que vous avez fermées là-bas vous-même.",
+      "sameWords": "{site} emploie les mêmes mots pour un voyageur et pour les nuits que vous avez fermées : les deux se ferment donc ici.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Enregistré",
+      "pause": "Mettre la lecture en pause",
+      "resume": "Reprendre la lecture",
+      "changeAddress": "Changer l’adresse"
+    },
+    "leftOut": {
+      "title": "Non repris :",
+      "ours": "{n, plural, one {# entrée : un de vos séjours qui revient} other {# entrées : vos propres séjours qui reviennent}}",
+      "repeating": "{n, plural, one {# entrée qui se répète : seule la première fois compte} other {# entrées qui se répètent : seule la première fois compte}}",
+      "withoutNight": "{n, plural, one {# entrée qui ne contient aucune nuit} other {# entrées qui ne contiennent aucune nuit}}",
+      "unreadable": "{n, plural, one {# entrée dont les dates n’ont pas de sens} other {# entrées dont les dates n’ont pas de sens}}",
+      "tooMany": "{n, plural, one {# entrée au-delà des 2 000 qui sont lues} other {# entrées au-delà des 2 000 qui sont lues}}"
+    },
+    "to": {
+      "title": "D’ici vers {site}",
+      "fine": "{site} a lu votre calendrier {ago}.",
+      "late": "Dernière lecture de votre calendrier par {site} {ago}. Vérifiez qu’il y est toujours lié.",
+      "never": "{site} n’a pas encore lu votre calendrier. D’ici là, des nuits prises ici peuvent encore y être vendues.",
+      "optional": "Personne ne réserve dans {site} : cette moitié est à votre guise. Avec cette adresse, vous y voyez aussi vos nuits prises.",
+      "address": "Votre calendrier, pour {site}",
+      "copy": "Copier",
+      "copied": "Copié",
+      "where": "Où la coller",
+      "private": "Ne donnez cette adresse qu’à {site}. Les nuits venues de {site} n’y figurent pas, pour que rien ne tourne en rond.",
+      "notReady": "Ce logement est encore en préparation. L’adresse de son calendrier apparaîtra ici ensuite."
+    },
+    "saved": {
+      "title": "Le calendrier {site} est lié",
+      "body": "Encore une étape : donnez votre calendrier à {site}, pour que les nuits réservées ici se ferment là-bas. Il est sous « D’ici vers {site} ».",
+      "own": "Ce qui s’y trouve ferme désormais des nuits ici."
+    },
+    "guide": {
+      "other": "Un autre site",
+      "get": {
+        "airbnb": "Ouvrez le calendrier, choisissez le logement, puis la disponibilité.\nDans la partie qui connecte les calendriers, choisissez un autre site web.\nCopiez le lien du calendrier Airbnb.",
+        "booking_com": "Dans l’extranet, ouvrez les tarifs et disponibilités, puis le calendrier.\nChoisissez la synchronisation des calendriers.\nDans les options d’exportation, choisissez les dates réservées seulement, pour que chaque entrée soit un voyageur. Puis copiez le lien.",
+        "vrbo": "Ouvrez le calendrier, puis les paramètres et l’onglet de la disponibilité.\nDans la synchronisation, connectez les calendriers, puis exportez le calendrier.\nCopiez l’adresse.",
+        "google": "Sur un ordinateur, ouvrez les paramètres et choisissez l’agenda dans la liste des vôtres.\nOuvrez la partie « Intégrer l’agenda ».\nCopiez l’adresse secrète au format iCal.",
+        "other": "Cherchez-y « Exporter le calendrier », « iCal » ou « Synchroniser les calendriers ».\nCopiez l’adresse. Elle se termine le plus souvent par .ics."
+      },
+      "give": {
+        "airbnb": "Ouvrez le calendrier, choisissez le logement, puis la disponibilité.\nDans la partie qui connecte les calendriers, choisissez un autre site web.\nCollez l’adresse, donnez-lui un nom et ajoutez le calendrier.",
+        "booking_com": "Dans l’extranet, ouvrez les tarifs et disponibilités, puis le calendrier et la synchronisation des calendriers.\nAjoutez une connexion et collez l’adresse.\nDonnez-lui un nom et confirmez.",
+        "vrbo": "Ouvrez le calendrier, puis les paramètres et l’onglet de la disponibilité.\nDans la synchronisation, connectez les calendriers.\nCollez l’adresse, donnez-lui un nom et enregistrez.",
+        "google": "Sur un ordinateur, ajoutez un autre agenda à partir de son URL.\nCollez l’adresse.",
+        "other": "Cherchez-y « Importer un calendrier », « iCal » ou « Synchroniser les calendriers ».\nCollez l’adresse et enregistrez."
+      },
+      "rhythm": {
+        "airbnb": "Airbnb lit les calendriers liés toutes les 3 heures. Vous pouvez aussi l’actualiser là-bas vous-même.",
+        "booking_com": "Booking.com lit les calendriers liés toutes les deux ou trois heures. Vous pouvez aussi lancer l’importation là-bas vous-même.",
+        "vrbo": "Vrbo lit les calendriers liés environ toutes les demi-heures.",
+        "google": "Chaque site lit les calendriers liés à son rythme, souvent à quelques heures d’intervalle.",
+        "other": "Chaque site lit les calendriers liés à son rythme, souvent à quelques heures d’intervalle."
+      }
+    },
+    "nights": {
+      "title": "Ce qu’il contient",
+      "none": "Rien n’est à venir dans ce calendrier.",
+      "noneHint": "C’est normal si personne n’a encore réservé sur {site}.",
+      "when": "Nuits",
+      "there": "Sur {site}",
+      "here": "Ici",
+      "count": "{n, plural, one {# nuit} other {# nuits}}",
+      "someGuest": "un voyageur",
+      "guestOf": "un voyageur de {site}",
+      "more": "{n, plural, one {En voir # de plus} other {En voir # de plus}}",
+      "kind": {
+        "stay": "Séjour",
+        "closed": "Fermé",
+        "taken": "Pris"
+      },
+      "does": {
+        "addsStay": "Fermé pour ce séjour",
+        "adds": "Fermé ici aussi",
+        "addsRoom": "Une chambre de moins en vente",
+        "same": "Était déjà fermé ici",
+        "sameStay": "Le même qu’un séjour d’ici",
+        "sameAs": "Le même séjour que {guest}",
+        "clash": "Pris ici par {guest}",
+        "tooMany": "Un voyageur de trop, avec {guest}",
+        "shut": "Fermé ici, mais ce voyageur vient",
+        "left": "Ne change rien ici"
+      },
+      "move": "Déplacer {name}",
+      "sameGuest": "Même voyageur que {name}",
+      "notSame": "Pas le même voyageur",
+      "openCalendar": "Ouvrir le calendrier",
+      "ownBlock": "Le lien garde ces nuits fermées : votre propre fermeture peut partir."
+    },
+    "remove": {
+      "title": "Supprimer ce lien",
+      "body": "Si le logement n’est plus vendu sur {site}, ou s’il est connecté pour de vrai.",
+      "own": "Quand {site} ne doit plus fermer de nuits ici.",
+      "button": "Supprimer le lien",
+      "ask": "Supprimer le lien avec {site} ?",
+      "askBody": "Les nuits qu’il a fermées ici s’ouvrent aussitôt, sauf si quelqu’un d’autre les a. L’adresse de votre calendrier pour {site} ne marchera plus : retirez-la aussi là-bas.",
+      "confirm": "Supprimer",
+      "cancel": "Garder"
+    },
+    "form": {
+      "title": "Lier un calendrier",
+      "moveTitle": "Une nouvelle adresse pour le calendrier {site}",
+      "lead": "Collez l’adresse du calendrier et voyez ce qu’il ferait ici. Rien n’est enregistré avant votre accord.",
+      "noListings": "Il n’y a pas encore de logement",
+      "noListingsHint": "Ajoutez d’abord un logement, puis liez les calendriers qu’il a sur d’autres sites.",
+      "addListing": "Ajouter un logement",
+      "listing": "Logement",
+      "pickListing": "Choisir un logement",
+      "address": "Adresse du calendrier",
+      "addressHint": "Elle commence par https:// et se termine le plus souvent par .ics.",
+      "find": "Où la trouver ?",
+      "look": "Voir ce qu’il contient",
+      "looking": "Lecture du calendrier…",
+      "change": "Changer l’adresse",
+      "found": "{site}, tel qu’il est maintenant",
+      "for": "Pour {listing}",
+      "several": "Ce logement a {n} chambres. Chaque voyageur de ce calendrier en prend une.",
+      "sums": {
+        "stays": "{n, plural, one {# séjour : {rooms, select, 1 {ses nuits se ferment ici} other {il prend une de vos chambres}}} other {# séjours : {rooms, select, 1 {leurs nuits se ferment ici} other {chacun prend une de vos chambres}}}}",
+        "taken": "{n, plural, one {# période prise : {rooms, select, 1 {elle se ferme ici} other {une chambre de moins en vente ici}}} other {# périodes prises : {rooms, select, 1 {elles se ferment ici} other {une chambre de moins en vente ici}}}}",
+        "closed": "{n, plural, one {# période fermée là-bas sans voyageur : {rooms, select, 1 {elle se ferme ici aussi} other {une chambre de moins en vente ici}}} other {# périodes fermées là-bas sans voyageur : {rooms, select, 1 {elles se ferment ici aussi} other {une chambre de moins en vente ici}}}}",
+        "open": "{n, plural, one {# période fermée là-bas sans voyageur reste ouverte ici} other {# périodes fermées là-bas sans voyageur restent ouvertes ici}}",
+        "same": "{n, plural, one {# entrée est déjà sur votre calendrier} other {# entrées sont déjà sur votre calendrier}}",
+        "clash": "{n, plural, one {# voyageur veut des nuits déjà prises ici} other {# voyageurs veulent des nuits déjà prises ici}}",
+        "shut": "{n, plural, one {# voyageur vient des nuits où c’est fermé ici} other {# voyageurs viennent des nuits où c’est fermé ici}}",
+        "gone": "{n, plural, one {# période de l’ancienne adresse n’est pas dans celle-ci : ses nuits s’ouvrent de nouveau} other {# périodes de l’ancienne adresse ne sont pas dans celle-ci : leurs nuits s’ouvrent de nouveau}}"
+      },
+      "clashHint": "Les deux séjours comptent tant que vous n’avez pas décidé. Une fois le calendrier lié, vous les trouvez dans Aujourd’hui, avec les logements libres ces nuits-là.",
+      "shutHint": "Une fois lié, le calendrier garde ces nuits fermées : votre propre fermeture peut partir.",
+      "save": "Lier ce calendrier",
+      "saveMove": "Utiliser cette adresse",
+      "saving": "Liaison…",
+      "failed": "Cela n’a pas marché. Réessayez."
+    },
+    "problems": {
+      "empty": "Collez d’abord l’adresse du calendrier.",
+      "not_address": "Ce n’est pas une adresse web. Elle commence par https:// et se termine le plus souvent par .ics.",
+      "private": "Cette adresse n’est pas sur l’internet public : le calendrier ne peut pas être lu d’ici.",
+      "private_address": "Cette adresse n’est pas sur l’internet public : le calendrier ne peut pas être lu d’ici.",
+      "credentials": "Cette adresse contient un mot de passe. Prenez celle que le site donne pour le partage.",
+      "guest_page": "C’est la page d’un logement sur {site}, pas son calendrier. Cherchez-y l’adresse du calendrier lui-même.",
+      "not_found": "{site} n’a pas de calendrier à cette adresse. Copiez-la de nouveau, elle a pu changer.",
+      "refused": "{site} ne laisse personne lire cette adresse. Copiez-la de nouveau, elle a pu changer.",
+      "busy": "{site} est trop occupé pour répondre. Réessayez dans quelques minutes.",
+      "unreachable": "{site} ne répond pas à cette adresse.",
+      "timeout": "{site} a mis trop de temps à répondre.",
+      "too_big": "Le fichier à cette adresse est trop gros pour un calendrier.",
+      "not_calendar": "Il y a quelque chose à cette adresse, mais pas un calendrier. La bonne adresse se termine le plus souvent par .ics.",
+      "cut_off": "Le calendrier est arrivé incomplet.",
+      "own_address": "C’est un calendrier d’ici. Collez l’adresse que l’autre site vous donne.",
+      "already_linked": "Ce logement lit déjà ce calendrier."
     }
   },
   "reservations": {
@@ -5149,7 +5382,7 @@
     "about": {
       "channex": "Tous les canaux : prix et disponibilités vers eux, réservations, messages et avis en retour. La connexion sur laquelle tout repose.",
       "booking_engine": "Vos propres pages de réservation sans commission, une par logement, avec les mêmes prix et disponibilités que les canaux.",
-      "ical": "Un lien de calendrier avec les nuits fermées d'un logement, pour tout site qui ne lit que l'iCal.",
+      "ical": "Pour tout site sans connexion : ses voyageurs ferment vos nuits, et vos nuits se ferment là-bas.",
       "stripe_payments": "Cartes pour les réservations directes, acomptes et échéances, avec remboursements.",
       "stripe_connect": "Verse aux propriétaires ce que dit leur relevé, avec l'accord d'une deuxième personne si vous le demandez.",
       "stripe_billing": "Votre propre abonnement. Uniquement sur la version hébergée : l'installer vous-même est gratuit.",
@@ -5165,7 +5398,7 @@
     },
     "names": {
       "booking_engine": "Site de réservation",
-      "ical": "Export iCal",
+      "ical": "Calendriers liés (iCal)",
       "stripe_payments": "Stripe (paiements des clients)",
       "stripe_connect": "Stripe Connect (versements aux propriétaires)",
       "stripe_billing": "Stripe Billing (votre abonnement)",

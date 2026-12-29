@@ -637,9 +637,11 @@ export function Card({
           ) : null}
         </header>
       ) : null}
-      <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
-        {children}
-      </div>
+      {children == null ? null : (
+        <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
+          {children}
+        </div>
+      )}
     </section>
   );
 }

@@ -68,7 +68,7 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   {
     key: "ical",
     group: "distribution",
-    name: "Calendar links (iCal)",
+    name: "Linked calendars (iCal)",
     status: "built",
     href: "/channels/calendars",
     port: "CalendarReader",

@@ -85,6 +85,11 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
   channel_connection: (ids) =>
     sql`select c.id, ${PLACE}, '/channels/' || c.id as href
       from channel_connection c join property p on p.id = c.property_id where c.id = any(${ids})`,
+  calendar_link: (ids) =>
+    sql`select l.id, l.name || ' · ' || p.title as place, nullif(r.title, p.title) as room,
+        case when l.state <> 'removed' then '/channels/calendars/' || l.id end as href
+      from calendar_link l join property p on p.id = l.property_id
+      join room_type r on r.id = l.room_type_id where l.id = any(${ids})`,
   room_type: (ids) =>
     sql`select r.id, p.title as place, r.title as room, '/properties/' || p.id as href
       from room_type r join property p on p.id = r.property_id where r.id = any(${ids})`,

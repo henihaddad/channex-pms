@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { settleGuest, type MoveResult } from "@pms/jobs";
 import { DrizzleAnalyticsRepository } from "@pms/db";
+import { canBeOneGuest } from "@/lib/clash";
 import { nightRuns } from "@/lib/format";
 import { assertBookingInProperty, aboutBooking } from "@/server/booking-scope";
 import { opsDeps } from "@/server/container";
@@ -101,7 +102,7 @@ export const sameGuestAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
     const there = (await clashesOf(ctx, bookingId))
-      .flatMap((c) => c.stays)
+      .flatMap((c) => c.stays.filter((s) => canBeOneGuest(c, s, bookingId)))
       .find((s) => s.link !== null && s.entryId === fd.get("entryId"));
     if (there?.link && mayMove(ctx, there.propertyId))
       await settleGuest(await opsDeps(ctx.log), ctx.tx, ctx.orgId, there.entryId, {

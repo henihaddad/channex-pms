@@ -36,6 +36,7 @@ export const PAGE_NEEDS = {
   "/properties/getting-in": "access_credential:read",
   "/channels": "channel:read",
   "/channels/rooms": "channel:read",
+  "/channels/calendars": "channel:read",
   "/booking-engine": "channel:read",
   "/sync-health": "ari:read",
   "/financials": "statement:read",

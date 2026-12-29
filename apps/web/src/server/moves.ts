@@ -87,7 +87,7 @@ export const mayMove = (ctx: ActorCtx, propertyId: string): boolean =>
   ctx.can("booking:modify", { kind: "property", id: propertyId });
 
 export async function guestsOf(
-  ctx: ActorCtx,
+  ctx: Pick<ActorCtx, "tx" | "orgId">,
   bookingIds: ReadonlyArray<string | null>,
 ): Promise<Map<string, GuestShortName>> {
   const { crypto } = await container();
