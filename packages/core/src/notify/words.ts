@@ -15,6 +15,11 @@ export interface NoticeWords {
   bookingChanged: { title: string; dates: string; amount: string };
   bookingCancelled: { title: string; free: string };
   bookingUnplaced: { title: string; act: string };
+  /** `look`: what to do about a change, and about one whose nights could not be read either. */
+  bookingUnread: Record<
+    "title" | "changed" | "cancelled" | "act" | "look" | "cancelledAct" | "again",
+    string
+  >;
   doubleBooked: { title: string; act: string; closed: string; closedAct: string };
   requestNew: { inquiry: string; request: string; change: string; until: string };
   requestEnding: { title: string; body: string };
@@ -69,6 +74,15 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     bookingUnplaced: {
       title: "Booking without a room: {place}",
       act: "Choose its room, or these nights can be sold twice.",
+    },
+    bookingUnread: {
+      title: "A booking is missing here: {place}",
+      changed: "A changed booking is missing here: {place}",
+      cancelled: "A cancellation is missing here: {place}",
+      act: "We could not read it. Keep these nights closed until it is in.",
+      look: "We could not read it. Look it up on the channel.",
+      cancelledAct: "We could not read it, so the nights still look booked here.",
+      again: "We try again every minute.",
     },
     doubleBooked: {
       title: "Booked twice: {place}",
@@ -204,6 +218,15 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     bookingUnplaced: {
       title: "Réservation sans chambre : {place}",
       act: "Choisissez sa chambre, sinon ces nuits peuvent être vendues deux fois.",
+    },
+    bookingUnread: {
+      title: "Une réservation manque ici : {place}",
+      changed: "Une modification de réservation manque ici : {place}",
+      cancelled: "Une annulation manque ici : {place}",
+      act: "Nous n'avons pas pu la lire. Gardez ces nuits fermées jusqu'à ce qu'elle arrive.",
+      look: "Nous n'avons pas pu la lire. Vérifiez-la sur le canal.",
+      cancelledAct: "Nous n'avons pas pu la lire : ces nuits semblent encore réservées ici.",
+      again: "Nous réessayons chaque minute.",
     },
     doubleBooked: {
       title: "Réservé deux fois : {place}",
@@ -354,6 +377,15 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     bookingUnplaced: {
       title: "حجز بلا غرفة: {place}",
       act: "اختر غرفته، وإلا فقد تُباع هذه الليالي مرتين.",
+    },
+    bookingUnread: {
+      title: "حجز ناقص هنا: {place}",
+      changed: "تعديل حجز ناقص هنا: {place}",
+      cancelled: "إلغاء حجز ناقص هنا: {place}",
+      act: "تعذّرت علينا قراءته. أبقِ هذه الليالي مغلقة حتى يصل.",
+      look: "تعذّرت علينا قراءته. راجعه لدى القناة.",
+      cancelledAct: "تعذّرت علينا قراءته، فما زالت هذه الليالي تظهر محجوزة هنا.",
+      again: "نعيد المحاولة كل دقيقة.",
     },
     doubleBooked: {
       title: "محجوز مرتين: {place}",

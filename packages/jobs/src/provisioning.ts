@@ -73,6 +73,14 @@ export async function runProvisioning(
           break;
         }
         case "property": {
+          // Written down before it is asked for: only a request whose answer never reached us can
+          // have left a property behind, and only then is one of this name looked for (PROV-3).
+          const askedBefore = state.refs.propertyAsked !== undefined || state.attempts > 0;
+          if (state.refs.propertyAsked === undefined)
+            state = await save(deps, orgId, propertyId, {
+              ...state,
+              refs: { ...state.refs, propertyAsked: deps.clock.now().toString() },
+            });
           const ref = await deps.provider.ensureProperty(
             {
               title: detail.property.title,
@@ -82,13 +90,20 @@ export async function runProvisioning(
               ...(state.refs.group ? { groupId: state.refs.group } : {}),
               // Channex defaults state_length to 500 days; our calendar is seeded for 730 (docs: Hotels Collection)
               settings: { state_length: DEFAULT_HORIZON_DAYS },
+              ...(askedBefore
+                ? {
+                    isFree: async (remote) =>
+                      !(await asSystem(deps.db, orgId, (tx) =>
+                        new DrizzlePropertyRepository(tx, orgId).remoteLinkedElsewhere(
+                          remote,
+                          propertyId,
+                        ),
+                      )),
+                  }
+                : {}),
             },
             // a new key once we lost one: the old one may be answered with the property we lost
             meta(lost === 0 ? "property" : `property:${String(lost)}:${String(state.attempts)}`),
-            (remote) =>
-              asSystem(deps.db, orgId, (tx) =>
-                new DrizzlePropertyRepository(tx, orgId).remoteLinkedElsewhere(remote, propertyId),
-              ),
           );
           try {
             state = await save(

@@ -1,5 +1,5 @@
 import type { AlertParams } from "@pms/core";
-import { channelLabel, dayMonth, listed, money, nightRuns } from "./format";
+import { channelLabel, dayMonth, listed, money, nightRuns, stay } from "./format";
 
 /** The part of a translator these sentences need: `alertsPage`. */
 type Say = ((key: string, values?: Record<string, string | number>) => string) & {
@@ -46,6 +46,14 @@ export function alertText(
     const currency = String(p["currency"] ?? "");
     values["statement"] = money(n("statementMinor"), currency, locale);
     values["report"] = money(n("reportMinor"), currency, locale);
+  }
+  // what of it could be read: often that is no more than that there is one
+  if (a.type === "booking_not_taken") {
+    const { arrival, departure, code } = p;
+    const from = [values["channel"], code ? `(\u2066${String(code)}\u2069)` : undefined];
+    values["when"] =
+      arrival && departure ? stay(String(arrival), String(departure), locale) : "none";
+    values["who"] = from.filter((x) => x !== undefined).join(" ") || "none";
   }
   // in a place with one room a night is free or sold, never "under 40 %"
   if (a.type === "low_occupancy" && n("rooms") === 1) title = "free";

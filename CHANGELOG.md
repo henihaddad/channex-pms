@@ -483,6 +483,18 @@ All notable changes to this project are documented here. The format follows
   manager; spec 05 §5.4.2).
 - A listing's street and postcode reach the channel manager (persona: the property manager; spec 05
   §5.3).
+- Every reservation is taken in on its own. One that cannot be read holds up no other: it stands at
+  the top of Today, in Alerts and in the notifications, with the channel, the code and the nights, and
+  is tried again every minute (personas: the owner-operator, the reservations agent; spec 05 BK-10).
+- Reservations that another program on the same listing took first are found by comparing with the
+  channel manager's own list: every night, every hour in the week after a listing moved here, and with
+  "Verify now". The host is told that another program is still connected (persona: the owner-operator;
+  spec 05 BK-11). Migration 0054.
+- A new listing gets a property of its own at the channel manager. One of the same name is taken up
+  only when an earlier request for this listing got no answer, and then only an empty one nobody has.
+  Two room types of a property, or two rates of a room, cannot have the same name (personas: the
+  owner-operator, the property manager; spec 05 PROV-3).
+- A listing that is still being set up sends nothing before its calendar is complete (spec 05 PROV-6).
 - An alert that was over and is true again opens again on the same day (spec 11 ALRT-1).
 - Forms keep what you filled in when something is wrong with it, choices and ticks as well (every
   persona; spec 14 §14.4).

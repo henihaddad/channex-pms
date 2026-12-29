@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "next-intl";
-import type { AlertParams } from "@pms/core";
+import { ALERT_TYPES, type AlertParams } from "@pms/core";
 import en from "@/messages/en.json";
 import fr from "@/messages/fr.json";
 import ar from "@/messages/ar.json";
@@ -40,6 +40,15 @@ const FACTS: Record<string, AlertParams> = {
     dates: "2026-12-29",
     bookings: "b1",
   },
+  booking_not_taken: {
+    place: "Casa do Largo",
+    what: "new",
+    channel: "Booking.com",
+    code: "4021337",
+    arrival: "2027-03-12",
+    departure: "2027-03-15",
+  },
+  bookings_taken_elsewhere: { place: "Casa do Largo", count: 3, last: "2027-03-12" },
   rate_import_pending: { provider: "PriceLabs", count: 4, nights: 90, refused: 1, held: 2 },
 };
 const words = (type: string, locale: keyof typeof LANGUAGES, params?: AlertParams | null) =>
@@ -94,6 +103,46 @@ describe("an alert in the reader's words", () => {
     expect(words("booked_while_closed", "en", FACTS["booked_while_closed"]).title).toBe(
       "Casa do Largo was booked while it was closed: 29 Dec",
     );
+  });
+  it("names a booking the calendar has not got by what of it could be read", () => {
+    const whole = FACTS["booking_not_taken"]!;
+    expect(words("booking_not_taken", "en", whole)).toEqual({
+      title: "Casa do Largo: a booking is missing from your calendar, Fri 12 → Mon 15 Mar",
+      detail:
+        "It is from Booking.com (\u20664021337\u2069), and we could not read it. We try again every minute. Until then keep these nights closed, so nobody else books them.",
+    });
+    expect(words("booking_not_taken", "en", { ...whole, what: "cancelled" })).toMatchObject({
+      title: "Casa do Largo: a cancellation is missing here, Fri 12 → Mon 15 Mar",
+      detail: expect.stringMatching(/Until then the nights look booked here\.$/) as string,
+    });
+    // nothing of it could be read but that there is one
+    for (const [locale, title, detail] of [
+      ["en", /: a booking is missing from your calendar$/, /^We could not read it\. We try/],
+      [
+        "fr",
+        /: une réservation manque dans votre calendrier$/,
+        /^Nous n’avons pas pu la lire\. Nous/,
+      ],
+      ["ar", /: حجز غير موجود في تقويمك$/, /^تعذّرت علينا قراءته\. نعيد/],
+    ] as const) {
+      const said = words("booking_not_taken", locale, { place: "Casa do Largo", what: "new" });
+      expect(said.title).toMatch(title);
+      expect(said.detail).toMatch(detail);
+    }
+  });
+  it("says how many bookings another program took first", () => {
+    const one = { ...FACTS["bookings_taken_elsewhere"], count: 1 };
+    expect(words("bookings_taken_elsewhere", "en", one)).toMatchObject({
+      title: "Casa do Largo: a booking had not reached us",
+      detail: expect.stringMatching(/^It is in your calendar now\./) as string,
+    });
+    expect(words("bookings_taken_elsewhere", "en", FACTS["bookings_taken_elsewhere"]).title).toBe(
+      "Casa do Largo: 3 bookings had not reached us",
+    );
+  });
+  it("has a name for every kind there is, in every language", () => {
+    for (const { alertsPage } of Object.values(LANGUAGES))
+      for (const type of ALERT_TYPES) expect(alertsPage.types).toHaveProperty(type);
   });
   it("says of a place with one room which nights are free, never 'under 40 %'", () => {
     const one = { ...FACTS["low_occupancy"], count: 3, rooms: 1 };

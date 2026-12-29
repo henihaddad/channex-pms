@@ -1,0 +1,1 @@
+ALTER TABLE "property" ADD COLUMN "moved_here_at" timestamp with time zone;

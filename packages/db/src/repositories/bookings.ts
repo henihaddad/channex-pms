@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   Id,
   type BookingProjection,
@@ -30,7 +30,10 @@ export class DrizzleBookingRepository implements BookingRepository {
     private readonly crypto: Crypto,
   ) {}
 
-  async findRevisionBySystemId(systemId: string): Promise<StoredRevisionRef | null> {
+  async findRevision(rev: {
+    systemId: string;
+    revisionId: string;
+  }): Promise<StoredRevisionRef | null> {
     const [r] = await rawRows<{
       id: string;
       channex_revision_id: string;
@@ -40,7 +43,8 @@ export class DrizzleBookingRepository implements BookingRepository {
       received_at: string;
     }>(
       this.tx,
-      sql`select r.id, r.channex_revision_id, r.booking_id, b.property_id, r.acked_at, r.received_at from booking_revision r join booking b on b.id = r.booking_id where r.system_id = ${systemId}`,
+      sql`select r.id, r.channex_revision_id, r.booking_id, b.property_id, r.acked_at, r.received_at from booking_revision r join booking b on b.id = r.booking_id
+        where r.system_id = ${rev.systemId} or r.channex_revision_id = ${rev.revisionId} limit 1`,
     );
     return r
       ? {
@@ -52,6 +56,15 @@ export class DrizzleBookingRepository implements BookingRepository {
           receivedAt: new Date(r.received_at).toISOString(),
         }
       : null;
+  }
+
+  async knownRevisions(revisionIds: readonly string[]): Promise<Set<string>> {
+    if (revisionIds.length === 0) return new Set();
+    const rows = await this.tx
+      .select({ id: s.bookingRevision.channexRevisionId })
+      .from(s.bookingRevision)
+      .where(inArray(s.bookingRevision.channexRevisionId, [...revisionIds]));
+    return new Set(rows.map((r) => r.id));
   }
 
   /** `forUpdate` keeps the booking ours until the transaction ends. */
@@ -128,6 +141,7 @@ export class DrizzleBookingRepository implements BookingRepository {
     diff: RevisionDiff | null;
     events: Array<Omit<DomainEvent, "id">>;
     now: string;
+    bookedAt?: string;
   }): Promise<{ revisionId: string }> {
     const rev = input.revision;
     let bookingId = input.projection?.bookingId;
@@ -169,6 +183,8 @@ export class DrizzleBookingRepository implements BookingRepository {
                 channexBookingId: p.channexBookingId,
                 otaReservationCode: p.otaReservationCode,
                 otaName: p.otaName,
+                // one that reached us late was made on its own day, not on this one
+                ...(input.bookedAt ? { createdAt: input.bookedAt } : {}),
                 ...values,
               })
               .onConflictDoNothing({ target: s.booking.channexBookingId })

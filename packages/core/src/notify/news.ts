@@ -103,6 +103,39 @@ export function bookingNews(rows: readonly WrittenBooking[], nowMs: number): New
   });
 }
 
+// ---- bookings that could not be read ---------------------------------------------------------
+
+/** What a channel has and the calendar has not, as its alert tells it (spec 05 BK-10). */
+export interface UnreadBooking {
+  alertId: string;
+  propertyId: string;
+  zone: string;
+  what: "new" | "modified" | "cancelled";
+  /** The channel as the booking spells it, and its nights: what of it could be read. */
+  channel: string | null;
+  from: string | null;
+  to: string | null;
+  atMs: number;
+}
+
+export const unreadNews = (rows: readonly UnreadBooking[], nowMs: number): News[] =>
+  rows.map((r) => ({
+    kind: "booking_unread",
+    subjectId: r.alertId,
+    propertyId: r.propertyId,
+    facts: {
+      ...(r.channel ? { channel: r.channel } : {}),
+      ...(r.from && r.to ? { from: r.from, to: r.to } : {}),
+      ...(r.what === "new" ? {} : { why: r.what }),
+    },
+    // the nights of a new one look free here, and every other channel still sells them
+    urgent: r.what === "new" || (r.from !== null && soon(r.from, r.zone, nowMs)),
+    key: `unread:${r.alertId}`,
+    atMs: r.atMs,
+    only: null,
+    by: null,
+  }));
+
 // ---- double bookings -------------------------------------------------------------------------
 
 /** Too many stays for the rooms there are, as their alert tells it (spec 06 §6.2b). */
@@ -742,6 +775,7 @@ export const disputeNews = (
 /** Everything written since the last look, as the worker reads it. */
 export interface WrittenSince {
   bookings: WrittenBooking[];
+  unread: UnreadBooking[];
   doubles: DoubleBooked[];
   requests: OpenRequest[];
   threads: WaitingThread[];
@@ -770,6 +804,7 @@ export function newsIn(
   const own = ownCleanNews(w.givenCleans, nowMs);
   const news = [
     ...bookingNews(w.bookings, nowMs),
+    ...unreadNews(w.unread, nowMs),
     ...doubleNews(w.doubles, nowMs),
     ...requestNews(w.requests, sinceMs, nowMs),
     ...messageNews(w.threads, sinceMs, nowMs),

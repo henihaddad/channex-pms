@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { Id, type ChannelReportKind, type ChannelReportState, type ReportedStay } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKED_AT } from "./booked-at.js";
 
 /** One thing a channel was told about a booking, and what it said to that. */
 export interface ChannelReport {
@@ -36,7 +37,7 @@ export class DrizzleChannelReportRepository {
     const [b] = await rawRows<Omit<ReportedStay, "reports"> & { absent: boolean }>(
       this.tx,
       sql`select b.ota_name as "otaName", b.status = 'cancelled' as cancelled, b.arrival_date::text as "arrivalDate", p.timezone,
-            ${iso(sql`coalesce((select nullif(min(r.inserted_at), '')::timestamp at time zone 'UTC' from booking_revision r where r.booking_id = b.id), b.created_at)`)} as "bookedAt",
+            ${iso(BOOKED_AT)} as "bookedAt",
             coalesce((select sum(br.checkout_date - br.checkin_date) from booking_room br where br.booking_id = b.id), 0)::int as "roomNights",
             coalesce((select bool_and(coalesce(ss.state, 'expected') = 'no_show') from booking_room br left join stay_state ss on ss.booking_room_id = br.id
               where br.booking_id = b.id), false) as absent,

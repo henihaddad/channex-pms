@@ -390,6 +390,7 @@
           "payout": "Fix and retry",
           "statement": "Review",
           "failedSync": "See nights",
+          "missing": "See nights",
           "unacked": "See changes",
           "disputes": "Review",
           "expiringCards": "See cards",
@@ -1152,6 +1153,7 @@
       "csvHeader": "The first row must name the columns, with at least a title column.",
       "csvRow": "Row {row}: {message}",
       "adoptId": "Enter the Channex property ID.",
+      "sameRoom": "Two room types are called {name}. Give each its own name, so guests and channels can tell them apart.",
       "adoptTaken": "That Channex property is already connected here. Check the ID, or ask us if it is yours."
     },
     "csv": {
@@ -3825,6 +3827,8 @@
       "rate_import_pending": "Price import needs a look",
       "double_booking": "Double booking",
       "booked_while_closed": "Booked while closed",
+      "booking_not_taken": "Booking missing here",
+      "bookings_taken_elsewhere": "Another program gets bookings first",
       "price_tips": "Better prices waiting"
     },
     "actionedOf": "actioned",
@@ -3879,6 +3883,14 @@
       "booked_while_closed": {
         "title": "{place} was booked while it was closed: {nights}",
         "detail": "The guest is still coming. Move the stay, or open the nights again."
+      },
+      "booking_not_taken": {
+        "title": "{place}: {what, select, cancelled {a cancellation is missing here} modified {a changed booking is missing here} other {a booking is missing from your calendar}}{when, select, none {} other {, {when}}}",
+        "detail": "{who, select, none {We could not read it.} other {It is from {who}, and we could not read it.}} We try again every minute. {what, select, cancelled {Until then the nights look booked here.} modified {Until then check its dates and price on the channel.} other {Until then keep these nights closed, so nobody else books them.}}"
+      },
+      "bookings_taken_elsewhere": {
+        "title": "{place}: {count, plural, one {a booking had} other {# bookings had}} not reached us",
+        "detail": "{count, plural, one {It is} other {They are}} in your calendar now. Another program connected to this listing gets bookings before us, often the one you used before. Disconnect it there. Until then we look for missing bookings every hour."
       }
     }
   },

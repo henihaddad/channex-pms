@@ -21,11 +21,13 @@ import {
   syncNews,
   tellings,
   topicsFor,
+  unreadNews,
   type GivenClean,
   type News,
   type NoticeKind,
   type NoticePerson,
   type Told,
+  type UnreadBooking,
   type WaitingThread,
   type WrittenBooking,
 } from "./index.js";
@@ -165,6 +167,36 @@ describe("double bookings", () => {
 
   it("has nothing to tell without a night", () => {
     expect(tell({ nights: [] })).toBeUndefined();
+  });
+});
+
+describe("bookings that could not be read", () => {
+  const unread: UnreadBooking = {
+    ...{ alertId: "a1", propertyId: "p1", zone: "Europe/Lisbon", what: "new" },
+    ...{ channel: "Booking.com", from: "2027-02-12", to: "2027-02-15", atMs: NOW },
+  };
+  const tell = (over: Partial<UnreadBooking> = {}) => unreadNews([{ ...unread, ...over }], NOW)[0]!;
+
+  it("a new one is told at once: its nights look free, and other channels still sell them", () => {
+    expect(tell()).toMatchObject({
+      ...{ kind: "booking_unread", subjectId: "a1", urgent: true, key: "unread:a1" },
+      facts: { channel: "Booking.com", from: "2027-02-12", to: "2027-02-15" },
+    });
+    expect(tell().facts.why).toBeUndefined();
+    expect(rightFor("booking_unread")).toBe("booking:modify");
+  });
+
+  it("a change to one is, when it is for today or tomorrow", () => {
+    expect(tell({ what: "cancelled" })).toMatchObject({
+      urgent: false,
+      facts: { why: "cancelled" },
+    });
+    expect(tell({ what: "modified", from: "2027-01-06" }).urgent).toBe(true);
+  });
+
+  it("says no nights when only half of them could be read", () => {
+    expect(tell({ to: null }).facts).toEqual({ channel: "Booking.com" });
+    expect(tell({ channel: null, from: null, to: null }).facts).toEqual({});
   });
 });
 

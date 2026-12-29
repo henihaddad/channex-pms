@@ -14,6 +14,7 @@ import {
   occupancyBps,
   propertyAttention,
   sectionWritten,
+  repeatedName,
   type ContentCompleteness,
   type GuideSection,
   type Id as IdT,
@@ -209,6 +210,9 @@ export const createPropertyAction = withPermission<[CreateState, FormData], Crea
         ...(form.roomTypes?.length ? {} : { roomTypes: t.payload.roomTypes }),
       } as PropertyInput);
     }
+    const rooms = input.kind === "single_unit" ? [] : (input.roomTypes ?? []);
+    const name = repeatedName(rooms.map((r) => r.title));
+    if (name) return { error: (await errorsT(ctx))("errors.sameRoom", { name }) };
     const created = await createInTx(ctx, input);
     revalidatePath("/properties");
     return { createdId: created.property.id };
@@ -409,6 +413,7 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
         // linked by somebody else since we asked: nothing of this import is kept
         throw e instanceof RemotePropertyTaken ? new HttpProblem(409, "already_linked", taken) : e;
       });
+    await repo.movedHere(created.property.id, c.clock.now().epochMilliseconds);
     await repo.saveProvisioning(created.property.id, {
       step: "webhook",
       attempts: 0,

@@ -202,8 +202,9 @@ export class DrizzleNoticeRepository {
     nowIso: string,
     known: readonly string[] = [],
   ): Promise<WrittenSince> {
-    const [bookings, doubles, requests, threads, reviews] = await inTurn([
+    const [bookings, unread, doubles, requests, threads, reviews] = await inTurn([
       () => this.bookings(since, known),
+      () => this.unreadBookings(),
       () => this.doubles(),
       () => this.requests(since, nowIso),
       () => this.threads(since, nowIso),
@@ -230,6 +231,7 @@ export class DrizzleNoticeRepository {
     ]);
     return {
       bookings,
+      unread,
       doubles,
       requests,
       threads,
@@ -391,6 +393,17 @@ export class DrizzleNoticeRepository {
       sql`select a.id as "alertId", a.property_id as "propertyId", coalesce((a.params->>'failed')::int, 0) as failed, ${ms(sql`a.created_at`)} as "atMs"
         from alert a where a.org_id = ${this.orgId} and a.type = 'sync_degraded' and a.state = 'open' and a.severity = 'critical'
           and a.property_id is not null order by a.created_at`,
+    );
+  }
+
+  /** What a channel has and the calendar has not, whenever that began: each alert is told once. */
+  private unreadBookings(): Promise<WrittenSince["unread"]> {
+    return rawRows(
+      this.tx,
+      sql`select a.id as "alertId", a.property_id as "propertyId", p.timezone as zone, coalesce(a.params->>'what', 'new') as what,
+          a.params->>'channel' as channel, a.params->>'arrival' as "from", a.params->>'departure' as "to", ${ms(sql`a.created_at`)} as "atMs"
+        from alert a join property p on p.id = a.property_id
+        where a.org_id = ${this.orgId} and a.type = 'booking_not_taken' and a.state = 'open' order by a.created_at`,
     );
   }
 
@@ -621,7 +634,7 @@ export class DrizzleNoticeRepository {
         when n.kind = 'channel_stopped' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
         when n.kind = 'channel_ending' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
           or exists (select 1 from property p where p.id = ${subject} and p.expected_removal_date is null)
-        when n.kind in ('sync_refused', 'double_booked') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
+        when n.kind in ('sync_refused', 'double_booked', 'booking_unread') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
         when n.kind = 'changeover_open' then not exists (select 1 from turnover_task t where t.id = ${subject} and t.state = 'planned' and t.assignee_id is null)
         when n.kind = 'problem_reported' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'open')
         when n.kind = 'repair_done' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'closed')

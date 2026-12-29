@@ -151,6 +151,20 @@ describe("properties repository", () => {
     ).rejects.toThrow(/INV-6/);
   });
 
+  it("a room has one rate of a name: the channels would be given a single one for both (spec 05 §5.3)", async () => {
+    await expect(
+      run((tx) =>
+        new DrizzlePropertyRepository(tx, ORG).addDerivedRatePlan({
+          id: Id.next(),
+          propertyId,
+          parentRatePlanId: standardId,
+          title: " non-Refundable ",
+          option: { kind: "percent", direction: "decrease", value: 500 },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "rate_plan.same_name" });
+  });
+
   it("expected_version mismatch reports both values (CAL-5) and the realtime feed sees the change (CAL-3)", async () => {
     const before = await run((tx) =>
       checkCellVersions(tx, [

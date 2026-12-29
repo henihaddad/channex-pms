@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  bookingNotTaken,
   createProperty,
   FakeClock,
   Id,
@@ -21,6 +22,7 @@ import {
   asSystem,
   BookingRepositoryPerCall,
   drainOutbox,
+  DrizzleAnalyticsRepository,
   DrizzleMessagingRepository,
   DrizzleNoticeRepository,
   DrizzleOperationsRepository,
@@ -382,6 +384,46 @@ describe("a look", () => {
     await lookForNews(deps, ORG);
     expect((await double(MAYA)).settledAt).not.toBeNull();
     expect((await double(TOM)).settledAt).not.toBeNull();
+  });
+
+  it("tells of a booking that could not be read at once, until it is in", async () => {
+    await lookForNews(deps, ORG);
+    await clear();
+    const raise = (tx: Tx) => {
+      const alert = bookingNotTaken({
+        ...{ propertyId: loft.id, propertyTitle: "Alfama Loft" },
+        booking: {
+          ...{ revisionId: "odd-1", bookingId: "odd", status: "new", reason: "no currency" },
+          ...{ otaName: "Booking.com", arrivalDate: day(40), departureDate: day(42) },
+        },
+      });
+      return new DrizzleAnalyticsRepository(tx, ORG).raise([alert], day(0));
+    };
+    await org(raise);
+    await lookForNews(deps, ORG);
+    // a row on the feed at once, whatever the hour: every other channel still sells the nights
+    expect(await told()).toEqual(["Maya booking_unread", "Tom booking_unread"]);
+    const mine = () =>
+      org(async (tx) => {
+        const repo = new DrizzleNoticeRepository(tx, ORG, crypto);
+        const [reader] = await repo.people([MAYA]);
+        return (await repo.list(reader!, { limit: 10 })).find((n) => n.kind === "booking_unread")!;
+      });
+    const n = await mine();
+    const { title } = noticeText(n, n.names, "en", clock.now().epochMilliseconds);
+    expect(title).toBe("A booking is missing here: Alfama Loft");
+    expect(noticePath(n, n.propertyId, () => true)).toBe(
+      `/calendar?propertyId=${loft.id}&from=${day(40)}`,
+    );
+    // the feed is read every minute; this is said once
+    await org(raise);
+    expect(await lookForNews(deps, ORG)).toBe(0);
+
+    await org((tx) =>
+      new DrizzleAnalyticsRepository(tx, ORG).resolveStale("booking_not_taken", [], loft.id),
+    );
+    await lookForNews(deps, ORG);
+    expect((await mine()).settledAt).not.toBeNull();
   });
 
   it("asks for an answer to a guest, and stops when somebody has given it", async () => {

@@ -270,6 +270,13 @@ const weekday = (iso: string, locale: string) =>
     timeZone: "UTC",
   }).format(new Date(`${iso}T12:00:00Z`));
 
+/**
+ * Somebody is on their way and the calendar does not know it, or did not until we looked: that
+ * comes right behind two guests for one room (spec 05 BK-10, BK-11).
+ */
+const UNREAD = "booking_not_taken";
+const LATE = "bookings_taken_elsewhere";
+
 /** What is settled on a page of its own, each saying which owner, card or place it means. */
 async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
   const [tn, ta, to] = await Promise.all([
@@ -279,6 +286,23 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
   ]);
   const { payouts, statements, unacked, disputes, expiringCards } = d.elsewhere;
   const needs: LinkNeed[] = await clashNeeds(d.clashes, locale);
+  const alertNeed = (a: TodayView["alerts"][number]): LinkNeed => {
+    const { title, detail } = alertText(a, ta, locale);
+    return {
+      key: `alert-${a.id}`,
+      id: "alert",
+      title,
+      sub: detail,
+      href: a.link,
+      cta: tn("cta.alert"),
+    };
+  };
+  for (const a of d.alerts.filter((x) => x.type === UNREAD || x.type === LATE))
+    needs.push({
+      ...alertNeed(a),
+      first: true,
+      ...(a.type === UNREAD ? { tone: "danger", cta: tn("cta.missing") } : {}),
+    });
   if (d.requests) needs.push(await requestNeed(d.requests, locale));
   if (d.doors) needs.push(...(await doorNeeds(d.doors, d.today, locale)));
   if (payouts.first)
@@ -341,18 +365,8 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
       cta: tn("cta.statement"),
     });
   }
-  for (const a of d.alerts) {
-    const { title, detail } = alertText(a, ta, locale);
-    needs.push({
-      key: `alert-${a.id}`,
-      id: "alert",
-      title,
-      sub: detail,
-      href: a.link,
-      cta: tn("cta.alert"),
-      alert: true,
-    });
-  }
+  for (const a of d.alerts.filter((x) => x.type !== UNREAD && x.type !== LATE))
+    needs.push({ ...alertNeed(a), alert: true });
   return needs;
 }
 

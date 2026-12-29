@@ -214,7 +214,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 |---|---|---|
 | `webhook.ingest` | high | Tiny, fast, never calls Channex synchronously. |
 | `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Changes made before a push leaves share it ([05 §5.4.1](./05-channex-integration.md#541-pipeline)). |
-| `booking.process` | medium | Revision application + ack. |
+| `booking.process` | medium | Revision application + ack. `booking.compare` runs here too: every hour at :50 for the listings that need it, for all of them at 02:50 ([05 BK-11](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
 | `automation.run` | medium | Scheduled guest messaging, yield rules. |

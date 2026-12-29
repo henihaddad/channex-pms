@@ -51,6 +51,8 @@ import {
   type AvailabilityEntry,
   type WebhookSpec,
   type ImportedProperty,
+  type RemoteBookingPage,
+  type UnreadableRevision,
 } from "@pms/core";
 import {
   applyAvailabilityEntries,
@@ -183,6 +185,16 @@ export interface BookingSpec {
   guarantee?: BookingRevisionPayload["guarantee"];
 }
 
+/** Lists come ten at a time here, so whoever forgets to turn the page finds out. */
+function pageOf<T>(all: readonly T[], cursor: string | undefined) {
+  const page = cursor ? Number(cursor) : 1;
+  const size = 10;
+  return {
+    slice: all.slice((page - 1) * size, page * size),
+    ...(page * size < all.length ? { nextCursor: String(page + 1) } : {}),
+  };
+}
+
 /**
  * In-memory ConnectivityProvider that behaves like Channex, including the
  * failures that matter (spec 04 §4.3, spec 15 M1): 429 storms, 5xx, timeouts,
@@ -214,6 +226,7 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly fired = new Map<FaultRule, number>();
   private readonly unacked = new Map<string, BookingRevisionPayload>();
   private readonly acked = new Set<string>();
+  private readonly unreadable = new Map<string, UnreadableRevision & { propertyId: string }>();
   private readonly bookings = new Map<string, BookingRevisionPayload>();
   private readonly created = new Map<string, unknown>();
   private readonly removalDates = new Map<string, string>();
@@ -277,17 +290,32 @@ export class FakeProvider implements ConnectivityProvider {
     this.guard("ensureGroup", meta);
     return this.remember("group", g);
   }
-  async ensureProperty(
-    p: PropertySpec,
-    meta: CallMeta,
-    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
-  ): Promise<ProviderRef> {
-    this.guard("ensureProperty", meta);
-    // namesakes of other customers live in the same account; `twin` keeps them apart
-    for (let twin = 0; ; twin++) {
-      const ref = this.remember("property", twin === 0 ? p : { ...p, twin });
-      if (!(await linkedElsewhere?.(ref.id))) return ref;
-    }
+  async ensureProperty({ isFree, ...p }: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
+    const fault = this.guard("ensureProperty", meta);
+    if (isFree)
+      for (const { id, spec } of this.made("property")) {
+        const mine = spec.title === p.title && spec.currency === p.currency;
+        const empty = !this.made("room_type").some((rt) => rt.spec.propertyId === id);
+        if (mine && empty && (await isFree(id))) return { id };
+      }
+    // two of the same name are two properties, as on Channex
+    const id = Id.next();
+    this.created.set(`property:${JSON.stringify({ ...p, id })}`, id);
+    if (fault === "lost_answer") throw new TransientError("ensureProperty: the answer got lost");
+    return { id };
+  }
+  /** What exists at the provider of one kind, as it was made. */
+  private made(kind: string): Array<{ id: string; spec: Record<string, unknown> }> {
+    return [...this.created.entries()].flatMap(([k, id]) =>
+      k.startsWith(`${kind}:`)
+        ? [
+            {
+              id: String(id),
+              spec: JSON.parse(k.slice(kind.length + 1)) as Record<string, unknown>,
+            },
+          ]
+        : [],
+    );
   }
   async ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef> {
     this.guard("ensureRoomType", meta);
@@ -306,15 +334,10 @@ export class FakeProvider implements ConnectivityProvider {
   /** Q7: read back what was provisioned (or seeded via `seedRemoteProperty`) so a PMS can adopt it. */
   async importProperty(ref: ProviderRef, meta: CallMeta): Promise<ImportedProperty> {
     this.guard("importProperty", meta);
-    const specs = [...this.created.entries()].map(([k, id]) => ({
-      kind: k.slice(0, k.indexOf(":")),
-      spec: JSON.parse(k.slice(k.indexOf(":") + 1)) as Record<string, unknown>,
-      id: String(id),
-    }));
-    const prop = specs.find((s) => s.kind === "property" && s.id === ref.id);
+    const prop = this.made("property").find((s) => s.id === ref.id);
     if (!prop) throw new ValidationError(`property ${ref.id} not found`);
-    const roomTypes = specs
-      .filter((s) => s.kind === "room_type" && s.spec.propertyId === ref.id)
+    const roomTypes = this.made("room_type")
+      .filter((s) => s.spec.propertyId === ref.id)
       .map((s) => ({
         id: s.id,
         title: String(s.spec.title),
@@ -323,8 +346,8 @@ export class FakeProvider implements ConnectivityProvider {
         occChildren: Number(s.spec.occChildren),
         occInfants: Number(s.spec.occInfants ?? 0),
       }));
-    const ratePlans = specs
-      .filter((s) => s.kind === "rate_plan" && s.spec.propertyId === ref.id)
+    const ratePlans = this.made("rate_plan")
+      .filter((s) => s.spec.propertyId === ref.id)
       .map((s) => ({
         id: s.id,
         roomTypeId: String(s.spec.roomTypeId),
@@ -1013,13 +1036,41 @@ export class FakeProvider implements ConnectivityProvider {
               ? -1
               : 1,
       );
-    const page = cursor ? Number(cursor) : 1;
-    const size = 10;
-    const slice = all.slice((page - 1) * size, page * size);
-    return {
-      revisions: slice,
-      ...(page * size < all.length ? { nextCursor: String(page + 1) } : {}),
-    };
+    const { slice, ...next } = pageOf(all, cursor);
+    const unreadable = [...this.unreadable.values()].flatMap(({ propertyId: at, ...r }) =>
+      at === propertyId ? [r] : [],
+    );
+    return { revisions: slice, ...(unreadable.length > 0 ? { unreadable } : {}), ...next };
+  }
+
+  /** Test helper: a revision in the feed that does not read as one, until the answer is called. */
+  emitUnreadable(propertyId: string, r: UnreadableRevision): () => void {
+    this.unreadable.set(r.revisionId, { ...r, propertyId });
+    return () => void this.unreadable.delete(r.revisionId);
+  }
+  /** Test helper: another system on the same account acknowledged these before we saw them. */
+  acknowledgeElsewhere(...revisions: BookingRevisionPayload[]): void {
+    for (const r of revisions) if (this.unacked.delete(r.revisionId)) this.acked.add(r.revisionId);
+  }
+
+  async listBookings(
+    query: { propertyId: string; departureFrom: string },
+    cursor: string | undefined,
+    meta: CallMeta,
+  ): Promise<RemoteBookingPage> {
+    this.guard("bookings.list", meta);
+    const all = [...this.bookings.values()]
+      .filter((b) => b.propertyId === query.propertyId && b.departureDate >= query.departureFrom)
+      .map((b) => ({
+        id: b.bookingId,
+        revisionId: b.revisionId,
+        status: b.status,
+        arrivalDate: b.arrivalDate,
+        departureDate: b.departureDate,
+        bookedAt: this.ledger.emitted.find((r) => r.bookingId === b.bookingId)!.insertedAt,
+      }));
+    const { slice, ...next } = pageOf(all, cursor);
+    return { bookings: slice, ...next };
   }
 
   async ackBookingRevisions(ids: string[], meta: CallMeta): Promise<void> {

@@ -18,6 +18,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKED_AT, BOOKED_AT_ISO } from "./booked-at.js";
 import { roomsPerNight } from "./inventory.js";
 
 /** A base rate plan as smart pricing sees it, with the settings the host saved for it. */
@@ -84,8 +85,8 @@ const list = (ids: readonly string[]) =>
     sql`, `,
   );
 
-/** The day a booking was made: the first revision the channel sent, else when it reached us. */
-const BOOKED_AT = sql`coalesce((select min(r.inserted_at) from booking_revision r where r.booking_id = b.id), b.created_at::text)`;
+/** The day a booking was made. */
+const BOOKED_ON = sql`(${BOOKED_AT} at time zone 'utc')::date`;
 
 /** Smart pricing's settings, its nights, and what it reads from bookings (spec 06 §6.5c). */
 export class DrizzleSmartPricingRepository {
@@ -352,7 +353,7 @@ export class DrizzleSmartPricingRepository {
     const rows = await rawRows<{ lead: number; n: number }>(
       this.tx,
       sql`select (x.date - bk.booked) as lead, count(*)::int as n
-        from (select b.id, ${BOOKED_AT}::date as booked from booking b
+        from (select b.id, ${BOOKED_ON} as booked from booking b
           where b.property_id in (select id from property where archived_at is null) and b.status <> 'cancelled' and b.arrival_date < ${before} and b.departure_date > ${from}) bk
         join booking_room br on br.booking_id = bk.id join booking_room_day x on x.booking_room_id = br.id
         where x.status = 'confirmed' and x.date >= ${from} and x.date < ${before} and x.date >= bk.booked
@@ -394,7 +395,7 @@ export class DrizzleSmartPricingRepository {
       paid: string | number;
     }>(
       this.tx,
-      sql`select x.room_type_id as "roomTypeId", x.date::text as date, (${BOOKED_AT})::date::text as "bookedOn", x.amount_minor as paid
+      sql`select x.room_type_id as "roomTypeId", x.date::text as date, ${BOOKED_ON}::text as "bookedOn", x.amount_minor as paid
         from booking_room_day x join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id
         where x.property_id in (${list(propertyIds)}) and x.room_type_id is not null and x.date between ${from} and ${to}
           and x.status = 'confirmed' and b.status <> 'cancelled' order by x.date`,
@@ -645,7 +646,7 @@ export class DrizzleSmartPricingRepository {
       bookedAt: string;
     }>(
       this.tx,
-      sql`select ps.rate_plan_id as "ratePlanId", ps.date::text as date, ps.baseline_minor as baseline, ps.applied, ${BOOKED_AT} as "bookedAt"
+      sql`select ps.rate_plan_id as "ratePlanId", ps.date::text as date, ps.baseline_minor as baseline, ps.applied, ${BOOKED_AT_ISO} as "bookedAt"
         from price_suggestion ps join rate_plan rp on rp.id = ps.rate_plan_id
         join booking_room_day x on x.room_type_id = rp.room_type_id and x.date = ps.date and x.status = 'confirmed'
         join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id and b.status <> 'cancelled'
@@ -653,7 +654,7 @@ export class DrizzleSmartPricingRepository {
     );
     const out: Array<PricedNight & { ratePlanId: string }> = [];
     for (const r of rows) {
-      const booked = utcMs(r.bookedAt);
+      const booked = Date.parse(r.bookedAt);
       const inForce = [...r.applied].reverse().find((a) => Date.parse(a.at) <= booked);
       if (inForce)
         out.push({
@@ -666,12 +667,4 @@ export class DrizzleSmartPricingRepository {
     }
     return out;
   }
-}
-
-/** Channex writes `inserted_at` in UTC without saying so; a time with its own zone keeps it. */
-function utcMs(text: string): number {
-  const t = text.trim().replace(" ", "T");
-  return Date.parse(
-    /(Z|[+-]\d{2}(:?\d{2})?)$/.test(t) ? t.replace(/([+-]\d{2})$/, "$1:00") : `${t}Z`,
-  );
 }

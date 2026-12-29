@@ -1,13 +1,25 @@
 {
-  "meta": { "source": "docs", "note": "POST /properties per docs: 201 with the created property." },
+  "meta": {
+    "source": "docs",
+    "note": "POST /properties per docs.channex.io Hotels Collection (Create a property): 201 with the created property."
+  },
   "request": { "method": "POST", "path": "/api/v1/properties" },
   "response": {
     "status": 201,
     "body": {
       "data": {
-        "id": "aaaaaaaa-0000-4000-8000-000000000003",
+        "id": "5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b",
         "type": "property",
-        "attributes": { "title": "Sea View", "currency": "EUR", "timezone": "Europe/Lisbon" }
+        "attributes": {
+          "id": "5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b",
+          "title": "Chiado Loft",
+          "currency": "EUR",
+          "timezone": "Europe/Lisbon",
+          "address": "Rua do Duque 21",
+          "zip_code": "1200-159",
+          "city": "Lisbon",
+          "country": "PT"
+        }
       }
     }
   }

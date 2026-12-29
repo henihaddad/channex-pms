@@ -5,6 +5,8 @@ export {
   fromTemplate,
   cloneInput,
   fromCsvRow,
+  plainName,
+  repeatedName,
   type CreatePropertyDeps,
   type CreatedProperty,
 } from "./service.js";

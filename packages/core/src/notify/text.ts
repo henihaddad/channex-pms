@@ -186,6 +186,25 @@ export function noticeText(
         title: say(w.bookingUnplaced.title),
         body: sentence(facts(guest, dates, channel), w.bookingUnplaced.act),
       };
+    case "booking_unread": {
+      const words = w.bookingUnread;
+      const act =
+        f.why === "cancelled"
+          ? words.cancelledAct
+          : f.why === "modified" || dates === ""
+            ? words.look
+            : words.act;
+      return {
+        title: say(
+          f.why === "cancelled"
+            ? words.cancelled
+            : f.why === "modified"
+              ? words.changed
+              : words.title,
+        ),
+        body: sentence(facts(dates, channel), act, words.again),
+      };
+    }
     case "double_booked":
       return f.why === "closed"
         ? {
@@ -372,6 +391,11 @@ export function noticePath(
   const f = n.facts;
   const booking = `/reservations/${f.bookingId ?? n.subjectId}`;
   const thread = f.threadId && can("message:read") ? `/inbox?thread=${f.threadId}` : null;
+  /** The nights it is about, on the calendar of the place. */
+  const nights = `/calendar?${new URLSearchParams({
+    ...(propertyId ? { propertyId } : {}),
+    ...(f.from ? { from: f.from } : {}),
+  }).toString()}`;
   switch (n.kind) {
     case "bookings_new":
       return "/reservations";
@@ -383,6 +407,9 @@ export function noticePath(
       return booking;
     case "booking_unplaced":
       return "/reservations/unmapped";
+    // where the nights can be closed until it is in
+    case "booking_unread":
+      return can("ari:read") ? nights : "/reservations";
     // straight to the way out: who is on their way, and where one of them could go
     case "double_booked":
       return f.bookingId ? `${booking}/move` : "/reservations";
@@ -419,12 +446,7 @@ export function noticePath(
       return can("turnover:read") ? `/operations${date}` : `/cleaner${date}`;
     }
     case "owner_blocked":
-      return can("ari:read")
-        ? `/calendar?${new URLSearchParams({
-            ...(propertyId ? { propertyId } : {}),
-            ...(f.from ? { from: f.from } : {}),
-          }).toString()}`
-        : "/operations/blocks";
+      return can("ari:read") ? nights : "/operations/blocks";
     case "owner_dispute":
       return `/owners/statements/${n.subjectId}`;
   }

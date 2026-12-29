@@ -644,10 +644,22 @@ describe("namesakes (spec 05 PROV-3)", () => {
     expect(await remoteOf(twin.org, twin.id)).toBe(theirs);
   });
 
-  it("nor when both are set up in the same moment", async () => {
+  it("nor when both look in the same moment for what a lost answer left behind", async () => {
     const a = await customer("q-jobs", "Sea View");
     const b = await customer("r-jobs", "Sea View");
-    // both have heard that the same property is free before either of them has written it down
+    // both had asked and neither heard back; one of that name is there, empty and nobody's
+    for (const x of [a, b])
+      await asSystem(handle.db, x.org, (tx) =>
+        new DrizzlePropertyRepository(tx, x.org).saveProvisioning(x.id, {
+          ...{ step: "property", attempts: 1, lastError: "no answer" },
+          refs: { propertyAsked: clock.now().toString() },
+        }),
+      );
+    const left = await fake.ensureProperty(
+      { title: "Sea View", currency: "EUR", timezone: "Europe/Lisbon" },
+      { dedupeKey: "left", requestId: "left" },
+    );
+    // both have heard that it is free before either of them has written it down
     const told: string[] = [];
     let open = (): void => undefined;
     const both = new Promise<void>((done) => {
@@ -670,9 +682,9 @@ describe("namesakes (spec 05 PROV-3)", () => {
     } finally {
       fake.ensureProperty = real;
     }
-    expect(told[0]).toBe(told[1]);
+    expect(told.slice(0, 2)).toEqual([left.id, left.id]);
     const [ra, rb] = [await remoteOf(a.org, a.id), await remoteOf(b.org, b.id)];
-    expect([ra, rb]).toContain(told[0]);
+    expect([ra, rb]).toContain(left.id);
     expect(ra).toBeTruthy();
     expect(rb).toBeTruthy();
     expect(ra).not.toBe(rb);

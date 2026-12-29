@@ -20,6 +20,7 @@ import { sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { NOTHING_TO_TELL, WAY_IN } from "./access.js";
+import { BOOKED_AT } from "./booked-at.js";
 import { letters } from "./channel-name.js";
 import { AUTO_ANSWER_MINUTES } from "./messaging.js";
 import { HOUSE_TIMES } from "./operations.js";
@@ -335,7 +336,7 @@ export class DrizzleJourneyRepository {
           from booking b
           join property p on p.id = b.property_id
           left join lateral (select check_in_time, check_out_time from policy where property_id = p.id order by id limit 1) po on true
-          left join lateral (select coalesce(min(${utc(sql`r.inserted_at`)}), b.created_at) as at from booking_revision r where r.booking_id = b.id) booked on true
+          cross join lateral (select ${BOOKED_AT} as at) booked
           left join lateral (
             select coalesce(bool_and(coalesce(ss.state, '') = 'no_show'), false) as none, min(ss.checked_in_at) as checked_in_at
             from booking_room br left join stay_state ss on ss.booking_room_id = br.id where br.booking_id = b.id) rooms on true

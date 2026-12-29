@@ -28,7 +28,10 @@ export class ProjectionConflict extends Error {
  * `ProjectionConflict` when the projection was made from something that is no longer there.
  */
 export interface BookingRepository {
-  findRevisionBySystemId(systemId: string): Promise<StoredRevisionRef | null>;
+  /** The stored copy of a revision, by either of its names: not every answer carries both. */
+  findRevision(rev: { systemId: string; revisionId: string }): Promise<StoredRevisionRef | null>;
+  /** Which of these revisions, by the provider's id, are stored. */
+  knownRevisions(revisionIds: readonly string[]): Promise<Set<string>>;
   loadProjection(channexBookingId: string): Promise<BookingProjection | null>;
   applyRevision(input: {
     revision: BookingRevisionPayload;
@@ -37,6 +40,8 @@ export interface BookingRepository {
     diff: RevisionDiff | null;
     events: Array<Omit<DomainEvent, "id">>;
     now: string;
+    /** When the guest booked, if that was not just now. */
+    bookedAt?: string;
   }): Promise<{ revisionId: string }>;
   markAcked(revisionIds: string[], at: string): Promise<void>;
   /** Unacked revisions received before `before` (ISO). */

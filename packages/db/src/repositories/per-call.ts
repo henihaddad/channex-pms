@@ -33,8 +33,11 @@ export class BookingRepositoryPerCall implements BookingRepository {
       fn(new DrizzleBookingRepository(tx, this.orgId, this.crypto)),
     );
   }
-  findRevisionBySystemId(systemId: string): Promise<StoredRevisionRef | null> {
-    return this.run((r) => r.findRevisionBySystemId(systemId));
+  findRevision(rev: { systemId: string; revisionId: string }): Promise<StoredRevisionRef | null> {
+    return this.run((r) => r.findRevision(rev));
+  }
+  knownRevisions(revisionIds: readonly string[]): Promise<Set<string>> {
+    return this.run((r) => r.knownRevisions(revisionIds));
   }
   loadProjection(id: string): Promise<BookingProjection | null> {
     return this.run((r) => r.loadProjection(id));
@@ -45,6 +48,7 @@ export class BookingRepositoryPerCall implements BookingRepository {
     diff: RevisionDiff | null;
     events: Array<Omit<DomainEvent, "id">>;
     now: string;
+    bookedAt?: string;
   }): Promise<{ revisionId: string }> {
     return this.run((r) => r.applyRevision(input));
   }

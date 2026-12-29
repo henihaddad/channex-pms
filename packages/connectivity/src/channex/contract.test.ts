@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
-import { AuthError, ThrottleError, TransientError, ValidationError } from "@pms/core";
+import {
+  AuthError,
+  ContractError,
+  ThrottleError,
+  TransientError,
+  ValidationError,
+  type PropertySpec,
+} from "@pms/core";
 import {
   ChannexProvider,
   maskPan,
@@ -21,44 +28,6 @@ function provider() {
 }
 
 describe("ChannexProvider contract (fixtures)", () => {
-  it("finds a property again by its title, and never one that belongs to somebody else (PROV-3)", async () => {
-    const spec = {
-      title: "Sea View",
-      currency: "EUR",
-      timezone: "Europe/Lisbon",
-      settings: { state_length: 730 },
-    };
-    const first = "aaaaaaaa-0000-4000-8000-000000000001";
-    const second = "aaaaaaaa-0000-4000-8000-000000000002";
-    // a retry after a lost response: the one it created is there, linked to nobody
-    const retry = provider();
-    expect(await retry.p.ensureProperty(spec, meta, async () => false)).toEqual({ id: first });
-    expect(retry.http.calls).toHaveLength(1);
-    // the first is another customer's: pass it over
-    const theirs = provider();
-    expect(await theirs.p.ensureProperty(spec, meta, async (id) => id === first)).toEqual({
-      id: second,
-    });
-    // both are taken: a property of its own
-    const own = provider();
-    const taken = new Set([first, second]);
-    expect(await own.p.ensureProperty(spec, meta, async (id) => taken.has(id))).toEqual({
-      id: "aaaaaaaa-0000-4000-8000-000000000003",
-    });
-    expect(own.http.calls.at(-1)).toMatchObject({
-      method: "POST",
-      path: "/api/v1/properties",
-      body: {
-        property: {
-          title: "Sea View",
-          currency: "EUR",
-          timezone: "Europe/Lisbon",
-          settings: { state_length: 730 },
-        },
-      },
-    });
-  });
-
   it("pushes availability with date ranges and reads task ids", async () => {
     const { p, http } = provider();
     const r = await p.pushAvailability(
@@ -355,6 +324,129 @@ describe("ChannexProvider contract (fixtures)", () => {
     ).rejects.toThrow(ValidationError);
   });
 
+  /** The documented feed with its one revision replaced by variations of it. */
+  function feedOf(...rows: Array<{ id: string; attributes: Record<string, unknown> }>) {
+    const key = [...fixtures.keys()].find((k) => k.includes("/booking_revisions/feed"))!;
+    const fx = structuredClone(fixtures.get(key)!);
+    const body = fx.response.body as { data: Array<{ id: string; attributes: object }> };
+    const [row] = body.data;
+    body.data = rows.map((r) => ({
+      ...row,
+      ...r,
+      attributes: { ...row!.attributes, id: r.id, ...r.attributes },
+    }));
+    return new ChannexProvider(new ReplayTransport(new Map([[key, fx]])));
+  }
+
+  it("names a revision that does not read as one, and hands over the others (BK-10)", async () => {
+    const p = feedOf(
+      { id: "r-status", attributes: { status: "on_request" } },
+      { id: "r-good", attributes: { system_id: "2" } },
+      { id: "r-dates", attributes: { arrival_date: null, rooms: [], status: "modified" } },
+      { id: "r-nobody", attributes: { booking_id: null } },
+    );
+    const page = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(page.revisions.map((r) => r.revisionId)).toEqual(["r-good"]);
+    const known = {
+      otaName: "Booking.com",
+      otaReservationCode: "9996013801",
+      departureDate: "2019-04-27",
+    };
+    const bookingId = "cfa33f3b-bd32-4b90-8ef9-bde2bfe986cd";
+    const arrivalDate = "2019-04-26";
+    expect(page.unreadable).toEqual([
+      {
+        ...{ ...known, arrivalDate, bookingId, revisionId: "r-status", status: "on_request" },
+        reason: "unknown booking status on_request",
+      },
+      {
+        ...{ ...known, bookingId, revisionId: "r-dates", status: "modified" },
+        reason: "revision without its dates",
+      },
+      {
+        ...{ ...known, arrivalDate, revisionId: "r-nobody", status: "new" },
+        reason: "revision without a booking",
+      },
+    ]);
+  });
+
+  it("reads an amount written with more decimals than its currency has, and dates from the rooms", async () => {
+    const room = (days: Record<string, string>, checkin_date: string, checkout_date: string) => ({
+      ...{ checkin_date, checkout_date, days, rate_plan_id: null, room_type_id: null },
+      occupancy: { adults: 2, children: 0, infants: 0 },
+    });
+    const p = feedOf(
+      {
+        id: "yen",
+        attributes: {
+          ...{ currency: "JPY", amount: "20000.00", ota_commission: "", services: [] },
+          rooms: [room({ "2019-04-26": "20000.00" }, "2019-04-26", "2019-04-27")],
+        },
+      },
+      {
+        id: "share",
+        attributes: {
+          ...{ currency: "EUR", amount: "37.515", services: [] },
+          ...{ arrival_date: null, departure_date: null },
+          rooms: [
+            room({ "2019-04-27": "12.505" }, "2019-04-27", "2019-04-28"),
+            room({ "2019-04-26": "25.01" }, "2019-04-26", "2019-04-27"),
+          ],
+        },
+      },
+    );
+    const { revisions, unreadable } = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(unreadable).toBeUndefined();
+    expect(revisions[0]).toMatchObject({ amount: 20_000, otaCommission: 0 });
+    expect(revisions[0]!.rooms[0]!.days).toEqual({ "2019-04-26": 20_000 });
+    expect(revisions[1]).toMatchObject({
+      ...{ arrivalDate: "2019-04-26", departureDate: "2019-04-28", amount: 3752 },
+    });
+    expect(revisions[1]!.rooms.map((r) => Object.values(r.days))).toEqual([[1251], [2501]]);
+  });
+
+  it("lists the bookings of one property that are not over yet, with their latest revision (BK-11)", async () => {
+    const { p, http } = provider();
+    const query = { propertyId: PROPERTY, departureFrom: "2019-04-20" };
+    expect(await p.listBookings(query, undefined, meta)).toEqual({
+      bookings: [
+        {
+          id: "603e8e9e-cc67-4ca7-bd13-3c407c6c3bbd",
+          revisionId: "03dd7198-c5b7-493c-a889-74d0c2211de7",
+          status: "new",
+          arrivalDate: "2019-04-26",
+          departureDate: "2019-04-27",
+          // Channex writes instants in UTC without saying so
+          bookedAt: "2019-04-23T10:03:29.335485Z",
+        },
+      ],
+    });
+    expect(http.calls).toEqual([
+      expect.objectContaining({
+        method: "GET",
+        path: "/api/v1/bookings",
+        query: {
+          "filter[property_id]": PROPERTY,
+          "filter[departure_date][gte]": "2019-04-20",
+          "pagination[page]": "1",
+          "pagination[limit]": "100",
+        },
+      }),
+    ]);
+  });
+
+  it("stops when the list answers with another property's bookings: the filter was not read", async () => {
+    const key = [...fixtures.keys()].find((k) => k.startsWith("GET /api/v1/bookings?"))!;
+    const fx = structuredClone(fixtures.get(key)!);
+    const [row] = (fx.response.body as { data: Array<{ attributes: Record<string, unknown> }> })
+      .data;
+    row!.attributes.property_id = "somebody-elses";
+    const p = new ChannexProvider(new ReplayTransport(new Map([[key, fx]])));
+    await expect(
+      p.listBookings({ propertyId: PROPERTY, departureFrom: "2019-04-20" }, undefined, meta),
+    ).rejects.toBeInstanceOf(ContractError);
+  });
+
   it("classifies errors per spec 05 §5.10", async () => {
     const { p } = provider();
     await expect(p.ensureGroup({ title: "x" }, meta)).rejects.toBeInstanceOf(AuthError);
@@ -468,8 +560,10 @@ describe("ChannexProvider contract: provisioning and adoption", () => {
       },
       meta,
     );
-    expect(ref).toEqual({ id: "aaaaaaaa-0000-4000-8000-000000000003" });
-    expect(http.calls.at(-1)).toMatchObject({
+    expect(ref).toEqual({ id: "5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b" });
+    // it does not look for one of that name: such a property is somebody else's (PROV-3)
+    expect(http.calls).toHaveLength(1);
+    expect(http.calls[0]).toMatchObject({
       method: "POST",
       path: "/api/v1/properties",
       body: {
@@ -485,6 +579,45 @@ describe("ChannexProvider contract: provisioning and adoption", () => {
         },
       },
     });
+  });
+
+  it("takes up what a lost answer left behind: this name, no rooms, and nobody's (PROV-3)", async () => {
+    const spec = { title: "Chiado Loft", currency: "EUR", timezone: "Europe/Lisbon" };
+    const [theirs, left] = [
+      "11111111-aaaa-4aaa-8aaa-000000000001",
+      "22222222-bbbb-4bbb-8bbb-000000000002",
+    ];
+    const resume = async (over: Partial<PropertySpec>, taken: string[]) => {
+      const { p, http } = provider();
+      const isFree = async (id: string) => !taken.includes(id);
+      const ref = await p.ensureProperty({ ...spec, ...over, isFree }, meta);
+      return { id: ref.id, calls: http.calls };
+    };
+    const found = await resume({}, [theirs]);
+    expect(found.id).toBe(left);
+    expect(found.calls.map((c) => [c.method, c.path, c.query?.["filter[title]"]])).toEqual([
+      ["GET", "/api/v1/properties", "Chiado Loft"],
+      ["GET", "/api/v1/room_types", undefined],
+    ]);
+    // all of that name belong to somebody, or are in another currency: a new one
+    const made = "5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b";
+    expect((await resume({}, [theirs, left])).id).toBe(made);
+    expect((await resume({ currency: "GBP" }, [])).id).toBe(made);
+  });
+
+  it("leaves alone one of that name that has rooms: it was set up by somebody", async () => {
+    const rooms = [...fixtures.keys()].find((k) => /room_types\?.*22222222/.test(k))!;
+    const fx = structuredClone(fixtures.get(rooms)!);
+    fx.response.body = { data: [{ id: "rt", attributes: {} }], meta: { total: 1 } };
+    const p = new ChannexProvider(new ReplayTransport(new Map([...fixtures, [rooms, fx]])));
+    const ref = await p.ensureProperty(
+      {
+        ...{ title: "Chiado Loft", currency: "EUR", timezone: "Europe/Lisbon" },
+        isFree: async (id) => id.startsWith("2222"),
+      },
+      meta,
+    );
+    expect(ref.id).toBe("5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b");
   });
 
   it("creates a derived plan with every inherit flag off and matches an existing plan by any of its titles", async () => {

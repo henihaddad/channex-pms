@@ -1,9 +1,16 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../shared/clock.js";
-import type { BookingRevisionPayload, ConnectivityProvider } from "../connectivity/port.js";
+import type {
+  BookingRevisionPayload,
+  ConnectivityProvider,
+  RemoteBooking,
+  UnreadableRevision,
+} from "../connectivity/port.js";
 import { ValidationError } from "../connectivity/errors.js";
-import { ackSweep, ingestProperty } from "./ingest.js";
+import { ACK_SETTLES_MS, ackSweep, ingestProperty, takeInMissing } from "./ingest.js";
 import { MemoryBookingRepository } from "./memory-repo.js";
+import type { BookingRepository } from "./ports.js";
 import { diffProjection, projectRevision } from "./projection.js";
 import type { BookingProjection } from "./types.js";
 
@@ -231,6 +238,263 @@ describe("ingestProperty", () => {
     };
     expect(await ackSweep(failing, meta)).toEqual({ reacked: 0, alerted: 1, failed: 1 });
     expect(alerts.lagging).toEqual([repo.revisions.get("1001")!.revisionId]);
+  });
+});
+
+describe("a revision that cannot be taken in (BK-10)", () => {
+  const second = rev({ revisionId: "r2", bookingId: "b2", systemId: "1002" });
+
+  /** A store that refuses what `when` says, before or after writing it. */
+  function refusing(
+    repo: MemoryBookingRepository,
+    when: (r: BookingRevisionPayload, attempt: number) => "before" | "after" | false,
+  ) {
+    const apply = repo.applyRevision.bind(repo);
+    const attempts = new Map<string, number>();
+    repo.applyRevision = async (i: Parameters<BookingRepository["applyRevision"]>[0]) => {
+      const n = (attempts.get(i.revision.revisionId) ?? 0) + 1;
+      attempts.set(i.revision.revisionId, n);
+      const how = when(i.revision, n);
+      if (how === "before") throw new Error("no such currency");
+      const stored = await apply(i);
+      if (how === "after") throw new Error("somebody else has stored it");
+      return stored;
+    };
+  }
+
+  it("does not hold back those behind it: it stays in the feed, and the summary names it", async () => {
+    const { repo, acked, deps } = harness([[rev(), second]]);
+    refusing(repo, (r) => r.revisionId === "r1" && "before");
+    const s = await ingestProperty(deps, "p", meta);
+    expect(s).toMatchObject({ seen: 2, applied: 1, acked: 1 });
+    expect(acked).toEqual(["r2"]);
+    expect(s.failed).toEqual([
+      {
+        revisionId: "r1",
+        bookingId: "b1",
+        status: "new",
+        reason: "no such currency",
+        otaName: "Booking.com",
+        otaReservationCode: "X",
+        arrivalDate: "2026-10-01",
+        departureDate: "2026-10-03",
+      },
+    ]);
+  });
+
+  it("is tried once more after the others: what was in its way may be gone", async () => {
+    const { repo, acked, deps } = harness([[rev(), second]]);
+    refusing(repo, (r, attempt) => r.revisionId === "r1" && attempt === 1 && "before");
+    const s = await ingestProperty(deps, "p", meta);
+    expect(s).toMatchObject({ applied: 2, acked: 2, failed: [] });
+    expect(acked).toEqual(["r2", "r1"]);
+  });
+
+  it("is no failure when another run stored it meanwhile", async () => {
+    const { repo, acked, deps } = harness([[rev()]]);
+    refusing(repo, (_r, attempt) => attempt === 1 && "after");
+    expect(await ingestProperty(deps, "p", meta)).toMatchObject({ acked: 1, failed: [] });
+    expect(acked).toEqual(["r1"]);
+    expect(repo.revisions.size).toBe(1);
+  });
+
+  it("a revision the provider could not even read is named too, and the rest goes in", async () => {
+    const { acked, deps } = harness([[second]]);
+    const unreadable: UnreadableRevision = { revisionId: "r9", reason: "no arrival date" };
+    const list = deps.provider.listBookingRevisions.bind(deps.provider);
+    deps.provider.listBookingRevisions = async (...a) => ({
+      ...(await list(...a)),
+      unreadable: [unreadable],
+    });
+    const s = await ingestProperty(deps, "p", meta);
+    // the feed was read twice, and it is one revision
+    expect(s).toMatchObject({ applied: 1, failed: [unreadable] });
+    expect(acked).toEqual(["r2"]);
+  });
+
+  it("a store that is down ends the run: that is not the revision's fault", async () => {
+    const { repo, acked, deps } = harness([[rev(), second]]);
+    repo.findRevision = () => Promise.reject(new Error("connection refused"));
+    await expect(ingestProperty(deps, "p", meta)).rejects.toThrow("connection refused");
+    expect(acked).toEqual([]);
+  });
+});
+
+describe("a revision that was seen before", () => {
+  it("is acknowledged again when the feed still has it long after we did that (BK-2)", async () => {
+    const { clock, acked, deps, setPages } = harness([[rev()]]);
+    await ingestProperty(deps, "p", meta);
+    acked.length = 0; // the provider never got to hear of it
+    clock.advance({ milliseconds: ACK_SETTLES_MS - 1000 });
+    setPages([[rev()]]);
+    expect(await ingestProperty(deps, "p", meta)).toMatchObject({ duplicates: 1, acked: 0 });
+    clock.advance({ seconds: 1 });
+    setPages([[rev()]]);
+    expect(await ingestProperty(deps, "p", meta)).toMatchObject({ reacked: 1, acked: 1 });
+    expect(acked).toEqual(["r1"]);
+  });
+
+  it("is known by either of its names: a booking read by its id has no system id", async () => {
+    const { repo, acked, deps, setPages } = harness([[rev({ systemId: "b1" })]]);
+    await ingestProperty(deps, "p", meta);
+    acked.length = 0;
+    setPages([[rev()]]);
+    expect(await ingestProperty(deps, "p", meta)).toMatchObject({ applied: 0, duplicates: 1 });
+    expect(repo.revisions.size).toBe(1);
+  });
+});
+
+describe("the net under the feed (BK-11)", () => {
+  /** An account with two programs on it: `elsewhere` are the revisions the other one acknowledged. */
+  function account(all: BookingRevisionPayload[], elsewhere: Set<string>, perPage = 2) {
+    const h = harness([]);
+    const listed = (): RemoteBooking[] => {
+      const latest = new Map<string, BookingRevisionPayload>();
+      for (const r of all) latest.set(r.bookingId, r);
+      return [...latest.values()].map((r) => ({
+        id: r.bookingId,
+        revisionId: r.revisionId,
+        status: r.status,
+        arrivalDate: r.arrivalDate,
+        departureDate: r.departureDate,
+        bookedAt: "2026-03-04T05:06:07Z",
+      }));
+    };
+    Object.assign(h.deps.provider, {
+      listBookingRevisions: async () => ({
+        revisions: all.filter(
+          (r) => !h.acked.includes(r.revisionId) && !elsewhere.has(r.revisionId),
+        ),
+      }),
+      listBookings: async (q: { departureFrom: string }, cursor?: string) => {
+        const from = Number(cursor ?? 0);
+        const rows = listed().filter((b) => b.departureDate >= q.departureFrom);
+        return {
+          bookings: rows.slice(from, from + perPage),
+          ...(from + perPage < rows.length ? { nextCursor: String(from + perPage) } : {}),
+        };
+      },
+      getBookingRevision: async (ref: { id: string }) => {
+        const found = all.find((r) => r.revisionId === ref.id);
+        if (!found) throw new Error("404");
+        return found;
+      },
+    });
+    const compare = (from = "2026-09-01") => takeInMissing(h.deps, "p", from, meta);
+    return { ...h, all, compare };
+  }
+  const booking = (n: number, over: Partial<BookingRevisionPayload> = {}) =>
+    rev({ revisionId: `r${String(n)}`, bookingId: `b${String(n)}`, systemId: String(n), ...over });
+
+  it("takes in what another program acknowledged first, with the day the guest booked", async () => {
+    const { repo, acked, compare } = account([booking(1), booking(2), booking(3)], new Set(["r2"]));
+    const s = await compare();
+    expect(s).toMatchObject({ compared: 3, found: ["b2"], failed: [], feed: { applied: 2 } });
+    expect([...repo.projections.keys()].sort()).toEqual(["b1", "b2", "b3"]);
+    // there is nothing left to acknowledge, and the sweep will not try either
+    expect(acked).toEqual(["r1", "r3"]);
+    expect(repo.revisions.get("2")).toMatchObject({ ackedAt: "2026-09-01T10:05:00Z" });
+    // the second time there is nothing new to say
+    expect(await compare()).toMatchObject({ compared: 3, found: [], feed: { applied: 0 } });
+  });
+
+  it("a booking made while it compares is no loss: the feed is read after the list", async () => {
+    const all = [booking(1)];
+    const h = account(all, new Set());
+    const list = h.deps.provider.listBookings.bind(h.deps.provider);
+    h.deps.provider.listBookings = async (...a) => {
+      const page = await list(...a);
+      all.push(booking(2));
+      return page;
+    };
+    expect(await h.compare()).toMatchObject({ found: [], feed: { applied: 2 } });
+  });
+
+  it("a cancellation is taken in for a booking we have, and one we never had stays away", async () => {
+    const all = [booking(1)];
+    const elsewhere = new Set<string>();
+    const h = account(all, elsewhere);
+    await h.compare();
+    all.push(
+      booking(1, {
+        revisionId: "r1c",
+        systemId: "101",
+        status: "cancelled",
+        insertedAt: "2026-09-01T10:04:00Z",
+      }),
+      booking(2, { status: "cancelled" }),
+    );
+    elsewhere.add("r1c").add("r2");
+    expect(await h.compare()).toMatchObject({ compared: 2, found: ["b1"], failed: [] });
+    expect(h.repo.projections.get("b1")?.status).toBe("cancelled");
+    expect(h.repo.projections.has("b2")).toBe(false);
+  });
+
+  it("names what it could not take in, once, whether the feed has it or not", async () => {
+    const h = account([booking(1), booking(2), booking(3)], new Set(["r2"]));
+    h.repo.applyRevision = () => Promise.reject(new Error("no such currency"));
+    const s = await h.compare();
+    expect(s.feed.failed.map((f) => f.revisionId)).toEqual(["r1", "r3"]);
+    expect(s.failed.map((f) => [f.revisionId, f.bookingId, f.status])).toEqual([
+      ["r2", "b2", "new"],
+    ]);
+    expect(s.found).toEqual([]);
+  });
+
+  it("whatever the other program took, nothing is missing afterwards and only that is reported", async () => {
+    let some = 0;
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.record({
+            elsewhere: fc.boolean(),
+            cancelled: fc.boolean(),
+            had: fc.boolean(),
+            past: fc.boolean(),
+          }),
+          { maxLength: 12 },
+        ),
+        fc.integer({ min: 1, max: 4 }),
+        async (bookings, perPage) => {
+          const dates = (past: boolean) =>
+            past ? { arrivalDate: "2026-08-01", departureDate: "2026-08-03" } : {};
+          const all: BookingRevisionPayload[] = [];
+          const elsewhere = new Set<string>();
+          const h = account(all, elsewhere, perPage);
+          bookings.forEach((b, n) => {
+            if (b.had) all.push(booking(n, dates(b.past)));
+          });
+          await ingestProperty(h.deps, "p", meta);
+          bookings.forEach((b, n) => {
+            const next = booking(n, {
+              ...dates(b.past),
+              revisionId: `r${String(n)}b`,
+              systemId: `${String(n)}b`,
+              status: b.cancelled ? "cancelled" : b.had ? "modified" : "new",
+              insertedAt: "2026-09-01T10:04:00Z",
+            });
+            all.push(next);
+            if (b.elsewhere) elsewhere.add(next.revisionId);
+          });
+          const s = await h.compare();
+          const lost = bookings.flatMap((b, n) =>
+            b.elsewhere && !b.past && (!b.cancelled || b.had) ? [`b${String(n)}`] : [],
+          );
+          if (lost.length > 0) some += 1;
+          expect([...s.found].sort()).toEqual([...lost].sort());
+          bookings.forEach((b, n) => {
+            const here = h.repo.projections.get(`b${String(n)}`);
+            if (b.elsewhere && b.past) return;
+            const status = b.cancelled ? "cancelled" : b.had ? "modified" : "new";
+            if (here) expect(here.status).toBe(status);
+            else expect(b.cancelled && b.elsewhere && !b.had).toBe(true);
+          });
+          expect(await h.compare()).toMatchObject({ found: [], failed: [] });
+        },
+      ),
+      { numRuns: 300 },
+    );
+    expect(some).toBeGreaterThan(120);
   });
 });
 

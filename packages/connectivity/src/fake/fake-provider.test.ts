@@ -29,6 +29,47 @@ describe("FakeProvider", () => {
     expect(fake.pendingWebhookCount).toBe(3);
   });
 
+  it("lists bookings whether they are acknowledged or not, and names what cannot be read", async () => {
+    const fake = new FakeProvider();
+    const emit = (night: number) =>
+      fake.emitBooking({
+        ...{ propertyId: "p", roomTypeId: "rt", ratePlanId: "rp" },
+        arrivalDate: `2026-10-${String(night).padStart(2, "0")}`,
+        departureDate: `2026-10-${String(night + 1).padStart(2, "0")}`,
+        days: { [`2026-10-${String(night).padStart(2, "0")}`]: 100 },
+      });
+    const revs = Array.from({ length: 12 }, (_, i) => emit(i + 1));
+    fake.acknowledgeElsewhere(revs[0]!);
+    fake.emitUnreadable("p", { revisionId: "odd", reason: "no arrival date" });
+    const feed = await fake.listBookingRevisions("p", undefined, meta);
+    expect(feed.revisions[0]!.revisionId).toBe(revs[1]!.revisionId);
+    expect(feed.unreadable).toEqual([{ revisionId: "odd", reason: "no arrival date" }]);
+    // the list turns pages, and leaves out what is over
+    const query = { propertyId: "p", departureFrom: "2026-10-03" };
+    const first = await fake.listBookings(query, undefined, meta);
+    const rest = await fake.listBookings(query, first.nextCursor, meta);
+    expect([...first.bookings, ...rest.bookings].map((b) => b.id)).toEqual(
+      revs.slice(1).map((r) => r.bookingId),
+    );
+    expect(rest.nextCursor).toBeUndefined();
+  });
+
+  it("makes another property for another request, unless the answer to it was lost", async () => {
+    const fake = new FakeProvider({
+      seed: 1,
+      rules: [{ op: "ensureProperty", times: 1, fault: "lost_answer" }],
+    });
+    const spec = { title: "Loft", currency: "EUR", timezone: "UTC" };
+    await expect(fake.ensureProperty(spec, meta)).rejects.toBeInstanceOf(TransientError);
+    const taken = new Set<string>();
+    const isFree = async (id: string) => !taken.has(id);
+    const again = await fake.ensureProperty({ ...spec, isFree }, meta);
+    taken.add(again.id);
+    const other = await fake.ensureProperty(spec, meta);
+    const third = await fake.ensureProperty({ ...spec, isFree: async () => false }, meta);
+    expect(new Set([again.id, other.id, third.id]).size).toBe(3);
+  });
+
   it("injects faults deterministically from the seed", async () => {
     const plan = {
       seed: 42,

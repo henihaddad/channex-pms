@@ -1,6 +1,7 @@
 import {
   AuthError,
   AuthorizationError,
+  byText,
   ContractError,
   Money,
   ThrottleError,
@@ -39,8 +40,11 @@ import {
   type WebhookSpec,
   type ImportedProperty,
   type MarkupChange,
+  type RemoteBooking,
+  type RemoteBookingPage,
   type RemoteChannel,
   type RemoteMapping,
+  type UnreadableRevision,
   type AirbnbConnectionLinkSpec,
   type RemoteListing,
   type RemoteListingCalendar,
@@ -120,20 +124,10 @@ export class ChannexProvider implements ConnectivityProvider {
     return { id: idOf(body) };
   }
 
-  async ensureProperty(
-    p: PropertySpec,
-    meta: CallMeta,
-    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
-  ): Promise<ProviderRef> {
-    const existing = await this.findExisting(
-      "properties.list",
-      "/api/v1/properties",
-      {},
-      (a) => a.title === p.title,
-      meta,
-      linkedElsewhere,
-    );
-    if (existing) return { id: existing };
+  async ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
+    // one account holds the properties of many: a name is nobody's key (PROV-3)
+    const left = p.isFree ? await this.propertyLeftBehind(p, p.isFree, meta) : null;
+    if (left) return { id: left };
     // docs: hotels-collection (Create a property)
     const body = await this.call(
       "properties.create",
@@ -159,6 +153,38 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     return { id: idOf(body) };
+  }
+
+  /**
+   * What an earlier create left behind when its answer got lost: this very name and currency, no
+   * rooms yet, and nobody's.
+   */
+  private async propertyLeftBehind(
+    p: PropertySpec,
+    isFree: NonNullable<PropertySpec["isFree"]>,
+    meta: CallMeta,
+  ): Promise<string | null> {
+    // docs: hotels-collection (List properties: filter[title] is an exact match)
+    const named = await this.listAll(
+      "properties.list",
+      "/api/v1/properties",
+      { "filter[title]": p.title },
+      meta,
+    );
+    for (const row of named) {
+      const a = obj(obj(row).attributes);
+      const id = String(obj(row).id);
+      if (a.title !== p.title || a.currency !== p.currency || !(await isFree(id))) continue;
+      // docs: room-types-collection (Room Types List)
+      const rooms = await this.listAll(
+        "room_types.list",
+        "/api/v1/room_types",
+        { "filter[property_id]": id },
+        { ...meta, dedupeKey: `${meta.dedupeKey}:${id}:rooms` },
+      );
+      if (rooms.length === 0) return id;
+    }
+    return null;
   }
 
   async ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef> {
@@ -281,7 +307,14 @@ export class ChannexProvider implements ConnectivityProvider {
     const rels = obj(obj(obj(p).data).relationships);
     const groupId = groupIdOf(rels);
     const roomTypes = // docs: room-types-collection (Room Types List)
-      (await this.listAll("room_types.list", "/api/v1/room_types", ref.id, meta)).map((r) => {
+      (
+        await this.listAll(
+          "room_types.list",
+          "/api/v1/room_types",
+          { "filter[property_id]": ref.id },
+          meta,
+        )
+      ).map((r) => {
         const a = obj(obj(r).attributes);
         return {
           id: String(obj(r).id),
@@ -312,7 +345,14 @@ export class ChannexProvider implements ConnectivityProvider {
       );
     }
     const ratePlans = // docs: rate-plans-collection (Rate Plans List)
-      (await this.listAll("rate_plans.list", "/api/v1/rate_plans", ref.id, meta)).map((r) => {
+      (
+        await this.listAll(
+          "rate_plans.list",
+          "/api/v1/rate_plans",
+          { "filter[property_id]": ref.id },
+          meta,
+        )
+      ).map((r) => {
         const a = obj(obj(r).attributes);
         const rl = obj(obj(r).relationships);
         const id = String(obj(r).id);
@@ -347,7 +387,6 @@ export class ChannexProvider implements ConnectivityProvider {
     query: Record<string, string>,
     match: (attrs: Record<string, unknown>, item: Record<string, unknown>) => boolean,
     meta: CallMeta,
-    passOver?: (remoteId: string) => Promise<boolean>,
   ): Promise<string | null> {
     for (let page = 1; page < 50; page++) {
       const body = await this.call(
@@ -366,7 +405,7 @@ export class ChannexProvider implements ConnectivityProvider {
       const data = arr(obj(body).data);
       for (const item of data) {
         const o = obj(item);
-        if (match(obj(o.attributes), o) && !(await passOver?.(String(o.id)))) return String(o.id);
+        if (match(obj(o.attributes), o)) return String(o.id);
       }
       const total = Number(obj(obj(body).meta).total ?? data.length);
       if (page * PAGE_LIMIT >= total || data.length === 0) break;
@@ -377,7 +416,7 @@ export class ChannexProvider implements ConnectivityProvider {
   private async listAll(
     op: string,
     path: string,
-    propertyId: string,
+    filter: Record<string, string>,
     meta: CallMeta,
   ): Promise<unknown[]> {
     const out: unknown[] = [];
@@ -388,7 +427,7 @@ export class ChannexProvider implements ConnectivityProvider {
           method: "GET",
           path,
           query: {
-            "filter[property_id]": propertyId,
+            ...filter,
             "pagination[page]": String(page),
             "pagination[limit]": String(PAGE_LIMIT),
           },
@@ -501,10 +540,12 @@ export class ChannexProvider implements ConnectivityProvider {
     meta: CallMeta,
   ): Promise<Record<string, string>> {
     // docs: rate-plans-collection (Rate Plans List)
-    const rows = await this.listAll("rate_plans.list", "/api/v1/rate_plans", propertyId, {
-      ...meta,
-      dedupeKey: `${meta.dedupeKey}:plans`,
-    });
+    const rows = await this.listAll(
+      "rate_plans.list",
+      "/api/v1/rate_plans",
+      { "filter[property_id]": propertyId },
+      { ...meta, dedupeKey: `${meta.dedupeKey}:plans` },
+    );
     const out: Record<string, string> = {};
     for (const r of rows) {
       const a = obj(obj(r).attributes);
@@ -769,7 +810,12 @@ export class ChannexProvider implements ConnectivityProvider {
 
   async listChannels(propertyId: string, meta: CallMeta): Promise<RemoteChannel[]> {
     // docs: channel-api (List channel connections)
-    const rows = await this.listAll("channels.list", "/api/v1/channels", propertyId, meta);
+    const rows = await this.listAll(
+      "channels.list",
+      "/api/v1/channels",
+      { "filter[property_id]": propertyId },
+      meta,
+    );
     return rows.map((raw) => {
       const r = obj(raw);
       const a = obj(r.attributes);
@@ -1117,11 +1163,19 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     const data = arr(obj(body).data);
-    const revisions = data.map((d) => parseRevision(obj(d)));
-    const metaObj = obj(obj(body).meta);
-    const total = Number(metaObj.total ?? revisions.length);
-    const hasMore = page * PAGE_LIMIT < total;
-    return { revisions, ...(hasMore ? { nextCursor: String(page + 1) } : {}) };
+    const revisions: BookingRevisionPayload[] = [];
+    const unreadable: UnreadableRevision[] = [];
+    for (const d of data)
+      try {
+        revisions.push(parseRevision(obj(d)));
+      } catch (e) {
+        unreadable.push(unreadableRevision(obj(d), e));
+      }
+    return {
+      revisions,
+      ...(unreadable.length > 0 ? { unreadable } : {}),
+      ...nextPage(body, page, data.length),
+    };
   }
 
   async ackBookingRevisions(ids: string[], meta: CallMeta): Promise<void> {
@@ -1132,6 +1186,51 @@ export class ChannexProvider implements ConnectivityProvider {
         { method: "POST", path: `/api/v1/booking_revisions/${id}/ack` },
         { ...meta, dedupeKey: `${meta.dedupeKey}:${id}` },
       );
+  }
+
+  async listBookings(
+    query: { propertyId: string; departureFrom: string },
+    cursor: string | undefined,
+    meta: CallMeta,
+  ): Promise<RemoteBookingPage> {
+    const page = cursor ? Number(cursor) : 1;
+    // docs: bookings-collection (Bookings List), api-reference (Filtering data arguments)
+    const body = await this.call(
+      "bookings.list",
+      {
+        method: "GET",
+        path: "/api/v1/bookings",
+        query: {
+          "filter[property_id]": query.propertyId,
+          "filter[departure_date][gte]": query.departureFrom,
+          "pagination[page]": String(page),
+          "pagination[limit]": String(PAGE_LIMIT),
+        },
+      },
+      meta,
+    );
+    const data = arr(obj(body).data);
+    const bookings = data.flatMap((d): RemoteBooking[] => {
+      const a = obj(obj(d).attributes);
+      const property = String(a.property_id ?? relationshipId(d, "property") ?? "");
+      // "Most endpoints" read filters (docs: api-reference). Were this not one of them, every
+      // listing would page through the bookings of all of them: better no answer than that.
+      if (property && property !== query.propertyId)
+        throw new ContractError("bookings list: filter[property_id] is not applied", { property });
+      const id = obj(d).id ?? a.id;
+      if (!property || !id || !a.revision_id) return [];
+      return [
+        {
+          id: String(id),
+          revisionId: String(a.revision_id),
+          status: String(a.status),
+          arrivalDate: String(a.arrival_date),
+          departureDate: String(a.departure_date),
+          ...(typeof a.inserted_at === "string" ? { bookedAt: utc(a.inserted_at) } : {}),
+        },
+      ];
+    });
+    return { bookings, ...nextPage(body, page, data.length) };
   }
 
   async getBooking(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload> {
@@ -1693,13 +1792,18 @@ function parseAriSnapshot(
   return { availability, restrictions };
 }
 
+const dayOf = (v: unknown): string | undefined =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+
 /** Channex sends amounts as decimal strings ("200.00"); integers are already minor units. */
 function minorFromWire(v: unknown, currency = "EUR"): number {
-  if (typeof v === "number")
-    return Number.isInteger(v)
-      ? v
-      : Money.parse(v.toFixed(Money.exponent(currency)), currency).minor;
-  return Money.parse(String(v), currency).minor;
+  if (typeof v === "number") return Number.isInteger(v) ? v : Money.fromUnits(v, currency).minor;
+  const text = String(v).trim();
+  const decimals = text.split(".")[1]?.length ?? 0;
+  // "20000.00" yen, or a night's share with three decimals: an amount, only written longer
+  return decimals > Money.exponent(currency)
+    ? Money.fromUnits(Number(text), currency).minor
+    : Money.parse(text, currency).minor;
 }
 
 /**
@@ -1715,7 +1819,7 @@ export function parseRevision(
   const a = obj(d.attributes);
   const currency = String(a.currency ?? "EUR");
   const money = (v: unknown): number =>
-    v === undefined || v === null ? 0 : minorFromWire(v, currency);
+    v === undefined || v === null || v === "" ? 0 : minorFromWire(v, currency);
   const customer = obj(a.customer);
   const guarantee = a.guarantee ? obj(a.guarantee) : null;
   const status = String(a.status);
@@ -1727,6 +1831,7 @@ export function parseRevision(
     shape === "booking"
       ? String(d.id ?? a.id)
       : String(a.booking_id ?? relationshipId(d, "booking") ?? "");
+  if (!bookingId) throw new ContractError("revision without a booking", { revisionId });
   const propertyId = String(a.property_id ?? relationshipId(d, "property") ?? "");
   const service = (s: unknown): BookingServiceLine => {
     const o = obj(s);
@@ -1793,14 +1898,25 @@ export function parseRevision(
         : {}),
     };
   });
+  const nights = {
+    arrivalDate: dayOf(a.arrival_date) ?? rooms.map((r) => r.checkinDate).sort(byText)[0],
+    departureDate:
+      dayOf(a.departure_date) ??
+      rooms
+        .map((r) => r.checkoutDate)
+        .sort(byText)
+        .at(-1),
+  };
+  if (!dayOf(nights.arrivalDate) || !dayOf(nights.departureDate))
+    throw new ContractError("revision without its dates", { revisionId });
   return {
     revisionId,
     bookingId,
     systemId: String(a.system_id ?? a.revision_id ?? d.id),
     propertyId,
     status,
-    arrivalDate: String(a.arrival_date),
-    departureDate: String(a.departure_date),
+    arrivalDate: nights.arrivalDate!,
+    departureDate: nights.departureDate!,
     currency,
     amount: money(a.amount),
     otaName: String(a.ota_name ?? ""),
@@ -1844,6 +1960,32 @@ export function parseRevision(
       : {}),
     raw: d,
   };
+}
+
+/** Channex writes UTC without saying so: "2019-04-23T10:03:29.335485". */
+const utc = (at: string): string => (/(?:Z|[+-]\d{2}:?\d{2})$/.test(at) ? at : `${at}Z`);
+
+/** What a person can still find it by, when a revision does not read as one. */
+function unreadableRevision(d: Record<string, unknown>, e: unknown): UnreadableRevision {
+  const a = obj(d.attributes);
+  const text = (key: string, as: string) =>
+    typeof a[key] === "string" && a[key] !== "" ? { [as]: a[key] } : {};
+  return {
+    revisionId: String(d.id ?? a.id),
+    reason: e instanceof Error ? e.message : String(e),
+    ...text("booking_id", "bookingId"),
+    ...text("status", "status"),
+    ...text("ota_name", "otaName"),
+    ...text("ota_reservation_code", "otaReservationCode"),
+    ...text("arrival_date", "arrivalDate"),
+    ...text("departure_date", "departureDate"),
+  };
+}
+
+/** Lists page by number, and `meta.total` says how many there are (docs: API Reference › Pagination). */
+function nextPage(body: unknown, page: number, rows: number): { nextCursor?: string } {
+  const total = Number(obj(obj(body).meta).total ?? rows);
+  return page * PAGE_LIMIT < total ? { nextCursor: String(page + 1) } : {};
 }
 
 /**

@@ -48,6 +48,12 @@ export async function processAriPush(
   }
   try {
     const plans = await ratePlans(deps.db, orgId, propertyId);
+    // While a property is being set up its calendar here is not the truth yet: a price somebody
+    // changes meanwhile goes out with everything else, once setup says so (spec 05 §5.3).
+    if (!plans.selling) {
+      deps.log.info({ orgId, propertyId }, "ari.push.not_set_up");
+      return;
+    }
     const summary = await pushProperty({
       orgId,
       propertyId,
@@ -89,6 +95,8 @@ export async function processAriPush(
 
 interface PlanRows {
   timezone: string | null;
+  /** Set up, and not put away since. */
+  selling: boolean;
   rows: Array<{ id: string; currency: string; known: boolean }>;
 }
 
@@ -99,11 +107,11 @@ async function ratePlans(db: Db, orgId: string, propertyId: string): Promise<Pla
       tx,
       sql`select id, currency, channex_rate_plan_id is not null as known from rate_plan where property_id = ${propertyId} and archived_at is null`,
     );
-    const [prop] = await rawRows<{ timezone: string | null }>(
+    const [prop] = await rawRows<{ timezone: string | null; selling: boolean }>(
       tx,
-      sql`select timezone from property where id = ${propertyId}`,
+      sql`select timezone, state in ('syncing', 'live') and archived_at is null as selling from property where id = ${propertyId}`,
     );
-    return { timezone: prop?.timezone ?? null, rows };
+    return { timezone: prop?.timezone ?? null, selling: prop?.selling ?? false, rows };
   });
 }
 

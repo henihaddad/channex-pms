@@ -1,22 +1,31 @@
+import type { UnreadableRevision } from "../connectivity/port.js";
+
 /** Spec 11 §11.4: threshold and anomaly rules, pure; the job supplies the numbers and applies ALRT-1 rate limits. */
-export type AlertType =
-  | "low_occupancy"
-  | "pickup_behind_stly"
-  | "cancellation_spike"
-  | "zero_booking_channel"
-  | "sync_degraded"
-  | "unacked_bookings"
-  | "sla_breaches"
-  | "review_score_drop"
-  | "statement_mismatch"
+export const ALERT_TYPES = [
+  "low_occupancy",
+  "pickup_behind_stly",
+  "cancellation_spike",
+  "zero_booking_channel",
+  "sync_degraded",
+  "unacked_bookings",
+  "sla_breaches",
+  "review_score_drop",
+  "statement_mismatch",
   /** A scheduled rate import has something for a human to look at (spec 06 §6.5b, YR-4). */
-  | "rate_import_pending"
+  "rate_import_pending",
   /** Smart pricing has prices waiting for a yes (spec 06 §6.5c). */
-  | "price_tips"
+  "price_tips",
   /** Two stays want the same rooms on the same nights (spec 06 §6.2b). */
-  | "double_booking"
+  "double_booking",
   /** Somebody is booked on nights that were closed, or in a unit that is out of order. */
-  | "booked_while_closed";
+  "booked_while_closed",
+  /** A reservation, or a change to one, that reached us and could not be taken in (spec 05 BK-10). */
+  "booking_not_taken",
+  /** Another program on the same listing acknowledges reservations before we see them (BK-11). */
+  "bookings_taken_elsewhere",
+] as const;
+
+export type AlertType = (typeof ALERT_TYPES)[number];
 
 export interface AlertCandidate {
   type: AlertType;
@@ -283,6 +292,72 @@ export function doubleBooked(i: {
       dates: i.nights.join(","),
       bookings: i.bookings.join(","),
     },
+  };
+}
+
+/**
+ * A reservation the channel has and we do not. It tries again by itself every minute, but until it
+ * is in, its nights look free: the host has to know at once. What it says is what could be read.
+ */
+export function bookingNotTaken(i: {
+  propertyId: string;
+  propertyTitle: string;
+  booking: UnreadableRevision;
+}): AlertCandidate {
+  const { status, otaName, otaReservationCode: code } = i.booking;
+  const { arrivalDate: arrival, departureDate: departure } = i.booking;
+  const what = status === "modified" || status === "cancelled" ? status : "new";
+  const dates = isDay(arrival) && isDay(departure) ? { arrival, departure } : null;
+  const title = {
+    new: "a reservation is not in the calendar",
+    modified: "a changed reservation is not taken over",
+    cancelled: "a cancellation is not taken over",
+  }[what];
+  return {
+    type: "booking_not_taken",
+    propertyId: i.propertyId,
+    // one alert for one reservation, however many of its revisions are refused
+    key: i.booking.bookingId ?? i.booking.revisionId,
+    severity: "critical",
+    title: `${i.propertyTitle}: ${title}${dates ? ` (${dates.arrival} to ${dates.departure})` : ""}`,
+    detail:
+      "It could not be read. We try again every minute; until then what the calendar says about these nights is not what the channel says.",
+    link: `/calendar?propertyId=${i.propertyId}${dates ? `&from=${dates.arrival}` : ""}`,
+    params: {
+      place: i.propertyTitle,
+      what,
+      ...(otaName ? { channel: otaName } : {}),
+      ...(code ? { code } : {}),
+      ...dates,
+    },
+  };
+}
+
+const isDay = (x: string | undefined): x is string =>
+  x !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(x);
+
+/** For how long a listing whose reservations somebody else took first stays under watch. */
+export const TAKEN_ELSEWHERE_DAYS = 7;
+
+/** Reservations that only came to light by comparing, because another program had them first. */
+export function bookingsTakenElsewhere(i: {
+  propertyId: string;
+  propertyTitle: string;
+  /** How many since this alert was first raised. */
+  bookings: number;
+  /** The day it last happened. */
+  last: string;
+}): AlertCandidate {
+  return {
+    type: "bookings_taken_elsewhere",
+    propertyId: i.propertyId,
+    key: i.propertyId,
+    severity: "critical",
+    title: `${i.propertyTitle}: ${i.bookings === 1 ? "a reservation" : `${String(i.bookings)} reservations`} had not reached us`,
+    detail:
+      "They are in the calendar now. Another program connected to this listing takes them first: disconnect it there. Until then we compare every hour.",
+    link: `/properties/${i.propertyId}`,
+    params: { place: i.propertyTitle, count: i.bookings, last: i.last },
   };
 }
 

@@ -14,11 +14,16 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { BOOKED_AT } from "./booked-at.js";
 import { letters } from "./channel-name.js";
 import { roomsPerNight, WHOLES } from "./inventory.js";
 import { askNews } from "./outbox.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
+
+/** The alerts of one listing, or of all of them. */
+const ofProperty = (propertyId?: string): SQL =>
+  propertyId ? sql`and property_id = ${propertyId}` : sql``;
 
 /** OTA names normalised in SQL exactly as `providerCode` does in core, so facts and screens agree. */
 const CHANNEL_SQL = sql`case
@@ -36,7 +41,11 @@ const USUAL_COMMISSION_SQL = sql`(case ${CHANNEL_SQL} ${sql.join(
 )} else 0 end)`;
 
 /** Nobody should have to open the alerts page to learn of these: they are told the moment they are raised. */
-const TOLD_WHEN_RAISED: ReadonlySet<AlertType> = new Set(["double_booking", "booked_while_closed"]);
+const TOLD_WHEN_RAISED: ReadonlySet<AlertType> = new Set([
+  "double_booking",
+  "booked_while_closed",
+  "booking_not_taken",
+]);
 
 export interface DailyFactRow extends DailyFact {
   propertyId: string;
@@ -103,7 +112,7 @@ export class DrizzleAnalyticsRepository {
              (b.ota_commission_minor is null and est.minor > 0) as commission_estimated,
              case when wt.minor > 0 then coalesce(round(sum(d.amount_minor) * wt.minor / nullif((
                select sum(all_nights.amount_minor) from booking_room wr join booking_room_day all_nights on all_nights.booking_room_id = wr.id where wr.booking_id = b.id), 0)), 0) else 0 end as withheld_tax_minor,
-             (b.arrival_date - coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date)) as lead_days,
+             (b.arrival_date - (${BOOKED_AT} at time zone 'utc')::date) as lead_days,
              (${CHANNEL_SQL}) = 'direct' as is_direct,
              b.currency
       from booking b
@@ -121,13 +130,13 @@ export class DrizzleAnalyticsRepository {
     const bookings = await this.tx.execute(sql`
       insert into fact_booking (org_id, property_id, booking_id, channel, booked_date, arrival_date, departure_date, nights, status, total_minor, room_revenue_minor, commission_minor, lead_days, cancelled_date, currency)
       select b.org_id, b.property_id, b.id, ${CHANNEL_SQL},
-             coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date) as booked_date,
+             (${BOOKED_AT} at time zone 'utc')::date as booked_date,
              b.arrival_date, b.departure_date, (b.departure_date - b.arrival_date),
              case when b.status = 'cancelled' then 'cancelled' when exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') then 'no_show' else 'confirmed' end,
              b.total_amount_minor,
              coalesce((select sum(d.amount_minor) from booking_room br join booking_room_day d on d.booking_room_id = br.id where br.booking_id = b.id and d.status = 'confirmed'), 0),
              coalesce(b.ota_commission_minor, 0),
-             (b.arrival_date - coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date)),
+             (b.arrival_date - (${BOOKED_AT} at time zone 'utc')::date),
              case when b.status = 'cancelled' then coalesce(b.last_revision_inserted_at::date, b.updated_at::date) else null end,
              b.currency
       from booking b where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.departure_date > ${from} and b.arrival_date <= ${to}`);
@@ -415,7 +424,7 @@ export class DrizzleAnalyticsRepository {
       this.tx,
       sql`with made as materialized (
             select b.property_id, ${letters(sql`b.ota_name`)} as ota,
-              coalesce((select nullif(min(r.inserted_at), '')::timestamp at time zone 'UTC' from booking_revision r where r.booking_id = b.id), b.created_at) as at
+              ${BOOKED_AT} as at
             from booking b where b.org_id = ${this.orgId} and b.created_at > now() - interval '3 years'),
           connections as (
             select c.id, c.property_id, p.title, c.adapter_code, ${letters(sql`c.adapter_code`)} as ota, c.created_at
@@ -630,16 +639,25 @@ export class DrizzleAnalyticsRepository {
   }
 
   /** The alerts of these types that are not over, by key: whether somebody has looked at one yet. */
-  async standing(types: readonly AlertType[]): Promise<Map<string, { id: string; seen: boolean }>> {
-    const rows = await rawRows<{ id: string; key: string; seen: boolean }>(
+  async standing(
+    types: readonly AlertType[],
+    propertyId?: string,
+  ): Promise<Map<string, { id: string; seen: boolean; params: AlertParams | null }>> {
+    const rows = await rawRows<{
+      id: string;
+      key: string;
+      seen: boolean;
+      params: AlertParams | null;
+    }>(
       this.tx,
-      sql`select id, key, state = 'acknowledged' as seen from alert where org_id = ${this.orgId} and state in ('open', 'acknowledged')
+      sql`select id, key, state = 'acknowledged' as seen, params from alert where org_id = ${this.orgId} and state in ('open', 'acknowledged')
+        ${ofProperty(propertyId)}
         and type in (${sql.join(
           types.map((t) => sql`${t}`),
           sql`, `,
         )})`,
     );
-    return new Map(rows.map((r) => [r.key, { id: r.id, seen: r.seen }]));
+    return new Map(rows.map((r) => [r.key, { id: r.id, seen: r.seen, params: r.params }]));
   }
 
   /** Whether any alert of these types still waits for somebody, seen or not. */
@@ -700,9 +718,13 @@ export class DrizzleAnalyticsRepository {
   }
 
   /** Auto-resolve open alerts whose condition no longer holds. */
-  async resolveStale(type: string, liveKeys: readonly string[]): Promise<number> {
+  async resolveStale(
+    type: AlertType,
+    liveKeys: readonly string[],
+    propertyId?: string,
+  ): Promise<number> {
     const r = await this.tx.execute(
-      sql`update alert set state = 'resolved', resolved_at = now() where org_id = ${this.orgId} and type = ${type} and state in ('open', 'acknowledged') and not (key = any(${sql`array[${sql.join(
+      sql`update alert set state = 'resolved', resolved_at = now() where org_id = ${this.orgId} ${ofProperty(propertyId)} and type = ${type} and state in ('open', 'acknowledged') and not (key = any(${sql`array[${sql.join(
         [...liveKeys, "__none__"].map((k) => sql`${k}::text`),
         sql`, `,
       )}]`}))`,

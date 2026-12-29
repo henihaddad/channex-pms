@@ -13,8 +13,20 @@ export class MemoryBookingRepository implements BookingRepository {
   readonly projections = new Map<string, BookingProjection>(); // by channexBookingId
   readonly events: Array<Omit<DomainEvent, "id">> = [];
 
-  async findRevisionBySystemId(systemId: string): Promise<StoredRevisionRef | null> {
-    return this.revisions.get(systemId) ?? null;
+  async findRevision(rev: {
+    systemId: string;
+    revisionId: string;
+  }): Promise<StoredRevisionRef | null> {
+    return (
+      this.revisions.get(rev.systemId) ??
+      [...this.revisions.values()].find((r) => r.channexRevisionId === rev.revisionId) ??
+      null
+    );
+  }
+
+  async knownRevisions(revisionIds: readonly string[]): Promise<Set<string>> {
+    const stored = new Set([...this.revisions.values()].map((r) => r.channexRevisionId));
+    return new Set(revisionIds.filter((id) => stored.has(id)));
   }
 
   async loadProjection(channexBookingId: string): Promise<BookingProjection | null> {

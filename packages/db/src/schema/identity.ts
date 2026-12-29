@@ -93,6 +93,8 @@ export const property = pgTable(
     timezone: text("timezone").notNull(),
     state: text("state").notNull().default("draft"), // draft|syncing|live|suspended|archived
     channexPropertyId: text("channex_property_id"),
+    /** Since when a property that already lived on Channex is run from here (spec 05 §5.3, BK-11). */
+    movedHereAt: ts("moved_here_at"),
     /** High-entropy path token for the webhook receiver (spec 05 §5.5.1); rotatable. */
     webhookToken: text("webhook_token").unique(),
     webhookSecretEnc: text("webhook_secret_enc"),

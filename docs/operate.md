@@ -27,6 +27,7 @@ What to watch, what runs when, and where to look when something is off.
 | `alerts.compute`, `payments.collect`                                                 | 15 min       | Alerts; guests' payments that fall due                                           |
 | `otb.snapshot`, `payouts.poll`, `daily_close`, `holds.abandoned`, `reviews.sweep`    | hourly       | Snapshots, payouts, night audit, abandoned checkouts, reviews                    |
 | `horizon.extend`, `rates.import`                                                     | 02:15, 02:40 | Roll the 730-day ARI horizon; prices from an outside engine                      |
+| `bookings.compare`                                                                   | hourly at 50 | Bookings another program took first (BK-11): each listing at 02:50, else a few   |
 | `usage.meter`, `rollups.nightly`, `smart_pricing.nightly`                            | 02:45–02:55  | Active units (hosted); the nightly figures; price suggestions                    |
 | `tenants.purge`, `reconcile.nightly`                                                 | 03:15, 03:30 | Purge tenants 30 days into offboarding; read every cell back and repair drift    |
 | `cleaning.nightly`                                                                   | 03:20        | The cleans of the next 400 days, planned again for every place (OPS-11)          |

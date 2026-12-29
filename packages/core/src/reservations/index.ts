@@ -14,12 +14,15 @@ export {
 } from "./projection.js";
 export {
   ingestProperty,
+  takeInMissing,
   applyOne,
   ackSweep,
   ACK_SWEEP_AFTER_MS,
   ACK_ALERT_AFTER_MS,
+  ACK_SETTLES_MS,
   type IngestDeps,
   type IngestSummary,
+  type MissingSummary,
 } from "./ingest.js";
 export { MemoryBookingRepository } from "./memory-repo.js";
 export { channelCharges, type ChannelCharges } from "./channel-charges.js";

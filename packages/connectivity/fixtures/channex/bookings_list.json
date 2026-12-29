@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Bookings Collection › Bookings List, shortened to what we read, filtered by property (API Reference › Filtering data arguments) and by departure date (Bookings Collection › Filter By Departure Date). A Booking names its latest revision and carries no system_id."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/bookings",
+    "query": {
+      "filter[property_id]": "716305c4-561a-4561-a187-7f5b8aeb5920",
+      "filter[departure_date][gte]": "2019-04-20",
+      "pagination[page]": "1",
+      "pagination[limit]": "100"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "type": "booking",
+          "id": "603e8e9e-cc67-4ca7-bd13-3c407c6c3bbd",
+          "attributes": {
+            "id": "603e8e9e-cc67-4ca7-bd13-3c407c6c3bbd",
+            "property_id": "716305c4-561a-4561-a187-7f5b8aeb5920",
+            "revision_id": "03dd7198-c5b7-493c-a889-74d0c2211de7",
+            "unique_id": "BDC-1556013801",
+            "ota_reservation_code": "1556013801",
+            "ota_name": "Booking.com",
+            "status": "new",
+            "arrival_date": "2019-04-26",
+            "departure_date": "2019-04-27",
+            "amount": "220.00",
+            "ota_commission": "10.00",
+            "currency": "GBP",
+            "inserted_at": "2019-04-23T10:03:29.335485"
+          }
+        }
+      ],
+      "meta": {
+        "page": 1,
+        "total": 1,
+        "limit": 100
+      }
+    }
+  }
+}

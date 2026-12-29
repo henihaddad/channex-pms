@@ -87,6 +87,12 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
   ],
   booking_cancelled: [stay],
   booking_unplaced: [stay],
+  booking_unread: [
+    { channel: "BookingCom", from: "2027-01-12", to: "2027-01-15" },
+    { channel: "BookingCom", from: "2027-01-12", to: "2027-01-15", why: "modified" },
+    { channel: "BookingCom", from: "2027-01-12", to: "2027-01-15", why: "cancelled" },
+    {},
+  ],
   double_booked: [
     { bookingId: "b2", from: "2027-01-12", to: "2027-01-14" },
     { bookingId: "b2", from: "2027-01-12", to: "2027-01-14", why: "closed" },
