@@ -18,6 +18,14 @@ export {
   type BatchLimits,
 } from "./ari.js";
 export {
+  cellChange,
+  putBack,
+  stillSo,
+  takeBack,
+  type CellChange,
+  type TakenBack,
+} from "./history.js";
+export {
   cellKey,
   type AriCellStore,
   type CellOutcome,
