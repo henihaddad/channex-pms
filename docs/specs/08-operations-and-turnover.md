@@ -42,7 +42,9 @@ dot, one status word (**Confirmed**, **Checked in**, **Checked out**, **Assign a
 **Changed · check** until acknowledged, **No-show**, **Cancelled**), the total and the balance
 in words (**Paid by Airbnb** when the channel collected, **Paid**, **€450 due**). The room is
 owed from the moment of booking, not from the daily close that posts it; a channel-collected
-booking owes only what was charged locally; a cancelled one only its fees (core
+booking owes only what was charged locally; Channex leaves `payment_collect` empty on Airbnb
+bookings, where Airbnb always collects, so an empty one from Airbnb counts as `ota`
+(`collectedBy`); a cancelled booking owes only its fees (core
 `owedMinor`, `bookingBalance`, `stayStatus`, `phaseShown`). **The total is everything the stay costs
 the guest**, fees, extras and taxes inside, whoever collects it (`stayTotalMinor`): what is still to
 pay is never more than the total beside it, here, on the calendar's card, beside a conversation, on

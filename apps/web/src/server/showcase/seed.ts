@@ -325,7 +325,10 @@ export async function seedPeople(
             days,
             adults: Math.max(1, Math.min(rt.sleeps, 1 + Math.floor(r() * rt.sleeps))),
             otaName: OTA_NAME[channel],
-            paymentCollect: channel === "BookingCom" ? "property" : "ota",
+            // Airbnb leaves it open, as in the feed
+            ...(channel === "AirBNB"
+              ? {}
+              : { paymentCollect: channel === "BookingCom" ? "property" : "ota" }),
             otaCommission: Math.round((total * COMMISSION_BPS[channel]) / 10_000),
             customer: {
               name,

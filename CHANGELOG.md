@@ -366,6 +366,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A guest of Airbnb owes nothing for the nights** (spec 08 §8.1; personas: the `reservations_agent`, the
+  `property_manager`, `finance`, the guest). Channex leaves open who collects the money of an Airbnb booking,
+  and that was read as "the property does". The list, *Balance due*, Financials and the guest's own page asked
+  every one of them for the whole stay again. Bookings that are in already are put right by the migration.
 - **A property's guide, prices and booking site say "nothing here for you"** to somebody whose role does not
   open them, and lead to the sign-in when the session is over (spec 02 §2.4, RBAC-10; persona: everybody on
   the team). The three pages answered with "something went wrong".
