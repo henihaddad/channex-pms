@@ -140,9 +140,12 @@
     "cancel": "Cancelar esta reserva",
     "cancelFee": "Cancelar ahora cuesta {fee}.",
     "cancelFree": "Cancelar ahora es gratis.",
+    "cancelFreeUntil": "Puedes cancelar sin coste hasta el {date}.",
     "cancelConfirm": "Sí, cancelar mi reserva",
     "cancelled": "Esta reserva está cancelada.",
     "cancelNotAllowed": "Esta reserva ya no puede cancelarse en línea; escribe al alojamiento.",
+    "cancelThere": "Reservaste esta estancia en {channel}. Para cancelarla, ve a {channel}: nos avisa, y lo que se te devuelve sigue sus reglas.",
+    "cancelChanged": "Lo que cuesta cancelar ha cambiado desde que abriste esta página. Aún no se ha cancelado nada: lee el importe y confirma de nuevo.",
     "review": "Dejar una reseña",
     "invoice": "Factura",
     "nights": "{count} noches"

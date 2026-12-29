@@ -75,26 +75,18 @@
         "api_key_org_id_organization_id_fk": {
           "name": "api_key_org_id_organization_id_fk",
           "tableFrom": "api_key",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "api_key_service_account_id_service_account_id_fk": {
           "name": "api_key_service_account_id_service_account_id_fk",
           "tableFrom": "api_key",
-          "columnsFrom": [
-            "service_account_id"
-          ],
+          "columnsFrom": ["service_account_id"],
           "tableTo": "service_account",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -103,9 +95,7 @@
       "uniqueConstraints": {
         "api_key_key_hash_unique": {
           "name": "api_key_key_hash_unique",
-          "columns": [
-            "key_hash"
-          ],
+          "columns": ["key_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -173,13 +163,9 @@
         "custom_role_org_id_organization_id_fk": {
           "name": "custom_role_org_id_organization_id_fk",
           "tableFrom": "custom_role",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -307,26 +293,18 @@
         "grant_org_id_organization_id_fk": {
           "name": "grant_org_id_organization_id_fk",
           "tableFrom": "grant",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "grant_custom_role_id_custom_role_id_fk": {
           "name": "grant_custom_role_id_custom_role_id_fk",
           "tableFrom": "grant",
-          "columnsFrom": [
-            "custom_role_id"
-          ],
+          "columnsFrom": ["custom_role_id"],
           "tableTo": "custom_role",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -409,13 +387,9 @@
         "invitation_org_id_organization_id_fk": {
           "name": "invitation_org_id_organization_id_fk",
           "tableFrom": "invitation",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -424,9 +398,7 @@
       "uniqueConstraints": {
         "invitation_token_hash_unique": {
           "name": "invitation_token_hash_unique",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -495,9 +467,7 @@
       "uniqueConstraints": {
         "magic_link_token_hash_unique": {
           "name": "magic_link_token_hash_unique",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -547,13 +517,9 @@
         "org_key_org_id_organization_id_fk": {
           "name": "org_key_org_id_organization_id_fk",
           "tableFrom": "org_key",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -609,26 +575,18 @@
         "org_membership_user_id_user_id_fk": {
           "name": "org_membership_user_id_user_id_fk",
           "tableFrom": "org_membership",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "org_membership_org_id_organization_id_fk": {
           "name": "org_membership_org_id_organization_id_fk",
           "tableFrom": "org_membership",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -636,10 +594,7 @@
       "compositePrimaryKeys": {
         "org_membership_user_id_org_id_pk": {
           "name": "org_membership_user_id_org_id_pk",
-          "columns": [
-            "user_id",
-            "org_id"
-          ]
+          "columns": ["user_id", "org_id"]
         }
       },
       "uniqueConstraints": {},
@@ -741,9 +696,7 @@
       "uniqueConstraints": {
         "organization_slug_unique": {
           "name": "organization_slug_unique",
-          "columns": [
-            "slug"
-          ],
+          "columns": ["slug"],
           "nullsNotDistinct": false
         }
       },
@@ -893,13 +846,9 @@
         "property_org_id_organization_id_fk": {
           "name": "property_org_id_organization_id_fk",
           "tableFrom": "property",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -908,9 +857,7 @@
       "uniqueConstraints": {
         "property_webhook_token_unique": {
           "name": "property_webhook_token_unique",
-          "columns": [
-            "webhook_token"
-          ],
+          "columns": ["webhook_token"],
           "nullsNotDistinct": false
         }
       },
@@ -988,13 +935,9 @@
         "property_group_org_id_organization_id_fk": {
           "name": "property_group_org_id_organization_id_fk",
           "tableFrom": "property_group",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1064,39 +1007,27 @@
         "property_group_membership_org_id_organization_id_fk": {
           "name": "property_group_membership_org_id_organization_id_fk",
           "tableFrom": "property_group_membership",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "property_group_membership_group_id_property_group_id_fk": {
           "name": "property_group_membership_group_id_property_group_id_fk",
           "tableFrom": "property_group_membership",
-          "columnsFrom": [
-            "group_id"
-          ],
+          "columnsFrom": ["group_id"],
           "tableTo": "property_group",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "property_group_membership_property_id_property_id_fk": {
           "name": "property_group_membership_property_id_property_id_fk",
           "tableFrom": "property_group_membership",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1104,10 +1035,7 @@
       "compositePrimaryKeys": {
         "property_group_membership_group_id_property_id_pk": {
           "name": "property_group_membership_group_id_property_id_pk",
-          "columns": [
-            "group_id",
-            "property_id"
-          ]
+          "columns": ["group_id", "property_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1168,13 +1096,9 @@
         "service_account_org_id_organization_id_fk": {
           "name": "service_account_org_id_organization_id_fk",
           "tableFrom": "service_account",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1279,13 +1203,9 @@
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1546,13 +1466,9 @@
         "audit_log_org_id_organization_id_fk": {
           "name": "audit_log_org_id_organization_id_fk",
           "tableFrom": "audit_log",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1643,26 +1559,18 @@
         "otb_snapshot_org_id_organization_id_fk": {
           "name": "otb_snapshot_org_id_organization_id_fk",
           "tableFrom": "otb_snapshot",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "otb_snapshot_property_id_property_id_fk": {
           "name": "otb_snapshot_property_id_property_id_fk",
           "tableFrom": "otb_snapshot",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1670,11 +1578,7 @@
       "compositePrimaryKeys": {
         "otb_snapshot_property_id_stay_date_snapshot_date_pk": {
           "name": "otb_snapshot_property_id_stay_date_snapshot_date_pk",
-          "columns": [
-            "property_id",
-            "stay_date",
-            "snapshot_date"
-          ]
+          "columns": ["property_id", "stay_date", "snapshot_date"]
         }
       },
       "uniqueConstraints": {},
@@ -1776,13 +1680,9 @@
         "outbox_event_org_id_organization_id_fk": {
           "name": "outbox_event_org_id_organization_id_fk",
           "tableFrom": "outbox_event",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1791,9 +1691,7 @@
       "uniqueConstraints": {
         "outbox_event_dedupe_key_unique": {
           "name": "outbox_event_dedupe_key_unique",
-          "columns": [
-            "dedupe_key"
-          ],
+          "columns": ["dedupe_key"],
           "nullsNotDistinct": false
         }
       },
@@ -1836,13 +1734,9 @@
         "processed_event_org_id_organization_id_fk": {
           "name": "processed_event_org_id_organization_id_fk",
           "tableFrom": "processed_event",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1850,10 +1744,7 @@
       "compositePrimaryKeys": {
         "processed_event_consumer_dedupe_key_pk": {
           "name": "processed_event_consumer_dedupe_key_pk",
-          "columns": [
-            "consumer",
-            "dedupe_key"
-          ]
+          "columns": ["consumer", "dedupe_key"]
         }
       },
       "uniqueConstraints": {},
@@ -2037,39 +1928,27 @@
         "availability_day_org_id_organization_id_fk": {
           "name": "availability_day_org_id_organization_id_fk",
           "tableFrom": "availability_day",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "availability_day_property_id_property_id_fk": {
           "name": "availability_day_property_id_property_id_fk",
           "tableFrom": "availability_day",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "availability_day_room_type_id_room_type_id_fk": {
           "name": "availability_day_room_type_id_room_type_id_fk",
           "tableFrom": "availability_day",
-          "columnsFrom": [
-            "room_type_id"
-          ],
+          "columnsFrom": ["room_type_id"],
           "tableTo": "room_type",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -2077,10 +1956,7 @@
       "compositePrimaryKeys": {
         "availability_day_room_type_id_date_pk": {
           "name": "availability_day_room_type_id_date_pk",
-          "columns": [
-            "room_type_id",
-            "date"
-          ]
+          "columns": ["room_type_id", "date"]
         }
       },
       "uniqueConstraints": {},
@@ -2231,39 +2107,27 @@
         "rate_day_org_id_organization_id_fk": {
           "name": "rate_day_org_id_organization_id_fk",
           "tableFrom": "rate_day",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "rate_day_property_id_property_id_fk": {
           "name": "rate_day_property_id_property_id_fk",
           "tableFrom": "rate_day",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "rate_day_rate_plan_id_rate_plan_id_fk": {
           "name": "rate_day_rate_plan_id_rate_plan_id_fk",
           "tableFrom": "rate_day",
-          "columnsFrom": [
-            "rate_plan_id"
-          ],
+          "columnsFrom": ["rate_plan_id"],
           "tableTo": "rate_plan",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -2271,10 +2135,7 @@
       "compositePrimaryKeys": {
         "rate_day_rate_plan_id_date_pk": {
           "name": "rate_day_rate_plan_id_date_pk",
-          "columns": [
-            "rate_plan_id",
-            "date"
-          ]
+          "columns": ["rate_plan_id", "date"]
         }
       },
       "uniqueConstraints": {},
@@ -2444,39 +2305,27 @@
         "rate_plan_org_id_organization_id_fk": {
           "name": "rate_plan_org_id_organization_id_fk",
           "tableFrom": "rate_plan",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "rate_plan_property_id_property_id_fk": {
           "name": "rate_plan_property_id_property_id_fk",
           "tableFrom": "rate_plan",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "rate_plan_room_type_id_room_type_id_fk": {
           "name": "rate_plan_room_type_id_room_type_id_fk",
           "tableFrom": "rate_plan",
-          "columnsFrom": [
-            "room_type_id"
-          ],
+          "columnsFrom": ["room_type_id"],
           "tableTo": "room_type",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -2634,26 +2483,18 @@
         "room_type_org_id_organization_id_fk": {
           "name": "room_type_org_id_organization_id_fk",
           "tableFrom": "room_type",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "room_type_property_id_property_id_fk": {
           "name": "room_type_property_id_property_id_fk",
           "tableFrom": "room_type",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -2825,26 +2666,18 @@
         "sync_operation_org_id_organization_id_fk": {
           "name": "sync_operation_org_id_organization_id_fk",
           "tableFrom": "sync_operation",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "sync_operation_property_id_property_id_fk": {
           "name": "sync_operation_property_id_property_id_fk",
           "tableFrom": "sync_operation",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -2853,9 +2686,7 @@
       "uniqueConstraints": {
         "sync_operation_dedupe_key_unique": {
           "name": "sync_operation_dedupe_key_unique",
-          "columns": [
-            "dedupe_key"
-          ],
+          "columns": ["dedupe_key"],
           "nullsNotDistinct": false
         }
       },
@@ -3133,39 +2964,27 @@
         "booking_org_id_organization_id_fk": {
           "name": "booking_org_id_organization_id_fk",
           "tableFrom": "booking",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_property_id_property_id_fk": {
           "name": "booking_property_id_property_id_fk",
           "tableFrom": "booking",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_guest_id_guest_id_fk": {
           "name": "booking_guest_id_guest_id_fk",
           "tableFrom": "booking",
-          "columnsFrom": [
-            "guest_id"
-          ],
+          "columnsFrom": ["guest_id"],
           "tableTo": "guest",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -3174,9 +2993,7 @@
       "uniqueConstraints": {
         "booking_channex_booking_id_unique": {
           "name": "booking_channex_booking_id_unique",
-          "columns": [
-            "channex_booking_id"
-          ],
+          "columns": ["channex_booking_id"],
           "nullsNotDistinct": false
         }
       },
@@ -3344,26 +3161,18 @@
         "booking_revision_org_id_organization_id_fk": {
           "name": "booking_revision_org_id_organization_id_fk",
           "tableFrom": "booking_revision",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_revision_booking_id_booking_id_fk": {
           "name": "booking_revision_booking_id_booking_id_fk",
           "tableFrom": "booking_revision",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -3372,16 +3181,12 @@
       "uniqueConstraints": {
         "booking_revision_channex_revision_id_unique": {
           "name": "booking_revision_channex_revision_id_unique",
-          "columns": [
-            "channex_revision_id"
-          ],
+          "columns": ["channex_revision_id"],
           "nullsNotDistinct": false
         },
         "booking_revision_system_id_unique": {
           "name": "booking_revision_system_id_unique",
-          "columns": [
-            "system_id"
-          ],
+          "columns": ["system_id"],
           "nullsNotDistinct": false
         }
       },
@@ -3516,52 +3321,36 @@
         "booking_room_org_id_organization_id_fk": {
           "name": "booking_room_org_id_organization_id_fk",
           "tableFrom": "booking_room",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_room_booking_id_booking_id_fk": {
           "name": "booking_room_booking_id_booking_id_fk",
           "tableFrom": "booking_room",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_room_room_type_id_room_type_id_fk": {
           "name": "booking_room_room_type_id_room_type_id_fk",
           "tableFrom": "booking_room",
-          "columnsFrom": [
-            "room_type_id"
-          ],
+          "columnsFrom": ["room_type_id"],
           "tableTo": "room_type",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_room_rate_plan_id_rate_plan_id_fk": {
           "name": "booking_room_rate_plan_id_rate_plan_id_fk",
           "tableFrom": "booking_room",
-          "columnsFrom": [
-            "rate_plan_id"
-          ],
+          "columnsFrom": ["rate_plan_id"],
           "tableTo": "rate_plan",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -3668,39 +3457,27 @@
         "booking_room_day_org_id_organization_id_fk": {
           "name": "booking_room_day_org_id_organization_id_fk",
           "tableFrom": "booking_room_day",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_room_day_booking_room_id_booking_room_id_fk": {
           "name": "booking_room_day_booking_room_id_booking_room_id_fk",
           "tableFrom": "booking_room_day",
-          "columnsFrom": [
-            "booking_room_id"
-          ],
+          "columnsFrom": ["booking_room_id"],
           "tableTo": "booking_room",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_room_day_property_id_property_id_fk": {
           "name": "booking_room_day_property_id_property_id_fk",
           "tableFrom": "booking_room_day",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -3708,10 +3485,7 @@
       "compositePrimaryKeys": {
         "booking_room_day_booking_room_id_date_pk": {
           "name": "booking_room_day_booking_room_id_date_pk",
-          "columns": [
-            "booking_room_id",
-            "date"
-          ]
+          "columns": ["booking_room_id", "date"]
         }
       },
       "uniqueConstraints": {},
@@ -3824,26 +3598,18 @@
         "guest_org_id_organization_id_fk": {
           "name": "guest_org_id_organization_id_fk",
           "tableFrom": "guest",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "guest_property_id_property_id_fk": {
           "name": "guest_property_id_property_id_fk",
           "tableFrom": "guest",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -3955,26 +3721,18 @@
         "inbound_webhook_org_id_organization_id_fk": {
           "name": "inbound_webhook_org_id_organization_id_fk",
           "tableFrom": "inbound_webhook",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "inbound_webhook_property_id_property_id_fk": {
           "name": "inbound_webhook_property_id_property_id_fk",
           "tableFrom": "inbound_webhook",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -3983,9 +3741,7 @@
       "uniqueConstraints": {
         "inbound_webhook_dedupe_key_unique": {
           "name": "inbound_webhook_dedupe_key_unique",
-          "columns": [
-            "dedupe_key"
-          ],
+          "columns": ["dedupe_key"],
           "nullsNotDistinct": false
         }
       },
@@ -4127,26 +3883,18 @@
         "payment_instrument_org_id_organization_id_fk": {
           "name": "payment_instrument_org_id_organization_id_fk",
           "tableFrom": "payment_instrument",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "payment_instrument_booking_id_booking_id_fk": {
           "name": "payment_instrument_booking_id_booking_id_fk",
           "tableFrom": "payment_instrument",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4253,26 +4001,18 @@
         "booking_rules_property_id_property_id_fk": {
           "name": "booking_rules_property_id_property_id_fk",
           "tableFrom": "booking_rules",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "booking_rules_org_id_organization_id_fk": {
           "name": "booking_rules_org_id_organization_id_fk",
           "tableFrom": "booking_rules",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4377,26 +4117,18 @@
         "bulk_operation_org_id_organization_id_fk": {
           "name": "bulk_operation_org_id_organization_id_fk",
           "tableFrom": "bulk_operation",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "bulk_operation_property_id_property_id_fk": {
           "name": "bulk_operation_property_id_property_id_fk",
           "tableFrom": "bulk_operation",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4495,26 +4227,18 @@
         "photo_org_id_organization_id_fk": {
           "name": "photo_org_id_organization_id_fk",
           "tableFrom": "photo",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "photo_property_id_property_id_fk": {
           "name": "photo_property_id_property_id_fk",
           "tableFrom": "photo",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4615,26 +4339,18 @@
         "policy_org_id_organization_id_fk": {
           "name": "policy_org_id_organization_id_fk",
           "tableFrom": "policy",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "policy_property_id_property_id_fk": {
           "name": "policy_property_id_property_id_fk",
           "tableFrom": "policy",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4701,26 +4417,18 @@
         "property_provisioning_property_id_property_id_fk": {
           "name": "property_provisioning_property_id_property_id_fk",
           "tableFrom": "property_provisioning",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "property_provisioning_org_id_organization_id_fk": {
           "name": "property_provisioning_org_id_organization_id_fk",
           "tableFrom": "property_provisioning",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4784,13 +4492,9 @@
         "property_template_org_id_organization_id_fk": {
           "name": "property_template_org_id_organization_id_fk",
           "tableFrom": "property_template",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4870,26 +4574,18 @@
         "season_org_id_organization_id_fk": {
           "name": "season_org_id_organization_id_fk",
           "tableFrom": "season",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "season_property_id_property_id_fk": {
           "name": "season_property_id_property_id_fk",
           "tableFrom": "season",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -4962,26 +4658,18 @@
         "tax_set_org_id_organization_id_fk": {
           "name": "tax_set_org_id_organization_id_fk",
           "tableFrom": "tax_set",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "tax_set_property_id_property_id_fk": {
           "name": "tax_set_property_id_property_id_fk",
           "tableFrom": "tax_set",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -5131,39 +4819,27 @@
         "unit_org_id_organization_id_fk": {
           "name": "unit_org_id_organization_id_fk",
           "tableFrom": "unit",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "unit_property_id_property_id_fk": {
           "name": "unit_property_id_property_id_fk",
           "tableFrom": "unit",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "unit_room_type_id_room_type_id_fk": {
           "name": "unit_room_type_id_room_type_id_fk",
           "tableFrom": "unit",
-          "columnsFrom": [
-            "room_type_id"
-          ],
+          "columnsFrom": ["room_type_id"],
           "tableTo": "room_type",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -5262,13 +4938,9 @@
         "channel_account_org_id_organization_id_fk": {
           "name": "channel_account_org_id_organization_id_fk",
           "tableFrom": "channel_account",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -5446,39 +5118,27 @@
         "channel_connection_org_id_organization_id_fk": {
           "name": "channel_connection_org_id_organization_id_fk",
           "tableFrom": "channel_connection",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "channel_connection_property_id_property_id_fk": {
           "name": "channel_connection_property_id_property_id_fk",
           "tableFrom": "channel_connection",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "channel_connection_channel_account_id_channel_account_id_fk": {
           "name": "channel_connection_channel_account_id_channel_account_id_fk",
           "tableFrom": "channel_connection",
-          "columnsFrom": [
-            "channel_account_id"
-          ],
+          "columnsFrom": ["channel_account_id"],
           "tableTo": "channel_account",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -5606,39 +5266,27 @@
         "channel_event_org_id_organization_id_fk": {
           "name": "channel_event_org_id_organization_id_fk",
           "tableFrom": "channel_event",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "channel_event_connection_id_channel_connection_id_fk": {
           "name": "channel_event_connection_id_channel_connection_id_fk",
           "tableFrom": "channel_event",
-          "columnsFrom": [
-            "connection_id"
-          ],
+          "columnsFrom": ["connection_id"],
           "tableTo": "channel_connection",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "channel_event_property_id_property_id_fk": {
           "name": "channel_event_property_id_property_id_fk",
           "tableFrom": "channel_event",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -5736,39 +5384,27 @@
         "channel_mapping_org_id_organization_id_fk": {
           "name": "channel_mapping_org_id_organization_id_fk",
           "tableFrom": "channel_mapping",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "channel_mapping_connection_id_channel_connection_id_fk": {
           "name": "channel_mapping_connection_id_channel_connection_id_fk",
           "tableFrom": "channel_mapping",
-          "columnsFrom": [
-            "connection_id"
-          ],
+          "columnsFrom": ["connection_id"],
           "tableTo": "channel_connection",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "channel_mapping_rate_plan_id_rate_plan_id_fk": {
           "name": "channel_mapping_rate_plan_id_rate_plan_id_fk",
           "tableFrom": "channel_mapping",
-          "columnsFrom": [
-            "rate_plan_id"
-          ],
+          "columnsFrom": ["rate_plan_id"],
           "tableTo": "rate_plan",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -5861,26 +5497,18 @@
         "channel_markup_connection_id_channel_connection_id_fk": {
           "name": "channel_markup_connection_id_channel_connection_id_fk",
           "tableFrom": "channel_markup",
-          "columnsFrom": [
-            "connection_id"
-          ],
+          "columnsFrom": ["connection_id"],
           "tableTo": "channel_connection",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "channel_markup_org_id_organization_id_fk": {
           "name": "channel_markup_org_id_organization_id_fk",
           "tableFrom": "channel_markup",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -5961,26 +5589,18 @@
         "listing_fees_connection_id_channel_connection_id_fk": {
           "name": "listing_fees_connection_id_channel_connection_id_fk",
           "tableFrom": "listing_fees",
-          "columnsFrom": [
-            "connection_id"
-          ],
+          "columnsFrom": ["connection_id"],
           "tableTo": "channel_connection",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "listing_fees_org_id_organization_id_fk": {
           "name": "listing_fees_org_id_organization_id_fk",
           "tableFrom": "listing_fees",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -6218,52 +5838,36 @@
         "access_credential_org_id_organization_id_fk": {
           "name": "access_credential_org_id_organization_id_fk",
           "tableFrom": "access_credential",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "access_credential_property_id_property_id_fk": {
           "name": "access_credential_property_id_property_id_fk",
           "tableFrom": "access_credential",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "access_credential_booking_id_booking_id_fk": {
           "name": "access_credential_booking_id_booking_id_fk",
           "tableFrom": "access_credential",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "access_credential_unit_id_unit_id_fk": {
           "name": "access_credential_unit_id_unit_id_fk",
           "tableFrom": "access_credential",
-          "columnsFrom": [
-            "unit_id"
-          ],
+          "columnsFrom": ["unit_id"],
           "tableTo": "unit",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -6315,26 +5919,18 @@
         "booking_acknowledgement_org_id_organization_id_fk": {
           "name": "booking_acknowledgement_org_id_organization_id_fk",
           "tableFrom": "booking_acknowledgement",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_acknowledgement_booking_id_booking_id_fk": {
           "name": "booking_acknowledgement_booking_id_booking_id_fk",
           "tableFrom": "booking_acknowledgement",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -6342,10 +5938,7 @@
       "compositePrimaryKeys": {
         "booking_acknowledgement_booking_id_revision_id_pk": {
           "name": "booking_acknowledgement_booking_id_revision_id_pk",
-          "columns": [
-            "booking_id",
-            "revision_id"
-          ]
+          "columns": ["booking_id", "revision_id"]
         }
       },
       "uniqueConstraints": {},
@@ -6479,26 +6072,18 @@
         "channel_report_org_id_organization_id_fk": {
           "name": "channel_report_org_id_organization_id_fk",
           "tableFrom": "channel_report",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "channel_report_booking_id_booking_id_fk": {
           "name": "channel_report_booking_id_booking_id_fk",
           "tableFrom": "channel_report",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -6614,26 +6199,18 @@
         "checklist_org_id_organization_id_fk": {
           "name": "checklist_org_id_organization_id_fk",
           "tableFrom": "checklist",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "checklist_property_id_property_id_fk": {
           "name": "checklist_property_id_property_id_fk",
           "tableFrom": "checklist",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -6726,13 +6303,9 @@
         "crew_org_id_organization_id_fk": {
           "name": "crew_org_id_organization_id_fk",
           "tableFrom": "crew",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -6801,39 +6374,27 @@
         "crew_member_org_id_organization_id_fk": {
           "name": "crew_member_org_id_organization_id_fk",
           "tableFrom": "crew_member",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "crew_member_crew_id_crew_id_fk": {
           "name": "crew_member_crew_id_crew_id_fk",
           "tableFrom": "crew_member",
-          "columnsFrom": [
-            "crew_id"
-          ],
+          "columnsFrom": ["crew_id"],
           "tableTo": "crew",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "crew_member_user_id_user_id_fk": {
           "name": "crew_member_user_id_user_id_fk",
           "tableFrom": "crew_member",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -6841,10 +6402,7 @@
       "compositePrimaryKeys": {
         "crew_member_crew_id_user_id_pk": {
           "name": "crew_member_crew_id_user_id_pk",
-          "columns": [
-            "crew_id",
-            "user_id"
-          ]
+          "columns": ["crew_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -6908,26 +6466,18 @@
         "daily_close_org_id_organization_id_fk": {
           "name": "daily_close_org_id_organization_id_fk",
           "tableFrom": "daily_close",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "daily_close_property_id_property_id_fk": {
           "name": "daily_close_property_id_property_id_fk",
           "tableFrom": "daily_close",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -6935,10 +6485,7 @@
       "compositePrimaryKeys": {
         "daily_close_property_id_business_date_pk": {
           "name": "daily_close_property_id_business_date_pk",
-          "columns": [
-            "property_id",
-            "business_date"
-          ]
+          "columns": ["property_id", "business_date"]
         }
       },
       "uniqueConstraints": {},
@@ -7029,39 +6576,27 @@
         "folio_org_id_organization_id_fk": {
           "name": "folio_org_id_organization_id_fk",
           "tableFrom": "folio",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "folio_property_id_property_id_fk": {
           "name": "folio_property_id_property_id_fk",
           "tableFrom": "folio",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "folio_booking_id_booking_id_fk": {
           "name": "folio_booking_id_booking_id_fk",
           "tableFrom": "folio",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -7180,26 +6715,18 @@
         "folio_line_org_id_organization_id_fk": {
           "name": "folio_line_org_id_organization_id_fk",
           "tableFrom": "folio_line",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "folio_line_folio_id_folio_id_fk": {
           "name": "folio_line_folio_id_folio_id_fk",
           "tableFrom": "folio_line",
-          "columnsFrom": [
-            "folio_id"
-          ],
+          "columnsFrom": ["folio_id"],
           "tableTo": "folio",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -7322,39 +6849,27 @@
         "invoice_org_id_organization_id_fk": {
           "name": "invoice_org_id_organization_id_fk",
           "tableFrom": "invoice",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "invoice_property_id_property_id_fk": {
           "name": "invoice_property_id_property_id_fk",
           "tableFrom": "invoice",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "invoice_folio_id_folio_id_fk": {
           "name": "invoice_folio_id_folio_id_fk",
           "tableFrom": "invoice",
-          "columnsFrom": [
-            "folio_id"
-          ],
+          "columnsFrom": ["folio_id"],
           "tableTo": "folio",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -7406,26 +6921,18 @@
         "invoice_sequence_org_id_organization_id_fk": {
           "name": "invoice_sequence_org_id_organization_id_fk",
           "tableFrom": "invoice_sequence",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "invoice_sequence_property_id_property_id_fk": {
           "name": "invoice_sequence_property_id_property_id_fk",
           "tableFrom": "invoice_sequence",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -7433,10 +6940,7 @@
       "compositePrimaryKeys": {
         "invoice_sequence_property_id_year_pk": {
           "name": "invoice_sequence_property_id_year_pk",
-          "columns": [
-            "property_id",
-            "year"
-          ]
+          "columns": ["property_id", "year"]
         }
       },
       "uniqueConstraints": {},
@@ -7698,52 +7202,36 @@
         "maintenance_issue_org_id_organization_id_fk": {
           "name": "maintenance_issue_org_id_organization_id_fk",
           "tableFrom": "maintenance_issue",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "maintenance_issue_property_id_property_id_fk": {
           "name": "maintenance_issue_property_id_property_id_fk",
           "tableFrom": "maintenance_issue",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "maintenance_issue_unit_id_unit_id_fk": {
           "name": "maintenance_issue_unit_id_unit_id_fk",
           "tableFrom": "maintenance_issue",
-          "columnsFrom": [
-            "unit_id"
-          ],
+          "columnsFrom": ["unit_id"],
           "tableTo": "unit",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "maintenance_issue_booking_id_booking_id_fk": {
           "name": "maintenance_issue_booking_id_booking_id_fk",
           "tableFrom": "maintenance_issue",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -7843,13 +7331,9 @@
         "note_org_id_organization_id_fk": {
           "name": "note_org_id_organization_id_fk",
           "tableFrom": "note",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -7998,39 +7482,27 @@
         "payment_org_id_organization_id_fk": {
           "name": "payment_org_id_organization_id_fk",
           "tableFrom": "payment",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "payment_folio_id_folio_id_fk": {
           "name": "payment_folio_id_folio_id_fk",
           "tableFrom": "payment",
-          "columnsFrom": [
-            "folio_id"
-          ],
+          "columnsFrom": ["folio_id"],
           "tableTo": "folio",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "payment_refund_of_payment_id_fk": {
           "name": "payment_refund_of_payment_id_fk",
           "tableFrom": "payment",
-          "columnsFrom": [
-            "refund_of"
-          ],
+          "columnsFrom": ["refund_of"],
           "tableTo": "payment",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -8095,13 +7567,9 @@
         "saved_view_org_id_organization_id_fk": {
           "name": "saved_view_org_id_organization_id_fk",
           "tableFrom": "saved_view",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -8184,26 +7652,18 @@
         "stay_state_org_id_organization_id_fk": {
           "name": "stay_state_org_id_organization_id_fk",
           "tableFrom": "stay_state",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "stay_state_booking_room_id_booking_room_id_fk": {
           "name": "stay_state_booking_room_id_booking_room_id_fk",
           "tableFrom": "stay_state",
-          "columnsFrom": [
-            "booking_room_id"
-          ],
+          "columnsFrom": ["booking_room_id"],
           "tableTo": "booking_room",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -8532,39 +7992,27 @@
         "turnover_task_org_id_organization_id_fk": {
           "name": "turnover_task_org_id_organization_id_fk",
           "tableFrom": "turnover_task",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "turnover_task_property_id_property_id_fk": {
           "name": "turnover_task_property_id_property_id_fk",
           "tableFrom": "turnover_task",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "turnover_task_unit_id_unit_id_fk": {
           "name": "turnover_task_unit_id_unit_id_fk",
           "tableFrom": "turnover_task",
-          "columnsFrom": [
-            "unit_id"
-          ],
+          "columnsFrom": ["unit_id"],
           "tableTo": "unit",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -8727,52 +8175,36 @@
         "unit_block_org_id_organization_id_fk": {
           "name": "unit_block_org_id_organization_id_fk",
           "tableFrom": "unit_block",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "unit_block_property_id_property_id_fk": {
           "name": "unit_block_property_id_property_id_fk",
           "tableFrom": "unit_block",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "unit_block_room_type_id_room_type_id_fk": {
           "name": "unit_block_room_type_id_room_type_id_fk",
           "tableFrom": "unit_block",
-          "columnsFrom": [
-            "room_type_id"
-          ],
+          "columnsFrom": ["room_type_id"],
           "tableTo": "room_type",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "unit_block_unit_id_unit_id_fk": {
           "name": "unit_block_unit_id_unit_id_fk",
           "tableFrom": "unit_block",
-          "columnsFrom": [
-            "unit_id"
-          ],
+          "columnsFrom": ["unit_id"],
           "tableTo": "unit",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -8956,39 +8388,27 @@
         "way_in_org_id_organization_id_fk": {
           "name": "way_in_org_id_organization_id_fk",
           "tableFrom": "way_in",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "way_in_property_id_property_id_fk": {
           "name": "way_in_property_id_property_id_fk",
           "tableFrom": "way_in",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "way_in_unit_id_unit_id_fk": {
           "name": "way_in_unit_id_unit_id_fk",
           "tableFrom": "way_in",
-          "columnsFrom": [
-            "unit_id"
-          ],
+          "columnsFrom": ["unit_id"],
           "tableTo": "unit",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -9108,26 +8528,18 @@
         "assistant_connection_org_id_organization_id_fk": {
           "name": "assistant_connection_org_id_organization_id_fk",
           "tableFrom": "assistant_connection",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "assistant_connection_accepted_by_user_id_fk": {
           "name": "assistant_connection_accepted_by_user_id_fk",
           "tableFrom": "assistant_connection",
-          "columnsFrom": [
-            "accepted_by"
-          ],
+          "columnsFrom": ["accepted_by"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -9233,39 +8645,27 @@
         "attachment_org_id_organization_id_fk": {
           "name": "attachment_org_id_organization_id_fk",
           "tableFrom": "attachment",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "attachment_thread_id_message_thread_id_fk": {
           "name": "attachment_thread_id_message_thread_id_fk",
           "tableFrom": "attachment",
-          "columnsFrom": [
-            "thread_id"
-          ],
+          "columnsFrom": ["thread_id"],
           "tableTo": "message_thread",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "attachment_message_id_message_id_fk": {
           "name": "attachment_message_id_message_id_fk",
           "tableFrom": "attachment",
-          "columnsFrom": [
-            "message_id"
-          ],
+          "columnsFrom": ["message_id"],
           "tableTo": "message",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -9429,13 +8829,9 @@
         "automation_rule_org_id_organization_id_fk": {
           "name": "automation_rule_org_id_organization_id_fk",
           "tableFrom": "automation_rule",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -9609,65 +9005,45 @@
         "automation_run_org_id_organization_id_fk": {
           "name": "automation_run_org_id_organization_id_fk",
           "tableFrom": "automation_run",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "automation_run_rule_id_automation_rule_id_fk": {
           "name": "automation_run_rule_id_automation_rule_id_fk",
           "tableFrom": "automation_run",
-          "columnsFrom": [
-            "rule_id"
-          ],
+          "columnsFrom": ["rule_id"],
           "tableTo": "automation_rule",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "automation_run_property_id_property_id_fk": {
           "name": "automation_run_property_id_property_id_fk",
           "tableFrom": "automation_run",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "automation_run_booking_id_booking_id_fk": {
           "name": "automation_run_booking_id_booking_id_fk",
           "tableFrom": "automation_run",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "automation_run_thread_id_message_thread_id_fk": {
           "name": "automation_run_thread_id_message_thread_id_fk",
           "tableFrom": "automation_run",
-          "columnsFrom": [
-            "thread_id"
-          ],
+          "columnsFrom": ["thread_id"],
           "tableTo": "message_thread",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -9860,65 +9236,45 @@
         "booking_request_org_id_organization_id_fk": {
           "name": "booking_request_org_id_organization_id_fk",
           "tableFrom": "booking_request",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_request_property_id_property_id_fk": {
           "name": "booking_request_property_id_property_id_fk",
           "tableFrom": "booking_request",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_request_thread_id_message_thread_id_fk": {
           "name": "booking_request_thread_id_message_thread_id_fk",
           "tableFrom": "booking_request",
-          "columnsFrom": [
-            "thread_id"
-          ],
+          "columnsFrom": ["thread_id"],
           "tableTo": "message_thread",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_request_booking_id_booking_id_fk": {
           "name": "booking_request_booking_id_booking_id_fk",
           "tableFrom": "booking_request",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_request_resolved_by_user_id_fk": {
           "name": "booking_request_resolved_by_user_id_fk",
           "tableFrom": "booking_request",
-          "columnsFrom": [
-            "resolved_by"
-          ],
+          "columnsFrom": ["resolved_by"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -10172,26 +9528,18 @@
         "message_org_id_organization_id_fk": {
           "name": "message_org_id_organization_id_fk",
           "tableFrom": "message",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "message_thread_id_message_thread_id_fk": {
           "name": "message_thread_id_message_thread_id_fk",
           "tableFrom": "message",
-          "columnsFrom": [
-            "thread_id"
-          ],
+          "columnsFrom": ["thread_id"],
           "tableTo": "message_thread",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -10243,39 +9591,27 @@
         "message_draft_thread_id_message_thread_id_fk": {
           "name": "message_draft_thread_id_message_thread_id_fk",
           "tableFrom": "message_draft",
-          "columnsFrom": [
-            "thread_id"
-          ],
+          "columnsFrom": ["thread_id"],
           "tableTo": "message_thread",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "message_draft_user_id_user_id_fk": {
           "name": "message_draft_user_id_user_id_fk",
           "tableFrom": "message_draft",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "message_draft_org_id_organization_id_fk": {
           "name": "message_draft_org_id_organization_id_fk",
           "tableFrom": "message_draft",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -10283,10 +9619,7 @@
       "compositePrimaryKeys": {
         "message_draft_thread_id_user_id_pk": {
           "name": "message_draft_thread_id_user_id_pk",
-          "columns": [
-            "thread_id",
-            "user_id"
-          ]
+          "columns": ["thread_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -10403,13 +9736,9 @@
         "message_template_org_id_organization_id_fk": {
           "name": "message_template_org_id_organization_id_fk",
           "tableFrom": "message_template",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -10680,65 +10009,45 @@
         "message_thread_org_id_organization_id_fk": {
           "name": "message_thread_org_id_organization_id_fk",
           "tableFrom": "message_thread",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "message_thread_property_id_property_id_fk": {
           "name": "message_thread_property_id_property_id_fk",
           "tableFrom": "message_thread",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "message_thread_booking_id_booking_id_fk": {
           "name": "message_thread_booking_id_booking_id_fk",
           "tableFrom": "message_thread",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "message_thread_guest_id_guest_id_fk": {
           "name": "message_thread_guest_id_guest_id_fk",
           "tableFrom": "message_thread",
-          "columnsFrom": [
-            "guest_id"
-          ],
+          "columnsFrom": ["guest_id"],
           "tableTo": "guest",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "message_thread_assignee_id_user_id_fk": {
           "name": "message_thread_assignee_id_user_id_fk",
           "tableFrom": "message_thread",
-          "columnsFrom": [
-            "assignee_id"
-          ],
+          "columnsFrom": ["assignee_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -10938,39 +10247,27 @@
         "review_org_id_organization_id_fk": {
           "name": "review_org_id_organization_id_fk",
           "tableFrom": "review",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "review_property_id_property_id_fk": {
           "name": "review_property_id_property_id_fk",
           "tableFrom": "review",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "review_booking_id_booking_id_fk": {
           "name": "review_booking_id_booking_id_fk",
           "tableFrom": "review",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -11070,26 +10367,18 @@
         "review_response_org_id_organization_id_fk": {
           "name": "review_response_org_id_organization_id_fk",
           "tableFrom": "review_response",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "review_response_review_id_review_id_fk": {
           "name": "review_response_review_id_review_id_fk",
           "tableFrom": "review_response",
-          "columnsFrom": [
-            "review_id"
-          ],
+          "columnsFrom": ["review_id"],
           "tableTo": "review",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -11255,39 +10544,27 @@
         "owner_org_id_organization_id_fk": {
           "name": "owner_org_id_organization_id_fk",
           "tableFrom": "owner",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_user_id_user_id_fk": {
           "name": "owner_user_id_user_id_fk",
           "tableFrom": "owner",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_group_id_property_group_id_fk": {
           "name": "owner_group_id_property_group_id_fk",
           "tableFrom": "owner",
-          "columnsFrom": [
-            "group_id"
-          ],
+          "columnsFrom": ["group_id"],
           "tableTo": "property_group",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -11495,39 +10772,27 @@
         "owner_agreement_org_id_organization_id_fk": {
           "name": "owner_agreement_org_id_organization_id_fk",
           "tableFrom": "owner_agreement",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_agreement_owner_id_owner_id_fk": {
           "name": "owner_agreement_owner_id_owner_id_fk",
           "tableFrom": "owner_agreement",
-          "columnsFrom": [
-            "owner_id"
-          ],
+          "columnsFrom": ["owner_id"],
           "tableTo": "owner",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_agreement_property_id_property_id_fk": {
           "name": "owner_agreement_property_id_property_id_fk",
           "tableFrom": "owner_agreement",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -11613,26 +10878,18 @@
         "owner_document_org_id_organization_id_fk": {
           "name": "owner_document_org_id_organization_id_fk",
           "tableFrom": "owner_document",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_document_owner_id_owner_id_fk": {
           "name": "owner_document_owner_id_owner_id_fk",
           "tableFrom": "owner_document",
-          "columnsFrom": [
-            "owner_id"
-          ],
+          "columnsFrom": ["owner_id"],
           "tableTo": "owner",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -11825,39 +11082,27 @@
         "owner_expense_org_id_organization_id_fk": {
           "name": "owner_expense_org_id_organization_id_fk",
           "tableFrom": "owner_expense",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_expense_property_id_property_id_fk": {
           "name": "owner_expense_property_id_property_id_fk",
           "tableFrom": "owner_expense",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_expense_unit_id_unit_id_fk": {
           "name": "owner_expense_unit_id_unit_id_fk",
           "tableFrom": "owner_expense",
-          "columnsFrom": [
-            "unit_id"
-          ],
+          "columnsFrom": ["unit_id"],
           "tableTo": "unit",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -12015,39 +11260,27 @@
         "owner_payout_org_id_organization_id_fk": {
           "name": "owner_payout_org_id_organization_id_fk",
           "tableFrom": "owner_payout",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_payout_statement_id_owner_statement_id_fk": {
           "name": "owner_payout_statement_id_owner_statement_id_fk",
           "tableFrom": "owner_payout",
-          "columnsFrom": [
-            "statement_id"
-          ],
+          "columnsFrom": ["statement_id"],
           "tableTo": "owner_statement",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_payout_owner_id_owner_id_fk": {
           "name": "owner_payout_owner_id_owner_id_fk",
           "tableFrom": "owner_payout",
-          "columnsFrom": [
-            "owner_id"
-          ],
+          "columnsFrom": ["owner_id"],
           "tableTo": "owner",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -12291,39 +11524,27 @@
         "owner_statement_org_id_organization_id_fk": {
           "name": "owner_statement_org_id_organization_id_fk",
           "tableFrom": "owner_statement",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_statement_owner_id_owner_id_fk": {
           "name": "owner_statement_owner_id_owner_id_fk",
           "tableFrom": "owner_statement",
-          "columnsFrom": [
-            "owner_id"
-          ],
+          "columnsFrom": ["owner_id"],
           "tableTo": "owner",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_statement_property_id_property_id_fk": {
           "name": "owner_statement_property_id_property_id_fk",
           "tableFrom": "owner_statement",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -12451,39 +11672,27 @@
         "owner_statement_line_org_id_organization_id_fk": {
           "name": "owner_statement_line_org_id_organization_id_fk",
           "tableFrom": "owner_statement_line",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_statement_line_statement_id_owner_statement_id_fk": {
           "name": "owner_statement_line_statement_id_owner_statement_id_fk",
           "tableFrom": "owner_statement_line",
-          "columnsFrom": [
-            "statement_id"
-          ],
+          "columnsFrom": ["statement_id"],
           "tableTo": "owner_statement",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_statement_line_booking_id_booking_id_fk": {
           "name": "owner_statement_line_booking_id_booking_id_fk",
           "tableFrom": "owner_statement_line",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -12562,39 +11771,27 @@
         "owner_statement_night_org_id_organization_id_fk": {
           "name": "owner_statement_night_org_id_organization_id_fk",
           "tableFrom": "owner_statement_night",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_statement_night_statement_id_owner_statement_id_fk": {
           "name": "owner_statement_night_statement_id_owner_statement_id_fk",
           "tableFrom": "owner_statement_night",
-          "columnsFrom": [
-            "statement_id"
-          ],
+          "columnsFrom": ["statement_id"],
           "tableTo": "owner_statement",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "owner_statement_night_booking_id_booking_id_fk": {
           "name": "owner_statement_night_booking_id_booking_id_fk",
           "tableFrom": "owner_statement_night",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -12602,11 +11799,7 @@
       "compositePrimaryKeys": {
         "owner_statement_night_statement_id_room_key_date_pk": {
           "name": "owner_statement_night_statement_id_room_key_date_pk",
-          "columns": [
-            "statement_id",
-            "room_key",
-            "date"
-          ]
+          "columns": ["statement_id", "room_key", "date"]
         }
       },
       "uniqueConstraints": {},
@@ -12743,26 +11936,18 @@
         "agg_daily_kpi_org_id_organization_id_fk": {
           "name": "agg_daily_kpi_org_id_organization_id_fk",
           "tableFrom": "agg_daily_kpi",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "agg_daily_kpi_property_id_property_id_fk": {
           "name": "agg_daily_kpi_property_id_property_id_fk",
           "tableFrom": "agg_daily_kpi",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -12770,10 +11955,7 @@
       "compositePrimaryKeys": {
         "agg_daily_kpi_property_id_date_pk": {
           "name": "agg_daily_kpi_property_id_date_pk",
-          "columns": [
-            "property_id",
-            "date"
-          ]
+          "columns": ["property_id", "date"]
         }
       },
       "uniqueConstraints": {},
@@ -12950,26 +12132,18 @@
         "alert_org_id_organization_id_fk": {
           "name": "alert_org_id_organization_id_fk",
           "tableFrom": "alert",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "alert_property_id_property_id_fk": {
           "name": "alert_property_id_property_id_fk",
           "tableFrom": "alert",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -13061,26 +12235,18 @@
         "budget_org_id_organization_id_fk": {
           "name": "budget_org_id_organization_id_fk",
           "tableFrom": "budget",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "budget_property_id_property_id_fk": {
           "name": "budget_property_id_property_id_fk",
           "tableFrom": "budget",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -13277,39 +12443,27 @@
         "fact_booking_org_id_organization_id_fk": {
           "name": "fact_booking_org_id_organization_id_fk",
           "tableFrom": "fact_booking",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "fact_booking_property_id_property_id_fk": {
           "name": "fact_booking_property_id_property_id_fk",
           "tableFrom": "fact_booking",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "fact_booking_booking_id_booking_id_fk": {
           "name": "fact_booking_booking_id_booking_id_fk",
           "tableFrom": "fact_booking",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -13468,39 +12622,27 @@
         "fact_room_night_org_id_organization_id_fk": {
           "name": "fact_room_night_org_id_organization_id_fk",
           "tableFrom": "fact_room_night",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "fact_room_night_property_id_property_id_fk": {
           "name": "fact_room_night_property_id_property_id_fk",
           "tableFrom": "fact_room_night",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "fact_room_night_booking_id_booking_id_fk": {
           "name": "fact_room_night_booking_id_booking_id_fk",
           "tableFrom": "fact_room_night",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -13508,10 +12650,7 @@
       "compositePrimaryKeys": {
         "fact_room_night_booking_id_date_pk": {
           "name": "fact_room_night_booking_id_date_pk",
-          "columns": [
-            "booking_id",
-            "date"
-          ]
+          "columns": ["booking_id", "date"]
         }
       },
       "uniqueConstraints": {},
@@ -13628,13 +12767,9 @@
         "report_schedule_org_id_organization_id_fk": {
           "name": "report_schedule_org_id_organization_id_fk",
           "tableFrom": "report_schedule",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -13759,26 +12894,18 @@
         "booking_engine_settings_property_id_property_id_fk": {
           "name": "booking_engine_settings_property_id_property_id_fk",
           "tableFrom": "booking_engine_settings",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_engine_settings_org_id_organization_id_fk": {
           "name": "booking_engine_settings_org_id_organization_id_fk",
           "tableFrom": "booking_engine_settings",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -14036,52 +13163,36 @@
         "booking_hold_org_id_organization_id_fk": {
           "name": "booking_hold_org_id_organization_id_fk",
           "tableFrom": "booking_hold",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_hold_property_id_property_id_fk": {
           "name": "booking_hold_property_id_property_id_fk",
           "tableFrom": "booking_hold",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_hold_room_type_id_room_type_id_fk": {
           "name": "booking_hold_room_type_id_room_type_id_fk",
           "tableFrom": "booking_hold",
-          "columnsFrom": [
-            "room_type_id"
-          ],
+          "columnsFrom": ["room_type_id"],
           "tableTo": "room_type",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_hold_rate_plan_id_rate_plan_id_fk": {
           "name": "booking_hold_rate_plan_id_rate_plan_id_fk",
           "tableFrom": "booking_hold",
-          "columnsFrom": [
-            "rate_plan_id"
-          ],
+          "columnsFrom": ["rate_plan_id"],
           "tableTo": "rate_plan",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -14182,26 +13293,18 @@
         "booking_terms_booking_id_booking_id_fk": {
           "name": "booking_terms_booking_id_booking_id_fk",
           "tableFrom": "booking_terms",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "booking_terms_org_id_organization_id_fk": {
           "name": "booking_terms_org_id_organization_id_fk",
           "tableFrom": "booking_terms",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -14301,26 +13404,18 @@
         "extra_org_id_organization_id_fk": {
           "name": "extra_org_id_organization_id_fk",
           "tableFrom": "extra",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "extra_property_id_property_id_fk": {
           "name": "extra_property_id_property_id_fk",
           "tableFrom": "extra",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -14401,26 +13496,18 @@
         "guest_session_org_id_organization_id_fk": {
           "name": "guest_session_org_id_organization_id_fk",
           "tableFrom": "guest_session",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "guest_session_booking_id_booking_id_fk": {
           "name": "guest_session_booking_id_booking_id_fk",
           "tableFrom": "guest_session",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -14429,9 +13516,7 @@
       "uniqueConstraints": {
         "guest_session_token_hash_unique": {
           "name": "guest_session_token_hash_unique",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -14552,13 +13637,9 @@
         "payment_rule_org_id_organization_id_fk": {
           "name": "payment_rule_org_id_organization_id_fk",
           "tableFrom": "payment_rule",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -14821,13 +13902,9 @@
         "payment_schedule_org_id_organization_id_fk": {
           "name": "payment_schedule_org_id_organization_id_fk",
           "tableFrom": "payment_schedule",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -14836,9 +13913,7 @@
       "uniqueConstraints": {
         "payment_schedule_link_token_hash_unique": {
           "name": "payment_schedule_link_token_hash_unique",
-          "columns": [
-            "link_token_hash"
-          ],
+          "columns": ["link_token_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -14906,26 +13981,18 @@
         "pre_checkin_booking_id_booking_id_fk": {
           "name": "pre_checkin_booking_id_booking_id_fk",
           "tableFrom": "pre_checkin",
-          "columnsFrom": [
-            "booking_id"
-          ],
+          "columnsFrom": ["booking_id"],
           "tableTo": "booking",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "pre_checkin_org_id_organization_id_fk": {
           "name": "pre_checkin_org_id_organization_id_fk",
           "tableFrom": "pre_checkin",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -15074,26 +14141,18 @@
         "promo_code_org_id_organization_id_fk": {
           "name": "promo_code_org_id_organization_id_fk",
           "tableFrom": "promo_code",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "promo_code_property_id_property_id_fk": {
           "name": "promo_code_property_id_property_id_fk",
           "tableFrom": "promo_code",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -15160,39 +14219,27 @@
         "property_guide_property_id_property_id_fk": {
           "name": "property_guide_property_id_property_id_fk",
           "tableFrom": "property_guide",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "property_guide_org_id_organization_id_fk": {
           "name": "property_guide_org_id_organization_id_fk",
           "tableFrom": "property_guide",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "property_guide_updated_by_user_id_fk": {
           "name": "property_guide_updated_by_user_id_fk",
           "tableFrom": "property_guide",
-          "columnsFrom": [
-            "updated_by"
-          ],
+          "columnsFrom": ["updated_by"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -15200,10 +14247,7 @@
       "compositePrimaryKeys": {
         "property_guide_property_id_locale_pk": {
           "name": "property_guide_property_id_locale_pk",
-          "columns": [
-            "property_id",
-            "locale"
-          ]
+          "columns": ["property_id", "locale"]
         }
       },
       "uniqueConstraints": {},
@@ -15366,39 +14410,27 @@
         "price_suggestion_rate_plan_id_rate_plan_id_fk": {
           "name": "price_suggestion_rate_plan_id_rate_plan_id_fk",
           "tableFrom": "price_suggestion",
-          "columnsFrom": [
-            "rate_plan_id"
-          ],
+          "columnsFrom": ["rate_plan_id"],
           "tableTo": "rate_plan",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "price_suggestion_org_id_organization_id_fk": {
           "name": "price_suggestion_org_id_organization_id_fk",
           "tableFrom": "price_suggestion",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "price_suggestion_property_id_property_id_fk": {
           "name": "price_suggestion_property_id_property_id_fk",
           "tableFrom": "price_suggestion",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -15406,10 +14438,7 @@
       "compositePrimaryKeys": {
         "price_suggestion_rate_plan_id_date_pk": {
           "name": "price_suggestion_rate_plan_id_date_pk",
-          "columns": [
-            "rate_plan_id",
-            "date"
-          ]
+          "columns": ["rate_plan_id", "date"]
         }
       },
       "uniqueConstraints": {},
@@ -15517,26 +14546,18 @@
         "rate_import_settings_property_id_property_id_fk": {
           "name": "rate_import_settings_property_id_property_id_fk",
           "tableFrom": "rate_import_settings",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "rate_import_settings_org_id_organization_id_fk": {
           "name": "rate_import_settings_org_id_organization_id_fk",
           "tableFrom": "rate_import_settings",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -15687,39 +14708,27 @@
         "smart_pricing_rate_plan_id_rate_plan_id_fk": {
           "name": "smart_pricing_rate_plan_id_rate_plan_id_fk",
           "tableFrom": "smart_pricing",
-          "columnsFrom": [
-            "rate_plan_id"
-          ],
+          "columnsFrom": ["rate_plan_id"],
           "tableTo": "rate_plan",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "smart_pricing_org_id_organization_id_fk": {
           "name": "smart_pricing_org_id_organization_id_fk",
           "tableFrom": "smart_pricing",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "smart_pricing_property_id_property_id_fk": {
           "name": "smart_pricing_property_id_property_id_fk",
           "tableFrom": "smart_pricing",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -15924,13 +14933,9 @@
         "billing_invoice_org_id_organization_id_fk": {
           "name": "billing_invoice_org_id_organization_id_fk",
           "tableFrom": "billing_invoice",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -16013,13 +15018,9 @@
         "data_export_org_id_organization_id_fk": {
           "name": "data_export_org_id_organization_id_fk",
           "tableFrom": "data_export",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -16237,13 +15238,9 @@
         "impersonation_session_org_id_organization_id_fk": {
           "name": "impersonation_session_org_id_organization_id_fk",
           "tableFrom": "impersonation_session",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -16420,9 +15417,7 @@
       "uniqueConstraints": {
         "plan_key_unique": {
           "name": "plan_key_unique",
-          "columns": [
-            "key"
-          ],
+          "columns": ["key"],
           "nullsNotDistinct": false
         }
       },
@@ -16529,13 +15524,9 @@
         "platform_operator_user_id_user_id_fk": {
           "name": "platform_operator_user_id_user_id_fk",
           "tableFrom": "platform_operator",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -16666,13 +15657,9 @@
         "plugin_org_id_organization_id_fk": {
           "name": "plugin_org_id_organization_id_fk",
           "tableFrom": "plugin",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -16812,26 +15799,18 @@
         "plugin_delivery_org_id_organization_id_fk": {
           "name": "plugin_delivery_org_id_organization_id_fk",
           "tableFrom": "plugin_delivery",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "plugin_delivery_plugin_id_plugin_id_fk": {
           "name": "plugin_delivery_plugin_id_plugin_id_fk",
           "tableFrom": "plugin_delivery",
-          "columnsFrom": [
-            "plugin_id"
-          ],
+          "columnsFrom": ["plugin_id"],
           "tableTo": "plugin",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -16959,26 +15938,18 @@
         "subscription_org_id_organization_id_fk": {
           "name": "subscription_org_id_organization_id_fk",
           "tableFrom": "subscription",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "subscription_plan_id_plan_id_fk": {
           "name": "subscription_plan_id_plan_id_fk",
           "tableFrom": "subscription",
-          "columnsFrom": [
-            "plan_id"
-          ],
+          "columnsFrom": ["plan_id"],
           "tableTo": "plan",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -17031,13 +16002,9 @@
         "support_access_grant_org_id_organization_id_fk": {
           "name": "support_access_grant_org_id_organization_id_fk",
           "tableFrom": "support_access_grant",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -17130,13 +16097,9 @@
         "usage_record_org_id_organization_id_fk": {
           "name": "usage_record_org_id_organization_id_fk",
           "tableFrom": "usage_record",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -17248,9 +16211,7 @@
       "uniqueConstraints": {
         "oauth_client_client_id_unique": {
           "name": "oauth_client_client_id_unique",
-          "columns": [
-            "client_id"
-          ],
+          "columns": ["client_id"],
           "nullsNotDistinct": false
         }
       },
@@ -17341,13 +16302,9 @@
         "oauth_code_grant_id_oauth_grant_id_fk": {
           "name": "oauth_code_grant_id_oauth_grant_id_fk",
           "tableFrom": "oauth_code",
-          "columnsFrom": [
-            "grant_id"
-          ],
+          "columnsFrom": ["grant_id"],
           "tableTo": "oauth_grant",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -17356,9 +16313,7 @@
       "uniqueConstraints": {
         "oauth_code_code_hash_unique": {
           "name": "oauth_code_code_hash_unique",
-          "columns": [
-            "code_hash"
-          ],
+          "columns": ["code_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -17453,52 +16408,36 @@
         "oauth_grant_org_id_organization_id_fk": {
           "name": "oauth_grant_org_id_organization_id_fk",
           "tableFrom": "oauth_grant",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "oauth_grant_client_id_oauth_client_client_id_fk": {
           "name": "oauth_grant_client_id_oauth_client_client_id_fk",
           "tableFrom": "oauth_grant",
-          "columnsFrom": [
-            "client_id"
-          ],
+          "columnsFrom": ["client_id"],
           "tableTo": "oauth_client",
-          "columnsTo": [
-            "client_id"
-          ],
+          "columnsTo": ["client_id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "oauth_grant_service_account_id_service_account_id_fk": {
           "name": "oauth_grant_service_account_id_service_account_id_fk",
           "tableFrom": "oauth_grant",
-          "columnsFrom": [
-            "service_account_id"
-          ],
+          "columnsFrom": ["service_account_id"],
           "tableTo": "service_account",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "oauth_grant_created_by_user_id_fk": {
           "name": "oauth_grant_created_by_user_id_fk",
           "tableFrom": "oauth_grant",
-          "columnsFrom": [
-            "created_by"
-          ],
+          "columnsFrom": ["created_by"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -17507,9 +16446,7 @@
       "uniqueConstraints": {
         "oauth_grant_service_account_id_unique": {
           "name": "oauth_grant_service_account_id_unique",
-          "columns": [
-            "service_account_id"
-          ],
+          "columns": ["service_account_id"],
           "nullsNotDistinct": false
         }
       },
@@ -17610,13 +16547,9 @@
         "oauth_refresh_token_grant_id_oauth_grant_id_fk": {
           "name": "oauth_refresh_token_grant_id_oauth_grant_id_fk",
           "tableFrom": "oauth_refresh_token",
-          "columnsFrom": [
-            "grant_id"
-          ],
+          "columnsFrom": ["grant_id"],
           "tableTo": "oauth_grant",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -17625,9 +16558,7 @@
       "uniqueConstraints": {
         "oauth_refresh_token_token_hash_unique": {
           "name": "oauth_refresh_token_token_hash_unique",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -17899,39 +16830,27 @@
         "notification_org_id_organization_id_fk": {
           "name": "notification_org_id_organization_id_fk",
           "tableFrom": "notification",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "notification_user_id_user_id_fk": {
           "name": "notification_user_id_user_id_fk",
           "tableFrom": "notification",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "notification_property_id_property_id_fk": {
           "name": "notification_property_id_property_id_fk",
           "tableFrom": "notification",
-          "columnsFrom": [
-            "property_id"
-          ],
+          "columnsFrom": ["property_id"],
           "tableTo": "property",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -17984,26 +16903,18 @@
         "notification_settings_org_id_organization_id_fk": {
           "name": "notification_settings_org_id_organization_id_fk",
           "tableFrom": "notification_settings",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "notification_settings_user_id_user_id_fk": {
           "name": "notification_settings_user_id_user_id_fk",
           "tableFrom": "notification_settings",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -18011,10 +16922,7 @@
       "compositePrimaryKeys": {
         "notification_settings_org_id_user_id_pk": {
           "name": "notification_settings_org_id_user_id_pk",
-          "columns": [
-            "org_id",
-            "user_id"
-          ]
+          "columns": ["org_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -18051,13 +16959,9 @@
         "notification_watch_org_id_organization_id_fk": {
           "name": "notification_watch_org_id_organization_id_fk",
           "tableFrom": "notification_watch",
-          "columnsFrom": [
-            "org_id"
-          ],
+          "columnsFrom": ["org_id"],
           "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -18165,26 +17069,18 @@
         "push_device_user_id_user_id_fk": {
           "name": "push_device_user_id_user_id_fk",
           "tableFrom": "push_device",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "push_device_session_id_session_id_fk": {
           "name": "push_device_session_id_session_id_fk",
           "tableFrom": "push_device",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "session",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -18193,9 +17089,7 @@
       "uniqueConstraints": {
         "push_device_endpoint_hash_unique": {
           "name": "push_device_endpoint_hash_unique",
-          "columns": [
-            "endpoint_hash"
-          ],
+          "columns": ["endpoint_hash"],
           "nullsNotDistinct": false
         }
       },

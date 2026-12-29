@@ -2,8 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { hexColour, parseSpot, type GuaranteePolicy, type Spot } from "@pms/core";
-import { DrizzleBookingEngineRepository, rawRows, sql } from "@pms/db";
+import {
+  hexColour,
+  Id,
+  parseSpot,
+  type CancellationPolicy,
+  type GuaranteePolicy,
+  type Spot,
+} from "@pms/core";
+import { DrizzleBookingEngineRepository, DrizzlePropertyRepository, rawRows, sql } from "@pms/db";
 import { enableDirectChannel } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
@@ -44,6 +51,10 @@ function reader(fd: FormData, currency: string) {
       const v = percentToBps(str(fd, field));
       return v === undefined ? bad(field) : (v ?? fallback);
     },
+    whole: (field: string, most: number, fallback: number): number => {
+      const v = str(fd, field) ? Number(str(fd, field)) : fallback;
+      return Number.isInteger(v) && v >= 0 && v <= most ? v : bad(field);
+    },
     colour: (field: string): string | null =>
       str(fd, field) ? (hexColour(str(fd, field)) ?? bad(field)) : null,
     spot: (field: string): Spot | null => {
@@ -70,6 +81,18 @@ export const toggleEngineAction = withPermission<[FormData], void>(
   },
 );
 
+/** What cancelling costs whoever books from now on; who has booked keeps what they accepted. */
+function cancellingOf(fd: FormData, read: ReturnType<typeof reader>): CancellationPolicy {
+  const type = str(fd, "cancelling");
+  return type === "first_night" || type === "non_refundable"
+    ? { type }
+    : {
+        type: "flexible",
+        freeUntilDaysBefore: read.whole("freeUntilDays", 365, 3),
+        lateFeePercent: read.whole("lateFeePercent", 100, 100),
+      };
+}
+
 /** How the booking site looks and what it asks at booking; fees and taxes are on their own page. */
 export const saveEngineSettingsAction = withPermission<[FormData], void>(
   "channel:update_settings",
@@ -88,6 +111,11 @@ export const saveEngineSettingsAction = withPermission<[FormData], void>(
           : kind === "card_on_file" || kind === "prepay"
             ? { kind }
             : { kind: "pay_at_property" };
+    await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).setPolicy(
+      str(fd, "propertyId"),
+      { cancellation: cancellingOf(fd, read) },
+      () => Id.next(),
+    );
     await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).saveSettings(
       str(fd, "propertyId"),
       {

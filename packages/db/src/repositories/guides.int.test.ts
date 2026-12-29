@@ -14,7 +14,8 @@ import {
 } from "@pms/core";
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
-import { withoutTenant, withTenant, type Tx } from "../tenant.js";
+import { sql } from "drizzle-orm";
+import { rawRows, withoutTenant, withTenant, type Tx } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleBookingRepository } from "./bookings.js";
@@ -278,18 +279,25 @@ describe("property vitals (spec 03 §3.2a)", () => {
         title: "Graça Studio II",
         address: { street: "Rua da Graça 1", city: "Lisboa" },
       });
-      await repo.setHouseTimes(propertyId, { checkInTime: "16:00", checkOutTime: "10:00" }, () =>
-        Id.next(),
-      );
-      await repo.setHouseTimes(propertyId, { checkInTime: "15:00", checkOutTime: "10:30" }, () =>
-        Id.next(),
-      );
+      const times = (checkInTime: string, checkOutTime: string) =>
+        repo.setPolicy(propertyId, { checkInTime, checkOutTime }, () => Id.next());
+      await times("16:00", "10:00");
+      await repo.setPolicy(propertyId, { cancellation: { type: "first_night" } }, () => Id.next());
+      await times("15:00", "10:30");
     });
     const d = await run((tx) => new DrizzlePropertyRepository(tx, ORG).get(propertyId));
     expect(d?.property.title).toBe("Graça Studio II");
     expect(d?.property.address).toMatchObject({ street: "Rua da Graça 1", city: "Lisboa" });
-    expect(d?.policies).toHaveLength(1);
-    expect(d?.policies[0]).toMatchObject({ checkInTime: "15:00", checkOutTime: "10:30" });
+    // the times and the terms are one set of rules: saving one part leaves the other as it is
+    expect(d?.policy).toEqual({
+      checkInTime: "15:00",
+      checkOutTime: "10:30",
+      cancellation: { type: "first_night" },
+    });
+    const kept = await run((tx) =>
+      rawRows(tx, sql`select id from policy where property_id = ${propertyId}`),
+    );
+    expect(kept).toHaveLength(1);
   });
 
   it("reads what an Airbnb import compares against: content and the base plan's nights", async () => {

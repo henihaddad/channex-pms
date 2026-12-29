@@ -76,6 +76,7 @@ export class DrizzleTermsRepository {
       taxes: t.taxes,
       discount: t.discount,
       rules: t.rules,
+      cancellation: t.cancellation,
       askGuest: t.askGuest,
     };
     await this.tx

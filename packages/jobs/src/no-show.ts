@@ -11,12 +11,12 @@ import {
 } from "@pms/db";
 import { planAccess } from "./access.js";
 import { recomputeAvailability } from "./availability.js";
-import { cancellationPolicy } from "./booking-engine.js";
+import { policyOfStay } from "./booking-engine.js";
 import { followMoney } from "./booking-money.js";
 
 /**
  * A guest who never came (spec 08 §8.4): the nights left are sold again, nobody cleans up after
- * them, their door code stops working, and they owe what the property's policy says of a
+ * them, their door code stops working, and they owe what the policy they booked on says of a
  * cancellation that late, not all the nights and a fee on top. Somebody who turns up at two in
  * the morning is put back with one press.
  */
@@ -45,7 +45,10 @@ export async function noShowCost(
 ): Promise<NoShowCost | null> {
   const room = d.rooms.find((r) => r.id === bookingRoomId);
   if (!room) return null;
-  const policy = await cancellationPolicy(tx, (await soldAt(tx, d.id)) ?? d.propertyId);
+  const policy = await policyOfStay(tx, orgId, {
+    bookingId: d.id,
+    soldAt: (await soldAt(tx, d.id)) ?? d.propertyId,
+  });
   return {
     policy,
     ...noShowFee(

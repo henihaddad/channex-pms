@@ -205,6 +205,21 @@ export async function lockInventory(tx: Tx, roomTypeIds: readonly string[]): Pro
   );
 }
 
+/**
+ * The same for somebody who is about to change a booking: the second one to press waits here, and
+ * then reads what the first one did.
+ */
+export async function lockStay(tx: Tx, bookingId: string): Promise<void> {
+  const types = await rawRows<{ id: string }>(
+    tx,
+    sql`select distinct room_type_id as id from booking_room where booking_id = ${bookingId} and room_type_id is not null`,
+  );
+  await lockInventory(
+    tx,
+    types.map((t) => t.id),
+  );
+}
+
 /** These places and every other one with a listing of the same rooms. */
 export async function linkedPlaces(tx: Tx, propertyIds: readonly string[]): Promise<string[]> {
   const rows = await rawRows<{ id: string }>(

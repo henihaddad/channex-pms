@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type {
   BookedExtra,
+  CancellationPolicy,
   PaymentRule,
   StayDiscount,
   StayFee,
@@ -158,8 +159,8 @@ export const extra = pgTable(
 );
 
 /**
- * What a booking sold here was sold on (spec 10 §10.2b): the property's fees and taxes as they
- * were that day, the extras, the pets and the discount. Its charges are worked out from this
+ * What a booking sold here was sold on (spec 10 §10.2b): the property's fees, taxes and cancellation
+ * policy as they were that day, the extras, the pets and the discount. Its charges are worked out from this
  * again whenever the stay changes, so next month's cleaning fee never reprices a sold stay.
  */
 export const bookingTerms = pgTable("booking_terms", {
@@ -178,6 +179,8 @@ export const bookingTerms = pgTable("booking_terms", {
   discount: jsonb("discount").$type<StayDiscount>(),
   /** The payment rules the guest was shown the day they booked. */
   rules: jsonb("rules").notNull().default([]).$type<PaymentRule[]>(),
+  /** What cancelling costs, as the guest accepted it (spec 10 §10.6). */
+  cancellation: jsonb("cancellation").$type<CancellationPolicy>(),
   /** Whether the guest is sent a payment link by e-mail when an amount falls due. */
   askGuest: boolean("ask_guest").notNull().default(true),
   createdAt: ts("created_at").notNull().default(now()),

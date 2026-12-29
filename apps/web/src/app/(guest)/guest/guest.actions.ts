@@ -7,7 +7,7 @@ import {
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
 } from "@pms/db";
-import { addExtra, guestCancel, guestMessage, paymentLink } from "@pms/jobs";
+import { addExtra, EngineError, guestCancel, guestMessage, paymentLink } from "@pms/jobs";
 import { engineDeps } from "@/server/booking-engine";
 import { withGuestSession } from "@/server/guest-session";
 import { HttpProblem } from "@/server/errors";
@@ -75,8 +75,20 @@ export const payNowAction = withGuestSession.outside<[FormData], void>(async (ct
   revalidatePath("/guest");
 });
 
-/** Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). */
-export const cancelBookingAction = withGuestSession<[], void>(async (ctx) => {
-  await guestCancel(await engineDeps(), ctx.tx, ctx.orgId, ctx.bookingId);
+/**
+ * Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). When it
+ * costs something else by now, or somebody was faster, nothing is written and the page says so.
+ */
+export const cancelBookingAction = withGuestSession.outside<[FormData], void>(async (ctx, fd) => {
+  const deps = await engineDeps();
+  const shown = { feeMinor: Number(str(fd, "fee")), backMinor: Number(str(fd, "back")) };
+  const no = await ctx
+    .run((tx) => guestCancel(deps, tx, ctx.orgId, ctx.bookingId, shown))
+    .then(() => null)
+    .catch((e: unknown) => {
+      if (e instanceof EngineError) return e.code;
+      throw e;
+    });
+  if (no === "cost_changed") redirect("/guest?cancel=changed#cancel");
   revalidatePath("/guest");
 });

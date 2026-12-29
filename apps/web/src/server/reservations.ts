@@ -3,6 +3,7 @@ import {
   DrizzleOperationsRepository,
   DrizzleReservationRepository,
   DrizzleRoomsRepository,
+  lockStay,
   rawRows,
   sql,
 } from "@pms/db";
@@ -91,7 +92,7 @@ async function giveRoom(
 }
 
 /**
- * A direct booking is cancelled here, at the fee its property's policy asks for unless the host
+ * A direct booking is cancelled here, at the fee the policy it was booked on asks for unless the host
  * waives it; what the guest paid beyond that goes back to their card (PAY-9). A channel's
  * booking is cancelled on the channel.
  */
@@ -102,6 +103,7 @@ export async function cancelDirectBooking(
   opts: { waiveFee?: boolean; tell?: boolean } = {},
 ): Promise<{ cancellationFeeMinor: number; refundMinor: number; currency: string }> {
   const c = await container();
+  await lockStay(ctx.tx, bookingId);
   const d = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).detail(bookingId);
   if (!d || d.propertyId !== propertyId)
     throw new HttpProblem(404, "not_found", "Reservation not found in this property");

@@ -223,7 +223,6 @@ export {
   quoteOffer,
   keepsCard,
   sendQuietly,
-  parsePolicy,
   EngineError,
   type BookingDays,
   type CancelCost,

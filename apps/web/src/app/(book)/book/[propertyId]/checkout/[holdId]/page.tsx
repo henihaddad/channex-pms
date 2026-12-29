@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { addressLine, channelComparison, LocalDate, Money } from "@pms/core";
+import { addressLine, channelComparison, freeUntil, Money, parsePolicy } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { keepsCard, parsePolicy } from "@pms/jobs";
+import { keepsCard } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
 import { clock, day, dayMonth, exactMoney, money } from "@/lib/format";
@@ -59,17 +59,15 @@ export default async function CheckoutPage({
   const expired = hold.state !== "held" || hold.expiresAt <= c.clock.now().toString();
   const q = hold.quote;
   const cur = q.currency;
-  const policy = parsePolicy(p?.policy?.cancellation ?? null);
-  const freeUntil = LocalDate.parse(hold.arrivalDate)
-    .plusDays(-(policy.type === "flexible" ? policy.freeUntilDaysBefore : 0))
-    .toString();
+  // what they accept here is what holds, also when the host changes the policy afterwards
+  const policy = hold.terms?.cancellation ?? parsePolicy(p?.policy?.cancellation);
   const policyText =
     policy.type === "non_refundable"
       ? t("termsNonRefundable")
       : policy.type === "first_night"
         ? t("termsFirstNight")
         : t("policyFlexible", {
-            date: dayMonth(freeUntil, locale),
+            date: dayMonth(freeUntil(policy, hold.arrivalDate)!, locale),
             fee:
               policy.lateFeePercent >= 100
                 ? t("feeAll")

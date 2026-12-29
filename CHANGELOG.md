@@ -30,6 +30,14 @@ All notable changes to this project are documented here. The format follows
     type is `assign_room` (`reservations.assignRoom` in the SDK).
   Migration 0053.
 
+- **What cancelling costs is yours to say, and a guest keeps what they accepted** (spec 10 BE-14 and
+  BE-18; personas: the owner-operator, the guest). In the settings of a place's booking site: free
+  until so many days before arrival and then a share of the stay, the first night, or everything. The
+  page of the place and the checkout say it with the date. The terms are written down with the booking,
+  so a guest who cancels, or never comes, pays what they agreed to, whatever the place asks since. On
+  their page they see the fee and what goes back before they press, and are asked again when either
+  has changed since the page was opened. Migration 0056.
+
 - **How guests get in** (spec 08 §8.4a, OPS-15 to OPS-18; personas: the `property_manager`, the guest,
   the `cleaner`, the `ops_coordinator`). Properties → Getting in says for every place, on one page, how
   guests come through the door: the same code for everybody, a new code for each guest, or somebody
@@ -574,6 +582,11 @@ All notable changes to this project are documented here. The format follows
   (persona: the guest; spec 05 §5.5.1, spec 13).
 - Plugins get every event, also one that was held up on the way, and each once (persona: the
   developer; spec 12 §12.7).
+- A guest who came through a channel is told on their page to cancel with the channel, by its name:
+  only the channel can take the booking back and return their money (persona: the guest; spec 10
+  BE-18).
+- The rules of a property are one set, its house times and what cancelling costs. A second policy
+  could be added on its page and had no effect (persona: the property manager; spec 03).
 - An alert that was over and is true again opens again on the same day (spec 11 ALRT-1).
 - Forms keep what you filled in when something is wrong with it, choices and ticks as well (every
   persona; spec 14 §14.4).

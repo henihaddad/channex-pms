@@ -13,8 +13,10 @@ import {
   cancelBill,
   cancellationFee,
   folioBalance,
+  freeUntil,
   invoiceNumber,
   noShowFee,
+  parsePolicy,
   planDailyClose,
   settleDeposit,
   touristTax,
@@ -482,6 +484,36 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
     expect(cancellationFee({ type: "non_refundable" }, stay, "2026-09-01")).toBe(30000);
     expect(cancellationFee({ type: "first_night" }, stay, "2026-09-01")).toBe(10000);
     expect(invoiceNumber("ALF", 2026, 7)).toBe("ALF-2026-000007");
+  });
+  it("cancelling is free until the last day it says, and that day is one on which one can cancel", () => {
+    const flexible = (freeUntilDaysBefore: number) =>
+      ({ type: "flexible", freeUntilDaysBefore, lateFeePercent: 50 }) as const;
+    const stay = { arrivalDate: "2026-10-10", totalMinor: 30_000, firstNightMinor: 10_000 };
+    expect(freeUntil(flexible(3), stay.arrivalDate)).toBe("2026-10-07");
+    // nobody cancels on the day of arrival any more
+    expect(freeUntil(flexible(0), stay.arrivalDate)).toBe("2026-10-09");
+    expect(freeUntil({ type: "first_night" }, stay.arrivalDate)).toBeNull();
+    expect(freeUntil({ type: "non_refundable" }, stay.arrivalDate)).toBeNull();
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 365 }), (days) => {
+        const last = LocalDate.parse(freeUntil(flexible(days), stay.arrivalDate)!);
+        const on = (d: LocalDate) => cancellationFee(flexible(days), stay, d.toString());
+        return on(last) === 0 && on(last.plusDays(1)) === 15_000;
+      }),
+    );
+  });
+  it("reads a policy as it was kept, and takes a shape nobody knows for the usual one", () => {
+    const usual = { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 100 };
+    for (const raw of [null, undefined, {}, { type: "flexible" }, { type: "moderate" }])
+      expect(parsePolicy(raw)).toEqual(usual);
+    expect(parsePolicy({ type: "first_night", freeUntilDaysBefore: 9 })).toEqual({
+      type: "first_night",
+    });
+    expect(parsePolicy({ freeUntilDaysBefore: 0, lateFeePercent: 0 })).toEqual({
+      type: "flexible",
+      freeUntilDaysBefore: 0,
+      lateFeePercent: 0,
+    });
   });
   it("a guest who never came owes what the policy says once the arrival has passed", () => {
     const room = { arrivalDate: "2026-10-10", nightsMinor: [10_000, 12_000, 8_000] };

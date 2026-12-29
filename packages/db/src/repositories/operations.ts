@@ -388,7 +388,7 @@ export class DrizzleOperationsRepository {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
       t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
       nx.checkin_date::text as "nextArrival",
-      coalesce(nx.agreed_checkin, (select pol.check_in_time from policy pol where pol.property_id = t.property_id limit 1), ${HOUSE_TIMES.checkIn}) as "arrivalTime",
+      coalesce(nx.agreed_checkin, (select pol.check_in_time from policy pol where pol.property_id = t.property_id order by pol.id limit 1), ${HOUSE_TIMES.checkIn}) as "arrivalTime",
       t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.added_by as "addedBy", ${WHOLE_MINUTES} as "wholeMinutes", p.address, spot.lat, spot.lng
       from turnover_task t join property p on p.id = t.property_id join organization o on o.id = t.org_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id
         left join booking_engine_settings spot on spot.property_id = t.property_id

@@ -175,7 +175,7 @@ erDiagram
 | `YieldRule` | `scope`, `priority`, `trigger`, `action`, `guard_rails`, `enabled` | Deterministic, auditable, dry-runnable ([06](./06-inventory-and-rates.md)). |
 | `Season` | `name`, `date_ranges[]`, `colour` | Calendar readability and bulk-edit targeting. |
 | `TaxSet` / `Tax` | `logic`, `rate`, `applies_to`, `is_inclusive` | Mirrors Channex taxes and tax sets. Tourist tax per jurisdiction lives here. |
-| `Policy` | `cancellation_policy`, `deposit`, `check_in/out_times`, `internal_code` | Mirrors the Channex hotel-policy collection. |
+| `Policy` | `check_in/out_times`, `cancellation` | One per property: its house times, which Channex gets as the hotel policy, and what cancelling a direct booking costs ([10 BE-18](./10-booking-engine.md)), which stays here: Channex has no field for it, and every channel has its own terms. |
 | `Photo` | `url`, `position`, `kind`, `room_type_id?`, `channex_photo_id` | Content push where channels support it. |
 
 ### Why two ARI tables

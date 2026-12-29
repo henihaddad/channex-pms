@@ -137,9 +137,7 @@ export async function seedPlaces(
       const id = made.value.property.id;
       out.push({ key: l.key, id });
       await repo.saveProvisioning(id, { step: "group", refs: {}, attempts: 0, lastError: null });
-      await repo.setHouseTimes(id, { checkInTime: "16:00", checkOutTime: "11:00" }, () =>
-        Id.next(),
-      );
+      await repo.setPolicy(id, { checkInTime: "16:00", checkOutTime: "11:00" }, () => Id.next());
       for (const plan of made.value.ratePlans) {
         const base =
           l.roomTypes?.find(

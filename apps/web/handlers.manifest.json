@@ -1334,14 +1334,6 @@
   },
   {
     "file": "src/app/(console)/properties/[id]/property.actions.ts",
-    "export": "addPolicyAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "property:update",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/properties/[id]/property.actions.ts",
     "export": "forceResyncAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -2500,7 +2492,7 @@
     "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "cancelBookingAction",
     "kind": "action",
-    "wrapper": "withGuestSession"
+    "wrapper": "withGuestSession.outside"
   },
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",

@@ -2,13 +2,14 @@ import Link from "@/components/link";
 import { cache, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { spotText } from "@pms/core";
+import { spotText, type CancellationPolicy } from "@pms/core";
 import {
   DrizzleBookingEngineRepository,
   DrizzlePricingDefaultsRepository,
   rawRows,
   sql,
 } from "@pms/db";
+import { cancellationPolicy } from "@pms/jobs";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
@@ -46,6 +47,7 @@ const loadEngine = withPermission<
     currency: string;
     settings: Awaited<ReturnType<DrizzleBookingEngineRepository["settings"]>>;
     charges: Charges;
+    cancellation: CancellationPolicy;
     promos: Awaited<ReturnType<DrizzleBookingEngineRepository["listPromos"]>>;
     extras: Awaited<ReturnType<DrizzleBookingEngineRepository["extras"]>>;
     ratePlans: Array<{ id: string; title: string; direct_only: boolean }>;
@@ -73,6 +75,7 @@ const loadEngine = withPermission<
       currency: p.currency,
       settings,
       charges: { fees, discounts, taxes: settings.taxes },
+      cancellation: await cancellationPolicy(ctx.tx, propertyId),
       promos: (await repo.listPromos()).filter((x) => !x.propertyId || x.propertyId === propertyId),
       extras: await repo.extras(propertyId),
       ratePlans: await rawRows<{ id: string; title: string; direct_only: boolean }>(
@@ -94,8 +97,18 @@ const GUARANTEES = [
   "deposit_percent",
   "prepay",
 ] as const;
+const CANCELLING = ["flexible", "first_night", "non_refundable"] as const;
 /** Fields the action can send back as unreadable (`?invalid=`), by the label they carry here. */
-const INVALID = ["depositAmount", "depositPercent", "value", "price", "colour", "spot"];
+const INVALID = [
+  "depositAmount",
+  "depositPercent",
+  "freeUntilDays",
+  "lateFeePercent",
+  "value",
+  "price",
+  "colour",
+  "spot",
+];
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -104,9 +117,19 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 /** One part of the settings: what it is about beside its fields. */
-function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Group({
+  id,
+  title,
+  hint,
+  children,
+}: {
+  id?: string;
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
-    <fieldset className="py-5 first-of-type:pt-0">
+    <fieldset id={id} className="scroll-mt-24 py-5 first-of-type:pt-0">
       <legend className="float-start mb-3 text-sm font-bold">
         {title}
         {hint ? <span className="block text-xs font-normal text-muted">{hint}</span> : null}
@@ -139,9 +162,12 @@ export default async function BookingEnginePage({
   ]);
   const s = d.settings;
   const g = s.guarantee;
+  const off = d.cancellation;
   const cur = d.currency;
   const bad = invalid && INVALID.includes(invalid) ? invalid : null;
   const err = (field: string) => (bad === field ? t("invalidAmount") : undefined);
+  const upTo = (field: string, most: number) =>
+    bad === field ? t("invalidWhole", { most }) : undefined;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -253,6 +279,37 @@ export default async function BookingEnginePage({
                 required={false}
                 defaultValue={g.kind === "deposit_percent" ? bpsToPercent(g.percentBps) : ""}
                 error={err("depositPercent")}
+              />
+            </div>
+          </Group>
+          <Group id="cancelling" title={t("group.cancelling")} hint={t("cancelHint")}>
+            <Select label={t("cancelKind")} name="cancelling" defaultValue={off.type}>
+              {CANCELLING.map((k) => (
+                <option key={k} value={k}>
+                  {t(`cancelKinds.${k}`)}
+                </option>
+              ))}
+            </Select>
+            <div className="hidden gap-4 group-has-[option[value=flexible]:checked]/engine:grid sm:grid-cols-2">
+              <Field
+                label={t("freeUntilDays")}
+                name="freeUntilDays"
+                type="number"
+                min={0}
+                max={365}
+                required={false}
+                defaultValue={String(off.type === "flexible" ? off.freeUntilDaysBefore : 3)}
+                error={upTo("freeUntilDays", 365)}
+              />
+              <Field
+                label={t("lateFeePercent")}
+                name="lateFeePercent"
+                type="number"
+                min={0}
+                max={100}
+                required={false}
+                defaultValue={String(off.type === "flexible" ? off.lateFeePercent : 100)}
+                error={upTo("lateFeePercent", 100)}
               />
             </div>
           </Group>

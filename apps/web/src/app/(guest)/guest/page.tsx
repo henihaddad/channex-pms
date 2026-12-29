@@ -1,7 +1,7 @@
 import type React from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { addressLine, icsFor, isRoomNumber, type Spot } from "@pms/core";
+import { addressLine, freeUntil, icsFor, isRoomNumber, type Spot } from "@pms/core";
 import { asSystem } from "@pms/db";
 import { guestPortal, takesPayments, type GuestAccess } from "@pms/jobs";
 import { readerLanguages } from "@/i18n/request";
@@ -22,7 +22,7 @@ import {
 import { chargeLabel } from "@/lib/stay-price";
 import { Logo } from "@/components/logo";
 import { Brand, HostColour, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
-import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
+import { Alert, cn, Input, SubmitButton, Textarea } from "@/components/ui";
 import {
   addExtraAction,
   cancelBookingAction,
@@ -191,7 +191,7 @@ export async function generateMetadata() {
 export default async function GuestPortalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string; error?: string }>;
+  searchParams: Promise<{ token?: string; error?: string; cancel?: string }>;
 }) {
   const sp = await searchParams;
   if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
@@ -261,6 +261,7 @@ export default async function GuestPortalPage({
   const nightsHere = !cancelled && through === null;
   const paid = p.folio.totalMinor - p.folio.balanceMinor;
   const online = takesPayments(c.payments);
+  const lastFree = freeUntil(p.cancellation.policy, p.arrivalDate);
   const city = p.property.address.city;
   return (
     <>
@@ -596,7 +597,7 @@ export default async function GuestPortalPage({
               {!cancelled ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {p.cancellation.allowed ? (
-                    <details className="group w-full">
+                    <details className="group w-full" id="cancel" open={sp.cancel === "changed"}>
                       <summary
                         className={cn(
                           pill,
@@ -613,12 +614,22 @@ export default async function GuestPortalPage({
                         action={cancelBookingAction}
                         className="mt-2 flex flex-col gap-2 rounded-xl bg-default p-3 text-sm"
                       >
+                        {/* what they agree to is what they read: the fee can change at midnight */}
+                        <input type="hidden" name="fee" value={p.cancellation.feeNowMinor} />
+                        <input type="hidden" name="back" value={p.cancellation.backMinor} />
+                        {sp.cancel === "changed" ? (
+                          <Alert tone="warning" live>
+                            {t("cancelChanged")}
+                          </Alert>
+                        ) : null}
                         <p>
                           {p.cancellation.feeNowMinor > 0
                             ? t("cancelFee", {
                                 fee: money(p.cancellation.feeNowMinor, cur, locale),
                               })
-                            : t("cancelFree")}
+                            : lastFree
+                              ? t("cancelFreeUntil", { date: day(lastFree, locale) })
+                              : t("cancelFree")}
                           {p.cancellation.backMinor > 0
                             ? ` ${t("cancelBack", { amount: money(p.cancellation.backMinor, cur, locale) })}`
                             : ""}
@@ -635,7 +646,11 @@ export default async function GuestPortalPage({
                       </form>
                     </details>
                   ) : (
-                    <p className="text-[13px] text-muted">{t("cancelNotAllowed")}</p>
+                    <p className="text-[13px] text-muted" data-testid="cancel-elsewhere">
+                      {p.cancellation.channel
+                        ? t("cancelThere", { channel: channelLabel(p.cancellation.channel) })
+                        : t("cancelNotAllowed")}
+                    </p>
                   )}
                 </div>
               ) : null}

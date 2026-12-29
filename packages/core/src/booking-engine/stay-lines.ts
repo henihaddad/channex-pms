@@ -1,3 +1,4 @@
+import { parsePolicy, type CancellationPolicy } from "../operations/billing.js";
 import type { FolioLineKind } from "../operations/types.js";
 import type { PaymentRule } from "./payment-rules.js";
 import type { StayDiscount, StayCharges, FeeKind, StayFee } from "./stay-price.js";
@@ -18,8 +19,8 @@ export interface BookedExtra {
 }
 
 /**
- * The terms a booking was sold on: the property's fees and taxes as they were that day, so a
- * price change next month never reprices a stay that is already sold.
+ * The terms a booking was sold on: the property's fees, taxes and cancellation policy as they were
+ * that day, so what the host changes next month never changes a stay that is already sold.
  */
 export interface StayTerms {
   pets: number;
@@ -32,6 +33,8 @@ export interface StayTerms {
   discount: StayDiscount | null;
   /** The payment rules that applied: what the guest was told would be taken, and when. */
   rules: PaymentRule[];
+  /** What cancelling costs, as the guest accepted it; null for a stay that was not sold here. */
+  cancellation: CancellationPolicy | null;
   /** Whether the guest is sent a payment link by e-mail when an amount falls due. */
   askGuest: boolean;
 }
@@ -216,6 +219,7 @@ export function readTerms(raw: {
   taxes?: unknown;
   discount?: unknown;
   rules?: unknown;
+  cancellation?: unknown;
   askGuest?: unknown;
 }): StayTerms {
   const taxes = (raw.taxes ?? {}) as Partial<TaxRules>;
@@ -232,6 +236,7 @@ export function readTerms(raw: {
     },
     discount: (raw.discount as StayDiscount | null) ?? null,
     rules: (raw.rules as PaymentRule[] | null) ?? [],
+    cancellation: raw.cancellation ? parsePolicy(raw.cancellation) : null,
     askGuest: raw.askGuest !== false,
   };
 }

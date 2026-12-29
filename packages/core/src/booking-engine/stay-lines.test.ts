@@ -154,7 +154,19 @@ describe("a booking's charges on its folio (BE-14)", () => {
       },
       discount: null,
       rules: [],
+      cancellation: null,
       askGuest: true,
+    });
+  });
+
+  it("keeps what cancelling costs, in whatever shape it was written down", () => {
+    expect(readTerms({ cancellation: { type: "first_night" } }).cancellation).toEqual({
+      type: "first_night",
+    });
+    expect(readTerms({ cancellation: { type: "flexible" } }).cancellation).toEqual({
+      type: "flexible",
+      freeUntilDaysBefore: 3,
+      lateFeePercent: 100,
     });
   });
 });

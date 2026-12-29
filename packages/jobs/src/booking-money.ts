@@ -206,6 +206,7 @@ export async function addExtra(
     taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
     discount: null,
     rules: await new DrizzlePaymentRuleRepository(tx, orgId).listRules(),
+    cancellation: null,
     askGuest: true,
   };
   // the same press twice is one extra

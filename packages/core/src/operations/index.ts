@@ -40,9 +40,11 @@ export {
   moneyIn,
   settleDeposit,
   cancelBill,
+  freeUntil,
   cancellationFee,
   invoiceNumber,
   noShowFee,
+  parsePolicy,
   planDailyClose,
   type CancellationPolicy,
 } from "./billing.js";

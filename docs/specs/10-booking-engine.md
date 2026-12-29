@@ -85,8 +85,9 @@ quoted one figure and charged another.
   comes off the nights, which are stored with it already off.
 - **Taxes.** VAT on nights, fees and extras, on top or already inside the prices; city tax per adult
   and night, up to a number of nights, which a booking can be exempt from.
-- **BE-14 Sold on its own terms.** A booking keeps the fees, taxes, discount and payment rules it was
-  sold with (`booking_terms`), so a price change next month never reprices a stay that is sold. Its
+- **BE-14 Sold on its own terms.** A booking keeps the fees, taxes, discount, payment rules and
+  cancellation policy it was sold with (`booking_terms`), so a price change next month never reprices
+  a stay that is sold, and a stricter policy never reaches a guest who accepted a milder one. Its
   charges are lines on its folio from the first day and follow the stay (BILL-1,
   [08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices)). A channel booking has
   no such terms: what the channel charged is what the channel says.
@@ -153,6 +154,15 @@ there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rat
   letting the guest think the place is taken, and offers the nearest stays as in BE-15. The date boxes
   offer only days that can be booked, "good to know" names the notice and the window, and the
   bottom bar on a phone says that the dates are not free instead of showing a price for them.
+- **BE-18 Cancelled where it was booked, on the terms that were accepted.** The host chooses what
+  cancelling costs in the settings of a place's booking site: free until so many days before arrival
+  and then a share of the stay, the first night, or everything. The page of the place and the checkout
+  say it with the date, the guest ticks it, and it is written down with the hold, so neither a change
+  while they pay nor one next month moves it. On their page they cancel until the day of arrival and
+  see the fee and what goes back before they press; when either has changed since the page was opened,
+  the new figures are shown and nothing is cancelled until they press again. A guest who came through
+  a channel is told to cancel there, with the channel's name: only the channel can take the booking
+  back and return their money. The guest and the host pressing at the same moment cancel once.
 - **White-label theming**: name and colour per property. Logo upload, fonts and custom CSS are not
   built.
 - **Localisation**: full i18n, RTL, per-locale currency display with a clear
@@ -185,8 +195,8 @@ available" (pay-at-property rates still book); the demo's fake provider never ru
   that does not lose the booking form.
 - **We never see a PAN.** Card fields are provider-hosted elements; our servers
   receive a token ([13](./13-nfr-security-compliance.md)).
-- Refunds and cancellation fees are computed from the policy and executed under
-  step-up auth; the money goes back to the card it came from (PAY-9).
+- Refunds and cancellation fees are computed from the policy the guest accepted (BE-18) and executed
+  under step-up auth; the money goes back to the card it came from (PAY-9).
 - Multi-currency: display currency vs charge currency always stated explicitly.
 - The checkout ("Almost there") is numbered sections — who is staying, payment, and
   the guest ticking that they accept the rate's cancellation policy, written out
@@ -287,8 +297,9 @@ the guest gets (09 §9.5a).
 - The check-in form is there until the day of arrival, and for somebody who has arrived only while
   the names are missing.
 - Message the property (creating a `direct` thread in the unified inbox).
-- Self-service cancellation until the day of arrival, with the fee and what goes back shown before
-  confirming; the money goes back to the card (PAY-9). A change of dates is asked for in a message,
+- Self-service cancellation of a stay that was booked here, until the day of arrival, with the fee and
+  what goes back shown before confirming; the money goes back to the card (PAY-9). A guest who came
+  through a channel is told to cancel there (BE-18). A change of dates is asked for in a message,
   and the host answers with a price (RES-8).
 - Post-stay: invoice, review link.
 
@@ -460,8 +471,10 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
 - **Guest portal (§10.6).** `guest_session` tokens from the confirmation mail, cookie `pms_guest`,
   the `withGuestSession` action wrapper (recognised by the handler build check). Pre-check-in
   feeds `pre_checkin`; the way in is shown from `access_reveal_hours` before `valid_from` (`guestAccess`);
-  messages land as inbound entries on the booking's `direct` thread; cancellation follows the
-  property policy with the fee shown first and the card refunded through the provider.
+  messages land as inbound entries on the booking's `direct` thread; cancellation (BE-18) reads the
+  policy kept in `booking_terms.cancellation` (`policyOfStay`; `cancellationPolicy` is what the place
+  asks of whoever books now), under a lock on the place, with the fee shown first and the card
+  refunded through the provider.
   *Deferred:* ID upload, invoice download, the review link.
 - **Guest guide (§10.6b).** `packages/core/src/guides` holds the section list, the
   completeness measure, the variable projection and the two guest-facing readers —

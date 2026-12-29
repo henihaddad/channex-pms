@@ -178,7 +178,7 @@ code's window. The hours stay with the booking when its dates change.
   A stay whose new dates clash with the next guest gives up its room and waits for one, in
   sight, instead of overlapping silently.
 - **RES-10** A guest who never came is marked room by room, from the day of arrival on. They owe
-  what the property's policy asks of a cancellation once the arrival has passed, never more than
+  what the policy they booked on asks of a cancellation once the arrival has passed, never more than
   their nights, and nothing when the host waives it; the nights not charged come off the bill on a
   line of their own. The nights left go back on sale on every channel at once, nobody cleans after
   them, and the door code stops with the last room of the booking. The dialog says the fee, what
@@ -186,8 +186,9 @@ code's window. The hours stay with the booking when its dates change.
   money, any fee is between the guest and the channel, and nothing changes here. One press puts a
   guest who turns up at two in the morning back; if the room was sold meanwhile the stay waits for
   another one, in sight.
-- **RES-11** Cancelling a stay sold here costs what the policy says of the nights not slept yet, or
-  nothing when the host waives it. The stay's own fees, extras and taxes come off with it; what
+- **RES-11** Cancelling a stay sold here costs what the policy it was booked on
+  ([10 BE-18](./10-booking-engine.md)) says of the nights not slept yet, or nothing when the host
+  waives it. The stay's own fees, extras and taxes come off with it; what
   somebody charged by hand stays owed; a reduction given on nights that are cancelled ends with
   them, so a stay never costs more cancelled than kept. Whatever was paid beyond that goes back to
   the card it came from (PAY-9). Once a guest has checked in, a stay is shortened (RES-8) or checked

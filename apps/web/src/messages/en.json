@@ -889,12 +889,8 @@
     "amount": "Amount",
     "value": "Value",
     "add": "Add plan",
-    "policyTitle": "Add a policy",
-    "policyName": "Name",
-    "policyPlaceholder": "Flexible",
     "checkIn": "Check-in",
     "checkOut": "Check-out",
-    "addPolicy": "Add policy",
     "adding": "Adding…",
     "saving": "Saving…",
     "setCount": "Update",
@@ -995,8 +991,11 @@
       "viewBookingPage": "View booking site",
       "setUpBookingPage": "Set up booking site",
       "rulesTitle": "Rules & policies",
-      "rulesHint": "Check-in and check-out times and cancellation terms, per policy. House rules live in the guest guide.",
-      "noPolicies": "No policy yet. Check-in 15:00 and check-out 11:00 apply until you add one.",
+      "rulesHint": "House times, and what cancelling costs a guest who booked with you directly. A channel has terms of its own. House rules are in the guest guide.",
+      "houseTimes": "House times",
+      "ifCancelled": "If a guest cancels",
+      "change": "Change",
+      "changeNamed": "Change: {what}",
       "editHouseRules": "Edit the house rules in the guide",
       "writeHouseRules": "Write the house rules in the guide",
       "details": "Details",
@@ -4158,9 +4157,12 @@
     "cancel": "Cancel this booking",
     "cancelFee": "If you cancel now, you pay a {fee} cancellation fee.",
     "cancelFree": "You can cancel now at no cost.",
+    "cancelFreeUntil": "You can cancel at no cost until {date}.",
     "cancelConfirm": "Yes, cancel my booking",
     "cancelling": "Cancelling…",
     "cancelNotAllowed": "This booking can no longer be cancelled online; message the property.",
+    "cancelThere": "You booked this stay on {channel}. To cancel it, go to {channel}: it tells us, and what you get back goes by its rules.",
+    "cancelChanged": "What cancelling costs has changed since you opened this page. Nothing is cancelled yet: read the amount below and confirm again.",
     "review": "Leave a review",
     "invoice": "Invoice",
     "nights": "{count, plural, one {# night} other {# nights}}",
@@ -4200,7 +4202,7 @@
     "payNow": "Pay now",
     "payNowNamed": "Pay {amount} now",
     "extraForStay": "{total} for your stay ({price})",
-    "cancelBack": "{amount} goes back to your card.",
+    "cancelBack": "{amount} of what you paid comes back to you.",
     "callHost": "Call <n>{phone}</n>",
     "accessMetHidden": "Who lets you in, and where, appears here from {when}.",
     "accessWaiting": "Your code is not ready yet. It appears here as soon as it opens the door. Is it still missing shortly before you arrive? Write to your host.",
@@ -4221,6 +4223,7 @@
     "openStorefront": "Open the booking site",
     "invalidBanner": "One field could not be read, so nothing was saved. Fix the one marked below and save again.",
     "invalidAmount": "Type a number, such as 12.50 or 7.5.",
+    "invalidWhole": "Type a whole number from 0 to {most}.",
     "settings": "Site settings",
     "guarantee": "Payment at booking",
     "guarantees": {
@@ -4230,6 +4233,15 @@
       "deposit_percent": "Deposit, share of the stay",
       "prepay": "Full payment at booking"
     },
+    "cancelHint": "For bookings on your site, by phone or at the desk. Whoever has booked keeps the terms they accepted: a change here counts for new bookings.",
+    "cancelKind": "What a guest pays who cancels",
+    "cancelKinds": {
+      "flexible": "Nothing, until some days before arrival",
+      "first_night": "The first night, whenever they cancel",
+      "non_refundable": "All nights, whenever they cancel"
+    },
+    "freeUntilDays": "Free until so many days before arrival",
+    "lateFeePercent": "After that, kept of the nights (%)",
     "depositAmount": "Deposit ({currency})",
     "depositPercent": "Deposit (% of stay)",
     "accessReveal": "Reveal the access code (hours before arrival)",
@@ -4289,6 +4301,7 @@
     "none": "None",
     "group": {
       "payment": "At booking",
+      "cancelling": "If a guest cancels",
       "look": "What guests see",
       "guests": "After booking"
     },
@@ -4303,6 +4316,11 @@
     "invalidSpot": "Type two numbers such as 38.71263, -9.12931, or paste the link of a map page.",
     "siteOn": "On sale",
     "siteOff": "Off"
+  },
+  "cancelTerms": {
+    "flexible": "{days, plural, =0 {Free until the day before arrival, then {share} of the nights is kept} one {Free until # day before arrival, then {share} of the nights is kept} other {Free until # days before arrival, then {share} of the nights is kept}}",
+    "first_night": "The first night is kept, whenever they cancel",
+    "non_refundable": "All nights are kept, whenever they cancel"
   },
   "billing": {
     "title": "Plan and billing",

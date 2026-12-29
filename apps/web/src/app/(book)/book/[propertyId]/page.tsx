@@ -4,19 +4,15 @@ import { getLocale, getTranslations } from "next-intl/server";
 import {
   addressLine,
   channelComparison,
+  freeUntil,
   LocalDate,
   Money,
   nightlyPrices,
+  parsePolicy,
   refusedByRules,
 } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import {
-  bookingDays,
-  parsePolicy,
-  priceSheet,
-  searchProperty,
-  type PropertySearch,
-} from "@pms/jobs";
+import { bookingDays, priceSheet, searchProperty, type PropertySearch } from "@pms/jobs";
 import { container } from "@/server/container";
 import { propertySite } from "@/server/booking-engine";
 import { amenityName } from "@/lib/amenities";
@@ -108,7 +104,7 @@ export default async function PropertyBookingPage({
   const departure = stay.q?.departureDate;
   const embed = Boolean(sp.embed);
   const cur = p.currency;
-  const policy = parsePolicy(p.policy?.cancellation ?? null);
+  const policy = parsePolicy(p.policy?.cancellation);
   const compareLabel = (perNight: number) => {
     const cmp = channelComparison(Money.of(perNight, cur), p.markupBps);
     return cmp
@@ -128,10 +124,7 @@ export default async function PropertyBookingPage({
         ? t("termsFirstNight")
         : arrival
           ? t("termsFreeUntil", {
-              date: dayMonth(
-                LocalDate.parse(arrival).plusDays(-policy.freeUntilDaysBefore).toString(),
-                locale,
-              ),
+              date: dayMonth(freeUntil(policy, arrival)!, locale),
             })
           : t("termsFreeDays", { days: policy.freeUntilDaysBefore });
   const offers: PanelOffer[] | null = search

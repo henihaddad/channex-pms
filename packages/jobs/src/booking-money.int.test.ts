@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
   agreeStayChange,
@@ -13,6 +13,7 @@ import {
   priceStayChange,
   writeMail,
   type BookingRevisionPayload,
+  type CancellationPolicy,
   type Crypto,
   type DomainEvent,
   type Mailer,
@@ -720,6 +721,134 @@ describe("cancelling and giving money back (PAY-9)", () => {
   });
 });
 
+describe("cancelling on the terms that were agreed (BE-14, BE-18)", () => {
+  beforeEach(alone);
+  const terms = (cancellation: CancellationPolicy) =>
+    run((tx) =>
+      new DrizzlePropertyRepository(tx, ORG).setPolicy(propertyId, { cancellation }, () =>
+        Id.next(),
+      ),
+    );
+  const portal = (id: string) => run((tx) => guestPortal(deps, tx, ORG, id)).then((p) => p!);
+  afterEach(() => terms({ type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 100 }));
+
+  it("who has booked keeps what they accepted, and who books next gets the new terms", async () => {
+    const before = await book("2027-01-10", "2027-01-12");
+    await terms({ type: "non_refundable" });
+    const after = await book("2027-01-20", "2027-01-22");
+    expect((await portal(before)).cancellation).toMatchObject({
+      policy: { type: "flexible", freeUntilDaysBefore: 3 },
+      feeNowMinor: 0,
+      allowed: true,
+      channel: null,
+    });
+    expect((await portal(after)).cancellation).toMatchObject({
+      policy: { type: "non_refundable" },
+      feeNowMinor: 20_000,
+    });
+    // and a guest who never comes owes by them as well
+    const fee = async (id: string) => {
+      const d = (await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).detail(id)))!;
+      return (await run((tx) => noShowCost(tx, ORG, d, d.rooms[0]!.id)))!.policy.type;
+    };
+    expect([await fee(before), await fee(after)]).toEqual(["flexible", "non_refundable"]);
+  });
+
+  it("what a guest saw before paying holds, also when the host changes it in that minute", async () => {
+    const hold = await run((tx) =>
+      createHold(deps, tx, ORG, {
+        propertyId,
+        roomTypeId,
+        ratePlanId,
+        arrivalDate: "2026-07-10",
+        departureDate: "2026-07-12",
+        adults: 2,
+        children: 0,
+        childAges: [],
+        extras: [],
+        promoCode: null,
+        locale: "en",
+      }),
+    );
+    await terms({ type: "first_night" });
+    await run((tx) =>
+      saveHoldGuest(
+        deps,
+        tx,
+        ORG,
+        hold.holdId,
+        {
+          name: "Ana",
+          surname: "Silva",
+          email: "ana@example.com",
+          phone: null,
+          language: "en",
+          requests: null,
+        },
+        false,
+      ),
+    );
+    const r = await confirmBooking(
+      deps,
+      ORG,
+      { holdId: hold.holdId, idempotencyKey: hold.holdId, paymentMethodToken: "tok_visa" },
+      run,
+    );
+    if (r.state !== "confirmed") throw new Error(r.state);
+    expect((await portal(r.bookingId)).cancellation.policy.type).toBe("flexible");
+  });
+
+  it("figures that have changed since the page was opened are shown first", async () => {
+    clock.set("2027-03-06T22:00:00Z");
+    const id = await book("2027-03-10", "2027-03-12");
+    const { feeNowMinor: feeMinor, backMinor } = (await portal(id)).cancellation;
+    expect(feeMinor).toBe(0);
+    // midnight passes in Lisbon: from here on it is too late to go free
+    clock.set("2027-03-08T00:30:00Z");
+    await expect(
+      run((tx) => guestCancel(deps, tx, ORG, id, { feeMinor, backMinor })),
+    ).rejects.toMatchObject({ code: "cost_changed" });
+    expect((await stay(id)).status).not.toBe("cancelled");
+    const now = (await portal(id)).cancellation;
+    expect(now.feeNowMinor).toBe(20_000);
+    await run((tx) =>
+      guestCancel(deps, tx, ORG, id, { feeMinor: now.feeNowMinor, backMinor: now.backMinor }),
+    );
+    expect((await stay(id)).status).toBe("cancelled");
+  });
+
+  it("a stay a channel sold is cancelled there: the page says where, and pressing on changes nothing", async () => {
+    const id = await book("2026-07-15", "2026-07-17");
+    await run((tx) =>
+      tx.execute(
+        sql`update booking set ota_name = 'Airbnb', payment_collect = 'ota' where id = ${id}`,
+      ),
+    );
+    expect((await portal(id)).cancellation).toMatchObject({ allowed: false, channel: "Airbnb" });
+    await expect(run((tx) => guestCancel(deps, tx, ORG, id))).rejects.toMatchObject({
+      code: "not_cancellable",
+    });
+    expect((await stay(id)).status).not.toBe("cancelled");
+  });
+
+  it("two who cancel at the same moment cancel once: one fee, one refund", async () => {
+    clock.set("2026-07-30T10:00:00Z");
+    const id = await book("2026-08-01", "2026-08-04");
+    await refundEvents();
+    const both = await Promise.allSettled([
+      run((tx) => guestCancel(deps, tx, ORG, id)),
+      run((tx) => guestCancel(deps, tx, ORG, id)),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    // the second one is told that it is done, and not that something went wrong
+    expect(both.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "not_cancellable" },
+    });
+    expect((await lines(id)).filter(([kind]) => kind === "cancellation_fee")).toHaveLength(1);
+    expect(await refundEvents()).toHaveLength(1);
+  });
+});
+
 describe("a reduction on a stay that is cancelled (spec 08 §8.4)", () => {
   const sorry = (bookingId: string, amountMinor: number) =>
     giveBack(
@@ -785,16 +914,13 @@ describe("a reduction on a stay that is cancelled (spec 08 §8.4)", () => {
       await followMoney(deps, tx, ORG, id);
     });
     // half the price once it is late: €100 for the first room, €70 for the second
-    const policy = Id.next();
-    await run((tx) =>
-      tx.insert(schema.policy).values({
-        id: policy,
-        orgId: ORG,
-        propertyId,
-        title: "Half",
+    await run(async (tx) => {
+      const repo = new DrizzleTermsRepository(tx, ORG);
+      await repo.save(id, {
+        ...(await repo.get(id))!,
         cancellation: { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 50 },
-      }),
-    );
+      });
+    });
     const fee = () => run((tx) => cancelFeeNow(deps, tx, ORG, id)).then((c) => c!.feeMinor);
     expect(await fee()).toBe(17_000);
     await run((tx) =>
@@ -802,11 +928,10 @@ describe("a reduction on a stay that is cancelled (spec 08 §8.4)", () => {
     );
     // the second room owes its €70 already
     expect(await fee()).toBe(10_000);
-    await run((tx) => tx.execute(sql`delete from policy where id = ${policy}`));
     await run((tx) => guestCancel(deps, tx, ORG, id));
     const s = await stay(id);
-    // everything for the room that would have come, the no-show's half for the other
-    expect(stayCost(s)).toBe(20_000 + 7_000);
+    // half for the room that would have come, and the no-show's half for the other
+    expect(stayCost(s)).toBe(10_000 + 7_000);
   });
 });
 
@@ -1157,13 +1282,11 @@ describe("a guest who never came (spec 08 §8.4)", () => {
 
   it("owes what the policy says, not the nights and a fee; the nights left are sold again", async () => {
     await run((tx) =>
-      tx.insert(schema.policy).values({
-        id: Id.next(),
-        orgId: ORG,
+      new DrizzlePropertyRepository(tx, ORG).setPolicy(
         propertyId,
-        title: "Standard",
-        cancellation: { type: "first_night" },
-      }),
+        { cancellation: { type: "first_night" } },
+        () => Id.next(),
+      ),
     );
     const id = await book("2026-10-02", "2026-10-05");
     // nights 300, cleaning 60, city tax 2 × 2 × 3 = 12

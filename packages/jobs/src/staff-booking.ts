@@ -28,7 +28,12 @@ import {
   sql,
   type Tx,
 } from "@pms/db";
-import { applyDirectRevision, applyDiscount, priceSheet } from "./booking-engine.js";
+import {
+  applyDirectRevision,
+  applyDiscount,
+  cancellationPolicy,
+  priceSheet,
+} from "./booking-engine.js";
 import { followPayments, writeCharges } from "./booking-money.js";
 import { askConfirmation } from "./guest-mail.js";
 
@@ -205,6 +210,7 @@ export async function priceStaffStay(
       taxes: sheet.taxes,
       discount: priced?.discount ?? null,
       rules: sheet.rules,
+      cancellation: await cancellationPolicy(tx, stay.propertyId),
     },
     plan: priced
       ? followPlan({

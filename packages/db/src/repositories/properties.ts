@@ -6,6 +6,8 @@ import {
   deriveCells,
   descendants,
   derivationChain,
+  parsePolicy,
+  type CancellationPolicy,
   type DerivedOption,
   type Id,
   type PropertyRecord,
@@ -67,7 +69,8 @@ export interface PropertyDetail {
   ratePlans: Array<
     RatePlanRecord & { channexRatePlanId: string | null; derivedOption: DerivedOption | null }
   >;
-  policies: Array<{ id: string; title: string; checkInTime: string; checkOutTime: string }>;
+  /** The house times, and what cancelling costs who books here directly; null until either is set. */
+  policy: { checkInTime: string; checkOutTime: string; cancellation: CancellationPolicy } | null;
   provisioning: ProvisioningState | null;
   groups: Array<{ id: string; name: string }>;
 }
@@ -539,30 +542,37 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     );
   }
 
-  /** Check-in and check-out times on the property's first policy, creating "Standard" when there is none. */
-  async setHouseTimes(
-    propertyId: string,
-    times: { checkInTime: string; checkOutTime: string },
-    newId: () => string,
-  ): Promise<void> {
+  /** The policy of a property: the first one, which every reader goes by. */
+  private async policyOf(propertyId: string): Promise<typeof s.policy.$inferSelect | null> {
     const [p] = await this.tx
-      .select({ id: s.policy.id })
+      .select()
       .from(s.policy)
       .where(eq(s.policy.propertyId, propertyId))
-      .orderBy(asc(s.policy.title))
+      .orderBy(asc(s.policy.id))
       .limit(1);
-    if (p)
-      await this.tx
-        .update(s.policy)
-        .set({ checkInTime: times.checkInTime, checkOutTime: times.checkOutTime })
-        .where(eq(s.policy.id, p.id));
+    return p ?? null;
+  }
+
+  /** Changes the house times or what cancelling costs, and makes the policy when there is none. */
+  async setPolicy(
+    propertyId: string,
+    change: Partial<{
+      checkInTime: string;
+      checkOutTime: string;
+      cancellation: CancellationPolicy;
+    }>,
+    newId: () => string,
+  ): Promise<void> {
+    const p = await this.policyOf(propertyId);
+    if (p) await this.tx.update(s.policy).set(change).where(eq(s.policy.id, p.id));
     else
-      await this.insertPolicy({
+      await this.tx.insert(s.policy).values({
         id: newId(),
+        orgId: this.orgId,
         propertyId,
         title: "Standard",
-        ...times,
-        cancellation: { type: "flexible" },
+        cancellation: parsePolicy(null),
+        ...change,
       });
   }
 
@@ -611,7 +621,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
       .from(s.ratePlan)
       .where(and(eq(s.ratePlan.propertyId, id), isNull(s.ratePlan.archivedAt)))
       .orderBy(asc(s.ratePlan.title));
-    const policies = await this.tx.select().from(s.policy).where(eq(s.policy.propertyId, id));
+    const policy = await this.policyOf(id);
     const [pv] = await this.tx
       .select()
       .from(s.propertyProvisioning)
@@ -665,12 +675,11 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         channexRatePlanId: r.channexRatePlanId,
         derivedOption: r.derivedOption ?? null,
       })),
-      policies: policies.map((x) => ({
-        id: x.id,
-        title: x.title,
-        checkInTime: x.checkInTime,
-        checkOutTime: x.checkOutTime,
-      })),
+      policy: policy && {
+        checkInTime: policy.checkInTime,
+        checkOutTime: policy.checkOutTime,
+        cancellation: parsePolicy(policy.cancellation),
+      },
       provisioning: pv
         ? {
             step: pv.step as ProvisioningState["step"],
@@ -1004,27 +1013,6 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         from rate_plan rp join property p on p.id = rp.property_id
         where rp.archived_at is null and p.archived_at is null and p.state in ('syncing','live')`,
     );
-  }
-
-  // ---- policies -------------------------------------------------------------------
-
-  async insertPolicy(p: {
-    id: string;
-    propertyId: string;
-    title: string;
-    checkInTime: string;
-    checkOutTime: string;
-    cancellation?: Record<string, unknown>;
-  }): Promise<void> {
-    await this.tx.insert(s.policy).values({
-      id: p.id,
-      orgId: this.orgId,
-      propertyId: p.propertyId,
-      title: p.title,
-      checkInTime: p.checkInTime,
-      checkOutTime: p.checkOutTime,
-      cancellation: p.cancellation ?? {},
-    });
   }
 
   // ---- bulk operations (BULK-2) ---------------------------------------------------

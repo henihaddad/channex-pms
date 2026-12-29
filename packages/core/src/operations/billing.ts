@@ -80,6 +80,24 @@ export type CancellationPolicy =
   | { type: "flexible"; freeUntilDaysBefore: number; lateFeePercent: number }
   | { type: "non_refundable" }
   | { type: "first_night" };
+
+/** A policy as it is kept: free-form JSON from the property editor. Unknown shapes are flexible, 3 days, 100 %. */
+export function parsePolicy(raw: unknown): CancellationPolicy {
+  const p = (raw ?? {}) as Record<string, unknown>;
+  if (p.type === "non_refundable" || p.type === "first_night") return { type: p.type };
+  return {
+    type: "flexible",
+    freeUntilDaysBefore: Number(p.freeUntilDaysBefore ?? 3),
+    lateFeePercent: Number(p.lateFeePercent ?? 100),
+  };
+}
+
+/** The last day on which cancelling costs nothing; null when it costs something from the start. */
+export const freeUntil = (policy: CancellationPolicy, arrivalDate: string): string | null =>
+  policy.type === "flexible"
+    ? LocalDate.parse(arrivalDate).minusDays(Math.max(1, policy.freeUntilDaysBefore)).toString()
+    : null;
+
 export function cancellationFee(
   policy: CancellationPolicy,
   stay: { arrivalDate: string; totalMinor: number; firstNightMinor: number },

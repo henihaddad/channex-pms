@@ -56,6 +56,7 @@ export {
   loadFamily,
   loadSharing,
   lockInventory,
+  lockStay,
   lockPlaces,
   nightsTaken,
   typesAhead,

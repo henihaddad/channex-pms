@@ -889,12 +889,8 @@
     "amount": "Montant",
     "value": "Valeur",
     "add": "Ajouter le plan",
-    "policyTitle": "Ajouter une politique",
-    "policyName": "Nom",
-    "policyPlaceholder": "Flexible",
     "checkIn": "Arrivée",
     "checkOut": "Départ",
-    "addPolicy": "Ajouter la politique",
     "adding": "Ajout…",
     "saving": "Enregistrement…",
     "setCount": "Mettre à jour",
@@ -995,8 +991,11 @@
       "viewBookingPage": "Voir le site de réservation",
       "setUpBookingPage": "Configurer le site de réservation",
       "rulesTitle": "Règles et conditions",
-      "rulesHint": "Heures d'arrivée et de départ et conditions d'annulation, par politique. Le règlement intérieur est dans le guide voyageur.",
-      "noPolicies": "Aucune politique. Arrivée 15:00 et départ 11:00 s'appliquent jusqu'à ce que vous en ajoutiez une.",
+      "rulesHint": "Les heures d’arrivée et de départ, et ce que coûte une annulation à qui a réservé chez vous en direct. Un canal a ses propres conditions. Le règlement intérieur est dans le guide voyageur.",
+      "houseTimes": "Heures d’arrivée et de départ",
+      "ifCancelled": "Si un voyageur annule",
+      "change": "Modifier",
+      "changeNamed": "Modifier : {what}",
       "editHouseRules": "Modifier le règlement dans le guide",
       "writeHouseRules": "Rédiger le règlement dans le guide",
       "details": "Détails",
@@ -4158,9 +4157,12 @@
     "cancel": "Annuler cette réservation",
     "cancelFee": "Si vous annulez maintenant, des frais d'annulation de {fee} s'appliquent.",
     "cancelFree": "Vous pouvez annuler maintenant sans frais.",
+    "cancelFreeUntil": "Vous pouvez annuler sans frais jusqu’au {date} inclus.",
     "cancelConfirm": "Oui, annuler ma réservation",
     "cancelling": "Annulation…",
     "cancelNotAllowed": "Cette réservation ne peut plus être annulée en ligne ; écrivez à l'établissement.",
+    "cancelThere": "Vous avez réservé ce séjour sur {channel}. Pour l’annuler, allez sur {channel} : nous en serons informés, et ce qui vous est rendu suit ses règles.",
+    "cancelChanged": "Le coût de l’annulation a changé depuis que vous avez ouvert cette page. Rien n’est encore annulé : relisez le montant ci-dessous et confirmez à nouveau.",
     "review": "Laisser un avis",
     "invoice": "Facture",
     "nights": "{count, plural, one {# nuit} other {# nuits}}",
@@ -4200,7 +4202,7 @@
     "payNow": "Payer maintenant",
     "payNowNamed": "Payer {amount} maintenant",
     "extraForStay": "{total} pour votre séjour ({price})",
-    "cancelBack": "{amount} vous sont remboursés sur votre carte.",
+    "cancelBack": "{amount} de ce que vous avez payé vous sont rendus.",
     "callHost": "Appeler le <n>{phone}</n>",
     "accessMetHidden": "Qui vous ouvre, et où, apparaît ici à partir du {when}.",
     "accessWaiting": "Votre code n’est pas encore prêt. Il apparaît ici dès qu’il ouvre la porte. Il manque encore peu avant votre arrivée ? Écrivez à votre hôte.",
@@ -4221,6 +4223,7 @@
     "openStorefront": "Ouvrir le site de réservation",
     "invalidBanner": "Un champ n’a pas pu être lu, rien n’a donc été enregistré. Corrigez celui signalé ci-dessous et enregistrez à nouveau.",
     "invalidAmount": "Saisissez un nombre, par exemple 12,50 ou 7,5.",
+    "invalidWhole": "Saisissez un nombre entier de 0 à {most}.",
     "settings": "Réglages du site",
     "guarantee": "Paiement à la réservation",
     "guarantees": {
@@ -4230,6 +4233,15 @@
       "deposit_percent": "Acompte, part du séjour",
       "prepay": "Paiement complet à la réservation"
     },
+    "cancelHint": "Pour les réservations faites sur votre site, par téléphone ou sur place. Qui a déjà réservé garde les conditions acceptées : un changement ici vaut pour les nouvelles réservations.",
+    "cancelKind": "Ce que paie un voyageur qui annule",
+    "cancelKinds": {
+      "flexible": "Rien, jusqu’à quelques jours avant l’arrivée",
+      "first_night": "La première nuit, quel que soit le moment",
+      "non_refundable": "Toutes les nuits, quel que soit le moment"
+    },
+    "freeUntilDays": "Gratuit jusqu’à ce nombre de jours avant l’arrivée",
+    "lateFeePercent": "Ensuite, part des nuits gardée (%)",
     "depositAmount": "Acompte ({currency})",
     "depositPercent": "Acompte (% du séjour)",
     "accessReveal": "Révéler le code d'accès (heures avant l'arrivée)",
@@ -4289,6 +4301,7 @@
     "none": "Aucun",
     "group": {
       "payment": "À la réservation",
+      "cancelling": "Si un voyageur annule",
       "look": "Ce que voient les clients",
       "guests": "Après la réservation"
     },
@@ -4303,6 +4316,11 @@
     "invalidSpot": "Saisissez deux nombres, par exemple 38.71263, -9.12931, ou collez le lien d’une page de carte.",
     "siteOn": "En ligne",
     "siteOff": "Désactivé"
+  },
+  "cancelTerms": {
+    "flexible": "{days, plural, =0 {Gratuit jusqu’à la veille de l’arrivée, puis {share} des nuits sont dus} one {Gratuit jusqu’à # jour avant l’arrivée, puis {share} des nuits sont dus} other {Gratuit jusqu’à # jours avant l’arrivée, puis {share} des nuits sont dus}}",
+    "first_night": "La première nuit est due, quel que soit le moment",
+    "non_refundable": "Toutes les nuits sont dues, quel que soit le moment"
   },
   "billing": {
     "title": "Forfait et facturation",

@@ -11,6 +11,8 @@ import {
   letterheadParams,
   LocalDate,
   moneyIn,
+  parsePolicy,
+  soldHere,
   NO_BOOKING_RULES,
   openDirect,
   openNights,
@@ -66,6 +68,7 @@ import {
   DrizzleTermsRepository,
   lockInventory,
   lockPlaces,
+  lockStay,
   rawRows,
   sql,
   withoutTenant,
@@ -446,6 +449,7 @@ async function priceHold(
       taxes: sheet.taxes,
       discount: quote.discount,
       rules: sheet.rules,
+      cancellation: await cancellationPolicy(tx, input.propertyId),
       askGuest: true,
     },
   };
@@ -915,6 +919,7 @@ async function finalize(
     taxes: repriced?.terms.taxes ?? (await repo.settings(hold.propertyId)).taxes,
     discount: quoteNow.discount,
     rules: repriced?.terms.rules ?? [],
+    cancellation: await cancellationPolicy(tx, hold.propertyId),
     askGuest: true,
   };
   const nightly = quoteNow.nightly ?? nightlyFrom(hold);
@@ -1175,7 +1180,10 @@ export interface GuestPortal {
     feeNowMinor: number;
     /** What would go back to the guest's card if they cancelled now. */
     backMinor: number;
+    /** They can cancel on their page: a stay that was sold here, until the day of arrival. */
     allowed: boolean;
+    /** The channel that sold the stay, by name: that is where it is cancelled (GUIDE-3). */
+    channel: string | null;
   };
 }
 
@@ -1221,8 +1229,8 @@ export async function guestPortal(
     .filter((m) => m.kind === "guest_message")
     .map((m) => ({ direction: m.direction ?? "outbound", body: m.body, sentAt: m.sentAt }));
   const cancel = (await cancelFeeNow(deps, tx, orgId, bookingId, detail))!;
+  const ours = soldHere(detail.otaName);
   const room = detail.rooms[0];
-  const today = deps.clock.today(detail.timezone).toString();
   // hosts write key box codes into the guide as well: a stay that is off reads none of it (GUIDE-2)
   const off = isOff(access);
   const guide = off
@@ -1301,30 +1309,32 @@ export async function guestPortal(
       policy: cancel.policy,
       feeNowMinor: cancel.feeMinor,
       backMinor: cancel.backMinor,
-      allowed: detail.status !== "cancelled" && today < detail.arrivalDate,
+      allowed: ours && detail.status !== "cancelled" && cancel.today < detail.arrivalDate,
+      channel: ours ? null : detail.otaName,
     },
   };
 }
 
-/** The policy record is free-form JSON from the property editor; unknown shapes fall back to flexible/3 days/100 %. */
-export function parsePolicy(raw: Record<string, unknown> | null): CancellationPolicy {
-  const type = typeof raw?.type === "string" ? raw.type : "flexible";
-  if (type === "non_refundable") return { type: "non_refundable" };
-  if (type === "first_night") return { type: "first_night" };
-  return {
-    type: "flexible",
-    freeUntilDaysBefore: Number(raw?.freeUntilDaysBefore ?? 3),
-    lateFeePercent: Number(raw?.lateFeePercent ?? 100),
-  };
-}
-
-/** What cancelling, or never coming, costs at this property. */
+/** What cancelling, or never coming, costs who books at this property now. */
 export async function cancellationPolicy(tx: Tx, propertyId: string): Promise<CancellationPolicy> {
-  const [pol] = await rawRows<{ cancellation: Record<string, unknown> | null }>(
+  const [pol] = await rawRows<{ cancellation: unknown }>(
     tx,
     sql`select cancellation from policy where property_id = ${propertyId} order by id limit 1`,
   );
-  return parsePolicy(pol?.cancellation ?? null);
+  return parsePolicy(pol?.cancellation);
+}
+
+/**
+ * What it costs the guest of this stay: the policy they accepted when they booked. A stay that was
+ * not sold here has none of its own and goes by the one the place has now.
+ */
+export async function policyOfStay(
+  tx: Tx,
+  orgId: string,
+  stay: { bookingId: string; soldAt: string },
+): Promise<CancellationPolicy> {
+  const terms = await new DrizzleTermsRepository(tx, orgId).get(stay.bookingId);
+  return terms?.cancellation ?? (await cancellationPolicy(tx, stay.soldAt));
 }
 
 /** A guest message from the portal is an inbound message on the direct thread; the inbox sees it like any other. */
@@ -1354,7 +1364,7 @@ export async function guestMessage(
 
 export interface CancelCost {
   policy: CancellationPolicy;
-  /** By the property's own policy, on the property's own day. */
+  /** By the policy the guest accepted, on the property's own day. */
   feeMinor: number;
   /** What was taken off the price of nights that are now cancelled, and goes with them. */
   goneMinor: number;
@@ -1377,7 +1387,7 @@ export async function cancelFeeNow(
   const terms = new DrizzleTermsRepository(tx, orgId);
   const stay = await terms.stay(bookingId);
   if (!d || !stay) return null;
-  const policy = await cancellationPolicy(tx, stay.soldAt);
+  const policy = await policyOfStay(tx, orgId, stay);
   const today = deps.clock.today(d.timezone).toString();
   // a room nobody came to has had its fee already; the policy is about the rest of the party
   const absent = await terms.absentRooms(stay);
@@ -1413,7 +1423,8 @@ export async function cancelFeeNow(
 /**
  * Cancel a direct booking (RES-3): the rooms go back on sale, the stay's own fees, extras and
  * taxes come off its folio, nothing more is asked of the guest, and the fee is what they owe.
- * What they have paid beyond that goes back once this is committed (PAY-9).
+ * What they have paid beyond that goes back once this is committed (PAY-9). Whoever calls this
+ * has read the stay under `lockStay`: the guest and the host may press at the same moment.
  */
 export async function cancelStay(
   deps: { crypto: Crypto; clock: Clock },
@@ -1466,11 +1477,22 @@ export async function guestCancel(
   tx: Tx,
   orgId: string,
   bookingId: string,
+  /** The figures they were shown and agreed to; a page can stay open past midnight. */
+  shown?: { feeMinor: number; backMinor: number },
 ): Promise<{ feeMinor: number; backMinor: number }> {
+  await lockStay(tx, bookingId);
   const portal = await guestPortal(deps, tx, orgId, bookingId);
   if (!portal) throw new EngineError("not_found", "Booking not found");
-  if (!portal.cancellation.allowed)
+  const { channel, allowed, feeNowMinor } = portal.cancellation;
+  if (channel)
+    throw new EngineError("not_cancellable", `This booking is cancelled with ${channel}`);
+  if (!allowed)
     throw new EngineError("not_cancellable", "This booking can no longer be cancelled online");
+  if (
+    shown &&
+    (shown.feeMinor !== feeNowMinor || shown.backMinor !== portal.cancellation.backMinor)
+  )
+    throw new EngineError("cost_changed", "What cancelling costs has changed");
   const cost = (await cancelFeeNow(deps, tx, orgId, bookingId))!;
   const { feeMinor } = cost;
   const { backMinor } = await cancelStay(deps, tx, orgId, bookingId, {

@@ -162,7 +162,7 @@ export const updateDetailsAction = withPermission<[FormData], void>(
     const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
     const { propertyId, title, street, postcode, city, checkInTime, checkOutTime } = p.data;
     await repo.updateDetails(propertyId, { title, address: { street, postcode, city } });
-    await repo.setHouseTimes(propertyId, { checkInTime, checkOutTime }, () => Id.next());
+    await repo.setPolicy(propertyId, { checkInTime, checkOutTime }, () => Id.next());
     revalidatePath(`/properties/${propertyId}`);
     revalidatePath("/properties");
   },
@@ -243,27 +243,6 @@ export const updateRoomTypeCountAction = withPermission<[FormData], void>(
       "room_type.count",
     );
     revalidatePath(`/properties/${rt.property_id}`);
-  },
-);
-
-export const addPolicyAction = withPermission<[FormData], void>(
-  "property:update",
-  {
-    scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
-    subject: (fd) => ({ kind: "policy", id: String(fd.get("title")) }),
-  },
-  async (ctx, fd) => {
-    const propertyId = String(fd.get("propertyId"));
-    await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).insertPolicy({
-      id: Id.next(),
-      propertyId,
-      title: String(fd.get("title")),
-      checkInTime: String(fd.get("checkInTime") || "15:00"),
-      checkOutTime: String(fd.get("checkOutTime") || "11:00"),
-      cancellation: { type: String(fd.get("cancellation") || "flexible") },
-    });
-    revalidatePath(`/properties/${propertyId}`);
   },
 );
 

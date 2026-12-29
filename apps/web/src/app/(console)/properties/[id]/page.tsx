@@ -1,7 +1,8 @@
 import Link from "@/components/link";
 import { cache, type ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { PROVISION_STEPS } from "@pms/core";
+import { parsePolicy, PROVISION_STEPS } from "@pms/core";
+import { HOUSE_TIMES } from "@pms/db";
 import {
   Alert,
   Button,
@@ -22,10 +23,10 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
+import { cancelTerms } from "@/lib/cancel-terms";
 import { channelLabel, dateThere, day, elapsed, listed, money, percent } from "@/lib/format";
 import {
   addDerivedPlanAction,
-  addPolicyAction,
   forceResyncAction,
   loadProperty,
   loadPropertyOverview,
@@ -64,15 +65,16 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function PropertyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [t, ts, locale] = await Promise.all([
+  const [t, ts, tc, locale] = await Promise.all([
     getTranslations("properties"),
     getTranslations("syncHealth"),
+    getTranslations("cancelTerms"),
     getLocale(),
   ]);
   const [d, o] = await Promise.all([load(id), guard(() => loadPropertyOverview(id))]);
   const stepIndex = d.provisioning ? PROVISION_STEPS.indexOf(d.provisioning.step) : -1;
   const state = d.property.state;
-  const policy = d.policies[0];
+  const policy = d.policy;
   const settingUp = state === "syncing" || state === "draft";
   // the booking site has a line of its own
   const channels = d.connections.filter((c) => c.adapterCode !== "direct");
@@ -155,20 +157,36 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             description={t("detail.rulesHint")}
             className="scroll-mt-24"
           >
-            {d.policies.length === 0 ? (
-              <p className="text-sm text-muted">{t("detail.noPolicies")}</p>
-            ) : (
-              <ul className="divide-y divide-border text-sm">
-                {d.policies.map((p) => (
-                  <li key={p.id} className="flex justify-between gap-3 py-2">
-                    <span className="font-semibold">{p.title}</span>
-                    <span className="text-muted">
-                      {t("checkIn")} {p.checkInTime} · {t("checkOut")} {p.checkOutTime}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <dl className="divide-y divide-border text-sm" data-testid="house-policy">
+              {[
+                {
+                  key: "times",
+                  title: t("detail.houseTimes"),
+                  says: `${t("checkIn")} ${policy?.checkInTime ?? HOUSE_TIMES.checkIn} · ${t("checkOut")} ${policy?.checkOutTime ?? HOUSE_TIMES.checkOut}`,
+                  href: "#settings",
+                },
+                {
+                  key: "cancelling",
+                  title: t("detail.ifCancelled"),
+                  says: cancelTerms(policy?.cancellation ?? parsePolicy(null), tc, locale),
+                  href: `/properties/${d.property.id}/booking-engine#cancelling`,
+                },
+              ].map((x) => (
+                <div key={x.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
+                  <dt className="basis-40 font-semibold">{x.title}</dt>
+                  <dd className="min-w-0 flex-1 text-muted">{x.says}</dd>
+                  <dd>
+                    <Link
+                      href={x.href}
+                      aria-label={t("detail.changeNamed", { what: x.title })}
+                      className="font-semibold text-accent hover:underline"
+                    >
+                      {t("detail.change")}
+                    </Link>
+                  </dd>
+                </div>
+              ))}
+            </dl>
             <p className="mt-3 text-sm">
               <Link
                 href={`/properties/${d.property.id}/guide?section=house_rules`}
@@ -177,18 +195,6 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 {o.guide?.houseRules ? t("detail.editHouseRules") : t("detail.writeHouseRules")}
               </Link>
             </p>
-            <details className="mt-3 rounded-xl border border-border p-4">
-              <summary className="cursor-pointer text-sm font-medium">{t("policyTitle")}</summary>
-              <form action={addPolicyAction} className="mt-3 grid items-end gap-2 sm:grid-cols-4">
-                <input type="hidden" name="propertyId" value={d.property.id} />
-                <Field label={t("policyName")} name="title" placeholder={t("policyPlaceholder")} />
-                <Field label={t("checkIn")} name="checkInTime" defaultValue="15:00" />
-                <Field label={t("checkOut")} name="checkOutTime" defaultValue="11:00" />
-                <SubmitButton variant="secondary" pendingLabel={t("adding")}>
-                  {t("addPolicy")}
-                </SubmitButton>
-              </form>
-            </details>
           </Card>
 
           <Card id="settings" title={t("detail.details")} className="scroll-mt-24">
