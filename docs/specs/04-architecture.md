@@ -366,6 +366,11 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/messages/{id}/cancel` (a reply still waiting) | `message:send` | `cancel_message` |
   | `POST /api/v1/conversations/{id}/problems` (opens a repair) | `maintenance:create` | `report_problem` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
+  | `POST /api/v1/conversations/{id}/automatic-answer` (`what`: `stop`, `resume`, `by_hand`, `by_itself`; 409 when it has gone out or somebody has answered; [09 §9.2b](./09-messaging-and-inbox.md#92b-answers-that-go-out-by-themselves)) | `message:send` | `hold_automatic_answer` |
+  | `GET /api/v1/answers?propertyId&questions` (what each property answers by itself, how the last 30 days went and why, what is written nowhere, the last questions; [09 §9.2c](./09-messaging-and-inbox.md#92c-seeing-it-before-it-is-switched-on-and-afterwards)) | `message:read` | `get_automatic_answers` |
+  | `PUT /api/v1/answers` (one property; plays the last 30 days with these rules unless `confirm`; `standingAnswers` also needs `template:manage`) | `automation:manage` | `set_automatic_answers` |
+  | `GET /api/v1/answers/try?propertyId&text&asker` (what a guest who writes this now would get; nothing is sent or kept) | `template:read` | `try_automatic_answer` |
+  | `PUT /api/v1/properties/{id}/guide` (a line below what a section says, or `instead` of it; shows how it would read unless `confirm`; [10 §10.6b](./10-booking-engine.md#106b-guest-guide)) | `property:publish_content` | `write_in_guide` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
   | `GET /api/v1/reports` (the ones this key may read) | `report:read` | `list_reports` |
@@ -434,8 +439,9 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   `message:read`) so a read-only key never writes. Reading a conversation does not mark it
   read for the team. It also says what the inbox knows (spec 09 §9.2a): under `open`, each
   question with the guest's sentence, the fact from the calendar, the booking or the guide,
-  the possible answers in the guest's language, whether the host has to decide, and the whole
-  reply already written, so the assistant answers from facts and not from a guess. A promise
+  the possible answers in the guest's language, whether the host has to decide, the whole
+  reply already written, and whether an answer goes out by itself and when, or why it is left to a
+  person, so the assistant answers from facts and not from a guess. A promise
   is its own call: `agree_hours` moves the cleaning and the door code, `report_problem` opens
   the repair. A door code is never in an answer to a key ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)):
   the fact says that the door knows one, and no reply is written with it. `sendAt` keeps a reply until its moment, and holds it back when the guest writes
@@ -460,7 +466,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   host's request. A preview mode (dry run returned to the model, a person confirms in the
   console) is the candidate for general availability. Where a change is hard to see through or
   cannot be taken back (booking rules, a stay's dates, an answer to an Airbnb request, combined
-  listings, the calendar of another site), the operation first answers with what it would do, and does it when it is called
+  listings, the calendar of another site, answers that go out without a person, a line in the guest
+  guide), the operation first answers with what it would do, and does it when it is called
   again with `confirm: true` (`dryRun: false` for combined listings). A call that only asked is
   not in the activity log: nobody has done anything.
 

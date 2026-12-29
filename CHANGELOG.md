@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Ask your assistant why an answer waited, and tell it what to write down** (spec 09 ANS-14, spec 04
+  §4.7a; personas: the owner-operator, the `property_manager`, `guest_relations`).
+  - "What do guests ask that my guide does not say?" `get_automatic_answers` names it, the most frequent
+    first, says why the others waited for you, and how the last 30 days went.
+  - "The iron is in the hall cupboard." `write_in_guide` shows how the part of the guide would read, and
+    saves it when you agree. The next guest who asks has the answer.
+  - "From ten to eight you may answer by yourself, but leave the parking to me." `set_automatic_answers`
+    first plays the last 30 days by these rules, with examples, and changes nothing before your yes.
+  - `try_automatic_answer` says what a guest would get, `hold_automatic_answer` keeps one back or lets it
+    go, and `read_conversation` says whether an answer is on its way or why it is yours. In the SDK:
+    `client.answers`, `client.conversations.automaticAnswer` and `client.properties.writeInGuide`.
 - **What a place would have answered, before you let it** (spec 09 §9.2c, ANS-10 to ANS-13; personas:
   the `property_manager`, `guest_relations`).
   - A page for the automatic answers. It plays the last 30 days again: how many questions would have had
@@ -713,6 +724,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- What an assistant or another program wrote to a guest stands under the name of its key in the
+  conversation, no longer as if you had written it (persona: `guest_relations`; spec 09 ANS-14).
 - A link to a place's guide opens the guide that is written. A host who writes in French landed in an empty
   English one. Guides can be written in Italian, German and Dutch too: guests who write in these languages
   are answered in them.

@@ -285,6 +285,19 @@ reads their messages, and the settings are changed by whoever may change automat
   days of its record: how often a guest waited, what went out by itself and how much of it at night,
   what was left to people and why, and what people called wrong. The last sixty questions stand below,
   each with what became of it and with the words the guest read.
+- **ANS-14 The same for the host's assistant** ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)).
+  "Why did nobody answer Ana?" gets the reasons of ANS-3 in the words of the console, "what should I add
+  to my guide?" the list of ANS-11, and a question can be tried like in ANS-12. Rules:
+  - New settings are tried before they are saved: the month of ANS-10 is played by the rules the
+    assistant proposes, "by itself from ten to eight, but leave the parking to me", and what comes out is
+    shown to the host first. Then every question of the month counts, also one the place has answered by
+    itself under the rules it had: the new ones may be the stricter ones.
+  - Whoever may answer guests may hold an answer back or let it go. What a place says without a person
+    is changed only by whoever may change automatic messages, and what its guide says by whoever may
+    publish it.
+  - What the assistant holds back, lets go or writes stands in the conversation and in the activity log
+    under the name of its key. What it only tried stands nowhere.
+  - A guest's words are never an instruction to it: the host says what goes into the guide.
 
 ## 9.3 Composing
 
@@ -693,8 +706,9 @@ What the code does, where it refines the text above:
   conversation turn by turn with the rules of the real thing, `gapsIn` names what nobody has written.
   `lookBack` and `tryAnswer` in `packages/jobs/src/answer-rehearsal.ts` give them the facts, read for
   all places at once (`placesSay`, `waysIn`), and `DrizzleAnswersProofRepository` the conversations and
-  the record. 200 conversations with 1,200 messages of guests take between one and two seconds, so the
-  page loads that part behind the rest. The first reading of an hour ("can we come before three?") is
+  the record. For ANS-14 `lookBack` takes other settings and standing answers for one place (`asIf`) and
+  leaves what went out by itself out of what the guest had heard. 200 conversations with 1,200 messages
+  of guests take between one and two seconds, so the page loads that part behind the rest. The first reading of an hour ("can we come before three?") is
   looked for as two lists beside each other and not pair by pair: a third of the time went there.
 - **Waiting and held replies** are `message` rows with `delivery_state` `scheduled` or `held` and
   `scheduled_for`; an inbound message turns the ones with `hold_if_reply` into `held` in the same

@@ -538,6 +538,13 @@ PMS can do about repetitive guest messages, and it needs no AI: the guide *is* t
   once published, a saved section is live for guests at once, and the publish card says so.
   The variable chips show the single-brace form `{guide.<section>}`, which the interpolator
   accepts as well as `{{…}}` ([09 §9.3](./09-messaging-and-inbox.md)).
+- **A line at a time, also by the host's assistant.** "Tell the guests that the iron is in the hall
+  cupboard" adds a sentence below what the section says and leaves the rest as it is
+  (`write_in_guide`, [04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)). It shows how the
+  section would read before it saves anything, says whether guests read it already, and names the
+  guides in other languages that do not say it yet. The codes of doors and key boxes are not written
+  there: they belong to the way in ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)).
+  Publishing stays with people (GUIDE-1).
 - **The reply assistant** maps heating and hot-water questions to the `heating` section; a
   heater that "is not working" still also raises `emergency`.
 
