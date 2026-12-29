@@ -36,6 +36,7 @@ import {
   pollRequests,
   pollReviews,
   pollThreads,
+  readDueCalendars,
   runAutomation,
   runInbox,
   pollChannelHealth,
@@ -75,6 +76,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     rollups?: boolean;
     /** Test-only: expire every live hold now instead of in 15 minutes (BE-5 without waiting). */
     expireHoldsNow?: boolean;
+    /** Test-only: read every linked calendar now instead of within ten minutes (LINK-1). */
+    calendarsNow?: boolean;
     /** Collect every amount that is due by now, as the worker does four times an hour (PAY-8). */
     collectDue?: boolean;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
@@ -125,6 +128,16 @@ export const POST = publicRoute("test_hook", async (req) => {
       replanned++;
     } else if (e.type === "booking.room_changed") await followRoomChange(opsDeps, e);
     else if (e.type === "booking.times_agreed") await followAgreedTimes(opsDeps, e);
+  // spec 06 §6.7a: the calendars of sites that have no connection
+  if (body.calendarsNow && body.orgId)
+    await asSystem(c.db.db, body.orgId, (tx) =>
+      tx.execute(
+        sql`update calendar_link set next_read_at = now() - interval '1 second' where state = 'active'`,
+      ),
+    );
+  const calendars = body.calendarsNow
+    ? await readDueCalendars({ ...opsDeps, calendars: c.calendars })
+    : null;
   // spec 06 §6.4: rules saved for many places, and the lines the day has moved
   await moveBookingRules(opsDeps);
   const escalations = await escalateTurnovers(opsDeps);
@@ -316,6 +329,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     live,
     health,
     replanned,
+    calendars,
     escalations,
     closes,
     messages,
