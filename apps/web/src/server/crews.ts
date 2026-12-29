@@ -1,5 +1,6 @@
 import {
   checklistItems,
+  cleaningHabits,
   coveredTowns,
   Id,
   parseCleaningHabits,
@@ -177,6 +178,19 @@ export async function saveHabits(
   if (propertyId !== null) await replanProperty(ctx, propertyId);
   else await planEverywhere(ctx);
   return followed;
+}
+/** Say who cleans one place regularly (null: nobody), and nothing else about it. */
+export async function regularlyThere(
+  ctx: ActorCtx,
+  propertyId: string,
+  who: string | null,
+): Promise<FollowedRegular & { place: string; before: string | null }> {
+  const { all, places } = await cleaning(ctx).habits();
+  const place = places.find((p) => p.propertyId === propertyId);
+  if (!place) throw notFound();
+  const before = cleaningHabits(all, place.own).who;
+  const followed = await saveHabits(ctx, propertyId, { ...place.own, who });
+  return { ...followed, place: place.title, before };
 }
 async function planEverywhere(ctx: ActorCtx): Promise<void> {
   await enqueueOutbox(ctx.tx, {

@@ -152,15 +152,18 @@ describe("sdk client", () => {
     };
     const c = createClient({ baseUrl: "https://pms.example", fetch: fake });
     await c.cleans.list({ filter: "open", firstDay: "2026-12-28" });
+    await c.cleans.get("c1");
     await c.cleans.assign("c1", "p", "u1");
     await c.cleans.add({ propertyId: "p", room: "201", date: "2026-12-30", kind: "deep" });
     await c.cleans.skip("c1", "p");
+    await c.cleans.setRegular("p", "u1");
     await c.repairs.list({ propertyId: "p" });
     await c.repairs.open({ propertyId: "p", description: "The lock is stiff", severity: "high" });
     await c.repairs.update("r1", "p", { fixed: true, costMinor: 4500 });
     const at = "https://pms.example/api/v1";
     expect(calls).toEqual([
       { method: "GET", url: `${at}/cleans?filter=open&firstDay=2026-12-28`, body: null },
+      { method: "GET", url: `${at}/cleans/c1`, body: null },
       {
         method: "POST",
         url: `${at}/cleans/c1/assign`,
@@ -172,6 +175,7 @@ describe("sdk client", () => {
         body: { propertyId: "p", room: "201", date: "2026-12-30", kind: "deep" },
       },
       { method: "POST", url: `${at}/cleans/c1/skip`, body: { propertyId: "p", needed: false } },
+      { method: "PUT", url: `${at}/properties/p/regular-cleaner`, body: { cleanerId: "u1" } },
       { method: "GET", url: `${at}/repairs?propertyId=p`, body: null },
       {
         method: "POST",

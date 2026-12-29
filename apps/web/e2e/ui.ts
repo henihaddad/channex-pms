@@ -92,4 +92,4 @@ export function aPhoto(name: string): { name: string; mimeType: string; buffer: 
 }
 
 /** What the assistant is offered: every operation of `src/server/agent/ops.ts` is one tool. */
-export const TOOLS = 65;
+export const TOOLS = 67;

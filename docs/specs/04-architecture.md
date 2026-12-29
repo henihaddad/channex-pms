@@ -365,10 +365,12 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
   | `GET /api/v1/reports` (the ones this key may read) | `report:read` | `list_reports` |
   | `GET /api/v1/reports/{id}/rows?period\|firstDay&lastDay&propertyId&sort&limit` ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue)) | `report:read`, and the report's own | `run_report` |
-  | `GET /api/v1/cleans?firstDay&lastDay&propertyId&filter=all\|open` (a week unless asked otherwise; for a clean without anybody, who suits it and why; when the next guests come and what the cleaner was told about them) | `turnover:read` | `list_cleans` |
-  | `POST /api/v1/cleans` (one more clean, in a room by its name) | `turnover:assign` | `add_clean` |
+  | `GET /api/v1/cleans?firstDay&lastDay&propertyId&filter=all\|open` (a week unless asked otherwise; for a clean without anybody, who suits it and why; when the next guests come and what the cleaner was told about them; at which properties somebody cleans regularly) | `turnover:read` | `list_cleans` |
+  | `GET /api/v1/cleans/{id}` (one clean in full: the list as far as it is ticked, the photos, what was found broken, who could not and why, when each thing happened) | `turnover:read` | `get_clean` |
+  | `POST /api/v1/cleans` (one more clean, in a room by its name; without `cleanerId` it is for whoever cleans there regularly) | `turnover:assign` | `add_clean` |
   | `POST /api/v1/cleans/{id}/assign` (`cleanerId`, or null for nobody) | `turnover:assign` | `assign_clean` |
   | `POST /api/v1/cleans/{id}/skip` (no clean needed; `needed: true` puts it back) | `turnover:assign` | `skip_clean` |
+  | `PUT /api/v1/properties/{id}/regular-cleaner` (`cleanerId`, or null: whose new cleans of a property are theirs by themselves, spec 08 CLN-2) | `turnover:assign` | `set_regular_cleaner` |
   | `GET /api/v1/repairs?propertyId&filter=open\|all` | `maintenance:read` | `list_repairs` |
   | `POST /api/v1/repairs` (`assignTo` also needs `maintenance:assign`, `offSale` also `block:manage`) | `maintenance:create` | `open_repair` |
   | `POST /api/v1/repairs/{id}` (who, what was done, the cost and whether the owner pays, fixed; only what is given changes) | `maintenance:update` | `update_repair` |

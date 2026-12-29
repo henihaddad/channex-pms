@@ -996,6 +996,30 @@ export interface Clean {
   toldToCleaner?: string[];
   addedByHand: boolean;
 }
+/** A photo of a clean: a JPEG at its `url`, which opens with the same key. */
+export interface CleanPhoto {
+  takenAt: string;
+  url: string;
+}
+/** One clean in full: how far it is, what was photographed, and what was found broken there. */
+export interface CleanDetail extends Clean {
+  steps: Array<{ step: string; done: boolean; needsPhoto?: true; photos: CleanPhoto[] }>;
+  photosOfTheHome: CleanPhoto[];
+  foundBroken: Array<{
+    repairId: string;
+    description: string;
+    state: string;
+    photos: CleanPhoto[];
+  }>;
+  /** They were asked, and said that they cannot; `because` when they said why. */
+  cannot?: Array<{ cleanerId: string; name: string | null; because: string | null }>;
+  saidYesAt: string | null;
+  beganAt: string | null;
+  finishedAt: string | null;
+  inspectedAt: string | null;
+  /** When no clean was needed after all. */
+  takenOffAt: string | null;
+}
 /** An Airbnb guest who asks before booking. */
 export interface BookingRequest {
   requestId: string;
@@ -1044,7 +1068,14 @@ export interface CleanPlan {
       cannot?: Array<{ cleanerId: string; name: string | null }>;
     }
   >;
-  cleaners: Array<{ cleanerId: string; name: string; crews: string[]; towns: string[] }>;
+  cleaners: Array<{
+    cleanerId: string;
+    name: string;
+    crews: string[];
+    towns: string[];
+    /** The properties whose new cleans are theirs by themselves (`setRegular`). */
+    regularlyAt: string[];
+  }>;
 }
 export type RepairSeverity = "low" | "normal" | "high" | "urgent";
 export interface Repair {
@@ -1444,6 +1475,8 @@ export function createClient(opts: ClientOptions) {
           filter?: "all" | "open";
         } = {},
       ) => call<CleanPlan>("GET", "/api/v1/cleans", undefined, q),
+      /** One of them in full: what is ticked, the photos, what is broken there. */
+      get: (id: string) => call<CleanDetail>("GET", `/api/v1/cleans/${id}`),
       /** To somebody, or `null` for nobody. The answer says who had it `before`. */
       assign: (id: string, propertyId: string, cleanerId: string | null) =>
         call<Clean & { before: string | null }>("POST", `/api/v1/cleans/${id}/assign`, {
@@ -1459,7 +1492,8 @@ export function createClient(opts: ClientOptions) {
         kind?: "clean" | "deep" | "inspection" | "linen";
         from?: string;
         to?: string;
-        cleanerId?: string;
+        /** Left out: whoever cleans there regularly; `null`: nobody yet. */
+        cleanerId?: string | null;
         note?: string;
       }) => call<Clean>("POST", "/api/v1/cleans", input),
       /** "No clean needed"; `needed: true` puts it back. */
@@ -1468,6 +1502,19 @@ export function createClient(opts: ClientOptions) {
           propertyId,
           needed,
         }),
+      /**
+       * Whoever cleans a property (`id`) regularly has its new cleans by themselves, and those to
+       * come that nobody has; `null` for nobody. The answer says who it was `before`.
+       */
+      setRegular: (id: string, cleanerId: string | null) =>
+        call<{
+          propertyId: string;
+          place: string;
+          cleaner: { cleanerId: string; name: string | null } | null;
+          before: { cleanerId: string; name: string | null } | null;
+          cleansFollowed: number;
+          cleansStayed: number;
+        }>("PUT", `/api/v1/properties/${id}/regular-cleaner`, { cleanerId }),
     },
     repairs: {
       /** What is broken, the pressing first; `all` adds what was fixed in the last 30 days. */

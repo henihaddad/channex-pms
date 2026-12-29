@@ -3521,6 +3521,13 @@
     "permission": "turnover:assign"
   },
   {
+    "file": "src/app/api/v1/cleans/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read"
+  },
+  {
     "file": "src/app/api/v1/cleans/[id]/skip/route.ts",
     "export": "POST",
     "kind": "route",
@@ -3794,6 +3801,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/properties/[id]/regular-cleaner/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
   },
   {
     "file": "src/app/api/v1/properties/inventory/route.ts",
