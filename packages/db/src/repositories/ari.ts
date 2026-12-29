@@ -53,6 +53,22 @@ export interface RoomsLeft {
   why: KeptWhy | null;
 }
 
+/** Nights, the last one included, on which every price plan of a room type is stopped. */
+export async function stoppedNights(
+  tx: Tx,
+  roomTypeId: string,
+  q: { from: string; to: string },
+): Promise<Set<string>> {
+  const rows = await rawRows<{ date: string }>(
+    tx,
+    sql`select date::text from rate_day
+        where rate_plan_id in (select id from rate_plan where room_type_id = ${roomTypeId} and archived_at is null)
+          and date between ${q.from} and ${q.to}
+        group by date having bool_and(coalesce((values->>'stopSell')::boolean, false))`,
+  );
+  return new Set(rows.map((r) => r.date));
+}
+
 /** A counted night; `taken` is what other listings of the same rooms took of it (spec 06 §6.2a). */
 export type CountedNight = NightOnOffer & { taken?: number };
 

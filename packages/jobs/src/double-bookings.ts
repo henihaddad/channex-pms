@@ -1,5 +1,12 @@
 import { doubleBooked, localTime, type AlertType } from "@pms/core";
-import { DrizzleAnalyticsRepository, loadDoubleBookings, portfolioZone, type Tx } from "@pms/db";
+import {
+  DrizzleAnalyticsRepository,
+  loadDoubleBookings,
+  portfolioZone,
+  type ClashingGuest,
+  type ClashingStay,
+  type Tx,
+} from "@pms/db";
 
 const TYPES = ["double_booking", "booked_while_closed"] as const satisfies readonly AlertType[];
 
@@ -18,14 +25,20 @@ export async function watchDoubleBookings(
   const alerts = new DrizzleAnalyticsRepository(tx, orgId);
   if (!found && !(await alerts.hasLiveAlert(TYPES))) return { raised: 0, resolved: 0 };
   const live = (await loadDoubleBookings(tx, new Date(nowMs).toISOString())).map((d) => {
-    const last = d.stays.at(-1)!;
+    const ours = d.stays.filter((s): s is ClashingStay => s.link === null);
+    const theirs = d.stays.filter((s): s is ClashingGuest => s.link !== null);
+    // nobody here can move a guest of another site (spec 06 §6.7a)
+    const last = ours.at(-1) ?? theirs.at(-1)!;
+    const link = theirs[0]?.link;
     return doubleBooked({
       kind: d.kind,
       key: d.key,
       bookingId: last.bookingId,
       propertyId: last.propertyId,
       propertyTitle: last.propertyTitle,
-      bookings: [...new Set(d.stays.map((s) => s.bookingId))],
+      bookings: [...new Set(ours.map((s) => s.bookingId))],
+      guestsElsewhere: theirs.length,
+      calendar: link ? { linkId: link.id, site: link.name } : null,
       nights: d.nights,
     });
   });

@@ -147,8 +147,10 @@ export interface DoubleBooked {
   closed: boolean;
   /** The nights that are short, first to last. */
   nights: readonly string[];
-  /** The stay that was booked last: usually the one to move. */
-  bookingId: string;
+  /** The stay here that was booked last: usually the one to move. */
+  bookingId: string | null;
+  /** The linked calendar one of the guests is in (spec 06 §6.7a). */
+  linkId: string | null;
   atMs: number;
 }
 
@@ -163,6 +165,7 @@ export const doubleNews = (rows: readonly DoubleBooked[], nowMs: number): News[]
         propertyId: r.propertyId,
         facts: {
           bookingId: r.bookingId,
+          ...(r.linkId ? { linkId: r.linkId } : {}),
           from: first,
           to: LocalDate.parse(r.nights.at(-1)!).plusDays(1).toString(),
           ...(r.closed ? { why: "closed" } : {}),
@@ -485,6 +488,23 @@ export const syncNews = (
       by: null,
     }));
 
+/** Linked calendars that cannot be read, each told once (spec 06 §6.7a, LINK-6). */
+export const unreadableNews = (
+  rows: ReadonlyArray<{ alertId: string; propertyId: string; linkId: string; atMs: number }>,
+): News[] =>
+  rows.map((r) => ({
+    kind: "calendar_unreadable",
+    subjectId: r.alertId,
+    propertyId: r.propertyId,
+    facts: { linkId: r.linkId },
+    // what is booked there closes no nights here, and nobody would notice
+    urgent: true,
+    key: `calendar:${r.alertId}`,
+    atMs: r.atMs,
+    only: null,
+    by: null,
+  }));
+
 // ---- cleaning --------------------------------------------------------------------------------
 
 export interface CleanRow {
@@ -785,6 +805,7 @@ export interface WrittenSince {
   payouts: Parameters<typeof payoutNews>[0][number][];
   channels: ChannelTrouble[];
   syncs: Parameters<typeof syncNews>[0][number][];
+  unreadable: Parameters<typeof unreadableNews>[0][number][];
   openCleans: Parameters<typeof openCleanNews>[0][number][];
   readyCleans: Parameters<typeof readyNews>[0][number][];
   givenCleans: GivenClean[];
@@ -814,6 +835,7 @@ export function newsIn(
     ...payoutNews(w.payouts),
     ...channelNews(w.channels),
     ...syncNews(w.syncs),
+    ...unreadableNews(w.unreadable),
     ...openCleanNews(w.openCleans, nowMs),
     ...readyNews(w.readyCleans),
     ...own.news,

@@ -34,10 +34,8 @@ export interface CalendarLinkRow {
   rooms: number;
   name: string;
   site: CalendarSite;
-  host: string;
   takeClosed: boolean;
   state: "active" | "paused";
-  nextReadAt: string;
   /** The last reading that worked. */
   readAt: string | null;
   failingSince: string | null;
@@ -46,9 +44,8 @@ export interface CalendarLinkRow {
   leftOut: CalendarRead["left"] | null;
   /** When the site last read our calendar through this link. */
   fetchedAt: string | null;
-  createdAt: string;
   /** What is in it from today on. */
-  ahead: { stays: number; closed: number; same: number; clashes: number };
+  ahead: { stays: number; closed: number };
 }
 
 /** What a reading needs to know of a link. */
@@ -75,6 +72,8 @@ export interface CalendarEntryRow extends StoredEntry {
   linkId: string;
   /** The closed nights that stand for it on the calendar here. */
   blockId: string | null;
+  /** Somebody here said that it is the same guest, and can take it back. */
+  said: boolean;
 }
 
 /** A linked calendar, as far as judging what is in it goes. */
@@ -92,29 +91,19 @@ export class DrizzleCalendarLinkRepository {
   ) {}
 
   async list(q: { nowIso: string; propertyId?: string; id?: string }): Promise<CalendarLinkRow[]> {
-    const rows = await rawRows<
-      Omit<CalendarLinkRow, "ahead"> & {
-        stays: number;
-        closed: number;
-        same: number;
-        clashes: number;
-      }
-    >(
+    const rows = await rawRows<Omit<CalendarLinkRow, "ahead"> & CalendarLinkRow["ahead"]>(
       this.tx,
       sql`select l.id, l.property_id as "propertyId", p.title as "propertyTitle", p.timezone,
           l.room_type_id as "roomTypeId", rt.title as "roomTypeTitle", rt.count_of_rooms as rooms, l.name, l.site,
-          l.url_host as host, l.take_closed as "takeClosed", l.state, ${isoAt(sql`l.next_read_at`)} as "nextReadAt",
-          ${isoAt(sql`l.read_at`)} as "readAt", ${isoAt(sql`l.failing_since`)} as "failingSince", l.problem,
-          ${isoAt(sql`l.empty_since`)} as "emptySince", l.left_out as "leftOut", ${isoAt(sql`l.fetched_at`)} as "fetchedAt",
-          ${isoAt(sql`l.created_at`)} as "createdAt", e.stays, e.closed, e.same, e.clashes
+          l.take_closed as "takeClosed", l.state, ${isoAt(sql`l.read_at`)} as "readAt",
+          ${isoAt(sql`l.failing_since`)} as "failingSince", l.problem, ${isoAt(sql`l.empty_since`)} as "emptySince",
+          l.left_out as "leftOut", ${isoAt(sql`l.fetched_at`)} as "fetchedAt", e.stays, e.closed
         from calendar_link l
         join property p on p.id = l.property_id
         join room_type rt on rt.id = l.room_type_id
         cross join lateral (
           select count(*) filter (where kind = 'stay')::int as stays,
-            count(*) filter (where kind <> 'stay' and outcome in ('adds', 'clash'))::int as closed,
-            count(*) filter (where outcome = 'same')::int as same,
-            count(*) filter (where outcome = 'clash')::int as clashes
+            count(*) filter (where kind <> 'stay' and outcome in ('adds', 'clash'))::int as closed
           from calendar_link_entry e where e.link_id = l.id and e.gone_at is null and e.date_to > ${todayThere(q.nowIso)}
         ) e
         where l.org_id = ${this.orgId} and l.state <> 'removed' and p.archived_at is null
@@ -122,10 +111,7 @@ export class DrizzleCalendarLinkRepository {
           ${q.id ? sql`and l.id = ${q.id}` : sql``}
         order by p.title, rt.title, l.name, l.id`,
     );
-    return rows.map(({ stays, closed, same, clashes, ...r }) => ({
-      ...r,
-      ahead: { stays, closed, same, clashes },
-    }));
+    return rows.map(({ stays, closed, ...r }) => ({ ...r, ahead: { stays, closed } }));
   }
 
   /** The link with its address, or null when it was removed. */
@@ -314,46 +300,35 @@ export class DrizzleCalendarLinkRepository {
     );
   }
 
-  /**
-   * "It is the same guest", or taking that back: the entry, for judging it again. `bookingId` is the
-   * stay here it is said about; null when it is the guest of another linked calendar.
-   */
-  async settle(
-    entryId: string,
-    said: { same: true; bookingId: string | null } | { same: false },
-    now: string,
-  ): Promise<{ linkId: string; propertyId: string; roomTypeId: string } | null> {
-    const [e] = await rawRows<{ linkId: string; propertyId: string; roomTypeId: string }>(
+  /** One range that is still in a linked calendar, and the listing it is about. */
+  async entry(
+    id: string,
+  ): Promise<(CalendarEntryRow & { propertyId: string; roomTypeId: string }) | null> {
+    const [e] = await rawRows<CalendarEntryRow & { propertyId: string; roomTypeId: string }>(
       this.tx,
-      sql`update calendar_link_entry e set ${
-        said.same
-          ? sql`settled_at = ${now}::timestamptz, settled_by = ${ACTING_USER}, booking_id = ${said.bookingId}::uuid`
-          : sql`settled_at = null, settled_by = null`
-      } from calendar_link l
-        where l.id = e.link_id and l.state <> 'removed' and e.id = ${entryId} and e.org_id = ${this.orgId} and e.gone_at is null
-        returning e.link_id as "linkId", l.property_id as "propertyId", l.room_type_id as "roomTypeId"`,
+      sql`select ${ENTRY}, l.property_id as "propertyId", l.room_type_id as "roomTypeId"
+        from calendar_link_entry e join calendar_link l on l.id = e.link_id
+        where e.id = ${id} and e.org_id = ${this.orgId} and e.gone_at is null and l.state <> 'removed'`,
     );
     return e ?? null;
   }
 
   /**
-   * What the sites had written about stays that are long over: a guest's name can be in it. Whose
-   * nights they were stays known, for the reports; what came to nothing goes altogether.
+   * "It is the same guest", or taking that back; it is judged again afterwards. `bookingId` is the
+   * stay here it is said about, null when it is the guest of another linked calendar. Taken back, it
+   * is what it was: two guests who want the same nights.
    */
-  async forgetOver(before: string): Promise<number> {
-    const words = await rawRows<{ id: string }>(
-      this.tx,
-      sql`update calendar_link_entry set summary_enc = null
-        where org_id = ${this.orgId} and date_to < ${before}::date and summary_enc is not null returning id`,
-    );
-    const gone = await rawRows<{ id: string }>(
-      this.tx,
-      sql`delete from calendar_link_entry where org_id = ${this.orgId} and gone_at < ${before}::date and block_id is null returning id`,
-    );
+  async settle(
+    entryId: string,
+    said: { same: true; bookingId: string | null } | { same: false },
+    now: string,
+  ): Promise<void> {
     await this.tx.execute(
-      sql`delete from unit_block where org_id = ${this.orgId} and calendar_link_id is not null and cancelled_at < ${before}::date`,
+      said.same
+        ? sql`update calendar_link_entry set settled_at = ${now}::timestamptz, settled_by = ${ACTING_USER}, booking_id = ${said.bookingId}::uuid where id = ${entryId}`
+        : sql`update calendar_link_entry set settled_at = null, settled_by = null, outcome = case when booking_id is null then 'adds' else 'clash' end
+            where id = ${entryId} and settled_by is not null`,
     );
-    return words.length + gone.length;
   }
 
   private hash(url: string): string {
@@ -367,7 +342,7 @@ export class DrizzleCalendarLinkRepository {
 
 const ENTRY = sql`e.id, e.link_id as "linkId", e.date_from::text as "from", e.date_to::text as "to", e.kind, '' as summary, e.outcome,
   e.booking_id as "stayId", e.block_id as "blockId", ${isoAt(sql`e.first_seen_at`)} as "firstSeenAt",
-  ${isoAt(sql`e.alone_since`)} as "aloneSince", e.settled_at is not null as settled`;
+  ${isoAt(sql`e.alone_since`)} as "aloneSince", e.settled_at is not null as settled, e.settled_by is not null as said`;
 
 // ---- judging, without opening what the sites wrote ----------------------------------------------
 
@@ -393,6 +368,63 @@ export const entriesOn = (
       where e.link_id = any(${uuids(linkIds)}) and e.gone_at is null and e.date_to > ${nights.from} and e.date_from < ${nights.to}
       order by e.id`,
   );
+
+/** Guests in the other linked calendars of a listing who stay on some of these nights (`to` exclusive). */
+export const guestsElsewhere = (
+  tx: Tx,
+  link: Pick<LinkToJudge, "id" | "roomTypeId">,
+  nights: { from: string; to: string },
+): Promise<Array<{ from: string; to: string }>> =>
+  rawRows(
+    tx,
+    sql`select e.date_from::text as "from", e.date_to::text as "to" from calendar_link l join calendar_link_entry e on e.link_id = l.id
+      where l.room_type_id = ${link.roomTypeId} and l.id <> ${link.id} and l.state <> 'removed' and e.gone_at is null
+        and e.date_to > ${nights.from} and e.date_from < ${nights.to} and ${GUEST_ELSEWHERE}`,
+  );
+
+/**
+ * The guest in a linked calendar who has a listing on exactly these nights, for typing them in by
+ * hand: whoever types them in means that guest (spec 06 §6.7a, LINK-4). With several rooms of a
+ * kind nobody can tell, and nights the site only keeps closed are nobody's.
+ */
+export async function guestToTypeIn(
+  tx: Tx,
+  q: { roomTypeId: string; from: string; to: string },
+): Promise<{ linkId: string; site: string } | null> {
+  const [e] = await rawRows<{ linkId: string; site: string }>(
+    tx,
+    sql`select l.id as "linkId", l.name as site from calendar_link l join room_type rt on rt.id = l.room_type_id
+        join calendar_link_entry e on e.link_id = l.id
+      where l.room_type_id = ${q.roomTypeId} and rt.count_of_rooms = 1 and l.state <> 'removed' and e.gone_at is null
+        and e.date_from = ${q.from} and e.date_to = ${q.to} and e.kind <> 'closed' and e.outcome = 'adds'
+      order by e.kind, l.id limit 1`,
+  );
+  return e ?? null;
+}
+
+/**
+ * What the sites had written about stays that are long over: a guest's name can be in it. Whose
+ * nights they were stays known, for the reports; what came to nothing goes altogether.
+ */
+export async function forgetCalendarEntries(
+  tx: Tx,
+  orgId: string,
+  before: string,
+): Promise<number> {
+  const words = await rawRows<{ id: string }>(
+    tx,
+    sql`update calendar_link_entry set summary_enc = null
+        where org_id = ${orgId} and date_to < ${before}::date and summary_enc is not null returning id`,
+  );
+  const gone = await rawRows<{ id: string }>(
+    tx,
+    sql`delete from calendar_link_entry where org_id = ${orgId} and gone_at < ${before}::date and block_id is null returning id`,
+  );
+  await tx.execute(
+    sql`delete from unit_block where org_id = ${orgId} and calendar_link_id is not null and cancelled_at < ${before}::date`,
+  );
+  return words.length + gone.length;
+}
 
 /** What an entry means now, and the nights it closes. */
 export async function writeJudged(

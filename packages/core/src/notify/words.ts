@@ -20,7 +20,11 @@ export interface NoticeWords {
     "title" | "changed" | "cancelled" | "act" | "look" | "cancelledAct" | "again",
     string
   >;
-  doubleBooked: { title: string; act: string; closed: string; closedAct: string };
+  /** `elsewhere`: one of the guests is in the calendar of another site; `bothElsewhere`: neither is ours. */
+  doubleBooked: Record<
+    "title" | "act" | "elsewhere" | "bothElsewhere" | "closed" | "closedAct",
+    string
+  >;
   requestNew: { inquiry: string; request: string; change: string; until: string };
   requestEnding: { title: string; body: string };
   message: { title: string; file: string };
@@ -33,6 +37,7 @@ export interface NoticeWords {
   channelStopped: { title: string; off: string; listing: string; refused: string; gone: string };
   channelEnding: { channel: string; channelBody: string; place: string; placeBody: string };
   syncRefused: { title: string; body: string };
+  calendarUnreadable: { title: string; body: string };
   changeoverOpen: { title: string; body: string };
   placeReady: { title: string; done: string; next: string };
   problem: { title: string; said: string };
@@ -87,6 +92,8 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     doubleBooked: {
       title: "Booked twice: {place}",
       act: "Move one of the stays before the guests arrive.",
+      elsewhere: "One of the guests booked on {who}. Move the other one, or cancel the stay there.",
+      bothElsewhere: "Two other sites sold the same nights. Cancel one of the stays there.",
       closed: "Booked while it was closed: {place}",
       closedAct: "The guest is still coming. Move the stay, or open the nights again.",
     },
@@ -144,6 +151,10 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     syncRefused: {
       title: "Not up to date on the channels: {place}",
       body: "Refused changes: {n}. Sync health shows which nights and why.",
+    },
+    calendarUnreadable: {
+      title: "The {who} calendar cannot be read: {place}",
+      body: "The nights we know of stay closed. New bookings there do not close nights here.",
     },
     changeoverOpen: {
       title: "Nobody to clean {place}",
@@ -231,6 +242,10 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     doubleBooked: {
       title: "Réservé deux fois : {place}",
       act: "Déplacez l'un des séjours avant l'arrivée des clients.",
+      elsewhere:
+        "L'un des clients a réservé sur {who}. Déplacez l'autre, ou annulez le séjour là-bas.",
+      bothElsewhere:
+        "Deux autres sites ont vendu les mêmes nuits. Annulez l'un des séjours là-bas.",
       closed: "Réservé alors que c'était fermé : {place}",
       closedAct: "Le client vient quand même. Déplacez le séjour, ou rouvrez les nuits.",
     },
@@ -288,6 +303,10 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     syncRefused: {
       title: "Pas à jour sur les canaux : {place}",
       body: "Changements refusés : {n}. La page « Santé de la synchro » montre les nuits et la raison.",
+    },
+    calendarUnreadable: {
+      title: "Le calendrier {who} est illisible : {place}",
+      body: "Les nuits que nous connaissons restent fermées. Les nouvelles réservations là-bas ne ferment pas de nuits ici.",
     },
     changeoverOpen: {
       title: "Personne pour le ménage : {place}",
@@ -390,6 +409,8 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     doubleBooked: {
       title: "محجوز مرتين: {place}",
       act: "انقل إحدى الإقامات قبل وصول الضيوف.",
+      elsewhere: "أحد الضيفين حجز على {who}. انقل الآخر، أو ألغِ الإقامة هناك.",
+      bothElsewhere: "باع موقعان آخران الليالي نفسها. ألغِ إحدى الإقامتين هناك.",
       closed: "حُجز وهو مغلق: {place}",
       closedAct: "الضيف قادم رغم ذلك. انقل الإقامة أو أعد فتح الليالي.",
     },
@@ -443,6 +464,10 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     syncRefused: {
       title: "غير محدّث على القنوات: {place}",
       body: "تغييرات مرفوضة: {n}. صفحة «حالة المزامنة» تبيّن الليالي والسبب.",
+    },
+    calendarUnreadable: {
+      title: "تعذّرت قراءة تقويم {who}: {place}",
+      body: "تبقى الليالي التي نعرفها مغلقة. الحجوزات الجديدة هناك لا تغلق ليالي هنا.",
     },
     changeoverOpen: {
       title: "لا أحد لتنظيف {place}",

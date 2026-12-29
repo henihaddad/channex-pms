@@ -44,6 +44,8 @@ export const NOTICE_KINDS = {
   channel_stopped: "channels",
   channel_ending: "channels",
   sync_refused: "channels",
+  /** The calendar of a site without a connection: what is booked there is not seen here. */
+  calendar_unreadable: "channels",
   changeover_open: "cleaning",
   place_ready: "ready",
   problem_reported: "problems",
@@ -80,6 +82,8 @@ export interface NoticeFacts {
   threadId?: string | null;
   messageId?: string | null;
   statementId?: string | null;
+  /** The linked calendar it is about. */
+  linkId?: string;
   /** The channel as the booking or the connection spells it; null for a direct booking. */
   channel?: string | null;
   /** The stay, or the nights it is about: arrival and departure. */
@@ -119,7 +123,7 @@ export interface NoticeNames {
   place: string;
   /** Null when nobody knows it, or the reader may not see guests' names. */
   guest: string | null;
-  /** A colleague's or an owner's name. */
+  /** A colleague's or an owner's name, or that of a site whose calendar is linked. */
   who: string | null;
   /** Somebody's own words: a message, a problem, a review. */
   words: string | null;

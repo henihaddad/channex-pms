@@ -25,6 +25,8 @@ export const ALERT_TYPES = [
   "bookings_taken_elsewhere",
   /** A listing came with a calendar that stopped somewhere: later nights stay closed (spec 05 §5.3a). */
   "calendar_ended",
+  /** The calendar of a site without a connection cannot be read (spec 06 §6.7a, LINK-6). */
+  "calendar_unreadable",
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -264,15 +266,19 @@ export function doubleBooked(i: {
   kind: "stays" | "closed";
   /** The same for as long as it is the same stays, whichever of their nights are left. */
   key: string;
-  /** The stay that was booked last: usually the one that has to move. */
-  bookingId: string;
+  /** The stay here that was booked last: usually the one that has to move. */
+  bookingId: string | null;
   propertyId: string;
   propertyTitle: string;
-  /** Every booking involved. */
+  /** Every booking of ours involved, and how many guests of other sites. */
   bookings: string[];
+  guestsElsewhere: number;
+  /** The linked calendar such a guest is in (spec 06 §6.7a): only that site can let them go. */
+  calendar: { linkId: string; site: string } | null;
   nights: string[];
 }): AlertCandidate {
-  const n = i.bookings.length;
+  const n = i.bookings.length + i.guestsElsewhere;
+  const { calendar } = i;
   return {
     type: i.kind === "stays" ? "double_booking" : "booked_while_closed",
     propertyId: i.propertyId,
@@ -283,17 +289,43 @@ export function doubleBooked(i: {
         ? `${i.propertyTitle}: ${n > 1 ? `${String(n)} bookings` : "more rooms booked than there are"} on ${nightsText(i.nights)}`
         : `${i.propertyTitle}: booked on nights that are closed, ${nightsText(i.nights)}`,
     detail:
-      i.kind === "stays"
-        ? "They cannot all stay there. Move one to another listing before the guests arrive."
-        : "The guest is still expected. Move the stay to another listing, or open the nights again.",
+      i.kind !== "stays"
+        ? "The guest is still expected. Move the stay to another listing, or open the nights again."
+        : !calendar
+          ? "They cannot all stay there. Move one to another listing before the guests arrive."
+          : i.bookingId
+            ? `One of the guests booked on ${calendar.site}. Move the other one to another listing, or cancel the stay there.`
+            : "Two other sites sold the same nights. Cancel one of the stays there.",
     // straight to the way out: both stays side by side, and where one of them could go
-    link: `/reservations/${i.bookingId}/move`,
+    link: i.bookingId
+      ? `/reservations/${i.bookingId}/move`
+      : `/channels/calendars/${calendar?.linkId ?? ""}`,
     params: {
       place: i.propertyTitle,
       stays: n,
       dates: i.nights.join(","),
       bookings: i.bookings.join(","),
+      ...(calendar ? { site: calendar.site, calendar: calendar.linkId } : {}),
     },
+  };
+}
+
+/** A calendar of another site that has not been readable for a while: what is sold there is not seen here. */
+export function calendarUnreadable(i: {
+  linkId: string;
+  site: string;
+  propertyId: string;
+  propertyTitle: string;
+}): AlertCandidate {
+  return {
+    type: "calendar_unreadable",
+    propertyId: i.propertyId,
+    key: i.linkId,
+    severity: "warning",
+    title: `${i.propertyTitle}: the ${i.site} calendar cannot be read`,
+    detail: "The nights we know of stay closed. New stays there do not close nights here.",
+    link: `/channels/calendars/${i.linkId}`,
+    params: { place: i.propertyTitle, site: i.site },
   };
 }
 

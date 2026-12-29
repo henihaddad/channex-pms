@@ -24,10 +24,12 @@ import {
   DrizzlePropertyRepository,
   DrizzleRoomsRepository,
   DrizzleTermsRepository,
+  guestToTypeIn,
   rawRows,
   sql,
   type Tx,
 } from "@pms/db";
+import { freeNights } from "./availability.js";
 import {
   applyDirectRevision,
   applyDiscount,
@@ -66,6 +68,11 @@ export interface StaffPrice {
   blocked: string[];
   /** The property's own rules this stay breaks. They bind guests, not the host. */
   broken: string[];
+  /**
+   * The linked calendar that has a guest on exactly these nights (spec 06 §6.7a): the booking is
+   * taken to be that guest's, so the nights they closed are no obstacle to it.
+   */
+  typesIn: { linkId: string; site: string } | null;
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
   /** More guests than the room sleeps. */
@@ -107,11 +114,28 @@ export async function priceStaffStay(
   const left = (
     await new DrizzleAriStore(tx).roomsLeft(stay.propertyId, stay.arrivalDate, stay.departureDate)
   ).filter((n) => n.roomTypeId === stay.roomTypeId);
+  const full = left.some((n) => n.date < stay.departureDate && n.available < 1);
+  const typesIn = full
+    ? await guestToTypeIn(tx, {
+        roomTypeId: stay.roomTypeId,
+        from: stay.arrivalDate,
+        to: stay.departureDate,
+      })
+    : null;
   const check = checkSellable({
     arrivalDate: stay.arrivalDate,
     departureDate: stay.departureDate,
     rateCells: cells,
-    availability: new Map(left.map((n) => [n.date, n.available])),
+    availability: typesIn
+      ? await freeNights(
+          tx,
+          stay.roomTypeId,
+          stay.arrivalDate,
+          stay.departureDate,
+          deps.clock.now().toString(),
+          { linkId: typesIn.linkId },
+        )
+      : new Map(left.map((n) => [n.date, n.available])),
     kept: new Map(left.flatMap((n) => (n.why && n.kept >= n.available ? [[n.date, n.why]] : []))),
   });
   const [place] = await rawRows<{ currency: string; sleeps: number | null }>(
@@ -174,6 +198,7 @@ export async function priceStaffStay(
     nights,
     blocked,
     broken: reasons.filter((r) => !BLOCKS.test(r)),
+    typesIn,
     minStay: longest > 1 ? longest : null,
     crowded: place?.sleeps && guests > place.sleeps ? { guests, sleeps: place.sleeps } : null,
     priced,

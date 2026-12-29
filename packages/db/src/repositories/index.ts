@@ -43,11 +43,14 @@ export {
   pendingOutboxCount,
   type OutboxPublisher,
 } from "./outbox.js";
-export { DrizzleAriStore, type CountedNight, type RoomsLeft } from "./ari.js";
+export { DrizzleAriStore, stoppedNights, type CountedNight, type RoomsLeft } from "./ari.js";
 export {
   DrizzleCalendarLinkRepository,
   entriesOn,
+  forgetCalendarEntries,
   GUEST_ELSEWHERE,
+  guestsElsewhere,
+  guestToTypeIn,
   linksInto,
   staysHere,
   writeJudged,
@@ -305,5 +308,6 @@ export {
   roomUse,
   type PlaceRules,
   type RulesPlace,
+  type StayBy,
   type UseOfType,
 } from "./booking-rules.js";

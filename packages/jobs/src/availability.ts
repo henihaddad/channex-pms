@@ -29,14 +29,17 @@ import {
   lockPlaces,
   placesWithRules,
   roomUse,
+  stoppedNights,
   withoutTenant,
   type Db,
   type InventoryFamily,
+  type StayBy,
   type Tx,
   type UseOfType,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
+import { judgeCalendars } from "./calendar-judge.js";
 import { watchDoubleBookings } from "./double-bookings.js";
 
 const plus = (iso: string, days: number): string => LocalDate.parse(iso).plusDays(days).toString();
@@ -56,6 +59,10 @@ interface Count extends Range {
 export interface Without {
   bookingRoomIds?: Iterable<string>;
   blockId?: string | null;
+  /** What a linked calendar brought (spec 06 §6.7a). */
+  linkId?: string | null;
+  /** Rooms kept for guests who are still at the checkout. */
+  holds?: boolean;
 }
 
 export interface AvailabilityResult {
@@ -84,9 +91,17 @@ async function useOf(
     nowIso: new Date(nowMs).toISOString(),
   });
   const left = new Set(without.bookingRoomIds);
+  const counts = (by: StayBy): boolean =>
+    by.kind === "room"
+      ? !left.has(by.bookingRoomId)
+      : by.kind === "hold"
+        ? !without.holds
+        : by.linkId !== without.linkId;
   for (const u of use.values()) {
-    u.stays = u.stays.filter((s) => s.bookingRoomId === null || !left.has(s.bookingRoomId));
-    u.blocks = u.blocks.filter((b) => b.id !== without.blockId);
+    u.stays = u.stays.filter((s) => counts(s.by));
+    u.blocks = u.blocks.filter(
+      (b) => b.id !== without.blockId && (b.linkId === null || b.linkId !== without.linkId),
+    );
   }
   return use;
 }
@@ -151,12 +166,37 @@ class Counting {
   }
 
   /**
+   * The nights of everything that shares rooms. First what the calendars of other sites say about
+   * them is held against what is here now (spec 06 §6.7a): that can close or open nights as well.
+   */
+  async family(
+    family: InventoryFamily,
+    range: Range,
+    asked?: ReadonlyMap<string, ReadonlySet<string>>,
+  ): Promise<void> {
+    const moved = await judgeCalendars(
+      this.tx,
+      this.orgId,
+      { roomTypeIds: family.members.map((m) => m.id), ...range, nowMs: this.nowMs },
+      (link, nights) =>
+        closedForSite(this.tx, this.orgId, {
+          ...link,
+          linkId: link.id,
+          ...nights,
+          nowMs: this.nowMs,
+        }),
+    );
+    for (const run of moved.length > 0 ? dateRuns([...nightsBetween(range), ...moved]) : [range])
+      await this.count(family, run, asked);
+  }
+
+  /**
    * INV-2 for everything that shares rooms, each type under the rules of its own place. The nights
    * in `asked`, by type, are written and sent in any case. The nights around them, which are only
    * prepared differently, and the other types of the family are written where they come out
    * differently.
    */
-  async family(
+  private async count(
     family: InventoryFamily,
     range: Range,
     asked: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
@@ -365,6 +405,26 @@ export async function freeForGuest(
   return count(tx, q, rules, openNights(rules, hourAt(q.nowMs, place.timezone)), {
     bookingRoomIds,
   });
+}
+
+/**
+ * The nights a linked site sees as closed in our calendar (spec 06 §6.7a): nothing is offered to
+ * channels, or every plan is stopped. Its own guests are left out, with the nights kept free around
+ * them: what we say must not come back to us as something it says. So is a guest who is still
+ * typing a card number, because nobody has booked anything yet.
+ */
+export async function closedForSite(
+  tx: Tx,
+  orgId: string,
+  q: Count & { propertyId: string; linkId?: string | null },
+): Promise<Set<string>> {
+  const place = await rulesAt(tx, orgId, q.nowMs)(q.propertyId);
+  const nights = place
+    ? await count(tx, q, place.rules, place.open, { linkId: q.linkId ?? null, holds: true })
+    : [];
+  const closed = await stoppedNights(tx, q.roomTypeId, q);
+  for (const n of nights) if (openOnChannels(n) === 0) closed.add(n.date);
+  return closed;
 }
 
 /**

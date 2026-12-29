@@ -43,6 +43,23 @@ export {
   type WhereTo,
 } from "./moves.js";
 export { watchDoubleBookings } from "./double-bookings.js";
+export {
+  changeCalendarLink,
+  closeCalendarLink,
+  fetchCalendar,
+  forgetOldCalendarEntries,
+  moveCalendarLink,
+  openCalendarLink,
+  READ_EVERY_MINUTES,
+  readCalendarLink,
+  readDueCalendars,
+  settleGuest,
+  settleReading,
+  type CalendarDeps,
+  type Fetched,
+  type LinkReading,
+  type Reading,
+} from "./calendar-links.js";
 export { listingsToCompare, watchNotTaken, watchTakenElsewhere } from "./missing-bookings.js";
 export {
   activateConnection,
@@ -96,6 +113,7 @@ export {
   type NoticeDeps,
 } from "./notices.js";
 export {
+  closedForSite,
   freeForGuest,
   freeNights,
   moveBookingRules,

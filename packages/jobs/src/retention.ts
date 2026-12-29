@@ -1,6 +1,7 @@
 import type { Clock } from "@pms/core";
 import type { Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { forgetOldCalendarEntries } from "./calendar-links.js";
 import { forgetOldNotices } from "./notices.js";
 import { purgeCardMetadata } from "./operations.js";
 
@@ -14,6 +15,7 @@ export interface RetentionDeps {
 const KINDS = {
   cards: async (d: RetentionDeps) => (await purgeCardMetadata(d)).purged,
   notices: (d: RetentionDeps) => forgetOldNotices(d),
+  calendars: (d: RetentionDeps) => forgetOldCalendarEntries(d),
 };
 
 export type Forgotten = Partial<Record<keyof typeof KINDS, number>>;

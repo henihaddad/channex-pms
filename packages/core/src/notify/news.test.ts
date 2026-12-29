@@ -21,6 +21,7 @@ import {
   syncNews,
   tellings,
   topicsFor,
+  unreadableNews,
   unreadNews,
   type GivenClean,
   type News,
@@ -143,7 +144,8 @@ describe("double bookings", () => {
     zone: "Europe/Lisbon",
     closed: false,
     nights: ["2027-02-12", "2027-02-13"],
-    bookingId: "b2",
+    bookingId: "b2" as string | null,
+    linkId: null as string | null,
     atMs: NOW,
   };
   const tell = (over: Partial<typeof double> = {}) => doubleNews([{ ...double, ...over }], NOW)[0];
@@ -167,6 +169,15 @@ describe("double bookings", () => {
 
   it("has nothing to tell without a night", () => {
     expect(tell({ nights: [] })).toBeUndefined();
+  });
+
+  it("knows the calendar of the site that has one of the guests, or both", () => {
+    expect(tell()!.facts).not.toHaveProperty("linkId");
+    expect(tell({ linkId: "l1" })!.facts).toMatchObject({ bookingId: "b2", linkId: "l1" });
+    expect(tell({ bookingId: null, linkId: "l1" })!.facts).toMatchObject({
+      bookingId: null,
+      linkId: "l1",
+    });
   });
 });
 
@@ -325,6 +336,12 @@ describe("money, reviews and channels", () => {
     });
     expect(trouble("sync_warning")).toEqual([]);
     expect(syncNews([{ alertId: "a", propertyId: "p1", failed: 0, atMs: NOW }])).toEqual([]);
+  });
+  it("does not wait with a calendar that cannot be read: nobody would notice", () => {
+    expect(
+      unreadableNews([{ alertId: "a1", propertyId: "p1", linkId: "l1", atMs: NOW }]),
+    ).toMatchObject([{ kind: "calendar_unreadable", urgent: true, facts: { linkId: "l1" } }]);
+    expect(rightFor("calendar_unreadable")).toBe("channel:update_settings");
   });
 });
 

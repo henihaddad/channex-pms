@@ -212,12 +212,13 @@ export class DrizzleNoticeRepository {
       () => this.threads(since, nowIso),
       () => this.reviews(since),
     ]);
-    const [payments, refusedCards, payouts, channels, syncs] = await inTurn([
+    const [payments, refusedCards, payouts, channels, syncs, unreadable] = await inTurn([
       () => this.payments(since),
       () => this.refusedCards(since),
       () => this.payouts(since),
       () => this.channelTrouble(since),
       () => this.refusedSyncs(),
+      () => this.unreadableCalendars(),
     ]);
     const [openCleans, readyCleans, givenCleans, repairs, doneRepairs] = await inTurn([
       () => this.openCleans(nowIso),
@@ -243,6 +244,7 @@ export class DrizzleNoticeRepository {
       payouts,
       channels,
       syncs,
+      unreadable,
       openCleans,
       readyCleans,
       givenCleans,
@@ -398,6 +400,15 @@ export class DrizzleNoticeRepository {
     );
   }
 
+  /** Calendars of other sites that cannot be read, whenever that began: each alert is told once. */
+  private unreadableCalendars(): Promise<WrittenSince["unreadable"]> {
+    return rawRows(
+      this.tx,
+      sql`select a.id as "alertId", a.property_id as "propertyId", a.key as "linkId", ${ms(sql`a.created_at`)} as "atMs"
+        from alert a where a.org_id = ${this.orgId} and a.type = 'calendar_unreadable' and a.state = 'open' order by a.created_at`,
+    );
+  }
+
   /** What a channel has and the calendar has not, whenever that began: each alert is told once. */
   private unreadBookings(): Promise<WrittenSince["unread"]> {
     return rawRows(
@@ -419,14 +430,15 @@ export class DrizzleNoticeRepository {
     >(
       this.tx,
       sql`select a.id as "alertId", a.property_id as "propertyId", p.timezone as zone, a.type = 'booked_while_closed' as closed,
-          a.params->>'dates' as dates, a.params->>'bookings' as bookings, ${ms(sql`a.created_at`)} as "atMs"
+          a.params->>'dates' as dates, a.params->>'bookings' as bookings, a.params->>'calendar' as "linkId", ${ms(sql`a.created_at`)} as "atMs"
         from alert a join property p on p.id = a.property_id
         where a.org_id = ${this.orgId} and a.type in ('double_booking', 'booked_while_closed') and a.state = 'open' order by a.created_at`,
     );
     return rows.map(({ dates, bookings, ...r }) => ({
       ...r,
       nights: dates.split(","),
-      bookingId: bookings.split(",").at(-1)!,
+      // none of ours, when two other sites sold the same nights
+      bookingId: bookings.split(",").at(-1) || null,
     }));
   }
 
@@ -636,7 +648,7 @@ export class DrizzleNoticeRepository {
         when n.kind = 'channel_stopped' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
         when n.kind = 'channel_ending' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
           or exists (select 1 from property p where p.id = ${subject} and p.expected_removal_date is null)
-        when n.kind in ('sync_refused', 'double_booked', 'booking_unread') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
+        when n.kind in ('sync_refused', 'double_booked', 'booking_unread', 'calendar_unreadable') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
         when n.kind = 'changeover_open' then not exists (select 1 from turnover_task t where t.id = ${subject} and t.state = 'planned' and t.assignee_id is null)
         when n.kind = 'problem_reported' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'open')
         when n.kind = 'repair_done' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'closed')
@@ -737,6 +749,7 @@ export class DrizzleNoticeRepository {
         reason: string | null;
         person: string | null;
         owner: string | null;
+        site: string | null;
         org: string;
       }
     >(
@@ -745,7 +758,7 @@ export class DrizzleNoticeRepository {
           ${isoAt(sql`n.created_at`)} as "createdAt", ${isoAt(sql`n.seen_at`)} as "seenAt", ${isoAt(sql`n.read_at`)} as "readAt", ${isoAt(sql`n.settled_at`)} as "settledAt",
           p.title as place, p.timezone as zone, case when u.is_system_managed then null else u.name end as unit,
           g.name_enc as "guestName", g.surname_enc as "guestSurname", t.guest_name_enc as "threadGuest", q.details->>'guestName' as "requestGuest", r.guest_name_enc as reviewer,
-          m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason, usr.name as person, o.name as owner,
+          m.body_enc as message, r.body as review, case when n.kind = 'repair_done' then coalesce(i.outcome, i.description) else i.description end as issue, op.failure_reason as reason, usr.name as person, o.name as owner, cl.name as site,
           (select name from organization where id = n.org_id) as org
         from notification n
           left join property p on p.id = n.property_id
@@ -760,6 +773,7 @@ export class DrizzleNoticeRepository {
           left join booking_request q on q.id = case when n.kind in ('request_new', 'request_ending') then n.subject_id::uuid end
           left join owner_payout op on op.id = case when n.kind = 'payout_failed' then n.subject_id::uuid end
           left join unit_block k on k.id = case when n.kind = 'owner_blocked' then n.subject_id::uuid end
+          left join calendar_link cl on cl.id = (n.facts->>'linkId')::uuid
           left join owner_statement st on st.id = case when n.kind = 'owner_dispute' then n.subject_id::uuid end
           left join owner o on o.id = coalesce(op.owner_id, k.owner_id, st.owner_id)
         where n.org_id = ${this.orgId} and ${where} order by n.created_at desc, n.id desc limit ${limit}`,
@@ -794,7 +808,7 @@ export class DrizzleNoticeRepository {
         names: {
           place: placeName(r.place ?? r.org, r.unit),
           guest: guest ? shortName(guest) || null : null,
-          who: r.owner ?? r.person,
+          who: r.owner ?? r.person ?? r.site,
           words: message ?? r.review ?? r.issue ?? r.reason,
           zone: r.zone ?? "UTC",
         },

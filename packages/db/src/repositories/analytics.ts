@@ -46,6 +46,7 @@ const TOLD_WHEN_RAISED: ReadonlySet<AlertType> = new Set([
   "double_booking",
   "booked_while_closed",
   "booking_not_taken",
+  "calendar_unreadable",
 ]);
 
 export interface DailyFactRow extends DailyFact {

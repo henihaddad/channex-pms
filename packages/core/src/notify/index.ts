@@ -82,6 +82,7 @@ export {
   tellings,
   TOPIC_RIGHTS,
   topicsFor,
+  unreadableNews,
   unreadNews,
   type ChannelTrouble,
   type CleanRow,

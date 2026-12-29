@@ -211,7 +211,17 @@ export function noticeText(
             title: say(w.doubleBooked.closed),
             body: sentence(facts(guest, dates), w.doubleBooked.closedAct),
           }
-        : { title: say(w.doubleBooked.title), body: sentence(facts(dates), w.doubleBooked.act) };
+        : {
+            title: say(w.doubleBooked.title),
+            body: sentence(
+              facts(dates),
+              !f.linkId
+                ? w.doubleBooked.act
+                : f.bookingId
+                  ? say(w.doubleBooked.elsewhere)
+                  : w.doubleBooked.bothElsewhere,
+            ),
+          };
     case "request_new": {
       const title =
         f.why === "inquiry"
@@ -295,6 +305,8 @@ export function noticeText(
         title: say(w.syncRefused.title),
         body: say(w.syncRefused.body, { n: String(f.count ?? 0) }),
       };
+    case "calendar_unreadable":
+      return { title: say(w.calendarUnreadable.title), body: say(w.calendarUnreadable.body) };
     case "changeover_open":
       return {
         title: say(w.changeoverOpen.title),
@@ -391,6 +403,7 @@ export function noticePath(
   const f = n.facts;
   const booking = `/reservations/${f.bookingId ?? n.subjectId}`;
   const thread = f.threadId && can("message:read") ? `/inbox?thread=${f.threadId}` : null;
+  const calendar = f.linkId && can("channel:read") ? `/channels/calendars/${f.linkId}` : null;
   /** The nights it is about, on the calendar of the place. */
   const nights = `/calendar?${new URLSearchParams({
     ...(propertyId ? { propertyId } : {}),
@@ -412,7 +425,7 @@ export function noticePath(
       return can("ari:read") ? nights : "/reservations";
     // straight to the way out: who is on their way, and where one of them could go
     case "double_booked":
-      return f.bookingId ? `${booking}/move` : "/reservations";
+      return f.bookingId ? `${booking}/move` : (calendar ?? "/reservations");
     case "request_new":
     case "request_ending":
       return thread ?? "/reservations/requests";
@@ -429,6 +442,8 @@ export function noticePath(
       return f.why === "place" ? "/channels" : `/channels/${n.subjectId}`;
     case "sync_refused":
       return "/sync-health";
+    case "calendar_unreadable":
+      return calendar ?? "/channels";
     case "changeover_open":
     case "place_ready":
       return `/operations${f.clean ? `?date=${f.clean.date}` : ""}`;

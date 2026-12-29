@@ -96,6 +96,8 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
   double_booked: [
     { bookingId: "b2", from: "2027-01-12", to: "2027-01-14" },
     { bookingId: "b2", from: "2027-01-12", to: "2027-01-14", why: "closed" },
+    { bookingId: "b2", linkId: "l1", from: "2027-01-12", to: "2027-01-14" },
+    { bookingId: null, linkId: "l1", from: "2027-01-12", to: "2027-01-14" },
   ],
   request_new: [
     { ...stay, why: "inquiry", at: "2027-01-06T10:00:00Z" },
@@ -127,6 +129,7 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
     { why: "place", at: "2027-01-20" },
   ],
   sync_refused: [{ count: 3 }],
+  calendar_unreadable: [{ linkId: "l1" }],
   changeover_open: [{ clean, time: "15:00" }],
   place_ready: [{ clean, at: "2027-01-05T08:40:00Z", next: { date: "2027-01-05", time: "15:00" } }],
   problem_reported: [{ why: "cleaner" }, { why: "guest", threadId: "t1" }],
@@ -248,6 +251,15 @@ describe("what a notice says", () => {
     expect(say("double_booked", 1).body).toBe(
       "Camille L. · 12–14 January. The guest is still coming. Move the stay, or open the nights again.",
     );
+    const site = (kind: NoticeKind, i = 0) =>
+      en({ kind, facts: EVERY[kind][i]!, subjectId: "s1" }, { guest: null, who: "Vrbo" });
+    expect(site("double_booked", 2).body).toBe(
+      "12–14 January. One of the guests booked on Vrbo. Move the other one, or cancel the stay there.",
+    );
+    expect(site("double_booked", 3).body).toBe(
+      "12–14 January. Two other sites sold the same nights. Cancel one of the stays there.",
+    );
+    expect(site("calendar_unreadable").title).toBe("The Vrbo calendar cannot be read: Alfama Loft");
     expect(say("request_new")).toEqual({
       title: "Question before booking: Alfama Loft",
       body: "Camille L. · 12–15 January. Answer by Wed 6 Jan, 10:00.",
@@ -370,6 +382,20 @@ describe("where a notice leads", () => {
     expect(noticePath(problem, "p1", without("message:read"))).toBe("/maintenance?issue=s1");
     const blocked = { kind: "owner_blocked", facts: {}, subjectId: "s1" } as const;
     expect(noticePath(blocked, "p1", without("ari:read"))).toBe("/operations/blocks");
+  });
+
+  it("opens the calendar of the site when nobody here can be moved", () => {
+    const clash = (facts: NoticeFacts, can: (right: string) => boolean = () => true) =>
+      noticePath({ kind: "double_booked", facts, subjectId: "a1" }, "p1", can);
+    expect(clash({ bookingId: "b2", linkId: "l1" })).toBe("/reservations/b2/move");
+    expect(clash({ bookingId: null, linkId: "l1" })).toBe("/channels/calendars/l1");
+    expect(clash({ bookingId: null, linkId: "l1" }, () => false)).toBe("/reservations");
+    const unread = {
+      kind: "calendar_unreadable",
+      facts: { linkId: "l1" },
+      subjectId: "a1",
+    } as const;
+    expect(noticePath(unread, "p1", () => true)).toBe("/channels/calendars/l1");
   });
 
   it("knows which conversation its reader has open", () => {
