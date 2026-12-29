@@ -2174,8 +2174,8 @@ function nextPage(body: unknown, page: number, rows: number): { nextCursor?: str
 
 /**
  * docs: Bookings Collection › Guarantee › meta — the balance is a string whose scale is
- * `virtual_card_decimal_places` ("6755" with "2" places is 67.55), so it is already minor units
- * unless it carries a decimal point.
+ * `virtual_card_decimal_places` ("6755" with "2" places is 67.55): in the currency's own places
+ * where none are named. One nobody can read is 0 and never keeps the booking out.
  */
 function virtualCardOf(
   meta: Record<string, unknown>,
@@ -2185,13 +2185,14 @@ function virtualCardOf(
   | Record<string, never> {
   const balance = meta.virtual_card_current_balance;
   if (balance === undefined || balance === null || balance === "") return {};
-  const currency = String(meta.virtual_card_currency_code ?? bookingCurrency);
-  const text = String(balance);
-  const balanceMinor = text.includes(".")
-    ? Money.parse(text, currency).minor
-    : Number.isFinite(Number(text))
-      ? Number(text)
-      : 0;
+  const code = String(meta.virtual_card_currency_code ?? "");
+  const currency = /^[A-Z]{3}$/.test(code) ? code : bookingCurrency;
+  const text = String(balance).trim();
+  const places = Number(meta.virtual_card_decimal_places ?? Money.exponent(currency));
+  const scale = text.includes(".") || !Number.isInteger(places) ? 0 : places;
+  const balanceMinor = /^\d+(\.\d+)?$/.test(text)
+    ? Money.fromUnits(Number(text) / 10 ** scale, currency).minor
+    : 0;
   return {
     virtualCard: {
       currency,
