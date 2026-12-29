@@ -1,4 +1,12 @@
-import type { BookingRules, OpenNights, RoomUse } from "@pms/core";
+import {
+  countsAs,
+  LocalDate,
+  type BookingRules,
+  type EntryKind,
+  type EntryOutcome,
+  type OpenNights,
+  type RoomUse,
+} from "@pms/core";
 import { sql } from "drizzle-orm";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 
@@ -159,16 +167,19 @@ export async function placesWithRules(tx: Tx): Promise<PlaceRules[]> {
   }));
 }
 
-/** What uses the rooms of a type, with the booking room and the block it is: some questions leave one out. */
+/** What uses the rooms of a type, and what it is: some questions leave one out. */
 export interface UseOfType extends RoomUse {
-  stays: Array<RoomUse["stays"][number] & { bookingRoomId: string | null }>;
-  blocks: Array<RoomUse["blocks"][number] & { id: string }>;
+  stays: Array<RoomUse["stays"][number] & { by: StayBy }>;
+  blocks: Array<RoomUse["blocks"][number] & { id: string; linkId: string | null }>;
 }
+/** A booked room, a guest at the checkout, or one in the calendar of a linked site (spec 06 §6.7a). */
+export type StayBy =
+  { kind: "room"; bookingRoomId: string } | { kind: "hold" } | { kind: "link"; linkId: string };
 
 /**
  * Everything that takes a room between two nights, both included (INV-2): stays, live holds of
- * guests at the checkout, the host's blocks and rooms out of order. One place asks this, so no path
- * can forget one of them. All types that share rooms are asked at once (spec 06 §6.2a); one that is
+ * guests at the checkout, the host's blocks, what linked calendars close and rooms out of order. One
+ * place asks this, so no path can forget one of them. All types that share rooms are asked at once (spec 06 §6.2a); one that is
  * out of use is among them, because the guests it still has are in the house.
  */
 export async function roomUse(
@@ -187,9 +198,12 @@ export async function roomUse(
   ))
     out.set(t.id, { rooms: t.rooms, outOfOrder: t.outOfOrder, stays: [], blocks: [] });
   // a guest who was moved has nights in two places; the room they have now is one of the second
-  for (const { id, ...stay } of await rawRows<
-    { id: string; nights: string[] } & UseOfType["stays"][number]
-  >(
+  for (const { id, bookingRoomId, ...stay } of await rawRows<{
+    id: string;
+    bookingRoomId: string;
+    unitId: string | null;
+    nights: string[];
+  }>(
     tx,
     sql`select d.room_type_id as id, d.booking_room_id as "bookingRoomId", case when br.room_type_id = d.room_type_id then br.assigned_unit_id end as "unitId",
           jsonb_agg(d.date::text order by d.date) as nights
@@ -198,7 +212,7 @@ export async function roomUse(
           and not exists (select 1 from stay_state ss where ss.booking_room_id = d.booking_room_id and ss.state = 'no_show')
         group by d.room_type_id, d.booking_room_id, br.room_type_id, br.assigned_unit_id`,
   ))
-    out.get(id)?.stays.push(stay);
+    out.get(id)?.stays.push({ ...stay, by: { kind: "room", bookingRoomId } });
   // BE-5: a live hold is a room we cannot sell twice while a guest types a card number
   for (const h of await rawRows<{ id: string; rooms: number; nights: string[] }>(
     tx,
@@ -209,15 +223,43 @@ export async function roomUse(
   ))
     out
       .get(h.id)
-      ?.stays.push({ bookingRoomId: null, unitId: null, nights: h.nights, rooms: h.rooms });
+      ?.stays.push({ by: { kind: "hold" }, unitId: null, nights: h.nights, rooms: h.rooms });
   // a room that is out of order anyway is counted there
-  for (const { type, ...block } of await rawRows<{ type: string } & UseOfType["blocks"][number]>(
+  for (const { type, kind, outcome, ...block } of await rawRows<
+    { type: string; kind: EntryKind | null; outcome: EntryOutcome | null } & Omit<
+      UseOfType["blocks"][number],
+      "soft"
+    >
+  >(
     tx,
-    sql`select b.room_type_id as type, b.id, b.date_from::text as "from", b.date_to::text as "to", b.unit_id as "unitId" from unit_block b
+    sql`select b.room_type_id as type, b.id, b.date_from::text as "from", b.date_to::text as "to", b.unit_id as "unitId",
+          b.calendar_link_id as "linkId", e.kind, e.outcome
+        from unit_block b left join calendar_link_entry e on e.block_id = b.id
         where b.property_id in ${places} and b.room_type_id = any(${types}) and b.reduces_availability and b.cancelled_at is null
           and b.date_from <= ${q.to} and b.date_to > ${q.from}
           and not exists (select 1 from unit u where u.id = b.unit_id and u.status = 'out_of_order' and u.archived_at is null)`,
   ))
-    out.get(type)?.blocks.push(block);
+    if (block.linkId === null) out.get(type)?.blocks.push(block);
+    else {
+      // a guest of that site takes a room like any other; the rest takes what they leave
+      const as = kind && outcome ? countsAs(kind, outcome) : "closed";
+      if (as === "closed") out.get(type)?.blocks.push({ ...block, soft: true });
+      else
+        out.get(type)?.stays.push({
+          by: { kind: "link", linkId: block.linkId },
+          unitId: null,
+          nights: nightsOf(block, q),
+          soft: as === "maybe_guest",
+        });
+    }
+  return out;
+}
+
+/** The nights of a block that are asked about. */
+function nightsOf(b: { from: string; to: string }, q: { from: string; to: string }): string[] {
+  const out: string[] = [];
+  let night = LocalDate.parse(b.from > q.from ? b.from : q.from);
+  for (; night.toString() < b.to && night.toString() <= q.to; night = night.plusDays(1))
+    out.push(night.toString());
   return out;
 }

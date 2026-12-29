@@ -13,6 +13,7 @@ import {
 } from "@pms/core";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 import { MARKUPS_IN_FORCE, markupsInForce } from "./channel-markup.js";
+import { GUEST_ELSEWHERE } from "./calendar-links.js";
 import { loadFamilies } from "./inventory.js";
 import { SPENT_ELSEWHERE } from "./moves.js";
 
@@ -324,6 +325,19 @@ export interface GridBlock {
   to: string;
   reason: string;
   note: string | null;
+  /** The linked site whose calendar closed them (spec 06 §6.7a): they open there, not here. */
+  link: { id: string; name: string } | null;
+}
+/** A guest of a linked site, known by their nights only (spec 06 §6.7a). */
+export interface GridElsewhere {
+  /** The range in that site's calendar. */
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  from: string;
+  /** Exclusive. */
+  to: string;
+  link: { id: string; name: string };
 }
 /** Nights others took: the same rooms, sold or closed under another name (spec 06 §6.2a). */
 export interface GridTaken {
@@ -341,16 +355,18 @@ export interface GridTaken {
   }>;
   /** How many stays and blocks it is. */
   count: number;
-  /** The one it is, when it is only one; a block has a reason and no booking. */
+  /** The one it is, when it is only one; a block has a reason and no booking, a guest of a linked site neither. */
   only: {
     bookingId: string | null;
     bookingRoomId: string | null;
+    /** For somebody a linked calendar brought, that site. */
     guest: string;
     reason: string | null;
   } | null;
 }
 export interface GridStays {
   stays: GridStay[];
+  elsewhere: GridElsewhere[];
   blocks: GridBlock[];
   taken: GridTaken[];
 }
@@ -365,11 +381,11 @@ export async function loadStays(
   tx: Tx,
   q: { dateFrom: string; dateTo: string; propertyIds: readonly string[] },
 ): Promise<GridStays> {
-  if (q.propertyIds.length === 0) return { stays: [], blocks: [], taken: [] };
+  if (q.propertyIds.length === 0) return { stays: [], elsewhere: [], blocks: [], taken: [] };
   const here = sql`property_id = any(${uuids(q.propertyIds)})`;
   return {
     stays: await staysIn(tx, q, here),
-    blocks: await blocksIn(tx, q, here),
+    ...(await blocksIn(tx, q, here)),
     taken: await takenByOthers(tx, q),
   };
 }
@@ -399,14 +415,30 @@ const staysIn = (tx: Tx, q: Nights, where: SQL): Promise<GridStay[]> =>
       order by at."from", b.id, br.id`,
   );
 
-const blocksIn = (tx: Tx, q: Nights, where: SQL): Promise<GridBlock[]> =>
-  rawRows<GridBlock>(
+/** Closed nights, and beside them the guests a linked calendar closed some of them for. */
+async function blocksIn(
+  tx: Tx,
+  q: Nights,
+  where: SQL,
+): Promise<Pick<GridStays, "blocks" | "elsewhere">> {
+  const rows = await rawRows<GridBlock & { entryId: string | null; guest: boolean }>(
     tx,
-    sql`select id, property_id as "propertyId", room_type_id as "roomTypeId", unit_id as "unitId", date_from::text as "from", date_to::text as "to", reason, note
-      from unit_block where ${where} and cancelled_at is null
-        and date_to > ${q.dateFrom} and date_from <= ${q.dateTo}
-      order by date_from`,
+    sql`select b.id, b."propertyId", b."roomTypeId", b."unitId", b."from", b."to", b.reason, b.note, e.id as "entryId", ${GUEST_ELSEWHERE} as guest,
+        case when l.id is not null then jsonb_build_object('id', l.id, 'name', l.name) end as link
+      from (select id, property_id as "propertyId", room_type_id as "roomTypeId", unit_id as "unitId", date_from::text as "from", date_to::text as "to", reason, note, calendar_link_id
+          from unit_block where ${where} and cancelled_at is null
+            and date_to > ${q.dateFrom} and date_from <= ${q.dateTo}) b
+        left join calendar_link l on l.id = b.calendar_link_id left join calendar_link_entry e on e.block_id = b.id
+      order by b."from", b.id`,
   );
+  const out: Pick<GridStays, "blocks" | "elsewhere"> = { blocks: [], elsewhere: [] };
+  for (const { entryId, guest, ...b } of rows)
+    if (guest && entryId && b.link) {
+      const { propertyId, roomTypeId, from, to, link } = b;
+      out.elsewhere.push({ id: entryId, propertyId, roomTypeId, from, to, link });
+    } else out.blocks.push(b);
+  return out;
+}
 
 /** For every listing that shares rooms, the nights the others took from it. */
 async function takenByOthers(
@@ -448,12 +480,20 @@ async function takenByOthers(
         guest: s.guest,
         reason: null,
       });
-  for (const b of await blocksIn(tx, q, sql`${types} and reduces_availability`))
+  const { blocks, elsewhere } = await blocksIn(tx, q, sql`${types} and reduces_availability`);
+  for (const b of blocks)
     put(b, `block|${b.id}`, {
       bookingId: null,
       bookingRoomId: null,
-      guest: "",
+      guest: b.link?.name ?? "",
       reason: b.reason,
+    });
+  for (const g of elsewhere)
+    put(g, `guest|${g.id}`, {
+      bookingId: null,
+      bookingRoomId: null,
+      guest: g.link.name,
+      reason: null,
     });
   const byId = new Map(members.map((m) => [m.id, m]));
   return linked.flatMap(({ id }) => {

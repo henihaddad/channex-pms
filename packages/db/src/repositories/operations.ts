@@ -174,10 +174,12 @@ export class DrizzleOperationsRepository {
                 where x.booking_room_id = br.id and x.from_room_type_id = e.room_type_id order by x.moved_at desc limit 1) m on true
             where e.property_id = any(${near}) and e."to" >= ${from} and e."from" <= ${to}
           union all
+          -- a guest of a linked site (spec 06 §6.7a) leaves as much to do; while two want the room, the one here is planned for
           select null, coalesce(k.unit_id, only_one.id), k.date_from, k.date_to, 'new', k.property_id, k.room_type_id, null, null
-            from unit_block k
+            from unit_block k left join calendar_link_entry e on e.block_id = k.id
               left join lateral (select min(u.id::text)::uuid as id from unit u where u.room_type_id = k.room_type_id and u.archived_at is null having count(*) = 1) only_one on true
-            where k.property_id = any(${near}) and k.reason in ('owner_stay', 'staff') and k.cancelled_at is null and k.date_to >= ${from} and k.date_from <= ${to})
+            where k.property_id = any(${near}) and (k.reason in ('owner_stay', 'staff') or (e.kind = 'stay' and e.outcome = 'adds'))
+              and k.cancelled_at is null and k.date_to >= ${from} and k.date_from <= ${to})
         select stay.id as "bookingId", coalesce(stay.unit_id, su.id) as "unitId", stay."from"::text as "arrivalDate", stay."to"::text as "departureDate", stay.status,
           stay.comes as "checkInTime", stay.goes as "checkOutTime", stay.property_id as "propertyId", stay.room_type_id as "roomTypeId"
         from stay left join lateral (select u.id from unit u where u.property_id = stay.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true`,
@@ -764,6 +766,7 @@ export class DrizzleOperationsRepository {
     note?: string;
     ownerId?: string;
     maintenanceIssueId?: string;
+    calendarLinkId?: string;
     createdBy?: string;
   }): Promise<void> {
     await this.tx.insert(s.unitBlock).values({
@@ -779,6 +782,7 @@ export class DrizzleOperationsRepository {
       note: b.note ?? null,
       ownerId: b.ownerId ?? null,
       maintenanceIssueId: b.maintenanceIssueId ?? null,
+      calendarLinkId: b.calendarLinkId ?? null,
       createdBy: b.createdBy ?? null,
     });
     if (b.ownerId) await askNews(this.tx, this.orgId);
@@ -846,11 +850,13 @@ export class DrizzleOperationsRepository {
       reason: string;
       reducesAvailability: boolean;
       note: string | null;
+      /** The linked calendar that closed them (spec 06 §6.7a): they open by themselves, never by hand. */
+      linkId: string | null;
     }>
   > {
     return rawRows(
       this.tx,
-      sql`select b.id, b.property_id as "propertyId", p.title as "propertyTitle", b.room_type_id as "roomTypeId", b.unit_id as "unitId", u.name as "unitName", b.date_from::text as "dateFrom", b.date_to::text as "dateTo", b.reason, b.reduces_availability as "reducesAvailability", b.note
+      sql`select b.id, b.property_id as "propertyId", p.title as "propertyTitle", b.room_type_id as "roomTypeId", b.unit_id as "unitId", u.name as "unitName", b.date_from::text as "dateFrom", b.date_to::text as "dateTo", b.reason, b.reduces_availability as "reducesAvailability", b.note, b.calendar_link_id as "linkId"
       from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id where b.cancelled_at is null ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``} and b.date_to >= ${dayThere(sql`now()`)} - 30 order by b.date_from`,
     );
   }

@@ -1,7 +1,14 @@
 import { sql } from "drizzle-orm";
-import { doubleBookings, type RoomTypePart } from "@pms/core";
+import {
+  byText,
+  countsAs,
+  doubleBookings,
+  type EntryKind,
+  type EntryOutcome,
+  type RoomTypePart,
+} from "@pms/core";
 import { dayThere, todayThere } from "../moments.js";
-import { rawRows, uuids, type Tx } from "../tenant.js";
+import { isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { BOOKED_AT_ISO } from "./booked-at.js";
 
 export interface FamilyMember {
@@ -257,19 +264,34 @@ export const typesAhead = (tx: Tx, nowIso: string): Promise<Array<{ id: string; 
 
 // ---- double bookings (spec 06 §6.2b) --------------------------------------------------------------
 
-/** One room of a booking that wants a place somebody else has, or that is closed. */
-export interface ClashingStay {
-  bookingId: string;
-  bookingRoomId: string;
+interface Clashing {
   propertyId: string;
   propertyTitle: string;
   roomTypeId: string;
   roomTypeTitle: string;
   arrivalDate: string;
   departureDate: string;
+}
+/** One room of a booking that wants a place somebody else has, or that is closed. */
+export interface ClashingStay extends Clashing {
+  bookingId: string;
+  bookingRoomId: string;
   otaName: string;
   /** When the guest booked, as the channel tells it. */
   bookedAt: string;
+  link: null;
+}
+/**
+ * A guest in the calendar of a linked site who wants one (spec 06 §6.7a). Their nights are all that
+ * is known of them, and only that site can move them or let them go.
+ */
+export interface ClashingGuest extends Clashing {
+  bookingId: null;
+  /** The range in that calendar. */
+  entryId: string;
+  /** When it was first seen there. */
+  bookedAt: string;
+  link: { id: string; name: string };
 }
 
 export interface DoubleBookingRow {
@@ -279,7 +301,7 @@ export interface DoubleBookingRow {
   nights: string[];
   by: number;
   /** Who booked first comes first. */
-  stays: ClashingStay[];
+  stays: Array<ClashingStay | ClashingGuest>;
   /** Rooms (`bookingRoomId`) that solve it when moved elsewhere on their own. */
   solvedBy: string[];
 }
@@ -311,53 +333,85 @@ async function clashesIn(
   from: string,
 ): Promise<DoubleBookingRow[]> {
   const types = uuids(family.members.map((m) => m.id));
-  const stays = await rawRows<ClashingStay & { nights: string[] }>(
+  const places = uuids([...new Set(family.members.map((m) => m.propertyId))]);
+  const booked = await rawRows<ClashingStay & { nights: string[] }>(
     tx,
     sql`select br.booking_id as "bookingId", br.id as "bookingRoomId", rt.property_id as "propertyId", p.title as "propertyTitle",
         rt.id as "roomTypeId", rt.title as "roomTypeTitle", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "departureDate",
-        coalesce(b.ota_name, '') as "otaName", ${BOOKED_AT_ISO} as "bookedAt",
+        coalesce(b.ota_name, '') as "otaName", ${BOOKED_AT_ISO} as "bookedAt", null as link,
         d.nights
       from (select booking_room_id, array_agg(date::text order by date) as nights from booking_room_day
-              where property_id = any(${uuids([...new Set(family.members.map((m) => m.propertyId))])}) and date >= ${from}
+              where property_id = any(${places}) and date >= ${from}
                 and room_type_id = any(${types}) and status = 'confirmed'
                 and not exists (select 1 from stay_state ss where ss.booking_room_id = booking_room_day.booking_room_id and ss.state = 'no_show') group by 1) d
         join booking_room br on br.id = d.booking_room_id join booking b on b.id = br.booking_id
-        join room_type rt on rt.id = br.room_type_id join property p on p.id = rt.property_id
-      order by 10, br.id`,
+        join room_type rt on rt.id = br.room_type_id join property p on p.id = rt.property_id`,
   );
+  const last = sql`last as (select max(date) as d from availability_day where room_type_id = any(${types}) and overbooked > 0)`;
+  const elsewhere = await rawRows<
+    ClashingGuest & { nights: string[]; kind: EntryKind; outcome: EntryOutcome }
+  >(
+    tx,
+    sql`with ${last}
+      select null as "bookingId", e.id as "entryId", rt.property_id as "propertyId", p.title as "propertyTitle",
+        rt.id as "roomTypeId", rt.title as "roomTypeTitle", e.date_from::text as "arrivalDate", e.date_to::text as "departureDate",
+        ${isoAt(sql`e.first_seen_at`)} as "bookedAt", jsonb_build_object('id', l.id, 'name', l.name) as link, e.kind, e.outcome,
+        (select jsonb_agg(g::date::text order by g) from generate_series(greatest(b.date_from, ${from}::date), least(b.date_to - 1, last.d), interval '1 day') g) as nights
+      from last, unit_block b join calendar_link_entry e on e.block_id = b.id join calendar_link l on l.id = e.link_id
+        join room_type rt on rt.id = b.room_type_id join property p on p.id = rt.property_id
+      where b.property_id = any(${places}) and b.room_type_id = any(${types}) and b.calendar_link_id is not null
+        and b.cancelled_at is null and b.date_to > ${from} and b.date_from <= last.d`,
+  );
+  const guests = elsewhere.flatMap(({ kind, outcome, ...g }) =>
+    countsAs(kind, outcome) === "guest" ? [g] : [],
+  );
+  // nights a linked site keeps closed take only what is left, so nobody is ever one too many there
   const closed = await rawRows<{ roomTypeId: string; date: string; units: number }>(
     tx,
-    sql`with last as (select max(date) as d from availability_day where room_type_id = any(${types}) and overbooked > 0)
+    sql`with ${last}
       select x.id as "roomTypeId", x.date::text, count(*)::int as units from (
         select b.room_type_id as id, g::date as date, coalesce(b.unit_id, b.id) as unit from unit_block b, last,
             generate_series(greatest(b.date_from, ${from}::date), least(b.date_to - 1, last.d), interval '1 day') g
           where b.room_type_id = any(${types}) and b.reduces_availability and b.cancelled_at is null and b.date_to > ${from}
+            and b.calendar_link_id is null
         union
         select u.room_type_id, g::date, u.id from unit u, last, generate_series(${from}::date, last.d, interval '1 day') g
           where u.room_type_id = any(${types}) and u.status = 'out_of_order' and u.archived_at is null) x group by 1, 2`,
   );
-  const byRoom = new Map(stays.map((s) => [s.bookingRoomId, s]));
+  const idOf = (s: ClashingStay | ClashingGuest): string => (s.link ? s.entryId : s.bookingRoomId);
+  const all = [...booked, ...guests].sort(
+    (a, b) => byText(a.bookedAt, b.bookedAt) || byText(idOf(a), idOf(b)),
+  );
+  const byId = new Map(all.map((s) => [idOf(s), s]));
   return doubleBookings({
     types: family.members,
     parts: family.parts,
-    stays: stays.map((s) => ({ id: s.bookingRoomId, roomTypeId: s.roomTypeId, nights: s.nights })),
+    stays: all.map((s) => ({ id: idOf(s), roomTypeId: s.roomTypeId, nights: s.nights })),
     closed,
-  }).map((f) => ({
-    key: keyOf(f.stayIds.map((id) => byRoom.get(id)!.bookingId)),
-    kind: f.kind,
-    nights: f.nights,
-    by: f.by,
-    stays: f.stayIds.map((id) => {
-      const { nights: _, ...stay } = byRoom.get(id)!;
-      return stay;
-    }),
-    solvedBy: f.solvedBy,
-  }));
+  }).map((f) => {
+    const those = f.stayIds.map((id) => byId.get(id)!);
+    return {
+      key: keyOf(those),
+      kind: f.kind,
+      nights: f.nights,
+      by: f.by,
+      stays: those.map(({ nights: _, ...stay }) => stay),
+      // nobody here can move a guest of another site
+      solvedBy: f.solvedBy.filter((id) => byId.get(id)?.link === null),
+    };
+  });
 }
 
-/** The bookings by the random end of their ids: short enough for an index with twenty of them. */
-function keyOf(bookingIds: readonly string[]): string {
-  const ids = [...new Set(bookingIds)].sort();
+/**
+ * The bookings by the random end of their ids: short enough for an index with twenty of them. A
+ * guest in a linked calendar goes by the calendar, because some sites write a guest anew at every
+ * reading; two of those and no booking here are known by nothing else than their nights.
+ */
+function keyOf(stays: ReadonlyArray<ClashingStay | ClashingGuest>): string {
+  const here = stays.some((s) => s.link === null);
+  const ids = [
+    ...new Set(stays.map((s) => (s.link ? (here ? s.link.id : s.entryId) : s.bookingId))),
+  ].sort();
   const more = ids.length > 20 ? `+${String(ids.length - 20)}` : "";
   return (
     ids
@@ -394,7 +448,9 @@ const REPAIRS = sql`('maintenance', 'renovation')`;
  * `with`; it brings `whole` along. `closed` says which closed units are left out.
  *
  * Nights sold through a listing elsewhere are left out: `taken` on the calendar, less what the
- * property itself sold or closed through one of its own wholes.
+ * property itself sold or closed through one of its own wholes. So are the nights of a guest in the
+ * calendar of a linked site (spec 06 §6.7a), as far as nobody here has that room: they were sold,
+ * and what for is not known here. Nights such a site merely keeps closed count like the host's own.
  */
 export const roomsPerNight = (o: {
   /** Which properties, on `p`. */
@@ -408,18 +464,23 @@ export const roomsPerNight = (o: {
   night as (select generate_series(${o.from}::date, ${o.to}::date, interval '1 day')::date as date),
   there as (select a.id as property_id, n.date, coalesce(sum(rt.count_of_rooms) filter (where rt.archived_at is null or ${dayThere(sql`rt.archived_at`, sql`a.timezone`)} > n.date), 0) as n
     from asked a cross join night n left join room_type rt on rt.property_id = a.id and rt.id not in (select id from whole) group by 1, 2),
-  blocked as (select distinct b.property_id, g::date as date, coalesce(b.unit_id, b.id) as unit, w.rooms, b.reason in ${REPAIRS} as repair
-    from unit_block b left join whole w on w.id = b.room_type_id
+  blocked as (select distinct b.property_id, g::date as date, coalesce(b.unit_id, b.id) as unit, w.rooms, b.reason in ${REPAIRS} as repair,
+      b.room_type_id, b.calendar_link_id is not null as linked, coalesce(e.outcome in ('adds', 'clash') and e.kind <> 'closed', false) as guest
+    from unit_block b left join whole w on w.id = b.room_type_id left join calendar_link_entry e on e.block_id = b.id
       cross join lateral generate_series(greatest(b.date_from, ${o.from}::date), least(b.date_to - 1, ${o.to}::date), interval '1 day') g
     where b.property_id in (select id from asked) and b.reduces_availability and b.cancelled_at is null and b.date_from <= ${o.to} and b.date_to > ${o.from}),
-  closed as (select property_id, date, count(distinct unit) as n from blocked where rooms is null ${o.closed === "all" ? sql`` : sql`and repair`} group by 1, 2),
+  closed as (select property_id, date, count(distinct unit) as n from blocked where rooms is null and not linked ${o.closed === "all" ? sql`` : sql`and repair`} group by 1, 2),
+  elsewhere as (select b.property_id, b.date, sum(least(b.n, greatest(0, rt.count_of_rooms - (
+        select count(*) from booking_room_day d where d.property_id = b.property_id and d.date = b.date and d.room_type_id = b.room_type_id and d.status = 'confirmed')))) as n
+    from (select property_id, date, room_type_id, count(*) as n from blocked where rooms is null and linked ${o.closed === "all" ? sql`` : sql`and guest`} group by 1, 2, 3) b
+      join room_type rt on rt.id = b.room_type_id group by 1, 2),
   taken as (select a.property_id, a.date, sum(a.taken) as n from availability_day a
     where a.taken > 0 and a.property_id in (select id from asked) and a.date between ${o.from} and ${o.to} and a.room_type_id not in (select id from whole) group by 1, 2),
   own as (select property_id, date, sum(rooms) as n from (
       select d.property_id, d.date, w.rooms from booking_room_day d join whole w on w.id = d.room_type_id
         where d.property_id in (select id from asked) and d.status = 'confirmed' and d.date between ${o.from} and ${o.to}
-      ${o.closed === "all" ? sql`` : sql`union all select property_id, date, rooms from blocked where rooms is not null and not repair`}
+      ${o.closed === "all" ? sql`` : sql`union all select property_id, date, rooms from blocked where rooms is not null and not repair and not guest`}
     ) x group by 1, 2),
   rooms as (select t.property_id, t.date,
-      greatest(0, t.n - coalesce(c.n, 0) - greatest(0, coalesce(k.n, 0) - coalesce(o.n, 0)))::int as available
-    from there t left join closed c using (property_id, date) left join taken k using (property_id, date) left join own o using (property_id, date))`;
+      greatest(0, t.n - coalesce(c.n, 0) - coalesce(e.n, 0) - greatest(0, coalesce(k.n, 0) - coalesce(o.n, 0)))::int as available
+    from there t left join closed c using (property_id, date) left join elsewhere e using (property_id, date) left join taken k using (property_id, date) left join own o using (property_id, date))`;

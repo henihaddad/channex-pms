@@ -44,6 +44,18 @@ export {
   type OutboxPublisher,
 } from "./outbox.js";
 export { DrizzleAriStore, type CountedNight, type RoomsLeft } from "./ari.js";
+export {
+  DrizzleCalendarLinkRepository,
+  entriesOn,
+  GUEST_ELSEWHERE,
+  linksInto,
+  staysHere,
+  writeJudged,
+  type CalendarEntryRow,
+  type CalendarLinkRow,
+  type LinkToJudge,
+  type LinkToRead,
+} from "./calendar-links.js";
 export { DrizzleBookingRepository } from "./bookings.js";
 export {
   availableAhead,
@@ -61,6 +73,7 @@ export {
   nightsTaken,
   typesAhead,
   writeParts,
+  type ClashingGuest,
   type ClashingStay,
   type Combinable,
   type DoubleBookingRow,
@@ -117,6 +130,7 @@ export {
   type GridStay,
   type GridBlock,
   type GridStays,
+  type GridElsewhere,
   type GridTaken,
   type RateCellWire,
   type AvailCellWire,

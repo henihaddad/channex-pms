@@ -20,6 +20,7 @@ import * as s from "../schema/index.js";
 import { dayThere, todayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { BOOKED_AT, BOOKED_AT_ISO } from "./booked-at.js";
+import { GUEST_ELSEWHERE } from "./calendar-links.js";
 import { roomsPerNight } from "./inventory.js";
 
 /** A base rate plan as smart pricing sees it, with the settings the host saved for it. */
@@ -239,13 +240,15 @@ export class DrizzleSmartPricingRepository {
           join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id
           where x.room_type_id = ${plan.roomTypeId} and x.date between ${from} and ${to} and x.status = 'confirmed' and b.status <> 'cancelled'
           group by x.date),
-        bl as (select d.date, count(*)::int as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
+        bl as (select d.date, count(*) filter (where not x.guest)::int as n, count(*) filter (where x.guest)::int as guests
+          from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
+            left join calendar_link_entry e on e.block_id = ub.id cross join lateral (select ${GUEST_ELSEWHERE} as guest) x
           where ub.room_type_id = ${plan.roomTypeId} and ub.cancelled_at is null and ub.reduces_availability group by d.date)
         select d.date::text as date, (rd.values->>'rate')::bigint as rate, (rd.values->>'minStay')::int as "minStay",
           -- a night the booking rules keep from guests has no price to improve; one that only opens later has
           coalesce((rd.values->>'stopSell')::boolean, false) or coalesce(ad.kept_why in ('notice', 'preparation') and ad.available > 0 and ad.open_direct = 0, false) as closed, rd.source, rd.updated_at::text as "editedAt",
-          -- sold through another listing of the same rooms is as full as sold here (spec 06 §6.2a)
-          coalesce(sold.n, 0) + coalesce(ad.taken, 0) as sold, coalesce(bl.n, 0) as blocked, ps.min_stay_before as "minStayBefore"
+          -- sold through another listing of the same rooms (spec 06 §6.2a) or on a linked site (§6.7a) is as full as sold here
+          coalesce(sold.n, 0) + coalesce(ad.taken, 0) + coalesce(bl.guests, 0) as sold, coalesce(bl.n, 0) as blocked, ps.min_stay_before as "minStayBefore"
         from d left join rate_day rd on rd.rate_plan_id = ${plan.ratePlanId} and rd.date = d.date
         left join sold on sold.date = d.date left join bl on bl.date = d.date
         left join price_suggestion ps on ps.rate_plan_id = ${plan.ratePlanId} and ps.date = d.date
@@ -308,7 +311,7 @@ export class DrizzleSmartPricingRepository {
           and x.date >= ${from} and x.date < ${before} and x.status = 'confirmed' and b.status <> 'cancelled'
         group by x.room_type_id, x.date`,
     );
-    // what another listing of the same rooms sold says nothing about the demand for this one
+    // what another listing of the same rooms or a linked site sold says nothing about the demand here
     const blocked = await rawRows<{ id: string; date: string; n: number }>(
       this.tx,
       sql`select id, date::text as date, sum(n)::int as n from (
@@ -338,7 +341,8 @@ export class DrizzleSmartPricingRepository {
         const x = soldBy.get(key(u.id, date));
         nights.push({
           date,
-          available: Math.max(0, u.units - (blockedBy.get(key(u.id, date)) ?? 0)),
+          // nights a linked site keeps closed can lie on a stay here
+          available: Math.max(x?.sold ?? 0, u.units - (blockedBy.get(key(u.id, date)) ?? 0)),
           sold: x?.sold ?? 0,
           revenueMinor: Number(x?.revenue ?? 0),
         });
