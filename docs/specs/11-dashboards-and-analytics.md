@@ -456,7 +456,10 @@ expense and payout that needs them, and every guest who still owes.
   tables per org and date range: every night for all places (`rollups.nightly` at 02:50), every
   quarter of an hour for those where something happened since (`rollups.fresh`: a stay came, changed
   or went, nobody showed up, something was charged, rooms were closed, opened or added), and on
-  "Refresh now". With them come the place a guest was moved away from (spec 08 §8.4b) and whatever
+  "Refresh now". The rooms of a day are added up from what there is of each (rooms, sold nights,
+  closed rooms), never by joining everything to every day: a new account has no statistics yet, and
+  the database would read every booking for every day. With them come the place a guest was moved away
+  from (spec 08 §8.4b) and whatever
   sells the same rooms (spec 06 §6.2a), because a night sold at one of them is a room less at the
   others. A place that a night left out is made up for in the same way; a charge that was taken off
   again is gone the next morning. The range is the last 45 days plus 400 ahead, and further

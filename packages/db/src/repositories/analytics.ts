@@ -154,6 +154,32 @@ export interface AlertRow {
   createdAt: string;
 }
 
+/** What a day of a place is made of. */
+const DAY = [
+  "available",
+  "sold",
+  "revenue",
+  "commission",
+  "withheld",
+  "direct",
+  "extra",
+  "booked",
+  "gone",
+  "came",
+  "absent",
+] as const;
+
+/** What the rows `from` add to the day and place `at`. */
+const adds = (at: SQL, what: Partial<Record<(typeof DAY)[number], SQL>>, from: SQL): SQL =>
+  sql`select ${at}, ${sql.join(
+    DAY.map((c) => what[c] ?? sql`0`),
+    sql`, `,
+  )} ${from}`;
+
+/** An amount of the night `f`, where it is in the currency of the place `p`. */
+const inOwn = (amount: SQL): SQL =>
+  sql`case when f.currency = p.currency then ${amount} else 0 end`;
+
 /** What was still being saved while the figures were worked out is looked at once more. */
 const OVERLAP = sql`interval '2 minutes'`;
 
@@ -233,11 +259,12 @@ export class DrizzleAnalyticsRepository {
     await this.tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`rollups:${this.orgId}`}, 0))`,
     );
+    const slept = (columns: SQL): SQL =>
+      sql`select ${columns} from booking_room_day d join booking_room br on br.id = d.booking_room_id
+          where d.org_id = ${this.orgId} and d.date >= ${from} and d.date <= ${to} ${only(sql`d.property_id`)}`;
     // a guest who was moved here takes the nights along, so they go as well where they were
     const nightsHere = propertyIds
-      ? sql`and (property_id = any(${uuids(propertyIds)}) or (booking_id, date) in (
-          select br.booking_id, d.date from booking_room_day d join booking_room br on br.id = d.booking_room_id
-          where d.property_id = any(${uuids(propertyIds)}) and d.date between ${from} and ${to}))`
+      ? sql`and (property_id = any(${uuids(propertyIds)}) or (booking_id, date) in (${slept(sql`br.booking_id, d.date`)}))`
       : sql``;
     await this.tx.execute(
       sql`delete from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to} ${nightsHere}`,
@@ -245,48 +272,51 @@ export class DrizzleAnalyticsRepository {
     const nights = await this.tx.execute(sql`
       insert into fact_room_night (org_id, property_id, booking_id, date, room_type_id, rooms, channel, status, room_revenue_minor, commission_minor, commission_estimated, withheld_tax_minor, lead_days, is_direct, currency)
       with ${WHOLES},
+        -- the stays with a night here in these days, read once each; the rest is looked up from them
+        stays as materialized (
+          select b.id, b.org_id, b.status, b.currency, b.total_amount_minor as total, c.channel, b.arrival_date - c.booked_on as lead,
+            -- a channel that says nothing sends a zero
+            nullif(b.ota_commission_minor, 0) as commission,
+            round(b.total_amount_minor * ${usualCommissionSql(sql`c.channel`, sql`c.booked_on`)} / 10000.0) as usual,
+            coalesce((select sum((t->>'amount')::numeric) from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t
+              where r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean and (t->>'isInclusive')::boolean), 0) as withheld
+          from (${slept(sql`distinct br.booking_id as id`)}) here
+          cross join lateral (select * from booking where id = here.id and mapping_state = 'mapped' offset 0) b
+          join property p on p.id = b.property_id
+          cross join lateral (select ${providerCodeSql(sql`b.ota_name`)} as channel, ${dayThere(BOOKED_AT)} as booked_on offset 0) c),
         -- room by room, and the property the night was slept in: a guest may have been moved since
         slept as (
-          select br.booking_id, d.date, d.property_id, d.room_type_id, coalesce(w.rooms, 1) as rooms, d.amount_minor as amount,
-            case when ss.state = 'no_show' then 'no_show' when b.status = 'cancelled' then 'cancelled' else d.status end as status
-          from booking b
-          join booking_room br on br.booking_id = b.id
+          select s.*, d.date, d.property_id, d.room_type_id, coalesce(w.rooms, 1) as rooms, d.amount_minor as amount,
+            case when ss.state = 'no_show' then 'no_show' when s.status = 'cancelled' then 'cancelled' else d.status end as had
+          from stays s
+          join booking_room br on br.booking_id = s.id
           join booking_room_day d on d.booking_room_id = br.id
           left join stay_state ss on ss.booking_room_id = br.id
           left join whole w on w.id = d.room_type_id
-          where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to} ${only(sql`d.property_id`)}),
+          where d.date >= ${from} and d.date <= ${to} ${only(sql`d.property_id`)}),
         -- the rooms somebody has are what counts; a night nobody has keeps what it would have been
         nights as (
-          select booking_id, date, min(property_id::text)::uuid as property_id, min(room_type_id::text)::uuid as room_type_id,
-            coalesce(sum(rooms) filter (where status = 'confirmed'), sum(rooms) filter (where status = 'no_show'), sum(rooms))::int as rooms,
-            coalesce(sum(amount) filter (where status = 'confirmed'), sum(amount) filter (where status = 'no_show'), sum(amount)) as revenue,
-            case when bool_or(status = 'confirmed') then 'confirmed' when bool_or(status = 'no_show') then 'no_show' else 'cancelled' end as status
-          from slept group by 1, 2),
-        stays as materialized (
-          select b.id, b.org_id, b.currency, b.total_amount_minor as total, c.channel, b.arrival_date - c.booked_on as lead, wt.minor as withheld,
-            -- a channel that says nothing sends a zero
-            nullif(b.ota_commission_minor, 0) as commission,
-            round(b.total_amount_minor * ${usualCommissionSql(sql`c.channel`, sql`c.booked_on`)} / 10000.0) as usual
-          from booking b
-          join property p on p.id = b.property_id
-          cross join lateral (select ${providerCodeSql(sql`b.ota_name`)} as channel, ${dayThere(BOOKED_AT)} as booked_on offset 0) c
-          left join lateral (select coalesce(sum((t->>'amount')::numeric), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t
-            where r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean and (t->>'isInclusive')::boolean) wt on true
-          where b.id in (select booking_id from nights))
-      select s.org_id, n.property_id, s.id, n.date, n.room_type_id, n.rooms, s.channel, n.status, n.revenue,
-             case when s.total > 0 then round(n.revenue * coalesce(s.commission, s.usual) / s.total) else 0 end,
-             (s.commission is null and s.usual > 0),
-             case when s.withheld > 0 then coalesce(round(n.revenue * s.withheld / nullif((
-               select sum(all_nights.amount_minor) from booking_room wr join booking_room_day all_nights on all_nights.booking_room_id = wr.id where wr.booking_id = s.id), 0)), 0) else 0 end,
-             s.lead, s.channel = 'direct', s.currency
-      from nights n join stays s on s.id = n.booking_id`);
+          select id, date, min(property_id::text)::uuid as property_id, min(room_type_id::text)::uuid as room_type_id,
+            coalesce(sum(rooms) filter (where had = 'confirmed'), sum(rooms) filter (where had = 'no_show'), sum(rooms))::int as rooms,
+            coalesce(sum(amount) filter (where had = 'confirmed'), sum(amount) filter (where had = 'no_show'), sum(amount)) as revenue,
+            case when bool_or(had = 'confirmed') then 'confirmed' when bool_or(had = 'no_show') then 'no_show' else 'cancelled' end as status,
+            org_id, currency, total, channel, lead, commission, usual, withheld
+          from slept group by id, date, org_id, currency, total, channel, lead, commission, usual, withheld)
+      select n.org_id, n.property_id, n.id, n.date, n.room_type_id, n.rooms, n.channel, n.status, n.revenue,
+             case when n.total > 0 then round(n.revenue * coalesce(n.commission, n.usual) / n.total) else 0 end,
+             (n.commission is null and n.usual > 0),
+             case when n.withheld > 0 then coalesce(round(n.revenue * n.withheld / nullif((
+               select sum(all_nights.amount_minor) from booking_room wr join booking_room_day all_nights on all_nights.booking_room_id = wr.id where wr.booking_id = n.id), 0)), 0) else 0 end,
+             n.lead, n.channel = 'direct', n.currency
+      from nights n`);
     await this.tx.execute(
       sql`delete from fact_booking where org_id = ${this.orgId} and booking_id in (select id from booking where org_id = ${this.orgId} and departure_date > ${from} and arrival_date <= ${to} ${only(sql`property_id`)})`,
     );
     const bookings = await this.tx.execute(sql`
       insert into fact_booking (org_id, property_id, booking_id, channel, booked_date, arrival_date, departure_date, nights, status, total_minor, room_revenue_minor, commission_minor, lead_days, cancelled_date, currency)
       select b.org_id, b.property_id, b.id, c.channel, c.booked_on, b.arrival_date, b.departure_date, (b.departure_date - b.arrival_date), c.status, b.total_amount_minor,
-             coalesce((select sum(d.amount_minor) from booking_room br join booking_room_day d on d.booking_room_id = br.id where br.booking_id = b.id and d.status = 'confirmed' and ${comesSql()}), 0),
+             coalesce((select sum(d.amount_minor) from booking_room br join booking_room_day d on d.booking_room_id = br.id and d.date > b.arrival_date - 1000 and d.date < b.departure_date + 1000
+               where br.booking_id = b.id and d.status = 'confirmed' and ${comesSql()}), 0),
              coalesce(b.ota_commission_minor, 0), b.arrival_date - c.booked_on,
              case when c.status = 'cancelled' then ${dayThere(CANCELLED_AT)} end, b.currency
       from booking b join property p on p.id = b.property_id
@@ -297,7 +327,9 @@ export class DrizzleAnalyticsRepository {
     await this.tx.execute(
       sql`delete from agg_daily_kpi where org_id = ${this.orgId} and date >= ${from} and date <= ${to} ${only(sql`property_id`)}`,
     );
-    // one pass over each table, then a join per property and day: 200 places × 400 days stay quick
+    // one pass over each table, and what they say is added up per property and day. Joined, a database
+    // that has not counted its tables yet (a new installation, or an organization that has just
+    // arrived) goes through all of them again for every day: twenty seconds for ten places
     const days = await this.tx.execute(sql`
       insert into agg_daily_kpi (org_id, property_id, date, rooms_available, rooms_sold, room_revenue_minor, total_revenue_minor, commission_minor, withheld_tax_minor, bookings_created, cancellations, arrivals, no_shows, direct_nights, currency, computed_at)
       with ${roomsPerNight({
@@ -306,51 +338,76 @@ export class DrizzleAnalyticsRepository {
         to,
         closed: "repairs",
       })},
-        begins as (
-          select p.id, least(${dayThere(sql`p.created_at`)},
+        place as materialized (
+          select p.id, p.org_id, p.currency, ${dayThere(sql`p.archived_at`)} as ends, least(${dayThere(sql`p.created_at`)},
             (select min(b.arrival_date) from booking b where b.property_id = p.id and b.mapping_state = 'mapped' and b.status <> 'cancelled'),
-            (select min(f.date) from fact_room_night f where f.property_id = p.id and f.status <> 'cancelled')) as day
+            (select min(f.date) from fact_room_night f where f.property_id = p.id and f.status <> 'cancelled')) as begins
           from property p join asked on asked.id = p.id),
-        -- a day is counted in the listing's own currency: a stay sold in another one adds its nights, not its amount
-        sold as (
-          select f.property_id, f.date, sum(f.rooms) as n, sum(f.room_revenue_minor) filter (where f.currency = p.currency) as revenue,
-            sum(f.commission_minor) filter (where f.currency = p.currency) as commission, sum(f.withheld_tax_minor) filter (where f.currency = p.currency) as withheld,
-            sum(f.rooms) filter (where f.is_direct) as direct
-          from fact_room_night f join property p on p.id = f.property_id
-          where f.org_id = ${this.orgId} and f.date >= ${from} and f.date <= ${to} and f.status = 'confirmed' ${only(sql`f.property_id`)} group by 1, 2),
-        extra as (
-          select property_id, date, sum(minor) as minor from (
-            -- a tax is the town's or the state's money, never revenue
-            select fo.property_id, fl.date, fl.amount_minor as minor from folio_line fl join folio fo on fo.id = fl.folio_id join property p on p.id = fo.property_id
-            where fo.org_id = ${this.orgId} and fo.currency = p.currency and fl.date >= ${from} and fl.date <= ${to}
-              and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit', 'tax', 'tourist_tax')
-              and coalesce(fl.posting_key, '') not like 'stay:%:no_show:%' ${only(sql`fo.property_id`)}
-            union all
-            -- the nights of a guest who never came are not sold: what they bring is the fee, not the line that brings the bill down to it
-            select b.property_id, b.arrival_date, ss.no_show_fee_minor from stay_state ss join booking b on b.id = ss.booking_id join property p on p.id = b.property_id
-            where b.org_id = ${this.orgId} and b.currency = p.currency and ss.state = 'no_show' and ss.no_show_fee_minor > 0
-              and b.arrival_date >= ${from} and b.arrival_date <= ${to} ${only(sql`b.property_id`)}) x group by 1, 2),
-        booked as (
-          select property_id, booked_date as date, count(*) as n from fact_booking
-          where org_id = ${this.orgId} and booked_date >= ${from} and booked_date <= ${to} ${only(sql`property_id`)} group by 1, 2),
-        gone as (
-          select property_id, cancelled_date as date, count(*) as n from fact_booking
-          where org_id = ${this.orgId} and cancelled_date >= ${from} and cancelled_date <= ${to} ${only(sql`property_id`)} group by 1, 2),
-        came as (
-          select property_id, arrival_date as date, count(*) filter (where status <> 'cancelled') as n, count(*) filter (where status = 'no_show') as absent
-          from fact_booking where org_id = ${this.orgId} and arrival_date >= ${from} and arrival_date <= ${to} ${only(sql`property_id`)} group by 1, 2)
-      select p.org_id, p.id, d.date, d.available,
-             coalesce(sold.n, 0), coalesce(sold.revenue, 0), coalesce(sold.revenue, 0) + coalesce(extra.minor, 0),
-             coalesce(sold.commission, 0), coalesce(sold.withheld, 0),
-             coalesce(booked.n, 0), coalesce(gone.n, 0), coalesce(came.n, 0), coalesce(came.absent, 0),
-             coalesce(sold.direct, 0), p.currency, now()
-      from rooms d join property p on p.id = d.property_id join begins on begins.id = p.id and d.date >= begins.day
-      left join sold on sold.property_id = p.id and sold.date = d.date
-      left join extra on extra.property_id = p.id and extra.date = d.date
-      left join booked on booked.property_id = p.id and booked.date = d.date
-      left join gone on gone.property_id = p.id and gone.date = d.date
-      left join came on came.property_id = p.id and came.date = d.date
-      where p.archived_at is null or d.date < ${dayThere(sql`p.archived_at`)}`);
+        day as materialized (
+          select property_id, date, ${sql.join(
+            DAY.map((c) => sql`sum(${sql.identifier(c)}) as ${sql.identifier(c)}`),
+            sql`, `,
+          )}
+          from (${sql.join(
+            [
+              adds(sql`property_id, date`, { available: sql`available` }, sql`from rooms`),
+              // a day is counted in the listing's own currency: a stay sold in another one adds its nights, not its amount
+              adds(
+                sql`f.property_id, f.date`,
+                {
+                  sold: sql`f.rooms`,
+                  revenue: inOwn(sql`f.room_revenue_minor`),
+                  commission: inOwn(sql`f.commission_minor`),
+                  withheld: inOwn(sql`f.withheld_tax_minor`),
+                  direct: sql`case when f.is_direct then f.rooms else 0 end`,
+                },
+                sql`from fact_room_night f join property p on p.id = f.property_id
+                    where f.org_id = ${this.orgId} and f.date >= ${from} and f.date <= ${to} and f.status = 'confirmed' ${only(sql`f.property_id`)}`,
+              ),
+              // a tax is the town's or the state's money, never revenue
+              adds(
+                sql`fo.property_id, fl.date`,
+                { extra: sql`fl.amount_minor` },
+                sql`from folio_line fl join folio fo on fo.id = fl.folio_id join property p on p.id = fo.property_id
+                    where fo.org_id = ${this.orgId} and fo.currency = p.currency and fl.date >= ${from} and fl.date <= ${to}
+                      and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit', 'tax', 'tourist_tax')
+                      and coalesce(fl.posting_key, '') not like 'stay:%:no_show:%' ${only(sql`fo.property_id`)}`,
+              ),
+              // the nights of a guest who never came are not sold: what they bring is the fee, not the line that brings the bill down to it
+              adds(
+                sql`b.property_id, b.arrival_date`,
+                { extra: sql`ss.no_show_fee_minor` },
+                sql`from stay_state ss join booking b on b.id = ss.booking_id join property p on p.id = b.property_id
+                    where b.org_id = ${this.orgId} and b.currency = p.currency and ss.state = 'no_show' and ss.no_show_fee_minor > 0
+                      and b.arrival_date >= ${from} and b.arrival_date <= ${to} ${only(sql`b.property_id`)}`,
+              ),
+              adds(
+                sql`property_id, booked_date`,
+                { booked: sql`1` },
+                sql`from fact_booking where org_id = ${this.orgId} and booked_date >= ${from} and booked_date <= ${to} ${only(sql`property_id`)}`,
+              ),
+              adds(
+                sql`property_id, cancelled_date`,
+                { gone: sql`1` },
+                sql`from fact_booking where org_id = ${this.orgId} and cancelled_date >= ${from} and cancelled_date <= ${to} ${only(sql`property_id`)}`,
+              ),
+              adds(
+                sql`property_id, arrival_date`,
+                {
+                  came: sql`case when status <> 'cancelled' then 1 else 0 end`,
+                  absent: sql`case when status = 'no_show' then 1 else 0 end`,
+                },
+                sql`from fact_booking where org_id = ${this.orgId} and arrival_date >= ${from} and arrival_date <= ${to} ${only(sql`property_id`)}`,
+              ),
+            ],
+            sql` union all `,
+          )}) x (property_id, date, ${sql.join(
+            DAY.map((c) => sql.identifier(c)),
+            sql`, `,
+          )}) group by 1, 2)
+      select p.org_id, p.id, d.date, d.available, d.sold, d.revenue, d.revenue + d.extra, d.commission, d.withheld,
+             d.booked, d.gone, d.came, d.absent, d.direct, p.currency, now()
+      from day d join place p on p.id = d.property_id and d.date >= p.begins and (p.ends is null or d.date < p.ends)`);
     const count = (r: unknown) =>
       num((r as { rowCount?: number }).rowCount ?? (Array.isArray(r) ? r.length : 0));
     return { nights: count(nights), bookings: count(bookings), days: count(days) };
@@ -372,10 +429,11 @@ export class DrizzleAnalyticsRepository {
           left join fact_booking f on f.booking_id = b.id
           left join agg_daily_kpi k on k.property_id = b.property_id and k.date = ${today}
           left join (select booking_id, max(updated_at) as at from stay_state where org_id = ${this.orgId} group by 1) noted on noted.booking_id = b.id
+          left join (select property_id, min(date) as day from agg_daily_kpi where org_id = ${this.orgId} group by 1) begun on begun.property_id = b.property_id
           where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.arrival_date >= ${since}
             ${propertyIds ? sql`and b.property_id = any(${uuids(propertyIds)})` : sql``}
             and (f.booking_id is null or greatest(b.updated_at, noted.at) > k.computed_at - ${OVERLAP}
-              or (b.status <> 'cancelled' and b.arrival_date < (select min(first.date) from agg_daily_kpi first where first.property_id = b.property_id)))`,
+              or (b.status <> 'cancelled' and b.arrival_date < begun.day))`,
     );
     return r?.day ?? null;
   }

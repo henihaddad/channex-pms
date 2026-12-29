@@ -428,7 +428,7 @@ function keyOf(stays: ReadonlyArray<ClashingStay | ClashingGuest>): string {
  * of them is. They are another way to sell rooms that are counted already, so a report counts the
  * rooms. A whole with a part listed elsewhere is a listing of its own and counts as itself.
  */
-export const WHOLES = sql`whole(id, rooms) as (
+export const WHOLES = sql`whole(id, rooms) as materialized (
   with recursive takes(whole_id, part_id, units, inside) as (
     select x.whole_id, x.part_id, x.units, p.property_id = w.property_id
       from room_type_part x join room_type w on w.id = x.whole_id join room_type p on p.id = x.part_id
@@ -451,6 +451,10 @@ const REPAIRS = sql`('maintenance', 'renovation')`;
  * property itself sold or closed through one of its own wholes. So are the nights of a guest in the
  * calendar of a linked site (spec 06 §6.7a), as far as nobody here has that room: they were sold,
  * and what for is not known here. Nights such a site merely keeps closed count like the host's own.
+ *
+ * What takes from the rooms is added up with them, not joined to them: a database that doesn't know
+ * its tables yet, that of a new installation, takes each part for one row and would go through all
+ * of it again for every night.
  */
 export const roomsPerNight = (o: {
   /** Which properties, on `p`. */
@@ -481,6 +485,9 @@ export const roomsPerNight = (o: {
         where d.property_id in (select id from asked) and d.status = 'confirmed' and d.date between ${o.from} and ${o.to}
       ${o.closed === "all" ? sql`` : sql`union all select property_id, date, rooms from blocked where rooms is not null and not repair and not guest`}
     ) x group by 1, 2),
-  rooms as (select t.property_id, t.date,
-      greatest(0, t.n - coalesce(c.n, 0) - coalesce(e.n, 0) - greatest(0, coalesce(k.n, 0) - coalesce(o.n, 0)))::int as available
-    from there t left join closed c using (property_id, date) left join elsewhere e using (property_id, date) left join taken k using (property_id, date) left join own o using (property_id, date))`;
+  rooms as (select property_id, date, greatest(0, sum(there) - sum(closed) - sum(elsewhere) - greatest(0, sum(taken) - sum(own)))::int as available
+    from (select property_id, date, n as there, 0 as closed, 0 as elsewhere, 0 as taken, 0 as own from there
+      union all select property_id, date, 0, n, 0, 0, 0 from closed
+      union all select property_id, date, 0, 0, n, 0, 0 from elsewhere
+      union all select property_id, date, 0, 0, 0, n, 0 from taken
+      union all select property_id, date, 0, 0, 0, 0, n from own) x group by 1, 2)`;
