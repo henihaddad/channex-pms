@@ -108,9 +108,11 @@ test("a phone booking: a link, cash, a deposit, something given back, and the re
   await dialog(page).getByTestId("money-submit").click();
   await expect(moves(page, "held")).toContainText("€200.00");
   await expect(main(page).getByText("Paid", { exact: true })).toBeVisible();
+  // money moves: the password once more, over the dialog, which keeps what was typed (the one from
+  // signing in counts for five minutes)
+  await page.request.post("/api/v1/test/forget-password");
   await moves(page, "held").getByRole("button", { name: "Let it go" }).click();
   await dialog(page).getByTestId("money-submit").click();
-  // money moves: the password once more, over the dialog, which keeps what was typed
   const again = page.getByTestId("password-again");
   await again.locator('input[name="password"]').fill("not my password");
   await again.getByTestId("password-confirm").click();

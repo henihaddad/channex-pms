@@ -55,9 +55,13 @@ designed to survive. Start with the symptom you see.
 
 ## Tenant lifecycle (hosted)
 
-`trial → active → past_due → suspended → offboarding`. Suspension closes the console except
-billing; **sync, ingestion and acknowledgements keep running**. Offboarding produces a full
-JSON export and purges after 30 days, leaving the audit chain and an organization tombstone.
+`trial → active → past_due → suspended`, and from each of them `→ offboarding` and back. Suspension
+closes the console except billing; **sync, ingestion and acknowledgements keep running**. While an
+account is closing, rooms are still taken off sale where they are sold and bookings still come in; its
+prices stay as they are on the channels. After 30 days `tenants.purge` takes its channels and
+properties down at Channex (hosted only) and deletes it, leaving the audit chain and an organization
+tombstone. A deletion waits up to five nights for Channex; if something is still there after that, the
+operator log names it under `leftAtChannelManager`: take it down there by hand.
 
 ## Security workflow
 

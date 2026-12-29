@@ -13,6 +13,7 @@ import {
   DrizzleOwnerRepository,
   DrizzlePlatformRepository,
   enqueueOutbox,
+  portfolioDayOf,
   rawRows,
   sql,
   type Db,
@@ -30,6 +31,7 @@ export type AccountNotice =
   | { template: "billing_payment_failed"; amountMinor: number; currency: string }
   | { template: "billing_dunning"; attempt: number }
   | { template: "billing_suspended" }
+  | { template: "account_closing"; userId: string; closedBy: string; until: string }
   | { template: "break_glass_notice"; userId: string; reason: string };
 
 export interface AccountMailDeps {
@@ -51,7 +53,7 @@ export async function askAccountMail(
   const about =
     notice.template === "owner_statement"
       ? notice.statementId
-      : notice.template === "break_glass_notice"
+      : "userId" in notice
         ? notice.userId
         : orgId;
   const now = deps.clock.now();
@@ -115,6 +117,26 @@ async function accountMail(
     return u
       ? { to: u.email, template: n.template, locale: u.locale, params: { reason: n.reason } }
       : null;
+  }
+  if (n.template === "account_closing") {
+    const [u] = await rawRows<{ email: string; locale: string; org: string; by: string | null }>(
+      tx,
+      sql`select u.email, u.locale, o.name as org,
+            (select name from "user" where id = ${n.closedBy}) as by
+          from "user" u, organization o where u.id = ${n.userId} and o.id = ${orgId}`,
+    );
+    if (!u) return null;
+    return {
+      to: u.email,
+      template: n.template,
+      locale: u.locale,
+      params: {
+        org: u.org,
+        until: await portfolioDayOf(tx, orgId, n.until),
+        ...(u.by ? { by: u.by } : {}),
+        url: page("/settings/billing"),
+      },
+    };
   }
   const to = (await new DrizzlePlatformRepository(tx, orgId, deps.crypto).subscription())
     ?.billingEmail;

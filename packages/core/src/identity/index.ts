@@ -11,3 +11,4 @@ export {
   type SignInPurpose,
   type InvitationLetter,
 } from "./service.js";
+export { passwordCountsFor } from "./step-up.js";

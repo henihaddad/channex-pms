@@ -1,9 +1,9 @@
-import { Temporal } from "temporal-polyfill";
 import type { Clock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
 import { localTime } from "../shared/zone-time.js";
 import type { Crypto, IdentityRepository, Mailer, PasswordHasher, TotpVerifier } from "./ports.js";
+import { passwordCountsFor } from "./step-up.js";
 import type {
   GrantRecord,
   Invitation,
@@ -149,7 +149,7 @@ export class IdentityService {
       expiresAt: null,
       createdBy: user.id,
     });
-    const tokens = await this.issueSession(user.id, input.deviceFingerprint);
+    const tokens = await this.issueSession(user.id, input.deviceFingerprint, true);
     return ok({ user, organization, tokens });
   }
 
@@ -159,15 +159,22 @@ export class IdentityService {
     deviceFingerprint: string,
   ): Promise<Result<LoginResult>> {
     const user = await this.deps.repo.findUserByEmail(normaliseEmail(email));
-    const invalid = new DomainError("identity.invalid_credentials", "Invalid email or password");
-    if (!user?.passwordHash) return err(invalid);
-    if (user.lockedUntil && user.lockedUntil > this.now()) {
+    if (!user) return err(wrongPassword());
+    const checked = await this.checkPassword(user, password);
+    if (!checked.ok) return checked;
+    await this.deps.repo.updateUser(user.id, { lastLoginAt: this.now() });
+    return ok(await this.enter(user, deviceFingerprint, { typedPassword: true }));
+  }
+
+  /** The one place where a password is compared: wherever it is asked for, wrong tries lock the account. */
+  private async checkPassword(user: User, password: string): Promise<Result<void>> {
+    if (!user.passwordHash) return err(wrongPassword());
+    if (user.lockedUntil && user.lockedUntil > this.now())
       return err(
         new DomainError("identity.locked", "Account temporarily locked", {
           until: user.lockedUntil,
         }),
       );
-    }
     if (!(await this.deps.hasher.verify(user.passwordHash, password))) {
       const failed = user.failedLoginCount + 1;
       const patch: Partial<User> = { failedLoginCount: failed };
@@ -176,14 +183,11 @@ export class IdentityService {
         patch.lockedUntil = this.plus({ minutes });
       }
       await this.deps.repo.updateUser(user.id, patch);
-      return err(invalid);
+      return err(wrongPassword());
     }
-    await this.deps.repo.updateUser(user.id, {
-      failedLoginCount: 0,
-      lockedUntil: null,
-      lastLoginAt: this.now(),
-    });
-    return ok(await this.enter(user, deviceFingerprint));
+    if (user.failedLoginCount > 0 || user.lockedUntil)
+      await this.deps.repo.updateUser(user.id, { failedLoginCount: 0, lockedUntil: null });
+    return ok(undefined);
   }
 
   /**
@@ -193,12 +197,19 @@ export class IdentityService {
   private async enter(
     user: User,
     deviceFingerprint: string,
-    purpose: SignInPurpose = "login",
+    {
+      typedPassword,
+      purpose = "login",
+    }: {
+      /** Not by a link: whoever opens a mailbox has not shown that they know the password. */
+      typedPassword: boolean;
+      purpose?: SignInPurpose;
+    },
   ): Promise<LoginResult> {
     if (!user.totpEnabled)
       return {
         kind: "session",
-        tokens: await this.issueSession(user.id, deviceFingerprint),
+        tokens: await this.issueSession(user.id, deviceFingerprint, typedPassword),
         user,
       };
     const challengeToken = this.deps.crypto.randomToken(32);
@@ -207,7 +218,13 @@ export class IdentityService {
       email: user.email,
       purpose: "login",
       tokenHash: this.deps.crypto.sha256Hex(challengeToken),
-      payload: { userId: user.id, stage: "totp", deviceFingerprint, for: purpose },
+      payload: {
+        userId: user.id,
+        stage: "totp",
+        deviceFingerprint,
+        for: purpose,
+        password: typedPassword,
+      },
       expiresAt: this.plus({ minutes: 5 }),
       usedAt: null,
     });
@@ -233,7 +250,11 @@ export class IdentityService {
       return err(new DomainError("identity.totp_invalid", "Invalid code"));
     }
     return ok({
-      tokens: await this.issueSession(user.id, String(link.payload.deviceFingerprint)),
+      tokens: await this.issueSession(
+        user.id,
+        String(link.payload.deviceFingerprint),
+        link.payload.password === true,
+      ),
       user,
       purpose: link.payload.for === "owner_portal" ? "owner_portal" : "login",
     });
@@ -327,23 +348,15 @@ export class IdentityService {
   async stepUp(sessionId: Id, password: string): Promise<Result<void>> {
     const session = await this.deps.repo.findSessionById(sessionId);
     const user = session ? await this.deps.repo.findUserById(session.userId) : null;
-    if (
-      !session ||
-      !user?.passwordHash ||
-      !(await this.deps.hasher.verify(user.passwordHash, password))
-    ) {
-      return err(new DomainError("identity.invalid_credentials", "Invalid password"));
-    }
+    if (!user) return err(wrongPassword());
+    const checked = await this.checkPassword(user, password);
+    if (!checked.ok) return checked;
     await this.deps.repo.updateSession(sessionId, { stepUpAt: this.now() });
     return ok(undefined);
   }
 
   isSteppedUp(session: Session): boolean {
-    return (
-      !!session.stepUpAt &&
-      Temporal.Instant.from(session.stepUpAt).add({ minutes: 5 }).epochMilliseconds >
-        this.deps.clock.now().epochMilliseconds
-    );
+    return passwordCountsFor(session.stepUpAt, this.deps.clock.now().epochMilliseconds) > 0;
   }
 
   /**
@@ -448,6 +461,8 @@ export class IdentityService {
       );
     const { invitation } = found;
     let user = found.user;
+    // somebody who has an account comes in with the link alone, and so does a cleaner
+    let typedPassword = false;
     if (!user) {
       const password = acceptor.password ?? "";
       const byLink = password === "" && signsInByLink(invitation.intendedGrant.roleKey);
@@ -474,6 +489,7 @@ export class IdentityService {
         lastLoginAt: this.now(),
       };
       await this.deps.repo.createUser(user);
+      typedPassword = !byLink;
     }
     const wanted: GrantRecord = {
       id: Id.next(),
@@ -489,7 +505,7 @@ export class IdentityService {
     return ok({
       user,
       grant: held ?? wanted,
-      entry: await this.enter(user, acceptor.deviceFingerprint),
+      entry: await this.enter(user, acceptor.deviceFingerprint, { typedPassword }),
     });
   }
 
@@ -637,10 +653,19 @@ export class IdentityService {
     if (!user) return err(invalid);
     const purpose: SignInPurpose = link.purpose === "owner_portal" ? "owner_portal" : "login";
     await this.deps.repo.updateUser(user.id, { lastLoginAt: this.now() });
-    return ok({ ...(await this.enter(user, deviceFingerprint, purpose)), purpose });
+    const entry = await this.enter(user, deviceFingerprint, { typedPassword: false, purpose });
+    return ok({ ...entry, purpose });
   }
 
-  private async issueSession(userId: Id, deviceFingerprint: string): Promise<IssuedTokens> {
+  /**
+   * `typedPassword`: whoever typed their password a moment ago is not asked for it again before the
+   * first sensitive action (spec 02 §2.6).
+   */
+  private async issueSession(
+    userId: Id,
+    deviceFingerprint: string,
+    typedPassword: boolean,
+  ): Promise<IssuedTokens> {
     const refreshToken = this.deps.crypto.randomToken(32);
     const expiresAt = this.plus({ days: this.cfg.refreshTtlDays });
     const session: Session = {
@@ -650,13 +675,17 @@ export class IdentityService {
       deviceFingerprint,
       expiresAt,
       lastSeenAt: this.now(),
-      stepUpAt: null,
+      stepUpAt: typedPassword ? this.now() : null,
       revokedAt: null,
     };
     await this.deps.repo.createSession(session);
     return { sessionId: session.id, refreshToken, refreshExpiresAt: expiresAt };
   }
 }
+
+/** Says neither whether the address is known nor which half was wrong. */
+const wrongPassword = (): DomainError =>
+  new DomainError("identity.invalid_credentials", "Invalid email or password");
 
 export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();

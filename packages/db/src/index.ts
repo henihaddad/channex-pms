@@ -29,6 +29,7 @@ export {
   earliestToday,
   listingToday,
   listingZones,
+  portfolioDayOf,
   portfolioToday,
   portfolioZone,
   zoneOfMost,

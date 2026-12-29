@@ -42,11 +42,15 @@ const leftBehind = (
       or ${cell}.synced_at < now() - interval '10 minutes' * power(2, least(greatest(${cell}.attempts, 1), 8) - 1)
     else ${cell}.updated_at < now() - interval '5 minutes' end`;
 
-/** Whether a place has such nights. A plan the channel manager does not know yet has to wait for it. */
+/**
+ * Whether a place has such nights. A plan the channel manager does not know yet has to wait for it,
+ * and prices wait while the account is closing (`processAriPush`).
+ */
 const hasLeftBehind = (property: SQL): SQL => sql`(
   exists (select 1 from availability_day a where a.property_id = ${property} and ${leftBehind(sql`a`)})
   or exists (select 1 from rate_day r join rate_plan rp on rp.id = r.rate_plan_id
     where r.property_id = ${property} and rp.channex_rate_plan_id is not null and rp.archived_at is null
+      and not exists (select 1 from organization o where o.id = r.org_id and o.state = 'offboarding')
       and ${leftBehind(sql`r`)}))`;
 
 /** Ask for a push of the nights left behind at one place, if there are any. */

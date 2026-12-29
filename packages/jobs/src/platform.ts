@@ -1,9 +1,11 @@
 import {
+  CLOSING_DAYS,
   draftInvoice,
   dunningStep,
   nextTenantState,
   pluginRetryDelayMs,
   pluginWants,
+  purgedAfter,
   quotaCheck,
   trialEndsOn,
   DEFAULT_PLUGIN_POLICY,
@@ -11,6 +13,8 @@ import {
   type BillingProvider,
   type CardSetup,
   type Clock,
+  type Closing,
+  type ConnectivityProvider,
   type Crypto,
   type Plan,
   type PluginManifest,
@@ -32,7 +36,8 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { askAccountMail } from "./account-mail.js";
-import type { TxRunner } from "./channels.js";
+import { queueAriPush } from "./ari-events.js";
+import { deleteOnProvider, isGone, type TxRunner } from "./channels.js";
 import { eachOrg } from "./each-org.js";
 
 /** Every plan is priced in euros (spec 12 §12.5); a card is set up for that currency. */
@@ -48,6 +53,12 @@ export interface PlatformDeps {
   sellerCountry?: string;
   /** Outbound HTTP for plugin deliveries; injectable for tests. */
   fetchImpl?: typeof fetch;
+  /**
+   * Set where the account at the channel manager is the operator's (the hosted service): what a
+   * deleted customer had there is taken down. On somebody's own server it stays: that account is
+   * theirs, and other programs may work with it.
+   */
+  channelManager?: ConnectivityProvider;
 }
 
 const repoFor = (deps: { crypto: Crypto }, tx: Tx, orgId: string) =>
@@ -64,10 +75,16 @@ export async function transitionTenant(
   by: { type: "user" | "system" | "automation"; id: string },
 ): Promise<{ from: string; to: string } | null> {
   const repo = repoFor(deps, tx, orgId);
-  const { state } = await repo.orgState();
-  const to = nextTenantState(state, event);
+  const { state, closing } = await repo.orgState();
+  const to = nextTenantState(state, event, closing);
   if (!to) return null;
-  await repo.setOrgState(to);
+  const now = deps.clock.now();
+  if (to === "offboarding") {
+    const since: Closing = { from: state, since: now.toString() };
+    await repo.setOrgState(to, since);
+    await tellOwners(deps, tx, orgId, since, by.id);
+  } else await repo.setOrgState(to);
+  if (event === "stayed") await sendEverythingAgain(tx, orgId, now.epochMilliseconds);
   await new DrizzleAuditWriter(tx, (x) => deps.crypto.sha256Hex(x)).append({
     orgId: orgId as never,
     actor: by,
@@ -76,9 +93,35 @@ export async function transitionTenant(
     before: { state },
     after: { state: to },
     surface: "platform",
-    occurredAt: deps.clock.now().toString(),
+    occurredAt: now.toString(),
   });
   return { from: state, to };
+}
+
+/** Whoever closed it, everybody the account belongs to hears of it, until when it can be kept and how. */
+async function tellOwners(
+  deps: { crypto: Crypto; clock: Clock },
+  tx: Tx,
+  orgId: string,
+  closing: Closing,
+  closedBy: string,
+): Promise<void> {
+  for (const userId of await repoFor(deps, tx, orgId).owners())
+    await askAccountMail(deps, tx, orgId, {
+      template: "account_closing",
+      userId,
+      closedBy,
+      until: purgedAfter(closing),
+    });
+}
+
+/** Prices waited while the account was closing (`processAriPush`); now they leave at once. */
+async function sendEverythingAgain(tx: Tx, orgId: string, nowMs: number): Promise<void> {
+  const places = await rawRows<{ id: string }>(
+    tx,
+    sql`select id from property where org_id = ${orgId} and state in ('syncing', 'live') and archived_at is null`,
+  );
+  for (const p of places) await queueAriPush(tx, orgId, p.id, nowMs, "account_kept");
 }
 
 /** The plan the operator grants developers and design partners (§12.5): zero-priced, never self-service. */
@@ -791,19 +834,31 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
   return built.reduce((n, k) => n + k, 0);
 }
 
-/** Tenants offboarding for longer than the grace period are purged; the certificate is the audit row on the operator log. */
-export async function purgeOffboardedTenants(deps: PlatformDeps, graceDays = 30): Promise<number> {
-  const cutoff = new Date(
-    Date.parse(deps.clock.now().toString()) - graceDays * 86_400_000,
-  ).toISOString();
+/** For so many nights a deletion waits for a channel manager that does not answer. */
+const PATIENCE_DAYS = 5;
+
+/**
+ * Tenants that have been closing for `CLOSING_DAYS` are deleted; the certificate is the audit row on
+ * the operator log. Their channels are let go first: a connection that stays behind keeps the prices
+ * of a listing frozen and takes bookings that nobody reads.
+ */
+export async function purgeOffboardedTenants(deps: PlatformDeps): Promise<number> {
+  const nowMs = deps.clock.now().epochMilliseconds;
+  const daysAgo = (days: number): string => new Date(nowMs - days * 86_400_000).toISOString();
   const rows = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ id: string }>(
+    rawRows<{ id: string; since: string }>(
       tx,
-      sql`select id from organization where state = 'offboarding' and archived_at is null and updated_at <= ${cutoff}::timestamptz`,
+      sql`select * from (select id, coalesce((settings #>> '{closing,since}')::timestamptz, updated_at) as since
+            from organization where state = 'offboarding' and archived_at is null) o
+          where o.since <= ${daysAgo(CLOSING_DAYS)}::timestamptz`,
     ),
   );
-  const left = rows.map((r) => r.id);
-  const purged = await eachOrg(deps.log, "tenants.purge", left, async (id) => {
+  const since = new Map(rows.map((r) => [r.id, Date.parse(r.since)]));
+  const purged = await eachOrg(deps.log, "tenants.purge", [...since.keys()], async (id) => {
+    const stillThere = await letGoOfChannels(deps, id);
+    const patient = since.get(id)! > nowMs - (CLOSING_DAYS + PATIENCE_DAYS) * 86_400_000;
+    if (stillThere.length > 0 && patient)
+      throw new Error(`still at the channel manager: ${stillThere.join(", ")}`);
     const done = await withoutTenant(deps.db, (tx) =>
       new DrizzleOperatorRepository(tx).purgeTenant(id),
     );
@@ -813,11 +868,52 @@ export async function purgeOffboardedTenants(deps: PlatformDeps, graceDays = 30)
         orgId: id,
         action: "tenant:purged",
         subject: { kind: "organization", id },
-        detail: { tables: done.tables, certificate: `deleted ${deps.clock.now().toString()}` },
+        detail: {
+          tables: done.tables,
+          certificate: `deleted ${deps.clock.now().toString()}`,
+          // for the operator to take down by hand: nothing here knows of them any more
+          ...(stillThere.length > 0 ? { leftAtChannelManager: stillThere } : {}),
+        },
       }),
     );
   });
   return purged.length;
+}
+
+/** Take down what an organization has at the channel manager; answers with what would not go. */
+async function letGoOfChannels(deps: PlatformDeps, orgId: string): Promise<string[]> {
+  const provider = deps.channelManager;
+  if (!provider) return [];
+  const held = await asSystem(deps.db, orgId, (tx) =>
+    repoFor(deps, tx, orgId).heldAtChannelManager(),
+  );
+  const meta = (op: string) => ({
+    dedupeKey: `tenants.purge:${orgId}:${op}:${String(deps.clock.now().epochMilliseconds)}`,
+    requestId: `purge:${orgId}`,
+  });
+  const left: string[] = [];
+  const attempt = async (what: string, take: () => Promise<void>): Promise<void> => {
+    try {
+      await take();
+    } catch (e) {
+      if (isGone(e)) return;
+      deps.log.warn({ orgId, what, err: String(e) }, "tenants.purge.still_there");
+      left.push(what);
+    }
+  };
+  // a connection somebody began and never put a listing on is known over there only
+  const channels = new Set(held.channels);
+  for (const id of held.places)
+    await attempt(`channels of property ${id}`, async () => {
+      for (const c of await provider.listChannels(id, meta(`${id}:channels`))) channels.add(c.id);
+    });
+  for (const id of channels)
+    await attempt(`channel ${id}`, () =>
+      deleteOnProvider({ provider }, id, (op) => meta(`${id}:${op}`)),
+    );
+  for (const id of held.places)
+    await attempt(`property ${id}`, () => provider.deleteProperty({ id }, meta(`${id}:delete`)));
+  return left;
 }
 
 // ---- operator job requests (§12.1) ---------------------------------------------------------------------------

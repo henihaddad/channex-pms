@@ -1,4 +1,4 @@
-import type { Clock, LocalDate } from "@pms/core";
+import { localTime, type Clock, type LocalDate } from "@pms/core";
 import { sql, type SQL } from "drizzle-orm";
 import { rawRows, uuids, type Tx } from "./tenant.js";
 
@@ -38,6 +38,10 @@ export async function portfolioZone(tx: Tx, orgId: string): Promise<string> {
   const [row] = await rawRows<{ zone: string }>(tx, sql`select ${zoneOfMost(orgId)} as zone`);
   return row!.zone;
 }
+
+/** The date a moment has where most of an account's listings are. */
+export const portfolioDayOf = async (tx: Tx, orgId: string, moment: string): Promise<string> =>
+  localTime(Date.parse(moment), await portfolioZone(tx, orgId)).date;
 
 /** Today where most of an account's listings are. */
 export async function portfolioToday(

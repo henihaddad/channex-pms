@@ -89,6 +89,12 @@ const PARAMS: Record<string, Record<string, string>> = {
   billing_payment_failed: { amount: "€49.00", url: "https://app.example.com/settings/billing" },
   billing_dunning: { attempt: "2", url: "https://app.example.com/settings/billing" },
   billing_suspended: { url: "https://app.example.com/settings/billing" },
+  account_closing: {
+    org: "Saudade Stays",
+    until: "2027-01-28",
+    by: "Maya",
+    url: "https://app.example.com/settings/billing",
+  },
   break_glass_notice: { reason: "Calendar shows yesterday" },
   automation_test: { rule: "Before arrival", body: "Hi Clara", missing: "guest.phone" },
   notices: {

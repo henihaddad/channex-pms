@@ -54,16 +54,19 @@ export async function processAriPush(
       deps.log.info({ orgId, propertyId }, "ari.push.not_set_up");
       return;
     }
+    const nights = new AriStorePerCall(deps.db, orgId);
     const summary = await pushProperty({
       orgId,
       propertyId,
       provider: deps.provider,
-      store: knownPlansOnly(propertyId, new AriStorePerCall(deps.db, orgId), plans, deps.log),
+      store: plans.closing
+        ? withRates(nights, () => false)
+        : knownPlansOnly(propertyId, nights, plans, deps.log),
       limiter: deps.limiter,
       breaker: deps.breaker,
       clock: deps.clock,
       meta: { dedupeKey: `ari.push:${ctl.id}`, requestId: `job:${ctl.id}` },
-      verifySampleRate: deps.verifySampleRate ?? 0.05,
+      verifySampleRate: plans.closing ? 0 : (deps.verifySampleRate ?? 0.05),
       pricesFirst: plans.settingUp,
       ...(plans.timezone ? { today: deps.clock.today(plans.timezone).toString() } : {}),
       currencies: currenciesOf(plans),
@@ -100,6 +103,11 @@ export interface PlanRows {
   selling: boolean;
   /** Its first calendar is on its way: nothing was on sale through us before. */
   settingUp: boolean;
+  /**
+   * The account is closing (spec 12 §12.3). A night that is sold still closes on the other
+   * channels. Prices stay as they are there: from now on they are for the host to change.
+   */
+  closing: boolean;
   rows: Array<{ id: string; currency: string; known: boolean }>;
 }
 
@@ -110,11 +118,16 @@ export async function ratePlans(db: Db, orgId: string, propertyId: string): Prom
       tx,
       sql`select id, currency, channex_rate_plan_id is not null as known from rate_plan where property_id = ${propertyId} and archived_at is null`,
     );
-    const [prop] = await rawRows<Pick<PlanRows, "timezone" | "selling" | "settingUp">>(
+    const [prop] = await rawRows<Omit<PlanRows, "rows">>(
       tx,
-      sql`select timezone, state in ('syncing', 'live') and archived_at is null as selling, state = 'syncing' as "settingUp" from property where id = ${propertyId}`,
+      sql`select p.timezone, p.state in ('syncing', 'live') and p.archived_at is null as selling,
+            p.state = 'syncing' as "settingUp", o.state = 'offboarding' as closing
+          from property p join organization o on o.id = p.org_id where p.id = ${propertyId}`,
     );
-    return { ...(prop ?? { timezone: null, selling: false, settingUp: false }), rows };
+    return {
+      ...(prop ?? { timezone: null, selling: false, settingUp: false, closing: false }),
+      rows,
+    };
   });
 }
 
@@ -140,9 +153,14 @@ export function knownPlansOnly(
   const unknown = rows.filter((r) => !r.known).map((r) => r.id);
   if (known.size === 0) return store;
   if (unknown.length > 0) log.warn({ propertyId, unknown }, "ari.push.plans_not_provisioned");
+  return withRates(store, (ratePlanId) => known.has(ratePlanId));
+}
+
+/** The same nights, with the prices of these plans only; those of the others stay where they are. */
+function withRates(store: AriCellStore, of: (ratePlanId: string) => boolean): AriCellStore {
   const there = <T extends { rate: Array<{ ratePlanId: string }> }>(cells: T): T => ({
     ...cells,
-    rate: cells.rate.filter((c) => known.has(c.ratePlanId)),
+    rate: cells.rate.filter((c) => of(c.ratePlanId)),
   });
   return new Proxy(store, {
     get(target, prop, receiver) {

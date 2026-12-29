@@ -35,6 +35,9 @@ export async function storefrontAt(
   return withoutTenant(c.db.db, (tx) => storefrontOrg(tx, org));
 }
 
+/** Nothing new is sold on the site of an account that is closing (spec 12 §12.3): it will not be there. */
+const STILL_SELLING = sql`o.state <> 'offboarding'`;
+
 /** Public pages know a property id, not a tenant: the storefront resolves the organization first. */
 export async function orgForProperty(propertyId: string): Promise<string | null> {
   if (!Id.is(propertyId)) return null;
@@ -43,7 +46,8 @@ export async function orgForProperty(propertyId: string): Promise<string | null>
     rawRows<{ org_id: string }>(
       tx,
       sql`select p.org_id from property p join booking_engine_settings s on s.property_id = p.id
-          where p.id = ${propertyId} and s.enabled and p.archived_at is null`,
+          join organization o on o.id = p.org_id
+          where p.id = ${propertyId} and s.enabled and p.archived_at is null and ${STILL_SELLING}`,
     ),
   );
   return r?.org_id ?? null;
@@ -65,7 +69,7 @@ export const propertySite = cache(
             from property p
             join booking_engine_settings s on s.property_id = p.id
             join organization o on o.id = p.org_id
-            where p.id = ${propertyId} and s.enabled and p.archived_at is null`,
+            where p.id = ${propertyId} and s.enabled and p.archived_at is null and ${STILL_SELLING}`,
       ),
     );
     return r

@@ -6,8 +6,11 @@ import { readLog } from "./ui";
  * fake billing provider with usage the customer can see; a plugin installed with its permission
  * grant and a signed delivery landing on an endpoint; the operator console diagnosing a property
  * without guest data; an approved impersonation with the banner and PII closed; a suspended
- * tenant whose console closes while sync still runs; the full export bundle.
+ * tenant whose console closes while sync still runs; the full export bundle; an account that is
+ * closed with the password and kept after all.
  */
+const PASSWORD = "correct horse battery staple";
+
 async function signUp(
   page: Page,
   stamp: string,
@@ -17,7 +20,7 @@ async function signUp(
   await page.goto("/signup");
   await page.getByLabel("Your name").fill(who);
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("correct horse battery staple");
+  await page.getByLabel("Password").fill(PASSWORD);
   await page.getByLabel("Organization name").fill(`${who} Co`);
   await page.getByLabel("Web address").fill(`${who.toLowerCase()}-${stamp}`);
   await page.getByLabel("Country", { exact: true }).selectOption("PT");
@@ -221,4 +224,40 @@ test("onboarding → billing → plugins → operator console → impersonation 
   };
   expect(bundle.format).toBe("channex-pms-export/1");
   expect(bundle.counts.properties).toBe(1);
+
+  // closing the account (spec 12 §12.3): what follows is said first, then the password, over the page;
+  // whoever would rather not has closed nothing
+  await page.request.post("/api/v1/test/forget-password");
+  const close = async () => {
+    await page.getByTestId("close-account").click();
+    await expect(page.getByRole("dialog")).toContainText("30 days");
+    await page.getByTestId("close-account-confirm").click();
+  };
+  const again = page.getByTestId("password-again");
+  await close();
+  await again.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "active");
+  await close();
+  await again.getByLabel("Password").fill(PASSWORD);
+  await again.getByTestId("password-confirm").click();
+  await expect(page.getByTestId("account-closing")).toBeVisible();
+  // every page leads here, the site takes no more bookings, and the owner has it in writing
+  await page.goto("/calendar");
+  await expect(page).toHaveURL(/\/settings\/billing$/);
+  expect((await request.get(`/book/${propertyId}`)).status()).toBe(404);
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+  const letter = (await (
+    await request.get(
+      `/api/v1/test/last-mail?template=account_closing&to=${encodeURIComponent(email)}`,
+    )
+  ).json()) as { mail: { params: { org: string } } };
+  expect(letter.mail.params.org).toBe("Mia Co");
+  // one press gives everything back, without the password
+  await page.request.post("/api/v1/test/forget-password");
+  await page.getByTestId("keep-account").click();
+  await expect(page.getByTestId("account-kept")).toBeVisible();
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "active");
+  await page.goto("/reservations");
+  await expect(page.getByTestId("reservations-table")).toBeVisible();
+  expect((await request.get(`/book/${propertyId}`)).status()).toBe(200);
 });

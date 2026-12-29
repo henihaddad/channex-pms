@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { EVERY_PAGE } from "@/components/client-messages";
+import { EarlyTyping } from "@/components/early-typing";
 import { RTL_LOCALES } from "@/i18n/request";
 import "./globals.css";
 
@@ -42,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       data-theme="light"
     >
       <body className="min-h-full bg-background text-foreground">
+        <EarlyTyping />
         <NextIntlClientProvider locale={locale} messages={messages}>
           {children}
         </NextIntlClientProvider>

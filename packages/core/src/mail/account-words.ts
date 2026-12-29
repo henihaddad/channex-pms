@@ -29,6 +29,14 @@ export interface AccountWords {
   paymentFailed: { subject: string; title: string; lead: string };
   dunning: { subject: string; title: string; lead: string; attempt: string };
   suspended: { subject: string; title: string; lead: string };
+  closing: {
+    subject: string;
+    title: string;
+    lead: string;
+    by: string;
+    button: string;
+    after: string;
+  };
   breakGlass: { subject: string; title: string; lead: string; reason: string };
   test: { subject: string; title: string; lead: string; missing: string; empty: string };
   why: string;
@@ -88,6 +96,14 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
       subject: "Your account is closed until it is paid",
       title: "Your account is closed until it is paid",
       lead: "The last payment did not arrive in time, so the console is closed. It opens again as soon as you pay, with everything as you left it.",
+    },
+    closing: {
+      subject: "{org}: your account is closing",
+      title: "{org} is closing",
+      lead: "Everything in this account is deleted on {date}. Until then you can keep it as it was with one button, or download your data.",
+      by: "Closed by",
+      button: "Keep it or download the data",
+      after: "If nobody on your team meant to do this, keep the account.",
     },
     breakGlass: {
       subject: "Our support team asked to open your account",
@@ -158,6 +174,14 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
       title: "Votre compte est fermé jusqu'au paiement",
       lead: "Le dernier paiement n'est pas arrivé à temps, la console est donc fermée. Elle rouvre dès que vous payez, avec tout ce que vous y aviez laissé.",
     },
+    closing: {
+      subject: "{org} : votre compte va être fermé",
+      title: "Le compte {org} va être fermé",
+      lead: "Tout ce que contient ce compte sera supprimé le {date}. D'ici là, un bouton suffit pour le garder tel qu'il était, et vous pouvez télécharger vos données.",
+      by: "Fermé par",
+      button: "Garder le compte ou télécharger",
+      after: "Si personne dans votre équipe ne l'a voulu, gardez le compte.",
+    },
     breakGlass: {
       subject: "Notre support a demandé à ouvrir votre compte",
       title: "Le support a demandé à ouvrir votre compte",
@@ -225,6 +249,14 @@ export const ACCOUNT_WORDS: Record<AccountLanguage, AccountWords> = {
       subject: "حسابك مغلق حتى يتم الدفع",
       title: "حسابك مغلق حتى يتم الدفع",
       lead: "لم تصل الدفعة الأخيرة في موعدها، لذلك أُغلقت لوحة التحكم. تُفتح من جديد فور الدفع، وفيها كل شيء كما تركته.",
+    },
+    closing: {
+      subject: "حساب {org} قيد الإغلاق",
+      title: "حساب {org} قيد الإغلاق",
+      lead: "سيُحذف كل ما في هذا الحساب يوم {date}. حتى ذلك الحين يمكنك الاحتفاظ به كما كان بضغطة واحدة، أو تنزيل بياناتك.",
+      by: "أُغلق بواسطة",
+      button: "الاحتفاظ به أو تنزيل البيانات",
+      after: "إذا لم يقصد أحد من فريقك ذلك فاحتفظ بالحساب.",
     },
     breakGlass: {
       subject: "طلب فريق الدعم فتح حسابك",

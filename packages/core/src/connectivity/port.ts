@@ -688,6 +688,8 @@ export interface ConnectivityProvider {
   ensureRatePlan(rp: RatePlanSpec, meta: CallMeta): Promise<ProviderRef>;
   ensureWebhook(w: WebhookSpec, meta: CallMeta): Promise<ProviderRef>;
   importProperty(ref: ProviderRef, meta: CallMeta): Promise<ImportedProperty>;
+  /** Delete a property for good, with the rooms, prices and connections that are still on it. */
+  deleteProperty(ref: ProviderRef, meta: CallMeta): Promise<void>;
   /** From now on nothing in this plan follows its parent over there: its nights are ours to send. */
   detachRatePlan(ref: ProviderRef, meta: CallMeta): Promise<void>;
   // ARI

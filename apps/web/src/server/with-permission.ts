@@ -36,7 +36,7 @@ import {
 import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
 import { currentImpersonation } from "./operator";
 import { closedToOperator, openWhenSuspended } from "./closed";
-import { consoleAccess, stateHere, type TenantState } from "@pms/core";
+import { consoleAccess, passwordCountsFor, stateHere, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
@@ -82,7 +82,10 @@ export interface PermissionOptions<A extends unknown[]> {
   schema?: ZodType<A[0]>;
   /** What to record as the audit `after` payload; defaults to the first argument. */
   auditInput?: (...args: A) => unknown;
-  /** Force step-up even when the role table does not mark the permission `!`. */
+  /**
+   * Ask for the password although the role table does not (`!`), or not although it does: for one
+   * operation of a sensitive right by which nothing leaves and nothing is lost (spec 02 §2.6).
+   */
   stepUp?: boolean;
   /** Redact these input keys from the audit `after` payload. */
   redact?: readonly string[];
@@ -137,7 +140,13 @@ const ownedGroup = (
 });
 
 const WRAPPED = Symbol.for("pms.wrapped");
-const STEP_UP_WINDOW_MS = 5 * 60 * 1000;
+
+/** Why the console is closed, for whoever asks without a page (spec 12 §12.3). */
+const closedBecause = (state: TenantState): string => {
+  if (state === "expired") return "Trial ended: choose a plan to continue";
+  if (state === "offboarding") return "Account closing: an owner can keep it on the billing page";
+  return "Account suspended: update the payment method to continue";
+};
 
 /**
  * The single authorization chokepoint (spec 14 §14.3, C2; spec 02 RBAC-1..7).
@@ -209,13 +218,7 @@ export function withPermission<A extends unknown[], O>(
           consoleAccess(stateHere(orgRow.state, c.hosted)) === "billing_only" &&
           !openWhenSuspended(permission)
         )
-          throw new HttpProblem(
-            403,
-            "tenant_suspended",
-            orgRow.state === "expired"
-              ? "Trial ended: choose a plan to continue"
-              : "Account suspended: update the payment method to continue",
-          );
+          throw new HttpProblem(403, "tenant_suspended", closedBecause(orgRow.state));
         const grants = imp
           ? [
               {
@@ -248,12 +251,10 @@ export function withPermission<A extends unknown[], O>(
         if (decision.rowFilter && !opts.ownRows) throw forbidden(permission, "own_rows_only");
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
-        if (session && (decision.stepUp || opts.stepUp) && c.config.PMS_STEP_UP !== "off") {
+        if (session && (opts.stepUp ?? decision.stepUp) && c.config.PMS_STEP_UP !== "off") {
           // same transaction: a second connection would deadlock a single-connection driver (PGlite)
           const row = await repo.findSessionById(session.sessionId);
-          const fresh =
-            row?.stepUpAt && Date.now() - new Date(row.stepUpAt).getTime() < STEP_UP_WINDOW_MS;
-          if (!fresh) throw stepUpRequired(permission);
+          if (passwordCountsFor(row?.stepUpAt, Date.now()) === 0) throw stepUpRequired(permission);
         }
         const audit = new DrizzleAuditWriter(tx, c.sha256Hex);
         const subject = opts.subject ? opts.subject(...args) : { kind: target.kind, id: target.id };

@@ -118,6 +118,8 @@ export interface Ledger {
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
   /** DELETE /channels/{id} calls. */
   channelDeletes: string[];
+  /** DELETE /properties/{id} calls. */
+  propertyDeletes: string[];
   /** Channels asked for the reservations they already had; `listingId` null when for all of them. */
   reservationLoads: Array<{ channelId: string; listingId: string | null }>;
   calls: Array<{ op: string; dedupeKey: string; outcome: "ok" | FaultKind }>;
@@ -245,6 +247,7 @@ export class FakeProvider implements ConnectivityProvider {
     detachedPlans: [],
     channelUpdates: [],
     channelDeletes: [],
+    propertyDeletes: [],
     reservationLoads: [],
     calls: [],
   };
@@ -710,6 +713,16 @@ export class FakeProvider implements ConnectivityProvider {
       });
     this.deletedChannels.add(ref.id);
     this.ledger.channelDeletes.push(ref.id);
+  }
+  /** DELETE /properties/{id}?force=true: gone with everything on it; a second delete is a 404. */
+  async deleteProperty(ref: ProviderRef, meta: CallMeta): Promise<void> {
+    this.guard("properties.delete", meta);
+    if (this.ledger.propertyDeletes.includes(ref.id))
+      throw new ValidationError("properties.delete: Resource Not Found", {
+        op: "properties.delete",
+        status: 404,
+      });
+    this.ledger.propertyDeletes.push(ref.id);
   }
   /** Test knob: the provider has deactivated this channel and will delete it on `date` (docs: Channel API). */
   scheduleRemoval(channelId: string, date: string | null): void {

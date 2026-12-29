@@ -823,6 +823,16 @@ export class ChannexProvider implements ConnectivityProvider {
     );
   }
 
+  async deleteProperty(ref: ProviderRef, meta: CallMeta): Promise<void> {
+    // docs: hotels-collection (Delete a property) — permanent; without `force` a property that
+    // still has a channel is refused
+    await this.call(
+      "properties.delete",
+      { method: "DELETE", path: `/api/v1/properties/${ref.id}`, query: { force: "true" } },
+      meta,
+    );
+  }
+
   async setChannelActive(ref: ProviderRef, active: boolean, meta: CallMeta): Promise<void> {
     await this.call(
       active ? "channels.activate" : "channels.deactivate",

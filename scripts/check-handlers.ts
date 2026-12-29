@@ -6,8 +6,8 @@
  * `withGuestSession(...)`; server files must be named *.actions.ts; inline `'use server'`
  * directives inside functions are errors. A `redirect()` inside a `withPermission(...)` handler is
  * one too: it throws, and the wrapper rolls back whatever the handler has written. So is an action
- * that moves money and does not say what to answer when the password has to be typed again. Emits
- * handlers.manifest.json for the isolation suites.
+ * that moves money or closes the account and does not say what to answer when the password has to be
+ * typed again. Emits handlers.manifest.json for the isolation suites.
  */
 import { writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
@@ -83,11 +83,17 @@ const OWN_ROWS_FILES = new Map([
 ]);
 
 /**
- * Rights that move money, or say how it moves, and want the password again (spec 02 §2.6). Their
- * actions answer with `passwordNeeded` and the page asks for it in place: sent to a page of its own
- * and back, a person takes a payout that never left for one that did.
+ * Rights that move money or say how it moves, and the one that closes the account: they want the
+ * password again (spec 02 §2.6). Their actions answer with `passwordNeeded` and the page asks for it
+ * in place: sent to a page of its own and back, a person takes a payout that never left for one that
+ * did. An action that needs none, because it takes nothing away, says `stepUp: false`.
  */
-const MOVES_MONEY = new Set(["payment:capture", "payment:refund", "payout:execute"]);
+const ASKS_IN_PLACE = new Set([
+  "payment:capture",
+  "payment:refund",
+  "payout:execute",
+  "org:delete",
+]);
 
 const errors: string[] = [];
 const manifest: ManifestEntry[] = [];
@@ -194,11 +200,12 @@ function checkExports(sf: SourceFile, kind: "route" | "action"): void {
         }
         if (
           kind === "action" &&
-          MOVES_MONEY.has(permission ?? "") &&
-          !written(options, "passwordNeeded")
+          ASKS_IN_PLACE.has(permission ?? "") &&
+          !written(options, "passwordNeeded") &&
+          written(options, "stepUp")?.getKind() !== SyntaxKind.FalseKeyword
         )
           errors.push(
-            `${file}: "${name}" moves money; give it passwordNeeded, so that its page asks for the password in place`,
+            `${file}: "${name}" moves money or closes the account; give it passwordNeeded, so that its page asks for the password in place`,
           );
         if (redirectsInside(init))
           errors.push(

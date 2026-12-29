@@ -30,7 +30,7 @@ import { HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { openSections, opens } from "./nav";
 import { navIcons } from "./nav-icons";
 import { APP_ICONS } from "@/lib/app-icons";
-import { clock } from "@/lib/format";
+import { clock, dayMonthYear } from "@/lib/format";
 
 /** On a phone's Home Screen the console is an app: it opens on its own, and it can show notifications. */
 export const metadata: Metadata = {
@@ -419,7 +419,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       ))}
       {cx?.access === "billing_only" ? (
         <Alert tone="error" live={false} data-testid="tenant-banner" data-state={cx.state}>
-          {cx.state === "expired" ? tb("expired") : tb("suspended")}{" "}
+          {cx.deletedOn
+            ? tb("closing.banner", { date: dayMonthYear(cx.deletedOn, locale) })
+            : cx.state === "expired"
+              ? tb("expired")
+              : tb("suspended")}{" "}
           <Link href="/settings/billing" className="font-medium underline">
             {t("billing")}
           </Link>

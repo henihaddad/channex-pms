@@ -11,6 +11,7 @@ import {
   type DomainEvent,
   type Mailer,
 } from "@pms/core";
+import { FakeProvider } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
@@ -49,6 +50,7 @@ import {
   transitionTenant,
   type PlatformDeps,
 } from "./platform.js";
+import { buildWorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 
 /**
  * M8 exit (spec 15, spec 12): metering bills the peak; a plan choice moves the tenant to
@@ -628,21 +630,69 @@ describe("offboarding (§12.3)", () => {
         "availability_history",
       ]),
     );
-    await run((tx) =>
-      transitionTenant(deps, tx, ORG, "offboarding_requested", { type: "user", id: USER }),
-    );
+    const by = { type: "user" as const, id: USER };
+    const before = await repo((r) => r.orgState());
+    const charged = () =>
+      withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds());
+    expect(before.closing).toBeNull();
+    await deliverMails();
+    await run((tx) => transitionTenant(deps, tx, ORG, "offboarding_requested", by));
+    expect(await repo((r) => r.orgState())).toMatchObject({
+      state: "offboarding",
+      closing: { from: before.state, since: clock.now().toString() },
+    });
+    // neither metered nor charged from now on, and whoever owns it hears until when it can be kept
+    expect(await charged()).not.toContain(ORG);
+    expect(await deliverMails()).toEqual(["account_closing"]);
+    const until = clock
+      .now()
+      .add({ hours: 24 * 30 })
+      .toString()
+      .slice(0, 10);
+    expect(mails[0]).toMatchObject({
+      to: "owner@example.com",
+      params: { org: "Direct Co", by: "Mia", until, url: "https://pms.example/settings/billing" },
+    });
+
+    // somebody changes their mind: everything is back as it was, and nothing of the closing stays
+    await run((tx) => transitionTenant(deps, tx, ORG, "stayed", by));
+    expect(await repo((r) => r.orgState())).toEqual(before);
+    expect(await charged()).toContain(ORG);
+    expect(await run((tx) => transitionTenant(deps, tx, ORG, "stayed", by))).toBeNull();
+
+    // closed again, for good: nothing is deleted a day too early
+    await run((tx) => transitionTenant(deps, tx, ORG, "offboarding_requested", by));
+    clock.advance({ hours: 24 * 29 });
+    expect(await purgeOffboardedTenants(deps)).toBe(0);
+    clock.advance({ hours: 24 * 2 });
+
+    // its channels are let go first; one that does not answer is asked again the next night
+    await run(async (tx) => {
+      await tx
+        .update(schema.property)
+        .set({ channexPropertyId: "remote-hotel" })
+        .where(sql`id = ${HOTEL}`);
+      await tx.insert(schema.channelConnection).values({
+        id: Id.next(),
+        orgId: ORG,
+        propertyId: HOTEL,
+        adapterCode: "booking_com",
+        state: "active",
+        channexChannelId: "remote-channel",
+      });
+    });
+    const fake = new FakeProvider({
+      seed: 88,
+      // every job tries an organization twice in one night
+      rules: [{ op: "properties.delete", times: 2, fault: "outage" }],
+    });
+    const hosted = { ...deps, channelManager: fake };
+    await expect(purgeOffboardedTenants(hosted)).rejects.toThrow("property remote-hotel");
     expect(await orgState()).toBe("offboarding");
-    expect(
-      await withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds()),
-    ).not.toContain(ORG);
-    clock.advance({ hours: 24 * 31 });
-    const staleAt = new Date(Date.parse(clock.now().toString()) - 40 * 86_400_000).toISOString();
-    await withoutTenant(handle.db, (tx) =>
-      tx.execute(
-        sql`update organization set updated_at = ${staleAt}::timestamptz where id = ${ORG}`,
-      ),
-    );
-    expect(await purgeOffboardedTenants(deps, 30)).toBe(1);
+    expect(fake.ledger.channelDeletes).toEqual(["remote-channel"]);
+    expect(await purgeOffboardedTenants(hosted)).toBe(1);
+    expect(fake.ledger.channelDeletes).toEqual(["remote-channel"]);
+    expect(fake.ledger.propertyDeletes).toEqual(["remote-hotel"]);
     const [left] = await withoutTenant(handle.db, (tx) =>
       rawRows<{ n: number }>(
         tx,
@@ -662,6 +712,45 @@ describe("offboarding (§12.3)", () => {
       new DrizzleOperatorRepository(tx).operatorAudit(),
     );
     expect(audit.map((a) => a.action)).toContain("tenant:purged");
+  });
+
+  it("a channel manager that stays silent holds a deletion up for five nights, and the operator hears what is left", async () => {
+    const GONE = Id.next();
+    await withoutTenant(handle.db, async (tx) => {
+      await tx.insert(schema.organization).values({
+        ...{ id: GONE, name: "Gone", slug: "gone", country: "PT", defaultCurrency: "EUR" },
+        state: "offboarding",
+        settings: { closing: { from: "trial", since: clock.now().toString() } },
+      });
+      await tx.insert(schema.property).values({
+        ...{ id: Id.next(), orgId: GONE, kind: "single_unit", title: "Loft", currency: "EUR" },
+        ...{ timezone: "Europe/Lisbon", state: "live", channexPropertyId: "remote-loft" },
+      });
+    });
+    const silent = new FakeProvider({
+      seed: 89,
+      rules: [{ op: "properties.delete", fault: "outage" }],
+    });
+    const hosted = { ...deps, channelManager: silent };
+    clock.advance({ hours: 24 * 34 });
+    await expect(purgeOffboardedTenants(hosted)).rejects.toThrow("property remote-loft");
+    clock.advance({ hours: 24 * 2 });
+    expect(await purgeOffboardedTenants(hosted)).toBe(1);
+    const [row] = await withoutTenant(handle.db, (tx) =>
+      rawRows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`select detail from operator_audit_log where org_id = ${GONE} and action = 'tenant:purged'`,
+      ),
+    );
+    expect(row?.detail.leftAtChannelManager).toEqual(["property remote-loft"]);
+  });
+
+  it("on somebody's own server nothing is deleted at their channel manager", () => {
+    const worker = { db: handle.db, provider: new FakeProvider({ seed: 90, rules: [] }) };
+    const wired = (hosted: boolean) =>
+      buildWorkerDeps({ ...worker, hosted } as unknown as WorkerWiring).platform;
+    expect(wired(true).channelManager).toBe(worker.provider);
+    expect(wired(false)).not.toHaveProperty("channelManager");
   });
 });
 

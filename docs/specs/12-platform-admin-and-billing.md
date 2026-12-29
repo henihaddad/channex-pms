@@ -59,8 +59,13 @@ stateDiagram-v2
   past_due --> suspended: dunning exhausted
   expired --> active: converts
   suspended --> active: reactivated
+  trial --> offboarding: requested
+  active --> offboarding: requested
+  past_due --> offboarding: requested
+  expired --> offboarding: requested or retention expired
   suspended --> offboarding: requested or retention expired
-  offboarding --> [*]: data exported then purged
+  offboarding --> trial: kept, back to whatever it was
+  offboarding --> [*]: purged after 30 days
 ```
 
 - **Onboarding** — sign-up, org creation, Channex credential entry (or a guided
@@ -73,10 +78,38 @@ stateDiagram-v2
   keep being ingested and acknowledged**, while UI access is restricted. Suspending
   sync would cause overbookings and harm guests who did nothing wrong. This is a
   deliberate, non-negotiable choice.
+- **A closed console leads to the page that opens it.** Where a trial is over, an invoice is unpaid or
+  the account is closing, every page goes to Settings › Billing, which says why and has the button.
 - **Offboarding** — full data export (bookings, guests, ARI history, messages,
   invoices) in documented JSON + CSV, a 30-day grace period, then hard purge with a
   certificate of deletion. **No hostage data, ever** — it is the reason to choose an
   open platform.
+
+**Closing an account** (Settings › Billing, `org:delete`: the `org_owner` only, with their password)
+works in every state, a free trial and an unpaid account included. The page says beforehand what
+follows, and on which day everything is deleted. For the 30 days in between:
+
+| | While the account is closing |
+|---|---|
+| Rooms | A night sold on one channel still closes on the others: a guest who finds two bookings for one bed has done nothing wrong |
+| Prices | Stay on the channels as they were, and what the host changes there from now on is not put back: they are moving, and the next program takes over |
+| Bookings | Still come in and are acknowledged. Guests who booked keep their page, their messages and their codes |
+| Booking site | Takes no new bookings, and is not found any more |
+| Money | Nothing is metered, charged or reported to a plugin |
+| Console | Leads everybody to Billing, with the export and the day of the deletion |
+
+Every `org_owner` hears of it by mail, whoever closed the account: until when it can be kept, and
+where. **"Keep the account"** needs no password. It gives back exactly the state the account had (a
+suspended one is suspended again, so closing is no way around an unpaid invoice) and sends the prices
+to the channels again. What the account was, and since when it is closing, stand in
+`organization.settings.closing`.
+
+When the 30 days are over, the hosted service takes the account's channels and properties down at the
+channel manager first, because a connection that stays behind keeps the prices of a listing frozen and
+takes bookings that nobody reads. Where the channel manager does not answer, the deletion waits for up
+to five more nights; what is left even then stands in the operator log with the certificate, to be
+taken down by hand. On a server of one's own nothing is taken down there: that account is the
+operator's own, and other programs may work with it.
 
 ## 12.4 Quotas and fair use (SaaS mode)
 
@@ -226,11 +259,14 @@ product and is not shown.
   transitions refused. Suspension and expiry close the console except billing and export
   (`withPermission` gate), and a page that is closed leads to the billing page, where it is opened
   again. Trials end only on the hosted service (`expireTrials`); elsewhere `trial` and `expired` count
-  as active, so an installation that closed itself before is open again after the update. The worker keeps every state but `offboarding` in `syncingOrgIds`. The
+  as active, so an installation that closed itself before is open again after the update. The
   onboarding checklist sits in the console shell until the first push. Offboarding produces the
-  documented JSON bundle (`channex-pms-export/1`, sealed columns opened) and `tenants.purge`
-  deletes tenant tables children-first from the foreign-key graph after 30 days, leaving the
-  audit chain and a tombstone; the certificate is the operator-log row.
+  documented JSON bundle (`channex-pms-export/1`, sealed columns opened). While an account is closing,
+  `ari.push` sends its rooms and no prices, `reconcile` compares nothing, and metering, invoices and
+  plugin deliveries leave it out (`syncingOrgIds`); bookings are ingested and acknowledged as for
+  everybody. `tenants.purge` lets go of the channels (`letGoOfChannels`, only where the account at the
+  channel manager is the operator's) and then deletes tenant tables children-first from the
+  foreign-key graph, leaving the audit chain and a tombstone; the certificate is the operator-log row.
 - **Quotas** (`quotaCheck`, `assertQuota`): warnings from 80 %, throttling of reports, exports and
   bulk past a limit; `ari.push`, `booking.*`, `webhook.ingest` and `reconcile` are exempt by the
   type itself (QUOTA-1, property-tested). API request-rate and storage quotas are declared in the

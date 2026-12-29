@@ -103,11 +103,11 @@ async function sayNotTaken(
   await watchNotTaken(deps.db, deps.clock, at(data), failed);
 }
 
-/** booking.ack_sweep: every minute, every org (BK-3). */
+/** booking.ack_sweep: every minute, every org that is not deleted yet (BK-3). */
 export async function processAckSweep(deps: BookingDeps, jobId: string): Promise<void> {
   const orgs = await rawRows<{ id: string }>(
     deps.db,
-    sql`select id from organization where state <> 'offboarding'`,
+    sql`select id from organization where archived_at is null`,
   );
   await eachOrg(
     deps.log,

@@ -244,6 +244,7 @@
       "currencyRequired": "Choisissez une devise.",
       "credentialsInvalid": "Cet e-mail et ce mot de passe ne correspondent pas. Réessayez, ou recevez un lien de connexion par e-mail.",
       "locked": "Trop de tentatives : ce compte est bloqué quelques minutes. Réessayez plus tard, ou recevez un lien de connexion par e-mail.",
+      "passwordLocked": "Trop de mots de passe erronés. Attendez quelques minutes, puis réessayez.",
       "challengeExpired": "Votre connexion a pris trop de temps. Reconnectez-vous.",
       "codeInvalid": "Ce code n'a pas fonctionné. Saisissez le code à 6 chiffres affiché en ce moment dans votre application.",
       "invitationInvalid": "Cette invitation n'est plus valable. Demandez-en une nouvelle à la personne qui vous a invité.",
@@ -564,7 +565,7 @@
       "past_due": "Paiement en retard",
       "suspended": "Suspendu",
       "expired": "Essai terminé",
-      "offboarding": "Départ en cours"
+      "offboarding": "En cours de fermeture"
     }
   },
   "audit": {
@@ -4383,13 +4384,23 @@
     "downloadSize": "Télécharger ({size})",
     "exportReady": "prêt",
     "exportRequested": "en préparation",
-    "leave": "Quitter la plateforme",
-    "leaveHint": "Passe le compte en départ : la console ferme, la synchronisation s'arrête, et tout est supprimé 30 jours après l'export sauf si vous revenez. Votre mot de passe vous sera demandé pour lancer le départ.",
-    "leaveTitle": "Quitter OTAbridge ?",
-    "leaveBody": "Vos canaux ne reçoivent plus les prix ni les disponibilités, et la console ferme pour toute votre équipe. Ensuite, confirmez votre mot de passe pour lancer le départ.",
-    "leaveConfirm": "Commencer la sortie",
-    "leaveCancel": "Rester",
-    "leaving": "Lancement du départ…",
+    "leave": "Fermer ce compte",
+    "leaveHint": "Votre équipe ne peut plus travailler ici, et votre site de réservation n’accepte plus de nouveaux voyageurs. Tout est supprimé {days, plural, one {# jour} other {# jours}} plus tard. D’ici là, vous pouvez garder le compte tel qu’il était, ou emporter vos données.",
+    "leaveFree": "Vous ne payez plus rien.",
+    "leaveMoving": "Vous passez à un autre logiciel ? Déconnectez d’abord vos canaux, pour que deux logiciels ne modifient pas le même calendrier.",
+    "leaveTitle": "Fermer {name} ?",
+    "leaveBody": "Pendant {days, plural, one {# jour} other {# jours}}, une nuit vendue sur un canal se ferme encore sur les autres, et vos prix y restent tels qu’ils sont. Ensuite, plus rien ici ne s’occupe de vos canaux.",
+    "leaveConfirm": "Fermer le compte",
+    "leaveCancel": "Le garder",
+    "leaving": "Fermeture…",
+    "closing": {
+      "title": "Ce compte est en cours de fermeture",
+      "body": "Tout ce qu’il contient sera supprimé le {date}. D’ici là, vous pouvez garder le compte tel qu’il était, ou télécharger vos données ci-dessous.",
+      "keep": "Garder le compte",
+      "keeping": "Un instant…",
+      "kept": "Votre compte est rouvert, et vos canaux reçoivent de nouveau vos prix.",
+      "banner": "Ce compte est en cours de fermeture : tout ce qu’il contient sera supprimé le {date}."
+    },
     "selfHostedExport": "Les installations auto-hébergées peuvent exporter le même lot ici.",
     "hostedCardHint": "Vous ajoutez la carte sur la page sécurisée de Whop ; le numéro n'atteint jamais OTAbridge. Vos factures y sont ensuite prélevées chaque mois.",
     "addCardHosted": "Ajouter une carte",
@@ -4609,7 +4620,7 @@
       "past_due": "Impayé",
       "expired": "Essai expiré",
       "suspended": "Suspendu",
-      "offboarding": "Départ"
+      "offboarding": "En cours de fermeture"
     },
     "p1N": "{n} P1",
     "reactivate": "Réactiver",

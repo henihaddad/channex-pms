@@ -666,24 +666,27 @@ export async function removeConnection(
  * deactivated one lingers 30 days and keeps its hotel code taken). A channel the provider
  * already deleted (404) is simply gone; removing it here must still succeed.
  */
-async function deleteOnProvider(
-  deps: Omit<ChannelDeps, "db">,
+export async function deleteOnProvider(
+  deps: Pick<ChannelDeps, "provider">,
   channexChannelId: string,
   meta: (op: string) => CallMeta,
 ): Promise<void> {
-  const gone = (e: unknown) => e instanceof ValidationError && e.details.status === 404;
   try {
     await deps.provider.setChannelActive({ id: channexChannelId }, false, meta("remove"));
   } catch (e) {
-    if (gone(e)) return;
+    if (isGone(e)) return;
     throw e;
   }
   try {
     await deps.provider.deleteChannel({ id: channexChannelId }, meta("delete"));
   } catch (e) {
-    if (!gone(e)) throw e;
+    if (!isGone(e)) throw e;
   }
 }
+
+/** What was to be taken down does not stand there any more. */
+export const isGone = (e: unknown): boolean =>
+  e instanceof ValidationError && e.details.status === 404;
 
 /**
  * channel.health_poll: readiness read-back for every active connection; a

@@ -25,10 +25,15 @@ export function closedToOperator(permission: string, writeApproved: boolean): st
   return null;
 }
 
-/** What a suspended or expired tenant can still do: reach billing, read the org, sign out (spec 12 §12.3). */
+/**
+ * What a suspended, expired or closing tenant can still do (spec 12 §12.3): reach billing, read the
+ * org, take the data along, sign out. Somebody whose trial is over can still close the account, and
+ * whoever closed it can keep it.
+ */
 const OPEN_WHEN_SUSPENDED: ReadonlySet<string> = new Set([
   "billing:read",
   "billing:manage",
+  "org:delete",
   "org:read",
   "member:read",
   "export:execute",

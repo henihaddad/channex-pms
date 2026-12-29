@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Properties Collection › DELETE /properties/{id}: removed for good, with `force` also while channels are connected; answers a meta message only."
+  },
+  "request": {
+    "method": "DELETE",
+    "path": "/api/v1/properties/716305c4-561a-4561-a187-7f5b8aeb5920",
+    "query": {
+      "force": "true"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "meta": {
+        "message": "Success"
+      }
+    }
+  }
+}

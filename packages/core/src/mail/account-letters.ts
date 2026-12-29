@@ -15,6 +15,7 @@ export const ACCOUNT_TEMPLATES = [
   "billing_payment_failed",
   "billing_dunning",
   "billing_suspended",
+  "account_closing",
   "break_glass_notice",
   "automation_test",
   "notices",
@@ -162,6 +163,16 @@ export function accountLetter(
         title: w.suspended.title,
         lead: [w.suspended.lead, w.billing.safe],
         ...billing,
+        footer: mine,
+      });
+    case "account_closing":
+      return letter({
+        subject: say(w.closing.subject),
+        title: say(w.closing.title),
+        lead: [say(w.closing.lead)],
+        ...(p.by ? { facts: [{ label: w.closing.by, value: p.by }] } : {}),
+        ...(p.url ? { button: { label: w.closing.button, url: p.url } } : {}),
+        after: [w.closing.after],
         footer: mine,
       });
     case "break_glass_notice":

@@ -11,12 +11,13 @@ export {
 } from "./plans.js";
 export {
   nextTenantState,
-  syncRunsIn,
   consoleAccess,
   stateHere,
   DUNNING,
   dunningStep,
   trialEndsOn,
+  CLOSING_DAYS,
+  purgedAfter,
   type DunningStep,
 } from "./lifecycle.js";
 export { QUOTA_EXEMPT, quotaCheck, type QuotaDecision, type QuotaMeter } from "./quotas.js";

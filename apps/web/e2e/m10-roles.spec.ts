@@ -99,6 +99,8 @@ test("everybody lands on their work, and nothing else opens for them", async ({
       byLink ? null : "another strong password!",
     );
     await expect.poll(() => [role, pathOf(theirs)]).toEqual([role, home]);
+    // later the same day: the password they joined with counted for five minutes (spec 02 §2.6)
+    await theirs.request.post("/api/v1/test/forget-password");
 
     const base = new URL(theirs.url()).origin;
     // the menu: every page it leads to opens

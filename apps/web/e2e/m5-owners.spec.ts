@@ -167,8 +167,10 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   // manager: the dispute is a thread in the inbox; the statement stays sent; record the payout
   await page.goto("/inbox?view=all");
   await expect(page.getByTestId("thread-row").first()).toContainText("Rui Owner");
-  // what moves money wants the password again (spec 02 §2.6), and it is asked over the page: whoever
-  // would rather not finds the form as they filled it in
+  // what moves money wants the password again (spec 02 §2.6) once the one from signing in is five
+  // minutes old, and it is asked over the page: whoever would rather not finds the form as they
+  // filled it in
+  await page.request.post("/api/v1/test/forget-password");
   const again = page.getByTestId("password-again");
   const rule = page.getByTestId("payment-rule");
   await page.goto("/financials/payment-rules");

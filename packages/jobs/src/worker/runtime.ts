@@ -188,6 +188,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
       billing: w.billing,
       hosted: w.hosted,
       sellerCountry: w.sellerCountry,
+      ...(w.hosted ? { channelManager: w.provider } : {}),
     },
   };
 }

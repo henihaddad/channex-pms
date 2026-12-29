@@ -38,6 +38,15 @@ All notable changes to this project are documented here. The format follows
   their page they see the fee and what goes back before they press, and are asked again when either
   has changed since the page was opened. Migration 0056.
 
+- **An account can be closed, and kept after all** (spec 12 §12.3; persona: the `org_owner`). Settings ›
+  Billing says beforehand what follows from closing it and on which day everything is deleted. In the
+  30 days before that, a night sold on one channel still closes on the others, bookings still come in,
+  and guests who booked keep their page and their door code; prices stay as they are on the channels,
+  the booking site takes no new bookings, and nothing is charged. Every owner of the account gets a
+  letter. "Keep the account" gives everything back as it was. At the end the hosted service takes the
+  account's channels and properties down at Channex as well, so that nothing goes on taking bookings
+  that nobody reads.
+
 - **How guests get in** (spec 08 §8.4a, OPS-15 to OPS-18; personas: the `property_manager`, the guest,
   the `cleaner`, the `ops_coordinator`). Properties → Getting in says for every place, on one page, how
   guests come through the door: the same code for everybody, a new code for each guest, or somebody
@@ -250,6 +259,11 @@ All notable changes to this project are documented here. The format follows
   - A channel is called quiet after five times its usual wait between two bookings, and after two weeks
     at the earliest. The alert says how often it used to bring one.
   - One cancelled stay, one bad review and prices that are on their way to the channels raise none.
+- The password typed to sign in counts for five minutes, and is asked for again only where something
+  cannot be taken back: money that moves, a secret that is shown, an account that is closed. Finance
+  opens the list of payouts without it. Wrong ones count toward the lock of the account wherever they
+  are typed (spec 02 §2.6; personas: `finance`, the `org_owner`).
+
 - A reservation's total is everything the stay costs the guest, fees, extras and taxes inside, whoever
   collects it: in the list and its export, on the calendar's card, beside a conversation, on Today and
   in the API (`totalMinor` of `list_reservations` and `get_reservation`, which also has `balanceMinor`
@@ -615,6 +629,10 @@ All notable changes to this project are documented here. The format follows
 - A server of your own takes payments in the background jobs through the processor whose key it has,
   Whop first, as its pages do. With no key nothing is collected, and nothing is reported as paid
   (persona: the owner-operator with a server of their own; ADR-0014).
+- What somebody types or picks before a slow page is awake is still there once it is (every persona,
+  on a phone; spec 14 §14.4).
+- Signing up says at once which web address cannot be one, instead of after the form was sent
+  (persona: whoever signs up; spec 02 §2.6).
 - An alert that was over and is true again opens again on the same day (spec 11 ALRT-1).
 - Forms keep what you filled in when something is wrong with it, choices and ticks as well (every
   persona; spec 14 §14.4).

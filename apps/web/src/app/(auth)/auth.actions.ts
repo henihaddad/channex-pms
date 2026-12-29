@@ -174,11 +174,16 @@ export const logoutAction = publicAction<[], void>("auth", async () => {
   redirect("/login");
 });
 
+/** Wrong ones count toward the same lock as at sign-in, and somebody signed in needs no other way in. */
+const passwordAgain = (fd: FormData): Promise<FormState> =>
+  guarded(() => stepUpFlow(field(fd, "password")), {
+    "identity.invalid_credentials": "passwordWrong",
+    "identity.locked": "passwordLocked",
+  });
+
 /** The password again, asked over the page somebody is on (`usePasswordAgain`): null when it is right. */
 export const confirmPasswordAction = publicAction<[FormData], string | null>("auth", async (fd) => {
-  const state = await guarded(() => stepUpFlow(field(fd, "password")), {
-    "identity.invalid_credentials": "passwordWrong",
-  });
+  const state = await passwordAgain(fd);
   return state.error ?? Object.values(state.fieldErrors ?? {})[0] ?? null;
 });
 
@@ -186,9 +191,7 @@ export const confirmPasswordAction = publicAction<[FormData], string | null>("au
 export const stepUpAction = publicAction<[FormState, FormData], FormState>(
   "auth",
   async (_prev, fd) => {
-    const state = await guarded(() => stepUpFlow(field(fd, "password")), {
-      "identity.invalid_credentials": "passwordWrong",
-    });
+    const state = await passwordAgain(fd);
     if (failed(state)) return state;
     redirect(safeNext(field(fd, "next")));
   },

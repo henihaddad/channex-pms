@@ -1,5 +1,12 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { Id, type Crypto, type Plan, type PluginManifest, type TenantState } from "@pms/core";
+import {
+  Id,
+  type Closing,
+  type Crypto,
+  type Plan,
+  type PluginManifest,
+  type TenantState,
+} from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx, inTurn } from "../tenant.js";
 import type { Db } from "../client.js";
@@ -199,15 +206,18 @@ export class DrizzlePlatformRepository {
     name: string;
     country: string;
     createdAt: string;
+    closing: Closing | null;
   }> {
     const [r] = await rawRows<{
       state: TenantState;
       name: string;
       country: string;
       created_at: string;
+      closing: Closing | null;
     }>(
       this.tx,
-      sql`select state, name, country, created_at::text from organization where id = ${this.orgId}`,
+      sql`select state, name, country, created_at::text, settings -> 'closing' as closing
+          from organization where id = ${this.orgId}`,
     );
     if (!r) throw new Error("organization missing");
     return {
@@ -215,13 +225,41 @@ export class DrizzlePlatformRepository {
       name: r.name,
       country: r.country,
       createdAt: new Date(r.created_at).toISOString(),
+      closing: r.closing,
     };
   }
 
-  async setOrgState(state: TenantState): Promise<void> {
+  /** `closing` is remembered as long as the account is closing, and forgotten when somebody stays. */
+  async setOrgState(state: TenantState, closing: Closing | null = null): Promise<void> {
     await this.tx.execute(
-      sql`update organization set state = ${state}, updated_at = now() where id = ${this.orgId}`,
+      sql`update organization set state = ${state}, updated_at = now(),
+            settings = (settings - 'closing') || ${JSON.stringify(closing ? { closing } : {})}::jsonb
+          where id = ${this.orgId}`,
     );
+  }
+
+  /** The people an account belongs to, by their address: they are told of what ends or changes it. */
+  async owners(): Promise<string[]> {
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select distinct g.subject_id as id from "grant" g
+          where g.org_id = ${this.orgId} and g.subject_type = 'user' and g.role_key = 'org_owner'
+            and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())`,
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /** What stands under this organization's name at the channel manager: its connections, its places. */
+  async heldAtChannelManager(): Promise<{ channels: string[]; places: string[] }> {
+    const [r] = await rawRows<{ channels: string[] | null; places: string[] | null }>(
+      this.tx,
+      sql`select
+            (select array_agg(distinct channex_channel_id) from channel_connection
+              where org_id = ${this.orgId} and channex_channel_id is not null) as channels,
+            (select array_agg(distinct channex_property_id) from property
+              where org_id = ${this.orgId} and channex_property_id is not null) as places`,
+    );
+    return { channels: r?.channels ?? [], places: r?.places ?? [] };
   }
 
   // ---- metering (§12.5) --------------------------------------------------------------------------------
@@ -1654,7 +1692,7 @@ export class DrizzleOperatorRepository {
       .where(eq(s.platformJobRequest.id, id));
   }
 
-  /** Tenants whose state keeps sync running (spec 12 §12.3): everything but offboarding. */
+  /** Tenants that are metered, charged and served by plugins (spec 12 §12.3): all but those that are closing. */
   async syncingOrgIds(): Promise<string[]> {
     const rows = await rawRows<{ id: string }>(
       this.tx,

@@ -158,7 +158,9 @@ Never included in any system role; granted deliberately only:
 - `payout:execute` — moves real money to owners. Step-up auth, and four-eyes where
   the org enables it.
 - `impersonation:execute` — see §2.7.
-- `org:delete` / `property:delete` — irreversible, step-up auth.
+- `org:delete` / `property:delete` — irreversible, step-up auth. An organization is deleted 30 days
+  after it was closed, and kept if its owner says so before
+  ([12 §12.3](./12-platform-admin-and-billing.md#123-tenant-lifecycle)).
 
 ### `*_own` permissions
 
@@ -174,12 +176,13 @@ handler finds the filter in `ctx.rowFilter` and the person in `ctx.userId`.
 
 ## 2.4 Role → permission matrix
 
-`✓` full · `R` read only · `·` none · `!` granted but requires step-up auth ·
+`✓` full · `R` read only · `·` none · `!` granted, and asks for the password again (§2.6) for whatever a plain `R` of the row would not give ·
 `○` off by default, grantable via override · `⊙` own rows only, and so is what follows a `+` in the same cell · a `✓` cell is a superset of the row's `⊙` permissions (a coordinator can open the cleaner app for their own tasks)
 
 | Domain | `org_owner` | `org_admin` | `portfolio_manager` | `property_manager` | `revenue_manager` | `reservations_agent` | `ops_coordinator` | `cleaner` | `maintenance_tech` | `guest_relations` | `finance` | `owner` | `viewer` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Organization | ✓ | R+update | R | R | R | · | R | · | · | · | R | · | R |
+| Close or hand over the organization | ! | · | · | · | · | · | · | · | · | · | · | · | · |
 | Groups | ✓ | ✓ | R+update | R | R | · | R | · | · | · | R | · | R |
 | Properties | ✓ | ✓ | ✓ | ✓ | R | R | R | R⊙ | R⊙ | R | R | R⊙ | R |
 | Clone / bulk import property | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | · | · | · |
@@ -290,20 +293,29 @@ access).
   token has lapsed passes through `GET /api/v1/auth/refresh` and back. A refresh token
   just replaced still works for 60 seconds on the same device, so two tabs (or a page
   and its request) refreshing at once both stay signed in; after that it is dead.
-- **Step-up (`!`) actions** require re-authentication within the last 5 minutes and
-  are always audited with actor, reason and IP: payment capture/refund, **executing
-  an owner payout**, reading card metadata or channel credentials, deleting a
-  property or org, transferring ownership, removing the last owner's access.
+- **Step-up (`!`): the password again, for what cannot be taken back.** Three kinds of thing ask for
+  it: what moves money (capture and refund, **executing an owner payout**), what shows a secret (card
+  metadata, channel credentials) and what ends something (closing the organization or handing it
+  over, deleting a property). They are always audited with actor, reason and IP. Looking is not one of
+  them: a `!` cell asks for whatever a plain `R` of its row would not give, so finance opens the list
+  of payouts without it. An operation can say so against its row, in both directions
+  (`withPermission({ stepUp })`): keeping an account that was closed takes nothing away and asks for
+  nothing. A question asked at every turn is one people stop reading.
+- **It counts for five minutes,** and so does the password typed to sign in (with the second factor
+  where there is one), to sign up, or to accept an invitation with a new account. A sign-in link by
+  email does not count: whoever opens the mailbox has not shown that they know the password. Wrong
+  ones count toward the same lock of the account as at sign-in, wherever they are typed.
   An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.
 - **The password is asked where the work is.** Holding a deposit, charging a card, refunding,
-  reading card details, paying an owner and changing a payment rule ask for it in a dialog over the
-  page and then carry on with what was typed. An action without such a dialog goes to `/step-up` and
-  comes back to a page that looks as before, so nothing that moves money may be one of those
-  (`check:handlers`). Writing down money that came
+  reading card details, paying an owner, changing a payment rule and closing the account ask for it in
+  a dialog over the page and then carry on with what was typed. An action without such a dialog goes
+  to `/step-up` and comes back to a page that looks as before, so nothing that moves money or closes
+  the account may be one of those (`check:handlers`). Writing down money that came
   another way (cash, a transfer) and asking a guest to pay touch no card: they need `folio:update`
-  and no password.
+  and no password. Coming back from Airbnb after connecting it is the second half of a trip that the
+  password was asked for at its start, however long the host was there.
 - **The activity log is for people.** Settings → Activity log says in words who did what to which
   booking, place or person, by day, with a link to it, and which app or key it came through. It can
   be narrowed to one person, to the guests, to the work done by itself, or to one area. What

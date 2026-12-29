@@ -158,7 +158,8 @@ export interface HostBrand {
 /**
  * The organization whose places `/book` shows (spec 10 §10.3): the one the address names, by its id
  * or by the short name it chose, if it has a booking site. An address that names nobody opens the
- * only booking site there is, and nothing where there are several. Runs without a tenant.
+ * only booking site there is, and nothing where there are several. An account that is closing sells
+ * nothing any more (spec 12 §12.3). Runs without a tenant.
  */
 export async function storefrontOrg(tx: Tx, named: string | null): Promise<HostBrand | null> {
   const asked =
@@ -166,7 +167,7 @@ export async function storefrontOrg(tx: Tx, named: string | null): Promise<HostB
   const found = await rawRows<HostBrand>(
     tx,
     sql`select o.id, o.name, ${placeColour(sql`null::uuid`, sql`o.id`)} as colour from organization o
-        where exists (select 1 from booking_engine_settings s join property p on p.id = s.property_id
+        where o.state <> 'offboarding' and exists (select 1 from booking_engine_settings s join property p on p.id = s.property_id
                       where s.org_id = o.id and s.enabled and p.archived_at is null) ${asked}
         limit 2`,
   );

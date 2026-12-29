@@ -1,12 +1,14 @@
 import { cache } from "react";
-import { DrizzleOperatorRepository, rawRows, sql, withoutTenant } from "@pms/db";
-import { consoleAccess, stateHere, type TenantState } from "@pms/core";
+import { DrizzleOperatorRepository, portfolioDayOf, rawRows, sql, withoutTenant } from "@pms/db";
+import { consoleAccess, purgedAfter, stateHere, type Closing, type TenantState } from "@pms/core";
 import { container } from "./container";
 import { currentImpersonation, currentOperator } from "./operator";
 
 export interface ConsoleContext {
   state: TenantState;
   access: "full" | "billing_only";
+  /** The day everything is deleted, once somebody closed the account (spec 12 §12.3). */
+  deletedOn: string | null;
   announcements: Array<{ id: string; title: string; body: string; level: string }>;
   impersonation: { orgName: string; expiresAt: string } | null;
   isOperator: boolean;
@@ -29,9 +31,9 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
   const today = c.clock.today("UTC").toString();
   const orgRead = withoutTenant(c.db.db, async (tx) => {
     // one transaction for the global reads: the org's state, its announcements, its plan
-    const [row] = await rawRows<{ state: TenantState }>(
+    const [row] = await rawRows<{ state: TenantState; closing: Closing | null }>(
       tx,
-      sql`select state from organization where id = ${orgId}`,
+      sql`select state, settings -> 'closing' as closing from organization where id = ${orgId}`,
     );
     const announcements = await new DrizzleOperatorRepository(tx).activeAnnouncementsFor(orgId);
     // the trial ends on the subscription's date, or the starter plan's trial length after sign-up
@@ -49,9 +51,13 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
           from organization o left join subscription s on s.org_id = o.id left join plan p on p.id = s.plan_id
           where o.id = ${orgId}`,
     );
-    return { state: stateHere(row?.state ?? "trial", c.hosted), announcements, sub };
+    const state = stateHere(row?.state ?? "trial", c.hosted);
+    const deletedOn = row?.closing
+      ? await portfolioDayOf(tx, orgId, purgedAfter(row.closing))
+      : null;
+    return { state, deletedOn, announcements, sub };
   });
-  const [{ state, announcements, sub }, imp, operator] = await Promise.all([
+  const [{ state, deletedOn, announcements, sub }, imp, operator] = await Promise.all([
     orgRead,
     currentImpersonation(),
     currentOperator(),
@@ -69,6 +75,7 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
           : null,
     state,
     access: consoleAccess(state),
+    deletedOn,
     announcements,
     impersonation: imp ? { orgName: imp.orgName, expiresAt: imp.expiresAt } : null,
     isOperator: operator !== null,

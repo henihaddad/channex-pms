@@ -18,6 +18,9 @@ export const GET = withPermission.route<Callback>(
   "channel_account:manage",
   {
     scope: "organization",
+    // the password was asked for on the way out, and the token says this is the same trip: whoever
+    // took ten minutes on Airbnb's pages is not asked again before the channel is written down
+    stepUp: false,
     input: async (req) => {
       const q = req.nextUrl.searchParams;
       const jar = await cookies();

@@ -2182,7 +2182,15 @@
   },
   {
     "file": "src/app/(console)/settings/billing/billing.actions.ts",
-    "export": "leavePlatformAction",
+    "export": "closeAccountAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:delete",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/settings/billing/billing.actions.ts",
+    "export": "keepAccountAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "org:delete",
@@ -3393,6 +3401,13 @@
   },
   {
     "file": "src/app/api/v1/test/drain/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
+    "file": "src/app/api/v1/test/forget-password/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "publicRoute",

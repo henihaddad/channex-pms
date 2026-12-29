@@ -54,7 +54,8 @@ export function buildRoles(matrix: Matrix): RoleTable {
       const cell: CellGrant = parseCell(cells[role], row, label);
       for (const p of cell.allow) {
         allow.add(p);
-        if (cell.stepUp) stepUp.add(p);
+        // `!` guards what an `R` would not give: whoever may pay owners out may read the list
+        if (cell.stepUp && !row.read.includes(p)) stepUp.add(p);
         if (cell.maxScope) maxScope.set(p, cell.maxScope);
       }
       if (cell.rowFilter) {

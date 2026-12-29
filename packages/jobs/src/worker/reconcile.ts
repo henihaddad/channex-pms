@@ -40,6 +40,8 @@ export async function reconcileProperty(
   jobId: string,
 ): Promise<number> {
   const plans = await ratePlans(deps.db, orgId, propertyId);
+  // what a host changes on their channels while the account is closing is theirs to change
+  if (plans.closing) return 0;
   const today = deps.clock.today(plans.timezone ?? "UTC");
   const drift = await verify(
     {

@@ -244,6 +244,7 @@
       "currencyRequired": "Choose a currency.",
       "credentialsInvalid": "That email and password don't match. Try again, or email yourself a sign-in link.",
       "locked": "Too many attempts, so this account is locked for a few minutes. Try again later, or email yourself a sign-in link.",
+      "passwordLocked": "Too many wrong passwords. Wait a few minutes, then try again.",
       "challengeExpired": "Your sign-in took too long. Sign in again.",
       "codeInvalid": "That code didn't work. Enter the current 6-digit code from your app.",
       "invitationInvalid": "This invitation is invalid or has expired. Ask the person who invited you for a new one.",
@@ -564,7 +565,7 @@
       "past_due": "Payment overdue",
       "suspended": "Suspended",
       "expired": "Trial ended",
-      "offboarding": "Leaving"
+      "offboarding": "Closing"
     }
   },
   "audit": {
@@ -4383,13 +4384,23 @@
     "downloadSize": "Download ({size})",
     "exportReady": "ready",
     "exportRequested": "preparing",
-    "leave": "Leave the platform",
-    "leaveHint": "Marks the account as offboarding: the console closes, sync stops, and everything is purged 30 days after the export unless you come back. You will be asked for your password to start offboarding.",
-    "leaveTitle": "Leave OTAbridge?",
-    "leaveBody": "Your channels stop receiving prices and availability, and the console closes for everyone on your team. Next, confirm your password to start offboarding.",
-    "leaveConfirm": "Start offboarding",
-    "leaveCancel": "Stay",
-    "leaving": "Starting offboarding…",
+    "leave": "Close this account",
+    "leaveHint": "Your team can no longer work here, and your booking site takes no new guests. Everything is deleted {days, plural, one {# day} other {# days}} later. Until then you can keep the account as it was, or take your data with you.",
+    "leaveFree": "You are not charged any more.",
+    "leaveMoving": "Moving to another program? Disconnect your channels first, so that two programs do not change the same calendar.",
+    "leaveTitle": "Close {name}?",
+    "leaveBody": "For {days, plural, one {# day} other {# days}} a night sold on one channel still closes on the others, and your prices stay there as they are now. After that nothing here looks after your channels any more.",
+    "leaveConfirm": "Close the account",
+    "leaveCancel": "Keep it",
+    "leaving": "Closing…",
+    "closing": {
+      "title": "This account is closing",
+      "body": "Everything in it is deleted on {date}. Until then you can keep the account as it was, or download your data below.",
+      "keep": "Keep the account",
+      "keeping": "One moment…",
+      "kept": "Your account is open again, and your channels get your prices again.",
+      "banner": "This account is closing: everything in it is deleted on {date}."
+    },
     "selfHostedExport": "Self-hosted installations can export the same bundle here.",
     "hostedCardHint": "You add the card on Whop's secure page; the number never reaches OTAbridge. Invoices are then charged to it each month.",
     "addCardHosted": "Add a card",
@@ -4609,7 +4620,7 @@
       "past_due": "Past due",
       "expired": "Trial expired",
       "suspended": "Suspended",
-      "offboarding": "Leaving"
+      "offboarding": "Closing"
     },
     "p1N": "{n} P1",
     "reactivate": "Reactivate",

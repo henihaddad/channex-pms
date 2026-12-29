@@ -996,6 +996,19 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
     expect(http.calls[1]).toMatchObject({ method: "DELETE", path: `/api/v1/channels/${CH}` });
   });
 
+  it("deletes a property with everything that is still connected to it", async () => {
+    const { p, http } = provider();
+    await p.deleteProperty({ id: PROPERTY }, meta);
+    expect(http.calls).toHaveLength(1);
+    expect(http.calls[0]).toMatchObject({
+      method: "DELETE",
+      path: `/api/v1/properties/${PROPERTY}`,
+      // refused without it as long as one channel is connected
+      query: { force: "true" },
+    });
+    expect(http.calls[0]?.body).toBeUndefined();
+  });
+
   it("updates a property's settings with PUT /properties/{id} (state_length to our horizon)", async () => {
     const { p, http } = provider();
     await p.updatePropertySettings({ id: PROPERTY }, { state_length: 730 }, meta);

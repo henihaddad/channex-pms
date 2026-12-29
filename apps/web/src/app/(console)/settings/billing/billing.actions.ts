@@ -1,7 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DrizzlePlatformRepository, type InvoiceRow, type SubscriptionRow } from "@pms/db";
+import {
+  DrizzlePlatformRepository,
+  portfolioDayOf,
+  type InvoiceRow,
+  type SubscriptionRow,
+} from "@pms/db";
 import {
   attachPaymentMethod,
   choosePlan,
@@ -9,13 +14,19 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import { stateHere, type Plan, type QuotaMeter } from "@pms/core";
+import { purgedAfter, stateHere, type Plan, type QuotaMeter, type TenantState } from "@pms/core";
+import type { PasswordNeeded } from "@/components/password-again";
 import { goTo, withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
 export interface BillingView {
   hosted: boolean;
-  state: string;
+  name: string;
+  state: TenantState;
+  /** The day everything is deleted, once somebody closed the account (spec 12 §12.3). */
+  deletedOn: string | null;
+  /** May the person close the account, or keep it while it is closing? */
+  mayClose: boolean;
   createdAt: string;
   plans: Plan[];
   subscription: SubscriptionRow | null;
@@ -58,7 +69,12 @@ export const loadBilling = withPermission<[], BillingView>(
       : { meters: [] };
     return {
       hosted: c.hosted,
+      name: org.name,
       state: stateHere(org.state, c.hosted),
+      deletedOn: org.closing
+        ? await portfolioDayOf(ctx.tx, ctx.orgId, purgedAfter(org.closing))
+        : null,
+      mayClose: ctx.can("org:delete"),
       createdAt: org.createdAt,
       // the plan for the fewest units first
       plans: (await repo.plans()).reverse(),
@@ -157,16 +173,31 @@ export const requestExportAction = withPermission<[FormData], void>(
   },
 );
 
-/** Leaving: the console closes, sync stops, purge after 30 days. Step-up: this is the one irreversible button. */
-export const leavePlatformAction = withPermission<[FormData], void>(
+const wholeAccount = {
+  scope: "organization",
+  subject: () => ({ kind: "organization", id: "current" }),
+} as const;
+
+/** Leaving (§12.3): the console closes, prices stop, everything is deleted after `CLOSING_DAYS`. */
+export const closeAccountAction = withPermission<[FormData], PasswordNeeded>(
   "org:delete",
-  { scope: "organization", subject: () => ({ kind: "organization", id: "current" }) },
+  { ...wholeAccount, passwordNeeded: { password: true } },
   async (ctx) => {
-    const c = await container();
-    await transitionTenant(c, ctx.tx, ctx.orgId, "offboarding_requested", {
-      type: "user",
-      id: ctx.userId,
-    });
-    revalidatePath("/settings/billing");
+    const by = { type: "user", id: ctx.userId } as const;
+    await transitionTenant(await container(), ctx.tx, ctx.orgId, "offboarding_requested", by);
+    revalidatePath("/", "layout");
+    return {};
+  },
+);
+
+/** Changing one's mind gives everything back and needs no password: nothing is lost by it. */
+export const keepAccountAction = withPermission<[FormData], void>(
+  "org:delete",
+  { ...wholeAccount, stepUp: false },
+  async (ctx) => {
+    const by = { type: "user", id: ctx.userId } as const;
+    await transitionTenant(await container(), ctx.tx, ctx.orgId, "stayed", by);
+    revalidatePath("/", "layout");
+    return goTo("/settings/billing?kept=1");
   },
 );

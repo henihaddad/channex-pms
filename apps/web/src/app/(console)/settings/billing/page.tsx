@@ -24,12 +24,12 @@ import { HostedCardButton, SaveHostedCard } from "./hosted-card";
 import { addDays } from "@/components/calendar-shared";
 import { accountState } from "@/lib/account-state";
 import { colon, dayMonthYear, exactMoney, listed, moment, percent, shortStay } from "@/lib/format";
+import { CloseAccount, ClosingNotice } from "./closing";
 import { InvoiceLines } from "./invoice-lines";
 import {
   attachCardAction,
   cancelSubscriptionAction,
   choosePlanAction,
-  leavePlatformAction,
   loadBilling,
   requestExportAction,
 } from "./billing.actions";
@@ -43,12 +43,12 @@ export async function generateMetadata() {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ card?: string }>;
+  searchParams: Promise<{ card?: string; kept?: string }>;
 }) {
   const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null;
   // ADR-0014: with Whop the card is added on Whop's page; with no processor it cannot be added
   const processor = (await container()).billing.kind;
-  const cardParam = (await searchParams).card;
+  const { card: cardParam, kept } = await searchParams;
   const cardReturn = cardParam === "saved";
   const t = await getTranslations("billing");
   const to = await getTranslations("org.states");
@@ -62,6 +62,8 @@ export default async function BillingPage({
       maximumFractionDigits: 0,
     }).format(bytes / 1024);
   const sub = v.subscription;
+  // a closing account has nothing to buy: what counts is until when, and taking the data along
+  const selling = v.hosted && v.deletedOn === null;
   const over = v.meters.filter((m) => m.used > m.limit);
   const near = v.meters.filter((m) => m.used <= m.limit);
   const meters = (list: QuotaMeter[]) =>
@@ -73,6 +75,12 @@ export default async function BillingPage({
     <div className="space-y-6">
       <SectionTitle>{t("title")}</SectionTitle>
       {!v.hosted ? <Alert tone="success">{t("selfHosted")}</Alert> : null}
+      {v.deletedOn ? <ClosingNotice on={v.deletedOn} mayKeep={v.mayClose} /> : null}
+      {kept && !v.deletedOn ? (
+        <Alert tone="success" data-testid="account-kept">
+          {t("closing.kept")}
+        </Alert>
+      ) : null}
       {sub?.paymentFailedOn ? (
         <Alert>
           <span data-testid="dunning-notice">
@@ -88,7 +96,7 @@ export default async function BillingPage({
       {near.length > 0 ? (
         <Alert tone="warning">{t("quotaWarning", { what: meters(near) })}</Alert>
       ) : null}
-      {v.hosted ? (
+      {selling ? (
         <Card data-testid="billing-plan" data-state={v.state}>
           <h2 className="flex flex-wrap items-center gap-2 font-semibold">
             {t("currentPlan")}
@@ -195,7 +203,7 @@ export default async function BillingPage({
           </form>
         </Card>
       ) : null}
-      {v.hosted && sub ? (
+      {selling && sub ? (
         <Card title={t("paymentMethod")}>
           <p className="text-sm" data-testid="payment-method">
             {sub.paymentMethod
@@ -330,7 +338,7 @@ export default async function BillingPage({
           ))}
         </ul>
       </Card>
-      {v.hosted && sub && !sub.cancelAtPeriodEnd ? (
+      {selling && sub && !sub.cancelAtPeriodEnd ? (
         <Card title={t("cancel")}>
           <p className="text-xs text-muted">{t("cancelHint")}</p>
           <form action={cancelSubscriptionAction} className="mt-2">
@@ -348,24 +356,7 @@ export default async function BillingPage({
           </form>
         </Card>
       ) : null}
-      {v.state !== "offboarding" ? (
-        <Card title={t("leave")}>
-          <p className="text-xs text-muted">{t("leaveHint")}</p>
-          <form action={leavePlatformAction} className="mt-2">
-            <ConfirmSubmit
-              size="md"
-              title={t("leaveTitle")}
-              body={t("leaveBody")}
-              confirmLabel={t("leaveConfirm")}
-              cancelLabel={t("leaveCancel")}
-              pendingLabel={t("leaving")}
-              testId="leave-platform"
-            >
-              {t("leaveConfirm")}
-            </ConfirmSubmit>
-          </form>
-        </Card>
-      ) : null}
+      {v.deletedOn === null && v.mayClose ? <CloseAccount name={v.name} paying={v.hosted} /> : null}
     </div>
   );
 }
