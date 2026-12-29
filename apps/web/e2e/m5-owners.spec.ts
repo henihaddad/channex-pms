@@ -104,7 +104,7 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "draft");
   await expect(
     page.locator('[data-testid="statement-lines"] tr[data-kind="booking_revenue"]'),
-  ).toHaveCount(3);
+  ).toHaveCount(nightsThisMonth);
   await expect(page.locator('[data-testid="statement-lines"] tr[data-kind="expense"]')).toHaveCount(
     1,
   );
