@@ -33,6 +33,12 @@ export const dayInLondon = [
     message: ask,
   },
   {
+    // created_at::date, coalesce(received_at, inserted_at)::date, now()::date
+    selector: "TemplateElement[value.raw=/(_at|\\bnow\\(\\))\\)*::date\\b/i]",
+    message:
+      "A moment cut to a day is the day in London. Use dayThere(moment) for the day at the listing (spec 11 §11.5).",
+  },
+  {
     selector: "TemplateElement[value.raw=/\\bcurrent_date\\b/i]",
     message:
       "current_date is the day of the database server. Use todayThere(nowIso) for the day at the listing, or pass a day (spec 11 §11.5).",

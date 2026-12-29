@@ -261,7 +261,8 @@ Deliberately unfashionable, because a hotel is small data:
   - A calendar that stays open turns to the new day by itself (`useToday`).
   - The platform's own invoices, trials and usage counts are in UTC, and so are the operators' pages.
   - A lint rule (`eslint.today.mjs`) refuses the shapes that mean the server's day: `today("UTC")`,
-    the first ten characters of an instant, `current_date`.
+    the first ten characters of an instant, `current_date`, an instant cast to a date in SQL
+    (`created_at::date`).
 - **Cancellation restatement**: a cancellation restates history at the original
   stay date. Reports state which basis they use, because "revenue in March"
   silently changing is a support nightmare.

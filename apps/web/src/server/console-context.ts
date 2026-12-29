@@ -42,6 +42,7 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
       days_left: number | null;
     }>(
       tx,
+      // eslint-disable-next-line no-restricted-syntax
       sql`select p.key, p.name,
             (coalesce(s.trial_ends_on, (o.created_at::date + (select trial_days from plan where key = 'starter')))
               - ${today}::date)::int as days_left
