@@ -1,9 +1,9 @@
-import { giveUpMinutes, timeToLook, type PaymentIntent } from "@pms/core";
+import { giveUpMinutes, timeToLook, worthAnotherTry, type PaymentIntent } from "@pms/core";
 import { asSystem, unsettledAttempts, withoutTenant, type PaymentAttempt } from "@pms/db";
 import { attemptsOf, cameIn, letGo, lookUp, minutesSince } from "./attempts.js";
 import { EngineError, type EngineDeps } from "./booking-engine.js";
 import type { TxRunner } from "./channels.js";
-import { neverBooked, sendMoneyBack, settleCheckout } from "./checkout.js";
+import { neverBooked, seeToPayment, sendMoneyBack, settleCheckout } from "./checkout.js";
 import { eachOfOrgs } from "./each-org.js";
 import { depositToLeave } from "./deposits.js";
 import { settleTry, type ToPay } from "./pay.js";
@@ -28,7 +28,10 @@ export async function sweepPayments(deps: EngineDeps): Promise<SweepRun> {
   const now = deps.clock.now();
   const minute = Math.floor(now.epochMilliseconds / 60_000) % 60;
   const open = (await withoutTenant(deps.db, (tx) => unsettledAttempts(tx, now.toString()))).filter(
-    (a) => timeToLook(minutesSince(a.createdAt, deps.clock), minute),
+    (a) =>
+      a.state === "returning" && a.failure !== null
+        ? worthAnotherTry(a.failure)
+        : timeToLook(minutesSince(a.createdAt, deps.clock), minute),
   );
   const out: SweepRun = { paid: 0, failed: 0, dropped: 0 };
   for (const end of await eachOfOrgs(deps.log, "payments.sweep", open, (a) => lookInto(deps, a)))
@@ -46,7 +49,8 @@ async function lookInto(deps: EngineDeps, a: PaymentAttempt): Promise<keyof Swee
   const { orgId } = a;
   const run: TxRunner = (fn) => asSystem(deps.db, orgId, fn);
   if (a.state === "returning") {
-    await sendMoneyBack(deps, orgId, a.id, run);
+    if (a.failure === null) await sendMoneyBack(deps, orgId, a.id, run);
+    else await seeToPayment(deps, orgId, { id: a.id, step: "again" }, run);
     return null;
   }
   const over =

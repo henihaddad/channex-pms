@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calendarUnreadable, doubleBooked } from "./alerts.js";
+import { NOBODY_KNOWS } from "../operations/refund.js";
+import { calendarUnreadable, doubleBooked, moneyNotBack } from "./alerts.js";
 
 const LINK = { linkId: "l1", site: "Vrbo" };
 const clash = (over: Partial<Parameters<typeof doubleBooked>[0]> = {}) =>
@@ -52,5 +53,45 @@ describe("a calendar nobody can read (spec 06 §6.7a, LINK-6)", () => {
       link: "/channels/calendars/l1",
       params: { place: "Casa Sol", site: "Vrbo" },
     });
+  });
+});
+
+describe("money that did not go back to a guest (spec 10 PAY-9)", () => {
+  const stuck = (over: Partial<Parameters<typeof moneyNotBack>[0]> = {}) =>
+    moneyNotBack({
+      key: "refund:y1",
+      bookingId: "b1",
+      propertyId: "p1",
+      propertyTitle: "Casa Sol",
+      amountMinor: 12_050,
+      currency: "EUR",
+      why: "charge_disputed",
+      again: false,
+      ...over,
+    });
+
+  it("leads to the stay it belongs to, and says in one word why", () => {
+    const a = stuck();
+    expect(a).toMatchObject({ key: "refund:y1", severity: "critical", link: "/reservations/b1" });
+    expect(a.title).toBe("Casa Sol: €120.50 did not go back to a guest");
+    expect(a.params).toEqual({
+      place: "Casa Sol",
+      minor: 12_050,
+      currency: "EUR",
+      why: "disputed",
+      booking: "b1",
+    });
+    // whoever reads it knows that somebody is at it, or that nobody is
+    expect(stuck({ why: "insufficient_funds", again: true }).params).toMatchObject({
+      why: "balance",
+      again: 1,
+    });
+  });
+
+  it("sends somebody to look first where nobody knows, and to the list where there is no stay", () => {
+    expect(stuck({ why: NOBODY_KNOWS }).detail).toMatch(/Look there first/);
+    const none = stuck({ bookingId: null });
+    expect(none.link).toBe("/financials#give-back");
+    expect(none.params).not.toHaveProperty("booking");
   });
 });

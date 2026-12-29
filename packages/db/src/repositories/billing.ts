@@ -110,10 +110,11 @@ export class DrizzleBillingRepository {
       method: x.method as PaymentMethod,
       amountMinor: x.amountMinor,
       receivedAt: x.receivedAt,
-      state: x.state as Payment["state"],
+      state: x.state,
       ...(x.reason ? { reason: x.reason } : {}),
       ...(x.refundOf ? { refundOf: x.refundOf } : {}),
       ...(x.providerRef ? { providerRef: x.providerRef } : {}),
+      ...(x.lastError ? { lastError: x.lastError } : {}),
     }));
     return {
       id: f.id,
@@ -274,6 +275,8 @@ export class DrizzleBillingRepository {
       refundOf?: string;
       /** When it came in, for a transfer written down later; now when left out. */
       receivedAt?: string;
+      /** For money on its way back to a card: when the processor was asked. */
+      askedAt?: string;
     },
     createdBy?: string,
   ): Promise<string> {
@@ -290,6 +293,7 @@ export class DrizzleBillingRepository {
       refundOf: p.refundOf ?? null,
       createdBy: createdBy ?? null,
       ...(p.receivedAt ? { receivedAt: p.receivedAt } : {}),
+      askedAt: p.askedAt ?? null,
     });
     if (p.amountMinor > 0) await askNews(this.tx, this.orgId);
     return id;

@@ -8,10 +8,18 @@ import {
   type MoneyQueue,
   type TransactionRow,
 } from "@pms/jobs";
+import { giveBackList, type GiveBackRow } from "@/server/booking-money";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
 export type { FinancialOverview, MoneyQueue, TransactionRow };
+
+/** Money guests have to come from here, whatever it is for. */
+export const loadGiveBack = withPermission<[], GiveBackRow[]>(
+  "statement:read",
+  { scope: "organization", audit: false },
+  giveBackList,
+);
 
 /** Spec 11 §11.6: what money needs from a person today, composed in `@pms/jobs`. */
 export const loadFinancials = withPermission<[], MoneyQueue>(

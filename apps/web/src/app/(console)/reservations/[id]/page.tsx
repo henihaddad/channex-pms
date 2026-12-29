@@ -319,7 +319,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         className={cn(
           "font-display font-bold tracking-tight",
           // "Wed 30" has to fit beside three others: a day that is cut short says nothing
-          value.length > 9 ? "line-clamp-2 text-lg leading-tight" : "truncate text-xl",
+          value.length > 7 ? "line-clamp-2 text-lg leading-tight" : "truncate text-xl",
         )}
       >
         {value}
@@ -336,6 +336,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         "stayPrice",
         "replies.hours",
         "reservations.pay",
+        "reservations.refund",
+        "alertsPage.text.refund_refused",
         "reservations.deposit",
         "reservations.folio",
         "reservations.actions",

@@ -58,12 +58,16 @@ const KINDS = {
       (limit) => sql`update data_export set state = 'expired', bundle = null where id in (
         select id from data_export where bundle is not null and expires_at <= ${ago(d, 0)} limit ${limit})`,
     ),
-  /** What somebody typed who began to book and did not finish, or has booked since. */
+  /**
+   * What somebody typed who began to book and did not finish, or has booked since. As long as they
+   * have money to come from us, we know whose it is.
+   */
   holds: (d: RetentionDeps) =>
     inParts(
       d,
       (limit) => sql`update booking_hold set guest_enc = null where id in (
-        select id from booking_hold where guest_enc is not null and state <> 'held' and expires_at < ${ago(d, 30)} limit ${limit})`,
+        select h.id from booking_hold h where h.guest_enc is not null and h.state <> 'held' and h.expires_at < ${ago(d, 30)}
+          and not exists (select 1 from payment_attempt a where a.hold_id = h.id and a.state = 'returning') limit ${limit})`,
     ),
   /** Whose card it is was stored once, and never shown to anybody. */
   cardholders: (d: RetentionDeps) =>

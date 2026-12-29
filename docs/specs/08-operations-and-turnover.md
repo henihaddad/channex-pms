@@ -547,8 +547,18 @@ Native to us; Channex has no billing concept.
 - **Invoices**: gapless sequential numbering per property (a legal requirement in
   most of Europe), templates, credit notes, PDF + email, multi-currency with the
   rate recorded at posting.
-- **Refunds** require step-up auth and a reason, and are entries of their own beside the payment
-  they return ([10 §10.4b](./10-booking-engine.md#104b-money-that-follows-the-booking), PAY-9).
+- **BILL-4 Which payments an amount goes back from.** Cards first, because that money arrives without
+  anybody doing anything, then what somebody has to hand over; the newest payment first in each, and
+  what was kept for damage last of all. So one amount can go back in parts, and the form says how much
+  goes which way before the button is pressed. It never offers more than is left of what the guest
+  paid. A card may be closed by now: everything can be handed over instead. It needs `payment:refund`,
+  the password and, when the price changes with it, a reason
+  ([10 §10.4b](./10-booking-engine.md#104b-money-that-follows-the-booking), PAY-9).
+- **BILL-5 What it does to the price.** What the guest has paid too much goes back, and the price stays.
+  Whatever goes back beyond that needs an answer from the host: the stay costs that much less from now
+  on, or the guest pays it another way. The first writes a line on the bill with the reason, which the
+  guest reads; without it the stay would cost the same as before and the guest would be asked for the
+  money again. What was kept for damage comes off the damage.
 - **Night audit** (`hotel` kind) / **daily close** (STR kinds): posts revenue,
   rolls the business date, flags unbalanced folios, feeds the daily report.
   Idempotent and re-runnable.
@@ -587,14 +597,14 @@ after them (`property_manager`, `front_desk`) settles it.
   goes back; a blocked card no further than the bank keeps it.
 - **DEP-6 Cash works too.** A deposit handed over at the door, sent by transfer or left on the host's
   own terminal is written down with how it came. It waits for a person: what was left by hand is never
-  given back by itself. Where no card can be charged, the letter about the deposit has the host's own
-  words on how to pay (10 PAY-5).
+  given back by itself. When its day has come it stands under "Money to give back" on the Financials page
+  ([11 FIN-7](./11-dashboards-and-analytics.md#115b-the-financials-page)). Where no card can be charged,
+  the letter about the deposit has the host's own words on how to pay (10 PAY-5).
 - **DEP-7 What was decided is carried out.** The decision is written down first, then the processor is
-  asked, then what became of it is written down. What it refuses to give back is asked for again once a
-  day for a week and says so on the reservation, where a person can finish it with "I have given it back
-  myself". When no answer came for twenty hours, only a person goes on: a second request could give the
-  money back twice. When the bank had let go of a block before some of it was kept, the damage stays on
-  the bill, and the reservation says that nothing was taken.
+  asked, then what became of it is written down. What it refuses to give back is treated like any other
+  money that did not reach a card (10 PAY-9): asked for again once a day for a week, an alert, and two
+  buttons on the reservation and on the Financials page. When the bank had let go of a block before some
+  of it was kept, the damage stays on the bill, and the reservation says that nothing was taken.
 - **DEP-8 Airbnb guests are never asked for one.** "Most hosts are not allowed to charge a security
   deposit or credit card hold for incidentals"
   ([Airbnb help article 2799](https://www.airbnb.com/help/article/2799), text of October 2026).

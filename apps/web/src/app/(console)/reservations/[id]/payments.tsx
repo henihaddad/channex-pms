@@ -1,12 +1,15 @@
 "use client";
 
-import { useId, useOptimistic, useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { MoneyMove, MoneyReason } from "@pms/core";
+import { mayHaveGone, planRefund, type MoneyMove, type MoneyReason } from "@pms/core";
+import { parsePrice, priceInput } from "@/components/calendar-price";
+import { SeeToIt } from "@/components/money-back";
 import {
   Alert,
   Button,
   Checkbox,
+  Choices,
   DateInput,
   Description,
   Dialog,
@@ -15,8 +18,10 @@ import {
   Switch,
   cn,
 } from "@/components/ui";
+import { HANDED_OVER } from "@/lib/deposit-words";
 import { dateThere, day, dayMonth, moment } from "@/lib/format";
-import type { BookingMoney } from "@/server/booking-money";
+import { whyNotBack } from "@/lib/refund-words";
+import type { BookingMoney, Stuck } from "@/server/booking-money";
 import {
   addChargeAction,
   askPaymentAction,
@@ -31,6 +36,7 @@ import {
 import {
   Actions,
   AmountField,
+  HandedOver,
   Line,
   LinkBox,
   MoneyForm,
@@ -63,8 +69,10 @@ export interface PaymentsProps {
     | "currency"
     | "today"
     | "timezone"
+    | "costMinor"
     | "balance"
     | "moves"
+    | "stuck"
     | "unplannedMinor"
     | "card"
     | "underWay"
@@ -77,12 +85,14 @@ export interface PaymentsProps {
 }
 
 type Received = Extract<MoneyMove, { kind: "received" }>;
+type Returned = Extract<MoneyMove, { kind: "returned" }>;
 type Planned = Extract<MoneyMove, { kind: "planned" }>;
 type Open =
   | { do: "record" }
   | { do: "ask" }
   | { do: "charge" }
-  | { do: "back"; payment: Received; minor: number }
+  // one payment, or all of them where the guest has paid too much
+  | { do: "back"; payment: Received | null; minor: number }
   | { do: "card"; payment: Planned }
   | { do: "link"; url: string; asked?: string }
   | null;
@@ -95,10 +105,11 @@ export function Payments(p: PaymentsProps) {
   const { amount, form, pending, start, failed } = hands;
 
   const credit = m.balance.kind === "credit" ? m.balance.creditMinor : 0;
-  const giveable = m.moves
-    .filter((x): x is Received => x.kind === "received" && x.leftMinor > 0)
-    .sort((a, b) => (b.leftMinor >= credit ? 1 : 0) - (a.leftMinor >= credit ? 1 : 0))
-    .at(0);
+  const giveable = refundable(m.moves);
+  const refunds = m.stuck.filter((s) => s.what === "refund");
+  // what is stuck on its way back is seen to where it stands in the list
+  const toGive = credit - refunds.reduce((sum, s) => sum + s.amountMinor, 0);
+  const unused = m.stuck.filter((s) => s.what === "payment");
   const due = m.balance.kind === "due" ? m.balance.dueMinor : 0;
 
   return (
@@ -120,28 +131,25 @@ export function Payments(p: PaymentsProps) {
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p>
               {t("pay.tooMuch", { name: p.guest, amount: amount(credit) })}
-              {!p.live && giveable?.byProcessor ? ` ${t("pay.onItsWay")}` : ""}
+              {!p.live && refunds.length === 0 && giveable.some((x) => x.byProcessor)
+                ? ` ${t("pay.onItsWay")}`
+                : ""}
             </p>
-            {m.can.giveBack && giveable ? (
+            {m.can.giveBack && toGive > 0 && giveable.length > 0 ? (
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() =>
-                  setOpen({
-                    do: "back",
-                    payment: giveable,
-                    minor: Math.min(credit, giveable.leftMinor),
-                  })
-                }
+                data-testid="give-credit-back"
+                onClick={() => setOpen({ do: "back", payment: null, minor: toGive })}
               >
-                {t("pay.giveAmountBack", { amount: amount(credit) })}
+                {t("pay.giveAmountBack", { amount: amount(toGive) })}
               </Button>
             ) : null}
           </div>
         </Alert>
       ) : null}
 
-      {m.moves.length + (m.unplannedMinor > 0 ? 1 : 0) === 0 ? (
+      {m.moves.length + unused.length + (m.unplannedMinor > 0 ? 1 : 0) === 0 ? (
         p.collects?.by === "ota" ? null : (
           <p className="text-sm text-muted">{t("pay.nothing")}</p>
         )
@@ -150,6 +158,7 @@ export function Payments(p: PaymentsProps) {
           {m.moves.map((x) => (
             <li key={x.id} data-move={x.kind} className="flex flex-col gap-2 py-3 text-sm">
               <Move move={x} {...p} amount={amount} />
+              <NotBack m={refunds.find((s) => s.id === x.id)} can={m.can.giveBack} hands={hands} />
               {x.kind === "received" && x.leftMinor > 0 && m.can.giveBack ? (
                 <Actions>
                   <Button
@@ -157,7 +166,13 @@ export function Payments(p: PaymentsProps) {
                     variant="ghost"
                     data-testid="give-back"
                     aria-label={t("pay.giveBackOf", { amount: amount(x.amountMinor) })}
-                    onClick={() => setOpen({ do: "back", payment: x, minor: x.leftMinor })}
+                    onClick={() =>
+                      setOpen({
+                        do: "back",
+                        payment: x,
+                        minor: toGive > 0 ? Math.min(toGive, x.leftMinor) : x.leftMinor,
+                      })
+                    }
                   >
                     {t("pay.giveBack")}
                   </Button>
@@ -223,6 +238,17 @@ export function Payments(p: PaymentsProps) {
               ) : null}
             </li>
           ))}
+          {unused.map((s) => (
+            <li key={s.id} data-move="unused" className="flex flex-col gap-2 py-3 text-sm">
+              <Row
+                dot="late"
+                title={t("refund.unused")}
+                sub={<WhyNot why={s.why} again={s.again} stuck />}
+                amount={amount(s.amountMinor)}
+              />
+              <NotBack m={s} can={m.can.giveBack} hands={hands} />
+            </li>
+          ))}
           {m.unplannedMinor > 0 ? (
             <li data-move="unplanned" className="py-3 text-sm">
               <Row
@@ -285,14 +311,90 @@ export function Payments(p: PaymentsProps) {
         form={form}
         withPassword={hands.withPassword}
         onClose={() => setOpen(null)}
-        onDone={(text) => {
+        onDone={(text, error = false) => {
           setOpen(null);
-          hands.show({ text });
+          hands.show({ text, error });
         }}
         onLink={(url, asked) => setOpen({ do: "link", url, ...(asked ? { asked } : {}) })}
       />
       {hands.around}
     </section>
+  );
+}
+
+/** What can go back without naming one payment: a channel's own money was never here. */
+const refundable = (moves: readonly MoneyMove[]): Received[] =>
+  moves.filter(
+    (x): x is Received => x.kind === "received" && x.leftMinor > 0 && x.method !== "ota_collected",
+  );
+
+/** The two buttons beside money that is stuck, for whoever may give money back. */
+const NotBack = ({
+  m,
+  can,
+  hands,
+}: {
+  m: Stuck | undefined;
+  can: boolean;
+  hands: ReturnType<typeof useMoneyHands>;
+}) => (m && can ? <SeeToIt m={m} hands={hands} /> : null);
+
+function WhyNot({ why, again, stuck }: Pick<Stuck, "why" | "again"> & { stuck: boolean }) {
+  const say = useTranslations("alertsPage.text.refund_refused");
+  return (
+    <span className={cn("block", stuck && "font-semibold text-danger")}>
+      {whyNotBack(say, why, again)}
+    </span>
+  );
+}
+
+/** A refund: there, on its way, or one that did not go and what the processor said. */
+function GivenBack({
+  move: x,
+  on,
+  stuck,
+  amount,
+}: {
+  move: Returned;
+  on: string;
+  stuck: Stuck | undefined;
+  amount: string;
+}) {
+  const t = useTranslations("reservations");
+  const list = (...parts: Array<string | null>) => parts.filter(Boolean).join(" · ");
+  if (x.state === "way")
+    return (
+      <Row
+        dot="held"
+        title={t("refund.way")}
+        sub={
+          <>
+            {list(on, x.why)}
+            <span className="block">{t("refund.wayHint")}</span>
+          </>
+        }
+        amount={amount}
+        struck
+      />
+    );
+  if (x.refused)
+    return (
+      <Row
+        dot={stuck ? "late" : "back"}
+        title={t(mayHaveGone(x.refused) ? "refund.unsure" : "refund.notBack")}
+        sub={
+          <>
+            {list(on, x.why)}
+            <WhyNot why={x.refused} again={stuck?.again ?? false} stuck={stuck !== undefined} />
+          </>
+        }
+        amount={amount}
+        struck
+      />
+    );
+  const how = x.byProcessor ? t("pay.toCard") : t(`folio.methods.${x.method}`);
+  return (
+    <Row dot="back" title={t("pay.given")} sub={list(on, how, x.why)} amount={amount} struck />
   );
 }
 
@@ -310,16 +412,11 @@ function Move({
   const list = (...parts: Array<string | null>) => parts.filter(Boolean).join(" · ");
   if (x.kind === "returned")
     return (
-      <Row
-        dot="back"
-        title={t("pay.given")}
-        sub={list(
-          on(x.at),
-          x.byProcessor ? t("pay.toCard") : t(`folio.methods.${x.method}`),
-          x.why,
-        )}
+      <GivenBack
+        move={x}
+        on={on(x.at)}
+        stuck={m.stuck.find((s) => s.id === x.id)}
         amount={amount(-x.amountMinor)}
-        struck
       />
     );
   const planned = (r: MoneyReason) => {
@@ -426,7 +523,7 @@ type DialogProps = PaymentsProps &
     due: number;
     credit: number;
     amount: (minor: number) => string;
-    onDone: (text: string) => void;
+    onDone: (text: string, error?: boolean) => void;
     onLink: (url: string, asked?: string) => void;
   };
 
@@ -451,19 +548,15 @@ function MoneyDialog(p: DialogProps) {
               : t("linkTitle");
   const description = !open
     ? null
-    : open.do === "back"
-      ? open.payment.byProcessor
-        ? t("backCard")
-        : t("backByHand")
-      : open.do === "card"
-        ? t("cardHint", { name: p.guest })
-        : open.do === "link"
-          ? open.asked === "asked"
-            ? t("linkSent", { name: p.guest })
-            : open.asked
-              ? t(`refusedTo.${open.asked}`)
-              : t("linkHint")
-          : null;
+    : open.do === "card"
+      ? t("cardHint", { name: p.guest })
+      : open.do === "link"
+        ? open.asked === "asked"
+          ? t("linkSent", { name: p.guest })
+          : open.asked
+            ? t(`refusedTo.${open.asked}`)
+            : t("linkHint")
+        : null;
   return (
     <Dialog
       open={open !== null}
@@ -621,44 +714,132 @@ function ChargeForm(p: DialogProps) {
   );
 }
 
-function BackForm(p: DialogProps & { payment: Received; minor: number }) {
-  const t = useTranslations("reservations.pay");
-  const ids = useId();
-  // money the guest had too much of goes back without touching the price
-  const asks = p.credit < p.payment.leftMinor;
+/**
+ * Money back, of one payment or of all (spec 08 §8.9, BILL-4 and BILL-5): how much, which way, and
+ * what it does to the price. What will happen is said in full before the button is pressed.
+ */
+function BackForm(p: DialogProps & { payment: Received | null; minor: number }) {
+  const t = useTranslations("reservations.refund");
+  const tp = useTranslations("reservations.pay");
+  const say = useTranslations("alertsPage.text.refund_refused");
+  const locale = useLocale();
+  const { money: m, payment, credit, currency } = p;
+  const [typed, setTyped] = useState(priceInput(p.minor, currency, locale));
+  const [how, setHow] = useState<"card" | "hand">("card");
+  const [then, setThen] = useState<"less" | "owed">("less");
+  const from = payment ? [payment] : refundable(m.moves);
+  const left = from.reduce((sum, x) => sum + x.leftMinor, 0);
+  const minor = Math.min(parsePrice(typed, currency) ?? 0, left);
+  // only the processor that took a payment can send it back to its card
+  const byCard = m.online && from.some((x) => x.byProcessor);
+  const { parts } = planRefund(
+    from.map((x) => ({
+      id: x.id,
+      leftMinor: x.leftMinor,
+      byCard: byCard && how === "card" && x.byProcessor,
+      forDamage: x.damage !== null,
+      receivedAt: x.at,
+    })),
+    minor,
+  );
+  const cards = parts.filter((x) => x.byCard);
+  const toCard = cards.reduce((sum, x) => sum + x.amountMinor, 0);
+  const byHand = parts.find((x) => !x.byCard);
+  const paidBy = from.find((x) => x.id === byHand?.paymentId);
+  // what the guest had paid too much goes back without touching the price
+  const beyond = Math.max(0, minor - credit);
+  const less = beyond > 0 && then === "less";
+  const effects = [
+    ...(toCard > 0 && parts.length > 1
+      ? [t("effect.card", { amount: p.amount(toCard), count: cards.length })]
+      : []),
+    ...(toCard > 0 && byHand ? [t("effect.hand", { amount: p.amount(minor - toCard) })] : []),
+    ...(less
+      ? [
+          t("effect.less", {
+            now: p.amount(m.costMinor - beyond),
+            before: p.amount(m.costMinor),
+          }),
+        ]
+      : []),
+  ];
+  const amounts = [
+    { label: t("tooMuch", { amount: p.amount(credit) }), minor: credit },
+    { label: t("all", { amount: p.amount(left) }), minor: left },
+  ].filter((x) => x.minor > 0 && x.minor <= left);
   return (
     <MoneyForm
       p={p}
       action={giveBackAction}
-      extra={{ paymentId: p.payment.id }}
-      submit={t("backSave")}
+      extra={{
+        how: byCard ? how : "hand",
+        ...(payment ? { paymentId: payment.id } : {}),
+        ...(beyond > 0 ? { then } : {}),
+      }}
+      submit={minor > 0 ? tp("giveAmountBack", { amount: p.amount(minor) }) : tp("giveBack")}
       tone="danger"
-      onOk={() => p.onDone(t("backDone"))}
+      onOk={({ back }) => {
+        if (back?.refused)
+          p.onDone(
+            `${t("refused", { amount: p.amount(back.refusedMinor) })} ${say(back.refused)}`,
+            true,
+          );
+        else if (back && back.leftMinor > 0)
+          p.onDone(t("onlyPart", { amount: p.amount(back.refundedMinor) }), true);
+        else p.onDone(tp("backDone"));
+      }}
     >
-      <AmountField p={p} minor={p.minor} max={p.payment.leftMinor} />
-      <Line name="reason" label={t("why")} hint={t("whyHint")} required />
-      {asks ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-sm font-semibold">{t("andThen")}</legend>
-          {(["less", "owed"] as const).map((v) => (
-            <label key={v} className="flex items-start gap-2.5 text-sm">
-              <input
-                type="radio"
-                name="then"
-                value={v}
-                defaultChecked={v === "less"}
-                aria-describedby={`${ids}-${v}`}
-                className="mt-0.5 size-4 accent-accent"
-              />
-              <span>
-                {t(`then.${v}`)}
-                <span id={`${ids}-${v}`} className="block text-xs text-muted">
-                  {t(`thenHint.${v}`)}
-                </span>
-              </span>
-            </label>
+      <AmountField p={p} minor={p.minor} max={left} others={amounts} onType={setTyped} />
+      {byCard ? (
+        <Choices
+          label={t("how")}
+          value={how}
+          onChange={setHow}
+          testId="back-how"
+          options={[
+            { value: "card" as const, label: t("card"), hint: t("cardHint") },
+            { value: "hand" as const, label: t("hand"), hint: t("handHint") },
+          ]}
+        />
+      ) : (
+        <Description>{t("onlyByHand")}</Description>
+      )}
+      {byHand ? (
+        <HandedOver
+          key={byHand.paymentId}
+          label={t("method")}
+          defaultValue={
+            paidBy?.byProcessor
+              ? "bank_transfer"
+              : (HANDED_OVER.find((x) => x === paidBy?.method) ?? "bank_transfer")
+          }
+        />
+      ) : null}
+      {beyond > 0 ? (
+        <Choices
+          label={tp("andThen")}
+          value={then}
+          onChange={setThen}
+          testId="back-then"
+          options={(["less", "owed"] as const).map((v) => ({
+            value: v,
+            label: tp(`then.${v}`, { amount: p.amount(beyond) }),
+            hint: tp(`thenHint.${v}`),
+          }))}
+        />
+      ) : null}
+      <Line
+        name="reason"
+        label={tp("why")}
+        hint={less ? t("whyRead", { name: p.guest }) : tp("whyHint")}
+        required={less}
+      />
+      {effects.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-sm text-muted" data-testid="back-effects">
+          {effects.map((e) => (
+            <li key={e}>{e}</li>
           ))}
-        </fieldset>
+        </ul>
       ) : null}
     </MoneyForm>
   );

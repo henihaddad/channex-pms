@@ -60,6 +60,14 @@ export function cardRefusal(reason: string): CardRefusal {
   return "other";
 }
 
+export interface RefundAnswer {
+  /** The processor's own id for it, by which it is found again when the bank sends it back. */
+  refundId: string;
+  status: "succeeded" | "failed";
+  /** Why not, in the processor's code where it has one: what `refundRefusal` reads. */
+  reason?: string;
+}
+
 /**
  * The processor that takes the money. Every method answers what the processor decided, and throws
  * when nobody knows: no connection, no answer in time, trouble at their end. Whoever asked then
@@ -98,11 +106,12 @@ export interface PaymentProvider {
    * nobody finished, so it can't be paid after another one. Absent where neither can be done.
    */
   release?(intentId: string): Promise<{ released: boolean; reason?: string }>;
-  refund(
-    intentId: string,
-    amountMinor: number,
-    idempotencyKey: string,
-  ): Promise<{ refundId: string; status: "succeeded" | "failed" }>;
+  refund(intentId: string, amountMinor: number, idempotencyKey: string): Promise<RefundAnswer>;
+  /**
+   * Refunds made since then that did not arrive after all. A bank may send one back a month later,
+   * and the money is with the host again. Absent where the provider does not say.
+   */
+  refundsReturned?(sinceIso: string): Promise<Array<{ refundId: string; reason: string }>>;
   /** Keep a card and charge nothing: the guarantee of a stay that is paid later. */
   keepCard?(req: KeepCardRequest): Promise<PaymentIntent>;
   /**
@@ -124,7 +133,8 @@ export type SavedCardCharge = Pick<
  * In-memory provider for tests and the demo: a token containing "decline" fails, one containing
  * "3ds" needs an action first, one containing "lost" goes through while its answer gets lost on
  * the way, everything else succeeds. A card kept from a token containing "later" is good once and
- * declined when charged again. Idempotent per key, and it remembers what it did.
+ * declined when charged again; what was paid with one containing "empty" is refused the first time it
+ * is to go back. Idempotent per key, and it remembers what it did.
  */
 export class FakePaymentProvider implements PaymentProvider {
   readonly kind = "fake";
@@ -137,8 +147,14 @@ export class FakePaymentProvider implements PaymentProvider {
   loseAnswers = 0;
   /** Set by a test: so many calls never arrive. */
   unreachable = 0;
-  /** Set by a test: refunds are refused. */
-  refuseRefunds = false;
+  /** Set by a test: refunds are refused, with this reason where it is one. */
+  refuseRefunds: boolean | string = false;
+  /** Set by a test: refunds that had gone through and that the bank sent back. */
+  readonly returned: Array<{ refundId: string; reason: string }> = [];
+  /** Like the real ones, a refusal is remembered under its key as well. */
+  private readonly refusals = new Map<string, string>();
+  /** Payments the host's account did not cover yet when they were to go back (`tok_empty`). */
+  private readonly notCovered = new Set<string>();
   private seq = 0;
 
   private async answer<T>(work: () => T, lost = false): Promise<T> {
@@ -246,18 +262,28 @@ export class FakePaymentProvider implements PaymentProvider {
       return { released: true };
     });
   }
-  refund(
-    intentId: string,
-    amountMinor: number,
-    key: string,
-  ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
+  /** What was paid with `tok_empty` goes back the second time it is asked for. */
+  private firstTime(intentId: string): string | false {
+    const card = this.intents.get(intentId)?.req.paymentMethodToken;
+    if (!card?.includes("empty") || this.notCovered.has(intentId)) return false;
+    this.notCovered.add(intentId);
+    return "insufficient_funds";
+  }
+  refund(intentId: string, amountMinor: number, key: string): Promise<RefundAnswer> {
     return this.answer(() => {
-      if (this.refuseRefunds) return { refundId: "", status: "failed" };
+      const why =
+        this.refuseRefunds === true ? "unknown" : this.refuseRefunds || this.firstTime(intentId);
+      if (why && !this.refunds.some((r) => r.key === key)) this.refusals.set(key, why);
+      const reason = this.refusals.get(key);
+      if (reason !== undefined) return { refundId: "", status: "failed", reason };
       const same = this.refunds.findIndex((r) => r.key === key);
       if (same < 0) this.refunds.push({ intentId, amountMinor, key });
       const n = same < 0 ? this.refunds.length : same + 1;
       return { refundId: `re_fake_${String(n)}`, status: "succeeded" };
     });
+  }
+  refundsReturned(): Promise<Array<{ refundId: string; reason: string }>> {
+    return this.answer(() => [...this.returned]);
   }
 }
 const unknownIntent = (intentId: string): PaymentIntent => ({
@@ -297,7 +323,7 @@ export class UnconfiguredPaymentProvider implements PaymentProvider {
   async capture(intentId: string): Promise<PaymentIntent> {
     return this.declined(intentId);
   }
-  async refund(): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
-    return { refundId: "", status: "failed" };
+  async refund(): Promise<RefundAnswer> {
+    return { refundId: "", status: "failed", reason: "online payment is not available" };
   }
 }

@@ -2,29 +2,19 @@
 
 import { useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { DEPOSIT_DAYS, planDeposit } from "@pms/core";
-import {
-  Button,
-  Choices,
-  DateInput,
-  Description,
-  Dialog,
-  Input,
-  Label,
-  Select,
-  cn,
-} from "@/components/ui";
+import { DEPOSIT_DAYS, mayHaveGone, planDeposit } from "@pms/core";
+import { Button, Choices, DateInput, Description, Dialog, Input, Label } from "@/components/ui";
 import { parsePrice } from "@/components/calendar-price";
+import { SeeToIt } from "@/components/money-back";
 import { dateThere, day, dayMonth, moment, oneStop } from "@/lib/format";
-import { HANDED_OVER } from "@/lib/deposit-words";
-import type { BookingMoney } from "@/server/booking-money";
+import { whyNotBack } from "@/lib/refund-words";
+import type { BookingMoney, Stuck } from "@/server/booking-money";
 import {
   askDepositAction,
   depositByHandAction,
   depositFromCardAction,
   depositLinkAction,
   emailDepositAction,
-  finishDepositAction,
   moveReturnAction,
   settleDepositAction,
   waiveDepositAction,
@@ -32,6 +22,7 @@ import {
 import {
   Actions,
   AmountField,
+  HandedOver,
   Line,
   LinkBox,
   MoneyForm,
@@ -56,6 +47,7 @@ export interface DepositProps {
     | "timezone"
     | "deposit"
     | "mayAskDeposit"
+    | "stuck"
     | "card"
     | "underWay"
     | "online"
@@ -64,11 +56,7 @@ export interface DepositProps {
   >;
 }
 
-type Open =
-  | { do: "ask" | "byHand" | "card" | "settle" }
-  | { do: "finish"; how: "again" | "byHand" }
-  | { do: "link"; url: string }
-  | null;
+type Open = { do: "ask" | "byHand" | "card" | "settle" } | { do: "link"; url: string } | null;
 
 /**
  * The damage deposit of one reservation (spec 08 §8.9b): how it stands, what happens next by itself,
@@ -90,6 +78,7 @@ export function Deposit(p: DepositProps) {
   const asked = shown?.state === "asked" ? shown : null;
   const id: Record<string, string> = shown ? { id: shown.id } : {};
   const busy = shown ? m.underWay[shown.id] !== undefined : false;
+  const stuck = m.stuck.find((s) => s.id === shown?.id);
   const small = { size: "sm", disabled: pending } as const;
   return (
     <section
@@ -102,7 +91,7 @@ export function Deposit(p: DepositProps) {
         <>
           <h3 className="text-sm font-bold">{t("title")}</h3>
           <div className="flex flex-col gap-2 text-sm">
-            <Standing d={shown} {...p} amount={amount} />
+            <Standing d={shown} {...p} amount={amount} stuck={stuck} />
             {asked && m.can.bill ? (
               <Actions>
                 {asked.open && m.asks && p.hasEmail && !busy ? (
@@ -189,20 +178,7 @@ export function Deposit(p: DepositProps) {
                 </Button>
               </Actions>
             ) : null}
-            {shown.problem && m.can.giveBack ? (
-              <Actions>
-                <Button size="sm" onClick={() => setOpen({ do: "finish", how: "byHand" })}>
-                  {t(`finish.byHand.${shown.problem}`)}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setOpen({ do: "finish", how: "again" })}
-                >
-                  {t("finish.again")}
-                </Button>
-              </Actions>
-            ) : null}
+            {stuck && m.can.giveBack ? <SeeToIt m={stuck} hands={hands} /> : null}
           </div>
         </>
       ) : null}
@@ -241,8 +217,10 @@ function Standing({
   guest,
   money: m,
   amount,
-}: DepositProps & { d: Shown; amount: (minor: number) => string }) {
+  stuck,
+}: DepositProps & { d: Shown; amount: (minor: number) => string; stuck: Stuck | undefined }) {
   const t = useTranslations("reservations.deposit");
+  const say = useTranslations("alertsPage.text.refund_refused");
   const tr = useTranslations("reservations");
   const locale = useLocale();
   const on = (iso: string | null) => (iso ? dayMonth(dateThere(iso, m.timezone), locale) : null);
@@ -275,13 +253,16 @@ function Standing({
       );
     }
     case "settling":
-      return row(
-        d.problem ? "late" : "held",
-        t("settling"),
-        <span className={cn(d.problem && "font-semibold text-danger")}>
-          {d.problem ? t(`problem.${d.problem}`) : t("settlingHint")}
-        </span>,
-      );
+      return stuck
+        ? row(
+            "late",
+            tr(mayHaveGone(stuck.why) ? "refund.unsure" : "refund.notBack"),
+            <span className="font-semibold text-danger">
+              {whyNotBack(say, stuck.why, stuck.again)}
+            </span>,
+            stuck.amountMinor,
+          )
+        : row("held", t("settling"), t("settlingHint"));
     case "returned":
       return row("back", t("returned"), on(d.settledAt));
     case "kept":
@@ -364,11 +345,6 @@ function DepositDialog({ open, ...p }: FormProps & { open: Open }) {
         t(`cardHint.${d.fromCard}`, { name: p.guest }),
       ];
     if (open?.do === "settle") return [t("settleTitle", { name: p.guest }), null];
-    if (open?.do === "finish" && d)
-      return [
-        t(`finish.title.${open.how}`),
-        t(`finish.hint.${open.how === "again" ? (d.problem ?? "refused") : "byHand"}`),
-      ];
     return [tp("linkTitle"), tp("linkHint")];
   };
   const [title, description] = words();
@@ -391,15 +367,6 @@ function DepositDialog({ open, ...p }: FormProps & { open: Open }) {
         />
       ) : null}
       {open?.do === "settle" && d ? <SettleForm {...p} d={d} /> : null}
-      {open?.do === "finish" && d?.problem ? (
-        <MoneyForm
-          p={p}
-          action={finishDepositAction}
-          extra={{ how: open.how }}
-          submit={open.how === "again" ? t("finish.again") : t(`finish.byHand.${d.problem}`)}
-          onOk={() => p.onDone(t("settled"))}
-        />
-      ) : null}
       {open?.do === "link" ? <LinkBox url={open.url} onClose={p.onClose} /> : null}
     </Dialog>
   );
@@ -487,7 +454,6 @@ function AskForm(p: FormProps) {
 
 function ByHandForm(p: FormProps) {
   const t = useTranslations("reservations.deposit");
-  const tr = useTranslations("reservations");
   return (
     <MoneyForm
       p={p}
@@ -495,13 +461,7 @@ function ByHandForm(p: FormProps) {
       submit={t("byHandSave")}
       onOk={() => p.onDone(t("byHandDone"))}
     >
-      <Select name="method" label={tr("folio.method")} defaultValue="cash">
-        {HANDED_OVER.map((x) => (
-          <option key={x} value={x}>
-            {x === "card" ? tr("pay.cardByHand") : tr(`folio.methods.${x}`)}
-          </option>
-        ))}
-      </Select>
+      <HandedOver />
     </MoneyForm>
   );
 }

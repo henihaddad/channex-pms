@@ -16,8 +16,10 @@ import {
   refusedCardNews,
   repairNews,
   requestNews,
+  returnedNews,
   reviewNews,
   rightFor,
+  stuckRefundNews,
   syncNews,
   tellings,
   topicsFor,
@@ -297,6 +299,26 @@ describe("money, reviews and channels", () => {
       { ...paid, tries: 1, final: true, link: false, deposit: true },
     ]);
     expect(deposit.map((n) => n.facts.why)).toEqual(["deposit"]);
+  });
+  it("tells a payment that went back, and again when the bank returns it", () => {
+    const back = (byHand: boolean) => returnedNews([{ ...paid, twice: false, byHand }])[0]!;
+    expect(back(false).facts).toMatchObject({ why: "gone" });
+    expect(back(true).facts).toMatchObject({ why: "gone", byHand: true });
+    expect(back(true).key).not.toBe(back(false).key);
+  });
+  it("tells once that money did not reach a guest, and what it was", () => {
+    const stuck = (of: "refund" | "deposit", silent = false) =>
+      stuckRefundNews([{ ...paid, id: "alert1", of, silent }])[0]!;
+    expect(stuck("refund")).toMatchObject({
+      kind: "refund_refused",
+      subjectId: "alert1",
+      facts: { bookingId: "b1", minor: 60_700, currency: "EUR", why: "refund" },
+    });
+    expect(stuck("deposit").facts.why).toBe("deposit");
+    // whatever it was, somebody has to look before anything is sent again
+    expect(stuck("deposit", true).facts.why).toBe("silent");
+    expect(stuck("refund").key).toBe(stuck("refund", true).key);
+    expect(rightFor("refund_refused")).toBe("folio:update");
   });
   it("ignores the old reviews an import brings", () => {
     const review = {

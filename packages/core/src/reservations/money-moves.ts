@@ -1,4 +1,5 @@
 import { cardRefusal, type CardRefusal } from "../booking-engine/payment-port.js";
+import { refundRefusal, type RefundRefusal } from "../operations/refund.js";
 import type { PaymentMethod, PaymentState } from "../operations/types.js";
 
 /**
@@ -18,6 +19,8 @@ export interface PaymentEntry {
   refundOf?: string;
   /** The processor's reference, when it took the money. */
   providerRef?: string;
+  /** Why the processor would not give it back. */
+  lastError?: string;
 }
 
 /** An amount of the booking's plan: worked out from its payment plan, or asked for by a person. */
@@ -71,6 +74,12 @@ export type MoneyMove =
       amountMinor: number;
       byProcessor: boolean;
       why: string | null;
+      /**
+       * `way`: the processor was asked, and has not said that it is done. `refused`: it would not do
+       * it, so the guest does not have it.
+       */
+      state: "done" | "way" | "refused";
+      refused: RefundRefusal | null;
     }
   | {
       kind: "planned";
@@ -85,6 +94,8 @@ export type MoneyMove =
       refused: CardRefusal | null;
       attempts: number;
     };
+
+const STATE_OF = { refunding: "way", refunded: "done", failed: "refused" } as const;
 
 const reasonOf = (p: PlannedEntry): MoneyReason => ({
   request: p.kind === "request",
@@ -104,7 +115,7 @@ export function moneyMoves(
 ): MoneyMove[] {
   const given = new Map<string, number>();
   for (const p of payments)
-    if (p.refundOf && p.amountMinor < 0)
+    if (p.refundOf && p.amountMinor < 0 && p.state !== "failed")
       given.set(p.refundOf, (given.get(p.refundOf) ?? 0) - p.amountMinor);
   const past = payments.flatMap((p): MoneyMove[] => {
     const byProcessor = p.providerRef !== undefined;
@@ -131,8 +142,11 @@ export function moneyMoves(
         at: p.receivedAt,
         method: p.method,
         amountMinor: Math.abs(p.amountMinor),
-        byProcessor,
+        // only the processor can be waited for, or refuse
+        byProcessor: byProcessor || p.state !== "refunded",
         why: p.reason ?? null,
+        state: STATE_OF[p.state],
+        refused: p.state === "failed" ? refundRefusal(p.lastError ?? "") : null,
       },
     ];
   });

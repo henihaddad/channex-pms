@@ -325,7 +325,7 @@ export async function guestPaymentStats(
     tx,
     sql`select f.currency, sum(-p.amount_minor)::float8 as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
-        where p.amount_minor < 0 and p.state = 'refunded' and p.received_at >= ${since} group by 1`,
+        where p.amount_minor < 0 and p.state in ('refunding', 'refunded') and p.received_at >= ${since} group by 1`,
   );
   return {
     online: sumByCurrency(online),

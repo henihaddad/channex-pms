@@ -235,9 +235,31 @@ payment plan (§10.4c).
   the processor cannot keep cards (Whop) the guest gets the link.
 - **PAY-9 Money back.** A refund is an entry of its own beside the payment it returns, never a change
   to it, so a part can go back today and the rest next week. Money that came by card goes back to
-  that card through the processor, outside any transaction and once, whatever is retried; money that
-  came another way is given back by hand and written down. The host says whether the stay costs that
-  much less from now on (goodwill) or the guest pays it another way.
+  that card through the processor; money that came another way is given back by hand and written down.
+  Which payments an amount goes back from and what it does to the price is
+  [08 BILL-4 and BILL-5](./08-operations-and-turnover.md#89-folios-charges-and-invoices).
+  - *It is written down first* (`refunding`), then the processor is asked, outside any transaction, then
+    what became of it is written down. The key of the request is made of the refund and the moment it was
+    asked for: asked twice in the same moment it is one refund, and after a refusal, which a processor
+    remembers under its key, it is a new request. From the moment it is decided it counts as gone, so
+    nobody gives the same money back again.
+  - *Nobody answers.* The reservation says "On its way back", and `payments.sweep` asks again with the
+    same key. After twenty hours the processor has forgotten the key, and asking again could send the
+    money twice: from then on it goes on only when somebody has looked in the processor's own office and
+    says what they saw, "It has gone back" or "It has not gone back". The same holds when the processor
+    says that it went back before.
+  - *The processor refuses.* It counts for nothing any more: the guest has the money to come again, and
+    every balance says so. Where there was not enough money in the host's account at the processor, or
+    the reason is one that can pass, it is asked for again once a day for seven days. A closed card, or
+    a payment the guest disputes at their bank, is not asked for again. The reservation and the
+    Financials page say why in words, with "I have given it back myself" and, while it can help, "Try
+    again now". When a part of the stay is still to be paid the next payment is that much smaller, and
+    nothing is left to do.
+  - *It comes back later.* A bank can send a refund back for weeks. `refunds.returned` reads once a day
+    which ones did not arrive, and each is where it was before it went. Whop has no list of them.
+  - The team is told by a notice (`refund_refused`, [09 §9.11](./09-messaging-and-inbox.md#911-notifications))
+    and by an alert ([11 §11.4](./11-dashboards-and-analytics.md#114-alerts-and-anomalies)), which ends
+    when it is settled. Damage deposits and payments that came too late (PAY-10) follow the same rules.
 
 ## 10.4c Payment plans
 
@@ -318,9 +340,9 @@ included; cards are charged all the same, and the host can still ask with a butt
     let go of.
   - *When the room has gone*, because somebody else booked it while the payment was on its way, or
     when the same checkout was paid a second time on a page left open, the money goes back by itself.
-    The guest reads so on the page and in a letter (`payment_returned`), and the team is told. The
-    same request is repeated until the processor has answered it; where it refuses, or has not
-    answered after twenty hours, the notice says that a person has to send the money back.
+    The guest reads so on the page and in a letter (`payment_returned`), and the team is told. What
+    the processor refuses, or never answers, is seen to like any other money back (PAY-9): asked for
+    again once a day for a week, with an alert and two buttons on the Financials page.
 
 ## 10.5 Direct-only commercial tools
 

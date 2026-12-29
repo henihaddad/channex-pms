@@ -56,6 +56,7 @@ import {
   sendConfirmation,
   settleDeposits,
   sweepPayments,
+  sweepRefunds,
   tellPeople,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -230,6 +231,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     );
     await sweepPayments(engine);
     await settleDeposits(engine);
+    await sweepRefunds(engine);
   }
   // PAY-9: what a cancellation left to give back; PAY-8: what is due by now
   let refundedMinor = 0;

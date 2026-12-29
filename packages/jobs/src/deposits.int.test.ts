@@ -11,6 +11,7 @@ import {
   type DepositTerms,
   type Mailer,
   type PaymentProvider,
+  type StuckStep,
 } from "@pms/core";
 import {
   asSystem,
@@ -52,10 +53,9 @@ import {
   depositFromCard,
   depositLink,
   depositPage,
-  gaveBackByHand,
   leaveDeposit,
   moveReturn,
-  settleAgain,
+  seeToDeposit,
   settleDeposits,
   waiveDeposit,
 } from "./deposits.js";
@@ -552,7 +552,7 @@ describe("giving it back, or keeping what the damage cost", () => {
 
   it("asks again every day while the processor refuses, until somebody has given it back another way", async () => {
     const { id, deposit } = await left("2026-06-21", 7);
-    cards.refuseRefunds = true;
+    cards.refuseRefunds = "refused";
     expect(await settle(deposit.id, 5_000, "The blinds")).toEqual({
       state: "settling",
       keptMinor: 5_000,
@@ -575,17 +575,15 @@ describe("giving it back, or keeping what the damage cost", () => {
 
     const other = await left("2026-07-01", 7);
     // it is not theirs to finish while nobody has refused anything
-    expect(await gaveBackByHand(deps, ORG, other.deposit.id, run)).toBeNull();
-    cards.refuseRefunds = true;
+    const see = (step: StuckStep) => seeToDeposit(deps, ORG, { id: other.deposit.id, step }, run);
+    expect(await see("byHand")).toEqual({ state: "closed" });
+    cards.refuseRefunds = "refused";
     await settle(other.deposit.id, 0);
-    expect(await settleAgain(deps, ORG, other.deposit.id, run)).toMatchObject({
-      state: "settling",
-      problem: "refused",
-    });
-    expect(await gaveBackByHand(deps, ORG, other.deposit.id, run)).toMatchObject({
-      state: "returned",
-      problem: null,
-    });
+    expect(await see("again")).toEqual({ state: "refused", why: "other" });
+    mails.length = 0;
+    expect(await see("byHand")).toEqual({ state: "done" });
+    expect(await read(other.deposit.id)).toMatchObject({ state: "returned", lastError: null });
+    expect(mails.map((m) => m.template)).toEqual(["deposit_settled"]);
   });
 
   it("finishes by itself when an answer got lost, and pays nothing twice", async () => {
@@ -610,9 +608,12 @@ describe("giving it back, or keeping what the damage cost", () => {
     clock.advance({ hours: 21 });
     await settleDeposits(deps);
     expect(cards.refunds).toHaveLength(1);
-    expect(await gaveBackByHand(deps, ORG, other.deposit.id, run)).toMatchObject({
-      state: "returned",
-    });
+    const see = (step: StuckStep) => seeToDeposit(deps, ORG, { id: other.deposit.id, step }, run);
+    expect(await see("again")).toEqual({ state: "closed" });
+    expect(await see("notGone")).toEqual({ state: "open" });
+    expect(await see("again")).toEqual({ state: "done" });
+    expect(cards.refunds).toHaveLength(2);
+    expect(await read(other.deposit.id)).toMatchObject({ state: "returned" });
   });
 
   it("can wait for another day, but a block no longer than the bank keeps it", async () => {

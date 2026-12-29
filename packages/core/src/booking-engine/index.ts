@@ -40,6 +40,7 @@ export {
   type CardFace,
   type CardRefusal,
   type PaymentProvider,
+  type RefundAnswer,
   type PaymentIntent,
   type PaymentIntentRequest,
   type PaymentIntentStatus,

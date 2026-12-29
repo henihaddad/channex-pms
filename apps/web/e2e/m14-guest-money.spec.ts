@@ -200,6 +200,77 @@ test("nobody pays twice: an answer that got lost, a check by the bank, a page th
   await expect(moves(page, "received")).toHaveCount(2);
 });
 
+test("money the card processor will not send back: the host is told, and nobody pays it twice", async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  const slug = `back-${Date.now().toString(36)}`;
+  const orgId = await signUp(page, "Mia", slug);
+  test.skip(!(await samplePlaces(request, orgId)), "test hooks disabled");
+  const alfama = await idOfAlfama(page);
+  // who has paid everything has money to come as soon as the price goes down
+  await page.goto("/financials/payment-plans");
+  await page.getByTestId("ready-all_now").click();
+  await hydrated(page.getByTestId("save-plan"));
+  await page.getByTestId("save-plan").click();
+  await expect(page.getByTestId("plan-notice")).toBeVisible();
+  const guest = await somebody(browser);
+  for (const [name, from] of [
+    ["Ana", 60],
+    ["Ben", 70],
+  ] as const) {
+    await checkout(guest, alfama, from, from + 3);
+    await bookWith(guest, `${name}-${slug}@example.com`, "tok_empty", name);
+    await expect(guest.getByTestId("booking-confirmed")).toBeVisible();
+  }
+
+  /** The reservation of this guest, and the amount that goes back to them, which is refused. */
+  const giveBack = async (name: string) => {
+    await page.goto("/reservations");
+    const row = page.getByTestId("reservations-table").getByRole("row", { name });
+    await row.getByRole("link").first().click();
+    await hydrated(moves(page, "received").getByTestId("give-back"));
+    await moves(page, "received").getByTestId("give-back").click();
+    const dialog = page.getByTestId("money-dialog");
+    await dialog.getByTestId("money-amount").fill("30");
+    await expect(dialog.getByTestId("back-effects")).toContainText("The bill then comes to");
+    await dialog.locator('input[name="reason"]').fill("The shower was cold");
+    await dialog.getByTestId("money-submit").click();
+    await expect(moves(page, "returned")).toContainText("Did not go back");
+    await expect(moves(page, "returned")).toContainText("not enough money in your account");
+  };
+  const step = async (which: string) => {
+    await page.getByTestId(`stuck-${which}`).click();
+    const asked = page.locator('dialog[open][data-testid="stuck-dialog"]');
+    await expect(asked).toContainText("€30.00");
+    await asked.getByTestId("money-submit").click();
+    await expect(asked).toHaveCount(0);
+  };
+
+  // the host reads why, and hands the money over another way
+  await giveBack("Ana");
+  await step("byHand");
+  await expect(moves(page, "returned")).toContainText("Bank transfer");
+  await expect(page.getByTestId("guest-credit")).toHaveCount(0);
+
+  // the next one waits on the page about money and in the alerts, until somebody tries it again
+  await giveBack("Ben");
+  await page.goto("/alerts");
+  await expect(main(page)).toContainText("€30.00 did not go back to the guest");
+  await page.goto("/financials");
+  const list = page.getByTestId("money-to-give-back");
+  await expect(list).toContainText("Ben Silva");
+  await expect(list).not.toContainText("Ana Silva");
+  await hydrated(list.getByTestId("stuck-again"));
+  await step("again");
+  await expect(main(page)).toContainText("Settled: €30.00 has gone back to the guest");
+  await expect(list).toHaveCount(0);
+  await page.goto("/alerts");
+  await expect(main(page)).not.toContainText("did not go back to the guest");
+});
+
 test("a damage deposit: read before booking, blocked by itself, and what is kept says why", async ({
   page,
   request,

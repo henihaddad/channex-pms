@@ -1,4 +1,4 @@
-import type { PaymentIntent, PaymentIntentRequest, PaymentProvider } from "@pms/core";
+import type { PaymentIntent, PaymentIntentRequest, PaymentProvider, RefundAnswer } from "@pms/core";
 import { toWhopAmount, WhopError, type WhopCallOptions, type WhopClient } from "./client.js";
 
 /** A guest waits for this answer in front of the page. */
@@ -109,8 +109,9 @@ export class WhopPaymentProvider implements PaymentProvider {
     intentId: string,
     amountMinor: number,
     idempotencyKey: string,
-  ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
-    if (!intentId.startsWith("pay_")) return { refundId: "", status: "failed" };
+  ): Promise<RefundAnswer> {
+    if (!intentId.startsWith("pay_"))
+      return { refundId: "", status: "failed", reason: "not a payment" };
     const p = await this.payment(intentId);
     // docs: whop POST /payments/{id}/refund
     const r = await decided<{ id: string }>(
@@ -122,7 +123,7 @@ export class WhopPaymentProvider implements PaymentProvider {
       },
     );
     return "refused" in r
-      ? { refundId: "", status: "failed" }
+      ? { refundId: "", status: "failed", reason: r.refused }
       : { refundId: r.id, status: "succeeded" };
   }
 

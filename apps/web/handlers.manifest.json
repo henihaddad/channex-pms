@@ -582,6 +582,14 @@
   },
   {
     "file": "src/app/(console)/financials/financials.actions.ts",
+    "export": "loadGiveBack",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/financials.actions.ts",
     "export": "loadTransactions",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1910,14 +1918,6 @@
   },
   {
     "file": "src/app/(console)/reservations/deposit.actions.ts",
-    "export": "finishDepositAction",
-    "kind": "action",
-    "wrapper": "withPermission.outside",
-    "permission": "payment:refund",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/reservations/deposit.actions.ts",
     "export": "moveReturnAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -2026,6 +2026,14 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "folio:update",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "seeToMoneyAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "payment:refund",
     "scope": "property"
   },
   {

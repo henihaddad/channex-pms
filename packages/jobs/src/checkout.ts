@@ -4,6 +4,8 @@ import {
   Id,
   letterheadParams,
   LocalDate,
+  NEVER_WENT,
+  NOBODY_KNOWS,
   openDirect,
   wishLines,
   withoutEnding,
@@ -30,16 +32,7 @@ import {
   type Tx,
 } from "@pms/db";
 import { planAccess } from "./access.js";
-import {
-  askFor,
-  attemptsOf,
-  cameIn,
-  goOn,
-  minutesSince,
-  notPaid,
-  SAFE_TO_REPEAT_MINUTES,
-  type NotPaid,
-} from "./attempts.js";
+import { askFor, attemptsOf, cameIn, goOn, notPaid, type NotPaid } from "./attempts.js";
 import { freeForGuest, recomputeAvailability } from "./availability.js";
 import {
   applyDirectRevision,
@@ -62,6 +55,17 @@ import {
   sendQuietly,
   type GuestMail,
 } from "./guest-mail.js";
+import {
+  backKey,
+  endOf,
+  mayStep,
+  sendBack,
+  tooLateToRepeat,
+  watchMoneyBack,
+  type SeeTo,
+  type SentBack,
+  type StuckEnd,
+} from "./money-back.js";
 
 /**
  * The end of a checkout on the host's own site (spec 10 §10.4): the room is kept, the guest pays,
@@ -595,42 +599,71 @@ export async function neverBooked(
 /**
  * Send a payment back that came when there was no use for it any more, and tell its guest. As long
  * as nobody knows whether it went, `payments.sweep` asks again with the same key; where the
- * processor refuses, or cannot be reached for most of a day, a person has to do it.
+ * processor refuses, or cannot be reached for most of a day, somebody has to see to it. `told`: its
+ * guest has read already that it has yet to be sent.
  */
 export async function sendMoneyBack(
   deps: EngineDeps,
   orgId: string,
   attemptId: string,
   run: TxRunner,
-): Promise<void> {
+  told = false,
+): Promise<SentBack> {
   const a = await run((tx) => attemptsOf(tx, orgId).get(attemptId));
-  if (a?.state !== "returning" || a.failure !== null || !a.intentRef || !a.settledAt) return;
+  if (a?.state !== "returning" || a.failure !== null || !a.intentRef || !a.settledAt) return null;
   const { payments, clock, log } = deps;
-  const ref = a.intentRef;
-  let refused: string | null = null;
-  if (a.provider !== payments.kind || minutesSince(a.settledAt, clock) > SAFE_TO_REPEAT_MINUTES)
-    refused = "no answer";
-  else {
-    const ask = () => payments.refund(ref, a.amountMinor, `attempt:${a.id}:back`);
-    try {
-      if ((await ask().catch(ask)).status !== "succeeded") refused = "refused";
-    } catch (err) {
-      log.warn({ orgId, attemptId, err }, "payment.not_sent_back");
-      return;
-    }
-  }
+  const end =
+    a.provider !== payments.kind || tooLateToRepeat(a.settledAt, clock)
+      ? { done: false as const, why: NOBODY_KNOWS }
+      : await sendBack(deps, {
+          intentRef: a.intentRef,
+          amountMinor: a.amountMinor,
+          key: backKey("attempt", a.id, a.settledAt),
+        });
+  if (end === null) return null;
   const letter = await run(async (tx) => {
     const attempts = attemptsOf(tx, orgId);
     const now = await attempts.get(attemptId, true);
     if (now?.state !== "returning" || now.failure !== null) return null;
     await attempts.update(attemptId, {
-      ...(refused ? { failure: refused } : { state: "returned" }),
+      ...(end.done ? { state: "returned", refundRef: end.ref || null } : { failure: end.why }),
       settledAt: clock.now().toString(),
     });
-    return returnedMail(deps, tx, orgId, now, refused === null);
+    await watchMoneyBack(tx, orgId, clock.now().epochMilliseconds);
+    return end.done || !told ? returnedMail(deps, tx, orgId, now, end.done) : null;
   });
-  if (refused) log.error({ orgId, attemptId, refused }, "payment.to_send_back_by_hand");
+  if (!end.done) log.error({ orgId, attemptId, why: end.why }, "payment.not_sent_back");
   await sendQuietly(deps, letter);
+  return end;
+}
+
+/** Somebody sees to a payment that would not go back; the job does it as well, once a day. */
+export async function seeToPayment(
+  deps: EngineDeps,
+  orgId: string,
+  { id, step }: SeeTo,
+  run: TxRunner,
+): Promise<StuckEnd> {
+  const settledAt = deps.clock.now().toString();
+  const gone = { state: "returned", failure: null, refundRef: null, settledAt } as const;
+  const to = {
+    // a processor remembers its refusals: another moment makes it another request
+    again: { failure: null, settledAt },
+    byHand: gone,
+    gone,
+    notGone: { failure: NEVER_WENT },
+  };
+  const mine = await run(async (tx) => {
+    const attempts = attemptsOf(tx, orgId);
+    const a = await attempts.get(id, true);
+    if (a?.state !== "returning" || !mayStep(step, a.failure)) return false;
+    await attempts.update(id, to[step]);
+    if (step !== "again") await watchMoneyBack(tx, orgId, deps.clock.now().epochMilliseconds);
+    return true;
+  });
+  if (!mine) return { state: "closed" };
+  if (step === "again") return endOf(await sendMoneyBack(deps, orgId, id, run, true));
+  return { state: step === "notGone" ? "open" : "done" };
 }
 
 /** Tells a guest that the room had gone when their payment came, or that they paid twice. */

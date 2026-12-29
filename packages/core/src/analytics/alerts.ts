@@ -1,4 +1,6 @@
 import type { UnreadableRevision } from "../connectivity/port.js";
+import { mayHaveGone, refundRefusal } from "../operations/refund.js";
+import { amountText } from "../shared/amount-text.js";
 
 /** Spec 11 §11.4: threshold and anomaly rules, pure; the job supplies the numbers and applies ALRT-1 rate limits. */
 export const ALERT_TYPES = [
@@ -27,6 +29,8 @@ export const ALERT_TYPES = [
   "calendar_ended",
   /** The calendar of a site without a connection cannot be read (spec 06 §6.7a, LINK-6). */
   "calendar_unreadable",
+  /** A guest has money to come that the card processor would not send back (spec 10 PAY-9). */
+  "refund_refused",
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -522,4 +526,44 @@ export function noisyTypes(
   stats: ReadonlyArray<{ type: AlertType; raised: number; actioned: number }>,
 ): AlertType[] {
   return stats.filter((s) => s.raised >= 10 && s.actioned / s.raised < 0.2).map((s) => s.type);
+}
+
+/**
+ * Money of a guest that did not go back to their card (spec 10 §10.4b, PAY-9): they have it to come
+ * until somebody here tries again or gives it to them another way.
+ */
+export function moneyNotBack(i: {
+  /** Which refund, deposit or payment it is. */
+  key: string;
+  /** None for a payment that never became a booking. */
+  bookingId: string | null;
+  propertyId: string;
+  propertyTitle: string;
+  amountMinor: number;
+  currency: string;
+  /** What the processor said. */
+  why: string;
+  /** It is asked for again tomorrow, by itself. */
+  again: boolean;
+}): AlertCandidate {
+  const why = refundRefusal(i.why);
+  return {
+    type: "refund_refused",
+    propertyId: i.propertyId,
+    key: i.key,
+    severity: "critical",
+    title: `${i.propertyTitle}: ${amountText(i.amountMinor, i.currency, "en")} did not go back to a guest`,
+    detail: mayHaveGone(why)
+      ? "It may have gone back without a word from the card processor. Look there first."
+      : "The card processor would not send it. The guest still has it to come.",
+    link: i.bookingId ? `/reservations/${i.bookingId}` : "/financials#give-back",
+    params: {
+      place: i.propertyTitle,
+      minor: i.amountMinor,
+      currency: i.currency,
+      why,
+      ...(i.again ? { again: 1 } : {}),
+      ...(i.bookingId ? { booking: i.bookingId } : {}),
+    },
+  };
 }

@@ -7,9 +7,7 @@ import {
   closeDeposit,
   depositByHand,
   depositFromCard,
-  gaveBackByHand,
   moveReturn,
-  settleAgain,
   waiveDeposit,
 } from "@pms/jobs";
 import { parsePrice } from "@/components/calendar-price";
@@ -45,7 +43,7 @@ function answer(fd: FormData, error: string | null): MoneyDone {
 }
 
 /** Why something can't be done about a deposit, as `reservations.deposit.cannot` words it. */
-type No = "airbnb" | "over" | "left" | "terms" | "amount" | "reason" | "bank" | "past" | "refused";
+type No = "airbnb" | "over" | "left" | "terms" | "amount" | "reason" | "bank" | "past";
 const inWords = async (locale: string, no: No | null) =>
   no && (await words(locale))(`cannot.${no}`);
 
@@ -161,18 +159,5 @@ export const moveReturnAction = withPermission<[FormData], MoneyDone>(
     const r = on ? await moveReturn(await container(), ctx.tx, ctx.orgId, id, on) : "past";
     const no = r === "ok" ? null : r === "closed" ? "left" : r;
     return answer(fd, await inWords(ctx.locale, no));
-  },
-);
-
-/** The card processor would not give it back: ask once more, or somebody has done it another way. */
-export const finishDepositAction = withPermission.outside<[FormData], string, MoneyDone>(
-  "payment:refund",
-  movesMoney,
-  async (ctx, fd) => (await depositOf(ctx, fd)).id,
-  async (id, after, fd) => {
-    const finish = text(fd, "how") === "again" ? settleAgain : gaveBackByHand;
-    const r = await finish(await engineDeps(), after.orgId, id, after.write);
-    const no = r === null ? "left" : r.problem ? "refused" : null;
-    return answer(fd, await inWords(after.locale, no));
   },
 );

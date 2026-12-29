@@ -218,8 +218,69 @@ describe("StripePaymentProvider", () => {
       },
     };
     expect(await p.capture("pi_1", 24000)).toEqual({ intentId: "pi_1", status: "succeeded" });
-    http.next = { status: 200, headers: {}, body: { id: "re_2", status: "canceled" } };
-    expect((await p.refund("pi_1", 5000, "refund:b1:2")).status).toBe("failed");
+  });
+
+  it("says why a refund was refused, and takes one that waits for our balance as done", async () => {
+    const http = new FakeStripe();
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    const answers = async (status: number, body: unknown) => {
+      http.next = { status, headers: {}, body };
+      return p.refund("pi_1", 5000, "k");
+    };
+    expect(await answers(200, { id: "re_1", status: "pending" })).toEqual({
+      refundId: "re_1",
+      status: "succeeded",
+    });
+    expect(await answers(200, { id: "re_2", status: "canceled" })).toEqual({
+      refundId: "re_2",
+      status: "failed",
+      reason: "stripe 200",
+    });
+    expect(
+      await answers(200, { id: "re_3", status: "failed", failure_reason: "lost_or_stolen_card" }),
+    ).toMatchObject({ status: "failed", reason: "lost_or_stolen_card" });
+    expect(
+      await answers(400, { error: { code: "charge_disputed", message: "charged back" } }),
+    ).toEqual({ refundId: "", status: "failed", reason: "charge_disputed" });
+    expect(await answers(400, { error: { message: "No such payment_intent" } })).toMatchObject({
+      reason: "No such payment_intent",
+    });
+  });
+
+  it("tells of refunds the bank sent back since, page after page", async () => {
+    const http = new FakeStripe();
+    const page = (data: unknown[], more: boolean) => ({
+      status: 200,
+      headers: {},
+      body: { object: "list", data, has_more: more },
+    });
+    http.queue = [
+      page(
+        [
+          { id: "re_4", status: "succeeded" },
+          { id: "re_3", status: "failed", failure_reason: "expired_or_canceled_card" },
+        ],
+        true,
+      ),
+      page(
+        [
+          { id: "re_2", status: "pending" },
+          { id: "re_1", status: "canceled" },
+        ],
+        false,
+      ),
+    ];
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    expect(await p.refundsReturned("2026-07-01T10:00:00Z")).toEqual([
+      { refundId: "re_3", reason: "expired_or_canceled_card" },
+      { refundId: "re_1", reason: "canceled" },
+    ]);
+    expect(http.requests.map((r) => [r.method, r.path])).toEqual([
+      ["GET", "/v1/refunds?created%5Bgte%5D=1782900000&limit=100"],
+      ["GET", "/v1/refunds?created%5Bgte%5D=1782900000&limit=100&starting_after=re_3"],
+    ]);
+    http.next = { status: 401, headers: {}, body: {} };
+    await expect(p.refundsReturned("2026-07-01T10:00:00Z")).rejects.toThrow("stripe 401");
   });
 
   it("lets go of a held amount by cancelling its intent", async () => {

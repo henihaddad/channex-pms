@@ -2723,8 +2723,6 @@
       "backTitle": "Give money back",
       "cardTitle": "Charge {amount} to {card}?",
       "linkTitle": "The payment link",
-      "backCard": "It goes to the card it was paid with. Banks usually show it within 5 to 10 working days.",
-      "backByHand": "This payment did not go through the payment processor. Hand the money over or send it yourself: this writes it down.",
       "cardHint": "{name} left this card for the payments of this stay, and gets a receipt by email.",
       "linkSent": "{name} has it by email. You can also paste it in a message.",
       "linkHint": "Paste it in a message to the guest. It opens without signing in.",
@@ -2758,14 +2756,13 @@
       "takeOff": "Take off",
       "wording": "What it says on the bill",
       "wordingHint": "The guest reads this too",
-      "backSave": "Give it back",
       "backDone": "Money given back",
       "why": "Reason",
       "whyHint": "For your own records",
       "andThen": "And the price of the stay?",
       "then": {
-        "less": "It goes down by as much",
-        "owed": "It stays the same, and the guest owes this again"
+        "less": "It goes down by {amount}",
+        "owed": "It stays the same, and the guest owes {amount} again"
       },
       "thenHint": {
         "less": "A broken boiler, a gesture, an extra you could not deliver",
@@ -2776,7 +2773,7 @@
       "sayWhat": "Write what it is for.",
       "sayWhy": "Write a reason first.",
       "cardRefused": "The card was refused: {reason}",
-      "notReturned": "Nothing could be given back. This payment may have gone back already, or the bank refused.",
+      "notReturned": "There is nothing left to give back here. Somebody may have been quicker.",
       "removeTitle": "Take “{name}” off the bill?",
       "removeBody": "The total changes by {amount}, and what is still to be paid follows.",
       "remove": "Remove",
@@ -2804,6 +2801,54 @@
       "cardOnFile": "the card on file",
       "noCardKept": "This guest left no card to charge.",
       "underWay": "a payment was begun {when} and is not through yet"
+    },
+    "refund": {
+      "how": "How it goes back",
+      "card": "To the card it was paid with",
+      "cardHint": "Banks usually show it within 5 to 10 working days.",
+      "hand": "I give it back myself",
+      "handHint": "Cash, a transfer or your own terminal. This writes it down.",
+      "onlyByHand": "Hand the money over or send it yourself: this writes it down.",
+      "method": "How you give it back",
+      "tooMuch": "What was paid too much: {amount}",
+      "all": "All of it: {amount}",
+      "whyRead": "{name} reads it on the bill.",
+      "effect": {
+        "card": "{count, plural, one {{amount} goes back to the card.} other {{amount} goes back to the card in {count} parts, one for each payment.}}",
+        "hand": "You give {amount} back yourself.",
+        "less": "The bill then comes to {now} instead of {before}."
+      },
+      "refused": "{amount} did not go back.",
+      "onlyPart": "Only {amount} was left to give back.",
+      "way": "On its way back",
+      "wayHint": "The card processor has not answered yet. It is asked again by itself.",
+      "notBack": "Did not go back",
+      "unsure": "Did this go back?",
+      "unused": "Paid a second time",
+      "step": {
+        "again": "Try again now",
+        "byHand": "I have given it back myself",
+        "gone": "It has gone back",
+        "notGone": "It has not gone back"
+      },
+      "ask": {
+        "again": "Send {amount} to the card again?",
+        "byHand": "Does the guest have {amount} from you?",
+        "gone": "Has {amount} gone back?",
+        "notGone": "Has {amount} not gone back?"
+      },
+      "hint": {
+        "again": "The card processor is asked once more.",
+        "byHand": "This closes it, and nothing more is sent to the card.",
+        "gone": "Look in your account at the card processor first. This closes it, and nothing more is sent to the card.",
+        "notGone": "Look in your account at the card processor first. After that you can try again, or give it back another way."
+      },
+      "end": {
+        "done": "Settled: {amount} has gone back to the guest.",
+        "way": "The card processor has not answered yet. It is asked again by itself.",
+        "open": "Now you can try again, or give it back another way.",
+        "closed": "Somebody has seen to this already."
+      }
     },
     "deposit": {
       "title": "Damage deposit",
@@ -2899,26 +2944,6 @@
       "waits": "The deposit waits until {date}",
       "settling": "Being settled",
       "settlingHint": "The card processor has not answered yet. This page shows it as soon as we know.",
-      "problem": {
-        "refused": "The card processor refused to give it back. It is asked again every day for a week.",
-        "silent": "The card processor never said whether it went back. Look there first."
-      },
-      "finish": {
-        "again": "Try again now",
-        "byHand": {
-          "refused": "I have given it back myself",
-          "silent": "It has gone back"
-        },
-        "title": {
-          "again": "Try to give it back again?",
-          "byHand": "Does the guest have it back?"
-        },
-        "hint": {
-          "refused": "The card processor is asked once more.",
-          "silent": "Look at your card processor first. If it did go back, the guest gets it twice.",
-          "byHand": "The deposit is closed, and nothing more is sent to the card."
-        }
-      },
       "returned": "Given back",
       "keptAll": "Kept",
       "keptSome": "{kept} kept, {back} given back",
@@ -2933,8 +2958,7 @@
         "amount": "Enter what the damage costs, such as 80.",
         "reason": "Write what happened first.",
         "bank": "The bank does not keep the block that long.",
-        "past": "Choose a day that is still ahead.",
-        "refused": "The card processor refused once more."
+        "past": "Choose a day that is still ahead."
       }
     },
     "absent": {
@@ -4115,6 +4139,7 @@
       "sla_breaches": "Guest replies running late",
       "review_score_drop": "Review score dropped",
       "statement_mismatch": "Statement does not match revenue",
+      "refund_refused": "Refund did not go through",
       "rate_import_pending": "Price import needs a look",
       "double_booking": "Double booking",
       "booked_while_closed": "Booked while closed",
@@ -4162,6 +4187,17 @@
         "detail": "Statement {statement}, report {report}.",
         "changed": "{place}, {period}: a stay has changed since the owner statement went out",
         "changedDetail": "Statement: {statement}. The same nights are worth {report} now. The next statement to the owner carries the difference."
+      },
+      "refund_refused": {
+        "title": "{place}: {amount} did not go back to the guest",
+        "unsure": "{place}: did {amount} go back to the guest?",
+        "balance": "There is not enough money in your account at the card processor.",
+        "disputed": "The guest has taken this payment to their bank, which decides now. Wait for its answer before you give anything back.",
+        "already": "The card processor says that it has gone back already. Look there to be sure.",
+        "card": "The card is closed or has expired, so nothing can go back to it. Give the money back another way.",
+        "silent": "The card processor never said whether it went back. Look there first.",
+        "other": "The card processor gave no reason.",
+        "again": "We try again tomorrow."
       },
       "price_tips": {
         "title": "{place}: {count, plural, one {# price tip} other {# price tips}}",
@@ -5557,6 +5593,19 @@
     "channelCommission": "{channel} commission",
     "feesHint": "Commission is what the channel reported, or the channel's rate where it did not.",
     "waiting": "Waiting on you",
+    "giveBack": {
+      "title": "Money to give back",
+      "hint": "Paid too much, a deposit you took yourself, or money that did not reach a card.",
+      "tooMuch": "paid more than the stay costs",
+      "inHand": "damage deposit you took yourself",
+      "stuck": {
+        "refund": "refund",
+        "deposit": "damage deposit",
+        "payment": "paid when the room was taken",
+        "twice": "paid a second time"
+      },
+      "all": "Show all {n}"
+    },
     "date": "Date",
     "type": "Type",
     "reservationProperty": "Reservation / property",
@@ -5591,6 +5640,8 @@
       "failed": "Failed",
       "pending": "Pending",
       "refunded": "Refunded",
+      "refunding": "On its way back",
+      "notBack": "Did not go back",
       "received": "Received"
     }
   },

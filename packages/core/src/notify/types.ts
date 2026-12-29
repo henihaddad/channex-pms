@@ -42,6 +42,8 @@ export const NOTICE_KINDS = {
   card_refused: "money",
   /** It came when there was no use for it: the room had gone, or the stay was paid for twice. */
   payment_returned: "money",
+  /** A guest has money to come that did not reach their card. */
+  refund_refused: "money",
   payout_failed: "money",
   channel_stopped: "channels",
   channel_ending: "channels",

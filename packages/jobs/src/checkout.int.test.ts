@@ -9,9 +9,11 @@ import {
   type Crypto,
   type Mailer,
   type PaymentProvider,
+  type StuckStep,
 } from "@pms/core";
 import {
   asSystem,
+  DrizzleAnalyticsRepository,
   DrizzleBookingEngineRepository,
   DrizzlePaymentAttemptRepository,
   DrizzlePaymentPlanRepository,
@@ -34,8 +36,10 @@ import {
   type EngineDeps,
 } from "./booking-engine.js";
 import { confirmBooking, expireHolds, type ConfirmResult } from "./checkout.js";
+import { moneyToGiveBack } from "./give-back.js";
 import { chargeKeptCard, collectDuePayments, payScheduled } from "./payments.js";
 import { sweepPayments } from "./payments-sweep.js";
+import { seeToMoney } from "./stuck-money.js";
 import { HostedPayments } from "./testing/hosted-payments.js";
 
 /**
@@ -202,6 +206,9 @@ const freeOn = async (date: string): Promise<number> => {
   return r!.available;
 };
 const captured = () => [...cards.intents.values()].filter((i) => i.status === "succeeded");
+/** The alerts about money that did not go back. */
+const stuck = () =>
+  run((tx) => new DrizzleAnalyticsRepository(tx, ORG).standing(["refund_refused"]));
 
 describe("an answer that gets lost on the way", () => {
   it("is asked for once more with the same key: the guest notices nothing", async () => {
@@ -358,14 +365,12 @@ describe("a payment that comes when the room was given back (BE-5)", () => {
     pages.pay(page);
     await expect(onPage(id, true)).rejects.toMatchObject({ code: "paid_back" });
     await lookLater();
-    expect(pages.refunds).toEqual([
-      {
-        intentId: `pay_${page}`,
-        amountMinor: 10_000,
-        key: `attempt:${(await lastTry(id)).id}:back`,
-      },
-    ]);
-    expect(await lastTry(id)).toMatchObject({ state: "returned", failure: null });
+    expect(pages.refunds).toMatchObject([{ intentId: `pay_${page}`, amountMinor: 10_000 }]);
+    expect(await lastTry(id)).toMatchObject({
+      state: "returned",
+      failure: null,
+      refundRef: `r_pay_${page}`,
+    });
     expect(mails).toMatchObject([
       {
         to: "ana@example.com",
@@ -403,7 +408,7 @@ describe("a payment that comes when the room was given back (BE-5)", () => {
     expect(mails.map((m) => [m.template, m.params.sent])).toEqual([["payment_returned", "1"]]);
   });
 
-  it("waits for a person where the processor refuses, or says nothing for most of a day", async () => {
+  it("is sent once more the next day where the processor refuses, and the guest reads when it went", async () => {
     const refused = await leftOpen("2026-05-11");
     await withCard(await checkout("2026-05-11", "Rui"), "tok_visa");
     pages.pay(refused.page);
@@ -415,20 +420,61 @@ describe("a payment that comes when the room was given back (BE-5)", () => {
     expect(mails.map((m) => [m.template, m.params.sent])).toEqual([
       ["payment_returned", undefined],
     ]);
-    const asked = pages.refunds.length;
+    const { id: tryId } = await lastTry(refused.id);
+    expect((await stuck()).get(`payment:${tryId}`)?.params).toMatchObject({
+      minor: 10_000,
+      why: "other",
+      again: 1,
+    });
     clock.advance({ minutes: 60 });
     await sweep(pages);
-    expect(pages.refunds).toHaveLength(asked);
+    expect(pages.refunds).toHaveLength(1);
+    // still no: nobody writes to the guest a second time
+    clock.advance({ minutes: 20 * 60 });
+    await sweep(pages);
+    expect(mails).toHaveLength(1);
+    pages.refunding = "succeeded";
+    clock.advance({ minutes: 21 * 60 });
+    await sweep(pages);
+    expect(await lastTry(refused.id)).toMatchObject({ state: "returned", failure: null });
+    expect(new Set(pages.refunds.map((r) => r.key)).size).toBe(3);
+    expect(mails.at(-1)!.params.sent).toBe("1");
+    expect((await stuck()).has(`payment:${tryId}`)).toBe(false);
+  });
 
-    clock.set(START);
-    const silent = await leftOpen("2026-05-14");
+  it("waits for a person where nobody answers for most of a day", async () => {
+    const { id, page } = await leftOpen("2026-05-14");
     await withCard(await checkout("2026-05-14", "Rui"), "tok_visa");
-    pages.pay(silent.page);
+    pages.pay(page);
     pages.refunding = "silent";
     await lookLater();
     clock.advance({ minutes: 21 * 60 });
     await sweep(pages);
-    expect(await lastTry(silent.id)).toMatchObject({ state: "returning", failure: "no answer" });
+    expect(await lastTry(id)).toMatchObject({ state: "returning", failure: "no answer" });
+    const asked = pages.refunds.length;
+    clock.advance({ minutes: 21 * 60 });
+    await sweep(pages);
+    expect(pages.refunds).toHaveLength(asked);
+    const { id: tryId } = await lastTry(id);
+    const see = (step: StuckStep) =>
+      seeToMoney(at(pages), ORG, "payment", { id: tryId, step, method: "bank_transfer" }, run);
+    expect(await see("byHand")).toEqual({ state: "closed" });
+    // it belongs to no booking, so the list has to say whose it is
+    const list = await run((tx) => moneyToGiveBack(deps, tx, ORG));
+    expect(list.filter((r) => r.stuck?.id === tryId)).toMatchObject([
+      { guest: "Ana Silva", bookingId: null, why: "stuck", amountMinor: 10_000 },
+    ]);
+    expect(await see("notGone")).toEqual({ state: "open" });
+    expect((await stuck()).get(`payment:${tryId}`)?.params).toMatchObject({ why: "other" });
+    mails.length = 0;
+    pages.refunding = "failed";
+    expect(await see("again")).toEqual({ state: "refused", why: "other" });
+    expect(await see("byHand")).toEqual({ state: "done" });
+    expect(await see("byHand")).toEqual({ state: "closed" });
+    expect(await lastTry(id)).toMatchObject({ state: "returned", failure: null, refundRef: null });
+    expect((await stuck()).has(`payment:${tryId}`)).toBe(false);
+    // whoever gave it back another way has spoken to the guest
+    expect(mails).toEqual([]);
   });
 
   it("goes back when the same stay was paid on another page, and the booking stands", async () => {

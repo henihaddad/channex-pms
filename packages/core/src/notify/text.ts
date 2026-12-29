@@ -277,6 +277,18 @@ export function noticeText(
           f.byHand ? w.paymentReturned.refused : "",
         ),
       };
+    case "refund_refused":
+      return {
+        title: say(
+          f.why === "silent" || f.why === "deposit"
+            ? w.refundRefused[f.why]
+            : w.refundRefused.title,
+        ),
+        body: sentence(
+          facts(guest, names.place, dates),
+          f.why === "silent" ? w.refundRefused.look : w.refundRefused.act,
+        ),
+      };
     case "payout_failed": {
       const why = names.words ?? "";
       return {
@@ -424,6 +436,7 @@ export function noticePath(
     case "booking_cancelled":
     case "payment_in":
     case "card_refused":
+    case "refund_refused":
       return booking;
     case "booking_unplaced":
       return "/reservations/unmapped";

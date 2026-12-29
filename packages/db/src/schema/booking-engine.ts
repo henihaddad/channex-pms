@@ -312,6 +312,8 @@ export const deposit = pgTable(
     reason: text("reason"),
     /** Why the card on file was refused, or why the processor would not give it back. */
     lastError: text("last_error"),
+    /** What the processor calls the refund, by which one the bank sends back is found. */
+    refundRef: text("refund_ref"),
     /** Whoever decided; none when it went back by itself. */
     settledBy: uuid("settled_by"),
     /** While it is being settled, when the processor was asked; then, when it was over. */
@@ -384,6 +386,8 @@ export const paymentAttempt = pgTable(
     state: text("state").notNull().default("open").$type<AttemptState>(),
     /** Why it was refused, as the processor put it (`cardRefusal` reads it). */
     failure: text("failure"),
+    /** For one that went back: what the processor calls the refund. */
+    refundRef: text("refund_ref"),
     source: text("source").notNull().$type<AttemptSource>(),
     /** The guest's own yes to keeping the card for what is still to come (PAY-8). */
     keepCard: boolean("keep_card").notNull().default(false),

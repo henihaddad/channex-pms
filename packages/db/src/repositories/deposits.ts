@@ -1,6 +1,8 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
+  ASKED_AGAIN_DAYS,
   Id,
+  NOBODY_KNOWS,
   type DepositHow,
   type DepositState,
   type DepositTerms,
@@ -10,6 +12,7 @@ import * as s from "../schema/index.js";
 import { dayThere, todayThere } from "../moments.js";
 import { isoAt, rawRows, type Tx } from "../tenant.js";
 import { nobodyCameSql } from "./absent.js";
+import type { OwedToGuest } from "./refunds.js";
 
 /** The damage deposit of a booking (spec 08 §8.9b), and what its stay says about it. */
 export interface Deposit extends DepositTerms {
@@ -30,6 +33,8 @@ export interface Deposit extends DepositTerms {
   paymentId: string | null;
   reason: string | null;
   lastError: string | null;
+  /** What the processor calls the refund, once it went back to the card. */
+  refundRef: string | null;
   settledBy: string | null;
   settledAt: string | null;
   askedAt: string | null;
@@ -50,7 +55,7 @@ const COMES = sql`(b.status <> 'cancelled' and not ${nobodyCameSql()})`;
 const COLUMNS = sql`d.id, d.booking_id as "bookingId", d.amount_minor as "amountMinor", d.currency,
   d.opens_days_before as "opensDaysBefore", d.return_days_after as "returnDaysAfter", d.state, d.how, d.method,
   d.provider_ref as "providerRef", ${isoAt(sql`d.held_at`)} as "heldAt", d.holds_until::text as "holdsUntil", ${RETURN_ON}::text as "returnOn",
-  d.damage_minor as "damageMinor", d.kept_minor as "keptMinor", d.payment_id as "paymentId", d.reason, d.last_error as "lastError",
+  d.damage_minor as "damageMinor", d.kept_minor as "keptMinor", d.payment_id as "paymentId", d.reason, d.last_error as "lastError", d.refund_ref as "refundRef",
   d.settled_by as "settledBy", ${isoAt(sql`d.settled_at`)} as "settledAt", ${isoAt(sql`d.asked_at`)} as "askedAt", d.asks,
   d.created_by as "createdBy", ${isoAt(sql`d.created_at`)} as "createdAt",
   b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate", p.timezone, ${COMES} as comes`;
@@ -76,6 +81,7 @@ type DepositPatch = Partial<
     | "paymentId"
     | "reason"
     | "lastError"
+    | "refundRef"
     | "settledBy"
     | "settledAt"
     | "createdBy"
@@ -222,11 +228,21 @@ export function awaitedDeposits(tx: Tx, nowIso: string): Promise<AwaitedDeposit[
   );
 }
 
-/**
- * What stands in `last_error` when no answer came for most of a day: it may have gone back or not,
- * so only a person can tell, who looks at the card processor.
- */
-export const NOBODY_KNOWS = "no answer";
+/** `d` was taken in cash or by transfer, and its day has come: nobody gives it back by itself. */
+const IN_HAND = (today: SQL) =>
+  sql`(d.state = 'held' and d.how = 'hand' and (not ${COMES} or ${RETURN_ON} <= ${today}))`;
+
+/** Deposits somebody here has to hand back, the longest waiting first. */
+export const depositsToHandBack = (tx: Tx, orgId: string, nowIso: string): Promise<OwedToGuest[]> =>
+  rawRows<OwedToGuest>(
+    tx,
+    sql`select b.id as "bookingId", p.id as "propertyId", p.title as "propertyTitle", d.amount_minor as "amountMinor", d.currency
+        ${FROM} where d.org_id = ${orgId} and ${IN_HAND(todayThere(nowIso))} order by ${RETURN_ON}, d.id`,
+  );
+
+/** A deposit `d` of booking `b` that was refused is young enough to be asked for again by itself. */
+export const depositAskedAgain = (nowIso: string, zone?: SQL) =>
+  sql`${RETURN_ON} + ${ASKED_AGAIN_DAYS}::int >= ${todayThere(nowIso, zone)}`;
 
 /**
  * Deposits the processor has to do something about. They go back in the evening of their day, so
@@ -244,7 +260,7 @@ export function depositsToSettle(
       where (d.state = 'held' and d.how <> 'hand'
           and (not ${COMES} or ${RETURN_ON} + time '18:00' <= ${now} at time zone p.timezone))
         or (d.state = 'settling' and (d.last_error is null
-          or (d.last_error <> ${NOBODY_KNOWS} and d.settled_at < ${now} - interval '20 hours' and ${RETURN_ON} + 7 >= ${todayThere(nowIso)})))
+          or (d.last_error <> ${NOBODY_KNOWS} and d.settled_at < ${now} - interval '20 hours' and ${depositAskedAgain(nowIso)})))
       order by d.settled_at nulls last, d.id`,
   );
 }

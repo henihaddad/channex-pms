@@ -35,6 +35,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { eachOrg, orgsWithPlaces } from "./each-org.js";
 import { watchDoubleBookings } from "./double-bookings.js";
+import { watchMoneyBack } from "./money-back.js";
 
 export interface AnalyticsDeps {
   db: Db;
@@ -298,6 +299,10 @@ export async function computeAlerts(
     const doubles = await watchDoubleBookings(tx, orgId, deps.clock.now().epochMilliseconds, true);
     raised += doubles.raised;
     resolved += doubles.resolved;
+    // raised when it happens; here because what a stay costs may change what its guest has to come
+    const back = await watchMoneyBack(tx, orgId, deps.clock.now().epochMilliseconds);
+    raised += back.raised;
+    resolved += back.resolved;
     if (raised > 0) deps.log.info({ orgId, raised, resolved }, "alerts.computed");
     return { raised, resolved };
   });

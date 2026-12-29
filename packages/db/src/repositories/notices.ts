@@ -212,11 +212,14 @@ export class DrizzleNoticeRepository {
       () => this.threads(since, nowIso),
       () => this.reviews(since),
     ]);
-    const [payments, refusedCards, returned, payouts, channels, syncs, unreadable] = await inTurn([
+    const [payments, refusedCards, returned, stuckRefunds, payouts] = await inTurn([
       () => this.payments(since),
       () => this.refusedCards(since),
       () => this.returned(since),
+      () => this.stuckRefunds(),
       () => this.payouts(since),
+    ]);
+    const [channels, syncs, unreadable] = await inTurn([
       () => this.channelTrouble(since),
       () => this.refusedSyncs(),
       () => this.unreadableCalendars(),
@@ -243,6 +246,7 @@ export class DrizzleNoticeRepository {
       payments,
       refusedCards,
       returned,
+      stuckRefunds,
       payouts,
       channels,
       syncs,
@@ -385,6 +389,21 @@ export class DrizzleNoticeRepository {
         from payment_attempt a join booking_hold h on h.id = a.hold_id
         where a.org_id = ${this.orgId} and a.settled_at > ${since} and (a.state = 'returned' or (a.state = 'returning' and a.failure is not null))
         order by a.settled_at`,
+    );
+  }
+
+  /**
+   * Refunds and deposits a guest did not get, whenever that began: each alert is told once. A
+   * payment there was no use for is told by `returned`, with what had become of its room.
+   */
+  private stuckRefunds(): Promise<WrittenSince["stuckRefunds"]> {
+    return rawRows(
+      this.tx,
+      sql`select a.id, b.id as "bookingId", b.property_id as "propertyId", b.arrival_date::text as "from", b.departure_date::text as "to",
+          (a.params->>'minor')::int as minor, a.params->>'currency' as currency, ${ms(sql`a.created_at`)} as "atMs",
+          split_part(a.key, ':', 1) as "of", a.params->>'why' = 'silent' as silent
+        from alert a join booking b on b.id = (a.params->>'booking')::uuid
+        where a.org_id = ${this.orgId} and a.type = 'refund_refused' and a.state = 'open' and a.key not like 'payment:%' order by a.created_at`,
     );
   }
 
@@ -669,7 +688,7 @@ export class DrizzleNoticeRepository {
         when n.kind = 'channel_stopped' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
         when n.kind = 'channel_ending' then exists (select 1 from channel_connection c where c.id = ${subject} and c.is_active)
           or exists (select 1 from property p where p.id = ${subject} and p.expected_removal_date is null)
-        when n.kind in ('sync_refused', 'double_booked', 'booking_unread', 'calendar_unreadable') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
+        when n.kind in ('sync_refused', 'double_booked', 'booking_unread', 'calendar_unreadable', 'refund_refused') then not exists (select 1 from alert a where a.id = ${subject} and a.state = 'open')
         when n.kind = 'changeover_open' then not exists (select 1 from turnover_task t where t.id = ${subject} and t.state = 'planned' and t.assignee_id is null)
         when n.kind = 'problem_reported' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'open')
         when n.kind = 'repair_done' then not exists (select 1 from maintenance_issue i where i.id = ${subject} and i.state = 'closed')

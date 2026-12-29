@@ -87,7 +87,8 @@ import {
 } from "../provisioning.js";
 import { sweepAri } from "../ari-events.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
-import { refundAsked } from "../refunds.js";
+import { findReturnedMoney } from "../money-back.js";
+import { refundAsked, sweepRefunds } from "../refunds.js";
 import { forgetWhatIsOver } from "../retention.js";
 import { sendScheduledReports } from "../scheduled-reports.js";
 import { sendChannelReport } from "../channel-reports.js";
@@ -704,9 +705,16 @@ export async function runSystemJob(
       return;
     }
     case "payments.sweep": {
-      const [r, deposits] = await both(sweepPayments(d.engine), settleDeposits(d.engine));
+      const back = both(settleDeposits(d.engine), sweepRefunds(d.engine));
+      const [r, [deposits, refunds]] = await both(sweepPayments(d.engine), back);
       if (r.paid + r.failed + r.dropped > 0) log.info(r, "payments.sweep.run");
       if (deposits.settled > 0) log.info(deposits, "deposits.settle.run");
+      if (refunds.done + refunds.refused > 0) log.info(refunds, "refunds.sweep.run");
+      return;
+    }
+    case "refunds.returned": {
+      const r = await findReturnedMoney(d.engine);
+      if (r.found > 0) log.warn(r, "refunds.returned.run");
       return;
     }
     case "holds.abandoned": {
@@ -864,6 +872,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "payments.collect", pattern: "*/15 * * * *" },
   // payments nobody has heard the end of
   { name: "payments.sweep", every: 60_000 },
+  // PAY-9: money a bank sent back days or weeks after it had left
+  { name: "refunds.returned", pattern: "20 5 * * *" },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

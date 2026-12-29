@@ -5,6 +5,7 @@ import type {
   PaymentIntentRequest,
   PaymentIntentStatus,
   PaymentProvider,
+  RefundAnswer,
   SavedCardCharge,
 } from "@pms/core";
 import type { HttpRequest, HttpResponse, HttpTransport } from "../transport/http.js";
@@ -168,22 +169,56 @@ export class StripePaymentProvider implements PaymentProvider {
     };
   }
 
+  /**
+   * One that is `pending` counts as done: it waits until our balance covers it, or for the bank, and
+   * `refundsReturned` tells of those that never arrive.
+   */
   async refund(
     intentId: string,
     amountMinor: number,
     idempotencyKey: string,
-  ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
+  ): Promise<RefundAnswer> {
     const res = await this.post(
       "/v1/refunds",
       new URLSearchParams({ payment_intent: intentId, amount: String(amountMinor) }),
       idempotencyKey,
     );
-    const o = (res.body ?? {}) as { id?: string; status?: string };
-    const refusedIt = o.status === "failed" || o.status === "canceled";
+    const o = (res.body ?? {}) as StripeRefund & {
+      error?: { code?: string; message?: string };
+    };
+    if (res.status < 400 && o.id && !cameToNothing(o))
+      return { refundId: o.id, status: "succeeded" };
     return {
       refundId: o.id ?? "",
-      status: res.status < 400 && o.id && !refusedIt ? "succeeded" : "failed",
+      status: "failed",
+      reason:
+        o.failure_reason ?? o.error?.code ?? o.error?.message ?? `stripe ${String(res.status)}`,
     };
+  }
+
+  /**
+   * A refund that cannot go through fails up to a month later, or after 45 days when the account
+   * never had the money for it; Stripe puts the amount back and leaves the rest to us.
+   */
+  async refundsReturned(sinceIso: string): Promise<Array<{ refundId: string; reason: string }>> {
+    const out: Array<{ refundId: string; reason: string }> = [];
+    let after = "";
+    for (;;) {
+      const query = new URLSearchParams({
+        "created[gte]": String(Math.floor(Date.parse(sinceIso) / 1000)),
+        limit: "100",
+        ...(after ? { starting_after: after } : {}),
+      });
+      const res = await this.get(`/v1/refunds?${query.toString()}`);
+      const list = (res.body ?? {}) as { data?: StripeRefund[]; has_more?: boolean };
+      if (res.status >= 400 || !list.data) throw new Error(`stripe ${String(res.status)}`);
+      for (const r of list.data)
+        if (r.id && cameToNothing(r))
+          out.push({ refundId: r.id, reason: r.failure_reason ?? r.status ?? "failed" });
+      const last = list.data.at(-1)?.id;
+      if (!list.has_more || !last) return out;
+      after = last;
+    }
   }
 
   private post(
@@ -224,6 +259,14 @@ export class StripePaymentProvider implements PaymentProvider {
  * (409), somebody Stripe asked did not answer (424), too many questions at once (429).
  */
 const UNDECIDED: ReadonlySet<number> = new Set([409, 424, 429]);
+
+interface StripeRefund {
+  id?: string;
+  status?: string;
+  failure_reason?: string;
+}
+const cameToNothing = (r: StripeRefund): boolean =>
+  r.status === "failed" || r.status === "canceled";
 
 /** A payment, or a card that was only kept: Stripe tells them apart by the start of the id. */
 const pathOf = (intentId: string): string =>

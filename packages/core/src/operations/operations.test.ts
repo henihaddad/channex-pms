@@ -458,6 +458,13 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
       paidMinor: 4000,
       balanceMinor: 6400,
     });
+    // on its way it counts as gone; what the processor refused is still here
+    const back = (state: "refunding" | "failed") => [
+      ...payments,
+      { ...payments[1]!, id: Id.next(), amountMinor: -500, state },
+    ];
+    expect(folioBalance(lines, back("refunding")).paidMinor).toBe(3500);
+    expect(folioBalance(lines, back("failed")).paidMinor).toBe(4000);
   });
   it("cancellation fees and invoice numbers", () => {
     const stay = { arrivalDate: "2026-10-10", totalMinor: 30000, firstNightMinor: 10000 };

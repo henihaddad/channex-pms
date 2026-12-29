@@ -2723,8 +2723,6 @@
       "backTitle": "Rembourser",
       "cardTitle": "Débiter {amount} sur {card} ?",
       "linkTitle": "Le lien de paiement",
-      "backCard": "L’argent repart sur la carte utilisée. Les banques l’affichent en général sous 5 à 10 jours ouvrés.",
-      "backByHand": "Ce paiement n’est pas passé par le prestataire de paiement. Rendez l’argent vous-même : ceci en garde la trace.",
       "cardHint": "{name} a laissé cette carte pour les paiements de ce séjour et recevra un reçu par e-mail.",
       "linkSent": "{name} l’a reçu par e-mail. Vous pouvez aussi le coller dans un message.",
       "linkHint": "Collez-le dans un message au client. Il s’ouvre sans se connecter.",
@@ -2758,14 +2756,13 @@
       "takeOff": "Déduire",
       "wording": "Libellé sur la note",
       "wordingHint": "Le client le lit aussi",
-      "backSave": "Rembourser",
       "backDone": "Remboursement fait",
       "why": "Motif",
       "whyHint": "Pour vos archives",
       "andThen": "Et le prix du séjour ?",
       "then": {
-        "less": "Il baisse d’autant",
-        "owed": "Il ne change pas, et le client doit de nouveau cette somme"
+        "less": "Il baisse de {amount}",
+        "owed": "Il ne change pas, et le client doit de nouveau {amount}"
       },
       "thenHint": {
         "less": "Une panne, un geste commercial, un supplément non fourni",
@@ -2776,7 +2773,7 @@
       "sayWhat": "Écrivez de quoi il s’agit.",
       "sayWhy": "Écrivez d’abord un motif.",
       "cardRefused": "La carte a été refusée : {reason}",
-      "notReturned": "Rien n’a pu être remboursé. Ce paiement l’est peut-être déjà, ou la banque a refusé.",
+      "notReturned": "Il n’y a plus rien à rembourser ici. Quelqu’un a peut-être été plus rapide.",
       "removeTitle": "Retirer « {name} » de la note ?",
       "removeBody": "Le total change de {amount}, et le reste à payer suit.",
       "remove": "Retirer",
@@ -2804,6 +2801,54 @@
       "cardOnFile": "la carte enregistrée",
       "noCardKept": "Ce client n’a pas laissé de carte.",
       "underWay": "un paiement commencé {when} n’est pas encore passé"
+    },
+    "refund": {
+      "how": "Comment l’argent revient au client",
+      "card": "Sur la carte utilisée pour payer",
+      "cardHint": "Les banques l’affichent en général sous 5 à 10 jours ouvrés.",
+      "hand": "Je le rends moi-même",
+      "handHint": "Espèces, virement ou votre propre terminal. Ceci en garde la trace.",
+      "onlyByHand": "Rendez l’argent vous-même : ceci en garde la trace.",
+      "method": "Comment vous le rendez",
+      "tooMuch": "Ce qui a été payé en trop : {amount}",
+      "all": "La totalité : {amount}",
+      "whyRead": "{name} le lit sur la facture.",
+      "effect": {
+        "card": "{count, plural, one {{amount} repartent sur la carte.} other {{amount} repartent sur la carte en {count} fois, une par paiement.}}",
+        "hand": "Vous rendez {amount} vous-même.",
+        "less": "La facture passe alors de {before} à {now}."
+      },
+      "refused": "Remboursement de {amount} non abouti.",
+      "onlyPart": "Il ne restait que {amount} à rembourser.",
+      "way": "Remboursement en cours",
+      "wayHint": "Le prestataire de paiement n’a pas encore répondu. Nous redemandons automatiquement.",
+      "notBack": "Remboursement non abouti",
+      "unsure": "Ce remboursement est-il parti ?",
+      "unused": "Payé une deuxième fois",
+      "step": {
+        "again": "Réessayer maintenant",
+        "byHand": "J’ai rendu l’argent moi-même",
+        "gone": "Il est bien parti",
+        "notGone": "Il n’est pas parti"
+      },
+      "ask": {
+        "again": "Renvoyer {amount} sur la carte ?",
+        "byHand": "Avez-vous rendu {amount} au client ?",
+        "gone": "Le remboursement de {amount} est-il parti ?",
+        "notGone": "Le remboursement de {amount} n’est-il pas parti ?"
+      },
+      "hint": {
+        "again": "Le prestataire de paiement est sollicité une fois de plus.",
+        "byHand": "Ceci clôt la question, et plus rien n’est envoyé à la carte.",
+        "gone": "Vérifiez d’abord dans votre compte chez le prestataire de paiement. Ceci clôt la question, et plus rien n’est envoyé à la carte.",
+        "notGone": "Vérifiez d’abord dans votre compte chez le prestataire de paiement. Vous pourrez ensuite réessayer, ou rendre l’argent autrement."
+      },
+      "end": {
+        "done": "C’est réglé : {amount} rendus au client.",
+        "way": "Le prestataire de paiement n’a pas encore répondu. Nous redemandons automatiquement.",
+        "open": "Vous pouvez maintenant réessayer, ou rendre l’argent autrement.",
+        "closed": "Quelqu’un s’en est déjà occupé."
+      }
     },
     "deposit": {
       "title": "Caution",
@@ -2899,26 +2944,6 @@
       "waits": "La caution attend jusqu’au {date}",
       "settling": "En cours de règlement",
       "settlingHint": "Le prestataire de paiement n’a pas encore répondu. Cette page l’affichera dès que nous le saurons.",
-      "problem": {
-        "refused": "Le prestataire de paiement a refusé de la rendre. Nous redemandons chaque jour pendant une semaine.",
-        "silent": "Le prestataire de paiement n’a jamais dit si elle a été rendue. Vérifiez d’abord chez lui."
-      },
-      "finish": {
-        "again": "Réessayer maintenant",
-        "byHand": {
-          "refused": "Je l’ai rendue moi-même",
-          "silent": "Elle a été rendue"
-        },
-        "title": {
-          "again": "Essayer encore de la rendre ?",
-          "byHand": "Le client l’a-t-il récupérée ?"
-        },
-        "hint": {
-          "refused": "Le prestataire de paiement est sollicité une fois de plus.",
-          "silent": "Vérifiez d’abord chez votre prestataire de paiement. Si elle a déjà été rendue, le client la reçoit deux fois.",
-          "byHand": "La caution est close, et plus rien n’est envoyé à la carte."
-        }
-      },
       "returned": "Rendue",
       "keptAll": "Gardée",
       "keptSome": "{kept} gardés, {back} rendus",
@@ -2933,8 +2958,7 @@
         "amount": "Saisissez ce que coûtent les dégâts, comme 80.",
         "reason": "Écrivez d’abord ce qui s’est passé.",
         "bank": "La banque ne garde pas le blocage aussi longtemps.",
-        "past": "Choisissez un jour à venir.",
-        "refused": "Le prestataire de paiement a refusé encore une fois."
+        "past": "Choisissez un jour à venir."
       }
     },
     "absent": {
@@ -4115,6 +4139,7 @@
       "sla_breaches": "Réponses aux voyageurs en retard",
       "review_score_drop": "Note des avis en baisse",
       "statement_mismatch": "Relevé différent des revenus",
+      "refund_refused": "Remboursement non abouti",
       "rate_import_pending": "Import de prix à vérifier",
       "double_booking": "Double réservation",
       "booked_while_closed": "Réservé alors que fermé",
@@ -4162,6 +4187,17 @@
         "detail": "Relevé {statement}, rapport {report}.",
         "changed": "{place}, {period} : un séjour a changé depuis l'envoi du relevé au propriétaire",
         "changedDetail": "Relevé : {statement}. Les mêmes nuits valent maintenant {report}. Le prochain relevé du propriétaire reprendra la différence."
+      },
+      "refund_refused": {
+        "title": "{place} : remboursement de {amount} non abouti",
+        "unsure": "{place} : remboursement de {amount} à vérifier",
+        "balance": "Votre compte chez le prestataire de paiement n’est pas assez approvisionné.",
+        "disputed": "Le client a contesté ce paiement auprès de sa banque, qui décide maintenant. Attendez sa réponse avant de rendre quoi que ce soit.",
+        "already": "Le prestataire de paiement dit que l’argent a déjà été rendu. Vérifiez chez lui pour en être sûr.",
+        "card": "La carte est fermée ou a expiré : rien ne peut y retourner. Rendez l’argent autrement.",
+        "silent": "Le prestataire de paiement n’a jamais dit si l’argent a été rendu. Vérifiez d’abord chez lui.",
+        "other": "Le prestataire de paiement n’a donné aucune raison.",
+        "again": "Nous réessayons demain."
       },
       "price_tips": {
         "title": "{place} : {count, plural, one {# conseil de prix} other {# conseils de prix}}",
@@ -5557,6 +5593,19 @@
     "channelCommission": "Commission {channel}",
     "feesHint": "La commission est celle déclarée par le canal, ou son taux à défaut.",
     "waiting": "En attente de vous",
+    "giveBack": {
+      "title": "Argent à rendre",
+      "hint": "Un trop-perçu, une caution que vous avez reçue vous-même, ou un montant qui n’est pas arrivé sur une carte.",
+      "tooMuch": "a payé plus que le prix du séjour",
+      "inHand": "caution que vous avez reçue vous-même",
+      "stuck": {
+        "refund": "remboursement",
+        "deposit": "caution",
+        "payment": "payé quand le logement était déjà pris",
+        "twice": "payé une seconde fois"
+      },
+      "all": "Tout afficher ({n})"
+    },
     "date": "Date",
     "type": "Type",
     "reservationProperty": "Réservation / logement",
@@ -5591,6 +5640,8 @@
       "failed": "Échec",
       "pending": "En attente",
       "refunded": "Remboursé",
+      "refunding": "Remboursement en cours",
+      "notBack": "Non abouti",
       "received": "Reçu"
     }
   },

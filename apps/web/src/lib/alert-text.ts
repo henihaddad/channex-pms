@@ -1,5 +1,15 @@
-import type { AlertParams } from "@pms/core";
-import { channelLabel, dayMonth, dayMonthYear, listed, money, nightRuns, stay } from "./format";
+import { mayHaveGone, type AlertParams, type RefundRefusal } from "@pms/core";
+import {
+  channelLabel,
+  dayMonth,
+  dayMonthYear,
+  exactMoney,
+  listed,
+  money,
+  nightRuns,
+  stay,
+} from "./format";
+import { whyNotBack } from "./refund-words";
 
 /** The part of a translator these sentences need: `alertsPage`. */
 type Say = ((key: string, values?: Record<string, string | number>) => string) & {
@@ -59,6 +69,14 @@ export function alertText(
   if (a.type === "calendar_ended") {
     if (p["last"] === undefined) title = "none";
     else values["last"] = dayMonthYear(String(p["last"]), locale);
+  }
+  if (a.type === "refund_refused") {
+    const why = String(p["why"]) as RefundRefusal;
+    values["amount"] = exactMoney(n("minor"), String(p["currency"] ?? ""), locale);
+    return {
+      title: t(`text.${a.type}.${mayHaveGone(why) ? "unsure" : title}`, values),
+      detail: whyNotBack((key) => t(`text.${a.type}.${key}`), why, p["again"] !== undefined),
+    };
   }
   // only the other site can let its guest go (spec 06 §6.7a)
   if (a.type === "double_booking" && p["site"] !== undefined)

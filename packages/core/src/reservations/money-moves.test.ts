@@ -70,7 +70,12 @@ describe("moneyMoves", () => {
       byProcessor: true,
       reason: { request: false, ruleId: "deposit", name: "Deposit" },
     });
-    expect(moves[1]).toMatchObject({ amountMinor: 5_000, why: "Broken heating" });
+    expect(moves[1]).toMatchObject({
+      amountMinor: 5_000,
+      why: "Broken heating",
+      state: "done",
+      refused: null,
+    });
     expect(moves[2]).toMatchObject({ overdue: true, reason: { request: true, note: "Extra bed" } });
     expect(moves[3]).toMatchObject({ overdue: false });
   });
@@ -85,6 +90,27 @@ describe("moneyMoves", () => {
     expect(moves).toMatchObject([
       { id: "stay", damage: null },
       { id: "lamp", kind: "received", amountMinor: 5_000, damage: "Broken lamp" },
+    ]);
+  });
+
+  it("counts money on its way back as gone, and what the processor refused as still here", () => {
+    const back = (id: string, amountMinor: number, over: Partial<PaymentEntry>) =>
+      paid(id, -amountMinor, { refundOf: "p", receivedAt: "2027-03-05T10:00:00Z", ...over });
+    const moves = moneyMoves(
+      [
+        paid("p", 30_000, { providerRef: "pi_1" }),
+        back("a", 5_000, { state: "refunding" }),
+        back("b", 7_000, { state: "failed", lastError: "charge_disputed" }),
+        back("c", 2_000, { state: "failed", lastError: "no answer" }),
+      ],
+      [],
+      "2027-04-10",
+    );
+    expect(moves).toMatchObject([
+      { id: "p", leftMinor: 25_000 },
+      { id: "a", state: "way", byProcessor: true, refused: null },
+      { id: "b", state: "refused", byProcessor: true, refused: "disputed" },
+      { id: "c", state: "refused", refused: "silent" },
     ]);
   });
 

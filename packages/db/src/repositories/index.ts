@@ -285,18 +285,31 @@ export {
 export {
   DrizzlePaymentAttemptRepository,
   unsettledAttempts,
+  whoPaid,
   type NewAttempt,
   type PaidFor,
   type PaymentAttempt,
 } from "./payment-attempts.js";
 export {
   awaitedDeposits,
+  depositsToHandBack,
   depositsToSettle,
   DrizzleDepositRepository,
-  NOBODY_KNOWS,
   type AwaitedDeposit,
   type Deposit,
 } from "./deposits.js";
+export {
+  DrizzleRefundRepository,
+  guestsInCredit,
+  moneyStuck,
+  refundsNamed,
+  refundsToSettle,
+  type CardRefund,
+  type MoneyStuck,
+  type OwedToGuest,
+  type RefundablePayment,
+  type WentBack,
+} from "./refunds.js";
 export { moneyInSql, OWED, owesBy } from "./money.js";
 export { lastSentAt, ofItsPlaces } from "./its-places.js";
 export {

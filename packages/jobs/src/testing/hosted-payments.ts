@@ -1,4 +1,4 @@
-import type { PaymentIntent, PaymentIntentRequest, PaymentProvider } from "@pms/core";
+import type { PaymentIntent, PaymentIntentRequest, PaymentProvider, RefundAnswer } from "@pms/core";
 
 /**
  * A processor with a page of its own (Whop, ADR-0014), in memory: the guest pays there, comes back
@@ -35,11 +35,7 @@ export class HostedPayments implements PaymentProvider {
   capture(intentId: string): Promise<PaymentIntent> {
     return this.read(intentId);
   }
-  async refund(
-    intentId: string,
-    amountMinor: number,
-    key: string,
-  ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
+  async refund(intentId: string, amountMinor: number, key: string): Promise<RefundAnswer> {
     this.refunds.push({ intentId, amountMinor, key });
     if (this.refunding === "silent") throw new Error("no answer from the card processor");
     return { refundId: `r_${intentId}`, status: this.refunding };

@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
-import { cardRefusal } from "@pms/core";
+import { cardRefusal, type RefundRefusal } from "@pms/core";
 import type { AskOutcome, ChargeResult } from "@pms/jobs";
+import { whyNotBack } from "@/lib/refund-words";
 
 const words = (locale: string) => getTranslations({ locale, namespace: "reservations.pay" });
 
@@ -19,6 +20,12 @@ export async function whyNotCharged(r: ChargeResult, locale: string): Promise<st
     case "closed":
       return t("refusedTo.closed");
   }
+}
+
+/** Why money did not go back to a card, once more. */
+export async function whyNotSent(why: RefundRefusal, locale: string): Promise<string> {
+  const say = await getTranslations({ locale, namespace: "alertsPage.text.refund_refused" });
+  return whyNotBack(say, why, false);
 }
 
 /** Why a guest was not written to about what they are asked for; null when they were. */

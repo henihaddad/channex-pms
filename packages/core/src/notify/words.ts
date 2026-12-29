@@ -34,6 +34,8 @@ export interface NoticeWords {
   cardRefused: { title: string; link: string; again: string; last: string; deposit: string };
   /** `gone`: the room was somebody else's by then. `refused` tells who has to send it by hand how. */
   paymentReturned: Record<"title" | "byHand" | "gone" | "twice" | "refused", string>;
+  /** `silent`: the processor never said whether it went, so somebody has to look there. */
+  refundRefused: Record<"title" | "deposit" | "silent" | "act" | "look", string>;
   /** `why`: the reasons that come as a code; a provider's own sentence is shown as it wrote it. */
   payoutFailed: { title: string; why: Record<string, string> };
   channelStopped: { title: string; off: string; listing: string; refused: string; gone: string };
@@ -133,6 +135,13 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       twice: "The stay had been paid for twice. The booking stands.",
       refused:
         "The card processor would not return it: do it in your account there, or another way.",
+    },
+    refundRefused: {
+      title: "Refund did not go through: {amount}",
+      deposit: "Deposit did not go back: {amount}",
+      silent: "Refund to check: {amount}",
+      act: "The guest still has it to come. Try again, or give it back another way.",
+      look: "The card processor never said whether it went back. Look there first.",
     },
     payoutFailed: {
       title: "The payout to {who} failed",
@@ -294,6 +303,13 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       twice: "Le séjour avait été payé deux fois. La réservation reste en place.",
       refused:
         "Le prestataire de paiement a refusé de le renvoyer : faites-le depuis votre compte chez lui, ou autrement.",
+    },
+    refundRefused: {
+      title: "Remboursement non abouti : {amount}",
+      deposit: "Caution non rendue : {amount}",
+      silent: "Remboursement à vérifier : {amount}",
+      act: "Cette somme est toujours due au client. Réessayez, ou rendez-la autrement.",
+      look: "Le prestataire de paiement n'a jamais dit si l'argent a été rendu. Vérifiez d'abord chez lui.",
     },
     payoutFailed: {
       title: "Le versement à {who} a échoué",
@@ -464,6 +480,13 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
       gone: "وصلت بعد أن حُجز المكان لغيره، فلم يُحجز شيء.",
       twice: "دُفع ثمن الإقامة مرتين، والحجز قائم كما هو.",
       refused: "رفضت شركة الدفع إعادتها: أعدها من حسابك لديها أو بطريقة أخرى.",
+    },
+    refundRefused: {
+      title: "تعذّرت إعادة مبلغ: {amount}",
+      deposit: "لم يُعَد مبلغ التأمين: {amount}",
+      silent: "إعادة مبلغ يجب التحقق منها: {amount}",
+      act: "ما زال المبلغ حقًا للضيف. حاول مجددًا أو أعده بطريقة أخرى.",
+      look: "لم تؤكد شركة الدفع هل أُعيد المبلغ. تحقّق لديها أولًا.",
     },
     payoutFailed: {
       title: "فشل تحويل المبلغ إلى {who}",

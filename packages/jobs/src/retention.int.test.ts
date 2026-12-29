@@ -254,7 +254,7 @@ describe("what is over its time (spec 13 §13.4)", () => {
       new DrizzlePlatformRepository(tx, b.orgId, b.crypto).requestExport(Id.next()),
     );
     expect(await runExports(b.worker, b.orgId)).toBe(1);
-    const hold = { left: Id.next(), booked: Id.next() };
+    const hold = { left: Id.next(), booked: Id.next(), paid: Id.next() };
     await b.inOrg(async (tx) => {
       const typed = await b.crypto.seal(JSON.stringify(ZEPH));
       const one = {
@@ -265,7 +265,14 @@ describe("what is over its time (spec 13 §13.4)", () => {
       await tx.insert(schema.bookingHold).values([
         { ...one, id: hold.left, state: "expired" },
         { ...one, id: hold.booked, state: "converted" },
+        { ...one, id: hold.paid, state: "expired" },
       ]);
+      // paid when the room was gone, and the card will not take it back
+      await tx.insert(schema.paymentAttempt).values({
+        ...{ id: Id.next(), orgId: b.orgId, holdId: hold.paid, amountMinor: 10_000 },
+        ...{ currency: "EUR", provider: "fake", source: "guest", createdAt: one.expiresAt },
+        ...{ state: "returning", failure: "expired_or_canceled_card", settledAt: one.expiresAt },
+      });
     });
     const typedBy = (holdId: string) =>
       b.inOrg((tx) => new DrizzleBookingEngineRepository(tx, b.orgId, b.crypto).hold(holdId));
@@ -289,5 +296,12 @@ describe("what is over its time (spec 13 §13.4)", () => {
     expect(await has()).toEqual({ state: "expired", there: false });
     expect((await typedBy(hold.left))?.guest).toBeNull();
     expect(await purge()).toMatchObject({ exports: 0, holds: 0 });
+
+    // as long as somebody has money to come from us we know whose it is, and no longer
+    expect((await typedBy(hold.paid))?.guest?.surname).toBe("Quillfeather");
+    await b.inOrg((tx) =>
+      tx.execute(sql`update payment_attempt set state = 'returned' where hold_id = ${hold.paid}`),
+    );
+    expect(await purge()).toMatchObject({ holds: 1 });
   });
 });

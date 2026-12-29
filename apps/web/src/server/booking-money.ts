@@ -3,6 +3,7 @@ import {
   cardName,
   moneyMoves,
   owedMinor,
+  refundRefusal,
   rulesOf,
   soldHere,
   stayCharges,
@@ -11,6 +12,7 @@ import {
   type MoneyMove,
   type PaymentMethod,
   type PaymentRule,
+  type RefundRefusal,
   type StayDiscount,
 } from "@pms/core";
 import {
@@ -18,7 +20,9 @@ import {
   DrizzlePaymentAttemptRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
+  moneyStuck,
   type FolioView,
+  type MoneyStuck,
   type ReservationDetail,
 } from "@pms/db";
 import {
@@ -26,6 +30,7 @@ import {
   cancelFeeNow,
   depositView,
   followPayments,
+  moneyToGiveBack,
   noShowCost,
   paymentLink,
   planOfStay,
@@ -33,6 +38,7 @@ import {
   type CancelCost,
   type DepositView,
   type NoShowCost,
+  type ToGiveBack,
 } from "@pms/jobs";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -77,6 +83,8 @@ export interface BookingMoney {
   deposit: DepositView | null;
   /** This guest can be asked for one: the stay is on, and its channel allows it. */
   mayAskDeposit: boolean;
+  /** What did not reach the guest's card, and somebody has to see to (PAY-9). */
+  stuck: Stuck[];
   /** The bills, for a booking split between several payers. */
   bills: Array<{ id: string; label: string }>;
   cancel: CancelCost | null;
@@ -84,6 +92,8 @@ export interface BookingMoney {
   noShow: Record<string, NoShowCost>;
   can: MoneyRights;
 }
+/** Money that did not reach a guest's card: a refund, the deposit, a payment there was no use for. */
+export type Stuck = Omit<MoneyStuck, "why"> & { why: RefundRefusal };
 export interface BillLine {
   id: string;
   kind: string;
@@ -183,6 +193,7 @@ export async function bookingMoney(
     rules: sold?.rules ?? rulesOf(await planOfStay(ctx.tx, ctx.orgId, stay)),
     deposit,
     mayAskDeposit: mayAsk,
+    stuck: await stuckMoney(ctx, d.id),
     bills: folios.map((f) => ({ id: f.id, label: f.label })),
     cancel: direct && live ? await cancelFeeNow(c, ctx.tx, ctx.orgId, d.id, d) : null,
     noShow,
@@ -193,6 +204,30 @@ export async function bookingMoney(
       bill: can("folio:update"),
     },
   };
+}
+
+const toStuck = (m: MoneyStuck): Stuck => ({ ...m, why: refundRefusal(m.why) });
+
+/** Money that did not reach a guest's card, of one booking or of the whole company. */
+export async function stuckMoney(ctx: ActorCtx, bookingId: string | null = null): Promise<Stuck[]> {
+  const { clock } = await container();
+  return (await moneyStuck(ctx.tx, ctx.orgId, clock.now().toString(), bookingId)).map(toStuck);
+}
+
+/** A line of "Money to give back" on the Financials page. */
+export interface GiveBackRow extends Omit<ToGiveBack, "stuck"> {
+  stuck: Stuck | null;
+  /** This person may send it once more, or say what became of it. */
+  may: boolean;
+}
+
+/** All money guests have to come from here (spec 11 §11.5b). */
+export async function giveBackList(ctx: ActorCtx): Promise<GiveBackRow[]> {
+  return (await moneyToGiveBack(await container(), ctx.tx, ctx.orgId)).map((r) => ({
+    ...r,
+    stuck: r.stuck && toStuck(r.stuck),
+    may: ctx.can("payment:refund", { kind: "property", id: r.propertyId }),
+  }));
 }
 
 // ---- what somebody does about it --------------------------------------------------------------------

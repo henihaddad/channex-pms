@@ -2,8 +2,18 @@
 
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button, Description, FieldError, Input, Label, cn, useToast } from "@/components/ui";
+import {
+  Button,
+  Description,
+  FieldError,
+  Input,
+  Label,
+  Select,
+  cn,
+  useToast,
+} from "@/components/ui";
 import { priceInput } from "@/components/calendar-price";
+import { HANDED_OVER } from "@/lib/deposit-words";
 import { exactMoney } from "@/lib/format";
 import { usePasswordAgain, type PasswordNeeded } from "@/components/password-again";
 import type { MoneyDone } from "../money.actions";
@@ -77,8 +87,9 @@ export function useMoneyHands(at: { bookingId: string; propertyId: string; curre
   };
 }
 
-export const Actions = ({ children }: { children: ReactNode }) => (
-  <div className="flex flex-wrap gap-1.5 ps-5">{children}</div>
+/** Under a line of the list, which begins behind its dot. */
+export const Actions = ({ children, dotted = true }: { children: ReactNode; dotted?: boolean }) => (
+  <div className={cn("flex flex-wrap gap-1.5", dotted && "ps-5")}>{children}</div>
 );
 
 export function Row({
@@ -203,6 +214,13 @@ export function AmountField({
   const { currency } = p;
   const typed = (x: number) => (x > 0 ? priceInput(x, currency, locale) : "");
   const [value, setValue] = useState(typed(minor));
+  const type = (next: string) => {
+    setValue(next);
+    onType?.(next);
+  };
+  const offered = others.filter((o) => typed(o.minor) !== value);
+  // the most it can be is said once: as an amount to press, or under the field
+  const most = max === undefined || offered.some((o) => o.minor === max) ? null : max;
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label ?? t("amountIn", { currency })}</Label>
@@ -214,30 +232,25 @@ export function AmountField({
         autoComplete="off"
         dir="ltr"
         value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          onType?.(e.target.value);
-        }}
-        aria-describedby={max === undefined ? undefined : `${id}-max`}
+        onChange={(e) => type(e.target.value)}
+        aria-describedby={most === null ? undefined : `${id}-max`}
         data-testid="money-amount"
         className="w-40 text-start"
       />
-      {others
-        .filter((o) => typed(o.minor) !== value)
-        .map((o) => (
-          <button
-            key={o.label}
-            type="button"
-            data-testid="other-amount"
-            onClick={() => setValue(typed(o.minor))}
-            className="w-fit text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-11"
-          >
-            {o.label}
-          </button>
-        ))}
-      {max === undefined ? null : (
+      {offered.map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          data-testid="other-amount"
+          onClick={() => type(typed(o.minor))}
+          className="w-fit text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-11"
+        >
+          {o.label}
+        </button>
+      ))}
+      {most === null ? null : (
         <Description id={`${id}-max`}>
-          {t("atMost", { amount: exactMoney(max, currency, locale) })}
+          {t("atMost", { amount: exactMoney(most, currency, locale) })}
         </Description>
       )}
     </div>
@@ -271,6 +284,26 @@ export function Line({
       />
       {hint ? <Description id={`${id}-hint`}>{hint}</Description> : null}
     </div>
+  );
+}
+
+/** How money goes from hand to hand, past the card processor. */
+export function HandedOver({
+  label,
+  defaultValue = "cash",
+}: {
+  label?: string;
+  defaultValue?: (typeof HANDED_OVER)[number];
+}) {
+  const t = useTranslations("reservations");
+  return (
+    <Select name="method" label={label ?? t("folio.method")} defaultValue={defaultValue}>
+      {HANDED_OVER.map((x) => (
+        <option key={x} value={x}>
+          {x === "card" ? t("pay.cardByHand") : t(`folio.methods.${x}`)}
+        </option>
+      ))}
+    </Select>
   );
 }
 

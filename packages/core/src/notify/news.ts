@@ -424,7 +424,28 @@ export const returnedNews = (rows: readonly ReturnedMoney[]): News[] =>
       ...(r.byHand ? { byHand: true } : {}),
     },
     urgent: false,
-    key: `returned:${r.id}`,
+    // sent back, and returned by the bank a week later: that is news again
+    key: `returned:${r.id}${r.byHand ? ":hand" : ""}`,
+    atMs: r.atMs,
+    only: null,
+    by: null,
+  }));
+
+/** A refund or a damage deposit that did not reach the guest's card (spec 10 §10.4b, PAY-9). */
+export interface StuckRefund extends MoneyWritten {
+  /** What it is about; `id` is the alert it is told once for. */
+  of: "refund" | "deposit";
+  /** Nobody ever said whether it went. */
+  silent: boolean;
+}
+export const stuckRefundNews = (rows: readonly StuckRefund[]): News[] =>
+  rows.map((r) => ({
+    kind: "refund_refused",
+    subjectId: r.id,
+    propertyId: r.propertyId,
+    facts: { ...stayFacts(r), why: r.silent ? "silent" : r.of },
+    urgent: false,
+    key: `refund:${r.id}`,
     atMs: r.atMs,
     only: null,
     by: null,
@@ -837,6 +858,7 @@ export interface WrittenSince {
   payments: Parameters<typeof paymentNews>[0][number][];
   refusedCards: RefusedCard[];
   returned: ReturnedMoney[];
+  stuckRefunds: StuckRefund[];
   payouts: Parameters<typeof payoutNews>[0][number][];
   channels: ChannelTrouble[];
   syncs: Parameters<typeof syncNews>[0][number][];
@@ -868,6 +890,7 @@ export function newsIn(
     ...paymentNews(w.payments),
     ...refusedCardNews(w.refusedCards),
     ...returnedNews(w.returned),
+    ...stuckRefundNews(w.stuckRefunds),
     ...payoutNews(w.payouts),
     ...channelNews(w.channels),
     ...syncNews(w.syncs),

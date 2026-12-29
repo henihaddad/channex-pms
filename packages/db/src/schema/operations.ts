@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
+import type { PaymentState } from "@pms/core";
 import {
   bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -436,12 +438,18 @@ export const payment = pgTable(
       .references(() => folio.id),
     method: text("method").notNull(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
-    state: text("state").notNull().default("captured"), // captured|refunded
+    /** Money in is `captured`; money back to a card is `refunding` until the processor has done it. */
+    state: text("state").notNull().default("captured").$type<PaymentState>(),
     reason: text("reason"),
     providerRef: text("provider_ref"),
     /** For money given back: the payment it came from. Its own amount is negative. */
     refundOf: uuid("refund_of").references((): AnyPgColumn => payment.id),
+    /** The day it came in, or was decided to go back. */
     receivedAt: ts("received_at").notNull().default(now()),
+    /** When the processor was asked for it the last time; a new time makes it a new request. */
+    askedAt: ts("asked_at"),
+    /** Why the processor would not give it back. */
+    lastError: text("last_error"),
     createdBy: text("created_by"),
     /** Who wrote it, from the transaction itself: a guest who pays on a page, the worker, or staff. */
     actorType: text("actor_type").default(sql`nullif(current_setting('app.actor_type', true), '')`),
@@ -452,6 +460,14 @@ export const payment = pgTable(
     index("payment_refund_of_idx")
       .on(t.refundOf)
       .where(sql`refund_of is not null`),
+    // what a job has to ask for again, or a person has to look at
+    index("payment_going_back_idx")
+      .on(t.askedAt)
+      .where(sql`state in ('refunding', 'failed')`),
+    check(
+      "payment_going_back",
+      sql`state <> 'refunding' or (amount_minor < 0 and refund_of is not null and asked_at is not null)`,
+    ),
   ],
 );
 

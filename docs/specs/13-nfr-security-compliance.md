@@ -74,7 +74,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   | What a guest asks for, where they live, their company | `booking.wishes_enc`, `booking.address_enc`, `pre_checkin.preferences_enc` | Encrypted. A card number typed among the words is masked before that (`maskCardNumbers`), in messages too. |
   | Messages, drafts and translations, who wrote them, who asks to stay, who wrote a review | `message`, `message_draft`, `message_thread`, `booking_request`, `review` | Encrypted. |
   | What another site's calendar says about a stay, which can be a name | `calendar_link_entry.summary_enc` | Encrypted, deleted 90 days after the stay. |
-  | What somebody typed who began to book | `booking_hold.guest_enc` | Encrypted, emptied 30 days after the hold ended. |
+  | What somebody typed who began to book | `booking_hold.guest_enc` | Encrypted, emptied 30 days after the hold ended, or once money they have to come is settled. |
   | Notices from the channel | `inbound_webhook` | Only which record they are about ([05 HOOK-1](./05-channex-integration.md#552-handling-contract)). |
   | News for the team | `notification` | Only which record it is about; names are read when it is shown. |
   | The account export | `data_export.bundle` | Encrypted, deleted after 30 days. |
@@ -116,7 +116,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Price history: every change of a price or a stay rule ([06 CAL-8](./06-inventory-and-rates.md)) | 13 months | Enough for YoY comparison. |
 | Inbound webhook payloads | 90 days | Debugging window. The list of an `ari` notice goes once it was read. |
 | Our own events (`outbox_event`) and who has followed them | 30 days after they went out | An event a plugin still waits for stays. |
-| What was typed into a booking that was not finished | 30 days after the hold ended | |
+| What was typed into a booking that was not finished | 30 days after the hold ended | Longer only while money that was paid for it has not gone back yet. |
 | Account exports | 30 days | |
 | Provider call logs (redacted) | 30 days | |
 | Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task. |

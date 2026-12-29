@@ -42,11 +42,14 @@ export function touristTax(
 
 /**
  * What a payment adds to the money in hand. A refund is an entry of its own with a negative
- * amount; a payment that was only marked refunded, as older ones were, counts for nothing: it
- * came in and went out again. One rule, written once more in SQL (`MONEY_IN`, packages/db).
+ * amount and counts from the moment it is decided, so nobody gives the same money back twice; one
+ * the processor would not do counts for nothing, and neither does a payment that was only marked
+ * refunded, as older ones were: it came in and went out again. One rule, written once more in SQL
+ * (`moneyInSql`, packages/db).
  */
 export function moneyIn(p: Pick<Payment, "state" | "amountMinor">): number {
-  return p.state === "captured" ? p.amountMinor : Math.min(0, p.amountMinor);
+  if (p.state === "captured") return p.amountMinor;
+  return p.state === "failed" ? 0 : Math.min(0, p.amountMinor);
 }
 
 export function folioBalance(

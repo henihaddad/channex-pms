@@ -5,10 +5,14 @@ import {
   checkDeposit,
   depositTurn,
   holdsUntil,
+  NEVER_WENT,
+  NOBODY_KNOWS,
+  refundRefusal,
   settleDeposit,
   soldHere,
   takeDeposit,
   timeToLook,
+  worthAnotherTry,
   type CardRefusal,
   type DepositHow,
   type DepositState,
@@ -23,7 +27,6 @@ import {
   DrizzleDepositRepository,
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
-  NOBODY_KNOWS,
   withoutTenant,
   type AwaitedDeposit,
   type Deposit,
@@ -31,7 +34,7 @@ import {
   type Tx,
 } from "@pms/db";
 import { askingAt, mayWrite } from "./asking.js";
-import { minutesSince, SAFE_TO_REPEAT_MINUTES } from "./attempts.js";
+import { minutesSince } from "./attempts.js";
 import { followPayments } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import {
@@ -45,6 +48,16 @@ import {
 import { eachOfOrgs } from "./each-org.js";
 import { guestContact } from "./guest-contact.js";
 import { guestLetterFor, sendQuietly, type GuestMail } from "./guest-mail.js";
+import {
+  backKey,
+  mayStep,
+  sendBack,
+  tooLateToRepeat,
+  watchMoneyBack,
+  type SeeTo,
+  type SentBack,
+  type StuckEnd,
+} from "./money-back.js";
 import {
   askGuest,
   payOnPage,
@@ -94,8 +107,6 @@ export interface DepositView extends Omit<Deposit, "how"> {
   fromCard: "hold" | "charge";
   /** Why the card they had left was refused. */
   refused: CardRefusal | null;
-  /** Decided, and the processor would not do it, or never said whether it did. */
-  problem: "refused" | "silent" | null;
 }
 
 const ENDED: ReadonlySet<DepositState> = new Set(["returned", "kept", "part_kept", "lapsed"]);
@@ -125,7 +136,8 @@ export async function depositView(
     (await new DrizzlePaymentScheduleRepository(tx, orgId).savedCard(d.bookingId)) !== null,
   );
   const plan = daysOfDeposit(deps, d, card);
-  const waits = asked && on && todayAt(deps, d) <= d.arrivalDate;
+  const today = todayAt(deps, d);
+  const waits = asked && on && today <= d.arrivalDate;
   const writes = async () =>
     d.asks < 2 &&
     (await mayWrite(tx, orgId, d.bookingId, await askingAt(deps, tx, orgId))) &&
@@ -140,18 +152,12 @@ export async function depositView(
       open: plan.open,
       next: !waits ? null : card ? "card" : (await writes()) ? "mail" : null,
       fromCard: takeDeposit({
-        on: todayAt(deps, d),
+        on: today,
         returnOn: d.returnOn,
         canHold: canHold(deps.payments),
         keptCard: true,
       }).how,
       refused: asked && d.lastError !== null ? cardRefusal(d.lastError) : null,
-      problem:
-        d.state !== "settling" || d.lastError === null
-          ? null
-          : d.lastError === NOBODY_KNOWS
-            ? "silent"
-            : "refused",
     },
   };
 }
@@ -471,37 +477,40 @@ export async function closeDeposit(
   return decided && carryOut(deps, orgId, decided, run);
 }
 
-/** Ask the card processor once more for what was decided and it refused to do. */
-export async function settleAgain(
+/** Somebody sees to a deposit that would not go back; the job does it as well, once a day. */
+export async function seeToDeposit(
   deps: PaymentsDeps,
   orgId: string,
-  id: string,
+  { id, step }: SeeTo,
   run: TxRunner,
-): Promise<DepositOutcome | null> {
+): Promise<StuckEnd> {
   const d = await run(async (tx) => {
     const repo = depositsOf(tx, orgId);
-    if ((await repo.get(id, true))?.state !== "settling") return null;
+    const was = await repo.get(id, true);
+    if (was?.state !== "settling" || !mayStep(step, was.lastError)) return null;
     // a processor remembers its refusals: another moment makes it another request
-    await repo.update(id, { settledAt: deps.clock.now().toString(), lastError: null });
+    if (step === "again")
+      await repo.update(id, { settledAt: deps.clock.now().toString(), lastError: null });
+    if (step === "notGone") {
+      await repo.update(id, { lastError: NEVER_WENT });
+      await watchMoneyBack(tx, orgId, deps.clock.now().epochMilliseconds);
+    }
     return repo.get(id);
   });
-  return d && carryOut(deps, orgId, d, run);
+  if (!d) return { state: "closed" };
+  if (step === "notGone") return { state: "open" };
+  const now = await (step === "again"
+    ? carryOut(deps, orgId, d, run)
+    : writeEnd(deps, orgId, id, DONE, run));
+  if (now.state !== "settling") return { state: "done" };
+  return now.problem === null
+    ? { state: "way" }
+    : { state: "refused", why: refundRefusal(now.problem) };
 }
 
-/** The card processor will not give it back, and somebody has done it another way. */
-export async function gaveBackByHand(
-  deps: PaymentsDeps,
-  orgId: string,
-  id: string,
-  run: TxRunner,
-): Promise<DepositOutcome | null> {
-  const found = await run((tx) => depositsOf(tx, orgId).get(id));
-  return found?.state === "settling" && found.lastError !== null
-    ? writeEnd(deps, orgId, id, { done: true }, run)
-    : null;
-}
-
-type Answer = { done: true } | { done: false; why: string };
+type Answer = NonNullable<SentBack>;
+/** Done, and nothing the processor has a name for. */
+const DONE: Answer = { done: true, ref: "" };
 
 async function carryOut(
   deps: PaymentsDeps,
@@ -509,35 +518,33 @@ async function carryOut(
   d: Deposit,
   run: TxRunner,
 ): Promise<DepositOutcome> {
-  const answer = d.how === "hand" ? { done: true as const } : await askProcessor(deps, d);
+  const answer = d.how === "hand" ? DONE : await askProcessor(deps, d);
   // nobody answers: it says "settling", and is asked for again within minutes
   return answer ? writeEnd(deps, orgId, d.id, answer, run) : outcomeOf(d);
 }
 
 /** What was decided, as the processor is asked for it: null when nobody knows whether it did it. */
-async function askProcessor(deps: PaymentsDeps, d: Deposit): Promise<Answer | null> {
+async function askProcessor(deps: PaymentsDeps, d: Deposit): Promise<SentBack> {
   const { payments } = deps;
-  const ref = d.providerRef ?? "";
-  const backMinor = d.amountMinor - d.keptMinor;
+  const intentRef = d.providerRef ?? "";
+  if (d.how === "charge") {
+    const amountMinor = d.amountMinor - d.keptMinor;
+    const key = backKey("deposit", d.id, d.settledAt ?? d.createdAt);
+    return amountMinor === 0 ? DONE : sendBack(deps, { intentRef, amountMinor, key });
+  }
   const ask = async (): Promise<Answer> => {
-    if (d.how === "hold" && d.keptMinor > 0) {
-      const r = await payments.capture(ref, d.keptMinor);
-      if (r.status === "succeeded") return { done: true };
+    if (d.keptMinor > 0) {
+      const r = await payments.capture(intentRef, d.keptMinor);
+      if (r.status === "succeeded") return DONE;
       return { done: false, why: r.failureReason ?? r.status };
     }
-    if (d.how === "hold") {
-      const r = await payments.release?.(ref);
-      if (r?.released) return { done: true };
-      // taken by somebody in the processor's own office: it does not come free by itself
-      if (r?.reason === "succeeded") return { done: false, why: r.reason };
-      // a block nobody can let go of lapses at the bank within the week: nothing was ever taken
-      deps.log.warn({ depositId: d.id, why: r?.reason }, "deposit.not_released");
-      return { done: true };
-    }
-    if (backMinor === 0) return { done: true };
-    const key = `deposit:${d.id}:${String(Date.parse(d.settledAt ?? d.createdAt))}`;
-    const r = await payments.refund(ref, backMinor, key);
-    return r.status === "succeeded" ? { done: true } : { done: false, why: "refused" };
+    const r = await payments.release?.(intentRef);
+    if (r?.released) return DONE;
+    // taken by somebody in the processor's own office: it does not come free by itself
+    if (r?.reason === "succeeded") return { done: false, why: r.reason };
+    // a block nobody can let go of lapses at the bank within the week: nothing was ever taken
+    deps.log.warn({ depositId: d.id, why: r?.reason }, "deposit.not_released");
+    return DONE;
   };
   try {
     return await ask().catch(() => ask());
@@ -576,11 +583,14 @@ async function end(
   if (!answer.done && !lapsed) {
     // the money is still here: what was decided stands, and it is tried again tomorrow
     await repo.update(id, { lastError: answer.why.slice(0, 300) });
+    await watchMoneyBack(tx, orgId, deps.clock.now().epochMilliseconds);
     return { outcome: outcomeOf((await repo.get(id))!), mail: null };
   }
   const billing = new DrizzleBillingRepository(tx, orgId);
   const by = d.settledBy ?? undefined;
-  if (d.damageMinor > 0)
+  // what was kept stands on the bill already when the rest went back once, and came back
+  const written = d.paymentId !== null;
+  if (d.damageMinor > 0 && !written)
     await billing.addLine(
       await billing.ensureFolio(d.bookingId),
       {
@@ -595,7 +605,7 @@ async function end(
   // the bank had let go of it before anything was taken: the damage is on the bill all the same
   const keptMinor = lapsed ? 0 : d.keptMinor;
   const paymentId =
-    keptMinor > 0
+    keptMinor > 0 && !written
       ? await billing.addPayment(
           await billing.ensureFolio(d.bookingId),
           {
@@ -608,7 +618,7 @@ async function end(
           },
           by,
         )
-      : null;
+      : d.paymentId;
   await repo.update(id, {
     state: lapsed
       ? "lapsed"
@@ -621,8 +631,10 @@ async function end(
     paymentId,
     settledAt,
     lastError: answer.done ? null : answer.why.slice(0, 300),
+    refundRef: answer.done ? answer.ref || null : null,
   });
   await followPayments(deps, tx, orgId, d.bookingId);
+  await watchMoneyBack(tx, orgId, deps.clock.now().epochMilliseconds);
   const now = (await repo.get(id))!;
   // whoever handed it over was there when they got it back; a hold that lapsed is no news for them
   const silent = lapsed || (d.how === "hand" && keptMinor === 0);
@@ -696,20 +708,22 @@ export async function settleDeposits(deps: PaymentsDeps): Promise<{ settled: num
   const due = (await withoutTenant(deps.db, (tx) => depositsToSettle(tx, now.toString()))).filter(
     (d) =>
       d.state === "held" ||
-      d.lastError !== null ||
-      timeToLook(minutesSince(d.settledAt!, deps.clock), minute),
+      (d.lastError === null
+        ? timeToLook(minutesSince(d.settledAt!, deps.clock), minute)
+        : worthAnotherTry(d.lastError)),
   );
   const ends = await eachOfOrgs(deps.log, "deposits.settle", due, async ({ orgId, id, ...was }) => {
     const run: TxRunner = (fn) => asSystem(deps.db, orgId, fn);
     if (was.state === "held")
       return closeDeposit(deps, orgId, { id, damageMinor: 0, reason: "", by: null }, run);
-    if (was.lastError !== null) return settleAgain(deps, orgId, id, run);
+    if (was.lastError !== null) return seeToDeposit(deps, orgId, { id, step: "again" }, run);
     const d = await run((tx) => depositsOf(tx, orgId).get(id));
     if (d?.state !== "settling") return null;
     // the processor has forgotten the first request by now: asked again, it might pay twice
-    if (d.how === "charge" && minutesSince(d.settledAt!, deps.clock) > SAFE_TO_REPEAT_MINUTES)
+    if (d.how === "charge" && tooLateToRepeat(d.settledAt!, deps.clock))
       return writeEnd(deps, orgId, id, { done: false, why: NOBODY_KNOWS }, run);
     return carryOut(deps, orgId, d, run);
   });
-  return { settled: ends.filter((e) => e && e.state !== "settling").length };
+  const open: readonly string[] = ["settling", "way", "refused", "closed"];
+  return { settled: ends.filter((e) => e && !open.includes(e.state)).length };
 }

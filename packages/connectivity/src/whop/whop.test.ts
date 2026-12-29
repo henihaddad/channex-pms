@@ -321,7 +321,7 @@ describe("WhopPaymentProvider", () => {
     const r = http.sent("POST /payments/pay_1/refund")[0]!;
     expect(r.body).toEqual({ partial_amount: 120.5 });
     expect(r.headers!["idempotency-key"]).toBe("refund:b1");
-    expect(await p.refund("ch_unpaid", 100, "k")).toEqual({ refundId: "", status: "failed" });
+    expect(await p.refund("ch_unpaid", 100, "k")).toMatchObject({ status: "failed" });
   });
 
   it("tells a refusal from silence", async () => {
@@ -338,7 +338,11 @@ describe("WhopPaymentProvider", () => {
     }
     http.on("GET /payments/pay_1", { id: "pay_1", status: "paid", currency: "eur" });
     http.fail("POST /payments/pay_1/refund", 400, "partial_amount is not a number");
-    expect(await p.refund("pay_1", 12050, "k")).toEqual({ refundId: "", status: "failed" });
+    expect(await p.refund("pay_1", 12050, "k")).toEqual({
+      refundId: "",
+      status: "failed",
+      reason: "partial_amount is not a number",
+    });
     http.fail("POST /payments/pay_1/refund", 502, "bad gateway");
     await expect(p.refund("pay_1", 12050, "k")).rejects.toThrow("bad gateway");
     expect(http.requests.every((r) => r.timeoutMs === 25_000)).toBe(true);

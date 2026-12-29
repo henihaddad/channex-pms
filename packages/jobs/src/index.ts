@@ -260,6 +260,9 @@ export {
   type ConfirmResult,
 } from "./checkout.js";
 export { sweepPayments, type SweepRun } from "./payments-sweep.js";
+export { findReturnedMoney, type SeeTo, type StuckEnd } from "./money-back.js";
+export { seeToMoney } from "./stuck-money.js";
+export { moneyToGiveBack, type ToGiveBack } from "./give-back.js";
 export {
   transitionTenant,
   choosePlan,
@@ -351,10 +354,8 @@ export {
   depositLink,
   depositPage,
   depositView,
-  gaveBackByHand,
   leaveDeposit,
   moveReturn,
-  settleAgain,
   settleDeposits,
   waiveDeposit,
   type DepositOutcome,
@@ -391,6 +392,7 @@ export {
   askRefund,
   giveBack,
   refundAsked,
+  sweepRefunds,
   type GiveBack,
   type GivenBack,
   type RefundDeps,

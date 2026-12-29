@@ -2,12 +2,13 @@ import { sql } from "drizzle-orm";
 
 /**
  * What a row of `payment` adds to the money in hand, for a query over it: core's `moneyIn`,
- * once more in SQL. A refund is a row of its own with a negative amount; a payment that was
- * only marked refunded counts for nothing.
+ * once more in SQL. A refund is a row of its own with a negative amount and counts from the moment
+ * it is decided; one the processor would not do counts for nothing, like a payment that was only
+ * marked refunded.
  */
 export const moneyInSql = (alias: "p" | "pm" = "p") => {
   const a = sql.raw(alias);
-  return sql`(case ${a}.state when 'captured' then ${a}.amount_minor when 'refunded' then least(${a}.amount_minor, 0) else 0 end)`;
+  return sql`(case ${a}.state when 'captured' then ${a}.amount_minor when 'failed' then 0 else least(${a}.amount_minor, 0) end)`;
 };
 
 // The money of booking `b`, one definition for the reservation list, its "Balance due" view and

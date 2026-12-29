@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Money back goes from the right payment, and what does not arrive is seen to** (spec 08 §8.9 BILL-4
+  and BILL-5, spec 10 PAY-9, spec 11 FIN-7; personas: `finance`, the `front_desk`, the owner-operator,
+  the guest who has money to come).
+  - Say an amount once: it goes back from the payments it came with, cards first, then what you hand
+    over yourself. The form says how much goes which way and what the bill comes to afterwards.
+  - When a card processor or a bank refuses, you hear so with the reason in words (not enough money in
+    your account there, a closed card, a dispute), in the bell and as an alert. "Try again now" or "I
+    have given it back myself" settles it. What can pass is asked for again by itself, once a day for a
+    week. With Stripe that includes refunds a bank sends back weeks later.
+  - Nobody gets their money twice: while no answer comes the same request is repeated, and after most of
+    a day only a person goes on, who has looked in the processor's own office whether it went.
+  - **Money to give back** on the Financials page lists what guests have to come from you: refunds that
+    did not arrive, deposits you took in cash whose day has come, and what was paid too much.
+    Migration 0067.
 - **Damage deposits that come and go by themselves** (spec 08 §8.9b, DEP-1 to DEP-8; personas: the
   owner-operator, the guest, and whoever looks at the place after them).
   - A payment plan can ask for a deposit: how much, from how many days before arrival, and how many days
@@ -513,6 +527,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- With Whop, a second refund of a part of the same payment is written down like the first (persona:
+  `finance`; spec 10 PAY-9).
+- "Tourist tax" on the Financials page opens the report it comes from (persona: `finance`; spec 11 FIN-5).
 - Whoever books directly after the last day to cancel for free reads what cancelling costs, on the page
   of the place and at the checkout, instead of a date that has passed (persona: a direct guest; spec 10
   §10.4).

@@ -266,6 +266,10 @@ notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a
   stay closed until somebody opens them, and nobody would notice;
 - a linked calendar that cannot be read (`calendar_unreadable`, [06 §6.7a](./06-inventory-and-rates.md#67a-linked-calendars-sites-without-a-connection) LINK-6): guests who book on
   that site close no nights here until it can;
+- money that should have gone back to a guest's card and did not (`refund_refused`,
+  [10 PAY-9](./10-booking-engine.md#104b-money-that-follows-the-booking)): raised with the refusal, with
+  the reason in words and the amount, and over as soon as somebody has settled it or it went through on
+  another day;
 - SLA breaches and review-score drops.
 
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is
@@ -354,7 +358,7 @@ scattered.
   person: statements to approve, statements approved but not sent, owners owed money,
   expenses to approve, instalments due today or earlier, and stays whose folio still owes.
   Every row links to the page that clears it; nothing is actioned from here, so there is
-  one place each decision is made.
+  one place each decision is made (what did not reach a card is the exception, FIN-7).
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
   page reads — a statement's net is its own `netDue`, and what guests owe is what the reservation
   list calls "Balance due" ([08 §8.1](./08-operations-and-turnover.md#81-reservation-list)): the
@@ -381,6 +385,12 @@ scattered.
   ([10 §10.4c](./10-booking-engine.md#104c-payment-plans); the old addresses redirect), Payouts and
   Expenses. Card processing fees are not recorded yet, so the fees card lists channel
   commission only; a tax report per municipality is not built.
+- **FIN-7 Money to give back.** Whatever a guest has to come from the host, in one list right under the
+  tiles, each amount once: what did not reach a card, a damage deposit that was taken by hand and whose
+  day has come, and what was paid more than the stay costs. What a channel collected is not in it. A row
+  names the guest, the place and the reason. What did not reach a card can be settled right there with
+  the two buttons of PAY-9, because it may belong to somebody whose booking never came about and who has
+  no reservation page. The list is not shown while it is empty (`moneyToGiveBack` in `@pms/jobs`).
 
 Acceptance: a manager opens one page on the first of the month and knows every statement,
 expense and payout that needs them, and every guest who still owes.

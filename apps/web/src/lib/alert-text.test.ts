@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "next-intl";
-import { ALERT_TYPES, type AlertParams } from "@pms/core";
+import { ALERT_TYPES, type AlertParams, type RefundRefusal } from "@pms/core";
 import en from "@/messages/en.json";
 import fr from "@/messages/fr.json";
 import ar from "@/messages/ar.json";
@@ -26,6 +26,14 @@ const FACTS: Record<string, AlertParams> = {
     statementMinor: 120_000,
     reportMinor: 118_050,
     currency: "EUR",
+  },
+  refund_refused: {
+    place: "Casa do Largo",
+    minor: 4_050,
+    currency: "EUR",
+    why: "balance",
+    again: 1,
+    booking: "b1",
   },
   price_tips: { place: "Casa do Largo", count: 21 },
   double_booking: {
@@ -93,6 +101,24 @@ describe("an alert in the reader's words", () => {
     expect(words("statement_mismatch", "en", FACTS["statement_mismatch"]).detail).toBe(
       "Statement €1,200, report €1,180.50.",
     );
+  });
+  it("says why a refund did not go, and asks where nobody knows whether it did", () => {
+    const said = (why: RefundRefusal, more: AlertParams = {}) =>
+      words("refund_refused", "en", {
+        ...{ place: "Casa do Largo", minor: 4_050, currency: "EUR", why },
+        ...more,
+      });
+    expect(said("balance", { again: 1 })).toEqual({
+      title: "Casa do Largo: €40.50 did not go back to the guest",
+      detail:
+        "There is not enough money in your account at the card processor. We try again tomorrow.",
+    });
+    expect(said("silent")).toEqual({
+      title: "Casa do Largo: did €40.50 go back to the guest?",
+      detail: "The card processor never said whether it went back. Look there first.",
+    });
+    for (const why of ["balance", "disputed", "already", "card", "silent", "other"] as const)
+      expect(said(why).detail.length).toBeGreaterThan(20);
   });
   it("says which nights are booked twice", () => {
     expect(words("double_booking", "en", FACTS["double_booking"])).toEqual({

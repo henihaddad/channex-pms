@@ -1,3 +1,4 @@
+import { ClientMessages } from "@/components/client-messages";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelBucket } from "@pms/core";
@@ -13,8 +14,18 @@ import {
 import { BUCKET_COLOR, Legend, StackedBars, amounts } from "@/components/finance";
 import { channelLabel, dayMonth, money, percent, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
-import { loadFinancialOverview, loadFinancials } from "./financials.actions";
+import { loadFinancialOverview, loadFinancials, loadGiveBack } from "./financials.actions";
+import { GiveBack } from "./give-back";
 import { TransactionsTable } from "./transactions-table";
+
+/** What the list says, and the dialogs behind its buttons. */
+const GIVE_BACK_WORDS = [
+  "financials.giveBack",
+  "alertsPage.text.refund_refused",
+  "reservations.refund",
+  "reservations.pay",
+  "reservations.folio",
+];
 
 export async function generateMetadata() {
   const t = await getTranslations("financials");
@@ -43,9 +54,10 @@ const prevMonthOf = (month: string) => {
 export default async function FinancialsPage() {
   const t = await getTranslations("financials");
   const locale = await getLocale();
-  const [o, d] = await Promise.all([
+  const [o, d, giveBack] = await Promise.all([
     guard(() => loadFinancialOverview()),
     guard(() => loadFinancials()),
+    guard(() => loadGiveBack()),
   ]);
   const cur = o.currency;
   const fmt = (minor: number, currency: string) => money(minor, currency, locale);
@@ -122,6 +134,10 @@ export default async function FinancialsPage() {
           hint={t("draftsCount", { n: o.draftStatements })}
         />
       </div>
+
+      <ClientMessages namespaces={GIVE_BACK_WORDS}>
+        <GiveBack rows={giveBack} />
+      </ClientMessages>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
@@ -219,7 +235,7 @@ export default async function FinancialsPage() {
                 : t("touristTaxNone")}
             </p>
             <Link
-              href="/reports?key=daily_revenue"
+              href="/reports/daily_revenue"
               className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
             >
               {t("taxReport")}

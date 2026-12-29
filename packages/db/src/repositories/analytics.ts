@@ -38,6 +38,7 @@ const TOLD_WHEN_RAISED: ReadonlySet<AlertType> = new Set([
   "booked_while_closed",
   "booking_not_taken",
   "calendar_unreadable",
+  "refund_refused",
 ]);
 
 /** Nights that are booked, and what they bring. */

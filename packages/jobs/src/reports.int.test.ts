@@ -19,6 +19,7 @@ import {
   type ColumnKey,
   type Crypto,
   type Mailer,
+  type PaymentState,
   type ReportKey,
   type ReportRow,
   type ReportTable,
@@ -414,7 +415,7 @@ beforeAll(async () => {
       method: string,
       amountMinor: number,
       receivedAt: string,
-      state = "captured",
+      state: PaymentState = "captured",
     ) => ({ id: Id.next(), orgId: ORG, folioId, method, amountMinor, receivedAt, state });
     await tx.insert(schema.payment).values([
       paid(bill, "card", 32_000, "2026-11-13T10:00:00Z"),

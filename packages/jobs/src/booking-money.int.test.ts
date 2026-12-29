@@ -700,9 +700,12 @@ describe("cancelling and giving money back (PAY-9)", () => {
     expect(payments.refunds.slice(before)).toEqual([]);
     const asked = await refundEvents();
     expect(asked).toHaveLength(1);
-    expect(await refundAsked(deps, asked[0]!)).toEqual({ refundedMinor: 6_240, leftMinor: 0 });
+    expect(await refundAsked(deps, asked[0]!)).toMatchObject({
+      refundedMinor: 6_240,
+      leftMinor: 0,
+    });
     // the queue may deliver it twice
-    expect(await refundAsked(deps, asked[0]!)).toEqual({ refundedMinor: 0, leftMinor: 0 });
+    expect(await refundAsked(deps, asked[0]!)).toMatchObject({ refundedMinor: 0, leftMinor: 0 });
     expect(payments.refunds.slice(before)).toMatchObject([{ amountMinor: 6_240 }]);
     expect(await lines(id)).toEqual([]);
     expect(await open(id)).toEqual([]);
@@ -755,11 +758,11 @@ describe("cancelling and giving money back (PAY-9)", () => {
     const before = payments.refunds.length;
     const back = (amountMinor: number) =>
       giveBack(deps, ORG, { bookingId: id, amountMinor, reason: "noise next door" }, run);
-    expect(await back(2_000)).toEqual({ refundedMinor: 2_000, leftMinor: 0 });
+    expect(await back(2_000)).toMatchObject({ refundedMinor: 2_000, leftMinor: 0 });
     // the balance asks for it again: the stay still costs the same
     expect(await open(id)).toEqual([["Balance", "2027-01-27", 16_560]]);
-    expect(await back(2_000)).toEqual({ refundedMinor: 2_000, leftMinor: 0 });
-    expect(await back(9_999)).toEqual({ refundedMinor: 2_240, leftMinor: 7_759 });
+    expect(await back(2_000)).toMatchObject({ refundedMinor: 2_000, leftMinor: 0 });
+    expect(await back(9_999)).toMatchObject({ refundedMinor: 2_240, leftMinor: 7_759 });
     expect(payments.refunds.slice(before).map((r) => r.amountMinor)).toEqual([2_000, 2_000, 2_240]);
     expect(await paid(id)).toBe(0);
     const rows = await run((tx) =>
@@ -794,7 +797,7 @@ describe("cancelling and giving money back (PAY-9)", () => {
       });
       await followPayments(deps, tx, ORG, id);
     });
-    expect(await back(1_000)).toEqual({ refundedMinor: 1_000, leftMinor: 0 });
+    expect(await back(1_000)).toMatchObject({ refundedMinor: 1_000, leftMinor: 0 });
     const s = await stay(id);
     expect([stayCost(s), s.receivedMinor]).toEqual([20_800 - 2_000 - 560, 18_240]);
     expect(await open(id)).toEqual([]);

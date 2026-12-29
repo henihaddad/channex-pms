@@ -113,8 +113,12 @@ export interface FolioLine {
   postingKey?: string;
 }
 export type PaymentMethod = "card" | "cash" | "bank_transfer" | "ota_collected" | "virtual_card";
-/** Money in, or money back; a damage deposit is neither (`deposit.ts`). */
-export type PaymentState = "captured" | "refunded";
+/**
+ * Money in, or money back; a damage deposit is neither (`deposit.ts`). What goes back to a card is
+ * `refunding` from the moment it is decided and `refunded` once the processor has done it; one it
+ * would not do is `failed`, and the guest still has that money to come.
+ */
+export type PaymentState = "captured" | "refunding" | "refunded" | "failed";
 export interface Payment {
   id: Id;
   method: PaymentMethod;
@@ -127,6 +131,8 @@ export interface Payment {
   refundOf?: string;
   /** The payment provider's own id, when it was taken online. */
   providerRef?: string;
+  /** For a refund that failed: what the processor said. */
+  lastError?: string;
 }
 
 export interface TouristTaxRule {

@@ -2,16 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { localToInstant } from "@pms/core";
+import { localToInstant, STUCK_STEPS } from "@pms/core";
 import {
   askConfirmation,
   askForPayment,
   cancelPayment,
   chargeKeptCard,
   giveBack,
+  seeToMoney,
   type AskOutcome,
+  type GivenBack,
+  type StuckEnd,
 } from "@pms/jobs";
 import { parsePrice } from "@/components/calendar-price";
+import { HANDED_OVER } from "@/lib/deposit-words";
 import { engineDeps } from "@/server/booking-engine";
 import {
   addCharge,
@@ -21,12 +25,13 @@ import {
   plannedOf,
   recordPayment,
   removeCharge,
+  stuckMoney,
   type NewCharge,
   type NewPayment,
 } from "@/server/booking-money";
 import { aboutBooking, assertBookingInProperty, bookingCurrency } from "@/server/booking-scope";
 import { container } from "@/server/container";
-import { whyNotAsked, whyNotCharged } from "@/server/money-words";
+import { whyNotAsked, whyNotCharged, whyNotSent } from "@/server/money-words";
 import { dayOfPage } from "@/server/portfolio-day";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 
@@ -42,6 +47,10 @@ export type MoneyDone =
       ok: true;
       url?: string;
       asked?: Exclude<AskOutcome, "closed">;
+      /** What became of money that was given back. */
+      back?: GivenBack;
+      /** What became of money that had not reached the guest. */
+      end?: Exclude<StuckEnd["state"], "refused">;
       password?: never;
     }
   | { ok: false; error: string; password?: true };
@@ -56,6 +65,7 @@ const words = (locale: string) => getTranslations({ locale, namespace: "reservat
 const refresh = (fd: FormData) => revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
 const text = (fd: FormData, name: string) => String(fd.get(name) ?? "").trim();
 const optional = (fd: FormData, name: string) => text(fd, name) || null;
+const handedOver = (fd: FormData) => HANDED_OVER.find((m) => m === text(fd, "method"));
 const doneOr = (error: string | null): MoneyDone =>
   error === null ? { ok: true } : { ok: false, error };
 
@@ -200,7 +210,10 @@ export const askWhenDueAction = withPermission<[FormData], void>(
   },
 );
 
-/** Give money back: to the card it came from, or written down when it is handed over (PAY-9). */
+/**
+ * Give money back (PAY-9): to the cards it came from, or written down when somebody hands it over.
+ * Without a word about the price only what the guest has paid too much goes back.
+ */
 export const giveBackAction = withPermission.outside<
   [FormData],
   { bookingId: string; amountMinor: number } | string,
@@ -209,13 +222,16 @@ export const giveBackAction = withPermission.outside<
   "payment:refund",
   movesMoney,
   async (ctx, fd) => {
-    if (!text(fd, "reason")) return (await words(ctx.locale))("sayWhy");
+    // what comes off the price stands on the guest's bill, and they read why
+    if (fd.get("then") === "less" && !text(fd, "reason"))
+      return (await words(ctx.locale))("sayWhy");
     return typedAmount(ctx, fd);
   },
   async (a, after, fd) => {
     if (typeof a === "string") return { ok: false, error: a };
     const paymentId = optional(fd, "paymentId");
-    const r = await giveBack(
+    const byHand = handedOver(fd);
+    const back = await giveBack(
       await engineDeps(),
       after.orgId,
       {
@@ -223,14 +239,59 @@ export const giveBackAction = withPermission.outside<
         amountMinor: a.amountMinor,
         reason: text(fd, "reason"),
         ...(paymentId ? { paymentId } : {}),
-        offThePrice: fd.get("then") !== "owed",
+        ...(byHand ? { byHand } : {}),
+        notToCards: fd.get("how") === "hand",
+        onlyCredit: !fd.has("then"),
+        offThePrice: fd.get("then") === "less",
         createdBy: after.userId,
       },
       after.write,
     );
     refresh(fd);
-    if (r.refundedMinor > 0) return { ok: true };
+    if (back.refundedMinor + back.refusedMinor > 0) return { ok: true, back };
     return { ok: false, error: (await words(after.locale))("notReturned") };
+  },
+);
+
+/**
+ * Money that did not reach a guest's card: sent once more, handed over by somebody, or looked up at
+ * the processor (PAY-9). Not all of it belongs to a booking.
+ */
+export const seeToMoneyAction = withPermission.outside<
+  [FormData],
+  Awaited<ReturnType<typeof stuckMoney>>[number] | undefined,
+  MoneyDone
+>(
+  "payment:refund",
+  {
+    ...movesMoney,
+    subject: (fd) =>
+      optional(fd, "bookingId")
+        ? aboutBooking.subject(fd)
+        : { kind: "property", id: text(fd, "propertyId") },
+  },
+  async (ctx, fd) =>
+    (await stuckMoney(ctx, optional(fd, "bookingId"))).find(
+      (m) => m.id === text(fd, "id") && m.propertyId === text(fd, "propertyId"),
+    ),
+  async (m, after, fd) => {
+    const step = STUCK_STEPS.find((s) => s === text(fd, "step"));
+    const method = handedOver(fd);
+    const end: StuckEnd =
+      m && step
+        ? await seeToMoney(
+            await engineDeps(),
+            after.orgId,
+            m.what,
+            { id: m.id, step, ...(method ? { method } : {}) },
+            after.write,
+          )
+        : { state: "closed" };
+    refresh(fd);
+    revalidatePath("/financials");
+    return end.state === "refused"
+      ? { ok: false, error: await whyNotSent(end.why, after.locale) }
+      : { ok: true, end: end.state };
   },
 );
 
