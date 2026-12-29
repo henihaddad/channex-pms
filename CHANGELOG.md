@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **What a place would have answered, before you let it** (spec 09 §9.2c, ANS-10 to ANS-13; personas:
+  the `property_manager`, `guest_relations`).
+  - A page for the automatic answers. It plays the last 30 days again: how many questions would have had
+    their answer without anybody, how long guests waited for those, and the answers themselves, beside
+    what you wrote.
+  - "Asked, and written nowhere": what guests asked and neither your guide nor your listing says, the
+    most frequent first, with a link to where it is written.
+  - Try a question of your own, as somebody who asks, who arrives in two weeks or who is there now.
+    Nothing is sent.
+  - Where a place answers by itself: its last 30 days in numbers, and the last questions one by one, with
+    what became of each and what the guest read.
+  - You choose at which hours a place may answer by itself, for example only from 22:00 to 08:00, and
+    which kinds of questions always wait for you.
 - **Ask your assistant who still owes you money** (spec 10 PAY-13, spec 04 §4.7a; personas: the
   owner-operator, `finance`).
   - `list_money_due` says which guests should have paid by now and what happens next: their card is
@@ -700,6 +713,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A link to a place's guide opens the guide that is written. A host who writes in French landed in an empty
+  English one. Guides can be written in Italian, German and Dutch too: guests who write in these languages
+  are answered in them.
 - Amounts are right in every currency, also in those without decimals or with three (personas: `finance`,
   the owner-operator, the property owner; spec 14 §14.8): in price files, new properties, plans that
   follow another, the price limits, the price a channel sends, the balance of a virtual card and

@@ -506,7 +506,8 @@ PMS can do about repetitive guest messages, and it needs no AI: the guide *is* t
 - **One guide per property and per locale.** A guest reads it in their own language, and a
   locale that is not written falls back exactly as a message template's variant does
   ([09 §9.3](./09-messaging-and-inbox.md)): the guest's language, then the org default, then
-  whatever exists.
+  whatever exists. It can be written in each of the eight languages guests are written to in. A link
+  to it that names none opens the one that is written, in the reader's language if there is one.
 - **Sections are the product's, not the tenant's.** The set is fixed and ordered, each
   carrying the question it answers, so writing a guide is answering nine prompts rather
   than facing an empty editor. `wifi` and `emergency` also hold structured fields

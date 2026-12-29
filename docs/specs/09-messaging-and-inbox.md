@@ -240,11 +240,51 @@ seen before it goes and found again afterwards.
   same switch is among the tools of every conversation.
 - **ANS-8 What the host chooses**, per property: after how many minutes, at which hours, and which of
   ten kinds of question people answer there: the Wi-Fi, the way in, the hours, the address, parking,
-  the place and what is in it, the rules, leaving, what is nearby, the booking.
-  *Not built yet:* a form for the hours and the kinds; the settings are read already.
+  the place and what is in it, the rules, leaving, what is nearby, the booking. The hours are those of
+  the clock there. What somebody asks outside of them is answered when they begin.
 - **ANS-9 The record holds no words of a guest** in the clear: kinds, things, reasons, hours. The words
   nobody was sure of are sealed. A line goes with its guest, and after 400 days
   ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)).
+
+## 9.2c Seeing it before it is switched on, and afterwards
+
+Personas: the `property_manager`, who lets a place answer only once they have seen what it would have
+said to people they know; `guest_relations`, who answer the same question for the tenth time and can
+write it down once.
+
+One page, "Automatic answers" (`/inbox/automation/answers`), holds what a place answers by itself, how,
+and what came of it. Everybody who may read templates opens it. What guests wrote is there for whoever
+reads their messages, and the settings are changed by whoever may change automatic messages.
+
+- **ANS-10 Last month, played again.** The page reads the last 30 days once more, the newest 200
+  conversations at most, and says how many of the questions would have had an answer without anybody,
+  how long guests usually waited for those, how many came at night (22:00 to 08:00 there) and how many
+  never got one; then the answers themselves, beside what people did, and the others with the reason
+  each was left to a person. Rules:
+  - It is what would go out *today*: with the guide, the listing, the standing answers and the
+    settings as they are now, by the rules of §9.2b, as if the place had been switched on all month.
+    Whoever writes down what is missing sees the number go up.
+  - The stay is the one of that day: before its arrival or during it, and not cancelled if that came
+    later. How free the calendar was beside it, nobody has written down, so an earlier check-in and one
+    more night count as the host's to decide.
+  - After an answer that would have gone out, the guest goes on as they really did.
+  - What the record (ANS-1) knows is not told a second time, nor what went out by itself or still waits
+    for its minute. Where people answered before the place would have, it says so.
+  - The usual wait is the middle one of all. "Never" is said after a day.
+  - Codes are covered for everybody, and the host's words about the door for whoever may not read
+    codes. Nothing is sent, and nothing is written down.
+- **ANS-11 Asked, and written nowhere.** What guests asked for and nobody has written down, the most
+  frequent first, with the words of the last one who did, and at which places: a thing the guide does
+  not name, what one costs or when it is open, a whole part of the guide, a yes or a no that holds for
+  every guest, the street, who lets them in, or the guide in their language. Each leads to where it is
+  written. It counts places that answer by themselves already like the others.
+- **ANS-12 A question to try.** Somebody makes one up, for a place and as a guest who asks, arrives in
+  two weeks or is there now, and reads what would become of it: when it would go out and what the guest
+  would read, or why it waits for a person, what is written nowhere, and what the reply box would hold.
+- **ANS-13 What became of them.** Where a place answers by itself, the page begins with the last 30
+  days of its record: how often a guest waited, what went out by itself and how much of it at night,
+  what was left to people and why, and what people called wrong. The last sixty questions stand below,
+  each with what became of it and with the words the guest read.
 
 ## 9.3 Composing
 
@@ -649,6 +689,13 @@ What the code does, where it refines the text above:
   on) and `property.settings.house_answers`; `message_thread.by_hand` is ANS-7. The console works out
   what the worker will do with the same functions (`autoAnswerNow`), so nobody waits a minute to see
   it; how it is worded stands in `apps/web/src/lib/auto-answers.ts`.
+- **Playing a month again (§9.2c).** `playAgain` in `packages/core/src/replies` goes through a
+  conversation turn by turn with the rules of the real thing, `gapsIn` names what nobody has written.
+  `lookBack` and `tryAnswer` in `packages/jobs/src/answer-rehearsal.ts` give them the facts, read for
+  all places at once (`placesSay`, `waysIn`), and `DrizzleAnswersProofRepository` the conversations and
+  the record. 200 conversations with 1,200 messages of guests take between one and two seconds, so the
+  page loads that part behind the rest. The first reading of an hour ("can we come before three?") is
+  looked for as two lists beside each other and not pair by pair: a third of the time went there.
 - **Waiting and held replies** are `message` rows with `delivery_state` `scheduled` or `held` and
   `scheduled_for`; an inbound message turns the ones with `hold_if_reply` into `held` in the same
   transaction. The delivery query selects `queued` only.
