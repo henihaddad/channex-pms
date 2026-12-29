@@ -24,7 +24,7 @@ interface Desk {
   /** Ask for one more clean, on this day unless another is chosen. */
   add: (day: string) => void;
 }
-type Board = Pick<WeekBoard, "places" | "people" | "me" | "today">;
+type Board = Pick<WeekBoard, "places" | "people" | "me" | "today" | "regular">;
 const DeskContext = createContext<Desk | null>(null);
 
 /** Everything on the board that changes a clean: one message at a time, with its undo. */

@@ -377,10 +377,12 @@ export function noticeText(
         title: say(w.cleanGiven.title),
         body: f.sameDay ? sentence(clean(f.clean), w.cleanGiven.sameDay) : clean(f.clean),
       };
-    case "cleans_given": {
+    case "cleans_given":
+    case "cleans_gone": {
       const count = f.count ?? 0;
+      const words = n.kind === "cleans_given" ? w.cleansGiven : w.cleansGone;
       return {
-        title: fill(pick(w.cleansGiven, count, language), { n: String(count) }),
+        title: fill(pick(words, count, language), { n: String(count) }),
         body: say(w.cleansFirst, { when: clean(f.clean) }),
       };
     }
@@ -504,7 +506,8 @@ export function noticePath(
     case "clean_given":
     case "cleans_given":
     case "clean_changed":
-    case "clean_gone": {
+    case "clean_gone":
+    case "cleans_gone": {
       const date = f.clean ? `?date=${f.clean.date}` : "";
       return can("turnover:read") ? `/operations${date}` : `/cleaner${date}`;
     }

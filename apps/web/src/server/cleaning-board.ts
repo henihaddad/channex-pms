@@ -32,6 +32,8 @@ export interface WeekBoard {
   people: Person[];
   /** Where a clean can be added, with the rooms; empty for who may only look. */
   places: RepairPlace[];
+  /** Who cleans each place regularly (CLN-2), by its id; empty for who may only look. */
+  regular: Record<string, string>;
   me: string;
   /** Today's guests whose room nobody is cleaning, whichever week is shown (OPS-4). */
   escalations: Array<{ taskId: string; place: string; level: string; minutesLeft: number }>;
@@ -61,6 +63,11 @@ async function soFarOf(ctx: ActorCtx, tasks: readonly TaskRow[]): Promise<WeekBo
   return Object.fromEntries(
     going.map((t) => [t.id, howFar(checklistFor(lists, t.type, t.propertyId), t.progress)]),
   );
+}
+
+async function regularOf(ctx: ActorCtx): Promise<WeekBoard["regular"]> {
+  const all = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).regulars();
+  return Object.fromEntries(all.flatMap((r) => (r.who ? [[r.propertyId, r.who]] : [])));
 }
 
 export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<WeekBoard> {
@@ -95,6 +102,7 @@ export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<Week
           (p) => p.only !== null || p.rooms.length > 0,
         )
       : [],
+    regular: mayGive ? await regularOf(ctx) : {},
     me: ctx.userId,
     escalations: dueEscalations(await ops.openSameDayTasks(today), c.clock.now().toString()).map(
       ({ task, level, minutesLeft }) => ({

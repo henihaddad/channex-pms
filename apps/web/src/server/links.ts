@@ -22,6 +22,7 @@ import {
   sql,
   todayThere,
   uuids,
+  type FollowedRegular,
   type LeftWork,
   type MemberRow,
   type PersonsLink,
@@ -30,7 +31,7 @@ import {
 import { placeName } from "@/lib/place";
 import { identity } from "./auth-flows";
 import { container } from "./container";
-import { crewMember } from "./crews";
+import { cleansAt, crewMember } from "./crews";
 import { Refusal } from "./errors";
 import { givingOf, rightsOf } from "./rights";
 import { changeRole, removeMember } from "./team";
@@ -223,6 +224,8 @@ export interface PersonInput {
   /** Digits with the code of the country. */
   phone: string | null;
   email: string | null;
+  /** Where they clean regularly (CLN-2); left out: as it is. */
+  at?: "all" | string[] | undefined;
 }
 
 /** The same number twice is the same person twice: half their cleans would be on another page. */
@@ -237,8 +240,8 @@ async function onlyOnce(ctx: ActorCtx, phone: string | null, but?: string): Prom
 
 export async function addPerson(
   ctx: ActorCtx,
-  { crewId, language, ...p }: PersonInput & { crewId: string | null },
-): Promise<LinkToSend> {
+  { crewId, at, language, ...p }: PersonInput & { crewId: string | null },
+): Promise<{ link: LinkToSend; theirs: number }> {
   await mustGive(ctx, p.roleKey);
   await onlyOnce(ctx, p.phone);
   const r = await (
@@ -248,7 +251,8 @@ export async function addPerson(
   const userId = r.value.user.id;
   if (crewId !== null && p.roleKey === "cleaner")
     await crewMember(ctx, { crewId, userId, in: true });
-  return toSend(ctx, userId, r.value.token);
+  const followed = at?.length && p.roleKey === "cleaner" ? await cleansAt(ctx, userId, at) : null;
+  return { link: await toSend(ctx, userId, r.value.token), theirs: followed?.moved ?? 0 };
 }
 
 /** Their link as it is, to be sent once more. */
@@ -288,14 +292,16 @@ export async function mailTheirLink(ctx: ActorCtx, userId: string): Promise<stri
 /** What is written down about them, and which work they do; what they no longer do goes back. */
 export async function changePerson(
   ctx: ActorCtx,
-  { userId, language, roleKey, ...to }: PersonInput & { userId: string },
-): Promise<LeftWork | null> {
+  { userId, language, roleKey, at, ...to }: PersonInput & { userId: string },
+): Promise<{ left: LeftWork | null; followed: FollowedRegular | null }> {
   const m = await person(ctx, userId);
   await onlyOnce(ctx, to.phone, userId);
   const service = await identity(ctx.tx);
   const r = await service.changeByLink({ userId: userId as Id }, { ...to, locale: language });
   if (!r.ok) throw await refused(r.error);
-  return roleKey === m.roleKey ? null : changeRole(ctx, m.grantId, roleKey);
+  const left = roleKey === m.roleKey ? null : await changeRole(ctx, m.grantId, roleKey);
+  const followed = at && roleKey === "cleaner" ? await cleansAt(ctx, userId, at) : null;
+  return { left, followed };
 }
 
 /** Off the team: the link opens nothing any more, and what waited for them waits for anybody. */

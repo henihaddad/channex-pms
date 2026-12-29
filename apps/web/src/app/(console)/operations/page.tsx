@@ -134,7 +134,9 @@ export default async function OperationsPage({
       <ClientMessages namespaces={["today", "operations.board"]}>
         {w.need ? <CleansCard need={w.need} /> : null}
 
-        <Assigning board={{ places: w.places, people: w.people, me: w.me, today }}>
+        <Assigning
+          board={{ places: w.places, people: w.people, regular: w.regular, me: w.me, today }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {VIEWS.map((v) => (

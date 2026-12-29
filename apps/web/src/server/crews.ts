@@ -14,11 +14,13 @@ import {
   enqueueOutbox,
   rawRows,
   sql,
+  type FollowedRegular,
 } from "@pms/db";
 import { container } from "./container";
 import { notFound } from "./errors";
 import { rightsOf } from "./rights";
 import { replanProperty } from "./rooms";
+import { whoCleans, withMe } from "./today/cleans";
 import type { Person } from "./today/week";
 import type { ActorCtx } from "./with-permission";
 
@@ -34,12 +36,15 @@ export interface CrewView {
 }
 export interface CrewsPage {
   crews: CrewView[];
-  /** Whoever has the cleaner role and is in no crew. */
+  /** Whoever cleans and is in no crew. */
   alone: Person[];
   /** Where those are suggested besides the places they know: null for everywhere. */
   aloneIn: string[] | null;
   /** Everybody whose role lets them finish a clean: who can be put in a crew. */
   candidates: Person[];
+  /** Who can be the one who cleans a place regularly: whoever cleans, then the one looking. */
+  regulars: Person[];
+  me: string;
   /** The towns there are places in. */
   towns: string[];
   habits: Awaited<ReturnType<DrizzleCleaningRepository["habits"]>>;
@@ -58,6 +63,7 @@ export async function crewsPage(ctx: ActorCtx): Promise<CrewsPage> {
   const crews = await repo.listCrews();
   const areas = crews.map((c) => coveredTowns(c.serviceArea, towns));
   const inOne = new Set(crews.flatMap((c) => c.members.map((m) => m.userId)));
+  const cleaners = await repo.cleaners();
   return {
     crews: crews.map((c, i) => ({
       id: c.id,
@@ -65,13 +71,15 @@ export async function crewsPage(ctx: ActorCtx): Promise<CrewsPage> {
       towns: areas[i] ?? null,
       people: c.members.map((m) => ({ id: m.userId, name: m.name })),
     })),
-    alone: (await repo.cleaners()).filter((p) => !inOne.has(p.id)),
+    alone: cleaners.filter((p) => !inOne.has(p.id)),
     // a crew without people covers nothing: nobody of it can be asked
     aloneIn: townsWithoutCrew(
       areas.filter((_, i) => crews[i]!.members.length > 0),
       towns,
     ),
     candidates: await repo.whoMayClean(),
+    regulars: may("turnover:assign") ? await withMe(ctx, whoCleans(crews, cleaners)) : cleaners,
+    me: ctx.userId,
     towns,
     habits: await cleaning(ctx).habits(),
     checklists: await cleaning(ctx).checklists(),
@@ -127,18 +135,50 @@ async function placeOf(ctx: ActorCtx, propertyId: string): Promise<void> {
   if (!p) throw notFound();
 }
 
+/** Say who cleans where, and let the cleans to come follow (CLN-2). */
+async function following(
+  ctx: ActorCtx,
+  propertyId: string | null,
+  change: (repo: DrizzleCleaningRepository) => Promise<void>,
+): Promise<FollowedRegular> {
+  const repo = cleaning(ctx);
+  const before = await repo.regulars(propertyId);
+  await change(repo);
+  return repo.followRegular(before, (await container()).clock.now().toString());
+}
+/** Only somebody whose role lets them finish a clean can do it regularly. */
+async function mayClean(ctx: ActorCtx, userId: string): Promise<void> {
+  if (!(await ops(ctx).whoMayClean()).some((p) => p.id === userId)) throw notFound();
+}
+
+/** Where one person cleans regularly: at all places, also at those that come later, or at just these. */
+export async function cleansAt(
+  ctx: ActorCtx,
+  userId: string,
+  at: "all" | readonly string[],
+): Promise<FollowedRegular> {
+  await mayClean(ctx, userId);
+  return following(ctx, null, (repo) => repo.cleansAt(userId, at));
+}
+
 /**
- * How long cleans take and how often guests of a long stay get one: at one place, planned again at
- * once, or everywhere (null), planned again by the worker.
+ * How long cleans take, how often guests of a long stay get one, and who cleans there regularly: at
+ * one place, planned again at once, or everywhere (null), planned again by the worker.
  */
 export async function saveHabits(
   ctx: ActorCtx,
   propertyId: string | null,
   said: Partial<CleaningHabits>,
-): Promise<void> {
+): Promise<FollowedRegular> {
   if (propertyId !== null) await placeOf(ctx, propertyId);
-  await cleaning(ctx).setHabits(propertyId, parseCleaningHabits(said));
-  if (propertyId !== null) return replanProperty(ctx, propertyId);
+  const habits = parseCleaningHabits(said);
+  if (habits.who) await mayClean(ctx, habits.who);
+  const followed = await following(ctx, propertyId, (repo) => repo.setHabits(propertyId, habits));
+  if (propertyId !== null) await replanProperty(ctx, propertyId);
+  else await planEverywhere(ctx);
+  return followed;
+}
+async function planEverywhere(ctx: ActorCtx): Promise<void> {
   await enqueueOutbox(ctx.tx, {
     type: "cleaning.plan",
     orgId: ctx.orgId as IdT,

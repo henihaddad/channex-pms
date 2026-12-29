@@ -154,6 +154,7 @@ export const es: NoticeWords = {
     unneeded: "{when}. Ya no hace falta.",
     other: "{when}. La hace otra persona.",
   },
+  cleansGone: { one: "{n} limpieza ya no es suya", other: "{n} limpiezas ya no son suyas" },
   repairGiven: "Reparación para usted: {place}",
   topics: {
     bookings: "Reservas",
@@ -329,6 +330,7 @@ export const pt: NoticeWords = {
     unneeded: "{when}. Já não é necessária.",
     other: "{when}. Outra pessoa trata dela.",
   },
+  cleansGone: { one: "{n} limpeza já não é sua", other: "{n} limpezas já não são suas" },
   repairGiven: "Reparação para si: {place}",
   topics: {
     bookings: "Reservas",

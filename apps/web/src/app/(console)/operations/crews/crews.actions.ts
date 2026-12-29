@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { CleaningHabits } from "@pms/core";
+import type { FollowedRegular } from "@pms/db";
 import {
   addCrew,
   changeCrew,
@@ -82,10 +83,11 @@ export const crewMemberAction = withPermission<
 const habits = z.object({
   minutes: z.int().min(15).max(720).optional(),
   every: z.int().min(0).max(60).optional(),
+  who: uuid.nullable().optional(),
 });
 export const saveHabitsAction = withPermission<
   [{ propertyId: string | null; said: Partial<CleaningHabits> }],
-  void
+  FollowedRegular
 >(
   "turnover:assign",
   {
@@ -94,8 +96,9 @@ export const saveHabitsAction = withPermission<
     subject: (i) => ({ kind: "cleaning_habits", id: i.propertyId ?? "all" }),
   },
   async (ctx, i) => {
-    await saveHabits(ctx, i.propertyId, i.said);
+    const followed = await saveHabits(ctx, i.propertyId, i.said);
     changed();
+    return followed;
   },
 );
 

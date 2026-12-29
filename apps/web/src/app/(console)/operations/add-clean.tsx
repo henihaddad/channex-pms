@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { whoIsThere } from "@pms/core";
+import { isClean, whoIsThere } from "@pms/core";
 import { Alert, Button, Dialog, Input, Select, TextareaField } from "@/components/ui";
 import { day, listed } from "@/lib/format";
 import { placeName } from "@/lib/place";
@@ -28,7 +28,7 @@ export function AddClean({
   onClose,
   onAdded,
 }: {
-  board: Pick<WeekBoard, "places" | "people" | "me" | "today">;
+  board: Pick<WeekBoard, "places" | "people" | "me" | "today" | "regular">;
   /** The day it is for, until somebody chooses another. */
   first: string;
   onClose: () => void;
@@ -38,7 +38,7 @@ export function AddClean({
   const tb = useTranslations("operations.board");
   const tt = useTranslations("today");
   const locale = useLocale();
-  const { places, people, me, today } = board;
+  const { places, people, me, today, regular } = board;
   const [place, setPlace] = useState(places.length === 1 ? places[0] : undefined);
   const [unitId, setUnitId] = useState(firstRoom(place));
   const [date, setDate] = useState(first);
@@ -189,9 +189,11 @@ export function AddClean({
           ))}
         </div>
         <Select
+          // another place, or another kind of clean, is somebody else's
+          key={`${propertyId}:${String(isClean({ type: kind }))}`}
           name="cleanerId"
           label={t("who")}
-          defaultValue=""
+          defaultValue={isClean({ type: kind }) ? (regular[propertyId] ?? "") : ""}
           options={[
             { value: "", label: tb("nobodyYet") },
             ...people.map((p) => ({

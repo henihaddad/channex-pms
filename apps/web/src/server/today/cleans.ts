@@ -1,6 +1,7 @@
 import {
   cleanMinutes,
   coveredTowns,
+  isClean,
   planCleaners,
   townsWithoutCrew,
   type Cleaner,
@@ -9,7 +10,12 @@ import {
   type CleaningJob,
   type TakenJob,
 } from "@pms/core";
-import { DrizzleOperationsRepository, type SaidNo, type TaskRow } from "@pms/db";
+import {
+  DrizzleCleaningRepository,
+  DrizzleOperationsRepository,
+  type SaidNo,
+  type TaskRow,
+} from "@pms/db";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
@@ -47,6 +53,8 @@ export interface CleanersNeed {
   people: Person[];
   /** False until the team has somebody who cleans: then there is nobody to suggest. */
   cleaners: boolean;
+  /** Somebody cleans a place regularly already, so whoever looks knows that this can be said. */
+  regular: boolean;
   /** Which of the people is the one looking. */
   me: string;
 }
@@ -63,9 +71,6 @@ const number = (v: string | null): number | null => {
   const n = v === null ? NaN : Number(v);
   return Number.isFinite(n) ? n : null;
 };
-export const isClean = (t: Pick<TaskRow, "type">): boolean =>
-  t.type !== "inspection" && t.type !== "linen";
-
 /** Until when it has to be done; null where the whole day is as good as the morning. */
 export const endOf = (t: Pick<TaskRow, "windowTo">): string | null =>
   t.windowTo === "23:59" ? null : t.windowTo;
@@ -129,6 +134,7 @@ export async function cleanersNeed(
   const base = {
     people: await withMe(ctx, cleaners),
     cleaners: cleaners.length > 0,
+    regular: false,
     me: ctx.userId,
   };
   if (open.length === 0) return { cleans: [], ...base };
@@ -192,6 +198,9 @@ export async function cleanersNeed(
       fits: plan[i]!.fits,
     })),
     ...base,
+    regular: (await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).regulars()).some(
+      (r) => r.who !== null,
+    ),
   };
 }
 

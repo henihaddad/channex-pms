@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import {
   Id,
+  isClean,
   LocalDate,
   planTurnovers,
   reconcileTasks,
@@ -14,13 +15,12 @@ import {
   type TaskState,
   type TaskType,
 } from "@pms/core";
-import { SYSTEM_ROLES, SYSTEM_ROLE_TABLE } from "@pms/authz";
 import * as s from "../schema/index.js";
 import type { NoteReaders } from "../schema/operations.js";
 import { dayThere, todayThere } from "../moments.js";
 import { ACTING_USER, ASKED_BY, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { cleanPhotos, type CleanPhoto } from "./clean-photos.js";
-import { DrizzleCleaningRepository, WHOLE_MINUTES } from "./cleaning.js";
+import { DrizzleCleaningRepository, LETS_CLEAN, WHOLE_MINUTES } from "./cleaning.js";
 import { loadSharing } from "./inventory.js";
 import { SPENT_ELSEWHERE } from "./moves.js";
 import { askNews } from "./outbox.js";
@@ -134,8 +134,6 @@ const SAID_NO = sql`(select coalesce(jsonb_agg(jsonb_build_object('by', x.n->>'b
 /** What was said by everybody but one person: they say something else now. */
 const saidByOthers = (who: SQL) =>
   sql`(select coalesce(jsonb_agg(x.n order by x.n->>'at'), '[]'::jsonb) from jsonb_array_elements(turnover_task.declined) as x(n) where x.n->>'by' <> ${who}::text)`;
-
-const MAY_CLEAN = SYSTEM_ROLES.filter((r) => SYSTEM_ROLE_TABLE[r].allow.has("turnover:complete"));
 
 /**
  * Who sleeps next, from the day of the clean on, in the unit `u` of a task `t`: in this very room, in
@@ -338,7 +336,8 @@ export class DrizzleOperationsRepository {
   }> {
     const stays = await this.staysForProperty(propertyId, from, to);
     const { house } = await this.stayTimes(propertyId);
-    const { every } = await new DrizzleCleaningRepository(this.tx, this.orgId).habitsOf(propertyId);
+    const cleaning = new DrizzleCleaningRepository(this.tx, this.orgId);
+    const { every } = await cleaning.habitsOf(propertyId);
     const planned = planTurnovers(stays, {
       checkInTime: house.checkIn,
       checkOutTime: house.checkOut,
@@ -376,13 +375,23 @@ export class DrizzleOperationsRepository {
       changed.push({ id: task.id, assigneeId: task.assigneeId, change });
     }
     let created = 0;
-    for (const t of r.create) created += await this.insertTask(propertyId, t);
-    if (r.cancel.length + changed.length > 0) await askNews(this.tx, this.orgId);
+    const regular = r.create.length > 0 ? await cleaning.regularOf(propertyId) : null;
+    for (const t of r.create)
+      created += await this.insertTask(propertyId, t, isClean(t) ? regular : null);
+    if (r.cancel.length + changed.length + (regular ? created : 0) > 0)
+      await askNews(this.tx, this.orgId);
     return { created, cancelled: r.cancel.length, changed };
   }
 
-  /** One clean from the plan; none where somebody has added the same by hand. */
-  private async insertTask(propertyId: string, t: PlannedTask): Promise<number> {
+  /**
+   * One clean from the plan, with whoever cleans there regularly (CLN-2); none where somebody has
+   * added the same by hand.
+   */
+  private async insertTask(
+    propertyId: string,
+    t: PlannedTask,
+    regular: { id: string; crewId: string | null } | null,
+  ): Promise<number> {
     const rows = await this.tx
       .insert(s.turnoverTask)
       .values({
@@ -397,6 +406,7 @@ export class DrizzleOperationsRepository {
         isSameDay: t.isSameDay,
         departingBookingId: t.departingBookingId,
         arrivingBookingId: t.arrivingBookingId,
+        ...(regular ? { state: "assigned", assigneeId: regular.id, crewId: regular.crewId } : {}),
       })
       .onConflictDoNothing()
       .returning({ id: s.turnoverTask.id });
@@ -424,7 +434,7 @@ export class DrizzleOperationsRepository {
       this.tx,
       sql`insert into turnover_task (id, org_id, property_id, unit_id, date, type, window_from, window_to, state, added_by, assignee_id, assigned_by, crew_id, notes)
         select ${Id.next()}::uuid, ${this.orgId}::uuid, u.property_id, u.id, ${c.date}::date, ${c.type}, ${c.from}, ${c.to}, ${c.assigneeId === null ? "planned" : "assigned"},
-          ${ASKED_BY}, ${c.assigneeId}::uuid, ${c.assigneeId === null ? sql`null` : ACTING_USER}, ${c.crewId}::uuid, ${c.notes}
+          ${ASKED_BY}, ${c.assigneeId}::uuid, ${c.assigneeId === null ? sql`null` : ASKED_BY}, ${c.crewId}::uuid, ${c.notes}
         from unit u where u.id = ${c.unitId} and u.property_id = ${c.propertyId} and u.archived_at is null
         on conflict do nothing returning id`,
     );
@@ -435,7 +445,7 @@ export class DrizzleOperationsRepository {
   async skipClean(id: string): Promise<{ propertyId: string; assigneeId: string | null } | null> {
     const [r] = await rawRows<{ propertyId: string; assigneeId: string | null }>(
       this.tx,
-      sql`update turnover_task set state = 'cancelled', skipped_by = ${ASKED_BY}, assigned_by = ${ACTING_USER}, cancelled_at = now(), escalated_level = null, updated_at = now()
+      sql`update turnover_task set state = 'cancelled', skipped_by = ${ASKED_BY}, assigned_by = ${ASKED_BY}, cancelled_at = now(), escalated_level = null, updated_at = now()
         where id = ${id} and org_id = ${this.orgId} and state in ('planned', 'assigned', 'accepted')
         returning property_id as "propertyId", assignee_id as "assigneeId"`,
     );
@@ -446,7 +456,7 @@ export class DrizzleOperationsRepository {
   async unskipClean(id: string): Promise<{ propertyId: string; assigneeId: string | null } | null> {
     const [r] = await rawRows<{ propertyId: string; assigneeId: string | null }>(
       this.tx,
-      sql`update turnover_task t set state = case when t.assignee_id is null then 'planned' else 'assigned' end, skipped_by = null, assigned_by = ${ACTING_USER}, cancelled_at = null, updated_at = now()
+      sql`update turnover_task t set state = case when t.assignee_id is null then 'planned' else 'assigned' end, skipped_by = null, assigned_by = ${ASKED_BY}, cancelled_at = null, updated_at = now()
         where t.id = ${id} and t.org_id = ${this.orgId} and t.state = 'cancelled' and t.skipped_by is not null
           and not exists (select 1 from turnover_task o where o.unit_id = t.unit_id and o.date = t.date and o.state <> 'cancelled'
             and (o.type = t.type or (o.type in ('changeover', 'departure') and t.type in ('changeover', 'departure'))))
@@ -609,7 +619,7 @@ export class DrizzleOperationsRepository {
       .update(s.turnoverTask)
       .set({
         assigneeId,
-        assignedBy: ACTING_USER,
+        assignedBy: ASKED_BY,
         crewId,
         state: next.value,
         escalatedLevel: null,
@@ -650,7 +660,7 @@ export class DrizzleOperationsRepository {
     if (picks.length === 0) return [];
     const rows = await rawRows<{ id: string }>(
       this.tx,
-      sql`update turnover_task t set assignee_id = x.cleaner, assigned_by = ${ACTING_USER}, crew_id = x.crew, state = 'assigned', escalated_level = null, updated_at = now()
+      sql`update turnover_task t set assignee_id = x.cleaner, assigned_by = ${ASKED_BY}, crew_id = x.crew, state = 'assigned', escalated_level = null, updated_at = now()
         from jsonb_to_recordset(${JSON.stringify(
           picks.map((x) => ({ task: x.taskId, cleaner: x.cleanerId, crew: x.crewId })),
         )}::jsonb) as x(task uuid, cleaner uuid, crew uuid)
@@ -669,7 +679,7 @@ export class DrizzleOperationsRepository {
     if (picks.length === 0) return [];
     const rows = await rawRows<{ id: string }>(
       this.tx,
-      sql`update turnover_task t set assignee_id = null, assigned_by = ${ACTING_USER}, crew_id = null, state = 'planned', updated_at = now()
+      sql`update turnover_task t set assignee_id = null, assigned_by = ${ASKED_BY}, crew_id = null, state = 'planned', updated_at = now()
         from jsonb_to_recordset(${JSON.stringify(
           picks.map((x) => ({ task: x.taskId, cleaner: x.cleanerId })),
         )}::jsonb) as x(task uuid, cleaner uuid)
@@ -860,21 +870,17 @@ export class DrizzleOperationsRepository {
     return rawRows(
       this.tx,
       sql`select distinct u.id, u.name from "grant" g join "user" u on u.id = g.subject_id
-        where g.org_id = ${this.orgId} and g.subject_type = 'user' and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())
-          and g.role_key in (${sql.join(
-            MAY_CLEAN.map((r) => sql`${r}`),
-            sql`, `,
-          )})
-        order by u.name, u.id`,
+        where g.org_id = ${this.orgId} and ${LETS_CLEAN} order by u.name, u.id`,
     );
   }
-  /** Everybody whose job in the team is to clean, in a crew or not. */
+  /** Everybody who cleans, in a crew or not: whose job it is, and who does it regularly somewhere. */
   async cleaners(): Promise<Array<{ id: string; name: string }>> {
     return rawRows(
       this.tx,
       sql`select distinct u.id, u.name from "grant" g join "user" u on u.id = g.subject_id
-        where g.org_id = ${this.orgId} and g.subject_type = 'user' and g.role_key = 'cleaner'
-          and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())
+        where g.org_id = ${this.orgId} and ${LETS_CLEAN} and (g.role_key = 'cleaner'
+          or exists (select 1 from organization o where o.id = g.org_id and o.settings->'cleaning'->>'who' = u.id::text)
+          or exists (select 1 from property p where p.org_id = g.org_id and p.archived_at is null and p.settings->'cleaning'->>'who' = u.id::text))
         order by u.name, u.id`,
     );
   }

@@ -236,7 +236,7 @@ export {
   type CleanStory,
   type TaskRow,
 } from "./operations.js";
-export { DrizzleCleaningRepository } from "./cleaning.js";
+export { DrizzleCleaningRepository, type FollowedRegular } from "./cleaning.js";
 export { DrizzleGuideRepository } from "./guides.js";
 export {
   DrizzleRateImportRepository,

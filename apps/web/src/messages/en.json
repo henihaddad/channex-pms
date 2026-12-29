@@ -7465,6 +7465,7 @@
       "cannot": "{name} (can’t)",
       "noCrew": "Add the people who clean, and you see here who can take which.",
       "addPeople": "Add people",
+      "always": "Is it always the same person? <link>Say who cleans there regularly</link>, and new cleans are theirs.",
       "board": "Open the cleaning board",
       "done": "{n, plural, one {# clean given to {names}.} other {# cleans given to {names}.}}",
       "gone": "{n, plural, one {# already had somebody.} other {# already had somebody.}}",
@@ -8465,8 +8466,12 @@
     },
     "how": {
       "title": "How places are cleaned",
-      "lead": "Used to plan everybody's day. A clean during a stay counts as half as long, a deep clean as twice as long.",
+      "lead": "Used to plan everybody's day. New cleans go to whoever cleans there regularly, so you need not give them out one by one. A clean during a stay counts as half as long, a deep clean as twice as long.",
       "everywhere": "All places",
+      "who": "Who cleans regularly",
+      "whoOf": "{place}: who cleans regularly",
+      "nobody": "Nobody",
+      "you": "{name} (you)",
       "minutes": "A clean after a stay takes",
       "minutesOf": "{place}: how long a clean after a stay takes",
       "every": "Cleans during long stays",
@@ -8475,11 +8480,16 @@
       "min": "{min} min",
       "h": "{h, plural, one {# hour} other {# hours}}",
       "hMin": "{h} h {min} min",
-      "asElsewhere": "As everywhere ({value})",
+      "asElsewhere": "{value} (as everywhere)",
       "add": "+ A place that is different…",
       "forget": "Same as the others",
       "forgetOf": "{place}: same as the others",
-      "saved": "{place}: saved. The coming cleans follow."
+      "saved": "{place}: saved. The coming cleans follow.",
+      "theirsNow": "{place}: new cleans go to {name} from now on.",
+      "nobodyNow": "{place}: you give out the cleans yourself from now on.",
+      "moved": "{count, plural, one {# clean to come does too.} other {# cleans to come do too.}}",
+      "freed": "{count, plural, one {# clean to come has nobody.} other {# cleans to come have nobody.}}",
+      "agreed": "{count, plural, one {# that was agreed before stays as it is.} other {# that were agreed before stay as they are.}}"
     },
     "lists": {
       "title": "Checklists",
@@ -8546,6 +8556,22 @@
       "repairs": "{count, plural, =0 {No open repairs} one {# open repair} other {# open repairs}}"
     },
     "unanswered": "{count, plural, one {# without an answer} other {# without an answer}}",
+    "regular": {
+      "all": "Cleans regularly at all places",
+      "some": "Cleans regularly at {places}",
+      "more": "Cleans regularly at {places} and {n, plural, one {# more place} other {# more places}}"
+    },
+    "which": {
+      "title": "New cleans",
+      "none": "You give them out",
+      "noneHint": "One by one, to whoever has time.",
+      "all": "All are theirs",
+      "allHint": "Also at places you add later.",
+      "instead": "Instead of {names}. Also at places you add later.",
+      "some": "Theirs at some places",
+      "find": "Find a place",
+      "now": "now {name}"
+    },
     "send": "Send the link",
     "sendLabel": "Send {name} the link",
     "change": "Change",
@@ -8575,6 +8601,7 @@
     "share": {
       "title": "Send {name} the link",
       "fresh": "{name} is on the team. Send this message: the link opens their page at once.",
+      "theirs": "{count, plural, one {# clean to come is theirs already.} other {# cleans to come are theirs already.}}",
       "lead": "Send this message: the link opens the page of {name}.",
       "askTitle": "Ask {name}",
       "askLead": "Send this message: the link opens this clean on their page, where they say yes or no.",
@@ -8607,6 +8634,8 @@
     },
     "said": {
       "changed": "{name} is saved.",
+      "moved": "{count, plural, one {# clean to come follows.} other {# cleans to come follow.}}",
+      "agreed": "{count, plural, one {# that was agreed before stays as it is.} other {# that were agreed before stay as they are.}}",
       "removed": "{name} is off the team.",
       "open": "Open the cleans"
     },

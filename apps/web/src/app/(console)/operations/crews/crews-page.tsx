@@ -21,7 +21,7 @@ export function CrewsAndChecklists({ page, links }: { page: CrewsPage; links: Li
         busy={busy}
         onAdd={links.roles.length > 0 ? () => ask({ at: "add" }) : null}
       />
-      <PeopleWithALink links={links} crews={page.crews} asked={asked} ask={ask} show={show} />
+      <PeopleWithALink links={links} page={page} asked={asked} ask={ask} show={show} />
       <Habits page={page} change={change} />
       <Checklists page={page} change={change} busy={busy} />
       {toast}

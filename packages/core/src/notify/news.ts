@@ -22,6 +22,8 @@ export interface News extends Notice {
   only: readonly string[] | null;
   /** Whoever did it knows already; null when nobody of the team did. */
   by: string | null;
+  /** Nor for whoever holds this right: they know it from something else. */
+  unless?: string;
   /** First the people who coordinate; everybody later, when nobody has done anything. */
   coordinatorsFirst?: boolean;
 }
@@ -697,9 +699,17 @@ export interface GivenClean extends CleanRow {
   assigneeId: string | null;
   /** Who gave it last, or took it away. */
   assignedBy: string | null;
+  /** It came or went by itself, with who cleans there regularly, and nobody has said yes to it. */
+  byItself: boolean;
   told: Told | null;
   zone: string;
 }
+
+/**
+ * Whoever cleans somewhere regularly expects the next one: what comes, moves or goes by itself is
+ * told so many days ahead, and stands on their page before that (CLN-3).
+ */
+const TOLD_AHEAD_DAYS = 14;
 
 /**
  * What the people who clean have to know, and what they know after it: a clean that is theirs, one
@@ -729,7 +739,8 @@ export function ownCleanNews(
     if (same || (theirs === null && was === null)) continue;
     told.push({ id: r.id, told: theirs });
     const today = localTime(nowMs, r.zone);
-    const over = (c: CleanTime): boolean => c.date < today.date;
+    const soon = LocalDate.parse(today.date).plusDays(TOLD_AHEAD_DAYS).toString();
+    const silent = (c: CleanTime): boolean => c.date < today.date || (r.byItself && c.date > soon);
     const near = (c: CleanTime): boolean => isNear(c, r.zone, nowMs);
     const one = (
       kind: NoticeKind,
@@ -747,9 +758,11 @@ export function ownCleanNews(
       atMs: nowMs,
       only: [who],
       by,
+      // whoever plans the cleans has heard of the booking it came with
+      ...(r.byItself ? { unless: "turnover:assign" } : {}),
     });
     const time = (c: CleanTime): CleanTime => ({ date: c.date, from: c.from, to: c.to });
-    if (was && (theirs === null || theirs.who !== was.who) && !over(was)) {
+    if (was && (theirs === null || theirs.who !== was.who) && !silent(was)) {
       // a booking that went away takes the clean with it: that is nobody's doing
       const unneeded = r.state === "cancelled";
       news.push(
@@ -762,7 +775,7 @@ export function ownCleanNews(
         ),
       );
     }
-    if (theirs && !over(theirs)) {
+    if (theirs && !silent(theirs)) {
       if (was?.who !== theirs.who)
         news.push(
           one(
@@ -1032,6 +1045,7 @@ function peopleFor<P extends NoticePerson>(n: News, people: readonly P[]): P[] {
   if (n.only)
     return people.filter((p) => {
       if (!n.only!.includes(p.id) || p.id === n.by) return false;
+      if (n.unless && p.can(n.unless, n.propertyId)) return false;
       const right = rightFor(n.kind);
       return right === null || p.can(right, n.propertyId);
     });
@@ -1046,7 +1060,7 @@ function peopleFor<P extends NoticePerson>(n: News, people: readonly P[]): P[] {
 
 /** So many new bookings in one look are an import, and one line is enough. */
 export const BOOKINGS_TOGETHER = 4;
-/** So many cleans given at once are one line. */
+/** So many cleans given at once, or gone at once, are one line. */
 export const CLEANS_TOGETHER = 3;
 
 const firstOf = (news: readonly News[]): News =>
@@ -1059,11 +1073,18 @@ const firstOf = (news: readonly News[]): News =>
 /** Many of a kind at once are one line for the person who hears of them. */
 function together(mine: readonly News[]): News[] {
   const bookings = mine.filter((n) => n.kind === "booking_new");
-  const cleans = mine.filter((n) => n.kind === "clean_given");
+  const cleans = [
+    { one: "clean_given", many: "cleans_given" },
+    { one: "clean_gone", many: "cleans_gone" },
+  ] as const;
+  const gathered = cleans.flatMap(({ one, many }) => {
+    const all = mine.filter((n) => n.kind === one);
+    return all.length >= CLEANS_TOGETHER ? [{ one, many, all }] : [];
+  });
   const out = mine.filter(
     (n) =>
       !(n.kind === "booking_new" && bookings.length >= BOOKINGS_TOGETHER) &&
-      !(n.kind === "clean_given" && cleans.length >= CLEANS_TOGETHER),
+      !gathered.some((g) => g.one === n.kind),
   );
   if (bookings.length >= BOOKINGS_TOGETHER) {
     const each = new Map<string | null, number>();
@@ -1081,14 +1102,14 @@ function together(mine: readonly News[]): News[] {
       key: `bookings_new:${last.key}`,
     });
   }
-  if (cleans.length >= CLEANS_TOGETHER) {
-    const first = firstOf(cleans);
+  for (const { many, all } of gathered) {
+    const first = firstOf(all);
     out.push({
       ...first,
-      kind: "cleans_given",
-      facts: { ...first.facts, count: cleans.length },
-      urgent: cleans.some((n) => n.urgent),
-      key: `cleans_given:${first.key}`,
+      kind: many,
+      facts: { ...first.facts, count: all.length },
+      urgent: all.some((n) => n.urgent),
+      key: `${many}:${first.key}`,
     });
   }
   return out;

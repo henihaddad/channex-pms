@@ -25,7 +25,7 @@ import {
   Select,
 } from "@/components/ui";
 import { languageName } from "@/lib/format";
-import type { CrewView } from "@/server/crews";
+import type { CrewsPage } from "@/server/crews";
 import type { LinkPerson, LinksView, LinkToSend } from "@/server/links";
 import { workOf, type Ask, type Show, type WhySent } from "./people";
 import {
@@ -35,6 +35,8 @@ import {
   newLinkAction,
   removePersonAction,
 } from "./people.actions";
+import { cleansRegularly } from "./regular";
+import { placesOf, WhichCleans, whichOf, type Which } from "./which-cleans";
 
 type Answer<T> = (T & { error?: undefined }) | { error: string };
 /** One request at a time; whatever stands in its way is said where it was asked. */
@@ -59,13 +61,13 @@ type Wrong = Partial<Record<"name" | "phone" | "email", string>>;
 /** Somebody new, or what is written down about somebody: who they are, and how they are reached. */
 export function Details({
   links,
-  crews,
+  page,
   who,
   ask,
   show,
 }: {
   links: LinksView;
-  crews: readonly CrewView[];
+  page: CrewsPage;
   who: LinkPerson | null;
   ask: Ask;
   show: Show;
@@ -80,6 +82,14 @@ export function Details({
   const [phone, setPhone] = useState(who?.phone ?? links.start.phone);
   const [email, setEmail] = useState(who?.email ?? "");
   const [crewId, setCrewId] = useState("");
+  const { crews, habits, regulars, me } = page;
+  const [was] = useState<Which>(() => {
+    const now = whichOf(cleansRegularly(habits, who?.id));
+    // the first one who cleans does so everywhere, unless the host says otherwise
+    const first = who === null && habits.all.who === null && regulars.every((p) => p.id === me);
+    return first ? { ...now, kind: "all" } : now;
+  });
+  const [which, setWhich] = useState(was);
   const [wrong, setWrong] = useState<Wrong>({});
   const [error, setError] = useState<string | null>(null);
   const { act, busy } = useAct(setError);
@@ -99,16 +109,29 @@ export function Details({
     const said = { name: name.trim(), roleKey, language, phone: digits, email: mail || null };
     if (who === null)
       return act(
-        () => addPersonAction({ ...said, crewId: crewId || null }),
-        ({ link }) => ask({ at: "send", link, why: "fresh" }),
+        () => addPersonAction({ ...said, at: placesOf(which), crewId: crewId || null }),
+        ({ link, theirs }) => ask({ at: "send", link, why: "fresh", theirs }),
       );
     act(
-      () => changePersonAction({ ...said, userId: who.id }),
+      () =>
+        changePersonAction({
+          ...said,
+          userId: who.id,
+          ...(which === was ? {} : { at: placesOf(which) }),
+        }),
       (r) => {
         ask(null);
         const back = r.left && left(r.left);
+        const agreed = r.followed && r.followed.stay > 0;
         show({
-          text: [t("said.changed", { name: said.name }), back].filter(Boolean).join(" "),
+          text: [
+            t("said.changed", { name: said.name }),
+            r.followed?.moved ? t("said.moved", { count: r.followed.moved }) : null,
+            agreed ? t("said.agreed", { count: r.followed!.stay }) : null,
+            back,
+          ]
+            .filter(Boolean)
+            .join(" "),
           ...(r.left?.cleans
             ? { action: { label: t("said.open"), run: () => router.push("/operations") } }
             : {}),
@@ -188,6 +211,9 @@ export function Details({
           autoComplete="off"
           dir="ltr"
         />
+        {roleKey === "cleaner" && habits.places.length > 0 ? (
+          <WhichCleans page={page} who={who?.id} value={which} onChange={setWhich} />
+        ) : null}
         {who === null && roleKey === "cleaner" && crews.length > 0 ? (
           <Select
             name="crew"
@@ -268,11 +294,14 @@ const canShare = () => typeof navigator.share === "function";
 export function SendLink({
   link,
   why,
+  theirs = 0,
   onClose,
   show,
 }: {
   link: LinkToSend;
   why: WhySent;
+  /** Cleans to come that became theirs with the place they clean regularly. */
+  theirs?: number | undefined;
   onClose: () => void;
   show: Show;
 }) {
@@ -297,6 +326,11 @@ export function SendLink({
       }
     >
       <div className="flex flex-col gap-4">
+        {theirs > 0 ? (
+          <p className="text-sm" data-testid="theirs-already">
+            {t("theirs", { count: theirs })}
+          </p>
+        ) : null}
         <blockquote
           dir="auto"
           className="rounded-card bg-default px-4 py-3 text-sm leading-relaxed whitespace-pre-line text-foreground wrap-anywhere"

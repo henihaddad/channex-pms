@@ -7465,6 +7465,7 @@
       "cannot": "{name} (ne peut pas)",
       "noCrew": "Ajoutez les personnes qui font le ménage : vous verrez ici qui peut prendre quoi.",
       "addPeople": "Ajouter des personnes",
+      "always": "C’est toujours la même personne ? <link>Dites qui nettoie d’habitude</link>, et les nouveaux ménages lui reviennent.",
       "board": "Ouvrir le tableau du ménage",
       "done": "{n, plural, one {# ménage confié à {names}.} other {# ménages confiés à {names}.}}",
       "gone": "{n, plural, one {# avait déjà quelqu’un.} other {# avaient déjà quelqu’un.}}",
@@ -8465,8 +8466,12 @@
     },
     "how": {
       "title": "Comment les logements sont nettoyés",
-      "lead": "Sert à organiser la journée de chacun. Un ménage en cours de séjour compte pour moitié, un ménage approfondi pour le double.",
+      "lead": "Sert à organiser la journée de chacun. Les nouveaux ménages vont à la personne qui nettoie d'habitude, sans que vous ayez à les distribuer. Un ménage en cours de séjour compte pour moitié, un ménage approfondi pour le double.",
       "everywhere": "Tous les logements",
+      "who": "Qui nettoie d'habitude",
+      "whoOf": "{place} : qui nettoie d'habitude",
+      "nobody": "Personne",
+      "you": "{name} (vous)",
       "minutes": "Un ménage après un séjour dure",
       "minutesOf": "{place} : durée d'un ménage après un séjour",
       "every": "Ménages pendant les longs séjours",
@@ -8475,11 +8480,16 @@
       "min": "{min} min",
       "h": "{h, plural, one {# heure} other {# heures}}",
       "hMin": "{h} h {min}",
-      "asElsewhere": "Comme partout ({value})",
+      "asElsewhere": "{value} (comme partout)",
       "add": "+ Un logement différent…",
       "forget": "Comme les autres",
       "forgetOf": "{place} : comme les autres",
-      "saved": "{place} : enregistré. Les prochains ménages suivent."
+      "saved": "{place} : enregistré. Les prochains ménages suivent.",
+      "theirsNow": "{place} : les nouveaux ménages vont désormais à {name}.",
+      "nobodyNow": "{place} : vous distribuez désormais les ménages vous-même.",
+      "moved": "{count, plural, one {# ménage à venir aussi.} other {# ménages à venir aussi.}}",
+      "freed": "{count, plural, one {# ménage à venir n'a plus personne.} other {# ménages à venir n'ont plus personne.}}",
+      "agreed": "{count, plural, one {# ménage déjà convenu ne change pas.} other {# ménages déjà convenus ne changent pas.}}"
     },
     "lists": {
       "title": "Listes de contrôle",
@@ -8546,6 +8556,22 @@
       "repairs": "{count, plural, =0 {Aucune réparation en cours} one {# réparation en cours} other {# réparations en cours}}"
     },
     "unanswered": "{count, plural, one {# sans réponse} other {# sans réponse}}",
+    "regular": {
+      "all": "Nettoie d'habitude tous les logements",
+      "some": "Nettoie d'habitude : {places}",
+      "more": "Nettoie d'habitude : {places} et {n, plural, one {# autre} other {# autres}}"
+    },
+    "which": {
+      "title": "Nouveaux ménages",
+      "none": "Vous les distribuez",
+      "noneHint": "Un par un, à qui a le temps.",
+      "all": "Tous pour cette personne",
+      "allHint": "Aussi dans les logements que vous ajouterez.",
+      "instead": "À la place de {names}. Aussi dans les logements que vous ajouterez.",
+      "some": "Pour cette personne dans certains logements",
+      "find": "Chercher un logement",
+      "now": "{name} actuellement"
+    },
     "send": "Envoyer le lien",
     "sendLabel": "Envoyer le lien à {name}",
     "change": "Modifier",
@@ -8575,6 +8601,7 @@
     "share": {
       "title": "Envoyer le lien à {name}",
       "fresh": "{name} fait partie de l'équipe. Envoyez ce message : le lien ouvre sa page tout de suite.",
+      "theirs": "{count, plural, one {# ménage à venir est déjà pour cette personne.} other {# ménages à venir sont déjà pour cette personne.}}",
       "lead": "Envoyez ce message : le lien ouvre la page de {name}.",
       "askTitle": "Demander à {name}",
       "askLead": "Envoyez ce message : le lien ouvre ce ménage sur sa page, pour répondre oui ou non.",
@@ -8607,6 +8634,8 @@
     },
     "said": {
       "changed": "{name} : enregistré.",
+      "moved": "{count, plural, one {# ménage à venir suit.} other {# ménages à venir suivent.}}",
+      "agreed": "{count, plural, one {# ménage déjà convenu ne change pas.} other {# ménages déjà convenus ne changent pas.}}",
       "removed": "{name} ne fait plus partie de l'équipe.",
       "open": "Voir les ménages"
     },

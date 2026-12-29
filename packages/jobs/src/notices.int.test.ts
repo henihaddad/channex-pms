@@ -23,6 +23,7 @@ import {
   BookingRepositoryPerCall,
   drainOutbox,
   DrizzleAnalyticsRepository,
+  DrizzleCleaningRepository,
   DrizzleGuestRepository,
   DrizzleMessagingRepository,
   DrizzleNoticeRepository,
@@ -590,6 +591,38 @@ describe("a look", () => {
     );
     await lookForNews(deps, ORG);
     expect(await told()).toEqual(["Rui clean_gone"]);
+  });
+
+  it("tells whoever cleans there regularly what comes by itself, two weeks ahead (CLN-3)", async () => {
+    const regular = (who: string | null) =>
+      as(INES, async (tx) => {
+        const c = new DrizzleCleaningRepository(tx, ORG);
+        const before = await c.regulars(flat.id);
+        await c.setHabits(flat.id, { who });
+        return c.followRegular(before, clock.now().toString());
+      });
+    const news = async () => {
+      await lookForNews(deps, ORG);
+      const heard = (await told()).filter((x) => x.includes("clean"));
+      await clear();
+      return heard;
+    };
+    await book(flat, 40, 2);
+    await news();
+    await regular(RUI);
+    // weeks ahead it stands on their page
+    expect(await news()).toEqual([]);
+    await book(flat, 3, 2);
+    expect(await news()).toEqual(["Rui clean_given"]);
+    await book(flat, 6, 2);
+    await book(flat, 9, 2);
+    await news();
+    // she plans the cleans herself, so she hears nothing of those that come to her by themselves
+    expect((await regular(INES)).moved).toBeGreaterThan(3);
+    expect(await news()).toEqual(["Rui cleans_gone"]);
+    await regular(RUI);
+    expect(await news()).toEqual(["Rui cleans_given"]);
+    await regular(null);
   });
 
   it("leaves out who did it", async () => {

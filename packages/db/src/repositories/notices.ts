@@ -569,12 +569,14 @@ export class DrizzleNoticeRepository {
         state: string;
         assigneeId: string | null;
         assignedBy: string | null;
+        saidYes: boolean;
         told: Told | null;
         zone: string;
       }
     >(
       this.tx,
-      sql`select ${TASK}, t.state, t.assignee_id as "assigneeId", t.assigned_by as "assignedBy", t.told, p.timezone as zone
+      sql`select ${TASK}, t.state, t.assignee_id as "assigneeId", t.assigned_by as "assignedBy", t.told, p.timezone as zone,
+          t.state = 'accepted' or (t.state = 'cancelled' and t.accepted_at is not null) as "saidYes"
         from turnover_task t join property p on p.id = t.property_id
         where t.org_id = ${this.orgId} and t.date >= ${nowIso}::timestamptz::date - 1 and t.state in ('planned', 'assigned', 'accepted', 'cancelled')
           and case when t.state in ('assigned', 'accepted') and t.assignee_id is not null
@@ -587,6 +589,7 @@ export class DrizzleNoticeRepository {
       state: r.state,
       assigneeId: r.assigneeId,
       assignedBy: r.assignedBy,
+      byItself: r.assignedBy === null && !r.saidYes,
       told: r.told,
       zone: r.zone,
     }));

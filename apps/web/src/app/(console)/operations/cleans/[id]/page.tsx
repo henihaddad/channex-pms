@@ -83,7 +83,7 @@ export default async function CleanDetail({ params }: Params) {
           "perPlace",
         ]}
       >
-        <Assigning board={{ places: [], people: p.people, me: p.me, today: p.today }}>
+        <Assigning board={{ places: [], people: p.people, regular: {}, me: p.me, today: p.today }}>
           {x.state === "cancelled" ? (
             <Card className="flex flex-col items-start gap-3">
               <p className="text-sm">{t(p.story.skipped ? "notNeeded" : "calledOff")}</p>

@@ -3,19 +3,38 @@ import {
   cleaningHabits,
   cleanMinutes,
   cleanWindow,
+  isClean,
   parseCleaningHabits,
 } from "./cleaning-habits.js";
+import { TASK_TYPES } from "./turnover.js";
 
 describe("how a place is cleaned (OPS-13)", () => {
   it("is what was said for the place, then for all places, then the usual", () => {
-    expect(cleaningHabits(undefined)).toEqual({ minutes: 120, every: 0 });
-    expect(cleaningHabits({ every: 7 }, { minutes: 240 })).toEqual({ minutes: 240, every: 7 });
-    expect(cleaningHabits({ every: 7 }, { every: 0 })).toEqual({ minutes: 120, every: 0 });
+    const nobody = { who: null };
+    expect(cleaningHabits(undefined)).toEqual({ minutes: 120, every: 0, ...nobody });
+    expect(cleaningHabits({ every: 7 }, { minutes: 240 })).toEqual({
+      ...{ minutes: 240, every: 7, ...nobody },
+    });
+    expect(cleaningHabits({ every: 7 }, { every: 0 })).toMatchObject({ minutes: 120, every: 0 });
   });
   it("leaves out what makes no sense", () => {
     expect(parseCleaningHabits({ minutes: 5, every: 2.5 })).toEqual({});
     expect(parseCleaningHabits({ minutes: "90", every: -1 })).toEqual({});
     expect(parseCleaningHabits("x")).toEqual({});
+    expect(parseCleaningHabits({ who: "Rosa" })).toEqual({});
+    expect(parseCleaningHabits({ who: 7 })).toEqual({});
+  });
+  it("names who cleans there regularly, and one place may have somebody else or nobody (CLN-2)", () => {
+    const [rosa, rui] = [
+      "0192f000-0000-7000-8000-0000000000a1",
+      "0192f000-0000-7000-8000-0000000000a2",
+    ];
+    const at = (place: unknown) => cleaningHabits({ who: rosa }, place).who;
+    expect(at({ minutes: 60 })).toBe(rosa);
+    expect(at({ who: rui })).toBe(rui);
+    expect(at({ who: null })).toBeNull();
+    // whoever cleans does not inspect their own work by themselves
+    expect(TASK_TYPES.filter((type) => !isClean({ type }))).toEqual(["inspection", "linen"]);
   });
   it("counts every kind of clean by the size of the place", () => {
     const of = (whole: number) =>

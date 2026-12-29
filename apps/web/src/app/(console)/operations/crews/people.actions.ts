@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isMailAddress, LINK_LANGUAGES, phoneDigits } from "@pms/core";
-import type { LeftWork } from "@pms/db";
+import type { FollowedRegular, LeftWork } from "@pms/db";
 import {
   addPerson,
   anotherLink,
@@ -35,9 +35,10 @@ const details = z.object({
     .refine((v) => phoneDigits(`+${v}`) === v)
     .nullable(),
   email: z.string().trim().refine(isMailAddress).nullable(),
+  at: z.union([z.literal("all"), z.array(z.uuid()).max(5000)]).optional(),
 });
-/** The log says who it was, never how they are reached. */
-const known = ({ name, roleKey, language }: PersonInput) => ({ name, roleKey, language });
+/** The log says who it was and where they clean, never how they are reached. */
+const known = ({ name, roleKey, language, at }: PersonInput) => ({ name, roleKey, language, at });
 const changed = () => {
   revalidatePath("/operations/crews");
   revalidatePath("/operations");
@@ -45,7 +46,7 @@ const changed = () => {
 
 export const addPersonAction = withPermission<
   [PersonInput & { crewId: string | null }],
-  Answer<{ link: LinkToSend }>
+  Answer<{ link: LinkToSend; theirs: number }>
 >(
   "turnover:assign",
   {
@@ -55,15 +56,15 @@ export const addPersonAction = withPermission<
     auditInput: known,
   },
   async (ctx, i) => {
-    const link = await addPerson(ctx, i);
+    const added = await addPerson(ctx, i);
     changed();
-    return { link };
+    return added;
   },
 );
 
 export const changePersonAction = withPermission<
   [PersonInput & { userId: string }],
-  Answer<{ left: LeftWork | null }>
+  Answer<{ left: LeftWork | null; followed: FollowedRegular | null }>
 >(
   "turnover:assign",
   {
@@ -73,9 +74,9 @@ export const changePersonAction = withPermission<
     auditInput: known,
   },
   async (ctx, i) => {
-    const left = await changePerson(ctx, i);
+    const done = await changePerson(ctx, i);
     changed();
-    return { left };
+    return done;
   },
 );
 

@@ -65,6 +65,7 @@ export const NOTICE_KINDS = {
   cleans_given: "my_work",
   clean_changed: "my_work",
   clean_gone: "my_work",
+  cleans_gone: "my_work",
   repair_given: "my_work",
 } as const satisfies Record<string, NoticeTopic>;
 export type NoticeKind = keyof typeof NOTICE_KINDS;

@@ -61,6 +61,7 @@ export interface NoticeWords {
   cleanAsk: string;
   cleanChanged: { title: string; body: string };
   cleanGone: { title: string; unneeded: string; other: string };
+  cleansGone: Plural;
   repairGiven: string;
   topics: Record<NoticeTopic, string>;
   /** Several at once: on a phone, and in the subject of a mail. */
@@ -218,6 +219,7 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       unneeded: "{when}. This clean is not needed any more.",
       other: "{when}. Somebody else does this clean.",
     },
+    cleansGone: { one: "{n} clean is no longer yours", other: "{n} cleans are no longer yours" },
     repairGiven: "Repair for you: {place}",
     topics: {
       bookings: "Bookings",
@@ -404,6 +406,10 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       unneeded: "{when}. Il n'est plus nécessaire.",
       other: "{when}. Une autre personne s'en charge.",
     },
+    cleansGone: {
+      one: "{n} ménage n'est plus pour vous",
+      other: "{n} ménages ne sont plus pour vous",
+    },
     repairGiven: "Réparation pour vous : {place}",
     topics: {
       bookings: "Réservations",
@@ -587,6 +593,13 @@ export const NOTICE_WORDS: Record<LinkLanguage, NoticeWords> = {
       title: "لم تعد هذه المهمة لك: {place}",
       unneeded: "{when}. لم تعد لازمة.",
       other: "{when}. سيتولاها شخص آخر.",
+    },
+    cleansGone: {
+      one: "لم تعد مهمة تنظيف واحدة لك",
+      two: "لم تعد مهمتا تنظيف لك",
+      few: "{n} مهام تنظيف لم تعد لك",
+      many: "{n} مهمة تنظيف لم تعد لك",
+      other: "{n} مهمة تنظيف لم تعد لك",
     },
     repairGiven: "إصلاح مطلوب منك: {place}",
     topics: {

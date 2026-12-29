@@ -50,6 +50,7 @@ const kindsOf = (w: NoticeWords): object =>
           "nights",
           "bookingsNew",
           "cleansGiven",
+          "cleansGone",
         ].includes(k),
     ),
   );
@@ -168,6 +169,7 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
     { clean, why: "other" },
     { clean, why: "taken" },
   ],
+  cleans_gone: [{ clean, count: 4 }],
   repair_given: [{}],
 };
 const every = (Object.keys(EVERY) as NoticeKind[]).flatMap((kind) =>
@@ -351,6 +353,10 @@ describe("what a notice says", () => {
     );
     // nobody comes that day
     expect(say("cleans_given", 1).body).toBe("First: Alfama Loft, Fri 8 Jan, from 11:00");
+    expect(say("cleans_gone")).toMatchObject({
+      title: "4 cleans are no longer yours",
+      body: "First: Alfama Loft, Fri 8 Jan, 11:00–15:00",
+    });
     expect(say("clean_changed").body).toBe(
       "Now Fri 8 Jan, 11:00–15:00. It was Sat 9 Jan, 11:00–16:00.",
     );

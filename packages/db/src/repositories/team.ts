@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { ACTING_USER, isoAt, rawRows, type Tx } from "../tenant.js";
+import { DrizzleCleaningRepository } from "./cleaning.js";
 import { askNews } from "./outbox.js";
 
 export interface MemberRow {
@@ -86,6 +87,7 @@ export class DrizzleTeamRepository {
     await this.tx.execute(
       sql`delete from crew_member where org_id = ${this.orgId} and user_id = ${userId}`,
     );
+    await new DrizzleCleaningRepository(this.tx, this.orgId).noLongerRegular(userId);
     const rows = await rawRows(
       this.tx,
       sql`update turnover_task t set assignee_id = null, crew_id = null, assigned_by = ${ACTING_USER}, state = 'planned', escalated_level = null, updated_at = now()

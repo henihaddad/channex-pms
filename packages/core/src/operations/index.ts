@@ -129,6 +129,7 @@ export {
   cleanMinutes,
   cleanWindow,
   cleaningHabits,
+  isClean,
   parseCleaningHabits,
   USUAL_CLEANING,
   type CleaningHabits,

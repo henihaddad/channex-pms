@@ -19,6 +19,7 @@ import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleBookingRepository } from "./bookings.js";
 import { DrizzleCleaningRepository } from "./cleaning.js";
 import { DrizzleOperationsRepository } from "./operations.js";
+import { DrizzleTeamRepository } from "./team.js";
 
 let handle: DbHandle;
 const ORG = Id.next();
@@ -427,6 +428,157 @@ describe("what happened to a clean (OPS-20)", () => {
   });
 });
 
+describe("who cleans a place regularly (CLN-2)", () => {
+  const nowIso = "2027-01-02T09:00:00Z";
+  const CREW = Id.next();
+  const plan = () => ops((o) => o.replan(propertyId, "2027-01-01", "2027-03-31"));
+  const book = async (id: string, from: string, to: string) => {
+    await stay(id, from, to);
+    await plan();
+  };
+  /** Name somebody for every place, or for this one; `undefined` says nothing of its own. */
+  const name = (who: string | null | undefined, place: string | null = null) =>
+    run(async (tx) => {
+      const c = new DrizzleCleaningRepository(tx, ORG);
+      const before = await c.regulars(place);
+      await c.setHabits(place, who === undefined ? {} : { who });
+      return c.followRegular(before, nowIso);
+    });
+  const coming = async () =>
+    (await ops((o) => o.tasksBetween("2027-01-01", "2027-03-31"))).map((t) => [
+      ...[t.date, t.assigneeName, t.state],
+      ...(t.crewId === null ? [] : ["crew"]),
+    ]);
+  const on = async (date: string) => (await ops((o) => o.tasksOn(date)))[0]!.id;
+  const yes = async (date: string) => {
+    const id = await on(date);
+    await ops((o) => o.setState(id, "accepted"));
+  };
+
+  beforeAll(() =>
+    run(async (tx) => {
+      for (const id of [ANA, RUI])
+        await tx.insert(s.grant).values({
+          ...{ id: Id.next(), orgId: ORG, subjectType: "user", subjectId: id, roleKey: "cleaner" },
+          ...{ scopeType: "organization", scopeId: ORG },
+        });
+      const repo = new DrizzleOperationsRepository(tx, ORG);
+      await repo.insertCrew({ id: CREW, name: "East" });
+      await repo.addCrewMember(CREW, RUI);
+    }),
+  );
+
+  it("has every new clean by themselves, and those that nobody has yet", async () => {
+    await book("r1", "2027-01-04", "2027-01-08");
+    expect(await coming()).toEqual([["2027-01-08", null, "planned"]]);
+    expect(await name(ANA)).toEqual({ moved: 1, stay: 0 });
+    await book("r2", "2027-01-10", "2027-01-12");
+    const theirs = [
+      ["2027-01-08", "Ana", "assigned"],
+      ["2027-01-12", "Ana", "assigned"],
+    ];
+    expect(await coming()).toEqual(theirs);
+    // said again, nothing follows: a clean somebody took from them on purpose stays nobody's
+    const id = await on("2027-01-12");
+    await ops((o) => o.reassign(id, null, null));
+    expect(await name(ANA)).toEqual({ moved: 0, stay: 0 });
+    expect(await coming()).toEqual([theirs[0], ["2027-01-12", null, "planned"]]);
+  });
+  it("takes along what the one before had by themselves, and leaves what people decided", async () => {
+    await book("r3", "2027-01-14", "2027-01-16");
+    await book("r4", "2027-01-18", "2027-01-20");
+    await yes("2027-01-16");
+    // yesterday's is over, whoever had it
+    await book("r0", "2026-12-29", "2027-01-01");
+    expect(await name(RUI, propertyId)).toEqual({ moved: 3, stay: 1 });
+    const after = [
+      ["2027-01-01", "Ana", "assigned"],
+      ["2027-01-08", "Rui", "assigned", "crew"],
+      ["2027-01-12", "Rui", "assigned", "crew"],
+      ["2027-01-16", "Ana", "accepted"],
+      ["2027-01-20", "Rui", "assigned", "crew"],
+    ];
+    expect(await coming()).toEqual(after);
+    const given = await on("2027-01-20");
+    await ops((o) => o.reassign(given, ANA, null));
+    await ops((o) => o.reassign(given, RUI, CREW));
+    // the way back: what was given out by hand meanwhile stays with whoever has it
+    expect(await name(undefined, propertyId)).toEqual({ moved: 2, stay: 1 });
+    expect((await coming()).map((c) => c[1])).toEqual(["Ana", "Ana", "Ana", "Ana", "Rui"]);
+  });
+  it("is not asked again for a clean they turned down", async () => {
+    await withTenant(handle.db, { orgId: ORG, actor: { type: "user", id: ANA } }, async (tx) => {
+      const id = await on("2027-01-08");
+      await new DrizzleOperationsRepository(tx, ORG).decline(id, {
+        userId: ANA,
+        why: null,
+        nowIso,
+      });
+    });
+    await name(null);
+    expect((await coming())[2]).toEqual(["2027-01-12", null, "planned"]);
+    await name(ANA);
+    expect((await coming()).slice(1, 3)).toEqual([
+      ["2027-01-08", null, "planned"],
+      ["2027-01-12", "Ana", "assigned"],
+    ]);
+  });
+  it("is said of a person as well: all places, just these, or none", async () => {
+    const at = (who: string, places: "all" | string[]) =>
+      run(async (tx) => {
+        const c = new DrizzleCleaningRepository(tx, ORG);
+        await c.cleansAt(who, places);
+        const { all, places: each } = await c.habits();
+        return [all.who, each[0]!.own, (await c.regularOf(propertyId))?.id ?? null];
+      });
+    await run((tx) =>
+      new DrizzleCleaningRepository(tx, ORG).setHabits(propertyId, { minutes: 60, who: null }),
+    );
+    // all places are all of them, also one that had said something else; the rest it said stays
+    expect(await at(RUI, "all")).toEqual([RUI, { minutes: 60 }, RUI]);
+    expect(await at(ANA, [propertyId])).toEqual([RUI, { minutes: 60, who: ANA }, ANA]);
+    expect(await at(RUI, [])).toEqual([null, { minutes: 60, who: ANA }, ANA]);
+    expect(await at(ANA, [])).toEqual([null, { minutes: 60 }, null]);
+    expect(await at(ANA, "all")).toEqual([ANA, { minutes: 60 }, ANA]);
+  });
+  it("is nobody at a place that says so, and nobody after they left the team", async () => {
+    const regular = () => run((tx) => new DrizzleCleaningRepository(tx, ORG).regularOf(propertyId));
+    expect(await regular()).toEqual({ id: ANA, crewId: null });
+    await name(null, propertyId);
+    expect(await regular()).toBeNull();
+    await name(RUI, propertyId);
+    expect(await regular()).toEqual({ id: RUI, crewId: CREW });
+    const off = (who: string) =>
+      run((tx) =>
+        new DrizzleTeamRepository(tx, ORG).handBack(who, {
+          ...{ cleans: false, repairs: true, conversations: true },
+        }),
+      );
+    await off(RUI);
+    // it was said for this place alone, so it does not fall to whoever cleans the others
+    expect(await regular()).toBeNull();
+    await off(ANA);
+    await name(undefined, propertyId);
+    expect(await regular()).toBeNull();
+    expect((await coming()).slice(1).every((c) => c[1] === null)).toBe(true);
+    await book("r5", "2027-02-01", "2027-02-03");
+    expect((await coming()).at(-1)).toEqual(["2027-02-03", null, "planned"]);
+  });
+  it("counts only while their access lasts", async () => {
+    await name(ANA);
+    const regular = () => run((tx) => new DrizzleCleaningRepository(tx, ORG).regulars());
+    expect(await regular()).toEqual([{ propertyId, who: ANA }]);
+    await run((tx) =>
+      tx
+        .update(s.grant)
+        .set({ expiresAt: "2026-01-01T00:00:00Z" })
+        .where(eq(s.grant.subjectId, ANA)),
+    );
+    expect(await regular()).toEqual([{ propertyId, who: null }]);
+    await name(null);
+  });
+});
+
 describe("how places are cleaned (OPS-13), and what is ticked off (OPS-14)", () => {
   const cleaning = <T>(fn: (repo: DrizzleCleaningRepository) => Promise<T>) =>
     run((tx) => fn(new DrizzleCleaningRepository(tx, ORG)));
@@ -443,13 +595,15 @@ describe("how places are cleaned (OPS-13), and what is ticked off (OPS-14)", () 
     await cleaning((c) => c.setHabits(propertyId, { every: 4 }));
     await ops((o) => o.replan(propertyId, "2026-09-01", "2026-12-31"));
     expect(await midStay()).toEqual(["2026-12-18", "2026-12-22", "2026-12-26"]);
-    expect(await cleaning((c) => c.habitsOf(propertyId))).toEqual({ minutes: 90, every: 4 });
+    expect(await cleaning((c) => c.habitsOf(propertyId))).toEqual({
+      ...{ minutes: 90, every: 4, who: null },
+    });
     expect((await ops((o) => o.tasksOn("2026-12-28")))[0]!.wholeMinutes).toBe(90);
     await cleaning((c) => c.setHabits(propertyId, { every: 0 }));
     await ops((o) => o.replan(propertyId, "2026-09-01", "2026-12-31"));
     expect(await midStay()).toEqual([]);
     expect(await cleaning((c) => c.habits())).toEqual({
-      all: { minutes: 90, every: 7 },
+      all: { minutes: 90, every: 7, who: null },
       places: [{ propertyId, title: "Alfama Loft", own: { every: 0 } }],
     });
   });

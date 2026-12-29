@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Dotted } from "@/components/dotted";
+import Link from "@/components/link";
 import { Button, LinkButton, Select } from "@/components/ui";
 import { day, listed, commas } from "@/lib/format";
 import type { CleanersNeed, CleanView } from "@/server/today";
@@ -268,7 +269,21 @@ function CleanersPanel({
           </ul>
         </section>
       ))}
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        {need.cleaners && !need.regular ? (
+          <p className="me-auto text-xs text-muted">
+            {t.rich("cleaners.always", {
+              link: (chunks) => (
+                <Link
+                  href="/operations/crews#habits"
+                  className="font-semibold text-accent underline underline-offset-2"
+                >
+                  {chunks}
+                </Link>
+              ),
+            })}
+          </p>
+        ) : null}
         <Button
           size="sm"
           onClick={onAssign}

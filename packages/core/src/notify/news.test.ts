@@ -417,6 +417,7 @@ const clean: GivenClean = {
   state: "assigned",
   assigneeId: "ana",
   assignedBy: "maya",
+  byItself: false,
   told: null,
   zone: "Europe/Lisbon",
 };
@@ -468,6 +469,34 @@ describe("somebody's own cleans", () => {
     expect(look({ told: told({ sameDay: false }) }).news).toEqual([]);
   });
 
+  it("says two weeks ahead what comes by itself to whoever cleans there regularly (CLN-3)", () => {
+    const itself = { assignedBy: null, byItself: true };
+    const at = (date: string) => ({ date, from: "11:00", to: "15:00" });
+    const far = "2027-01-20";
+    expect(kinds(look(itself).news)).toEqual(["clean_given"]);
+    expect(kinds(look({ ...itself, clean: at("2027-01-19") }).news)).toEqual(["clean_given"]);
+    // later ones stand on their page, and a move or an end among them is no news either
+    const quiet = look({ ...itself, clean: at(far) });
+    expect(quiet).toEqual({ news: [], told: [{ id: "c1", told: told({ date: far }) }] });
+    expect(look({ ...itself, state: "cancelled", told: told({ date: far }) }).news).toEqual([]);
+    expect(
+      look({ ...itself, state: "planned", assigneeId: null, told: told({ date: far }) }).news,
+    ).toEqual([]);
+    // until it comes close, or somebody decides it
+    expect(kinds(look({ ...itself, told: told({ date: far }) }).news)).toEqual(["clean_changed"]);
+    expect(kinds(look({ clean: at(far) }).news)).toEqual(["clean_given"]);
+    expect(kinds(look({ state: "cancelled", told: told({ date: far }) }).news)).toEqual([
+      "clean_gone",
+    ]);
+  });
+
+  it("does not tell whoever plans the cleans of one that came by itself: they know the booking", () => {
+    const { news } = look({ assignedBy: null, byItself: true });
+    const hears = (...rights: string[]) =>
+      tellings(news, [{ id: "ana", can: (right: string) => rights.includes(right) }]).length;
+    expect([hears(), hears("turnover:assign")]).toEqual([1, 0]);
+  });
+
   it("cannot wait when the clean starts within hours", () => {
     const at = (date: string, from: string) =>
       look({ clean: { date, from, to: "23:00" } }).news[0]!.urgent;
@@ -490,6 +519,7 @@ describe("somebody's own cleans", () => {
       date: fc.constantFrom("2027-01-04", "2027-01-05", "2027-01-06", "2027-01-20"),
       from: fc.constantFrom("10:00", "11:00"),
       sameDay: fc.boolean(),
+      byItself: fc.boolean(),
       was: fc.option(
         fc.record({
           who: fc.constantFrom("ana", "rui"),
@@ -506,14 +536,17 @@ describe("somebody's own cleans", () => {
           assigneeId: r.assigneeId,
           clean: { date: r.date, from: r.from, to: "15:00" },
           sameDay: r.sameDay,
+          byItself: r.byItself,
           told: r.was ? told({ who: r.was.who, date: r.was.date }) : null,
         };
         const first = ownCleanNews([given], NOW);
         const next = { ...given, told: first.told[0] ? first.told[0].told : given.told };
         expect(ownCleanNews([next], NOW)).toEqual({ news: [], told: [] });
-        // whoever had it and has it no longer hears so, unless it is over
+        // whoever had it and has it no longer hears so, unless it is over or went by itself weeks ahead
         const lost =
-          r.was && (r.assigneeId !== r.was.who || !["assigned", "accepted"].includes(r.state));
+          r.was &&
+          !(r.byItself && r.was.date === "2027-01-20") &&
+          (r.assigneeId !== r.was.who || !["assigned", "accepted"].includes(r.state));
         expect(first.news.some((n) => n.kind === "clean_gone")).toBe(!!lost);
       }),
     );
@@ -696,6 +729,14 @@ describe("who hears it", () => {
         kind: "cleans_given",
         facts: expect.objectContaining({ count: 3, clean: week[1]!.clean }) as unknown,
       }),
+    ]);
+    // somebody else cleans there from now on
+    const gone = week.map((c) => ({
+      ...{ ...c, state: "planned", assigneeId: null },
+      told: { who: "ana", ...c.clean, sameDay: true },
+    }));
+    expect(tellings(ownCleanNews(gone, NOW).news, people)[0]!.news).toMatchObject([
+      { kind: "cleans_gone", facts: { count: 3, clean: week[1]!.clean } },
     ]);
   });
 

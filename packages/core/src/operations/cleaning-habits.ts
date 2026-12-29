@@ -1,19 +1,22 @@
+import { Id } from "../shared/id.js";
 import { byText } from "../shared/order.js";
 import type { GuestsThere } from "./repairs.js";
 
 /**
- * How a place is cleaned (spec 08 OPS-13): how long the whole of it takes, and how often guests of
- * a long stay get a clean in between. Said once for all places, and again where one differs.
+ * How a place is cleaned (spec 08 OPS-13): how long the whole of it takes, how often guests of a
+ * long stay get a clean in between, and by whom. Said once for all places, and again where one differs.
  */
 export interface CleaningHabits {
   /** Minutes for the whole place after a stay. */
   minutes: number;
   /** A clean during a stay every so many nights; 0 for none. */
   every: number;
+  /** Who cleans there regularly: new cleans are theirs by themselves (CLN-2); null for nobody. */
+  who: string | null;
 }
 
 /** What holds until somebody says otherwise. */
-export const USUAL_CLEANING: Readonly<CleaningHabits> = { minutes: 120, every: 0 };
+export const USUAL_CLEANING: Readonly<CleaningHabits> = { minutes: 120, every: 0, who: null };
 
 const LIMITS = { minutes: [15, 720], every: [0, 60] } as const;
 
@@ -26,8 +29,14 @@ export function parseCleaningHabits(raw: unknown): Partial<CleaningHabits> {
     const [min, max] = LIMITS[key];
     if (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max) said[key] = v;
   }
+  // nobody is something to say as well: the others have somebody, this place has not
+  if (o["who"] === null || Id.is(o["who"])) said.who = o["who"];
   return said;
 }
+
+/** What whoever cleans a place does: somebody else inspects it, and linen is only brought. */
+export const isClean = (t: { type: string }): boolean =>
+  t.type !== "inspection" && t.type !== "linen";
 
 /** The habits of a place: its own where it has some, those of all places otherwise. */
 export const cleaningHabits = (all: unknown, place: unknown = {}): CleaningHabits => ({

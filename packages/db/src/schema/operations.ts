@@ -174,7 +174,10 @@ export const turnoverTask = pgTable(
     /** The person or API key that said no clean is needed here: it is not planned again for the same guest. */
     skippedBy: uuid("skipped_by"),
     assigneeId: uuid("assignee_id"),
-    /** Who gave it last, or took it away: people are not told of what they did themselves. */
+    /**
+     * The person or API key that gave it last, or took it away: people are not told of what they did
+     * themselves. Null where it came or went by itself, with who cleans there regularly.
+     */
     assignedBy: uuid("assigned_by"),
     /** What the person was last told about this clean (spec 09 §9.11); null when nobody was. */
     told: jsonb("told").$type<ToldClean | null>(),
