@@ -61,7 +61,7 @@ const aClean = (ids: SQL): SQL =>
     where t.id = any(${ids})`;
 
 /** Every kind of thing the log can name, and how to find it by its id. */
-const FIND: Record<string, (ids: SQL) => SQL> = {
+export const FIND: Record<string, (ids: SQL) => SQL> = {
   property: (ids) =>
     sql`select p.id, ${PLACE}, '/properties/' || p.id as href from property p where p.id = any(${ids})`,
   booking: (ids) => sql`${booking(sql`b.id`, sql`booking b`)} where b.id = any(${ids})`,
@@ -134,8 +134,9 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
   /** A clean its person said no to: the same one, in other words. */
   declined_clean: aClean,
   maintenance_issue: (ids) =>
-    sql`select m.id, m.title as name, '/maintenance?issue=' || m.id as href
-      from maintenance_issue m where m.id = any(${ids})`,
+    sql`select m.id, p.title as place, u.name as room, '/maintenance?issue=' || m.id as href
+      from maintenance_issue m join property p on p.id = m.property_id left join unit u on u.id = m.unit_id
+      where m.id = any(${ids})`,
   crew: (ids) =>
     sql`select c.id, c.name, '/operations/crews' as href from crew c where c.id = any(${ids})`,
   person_by_link: byLink,

@@ -13,6 +13,7 @@
     "check:handlers": "tsx ../../scripts/check-handlers.ts",
     "prebuild": "tsx ../../scripts/check-handlers.ts",
     "test": "vitest run --passWithNoTests",
+    "test:integration": "vitest run --config vitest.int.config.ts",
     "test:e2e": "playwright test",
     "build:cf": "tsx ../../scripts/check-handlers.ts && vite build",
     "preview:cf": "wrangler dev --config dist/server/wrangler.json",

@@ -608,6 +608,9 @@ All notable changes to this project are documented here. The format follows
   pressed the button (persona: the guest; spec 10 §10.6).
 - A guest whose name is not on file is greeted without one in the reminder about the arrival form and in the
   reply suggested for a review, instead of as "Guest" or as nobody (persona: the guest).
+- The activity log opens again once somebody has given, changed or finished a repair: it looked for a
+  title a repair does not have, and the whole page failed. A repair stands there by its place and its
+  room, and leads to it (personas: the `org_owner`, the `ops_coordinator`).
 - Whoever books directly after the last day to cancel for free reads what cancelling costs, on the page
   of the place and at the checkout, instead of a date that has passed (persona: a direct guest; spec 10
   §10.4).
