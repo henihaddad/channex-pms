@@ -321,12 +321,13 @@ withPermission.route = function route<I>(
      */
     otherwise?: string;
   },
-  handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response>,
+  handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response | Later<Response>>,
 ): RouteHandler {
-  const inner = withPermission<[I, NextRequest], Response>(
+  const inner = withPermission.outside<[I, NextRequest], Response | Later<Response>, Response>(
     permission,
     { ...opts, auditInput: (input) => input, routeFlavour: true },
-    (ctx, input, req) => handler(ctx, input, req),
+    handler,
+    finished,
   );
   const routeFn: RouteHandler = async (req, { params }) => {
     try {
@@ -361,6 +362,13 @@ export interface AfterCtx {
   write: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
 }
 
+/** The second half of something that asks somebody else's server: it runs with no transaction open. */
+export type Later<O> = (after: AfterCtx) => Promise<O>;
+
+/** What a handler came back with, once its second half has run too, where it has one. */
+export const finished = async <O>(r: O | Later<O>, after: AfterCtx): Promise<O> =>
+  typeof r === "function" ? (r as Later<O>)(after) : r;
+
 /**
  * An action that asks somebody else's server (a model, spec 09 §9.3a). ADR-0007: nothing waits for a
  * network inside a transaction. `read` runs behind the same chokepoint and gathers what the request
@@ -387,7 +395,12 @@ withPermission.outside = function outside<A extends unknown[], R, O>(
           userId,
           locale,
           log,
-          write: (fn) => withTenant(db.db, { orgId, actor, requestId: rid }, fn),
+          write: async (fn) => {
+            const written = await withTenant(db.db, { orgId, actor, requestId: rid }, fn);
+            // the outbox was asked to look when the first half ended, before any of this was in it
+            if (opts.kick !== false) await kickOutbox();
+            return written;
+          },
         },
       };
     },

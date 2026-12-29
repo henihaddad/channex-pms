@@ -2,7 +2,13 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { Id, LocalDate } from "@pms/core";
 import type { Permission, ScopeKind, ScopeRef } from "@pms/authz";
-import { withPermission, type ActorCtx, type RouteParams } from "../with-permission";
+import {
+  finished,
+  withPermission,
+  type ActorCtx,
+  type Later,
+  type RouteParams,
+} from "../with-permission";
 import { badRequest } from "../errors";
 
 /**
@@ -32,7 +38,11 @@ export interface Op<S extends z.ZodObject = z.ZodObject, O = unknown> {
   redact?: readonly string[];
   /** The REST door: method, path under the origin, and which input key the `{id}` fills. */
   rest: { method: "GET" | "POST" | "PUT"; path: string; idKey?: string; status?: number };
-  run: (ctx: ActorCtx, input: z.output<S>) => Promise<O>;
+  /**
+   * Does it, or returns what is left to do once the transaction has ended: where somebody else's
+   * server is asked, nothing waits for it with a connection to the database in hand (ADR-0007).
+   */
+  run: (ctx: ActorCtx, input: z.output<S>) => Promise<O | Later<O>>;
 }
 
 export const op = <S extends z.ZodObject, O>(o: Op<S, O>): Op<S, O> => o;
@@ -85,9 +95,12 @@ function parse<S extends z.ZodObject>(schema: S, raw: unknown): z.output<S> {
 
 /** Call an operation as the current principal (person or API key), through `withPermission`. */
 export function invoke<S extends z.ZodObject, O>(o: Op<S, O>, raw: unknown): Promise<O> {
-  return withPermission<[z.output<S>], O>(o.permission, options(o), (ctx, i) => o.run(ctx, i))(
-    parse(o.schema, raw),
-  );
+  return withPermission.outside<[z.output<S>], O | Later<O>, O>(
+    o.permission,
+    options(o),
+    (ctx, i) => o.run(ctx, i),
+    finished,
+  )(parse(o.schema, raw));
 }
 
 /** What a REST route spreads into `withPermission.route`: the op's options and its input parser. */
@@ -112,9 +125,12 @@ export async function restRun<S extends z.ZodObject, O>(
   o: Op<S, O>,
   ctx: ActorCtx,
   input: z.output<S>,
-): Promise<Response> {
-  return Response.json(await o.run(ctx, input), {
-    status: o.rest.status ?? 200,
-    headers: { "cache-control": "no-store" },
-  });
+): Promise<Response | Later<Response>> {
+  const said = (result: O): Response =>
+    Response.json(result, {
+      status: o.rest.status ?? 200,
+      headers: { "cache-control": "no-store" },
+    });
+  const r = await o.run(ctx, input);
+  return typeof r === "function" ? async (after) => said(await (r as Later<O>)(after)) : said(r);
 }
