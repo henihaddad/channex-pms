@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { bookingBalance, placeName, stayPhase, stayStatus } from "@pms/core";
+import { bookingBalance, phaseShown, placeName, stayStatus } from "@pms/core";
 import { LIST_PILLS, SHIPPED_VIEWS, type ReservationFilters } from "@pms/db";
 import {
   AnchorButton,
@@ -384,6 +384,7 @@ export default async function ReservationsPage({
                 paidMinor: r.paidMinor,
               });
               const nights = nightsBetween(r.arrivalDate, r.departureDate);
+              const phase = phaseShown(status, today, r.arrivalDate, r.departureDate);
               return (
                 <Tr
                   key={r.id}
@@ -420,11 +421,7 @@ export default async function ReservationsPage({
                     {stay(r.arrivalDate, r.departureDate, locale)}
                     <span className="block text-xs text-muted">
                       {t("nights", { n: nights })}
-                      {status === "cancelled"
-                        ? ""
-                        : status === "checked_in"
-                          ? ` · ${t("phase.inHouse")}`
-                          : ` · ${phaseWords(stayPhase(today, r.arrivalDate, r.departureDate), t)}`}
+                      {phase ? ` · ${phaseWords(phase, t)}` : ""}
                     </span>
                   </Td>
                   <Td>

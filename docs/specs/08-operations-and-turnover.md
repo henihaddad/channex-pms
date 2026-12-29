@@ -36,13 +36,14 @@ The list leads with four filters and their counts: **Arriving this week**, **In 
 free-text search and saved views sit behind **More filters**, next to **Export CSV**. Each row
 reads in words, never in codes or ISO dates: the guest with "2 adults · reference", the
 property (or **Needs a room** in amber when the booking is unmapped or unassigned), the stay
-("Fri 14 → Mon 17 Nov" over "3 nights · arrives in 11 days"), the channel with its colour
+("Fri 14 → Mon 17 Nov" over "3 nights · arrives in 11 days"; what was noted counts before the
+calendar: nobody who left early is in house, and nobody who did not come), the channel with its colour
 dot, one status word (**Confirmed**, **Checked in**, **Checked out**, **Assign a room**,
 **Changed · check** until acknowledged, **No-show**, **Cancelled**), the total and the balance
 in words (**Paid by Airbnb** when the channel collected, **Paid**, **€450 due**). The room is
 owed from the moment of booking, not from the daily close that posts it; a channel-collected
 booking owes only what was charged locally; a cancelled one only its fees (core
-`owedMinor`, `bookingBalance`, `stayStatus`, `stayPhase`). **The total is everything the stay costs
+`owedMinor`, `bookingBalance`, `stayStatus`, `phaseShown`). **The total is everything the stay costs
 the guest**, fees, extras and taxes inside, whoever collects it (`stayTotalMinor`): what is still to
 pay is never more than the total beside it, here, on the calendar's card, beside a conversation, on
 Today, in the CSV and in the API. The list shows 50 rows and loads 50 more on

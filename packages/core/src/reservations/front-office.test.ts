@@ -5,6 +5,7 @@ import {
   bookingBalance,
   checkinFormState,
   owedMinor,
+  phaseShown,
   revisionEvent,
   splitFullName,
   spreadTotal,
@@ -211,6 +212,40 @@ describe("stayPhase", () => {
         expect(p.kind === "in_house" || (p.kind === "arrives" && p.inDays === 0)).toBe(night);
       }),
     );
+  });
+});
+
+describe("phaseShown", () => {
+  const on = (status: Parameters<typeof phaseShown>[0], today: string) =>
+    phaseShown(status, today, "2026-11-14", "2026-11-17")?.kind ?? null;
+
+  it("follows the calendar where nobody noted who comes and goes", () => {
+    expect(on("confirmed", "2026-11-14")).toBe("arrives");
+    expect(on("confirmed", "2026-11-15")).toBe("in_house");
+    expect(on("confirmed", "2026-11-17")).toBe("departs_today");
+    expect(on("confirmed", "2026-11-20")).toBe("departed");
+  });
+  it("says of a guest who is here that they leave today, and in house on every other day", () => {
+    expect(on("checked_in", "2026-11-13")).toBe("in_house");
+    expect(on("checked_in", "2026-11-14")).toBe("in_house");
+    expect(on("checked_in", "2026-11-17")).toBe("departs_today");
+    // nobody saw them leave
+    expect(on("checked_in", "2026-11-18")).toBe("in_house");
+    expect(phaseShown("checked_in", "2026-11-14", "2026-11-14", "2026-11-17")).toEqual({
+      kind: "in_house",
+      nightsLeft: 3,
+    });
+  });
+  it("does not say of a guest who has gone that they are here or leave today", () => {
+    expect(on("checked_out", "2026-11-16")).toBeNull();
+    expect(on("checked_out", "2026-11-17")).toBeNull();
+    expect(on("checked_out", "2026-11-18")).toBe("departed");
+  });
+  it("says nothing of a stay that is off", () => {
+    for (const today of ["2026-11-10", "2026-11-14", "2026-11-15", "2026-11-17", "2026-11-20"]) {
+      expect(on("no_show", today)).toBeNull();
+      expect(on("cancelled", today)).toBeNull();
+    }
   });
 });
 

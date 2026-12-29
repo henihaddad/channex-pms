@@ -32,6 +32,7 @@ export {
   stayTotalMinor,
   stayStatus,
   stayPhase,
+  phaseShown,
   stayStands,
   checkinFormState,
   splitFullName,

@@ -358,6 +358,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The list of reservations knows who has left** (spec 08 §8.1; personas: the `reservations_agent`, the
+  `property_manager`). It read "in house" beside a guest who had checked out early or never came, and
+  "leaves today" beside one who had gone in the morning. A guest who is still here reads "leaves today"
+  on their last day, instead of "in house".
 - **What owners are to be paid is one sum** (spec 17, STMT-9; persona: `finance`). For an owner with two
   homes, and in the tile above the list, the Owners page showed the amount of every statement side by
   side. It shows one sum per currency now.

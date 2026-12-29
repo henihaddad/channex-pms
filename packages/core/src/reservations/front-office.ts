@@ -111,6 +111,25 @@ export function stayPhase(today: string, arrival: string, departure: string): St
   return { kind: "departed", daysAgo: d.daysUntil(t) };
 }
 
+/**
+ * Where the stay is, as it stands beside the nights in the list. Nothing for a stay that is off. A guest
+ * who is here is in house until the last day, and after it as well when nobody saw them leave. One who
+ * has gone does not leave today any more, and is not in house after an early departure.
+ */
+export function phaseShown(
+  status: StayStatus,
+  today: string,
+  arrival: string,
+  departure: string,
+): StayPhase | null {
+  if (status === "cancelled" || status === "no_show") return null;
+  const phase = stayPhase(today, arrival, departure);
+  if (status === "checked_out") return phase.kind === "departed" ? phase : null;
+  if (status !== "checked_in" || phase.kind === "departs_today") return phase;
+  const left = LocalDate.parse(today).daysUntil(LocalDate.parse(departure));
+  return { kind: "in_house", nightsLeft: Math.max(0, left) };
+}
+
 /** How far a stay is; `no_show` and `cancelled`: it is off. */
 export type StayStands = "ahead" | "today" | "in_house" | "over" | "no_show" | "cancelled";
 
