@@ -358,6 +358,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A property's guide, prices and booking site say "nothing here for you"** to somebody whose role does not
+  open them, and lead to the sign-in when the session is over (spec 02 §2.4, RBAC-10; persona: everybody on
+  the team). The three pages answered with "something went wrong".
 - **The list of reservations knows who has left** (spec 08 §8.1; personas: the `reservations_agent`, the
   `property_manager`). It read "in house" beside a guest who had checked out early or never came, and
   "leaves today" beside one who had gone in the morning. A guest who is still here reads "leaves today"

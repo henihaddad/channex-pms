@@ -20,6 +20,7 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { listingToday } from "@/server/portfolio-day";
 import { clock, dateThere, day, elapsed, money } from "@/lib/format";
@@ -140,7 +141,7 @@ function nextPull(now: Date): string {
 }
 
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string) => loadPricing({ propertyId }));
+const load = cache((propertyId: string) => guard(() => loadPricing({ propertyId })));
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

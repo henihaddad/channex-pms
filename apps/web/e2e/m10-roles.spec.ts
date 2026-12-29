@@ -236,6 +236,9 @@ test("a repair: given, fixed on the phone without a signal, and on the owner's b
   const orgId = await signUp(page, "Maya", `fix-${stamp}`);
   test.skip(!(await samplePlaces(request, orgId)), "test hooks disabled");
 
+  await page.goto("/properties");
+  const loft = await page.getByRole("link", { name: "Alfama Loft" }).first().getAttribute("href");
+
   // the owner of Alfama Loft pays for repairs there, as the agreement says
   await page.goto("/owners");
   await page.getByLabel("Name").fill("João Pinheiro");
@@ -260,6 +263,9 @@ test("a repair: given, fixed on the phone without a signal, and on the owner's b
     null,
   );
   await expect(phone.getByText("No repairs for you right now.")).toBeVisible();
+  // the pages of the place are the office's, and each of them says so
+  for (const tab of ["", "/guide", "/pricing", "/booking-engine"])
+    expect([tab, (await phone.request.get(`${loft}${tab}`)).status()]).toEqual([tab, 403]);
 
   // the office writes it down and gives it to Tiago
   await page.goto("/maintenance");

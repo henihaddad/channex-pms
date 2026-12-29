@@ -9,6 +9,7 @@ import {
   rawRows,
   sql,
 } from "@pms/db";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { ColourField } from "@/components/colour-field";
@@ -84,7 +85,7 @@ const loadEngine = withPermission<
 );
 
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string) => loadEngine({ propertyId }));
+const load = cache((propertyId: string) => guard(() => loadEngine({ propertyId })));
 
 const GUARANTEES = [
   "pay_at_property",
