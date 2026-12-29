@@ -593,47 +593,47 @@ export const HOURS_OUT = compile(
   list(
     asks(
       "what time|which time|when do|when should|when must|when is|when does|by when|until when|how late",
-      "check out|checkout|the departure|we leave|i leave|we have to leave|we need to leave|we vacate|we be out|to be out|we stay",
+      "check out|checkout|the departure|we leave|i leave|we have to leave|we need to leave|we vacate|to vacate|we be out|to be out|we stay|leave the room|vacate the room",
     ),
     "check out time*|checkout time*|check out hour*|the departure time|check in and check out|check in and out|checkin and checkout",
     asks(
       "a quelle heure|quelle heure|jusqu a quand|quand doit on|quand devons nous|quand faut il|quand est",
-      "check out|checkout|le depart|on partir|nous partir|je partir|il partir|doit partir|devons partir|quitter l appartement|quitter le logement|quitter la maison|quitter les lieux|liberer l appartement|liberer le logement|liberer la maison|liberer les lieux|rendre les cles|on rester|nous rester",
+      "check out|checkout|le depart|on partir|nous partir|je partir|il partir|doit partir|devons partir|quitter l appartement|quitter le logement|quitter la maison|quitter les lieux|quitter la chambre|liberer l appartement|liberer le logement|liberer la maison|liberer les lieux|liberer la chambre|rendre la chambre|rendre les cles|on rester|nous rester",
     ),
     asks("quand doit on|quand devons nous|quand faut il", "partir|quitter|liberer"),
     "l heure de depart|l heure du depart|heure de depart|heures de depart|horaire* de depart|horaire* du depart|heure du check out|heure de check out|horaire* du check out|horaire* de check out|check in et check out|check in et du check out|d arrivee et de depart",
     asks(
       "a que hora|que hora|hasta cuando|cuando es",
-      "check out|checkout|la salida|tenemos que salir|hay que salir|debemos salir|tengo que salir|tenemos que dejar|hay que dejar|debemos dejar|podemos quedarnos|puedo quedarme|podemos estar",
+      "check out|checkout|la salida|tenemos que salir|hay que salir|debemos salir|tengo que salir|tenemos que dejar|hay que dejar|debemos dejar|dejar la habitacion|desocupar la habitacion|podemos quedarnos|puedo quedarme|podemos estar",
     ),
     asks("cuando tenemos que|cuando hay que|cuando debemos", "salir|dejar|check out"),
     "hora de check out|hora del check out|horario* de check out|horario* del check out|hora de salida|horario* de salida|check in y check out|check in y el check out|entrada y salida|entrada y de salida",
     asks(
       "a que horas|a que hora|que horas|ate quando|quando e",
-      "check out|checkout|a saida|temos de sair|temos que sair|devemos sair|tenho de sair|tenho que sair|temos de deixar|temos que deixar|podemos ficar|posso ficar",
+      "check out|checkout|a saida|temos de sair|temos que sair|devemos sair|tenho de sair|tenho que sair|temos de deixar|temos que deixar|deixar o quarto|desocupar o quarto|sair do quarto|podemos ficar|posso ficar",
     ),
     asks("quando temos de|quando temos que|quando devemos", "sair|deixar|check out"),
     "hora do check out|horario* do check out|hora de saida|horario* de saida|check in e check out|check in e o check out|entrada e saida|entrada e de saida",
     asks(
       "a che ora|che ora|fino a quando|quando e",
-      "check out|checkout|la partenza|dobbiamo uscire|dobbiamo partire|dobbiamo lasciare|devo uscire|devo lasciare|bisogna lasciare|possiamo restare|possiamo rimanere|possiamo stare|lasciare l appartamento|lasciare la casa|lasciare l alloggio",
+      "check out|checkout|la partenza|dobbiamo uscire|dobbiamo partire|dobbiamo lasciare|devo uscire|devo lasciare|bisogna lasciare|possiamo restare|possiamo rimanere|possiamo stare|lasciare l appartamento|lasciare la casa|lasciare l alloggio|lasciare la camera|lasciare la stanza|liberare la camera|liberare la stanza",
     ),
     asks("quando dobbiamo|quando devo|quando bisogna", "uscire|partire|lasciare|check out"),
     "orari* del check out|orari* di check out|orari* check out|orari* di partenza|orari* di uscita|check in e il check out|check in e del check out|arrivo e di partenza",
     asks(
       "wie viel uhr|wieviel uhr|bis wann|welcher uhrzeit|wann mussen|wann muss|wann sollen|wann ist",
-      "auschecken|check out|checkout|abreisen|die abreise|raus|die wohnung verlassen|das haus verlassen|die unterkunft verlassen|das apartment verlassen|wir bleiben|ich bleiben",
+      "auschecken|check out|checkout|abreisen|die abreise|raus|die wohnung verlassen|das haus verlassen|die unterkunft verlassen|das apartment verlassen|das zimmer verlassen|das zimmer raumen|aus dem zimmer|aus der wohnung|aus der unterkunft|aus dem apartment|wir bleiben|ich bleiben",
     ),
     "check out zeit*|checkout zeit*|check out uhrzeit*|abreisezeit*|check in und check out|check in und out|an und abreisezeit*",
     asks(
       "hoe laat|tot wanneer|wanneer moeten|wanneer moet|wanneer is",
-      "uitchecken|check out|checkout|het vertrek|we vertrekken|wij vertrekken|moeten vertrekken|eruit|weg zijn|het huis uit|het appartement uit|we blijven|wij blijven",
+      "uitchecken|check out|checkout|het vertrek|we vertrekken|wij vertrekken|moeten vertrekken|eruit|weg zijn|het huis uit|het appartement uit|de kamer uit|de kamer verlaten|het appartement verlaten|het huis verlaten|we blijven|wij blijven",
     ),
     "uitchecktijd*|check out tijd*|check in en check out|inchecken en uitchecken|in en uitchecken|in en uitchecktijd*",
     "موعد المغادره|وقت المغادره|ساعه المغادره|موعد الخروج|وقت الخروج|موعد تسجيل الخروج|وقت تسجيل الخروج|مواعيد الدخول والخروج|اوقات الدخول والخروج|مواعيد المغادره",
     asks(
       "متي|اي ساعه|الساعه كم|كم الساعه",
-      "المغادره|الخروج|نغادر|اغادر|نخرج|نسلم الشقه|تسليم الشقه",
+      "المغادره|الخروج|نغادر|اغادر|نخرج|نسلم الشقه|تسليم الشقه|نسلم الغرفه|تسليم الغرفه|اخلاء الغرفه",
     ),
   ),
 );

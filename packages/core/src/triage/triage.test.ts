@@ -183,6 +183,17 @@ const LETTERS: ReadonlyArray<
   ["Bis wann müssen wir raus sein?", "de", ["hours_out"]],
   ["Hoe laat moeten we uitchecken?", "nl", ["hours_out"]],
   ["ما هو موعد المغادرة؟", "ar", ["hours_out"]],
+  // in a guest house it is a room that they leave
+  ["By what time do we need to vacate the room?", "en", ["hours_out"]],
+  ["À quelle heure faut-il libérer la chambre demain ?", "fr", ["hours_out"]],
+  ["¿Hasta qué hora hay que dejar la habitación?", "es", ["hours_out"]],
+  ["Até que horas devemos deixar o quarto?", "pt", ["hours_out"]],
+  ["A che ora dobbiamo liberare la camera?", "it", ["hours_out"]],
+  ["Bis wann müssen wir morgen aus dem Zimmer sein?", "de", ["hours_out"]],
+  ["Hoe laat moeten we de kamer verlaten?", "nl", ["hours_out"]],
+  ["في أي ساعة يجب تسليم الغرفة؟", "ar", ["hours_out"]],
+  // and what is in it is another matter
+  ["Um wie viel Uhr wird das Zimmer gereinigt?", "de", []],
   // somebody else's hour
   ["What time does the cleaner come?", "en", ["service"]],
   // where it is

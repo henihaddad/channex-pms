@@ -73,6 +73,14 @@ describe("what nobody understood in a message (spec 09 §9.2b)", () => {
       "péniche",
     ]);
   });
+
+  it("knows the room of a guest house when somebody asks by when to leave it", () => {
+    const out = (said: string, language: string) =>
+      words(said, [told("hours_out", "11:00")], { language });
+    expect(out("À quelle heure faut-il libérer la chambre demain ?", "fr")).toEqual([]);
+    expect(out("Bis wann müssen wir morgen aus dem Zimmer sein?", "de")).toEqual([]);
+    expect(out("By what time do we need to vacate the room?", "en")).toEqual([]);
+  });
 });
 
 describe("an answer to our own question", () => {

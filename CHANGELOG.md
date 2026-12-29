@@ -726,6 +726,8 @@ All notable changes to this project are documented here. The format follows
 
 - What an assistant or another program wrote to a guest stands under the name of its key in the
   conversation, no longer as if you had written it (persona: `guest_relations`; spec 09 ANS-14).
+- "By when do we have to leave the room?" is understood in eight languages, as "the flat" was: guests of
+  a guest house get the hour from the guide (personas: the guest, `guest_relations`; spec 09 §9.2b).
 - The first figures of a new account with a year of bookings are there in about a second instead of 23,
   and the night's figures of 200 places in three instead of nine (personas: the owner-operator, the
   `revenue_manager`; spec 11 §11.7).
