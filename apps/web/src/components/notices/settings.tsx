@@ -57,6 +57,8 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
 
   // nobody knows an address of theirs: there is nothing to choose about mails
   const ways = choices.email === null ? (["push"] as const) : (["push", "mail"] as const);
+  // the page may have been given another language since it was opened, on this very page
+  const names = new Map(choices.topics.map((x) => [x.topic, x.name]));
   // somebody who is only told of their own work reads about that
   const ownOnly = topics.every((x) => x.topic === "my_work");
   return (
@@ -94,7 +96,7 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
                   {TOPIC_ICONS[x.topic]}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold">{x.name}</p>
+                  <p className="text-sm font-semibold">{names.get(x.topic)}</p>
                   <p className="text-[13px] text-muted">{t(`topics.${x.topic}`)}</p>
                 </div>
               </div>
@@ -107,7 +109,7 @@ export function NoticeSettings({ choices, nowIso }: { choices: NoticeChoices; no
                   testId={`notice-${x.topic}-${way}`}
                 >
                   <span className="sr-only">
-                    {t(way === "push" ? "pushOf" : "mailOf", { topic: x.name })}
+                    {t(way === "push" ? "pushOf" : "mailOf", { topic: names.get(x.topic) ?? "" })}
                   </span>
                 </Switch>
               ))}
