@@ -3,6 +3,7 @@ import {
   parseSmartPricing,
   PRICING_STRATEGIES,
   PRICING_MODES,
+  type CellChange,
   type PriceStep,
   type SettingsProblem,
 } from "@pms/core";
@@ -11,13 +12,14 @@ import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { nightDetails } from "../night";
+import { putPricesBack } from "../price-history";
 import { applyTips, savePricing } from "../smart-pricing";
 import { byProperty, day, id, op } from "./op";
 
 /**
- * Smart pricing for the host's assistant (spec 04 §4.7a, spec 06 §6.5c): what waits for a yes
- * and why, one night's price explained, the yes itself, and the settings. The same code, limits
- * and undo as the console's own buttons.
+ * Prices for the host's assistant (spec 04 §4.7a, spec 06 §6.5c): what waits for a yes and why, one
+ * night's price explained and put back, the yes itself, and the settings. The same code, limits and
+ * undo as the console's own buttons.
  */
 
 const minor = z.coerce.number().int().min(1).max(100_000_000);
@@ -30,6 +32,10 @@ const reasons = (steps: readonly PriceStep[]) =>
     toMinor: s.toMinor,
     ...s.params,
   }));
+
+/** "rate: 12000 → 13000": what moved on a night. */
+const moved = (change: CellChange) =>
+  Object.entries(change).map(([what, [from, to]]) => ({ what, from, to }));
 
 const plansOf = (ctx: ActorCtx, f: { propertyId?: string; ratePlanId?: string }) =>
   new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).plans(f);
@@ -113,7 +119,7 @@ export const explainPrice = op({
   name: "explain_price",
   title: "Explain one night's price",
   description:
-    "Why a night costs what it costs: its price now, who or what set it and when (newest first), and what smart pricing thinks of it, reason by reason. Use it when the host asks why a price is high or low, or who changed it.",
+    "Why a night costs what it costs: its price now, every change of its price and stay rules in the last 13 months (newest first: who or what made it, when, from what to what, and how many other nights the same change moved), and what smart pricing thinks of it, reason by reason. Use it when the host asks why a price is high or low, or who changed it. Prices are in minor units; a longest stay of 0 is none. A change with canPutBack can be taken back with put_prices_back.",
   permission: "ari:read",
   scope: "property",
   write: false,
@@ -136,7 +142,20 @@ export const explainPrice = op({
       minStay: n.values.minStay ?? null,
       closed: n.values.stopSell ?? false,
       follows: n.follows,
-      history: n.history,
+      version: n.version,
+      lastWritten: n.last && { how: n.last.source, by: n.last.by?.name ?? null, at: n.last.at },
+      history: n.history.map((h) => ({
+        changeId: h.id,
+        at: h.at,
+        how: h.source,
+        by: h.by?.name ?? null,
+        changes: moved(h.change),
+        nights: h.nightCount,
+        firstNight: h.firstNight,
+        lastNight: h.lastNight,
+        canPutBack: h.canPutBack,
+        otherNightsToPutBack: h.others,
+      })),
       smart: n.smart
         ? {
             state: n.smart.state,
@@ -145,6 +164,44 @@ export const explainPrice = op({
             reasons: reasons(n.smart.steps),
           }
         : null,
+    };
+  },
+});
+
+export const putPricesBackOp = op({
+  name: "put_prices_back",
+  title: "Put a change of prices back",
+  description:
+    "Take back one change that explain_price lists, of prices or of stay rules. With `night` that night goes back to what it was before the change, whatever has been done to it since. Without it the whole change goes back, except nights that somebody has changed since and nights that are over. First call it without confirm: nothing changes, and the answer lists the nights with what they would become. After the host agrees, call it again with confirm true: every connected channel follows at once. A price put back counts as set by hand, so smart pricing leaves that night alone. A rate that follows another cannot be put back: do it on the one it follows. Returns an undo id.",
+  permission: "ari:update_rate",
+  scope: "property",
+  write: true,
+  resolveScope: byProperty,
+  subject: byProperty,
+  schema: z.object({
+    propertyId: id,
+    changeId: id.describe("From explain_price"),
+    night: day.optional().describe("Only this night of the change"),
+    version: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("With night: the version explain_price gave, to refuse if it has changed since"),
+    confirm: z.boolean().default(false).describe("false: only say what changes. true: do it"),
+  }),
+  looks: (i) => !i.confirm,
+  rest: { method: "POST", path: "/api/v1/pricing/put-back" },
+  run: async (ctx, i) => {
+    const r = await putPricesBack(ctx, i, i.confirm);
+    return {
+      applied: r.undoId !== null,
+      propertyId: i.propertyId,
+      ratePlanId: r.ratePlanId,
+      nights: r.nights.map((n) => ({ date: n.date, changes: moved(n.change) })),
+      changedSince: r.kept,
+      over: r.over,
+      undoId: r.undoId,
     };
   },
 });
@@ -239,6 +296,7 @@ export const setSmartPricing = op({
 export const PRICING_OPS = [
   getPriceSuggestions,
   explainPrice,
+  putPricesBackOp,
   applyPriceSuggestions,
   setSmartPricing,
 ] as const;

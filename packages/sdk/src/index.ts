@@ -529,6 +529,69 @@ export interface PriceSuggestions {
   /** True when `limit` cut the list. */
   more: boolean;
 }
+/** What a change moved: a price in minor units, a stay rule (a `maxStay` of 0 is none) or `stopSell`. */
+export interface NightMove {
+  what: string;
+  /** `null` for a price: there was none. */
+  from: unknown;
+  to: unknown;
+}
+export interface PriceChange {
+  changeId: string;
+  at: string;
+  /** `manual`, `bulk`, `undo`, `put_back`, `smart_pricing`, `derived`… */
+  how: string;
+  /** A person, or an API key by its name; `null` when the product did it by itself. */
+  by: string | null;
+  changes: NightMove[];
+  /** Nights the same change moved, this one among them. */
+  nights: number;
+  firstNight: string;
+  lastNight: string;
+  canPutBack: boolean;
+  /** Other nights of the change that nobody has changed since. */
+  otherNightsToPutBack: number;
+}
+export interface PriceExplained {
+  date: string;
+  currency: string;
+  priceMinor: number | null;
+  minStay: number | null;
+  closed: boolean;
+  /** The rate this one's prices follow; they are changed and put back there. */
+  follows: string | null;
+  version: number;
+  lastWritten: { how: string; by: string | null; at: string } | null;
+  /** The last change first, for 13 months. */
+  history: PriceChange[];
+  smart: {
+    state: string;
+    suggestedMinor: number;
+    stoppedBy: string | null;
+    reasons: PriceReason[];
+  } | null;
+}
+export interface PutBackInput {
+  propertyId: string;
+  /** From `explain`. */
+  changeId: string;
+  /** Only this night, whatever has been done to it since; without it the whole change. */
+  night?: string;
+  /** With `night`: refuse (409) when the night is no longer in the state `explain` gave. */
+  version?: number;
+  confirm?: boolean;
+}
+export interface PutBackResult {
+  applied: boolean;
+  propertyId: string;
+  ratePlanId: string;
+  nights: Array<{ date: string; changes: NightMove[] }>;
+  /** Nights of the change that stay, because somebody has changed them since. */
+  changedSince: number;
+  /** Nights of the change that are over. */
+  over: number;
+  undoId: string | null;
+}
 export interface SmartPricingInput {
   propertyId: string;
   ratePlanId: string;
@@ -1266,9 +1329,12 @@ export function createClient(opts: ClientOptions) {
           ...q,
           limit: q.limit === undefined ? undefined : String(q.limit),
         }),
-      /** Why a night costs what it costs. */
+      /** Why a night costs what it costs, and who or what changed it when. */
       explain: (q: { propertyId: string; ratePlanId: string; date: string }) =>
-        call<Record<string, unknown>>("GET", "/api/v1/pricing/explain", undefined, q),
+        call<PriceExplained>("GET", "/api/v1/pricing/explain", undefined, q),
+      /** Says what taking a change back would do; `confirm: true` does it, on every channel. */
+      putBack: (input: PutBackInput) =>
+        call<PutBackResult>("POST", "/api/v1/pricing/put-back", input),
       /** What a direct stay would cost, fees and taxes included, and whether it can be booked. */
       quote: (input: DirectStayInput) =>
         call<StayQuote>(

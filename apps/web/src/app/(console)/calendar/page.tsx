@@ -114,7 +114,14 @@ export default async function CalendarPage({
         />
       ) : (
         <ClientMessages
-          namespaces={["stays", "stayPrice", "nightCard", "smartPricing", "holidays"]}
+          namespaces={[
+            "stays",
+            "stayPrice",
+            "nightCard",
+            "priceHistory",
+            "smartPricing",
+            "holidays",
+          ]}
         >
           <CalendarView
             view={view}

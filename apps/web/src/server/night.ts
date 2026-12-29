@@ -6,8 +6,10 @@ import {
 } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
+import { waysBack, type NightChangeView } from "./price-history";
 
 export interface NightView extends NightDetails {
+  history: NightChangeView[];
   /** What smart pricing says about the night, with its reasons; null when it is off for the plan. */
   smart: Pick<
     SuggestionRow,
@@ -21,8 +23,9 @@ export async function nightDetails(
   ratePlanId: string,
   date: string,
 ): Promise<NightView> {
-  const night = await loadNight(ctx.tx, ratePlanId, date);
-  if (!night) throw new HttpProblem(404, "not_found", "Rate plan not found");
+  const found = await loadNight(ctx.tx, ctx.orgId, ratePlanId, date);
+  if (!found) throw new HttpProblem(404, "not_found", "Rate plan not found");
+  const night = { ...found, history: await waysBack(ctx, found) };
   const [s] = await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).suggestions({
     ratePlanIds: [ratePlanId],
     from: date,

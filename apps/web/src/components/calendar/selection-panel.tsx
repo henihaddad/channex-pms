@@ -18,7 +18,8 @@ import { parsePrice, priceInput } from "@/components/calendar-price";
 import { channelNameOf } from "@/lib/channels";
 import { money as moneyText } from "@/lib/format";
 import { KeptNote } from "./kept";
-import { NightHistory, SmartNight, useNight } from "./night-details";
+import { SmartNight, useNight } from "./night-details";
+import { NightHistory, type PutBackAnswer } from "./night-history";
 import { hasRooms, tipOn } from "./model";
 import type { PlanRow } from "./rows";
 
@@ -49,6 +50,7 @@ export function SelectionPanel({
   onCancelPreview,
   onUseTips,
   onDismissTips,
+  onPutBack,
 }: {
   L: CalendarLabels;
   nights: number;
@@ -67,6 +69,7 @@ export function SelectionPanel({
   /** Take the better prices waiting on the selected nights, or say no to them. */
   onUseTips: () => Promise<void>;
   onDismissTips: () => Promise<void>;
+  onPutBack: (answer: PutBackAnswer) => void;
 }) {
   const locale = useLocale();
   const tn = useTranslations("nightCard");
@@ -127,7 +130,11 @@ export function SelectionPanel({
   const tips = cells.map((c) => tipOn(c.row.ratePlan, c.cell[0])).filter((x) => x !== undefined);
   // one night of one listing: what is known about it, not only what can be set
   const only = cells.length === 1 ? cells[0]! : null;
-  const night = useNight(only?.row.ratePlan.id ?? null, only?.cell[0] ?? null, only?.cell[3] ?? 0);
+  const [night, again] = useNight(
+    only?.row.ratePlan.id ?? null,
+    only?.cell[0] ?? null,
+    only?.cell[3] ?? 0,
+  );
   const answerTips = async (run: () => Promise<void>) => {
     setBusy(true);
     await run();
@@ -506,9 +513,17 @@ export function SelectionPanel({
               ) : null}
             </div>
           </details>
-          {only ? <NightHistory night={night} currency={currency} /> : null}
         </>
       )}
+      {only ? (
+        <NightHistory
+          night={night}
+          currency={currency}
+          hotkey
+          onAgain={again}
+          onPutBack={onPutBack}
+        />
+      ) : null}
     </aside>
   );
 }

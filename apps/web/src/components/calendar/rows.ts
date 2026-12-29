@@ -63,6 +63,11 @@ export type RowKind = Row["kind"];
 export type PlanRow = Extract<Row, { kind: "rate_plan" }>;
 export type UnitRow = Extract<Row, { kind: "unit" }>;
 
+/** The rates that nights belong to, each once. */
+export const plansOf = (cells: ReadonlyArray<{ row: PlanRow }>): PlanRow[] => [
+  ...new Map(cells.map(({ row }) => [row.ratePlan.id, row])).values(),
+];
+
 export const HEADER_H = 50;
 export const LABEL_W = 236;
 export const MIN_COL_W = 62;

@@ -20,6 +20,7 @@ import { channelLabel, money, shortStay, stay as stayRange } from "@/lib/format"
 import { KeptNote } from "./kept";
 import { hasRooms, tipOn } from "./model";
 import { SmartNight, useNight } from "./night-details";
+import { NightHistory, type PutBackAnswer } from "./night-history";
 import { guestWords } from "./row-bars";
 import { linkedLook } from "./stay-bar";
 
@@ -41,6 +42,7 @@ export function MonthSheet({
   onSave,
   onUseTips,
   onDismissTips,
+  onPutBack,
   onOpenStay,
   onOpenLinked,
 }: {
@@ -60,6 +62,7 @@ export function MonthSheet({
   onSave: (s: { rate?: number; values: Values; note: string | null }) => Promise<void>;
   onUseTips: () => Promise<void>;
   onDismissTips: () => Promise<void>;
+  onPutBack: (answer: PutBackAnswer) => void;
   onOpenStay: (s: Stay) => void;
   onOpenLinked: (x: Elsewhere) => void;
 }) {
@@ -87,7 +90,7 @@ export function MonthSheet({
   const n = dates.length;
   const tips = dates.map((d) => tipOn(plan, d)).filter((x) => x !== undefined);
   const only = n === 1 ? dates[0]! : null;
-  const night = useNight(only ? planId : null, only, version);
+  const [night, again] = useNight(only ? planId : null, only, version);
   const answer = async (run: () => Promise<void>) => {
     setBusy(true);
     await run();
@@ -275,6 +278,9 @@ export function MonthSheet({
       >
         {plural(L.saveNights, { n }, locale)}
       </button>
+      {only ? (
+        <NightHistory night={night} currency={currency} onAgain={again} onPutBack={onPutBack} />
+      ) : null}
     </section>
   );
 }

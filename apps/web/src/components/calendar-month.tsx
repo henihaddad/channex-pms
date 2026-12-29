@@ -24,6 +24,7 @@ import { Dock, liftAboveDock } from "@/components/calendar/dock";
 import { asItIsNow, gapFix, gapsOf, hasRooms, tipOn } from "@/components/calendar/model";
 import { MonthSheet } from "@/components/calendar/month-sheet";
 import { MonthWeeks } from "@/components/calendar/month-weeks";
+import type { PutBackAnswer } from "@/components/calendar/night-history";
 import { LinkedCard, whatLinkSays, type OpenLinked } from "@/components/calendar/linked-card";
 import { BlockCard, type OpenBlock } from "@/components/calendar/room-panel";
 import { StayCard } from "@/components/calendar/stay-card";
@@ -239,6 +240,14 @@ export function CalendarMonth({
       r.undo.length > 0 ? () => undoPrices(r.undo) : undefined,
     );
   };
+  /** A price went back from the history of its night: like any other change, with its undo. */
+  const putBack = async (r: PutBackAnswer) => {
+    if (r.ok) setSel(null);
+    await load();
+    if (!r.ok) return show({ text: r.text ?? L.editFailed, error: true });
+    const { undo } = r;
+    done(r.text, undo ? () => undoPrices([undo]) : undefined);
+  };
   const openGaps = async () => {
     const undo = await write(
       "restrictions",
@@ -438,6 +447,7 @@ export function CalendarMonth({
               await load();
               done(tn("tips.dismissed"));
             }}
+            onPutBack={(r) => void putBack(r)}
             onOpenStay={openBar}
             onOpenLinked={openThere}
           />

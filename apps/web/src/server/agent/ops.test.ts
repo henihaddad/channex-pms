@@ -37,6 +37,7 @@ describe("agent operations", () => {
         "set_booking_rules",
         "get_price_suggestions",
         "explain_price",
+        "put_prices_back",
         "apply_price_suggestions",
         "set_smart_pricing",
         "get_fees",

@@ -64,6 +64,11 @@ import {
   type GridGap,
 } from "@/components/calendar/model";
 import { NightCard } from "@/components/calendar/night-card";
+import {
+  goToHistory,
+  useHistoryOpen,
+  type PutBackAnswer,
+} from "@/components/calendar/night-history";
 import { useRemembered } from "@/lib/use-remembered";
 import { useToday } from "@/lib/use-today";
 import { BlockCard, RoomPanel, type OpenBlock } from "@/components/calendar/room-panel";
@@ -83,6 +88,7 @@ import {
   HEADER_H,
   LABEL_W,
   MIN_COL_W,
+  plansOf,
   rowHeight,
   rowName as nameOfRow,
   type PlanRow,
@@ -172,6 +178,7 @@ export function CalendarGrid({
   const locale = useLocale();
   const t = useTranslations("stays");
   const tn = useTranslations("nightCard");
+  const tp = useTranslations("priceHistory");
   /** A free night that guests cannot book, in words for a screen reader. */
   const keptWords = (av: AvailCell | undefined): string | null => {
     const why = keptWhy(av);
@@ -210,6 +217,7 @@ export function CalendarGrid({
   const pushUndo = (u: Undo) => setUndoStack((s) => [...s, u]);
   /** A row for every room of the types that have several; remembered in this browser. */
   const [showRooms, setShowRooms] = useRemembered("pms.calendar.rooms", true);
+  const [, setHistoryOpen] = useHistoryOpen();
   /** The stay whose card is open, and the dates a drag proposed for it. */
   const [openStay, setOpenStay] = useState<{
     stay: Stay;
@@ -487,13 +495,14 @@ export function CalendarGrid({
   const rects = useMemo(() => (current ? [...extra, current] : extra), [current, extra]);
   const inRects = (r: number, c: number): boolean =>
     rects.some((s) => r >= s.r1 && r <= s.r2 && c >= s.c1 && c <= s.c2);
-  const selected = useMemo(() => {
+  /** The nights of every rate under the selection; one that follows another is there to look at. */
+  const picked = useMemo(() => {
     const out: Array<{ row: PlanRow; cell: RateCell }> = [];
     const seen = new Set<string>();
     for (const sel of rects)
       for (let r = sel.r1; r <= sel.r2; r++) {
         const row = rows[r];
-        if (!row || row.kind !== "rate_plan" || row.derived) continue;
+        if (row?.kind !== "rate_plan") continue;
         for (let c = sel.c1; c <= sel.c2; c++) {
           const cell = cellOn(row.ratePlan.cells, dates[c]!);
           const k = `${row.ratePlan.id}|${String(c)}`;
@@ -505,11 +514,8 @@ export function CalendarGrid({
       }
     return out;
   }, [rects, rows, dates]);
-  const selectedPlans = useMemo(() => {
-    const seen = new Map<string, PlanRow>();
-    for (const t of selected) seen.set(t.row.ratePlan.id, t.row);
-    return [...seen.values()];
-  }, [selected]);
+  const selected = useMemo(() => picked.filter((x) => !x.row.derived), [picked]);
+  const selectedPlans = useMemo(() => plansOf(selected), [selected]);
   const selectedDates = useMemo(() => {
     const s = new Set<string>();
     for (const sel of rects) for (let c = sel.c1; c <= sel.c2; c++) s.add(dates[c]!);
@@ -881,6 +887,14 @@ export function CalendarGrid({
     setPanelRev((n) => n + 1);
     setMessage(tn("tips.dismissed"));
   };
+  /** A price went back from the history of its night: like any other change, with its undo. */
+  const putBack = async (r: PutBackAnswer) => {
+    if (r.ok && r.undo) pushUndo(undoPrices([r.undo]));
+    await load();
+    setPanelRev((n) => n + 1);
+    setMessage(r.text ?? L.editFailed, !r.ok);
+    parentRef.current?.focus({ preventScroll: true });
+  };
   /** Bring the minimum stay of every gap on screen down to what fits it (CAL-13). */
   const openGaps = async () => {
     setWorking(true);
@@ -1035,6 +1049,15 @@ export function CalendarGrid({
   const focusPanel = (id: string) => {
     setMenu(null);
     requestAnimationFrame(() => document.getElementById(id)?.focus());
+  };
+  /** "H" and the menu: who or what changed the price of the night the keyboard is on (CAL-8). */
+  const openHistory = () => {
+    if (!focus || rows[focus.r]?.kind !== "rate_plan") return;
+    setMenu(null);
+    setAnchor(null);
+    setExtra([]);
+    setHistoryOpen(true);
+    goToHistory();
   };
   const copyPrice = () => {
     const row = focus ? rows[focus.r] : undefined;
@@ -1239,11 +1262,12 @@ export function CalendarGrid({
     } else if (plain && e.key.toLowerCase() === "a") {
       handled();
       await takeSelectedTips();
-    } else if (plain && /^[bomrpn]$/i.test(e.key)) {
+    } else if (plain && /^[bomrpnh]$/i.test(e.key)) {
       // the same verbs as the right-click menu, one letter each
       const k = e.key.toLowerCase();
       handled();
       if (k === "r") newReservationHere();
+      else if (k === "h") openHistory();
       else if (selected.length > 0) {
         if (k === "b") await writeSelection("restrictions", { stopSell: true });
         else if (k === "o") await writeSelection("restrictions", { stopSell: false });
@@ -1405,6 +1429,9 @@ export function CalendarGrid({
             { id: "copy", label: L.copyPrice, key: "⌘C", run: copyPrice },
             { id: "paste", label: L.pastePrice, key: "⌘V", run: pastePrice, off: clip === null },
           ]
+        : []),
+      ...(menuRow?.kind === "rate_plan"
+        ? [{ id: "history", label: tp("title"), key: "H", run: openHistory, leaves: true }]
         : []),
     ];
   })();
@@ -2455,8 +2482,8 @@ export function CalendarGrid({
               nights={nightsCount}
               dates={selectedDates}
               rangeLabel={rangeLabel(selectedDates[0]!, selectedDates.at(-1)!)}
-              plans={selectedPlans}
-              cells={selected}
+              plans={derivedOnly ? plansOf(picked) : selectedPlans}
+              cells={derivedOnly ? picked : selected}
               data={data}
               derivedOnly={derivedOnly}
               bulk={bulk}
@@ -2523,6 +2550,7 @@ export function CalendarGrid({
               onCancelPreview={() => setBulk({})}
               onUseTips={takeSelectedTips}
               onDismissTips={dismissSelectedTips}
+              onPutBack={(r) => void putBack(r)}
             />
           </Dock>
         ) : null}

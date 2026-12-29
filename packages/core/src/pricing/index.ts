@@ -28,11 +28,4 @@ export {
   usualCommissionBps,
 } from "./defaults.js";
 export { keptShare, leftAfter, type ChannelSales, type KeptShare } from "./channel-share.js";
-export {
-  changeHow,
-  nightHistory,
-  type NightChange,
-  type NightChangeHow,
-  type NightOperation,
-} from "./night-history.js";
 export * from "./smart/index.js";

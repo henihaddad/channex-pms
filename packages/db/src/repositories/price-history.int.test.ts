@@ -17,6 +17,7 @@ import { migrationsFolder, type DbHandle } from "../client.js";
 import { rawRows, withoutTenant, withTenant, type Tx } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzleAriStore } from "./ari.js";
+import { loadNight } from "./night.js";
 import { DrizzlePriceHistoryRepository, forgetPriceChanges } from "./price-history.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 
@@ -110,6 +111,20 @@ afterAll(() => handle.close());
 describe("price history (CAL-8)", () => {
   it("a calendar nobody has touched has no history", async () => {
     expect(await history(standard, 2)).toEqual([]);
+    expect(await run((tx) => loadNight(tx, ORG, standard, night(2)))).toMatchObject({
+      values: { rate: 12000, minStay: 2 },
+      timezone: "Europe/Lisbon",
+      follows: null,
+      last: { source: "seed", by: null },
+      history: [],
+    });
+    // a night the calendar does not reach is no error
+    expect(await run((tx) => loadNight(tx, ORG, standard, "2028-01-01"))).toMatchObject({
+      values: {},
+      version: 0,
+      last: null,
+      history: [],
+    });
   });
 
   it("a change of many nights is one row for each plan, with every follower's own price", async () => {
@@ -137,6 +152,14 @@ describe("price history (CAL-8)", () => {
       rawRows<{ n: number }>(tx, sql`select count(*)::int as n from rate_change`),
     );
     expect(n!.n).toBe(3);
+    // the night says who wrote it last, and an edit made on it says which state it saw
+    const before = await run((tx) => loadNight(tx, ORG, saver, night(3)));
+    expect(before).toMatchObject({ follows: "Standard", last: { source: "derived" } });
+    await write(cells(standard, [3], { rate: 15500 }), "manual", ANA);
+    const after = await run((tx) => loadNight(tx, ORG, saver, night(3)));
+    expect(after!.version).toBe(before!.version + 1);
+    expect(after!.history).toHaveLength(2);
+    await write(cells(standard, [3], { rate: 15000 }), "manual", ANA);
   });
 
   it("only the nights that moved are written down, and a write that moved none leaves nothing", async () => {

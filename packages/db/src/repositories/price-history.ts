@@ -1,7 +1,7 @@
-import { inArray, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { Id, type CellChange } from "@pms/core";
 import * as s from "../schema/index.js";
-import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 
 /** Somebody with an account, or an API key (an assistant, a script) that acts for the host. */
 export interface ChangedBy {
@@ -85,15 +85,14 @@ export class DrizzlePriceHistoryRepository {
   /** Whole writes with every night they moved, to take them back. */
   async writes(ids: readonly string[]): Promise<WholeWrite[]> {
     if (ids.length === 0) return [];
-    return this.tx
-      .select({
-        id: s.rateChange.id,
-        propertyId: s.rateChange.propertyId,
-        ratePlanId: s.rateChange.ratePlanId,
-        nights: s.rateChange.nights,
-      })
-      .from(s.rateChange)
-      .where(inArray(s.rateChange.id, [...ids]));
+    return rawRows<WholeWrite>(
+      this.tx,
+      sql`select c.id, c.property_id as "propertyId", c.rate_plan_id as "ratePlanId",
+            parent.title as follows, c.nights
+          from rate_change c join rate_plan rp on rp.id = c.rate_plan_id
+            left join rate_plan parent on parent.id = rp.parent_rate_plan_id
+          where c.id = any(${uuids(ids)})`,
+    );
   }
 }
 
@@ -101,6 +100,8 @@ export interface WholeWrite {
   id: string;
   propertyId: string;
   ratePlanId: string;
+  /** The rate this one's prices follow now: they are put back there. */
+  follows: string | null;
   nights: Record<string, CellChange>;
 }
 

@@ -79,6 +79,7 @@ describe("sdk client", () => {
     });
     await c.conversations.cancelMessage("m1", "t1", "p");
     await c.pricing.suggestions({ propertyId: "p", limit: 3 });
+    await c.pricing.putBack({ propertyId: "p", changeId: "c1", night: "2026-12-30" });
     expect(calls).toEqual([
       {
         url: "https://pms.example/api/v1/conversations/t1/messages",
@@ -99,6 +100,10 @@ describe("sdk client", () => {
       {
         url: "https://pms.example/api/v1/pricing/suggestions?propertyId=p&limit=3",
         body: null,
+      },
+      {
+        url: "https://pms.example/api/v1/pricing/put-back",
+        body: { propertyId: "p", changeId: "c1", night: "2026-12-30" },
       },
     ]);
   });

@@ -2849,14 +2849,6 @@
     "scope": "organization"
   },
   {
-    "file": "src/app/api/v1/ari/history/route.ts",
-    "export": "GET",
-    "kind": "route",
-    "wrapper": "withPermission.route",
-    "permission": "audit:read",
-    "scope": "organization"
-  },
-  {
     "file": "src/app/api/v1/ari/min-stay/route.ts",
     "export": "PUT",
     "kind": "route",
@@ -3300,6 +3292,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/api/v1/pricing/put-back/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:update_rate"
   },
   {
     "file": "src/app/api/v1/pricing/quote/route.ts",
